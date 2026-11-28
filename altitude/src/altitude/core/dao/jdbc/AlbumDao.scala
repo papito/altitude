@@ -121,6 +121,9 @@ abstract class AlbumDao(override val config: Config) extends BaseDao[Album] with
 
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).map(makeModel)
 
+  override def getMemberships(assetIds: Set[String]): Map[String, Set[String]] =
+    membershipsIn(membershipTable, FieldConst.Album.ALBUM_ID, FieldConst.Album.ASSET_ID, assetIds)
+
   override def getAssetsInAnyAlbum(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty[String]
 

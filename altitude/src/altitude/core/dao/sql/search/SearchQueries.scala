@@ -526,11 +526,16 @@ object SearchQueries:
    * One statement for a page grouped by Sequence: [[groupedByLocation]]'s shell, over `sequenced` (the matches in a Sequence) and
    * `unsequenced` (the rest, always the last group).
    *
-   * Groups are in the queue's order: the first capture of the group's matching frames, oldest first, then the Sequence's ID, then
-   * the sort, then the asset ID. That first capture is a window over the matching frames, which `sequence_frames`
-   * ([[SequenceFrameRow]]) materializes for the cursor to compare; it costs the frames in a Sequence (through `asset_sequence`),
-   * not the library. A Sequence with no capture time follows those with one on both engines. Continuation and the per-group
-   * counts work as [[groupedByLocation]]'s.
+   * Groups are ordered by the Sequence's first capture, oldest first, then its ID, then the sort, then the asset ID. That first
+   * capture is over every frame carrying the Sequence, the trash's included, whatever the search matches of it, so a recycle or a
+   * restore never moves a group between pages: a moved group would repeat frames already shown or skip a group not yet shown. It
+   * still moves when the frames carrying it change: a move out of triage of its earliest frames (which clears their Sequence), a
+   * Curation Undo putting an earlier Pick back, a merge at import (an earlier Sequence's frames join) and a purge, which deletes
+   * rows. Then a group already shown can come again after the cursor; the grid drops a cell it already shows as a page lands
+   * (`dropRepeatedCells` in `infinite-scroll.js`). The header names the Sequence by it. `sequence_frames` ([[SequenceFrameRow]])
+   * materializes the matching frames with it for the cursor to compare; it costs the Library's frames of the matching Sequences
+   * (through `asset_sequence`), not the library. A Sequence with no capture time follows those with one on both engines.
+   * Continuation and the per-group counts work as [[groupedByLocation]]'s.
    */
   def groupedBySequence(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
@@ -546,18 +551,17 @@ object SearchQueries:
     val frame = WithSqlExpr.get(frames)
     val framePosition = Position(frame.id, nullDay, frame.sortValue, frame.secondSortValue)
 
-    /** The matches that carry a Sequence, as [[SequenceFrameRow]] has them */
+    /** The matches that carry a Sequence, as `sequence_matches` has them: [[SequenceFrameRow]]'s columns but the first capture */
     def framesOf[Q, R](relation: Select[Q, R], asset: AssetRow[Expr], position: Position): SqlStr =
-      val firstCapture =
-        Expr[Option[LocalDateTime]](implicit ctx => sql"MIN(${asset.originalCreatedAt}) OVER (PARTITION BY ${asset.sequenceId})")
       val taken = Expr[SortValue](implicit ctx => sql"${position.taken}")
-      val projected = relation.map(_ => (position.id, asset.sequenceId, firstCapture, sortValueOf(position), taken))
+      val projected = relation.map(_ => (position.id, asset.sequenceId, sortValueOf(position), taken))
       Db.render(projected, engine.dialect).withCompleteQuery(false)
 
     /**
      * Rows strictly after the anchor: its own Sequence's rows after it by sort, or a later group. A Sequence is told by its ID
-     * before its first capture, which moves when the frame that set it leaves: the anchor's Sequence's frames already shown must
-     * not count as a later group, and those still to come must not be lost.
+     * before its first capture, which a move out of triage, an Undo or a merge can move: the anchor's Sequence's frames already
+     * shown must not count as a later group, and those still to come must not be lost. A recycle or a restore moves no first
+     * capture, so neither repeats nor skips a Sequence.
      */
     def afterSequence(cursor: SearchCursor): Expr[Boolean] =
       val sequenceId = cursor.groupId.get
@@ -624,7 +628,18 @@ object SearchQueries:
           sql"${frame.firstCapturedAt} ASC NULLS LAST, ${frame.sequenceId} ASC, ${orderWithinGroup(engine, query, framePosition)}",
           SqlStr.raw(s" LIMIT ${query.rpp + 1}")
         )
-        sql"""sequence_frames $sequenceColumns AS MATERIALIZED ($sequenceFrames),
+        // Each matching Sequence's first capture over every frame carrying it, in the trash or not and whatever the search
+        // matches of it, so a recycle or a restore never moves its group
+        val firstCaptures = SqlStr.raw(
+          s"SELECT ${FieldConst.Asset.SEQUENCE_ID} AS sequence_id, MIN(${FieldConst.Asset.ORIGINAL_CREATED_AT}) AS first_captured_at " +
+            s"FROM ${AssetRow.tableName} WHERE ${FieldConst.REPO_ID} = ")
+        val ofTheMatches = SqlStr.raw(
+          s" AND ${FieldConst.Asset.SEQUENCE_ID} IN (SELECT sequence_id FROM sequence_matches) GROUP BY ${FieldConst.Asset.SEQUENCE_ID}")
+        sql"""sequence_matches (id, sequence_id, sort_value, second_sort_value) AS MATERIALIZED ($sequenceFrames),
+          sequence_frames $sequenceColumns AS MATERIALIZED (
+            SELECT m.id, m.sequence_id, s.first_captured_at, m.sort_value, m.second_sort_value
+              FROM sequence_matches AS m
+                   JOIN ($firstCaptures$repositoryId$ofTheMatches) AS s ON s.sequence_id = m.sequence_id),
           sequenced $sequenceColumns AS MATERIALIZED ($sequenced), unsequenced $sequenceColumns AS MATERIALIZED ($unsequenced),
           candidates $sequenceColumns AS MATERIALIZED (
             SELECT $sequenceColumnList FROM sequenced UNION ALL SELECT $sequenceColumnList FROM unsequenced)"""

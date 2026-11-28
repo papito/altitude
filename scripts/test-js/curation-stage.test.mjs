@@ -1,12 +1,12 @@
 /**
  * The frames Curation's stage shows when a set is read again (`altitude/static/js/alpine/components/curation-stage.js`):
- * what the view held where it remains, else the opening frames, never one frame left alone by a fallback. Run by
- * `make test-js`.
+ * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the view
+ * a recycling's Undo reads the set again in. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { stageOf } from "../../altitude/static/js/alpine/components/curation-stage.js"
+import { stageOf, viewAfterUndo } from "../../altitude/static/js/alpine/components/curation-stage.js"
 
 /** A set re-read after recycling: the rail opens on C1 pinned beside C2, and `gone` are no longer in it */
 function reread(view, { gone = [], openingPinnedId = "C1", openingFocusedId = "C2" } = {}) {
@@ -78,4 +78,17 @@ test("A pinned frame focused on purpose stays one frame on the stage, and a one-
         ),
         { pinnedId: "C2", focusedId: "C2" },
     )
+})
+
+test("A recycling's Undo gives back the Picks it took, beside the Picks made since, and the stage frame its place", () => {
+    // A and B picked, Shift+1 recycles A by mistake: the read after it dropped A from the Picks, and Z brings it back
+    const undoneView = { pinnedId: "A", focusedId: "B", pickIds: ["A", "B"], zoomPersonId: null }
+    const current = { pinnedId: "B", focusedId: "C", pickIds: ["B"], zoomPersonId: "anna" }
+    assert.deepEqual(
+        viewAfterUndo({ current, undoneView, stage: { pinnedId: "A", focusedId: "B" }, restored: ["A"] }),
+        { pinnedId: "A", focusedId: "B", pickIds: ["B", "A"], zoomPersonId: "anna" },
+    )
+
+    // A Bundle's recycling moved no stage frame; a Pick the Undo could not restore (a duplicate left in the trash) stays out
+    assert.deepEqual(viewAfterUndo({ current, undoneView, stage: null, restored: [] }), current)
 })

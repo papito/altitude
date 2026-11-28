@@ -8,7 +8,7 @@ import org.scalatest.matchers.should.Matchers.{ be, should, shouldBe, shouldEqua
 
 import scala.util.Random
 
-import altitude.core.{ Altitude, Const, FieldConst, SearchCursorException }
+import altitude.core.{ Altitude, Const, FieldConst, RequestContext, SearchCursorException }
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.{ Asset, Person }
 import altitude.core.service.FaceDetectionService
@@ -960,23 +960,24 @@ import altitude.core.util.*
     intercept[SearchCursorException](continue(first.nextCursor.get, SearchGrouping(GroupBy.Location), sort, rpp = 2))
   }
 
-  test("Recycling the frame that set a Sequence's first capture repeats nothing of its group on the next page") {
+  test("Recycling the frame that set a Sequence's first capture moves no group, so nothing of it repeats") {
 
     /**
      * Setup:
      *
-     * A Sequence of three frames, 10:00 to 12:00, one in another Sequence at 10:30 and one more Sequence of three, read one to
-     * two a page by capture time. The first frame of the anchor's group is recycled before the page is continued.
+     * A Sequence of three frames, 10:00 to 12:00, another of two at 10:30 and 10:31, one more Sequence of three the next day and
+     * one of a single frame the day after, read two a page by capture time. The first frame of the anchor's group is recycled
+     * before the page is continued.
      *
      * Assertions:
      *
-     * The group's first capture has moved past its cursor's, and yet the frames already shown do not come back: its other frames
-     * follow, and a page opening on it says it continues the group, with its count down by one.
+     * A group is ordered by the first capture of every frame carrying its Sequence, the trash's included, so the recycle moves
+     * nothing: the group goes on with its last frame, the 10:30 Sequence follows, and no frame already shown comes back. A page
+     * opening on a group continued says so, with its count down by one.
      *
      * Edge cases:
      *
-     * Where the move puts another Sequence ahead of the anchor's, that Sequence comes first and is not lost. A Sequence the
-     * anchor's frames left altogether moves on to the groups after it, with its frames in No sequence.
+     * A Sequence the anchor's frames left altogether moves on to the groups after it, with its frames in No sequence.
      */
     val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
     val grouping = SearchGrouping(GroupBy.Sequence)
@@ -984,14 +985,14 @@ import altitude.core.util.*
       persistDated("2026-09-06T10:00:00", "a.jpg"),
       persistDated("2026-09-06T11:00:00", "b.jpg"),
       persistDated("2026-09-06T12:00:00", "c.jpg"))
-    val overtaking = persistDated("2026-09-06T10:30:00", "d.jpg")
+    val following = List(persistDated("2026-09-06T10:30:00", "d.jpg"), persistDated("2026-09-06T10:31:00", "d2.jpg"))
     val staying = List(
       persistDated("2026-09-07T10:00:00", "e.jpg"),
       persistDated("2026-09-07T11:00:00", "f.jpg"),
       persistDated("2026-09-07T12:00:00", "g.jpg"))
     val last = persistDated("2026-09-08T10:00:00", "h.jpg")
     val movedId = inSequence(moved)
-    val overtakingId = inSequence(List(overtaking))
+    val followingId = inSequence(following)
     inSequence(staying)
     val lastId = inSequence(List(last))
 
@@ -1001,13 +1002,12 @@ import altitude.core.util.*
 
     val second = continue(first.nextCursor.get, grouping, sort, rpp = 2)
     second.groups.map(group => (group.key.cursorGroupId, group.total)) shouldEqual
-      List((Some(overtakingId), 1), (Some(movedId), 2))
-    second.continuesGroup shouldBe false
-    ids(second) shouldEqual List(overtaking.id, moved(2).id)
+      List((Some(movedId), 2), (Some(followingId), 2))
+    second.continuesGroup shouldBe true
+    ids(second) shouldEqual List(moved(2).id, following.head.id)
 
-    // A group that was not overtaken continues under its header
-    val third = continue(second.nextCursor.get, grouping, sort, rpp = 2)
-    ids(third) shouldEqual staying.take(2).map(_.id)
+    val third = continue(second.nextCursor.get, grouping, sort, rpp = 3)
+    ids(third) shouldEqual following(1).id :: staying.take(2).map(_.id)
     testApp.service.library.recycleAssets(Set(staying.head.id))
     val fourth = continue(third.nextCursor.get, grouping, sort, rpp = 1)
     ids(fourth) shouldEqual List(staying(2).id)
@@ -1020,6 +1020,73 @@ import altitude.core.util.*
     fifth.continuesGroup shouldBe false
     fifth.groups.map(_.key.cursorGroupId) shouldEqual List(Some(lastId), None)
     ids(fifth) shouldEqual List(last.id, staying(1).id, staying(2).id)
+  }
+
+  test("Restoring a Sequence's earliest frame moves no group, so none is skipped") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of frames at 10:00 and 11:00, and another whose frame at 09:00 is in the trash and whose frame at 13:00 is not,
+     * read two a page by capture time. The frame at 09:00 is restored before the page is continued.
+     *
+     * Assertions:
+     *
+     * The second Sequence is ordered by its frame in the trash, so it comes first and the restore moves it nowhere: every frame
+     * out of the trash when the walk began is shown exactly once.
+     *
+     * Edge cases:
+     *
+     * Ordered by its frames out of the trash, the second Sequence would have come after the first, and the restore would have put
+     * it behind the cursor, skipping it whole.
+     */
+    val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
+    val grouping = SearchGrouping(GroupBy.Sequence)
+    val shown = List(persistDated("2026-09-06T10:00:00", "a.jpg"), persistDated("2026-09-06T11:00:00", "b.jpg"))
+    val restored = persistDated("2026-09-06T09:00:00", "c.jpg")
+    val later = persistDated("2026-09-06T13:00:00", "d.jpg")
+    inSequence(shown)
+    inSequence(List(restored, later))
+    testApp.service.library.recycleAssets(Set(restored.id))
+
+    val first = firstPage(grouping, sort, rpp = 2)
+    testApp.service.library.restoreRecycledAssets(Set(restored.id))
+    val second = continue(first.nextCursor.get, grouping, sort, rpp = 2)
+
+    (ids(first) ++ ids(second)) shouldEqual List(later.id, shown.head.id, shown(1).id)
+    second.nextCursor shouldBe None
+  }
+
+  test("Moving a Sequence's earliest frame out of it moves its group, so the next page repeats what was shown of it") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of frames at 10:00:00 and 10:00:40, and another of frames at 10:00:10 and 10:00:20, read three a page by capture
+     * time, so the first page ends inside the second Sequence. The first Sequence's 10:00:00 frame is then moved into a folder,
+     * which takes it out of triage and so out of the Sequence.
+     *
+     * Assertions:
+     *
+     * No frame carries the Sequence at 10:00:00 any more, so its first capture moves to 10:00:40, after the cursor's: the next
+     * page goes on with the second Sequence and then brings the first again, under a header of its own, with its 10:00:40 frame
+     * shown on the first page. The server keeps no record of what a client was shown; the grid drops a cell it already shows as a
+     * page lands (`dropRepeatedCells` in `infinite-scroll.js`), so the frame keeps one cell.
+     */
+    val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
+    val grouping = SearchGrouping(GroupBy.Sequence)
+    val moved = List(persistDated("2026-09-06T10:00:00", "a.jpg"), persistDated("2026-09-06T10:00:40", "b.jpg"))
+    val overtaken = List(persistDated("2026-09-06T10:00:10", "c.jpg"), persistDated("2026-09-06T10:00:20", "d.jpg"))
+    val movedId = inSequence(moved)
+    val overtakenId = inSequence(overtaken)
+
+    val first = firstPage(grouping, sort, rpp = 3)
+    ids(first) shouldEqual List(moved.head.id, moved(1).id, overtaken.head.id)
+    testApp.service.library.moveAssetsToFolder(Set(moved.head.id), RequestContext.getRepository.rootFolderId)
+
+    val second = continue(first.nextCursor.get, grouping, sort, rpp = 3)
+    second.groups.map(_.key.cursorGroupId) shouldEqual List(Some(overtakenId), Some(movedId), None)
+    ids(second) shouldEqual List(overtaken(1).id, moved(1).id, moved.head.id)
   }
 
   test("Text of exclusions alone is traversed under the Relevance sort by the tiebreakers") {

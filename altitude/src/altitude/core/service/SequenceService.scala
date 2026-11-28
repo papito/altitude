@@ -16,7 +16,7 @@ import altitude.core.util.SequenceRule
  * Puts the still images of one burst in a Sequence as their imports complete. A Sequence has no row of its own: it is the
  * `sequence_id` its members share, and exists while some asset carries it; a frame recycled from triage keeps it. A frame with a
  * capture time pairs by time and likeness; one without, by likeness alone among the `undatedCandidates` newest undated frames of
- * its size (a per-core cap, a parameter so a test can set its own). The two kinds never share a Sequence.
+ * its size (`Const.Sequence.UNDATED_CANDIDATES`, a parameter so a test can set its own). The two kinds never share a Sequence.
  */
 class SequenceService(val app: Altitude, undatedCandidates: Int):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -45,7 +45,7 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
 
   /** The dated candidates of the asset that are frames of its scene */
   private def datedMatches(asset: Asset, settings: Settings): List[Asset] =
-    dao.getSequenceCandidates(asset, settings.sequenceMaxGapMs).filter(SequenceRule.matches(asset, _, settings))
+    dao.getSequenceCandidates(asset, settings.sequenceMaxGapMs)(SequenceRule.matches(asset, _, settings)).kept
 
   /** The undated candidates, up to the cap, that are frames of the asset's scene */
   private def undatedMatches(asset: Asset, settings: Settings): List[Asset] =

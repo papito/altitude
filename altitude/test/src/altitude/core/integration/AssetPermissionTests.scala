@@ -33,6 +33,15 @@ import altitude.core.util.Query
   private def as[T](permissions: Permission*)(f: => T): T =
     RequestContext.permissions.withValue(Permissions.of(permissions*))(f)
 
+  /** A Curation Undo sealed for the context's account, putting back the frames and each Pick's Sequence, as no outcome answered */
+  private def undoOf(assetIds: Set[String], sequenceOf: Map[String, String] = Map.empty): String =
+    testApp.service.undoSigner.seal(
+      Restoration(assetIds, sequenceOf, Memberships()),
+      RequestContext.getRepository.persistedId,
+      RequestContext.account.value.map(_.persistedId).getOrElse(""),
+      java.time.Instant.now.plusSeconds(60)
+    )
+
   test("Recycling a sorted asset takes Recycle, and a triaged one a Curate Permission") {
 
     /**
@@ -185,8 +194,8 @@ import altitude.core.util.Query
      * Assertions:
      *
      * Resolving a set with the other account's frame among the recycled ones, or kept, is refused (`ForbiddenException`) and
-     * recycles nothing; a set of its own frames resolves. Reopening it with the other account's frame named as a Pick is refused
-     * and restores nothing; reopened as resolved, it restores the recycled frame.
+     * recycles nothing; a set of its own frames resolves. An Undo naming the other account's frame as a Pick going back in a
+     * Sequence is refused and restores nothing; the resolve's own Undo restores the recycled frame.
      *
      * Edge cases:
      *
@@ -201,13 +210,14 @@ import altitude.core.util.Query
     an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.resolve(ids(others), ids(drop), None))
     recycledIds shouldBe empty
 
-    as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop), None))
+    val resolved = as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop), None))
     recycledIds shouldBe ids(drop)
 
-    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.reopen(ids(keep, others), ids(drop), Map.empty))
+    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(
+      curation.reopen(undoOf(ids(drop), Map(others.persistedId -> UUID.randomUUID.toString))))
     recycledIds shouldBe ids(drop)
 
-    as(Permission.CurateOwn)(curation.reopen(ids(keep), ids(drop), Map.empty)).restored shouldBe ids(drop)
+    as(Permission.CurateOwn)(curation.reopen(resolved.undo)).restored shouldBe ids(drop)
 
     as(Permission.CurateAll)(curation.resolve(ids(others), ids(drop), None))
     recycledIds shouldBe ids(drop)
@@ -222,8 +232,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Reopening a set with that frame as its Pick, to be put back in its Sequence, is refused (`ForbiddenException`): the rule is
-     * checked over every triaged asset of the Library among the Picks, live or not, as `setSequence` writes each of them.
+     * An Undo with that frame as its Pick, to be put back in its Sequence, is refused (`ForbiddenException`): the rule is checked
+     * over every triaged asset of the Library among the Picks, live or not, as any of them may be written.
      */
     val others = theirs(isTriaged = true)
     val sequenceId = UUID.randomUUID.toString
@@ -231,7 +241,7 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(ids(others))
 
     an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(
-      testApp.service.curation.reopen(ids(others), Set.empty, Map(others.persistedId -> sequenceId)))
+      testApp.service.curation.reopen(undoOf(Set.empty, Map(others.persistedId -> sequenceId))))
   }
 
   test("Curate own is shown only its own frames in Curation") {
@@ -326,8 +336,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Resolving or reopening with the other account's frame beside the other Library's frame or an unknown ID is a
-     * `NotFoundException`, never a `ForbiddenException`, and recycles or restores nothing.
+     * Resolving with the other account's frame beside the other Library's frame or an unknown ID, or reopening an Undo that names
+     * them so, is a `NotFoundException`, never a `ForbiddenException`, and recycles or restores nothing.
      */
     val own = mine(isTriaged = true)
     val others = theirs(isTriaged = true)
@@ -343,8 +353,8 @@ import altitude.core.util.Query
     as(Permission.CurateOwn) {
       an[NotFoundException] should be thrownBy curation.resolve(ids(others, foreign), Set.empty, None)
       an[NotFoundException] should be thrownBy curation.resolve(ids(own), ids(others) + unknown, None)
-      an[NotFoundException] should be thrownBy curation.reopen(ids(others, foreign), Set.empty, Map.empty)
-      an[NotFoundException] should be thrownBy curation.reopen(ids(own), ids(others) + unknown, Map.empty)
+      an[NotFoundException] should be thrownBy curation.reopen(undoOf(ids(foreign), Map(others.persistedId -> unknown)))
+      an[NotFoundException] should be thrownBy curation.reopen(undoOf(ids(others) + unknown, Map(own.persistedId -> unknown)))
     }
     recycledIds shouldBe empty
   }

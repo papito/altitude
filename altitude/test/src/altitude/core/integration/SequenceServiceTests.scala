@@ -88,28 +88,29 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("A burst across midnight pairs, and so does one under a gap longer than a day") {
+  test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
 
     /**
      * Setup:
      *
      * A frame a second before midnight and the next a second after it, so the candidate window spans two calendar days. Then,
-     * under a two-day gap, a frame thirty hours earlier, so the window spans five days with the frame's day strictly inside it.
+     * under the longest gap the Setting takes, ten minutes, a frame nine minutes after midnight, whose window reaches back into
+     * the first day.
      *
      * Assertions:
      *
-     * The frames around midnight share a Sequence, and the earlier frame joins it: every day of the window is read, not only its
-     * first and last.
+     * The frames around midnight share a Sequence, and the later frame joins it: both days of the window are read, its first and
+     * last.
      */
     val before = importFrame(frame(0), taken = Some("2024:06:01 23:59:59"))
     val after = importFrame(frame(1), taken = Some("2024:06:02 00:00:01"))
     after.sequenceId should not be None
     stored(before).sequenceId shouldBe after.sequenceId
 
-    val thirtyHoursEarlier = withSetting(Settings.SEQUENCE_MAX_GAP_MS, (2 * 24 * 3600 * 1000).toString) {
-      importFrame(frame(2), taken = Some("2024:05:31 17:59:59"))
+    val nineMinutesLater = withSetting(Settings.SEQUENCE_MAX_GAP_MS, "600000") {
+      importFrame(frame(2), taken = Some("2024:06:02 00:09:00"))
     }
-    thirtyHoursEarlier.sequenceId shouldBe after.sequenceId
+    nineMinutesLater.sequenceId shouldBe after.sequenceId
   }
 
   test("A candidate a concurrent move sorts is not stamped with a Sequence") {
@@ -419,6 +420,52 @@ import altitude.core.util.SequenceRule
 
     importFrame(frame(4))
     read(limit = 100).scanned shouldBe 3
+  }
+
+  test("The dated read returns only the matches at the frame's size and on its camera, and counts the rows it scanned") {
+
+    /**
+     * Setup:
+     *
+     * Dated imports a second apart under strict thresholds, so the import pairs none and the read is tested alone: a burst frame,
+     * the different picture, a half-size frame, a frame on another camera, one naming no camera, and a new burst frame. The new
+     * frame's dated matches are read through the DAO under the default rule, and with a test that refuses everything.
+     *
+     * Assertions:
+     *
+     * The read keeps the burst frame and scans two rows: that one and the different picture, which share the new frame's size and
+     * camera. Refusing everything, it keeps none and still scans two.
+     *
+     * Edge cases:
+     *
+     * The half-size frame and the frames of another camera, or naming none, are filtered out in SQL and never scanned, so a gap
+     * raised for an event shoot costs the frames that could pair, not every frame shot meanwhile. A frame naming no camera reads
+     * the ones naming none.
+     */
+    val (first, newFrame) = withStrictThresholds {
+      val first = importFrame(frame(0), taken = Some(takenAt(0)))
+      importFrame(otherPicture, taken = Some(takenAt(1)))
+      importFrame(frame(2, scale = 0.5), taken = Some(takenAt(2)))
+      importFrame(frame(3), taken = Some(takenAt(3)), model = Some("Nikon Z8"))
+      importFrame(frame(4), taken = Some(takenAt(4)), model = None)
+      (first, importFrame(frame(5), taken = Some(takenAt(5))))
+    }
+    stored(newFrame).sequenceId shouldBe None
+    val settings = testApp.settings.current
+
+    def read(of: Asset, keep: Asset => Boolean) =
+      testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(of, gapMs = 60000)(keep))
+
+    val matches = read(newFrame, SequenceRule.matches(newFrame, _, settings))
+    matches.kept.map(_.persistedId) shouldBe List(first.persistedId)
+    matches.scanned shouldBe 2
+
+    val none = read(newFrame, _ => false)
+    none.kept shouldBe empty
+    none.scanned shouldBe 2
+
+    val noCamera = importFrame(frame(6), taken = Some(takenAt(6)), model = None)
+    read(stored(noCamera), _ => true).scanned shouldBe 1
   }
 
   test("Undated frames of one scene share a Sequence, and a dated frame of it joins neither") {
@@ -934,9 +981,8 @@ import altitude.core.util.SequenceRule
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
 
-    // A write transaction: the candidates are locked until it ends
-    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 60000))
-    val candidate = candidates.find(_.id == first.id).value
+    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 60000)(_ => true))
+    val candidate = candidates.kept.find(_.id == first.id).value
     SceneModel.values.foreach(model => candidate.sceneEmbeddings.of(model).value.values.length shouldBe model.dimensions)
 
     val results = testApp.service.library.search(new SearchQuery(rpp = 10)).records

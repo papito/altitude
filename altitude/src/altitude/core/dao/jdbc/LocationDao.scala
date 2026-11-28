@@ -159,6 +159,9 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
 
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).map(makeModel)
 
+  override def getMemberships(assetIds: Set[String]): Map[String, Set[String]] =
+    membershipsIn(membershipTable, FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID, assetIds)
+
   override def getAssetsInAnyLocation(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty[String]
 

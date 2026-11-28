@@ -4,7 +4,7 @@ import { isModalActive } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
-import { assetIdOf } from "../search-results/cells.js"
+import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { runSearch } from "../search-results/search.js"
 
@@ -138,8 +138,13 @@ export function registerCurationListeners(app) {
     /**
      * The selection is reset however Curation ended, or the next selection would be additive. The grid
      * keeps its scroll: recycled frames leave it as Recycle takes them, a cleared Sequence's group loses
-     * its Curate button, and kept frames stay under their old header until the next search. The map has
-     * no cells, so it searches again.
+     * its Curate button, and kept frames stay under their old header until the next search; a later page
+     * that holds one again, under No sequence, brings no second cell (`dropRepeatedCells` in
+     * `infinite-scroll.js`). The grid searches again instead when
+     * it cannot tell the counts from its cells: the map has none, a recycled frame with no cell (on a
+     * page not loaded, as a walk of the queue leaves most) leaves the total and its group's count where
+     * they were, and with Curate own alone a Curate button counts the account's frames, which a header's
+     * count does not.
      */
     document.body.addEventListener(Const.events.curationClosed, (event) => {
         const { recycledIds, clearedSequenceIds } = event.detail
@@ -150,7 +155,11 @@ export function registerCurationListeners(app) {
         Alpine.store(Const.state.selectedAssets).reset()
 
         if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
-            if (Alpine.store(Const.state.searchParams).showsMap()) {
+            const searchesAgain =
+                Alpine.store(Const.state.searchParams).showsMap() ||
+                recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
+                !context.holds(Const.permission.curateAll)
+            if (searchesAgain) {
                 runSearch()
             } else {
                 app.assetActions.removeAssetsFromGrid(recycledIds)

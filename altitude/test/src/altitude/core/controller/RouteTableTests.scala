@@ -682,26 +682,17 @@ import altitude.core.routes.decorators.requirePermission
           )
         )
     }.needs(Permission.CurateOwn, Permission.CurateAll),
-    probed(POST, "/api/curation/r/:repoId/reopen") {
+    probed(POST, "/api/curation/r/:repoId/recycle") {
       fx =>
         List(
           Probe(
-            404,
-            body = json(
-              Api.Field.Curation.KEEP_IDS -> ids(fx.myAsset),
-              Api.Field.Curation.RECYCLE_IDS -> ids(fx.recycled),
-              Api.Field.Curation.SEQUENCE_OF -> ujson.Obj())
-          ),
-          Probe(
-            404,
-            body = json(
-              Api.Field.Curation.KEEP_IDS -> ids(fx.frames.head),
-              Api.Field.Curation.RECYCLE_IDS -> ids(),
-              Api.Field.Curation.SEQUENCE_OF -> ujson.Obj(fx.frames.head -> fx.sequence)
-            )
-          )
-        )
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids(fx.frames*)),
+            why = "recycling leaves out assets that are not the repository's, so its Undo names none of them"))
     }.needs(Permission.CurateOwn, Permission.CurateAll),
+    // Its body is an Undo, sealed for the Library and account it was answered in: one of another Library is refused as no longer
+    // valid (`CurationServiceTests`)
+    none(POST, "/api/curation/r/:repoId/reopen").needs(Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/htmx/curation/r/:repoId").needs(Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/htmx/curation/r/:repoId/queue").needs(Permission.CurateOwn, Permission.CurateAll),
     probed(GET, "/htmx/curation/r/:repoId/sequence/:sequenceId") {

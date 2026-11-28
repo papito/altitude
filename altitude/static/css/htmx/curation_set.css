@@ -300,6 +300,12 @@
   border-radius: var(--chip-border-radius);
 }
 
+/* A pane loading a new frame shows no lens: the lens holds the frame before it until the Loupe redraws it on the new one's load,
+   so it would show the old frame's pixels under the new one's name and Histogram */
+#curationStage .pane.loading .loupe {
+  visibility: hidden;
+}
+
 /* The lens stands in for the pointer, so the pointer never covers the detail */
 #curationStage .pane:has(> .loupe:not([hidden])) img {
   cursor: none;

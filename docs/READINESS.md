@@ -274,7 +274,7 @@ Accepted uploads lost on restart are under [Running and upgrading](#running-and-
   - Fix: serve shares without metadata by default. `requireLoginOrSignature` ([decorators]) already tells shares from owners, so a watermark could also apply to shares only.
 - [ ] A signed URL serves an asset in the trash or in triage: only a Guest is kept from those ([decorators] `maySeeAsset`), and a signed request has no account. LOW while nothing signs a URL, MEDIUM once share links exist. (unconfirmed)
   - Fix: share links check that the asset is outside the trash and triage, and recycling revokes them.
-- [ ] The signing key is stored in the clear in the database (`system.signing_key`), so a leaked database or backup can sign a URL for any item of any Library. [LOW]
+- [ ] The signing key is stored in the clear in the database (`system.signing_key`), so a leaked database or backup can sign a URL for any item of any Library, or a Curation Undo ([UndoSigner]) that restores frames, Sequences and album memberships for an account that can curate them. A forged Undo still restores only frames whose `recycled_at` is the stamp it names, and a genuine one replayed within its day undoes nothing recycled again since. [LOW]
 - [ ] The audit log records the account events alone. The `audit_event` table, which the code only appends to, holds each with its actor and target as snapshots, in the transaction of its change, logged at INFO once that commits ([AuditService] `record`, [AuditServiceTests]): logins, successful and failed, with the client IP ([UserService] `loginAndSetUser`), and accounts created, edited, deactivated, reactivated and deleted, Permission and type changes, passwords set and a refused change of one's own password, with the client IP of the request ([UserService], [AccountManagementTests]). Nothing else is recorded: a refused repository, a non-Admin and a bad signature are WARNs ([decorators]), and recycling, purging, Settings saves and shares are not audited. There is no Admin view. Effort: M.
   - Fix: record recycle and purge, settings saves and share creation, with an Admin view.
 
@@ -548,6 +548,7 @@ Entries leave this list when their items close.
 [StagingService]: ../altitude/src/altitude/core/service/StagingService.scala
 [StatsService]: ../altitude/src/altitude/core/service/StatsService.scala
 [SystemService]: ../altitude/src/altitude/core/service/SystemService.scala
+[UndoSigner]: ../altitude/src/altitude/core/service/UndoSigner.scala
 [UserService]: ../altitude/src/altitude/core/service/UserService.scala
 [VideoService]: ../altitude/src/altitude/core/service/VideoService.scala
 [FileStoreService]: ../altitude/src/altitude/core/service/filestore/FileStoreService.scala

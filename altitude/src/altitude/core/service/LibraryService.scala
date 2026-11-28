@@ -356,7 +356,7 @@ class LibraryService(val app: Altitude):
 
   private def restoreRecycledAsset(asset: Asset): Unit =
     logger.debug(s"Restoring recycled asset [${asset.persistedId}]")
-    app.service.asset.setRecycledProp(asset, isRecycled = false)
+    app.service.asset.setRecycled(Set(asset.persistedId), None)
 
     // An asset recycled from Triage has no folder
     if !asset.isTriaged then
@@ -401,6 +401,8 @@ class LibraryService(val app: Altitude):
               FieldConst.Asset.IS_TRIAGED -> false,
               FieldConst.Asset.SEQUENCE_ID -> None)
           ))
+        // Out of the trash, if it came from there
+        app.service.asset.clearRecycledAt(restored.map(_.persistedId).toSet)
 
         // A recycled asset counts as recycled even when it was recycled from triage and keeps its triage flag, and an asset moved
         // from one folder to another stays sorted
@@ -418,21 +420,20 @@ class LibraryService(val app: Altitude):
 
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
-   * (`AssetRules.requireRecycle`) recycles nothing
+   * (`AssetRules.requireRecycle`) recycles nothing. Answers the assets it recycled and the album and Location memberships it took
+   * them out of, which only the Undo of a Curation recycling puts back.
    */
-  def recycleAssets(assetIds: Set[String]): Unit =
+  def recycleAssets(assetIds: Set[String]): RecycleResult =
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
       logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable")
 
-      if assetsToRecycle.nonEmpty then
-        val assetQuery = new Query().add(FieldConst.ID -> Query.IN(assetsToRecycle.map(_.persistedId).toSet[Any]))
-
-        app.service.asset.updateByQuery(
-          query = assetQuery,
-          data = Map(FieldConst.Asset.IS_RECYCLED -> true)
-        )
+      if assetsToRecycle.isEmpty then RecycleResult(Set.empty, Memberships(), None)
+      else
+        // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
+        val recycledAt = Util.utcNow
+        app.service.asset.setRecycled(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt))
 
         // Only the assets not already in the recycle bin are counted and lose their faces
         app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
@@ -441,9 +442,12 @@ class LibraryService(val app: Altitude):
         app.service.person.recycleFacesForAssets(recycledIds)
 
         // Albums and Locations only point at assets; a recycled asset leaves every one of them and a restore does not bring
-        // it back
+        // it back. What it left is read first, for a Curation Undo to put back
+        val memberships =
+          Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
         app.service.album.removeAssetsFromAllAlbums(recycledIds)
         app.service.location.removeAssetsFromAllLocations(recycledIds)
+        RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
     }
 
   def purgeRecycleBin(): Unit =

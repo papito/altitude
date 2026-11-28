@@ -287,24 +287,30 @@ import altitude.core.models.SettingType
       Map(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "200", Settings.FACE_DETECTION_MIN_FACE_SIZE -> "200")) shouldBe empty
   }
 
-  test("The hash distance is capped at the bits of a hash, and an uncapped whole number takes any large value") {
+  test("The hash distance and the Sequence gap are capped, and an uncapped whole number takes any large value") {
 
     /**
      * Setup:
      *
-     * Hash distances at and past the 64 bits of a hash, and a Sequence time gap of an hour.
+     * Hash distances at and past the 64 bits of a hash, Sequence time gaps of ten minutes and a millisecond more, and an Import
+     * history kept for ten years.
      *
      * Assertions:
      *
-     * A distance of 64 is valid and 65 is refused, saying why. The time gap, a whole number with a minimum but no maximum, takes
-     * the hour.
+     * A distance of 64 is valid and 65 is refused, saying why. A gap of ten minutes is valid and one past it refused, since an
+     * import compares its frame with every frame of the window. The Import history's days, a whole number with a minimum but no
+     * maximum, take the ten years.
      */
     testApp.settings.validate(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "64")) shouldBe empty
     testApp.settings.validate(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "65")) shouldBe
       Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "Must be at most 64")
 
-    // An hour's gap: Integer(min) alone caps nothing
-    testApp.settings.validate(Map(Settings.SEQUENCE_MAX_GAP_MS -> "3600000")) shouldBe empty
+    testApp.settings.validate(Map(Settings.SEQUENCE_MAX_GAP_MS -> "600000")) shouldBe empty
+    testApp.settings.validate(Map(Settings.SEQUENCE_MAX_GAP_MS -> "600001")) shouldBe
+      Map(Settings.SEQUENCE_MAX_GAP_MS -> "Must be at most 600000")
+
+    // Integer(min) alone caps nothing
+    testApp.settings.validate(Map(Settings.IMPORT_HISTORY_DAYS -> "3650")) shouldBe empty
   }
 
   test("The Sequence Settings open the Triage section, Live on both engines, in the order of the screen") {

@@ -26,8 +26,11 @@ import altitude.core.models.Settings
  */
 object CurationRule:
 
-  /** One Person's Faces compare on sharpness only within this factor of box area: sharpness falls as a face fills the frame */
-  private val SIMILAR_SIZE_FACTOR = 2L
+  /**
+   * One Person's Faces compare on sharpness only within this factor of box area at the measurement box, where their sharpness was
+   * measured: sharpness falls as a face fills the frame
+   */
+  private val SIMILAR_SIZE_FACTOR = 2.0
 
   def assess(frames: List[CurationFrame], settings: Settings): CurationSet =
     val inCaptureOrder = frames.sorted(captureOrder)
@@ -123,7 +126,10 @@ object CurationRule:
       compared = for
         face <- faces
         sharpness <- face.sharpness
-        best <- facesOf(person, others).filter(isSimilarSize(face, _)).flatMap(_.sharpness).maxOption
+        best <- others
+          .flatMap(other => facesOf(person, List(other)).filter(isSimilarSize(face, frame, _, other)))
+          .flatMap(_.sharpness)
+          .maxOption
       yield FaceSharpness(person, sharpness, best)
       // The margin over the ratio, which needs no division by a best of 0
       bestCompared <- compared.maxByOption(reason => reason.sharpness - ratio * reason.best)
@@ -197,6 +203,14 @@ object CurationRule:
   private def facesByPerson(frame: CurationFrame): List[(String, List[Face])] =
     personIds(frame).distinct.map(person => person -> frame.faces.filter(_.personId.contains(person)))
 
-  private def isSimilarSize(face: Face, other: Face): Boolean =
-    val (area, otherArea) = (face.width.toLong * face.height, other.width.toLong * other.height)
+  /**
+   * Whether two Faces, each of its frame, are of a similar size as measured: their box areas scaled by each frame's fit into the
+   * measurement box, so a face framed alike in a 45 MP frame and a 12 MP one is compared, and one of the same pixel width is not
+   */
+  private def isSimilarSize(face: Face, frame: CurationFrame, other: Face, otherFrame: CurationFrame): Boolean =
+    val (area, otherArea) = (measuredArea(face, frame), measuredArea(other, otherFrame))
     Math.max(area, otherArea) <= SIMILAR_SIZE_FACTOR * Math.min(area, otherArea)
+
+  private def measuredArea(face: Face, frame: CurationFrame): Double =
+    val scale = ImageMeasurement.fitScale(frame.asset.width, frame.asset.height)
+    face.width.toDouble * face.height * scale * scale

@@ -113,8 +113,10 @@ object Api:
       val SEQUENCE_OF = "sequenceOf"
       // The Sequence a set was read as; a selection's resolve has none
       val SEQUENCE_ID = "sequenceId"
-      // The frames a resolve recycled
+      // The frames a resolve or a recycling recycled
       val RECYCLED = "recycled"
+      // An outcome's Undo, sealed: what a reopen puts back
+      val UNDO = "undo"
       val COUNT = "count"
 
     // The Edit's JSON API: a save's body and the state it answers

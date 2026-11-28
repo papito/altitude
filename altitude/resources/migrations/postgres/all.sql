@@ -209,6 +209,9 @@ CREATE TABLE asset (
   is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
   is_recycled BOOLEAN NOT NULL DEFAULT FALSE,
   is_purged BOOLEAN NOT NULL DEFAULT FALSE,
+  -- When the recycle that put the asset in the trash ran, one stamp for all it recycled; NULL out of the trash. A Curation Undo
+  -- restores only the frames still carrying its outcome's stamp, so it never undoes a later recycle.
+  recycled_at TIMESTAMP WITH TIME ZONE,
   is_pipeline_processed BOOLEAN NOT NULL DEFAULT FALSE,
   -- Camera wall-clock time, with no zone. NULL means unknown and forms the native-position "No date" group.
   original_created_at TIMESTAMP WITHOUT TIME ZONE,
@@ -279,8 +282,10 @@ CREATE INDEX asset_folder ON asset (folder_id);
 -- time a map cell is ranked by, and the triage flag, so a viewport's own points are read from the index alone.
 CREATE INDEX asset_geo ON asset (repository_id, is_recycled, is_pipeline_processed, latitude, longitude)
   INCLUDE (id, original_created_at, is_triaged) WHERE latitude IS NOT NULL;
--- The members of a Sequence: their count, their repointing when Sequences merge, and a Curate view's listing
-CREATE INDEX asset_sequence ON asset (sequence_id) WHERE sequence_id IS NOT NULL;
+-- A Library's Sequences and their members: the Curation queue and its count, a Sequence's frames and their count, their
+-- repointing when Sequences merge, and the pages grouped by Sequence. Led by the Library, so none of these reads another
+-- Library's Sequences.
+CREATE INDEX asset_sequence ON asset (repository_id, sequence_id) WHERE sequence_id IS NOT NULL;
 -- An account's assets in every Library, for the account key's check on delete
 CREATE INDEX asset_owner ON asset (owner_user_id);
 -- The assets an account imported, in every Library, by importer record ID: rewriting the records when the account changes

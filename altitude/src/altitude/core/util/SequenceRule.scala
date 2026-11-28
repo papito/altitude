@@ -15,9 +15,10 @@ import altitude.core.models.Settings
 object SequenceRule:
 
   /**
-   * The file name counts: a phone's app writes the camera's clock there to the second, and the gap test needs whole seconds only.
-   * A container's creation time or a GPS timestamp cannot space the frames of a burst, so an image with one never joins a
-   * Sequence.
+   * The capture times the camera's own clock wrote, with a time of day. The file name counts: a phone's app writes the camera's
+   * clock there to the second, and the gap test needs whole seconds only. A container's creation time or a GPS timestamp cannot
+   * space the frames of a burst, nor can an XMP date with no time of day, which reads as midnight, or the XMP modification time,
+   * the last save's, which an export sets for a whole batch; so an image dated by one never joins a Sequence.
    */
   val CameraClockSources: Set[CaptureDateSource] =
     Set(

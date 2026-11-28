@@ -15,6 +15,11 @@ enum CaptureDateSource(val dbValue: String):
   case ContainerCreationTime extends CaptureDateSource("container_creation_time")
   case GpsTimestamp extends CaptureDateSource("gps_timestamp")
   case FileName extends CaptureDateSource("filename")
+  // An XMP creation date with no time of day, read as midnight: no clock spaces two frames by it, and every rung with a time of
+  // day ranks above it
+  case XmpDateOnly extends CaptureDateSource("xmp_date_only")
+  // `xmp:ModifyDate`, the last save's time, which an export sets for a whole batch; ranked last
+  case XmpModifyDate extends CaptureDateSource("xmp_modify_date")
 
   /** The source as the Detail panel names it after "from" */
   def label: String = this match
@@ -22,6 +27,8 @@ enum CaptureDateSource(val dbValue: String):
     case ExifDigitized => "EXIF digitized"
     case ExifFileChange => "EXIF file change"
     case XmpCreateDate => "XMP"
+    case XmpDateOnly => "XMP, no time"
+    case XmpModifyDate => "the XMP modify date"
     case IptcCreated => "IPTC"
     case PngCreationTime => "PNG creation time"
     case QuickTimeCreationDate => "QuickTime"

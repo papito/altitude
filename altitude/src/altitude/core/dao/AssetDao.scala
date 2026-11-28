@@ -84,6 +84,19 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def lockUnfinished(assetId: String): Boolean
 
+  /**
+   * Puts the assets in the trash, stamped with when the recycle ran (`recycled_at`), or with none takes them out and clears the
+   * stamp; how many rows changed. Both columns in one statement, so the rows are written once. The stamp is not in
+   * [[altitude.core.dao.sql.tables.AssetRow]]: only a recycle, a restore, a move out of the trash and a Curation reopen name it.
+   */
+  def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
+
+  /** Clears the recycle stamp, for assets a move took out of the trash with its own update; how many rows changed */
+  def clearRecycledAt(assetIds: Set[String]): Int
+
+  /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
+  def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
+
   /** Merges the metadata into the asset's, dropping `deletedFields`; how many rows changed */
   def updateMetadata(assetId: String, metadata: UserMetadata, deletedFields: Set[String]): Int
 
@@ -100,16 +113,18 @@ trait AssetDao extends BaseDao[Asset]:
   /* Sequences: the `sequence_id` the still images of one burst share while in triage (`SequenceRule` pairs them) */
 
   /**
-   * Completed, triaged still images other than the asset, in the trash or not but not purge-pending, with a hash and a capture
-   * time within `gapMs` of the asset's; nothing for an asset without a capture time. No row locks: the matches are locked through
-   * [[lockSequenceFrames]] before they are stamped.
+   * Completed, triaged still images other than the asset, in the trash or not but not purge-pending, with a hash, at the asset's
+   * size, on its camera (naming the same model, or both none) and with a capture time by the camera's clock within `gapMs` of the
+   * asset's; nothing for an asset without a capture time. Streamed through `keep`, so only the matches' embeddings are held;
+   * returns the kept ones and how many rows were read. No row locks: the matches are locked through [[lockSequenceFrames]] before
+   * they are stamped.
    */
-  def getSequenceCandidates(asset: Asset, gapMs: Int): List[Asset]
+  def getSequenceCandidates(asset: Asset, gapMs: Int)(keep: Asset => Boolean): BaseDao.Collected[Asset]
 
   /**
-   * As [[getSequenceCandidates]] but with no capture time, at the asset's size: the newest `limit` imports, streamed through
-   * `keep` so only the matches' embeddings are held. Returns the kept ones and how many rows were read, so a caller can tell when
-   * the limit was reached. No row locks: the matches are locked through [[lockSequenceFrames]] before they are stamped.
+   * As [[getSequenceCandidates]] but with no capture time and whatever camera either names: the newest `limit` imports at the
+   * asset's size, streamed through `keep`. Returns the kept ones and how many rows were read, so a caller can tell when the limit
+   * was reached. No row locks: the matches are locked through [[lockSequenceFrames]] before they are stamped.
    */
   def getUndatedSequenceMatches(asset: Asset, limit: Int)(keep: Asset => Boolean): BaseDao.Collected[Asset]
 

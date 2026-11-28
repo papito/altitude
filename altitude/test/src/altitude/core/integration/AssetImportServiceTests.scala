@@ -520,9 +520,8 @@ import altitude.core.util.SearchQuery
           embedding.similarity(embedding) shouldBe 1.0 +- 1e-4
       }
 
-      // A write transaction: the candidates are locked until it ends
-      val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 3000))
-      val candidate = candidates.find(_.id == first.id).value
+      val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 3000)(_ => true))
+      val candidate = candidates.kept.find(_.id == first.id).value
       candidate.sceneEmbeddings shouldBe first.sceneEmbeddings
     }
   }
@@ -549,9 +548,8 @@ import altitude.core.util.SearchQuery
     testApp.service.asset.markAsCompleted(
       stored.copy(sceneEmbeddings = SceneEmbeddings(dinov2 = Some(dinov2), siglip2 = Some(siglip2))))
 
-    // A write transaction: the candidates are locked until it ends
-    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 3000))
-    val candidate = candidates.find(_.id == first.id).value
+    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 3000)(_ => true))
+    val candidate = candidates.kept.find(_.id == first.id).value
     candidate.sceneEmbeddings shouldBe SceneEmbeddings(dinov2 = Some(dinov2), siglip2 = Some(siglip2))
     candidate.imageQuality shouldBe stored.imageQuality
     candidate.perceptualHash shouldBe stored.perceptualHash

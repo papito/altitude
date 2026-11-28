@@ -99,6 +99,7 @@ object FieldConst:
     val EXTRACTED_METADATA = "extracted_metadata"
     val PUBLIC_METADATA = "public_metadata"
     val USER_METADATA = "user_metadata"
+    val RECYCLED_AT = "recycled_at"
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
     val IS_PURGED = "is_purged"

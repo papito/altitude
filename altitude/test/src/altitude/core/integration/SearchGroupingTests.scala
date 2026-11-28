@@ -639,8 +639,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * A recycled frame neither counts nor sets the first capture, an undated frame does not make its Sequence's group undated,
-     * and a search matching nothing is an empty first page.
+     * A recycled frame does not count, but it sets the first capture, so a recycle moves no group between pages; an undated frame
+     * does not make its Sequence's group undated, and a search matching nothing is an empty first page.
      */
     val spreadOldest = persistFrame(Some("2026-09-06T09:00:00"), "a.jpg")
     val spreadNewest = persistFrame(Some("2026-09-06T13:00:00"), "b.jpg")
@@ -675,9 +675,9 @@ import altitude.core.util.*
     RequestContext.readQueryCount.value - before shouldBe 1
 
     sequenceSummary(page) shouldEqual List(
+      (Some(later), at("07:00:00"), 2, ids(later1, later2)),
       (Some(spread), at("09:00:00"), 2, ids(spreadOldest, spreadNewest)),
       (Some(partly), at("10:00:00"), 2, ids(partlyUndated, partlyDated)),
-      (Some(later), at("11:00:05"), 2, ids(later1, later2)),
       (Some(single), at("12:00:00"), 1, ids(lone)),
       (Some(lowTie), at("14:00:00"), 1, ids(tie2)),
       (Some(highTie), at("14:00:00"), 1, ids(tie1)),
@@ -688,8 +688,8 @@ import altitude.core.util.*
     page.continuesGroup shouldBe false
     page.nextCursor shouldBe None
     page.groups.map(_.key.cursorGroupId) shouldEqual
-      List(Some(spread), Some(partly), Some(later), Some(single), Some(lowTie), Some(highTie), Some(undated), None)
-    page.groups.head.key.cursorKey shouldBe at("09:00:00")
+      List(Some(later), Some(spread), Some(partly), Some(single), Some(lowTie), Some(highTie), Some(undated), None)
+    page.groups.head.key.cursorKey shouldBe at("07:00:00")
 
     sequenceSummary(grouped(by = GroupBy.Sequence, params = inTriage, direction = SortDirection.ASC)) shouldEqual
       sequenceSummary(page)
@@ -697,9 +697,9 @@ import altitude.core.util.*
     val byNameDescending =
       grouped(by = GroupBy.Sequence, params = inTriage, sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC))
     sequenceSummary(byNameDescending).map(group => (group._1, group._4)) shouldEqual List(
+      (Some(later), ids(later2, later1)),
       (Some(spread), ids(spreadNewest, spreadOldest)),
       (Some(partly), ids(partlyDated, partlyUndated)),
-      (Some(later), ids(later2, later1)),
       (Some(single), ids(lone)),
       (Some(lowTie), ids(tie2)),
       (Some(highTie), ids(tie1)),
@@ -712,7 +712,7 @@ import altitude.core.util.*
     none.total shouldBe Some(0)
   }
 
-  test("A search showing some of a Sequence's frames orders and counts its group by those frames") {
+  test("A search showing some of a Sequence's frames counts its group by those, and orders it by all of them") {
 
     /**
      * Setup:
@@ -722,9 +722,9 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Over the album the first Sequence's group takes the first capture of its matching frames, 9:00, and so follows the second,
-     * with a count of the frames shown. Over everything the order is the other way round. The Sequence's Curation set holds all
-     * three frames whatever a search shows.
+     * Over the album the first Sequence's group keeps the first capture of all its frames, 8:00, so it still comes before the
+     * second, with a count of the frames shown: a search orders the groups as the whole Sequences do. Over everything the order
+     * is the same. The Sequence's Curation set holds all three frames whatever a search shows.
      *
      * Edge cases:
      *
@@ -747,8 +747,8 @@ import altitude.core.util.*
     def at(time: String): Option[String] = Some(LocalDateTime.parse(s"2026-09-06T$time").toString)
 
     sequenceSummary(grouped(by = GroupBy.Sequence, params = inTriage, albumIds = Set(album.persistedId))) shouldEqual List(
+      (Some(first), at("08:00:00"), 2, List(f2.persistedId, f3.persistedId)),
       (Some(second), at("08:30:00"), 2, List(g1.persistedId, g2.persistedId)),
-      (Some(first), at("09:00:00"), 2, List(f2.persistedId, f3.persistedId)),
       (None, None, 1, List(loose.persistedId))
     )
     sequenceSummary(grouped(by = GroupBy.Sequence, params = inTriage)) shouldEqual List(
@@ -757,7 +757,7 @@ import altitude.core.util.*
       (None, None, 1, List(loose.persistedId))
     )
     sequenceSummary(grouped(by = GroupBy.Sequence, params = inTriage, albumIds = Set(onlyOne.persistedId))) shouldEqual
-      List((Some(first), at("10:00:00"), 1, List(f3.persistedId)))
+      List((Some(first), at("08:00:00"), 1, List(f3.persistedId)))
 
     testApp.service.curation.sequenceSet(first).map(_.frames.map(_.asset.persistedId).toSet) shouldBe
       Some(Set(f1.persistedId, f2.persistedId, f3.persistedId))
@@ -773,8 +773,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Groups run by the first capture of the frames the text finds, and count only those. Within a group the album match leads,
-     * and frames of equal Relevance read newest capture first.
+     * Groups run by the first capture of all their frames, the one the text leaves out included, and count only those it finds.
+     * Within a group the album match leads, and frames of equal Relevance read newest capture first.
      */
     val album = testApp.service.album.add("Beach days")
     val a1 = persistFrame(Some("2026-09-06T09:00:00"), "beach_a1.jpg")
@@ -792,7 +792,7 @@ import altitude.core.util.*
 
     sequenceSummary(
       grouped(by = GroupBy.Sequence, params = inTriage, sort = SearchSort.Relevance, text = Some("beach"))) shouldEqual List(
-      (Some(first), at("09:00:00"), 2, List(a1.persistedId, a2.persistedId)),
+      (Some(first), at("08:00:00"), 2, List(a1.persistedId, a2.persistedId)),
       (Some(second), at("10:00:00"), 2, List(b2.persistedId, b1.persistedId)),
       (None, None, 2, List(loose1.persistedId, loose2.persistedId))
     )
@@ -836,8 +836,9 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * The plans of a first page and of a continuation inside the group each use `asset_sequence` at least twice, for the
-     * candidates and for the group's count, so neither reads the whole library.
+     * The plans of a first page and of a continuation inside the group each read `asset_sequence` by the Library at least three
+     * times, for the candidates, for their Sequences' first captures (the `MIN` over every frame carrying each) and for the
+     * group's count, so none of them reads the whole library nor another Library's Sequences.
      */
     val template = persistFrame(Some("2026-09-06T09:00:00"), "loose.jpg")
     val frame1 = persistFrame(Some("2026-09-06T10:00:00"), "a.jpg")
@@ -860,7 +861,9 @@ import altitude.core.util.*
       List(query(None), query(cursor)).map(
         q => planOf(SearchQueries.groupedBySequence(searchDialect, q, RequestContext.getRepository.persistedId)))
     }
-    plans.foreach(plan => withClue(plan)("asset_sequence".r.findAllIn(plan).size should be >= 2))
+    // The candidates, the first captures of their Sequences and the count of the page's group: the window over the matching
+    // frames this replaced read the index twice
+    plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 3))
   }
 
   test("Under the Relevance sort every group reads best match first, then newest capture, and continues by cursor") {

@@ -77,6 +77,11 @@ import altitude.core.util.SequenceRule
      * The frame is eligible, and so are copies with a time from the digitized tag, XMP or the file name, with no capture time,
      * with no Scene embedding (the hash is the floor), or with no device model. A Video, an animated image, a sorted asset, one
      * with the container's creation time and one without a hash are not.
+     *
+     * Edge cases:
+     *
+     * An XMP date with no time, read as midnight, and an XMP modification time are no camera clock: an image dated by either
+     * joins no Sequence, or images of one day all read at midnight would pair whatever hours apart.
      */
     SequenceRule.isEligible(frame) shouldBe true
     SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.ExifDigitized))) shouldBe true
@@ -91,6 +96,8 @@ import altitude.core.util.SequenceRule
     SequenceRule.isEligible(frame.copy(isTriaged = false)) shouldBe false
     SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.ContainerCreationTime))) shouldBe false
     SequenceRule.isEligible(frame.copy(perceptualHash = None)) shouldBe false
+    SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.XmpDateOnly))) shouldBe false
+    SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.XmpModifyDate))) shouldBe false
   }
 
   test("A frame with a camera time is dated, one with no capture time is undated, and one with a container time is neither") {

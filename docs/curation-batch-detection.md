@@ -124,8 +124,10 @@ It runs inside the completion transaction, one asset of a repository at a time i
 the burst are completed candidates already. It takes the Sequence writers' lock first (see **Locking** below), reads
 the candidates of the asset's kind, applies the rule under the Settings as read once per asset, and then goes on the
 same way for either kind. A dated frame's candidates come from one indexed statement (`sequenceCandidatesStatement`):
-the repository's completed, triaged still images captured within the gap, in the trash or not but not purge-pending,
-read through the triage capture-day index and locked (`FOR UPDATE` on PostgreSQL). An undated frame's come from a second
+the repository's completed, triaged still images captured within the gap by a camera's clock, at the asset's width and
+height and on its camera (the same device model, or both naming none), in the trash or not but not purge-pending, read
+through the triage capture-day index and streamed as the undated ones are, so a gap raised for an event shoot reads only
+the frames that could pair; the gap itself is at most ten minutes. An undated frame's come from a second
 (`undatedSequenceCandidatesStatement`, through `AssetDao.getUndatedSequenceMatches`): the repository's completed,
 triaged still images with a hash and no capture time, at the asset's width and height, in the trash or not but not
 purge-pending, newest imports first up to a cap. The partial index `asset_triage_undated` (repository, width, height,
@@ -136,11 +138,11 @@ stream through the DAO (`BaseDao.collectBySqlQuery`): each candidate is judged b
 unless it matches, so no more than the matches' embeddings are held, and the read takes no row locks, since the
 writers' lock already makes the assignments take turns; the matches, a few rows, are then re-read locked
 (`AssetDao.lockSequenceFrames`), and only those still in triage go on, with the Sequence each carries now. The cap is
-`Const.Sequence.UNDATED_CANDIDATES_PER_CORE` (5,000) per CPU core (`Altitude.undatedSequenceCandidates`, computed once
-at startup and logged at INFO with the core count; a constructor parameter of `SequenceService`, so a test can build
-the service with a cap of its own): a candidate costs about 6 KB to read, its two Scene embeddings, so a core's share is
-about 30 MB per undated import, and the compare is two dot products a candidate; undated frames have no capture time to
-window them by, so the cap is what bounds an import's cost whatever triage holds. When the read scanned as many rows as
+`Const.Sequence.UNDATED_CANDIDATES` (10,000), one number whatever the cores, since an import's completion reads the
+candidates on one thread inside its transaction (a constructor parameter of `SequenceService`, so a test can build
+the service with a cap of its own): a candidate costs about 6 KB to read, its two Scene embeddings, so about 60 MB per
+undated import, and the compare is two dot products a candidate; undated frames have no capture time to window them
+by, so the cap is what bounds an import's cost whatever triage holds. When the read scanned as many rows as
 the cap, older undated frames of the size went uncompared, which is logged at DEBUG. These two statements are the only
 reads that carry the Scene embeddings. Then:
 
@@ -164,7 +166,7 @@ in triage besides.
 | Recycle from triage | Nothing. The frame keeps its flag and its Sequence, so the next frame of its burst imported later still joins it, and a restore brings the pair back together. |
 | Restore | Nothing. |
 | Curation resolve (also Keep all) | Each Pick's Sequence is decided on its own: when the set holds **all** of that Sequence's frames still out of the trash, the Picks leave it (`clearSequence`); otherwise they stay, to be compared later with the frames the set did not hold. Recycled frames keep it. |
-| Curation reopen (Undo) | The recycled frames come back and the Picks go back into the Sequences resolve cleared. A Pick moved into a folder since stays sorted. |
+| Curation reopen (Undo) | The recycled frames come back, into their albums and Locations too, and the Picks go back into the Sequences resolve cleared, where a Pick is still a still image in triage with no Sequence and would not be alone in it. A Pick moved into a folder since stays sorted, and one a later frame paired with stays in their Sequence. |
 | Purge, discard, repository delete | Nothing beyond the row's delete. |
 
 A cleared Pick stays a candidate of assignment, so a later frame of its burst forms a new Sequence with it.
@@ -208,7 +210,7 @@ A frame is tested for four problems, in this order of seriousness:
 | Bundle | A frame is in it when |
 |---|---|
 | **Poor faces** | Its best Face of a Person has a quality at least `curation.face_quality_gap` below the same Person's best in the set's *other* frames. Or, among the frames of its Sequence in the set, a Person found in more than half of them has no Face in this one. |
-| **Blurry** | A Person it shares with another frame, at a similar size (box areas within 2×), has Face sharpness under `curation.blur_ratio` of that Person's best at that size; of a Person twice in it, the Face that fares best is judged. A frame with no such Person, in a Sequence, is compared on whole-frame sharpness against the sharpest other frame of its Sequence with the same ratio. A frame with neither is never Blurry. |
+| **Blurry** | A Person it shares with another frame, at a similar size (box areas within 2× at the measurement box, where Face sharpness is measured, so frames of two resolutions compare by framing), has Face sharpness under `curation.blur_ratio` of that Person's best at that size; of a Person twice in it, the Face that fares best is judged. A frame with no such Person, in a Sequence, is compared on whole-frame sharpness against the sharpest other frame of its Sequence with the same ratio. A frame with neither is never Blurry. |
 | **Too dark** | `crushed_shadows` ≥ `curation.crushed_fraction`, or `luminance` < `curation.dark_luminance`. Or, in a Sequence, its luminance is on the dark side of the target (0.45) and at least `curation.luminance_gap` farther from it than the Sequence's frame nearest the target. |
 | **Too bright** | `clipped_highlights` ≥ `curation.clipped_fraction`, or `luminance` > `curation.bright_luminance`. Or the same gap on the bright side. |
 
@@ -247,7 +249,7 @@ Bundles), and the face strip's rows
 
 ## 5. Outcomes
 
-Two writes, each one transaction under the Sequence writers' lock:
+Three writes, `resolve` and `reopen` each one transaction under the Sequence writers' lock:
 
 **`resolve(keepIds, recycleIds, sequenceId)`** keeps the Picks, recycles the others through
 `LibraryService.recycleAssets` (so the stats are counted as any recycle), and clears the Picks out of each Sequence the
@@ -256,22 +258,28 @@ it was read as) recycles only its frames still in that Sequence or a Pick's: a f
 another tab or by another account, or kept by another resolve, stays where it is. A selection names its assets, which
 are recycled wherever they are. It refuses an empty `keepIds`, an overlap between the lists, and a Pick that is no live
 asset of the repository once locked (which would recycle the set with nothing kept). It answers with each Pick that left
-its Sequence and that Sequence, and with the frames it recycled, which may be fewer than it was asked to: Undo needs
-both, and restores only those frames. Keep all is `resolve` with nothing to recycle: on a whole Sequence it dismisses a
-wrongly grouped burst; on part of one it changes nothing.
+its Sequence and that Sequence, with the frames it recycled, which may be fewer than it was asked to, and with its Undo.
+Keep all is `resolve` with nothing to recycle: on a whole Sequence it dismisses a wrongly grouped burst; on part of one
+it changes nothing.
 
-**`reopen(keepIds, recycleIds, sequenceOf)`** is the Undo: it restores the recycled frames through
-`restoreRecycledAssets` (a frame whose content was imported again stays in the trash as a duplicate; an unknown ID is a
-`NotFoundException` that changes nothing) and stamps the Picks back into the Sequences `resolve` answered with. It
-refuses a Sequence given for a frame that is no Pick.
+**`recycle(assetIds)`** is a Bundle's or a stage frame's recycling: the grid's recycle, answered with the frames it
+recycled and its Undo. The client then reads the set again so the Bundles are recomputed against the frames left. A
+move of the queue's walk reaches no server.
 
-**Recycling a Bundle is not a call of this service.** The client uses the grid's own recycle endpoint, then reads the
-set again so the Bundles are recomputed against the frames left, and undoes it through the grid's restore endpoint.
-A move of the queue's walk reaches no server.
+**The Undo** of either is what the outcome did, sealed on the server (`UndoSigner`, an HMAC under a key derived from
+the instance's signing key, bound to the Library and the account, for a day): the frames it recycled, each Pick that
+left its Sequence with that Sequence, and the album and Location memberships the recycle took the frames out of. The
+client holds it opaque, so it cannot name a frame that was in the trash before, a Sequence the outcome did not clear or
+a membership it did not remove. It carries the moment of its recycle (`asset.recycled_at`, which one recycle stamps on
+everything it takes and a restore clears), and the reopen restores only frames still carrying it, so an Undo replayed
+after its frames were recycled again, by anyone, leaves that later recycle alone. **`reopen(undo)`** restores the frames through `restoreRecycledAssets` (a frame whose
+content was imported again stays in the trash as a duplicate; a frame gone since is a `NotFoundException` that changes
+nothing), puts those that left the trash back in the albums and Locations still there, and stamps the Picks back into
+their Sequences as the table above says.
 
-Two side effects of recycling reach the user: a recycled frame leaves its albums and Locations and a restore does not
-add it back (the set's footer says so with a count), and its Faces leave its Person's face count, so an unnamed Person
-known mostly from a burst can fall under the Matched line.
+Two side effects of recycling reach the user: a recycled frame leaves its albums and Locations, which only Undo puts it
+back in (the set's footer says so with a count; a restore elsewhere does not), and its Faces leave its Person's face
+count, so an unnamed Person known mostly from a burst can fall under the Matched line.
 
 ## 6. Settings
 
@@ -280,7 +288,7 @@ starting points:
 
 | Key | Default | What it tunes |
 |---|---|---|
-| `sequence.max_gap_ms` | 60000 | Sequence assignment: the most two frames may be apart |
+| `sequence.max_gap_ms` | 60000 | Sequence assignment: the most two frames may be apart, at most 600000 (ten minutes) |
 | `sequence.dinov2.min_similarity` | 0.80 | Sequence assignment: the least DINOv2 cosine similarity to look alike, -1 to 1 |
 | `sequence.siglip2.min_similarity` | 0.90 | Sequence assignment: the least SigLIP 2 cosine similarity to look alike, -1 to 1 |
 | `sequence.max_hash_distance` | 10 | Sequence assignment: the most bits two hashes may differ by, 0 to 64; decides only two frames no Scene model embedded both of, dated or undated |
@@ -306,20 +314,24 @@ Every route requires a login; a repository the user does not own is a 404.
 | `GET /htmx/curation/r/:repoId/sequence/:sequenceId` | The set's fragment (`htmx/curation_set`), or 204 under two frames so a queue's Sequence gone meanwhile is passed over silently. A non-UUID is a plain-text 400. |
 | `POST /htmx/curation/r/:repoId/selection` | The set's fragment for `assetIds` (comma-separated, in a JSON body), or the fragment saying too few frames are left. Over 100 IDs or no valid selection is a plain-text 400. |
 | `GET /api/curation/r/:repoId/count` | `{count}` |
-| `POST /api/curation/r/:repoId/resolve` | Takes `{keepIds, recycleIds, sequenceId}` (`sequenceId` null for a selection), answers `{sequenceOf, recycled}`: each Pick that left its Sequence, and the frames it recycled |
-| `POST /api/curation/r/:repoId/reopen` | Takes `{keepIds, recycleIds, sequenceOf}`, answers `{restored, duplicates}` as the restore endpoint does |
+| `POST /api/curation/r/:repoId/resolve` | Takes `{keepIds, recycleIds, sequenceId}` (`sequenceId` null for a selection), answers `{sequenceOf, recycled, undo}`: each Pick that left its Sequence, the frames it recycled, and its Undo |
+| `POST /api/curation/r/:repoId/recycle` | Takes `{assetIds}`, answers as resolve does, `sequenceOf` empty |
+| `POST /api/curation/r/:repoId/reopen` | Takes `{undo}`, as an outcome answered it, answers `{restored, duplicates}` as the restore endpoint does |
 
-On the writes, a refusal or a malformed body (not a JSON object, a list missing or holding anything but UUIDs) is a
-JSON 400 and an unknown asset a JSON 404. Every ID is validated as a UUID because each reaches a statement, and a
-Sequence's ID is written to a `CHAR(36)` column.
+On the writes, a refusal or a malformed body (not a JSON object, a list missing or holding anything but UUIDs, an Undo
+that is no outcome's of this Library and account) is a JSON 400 and an unknown asset a JSON 404. Every ID is validated
+as a UUID because each reaches a statement.
 
 ## 8. Group by Sequence
 
 The grid's Group choice menu gains **Sequence**, in the Triage view only, since only a frame in triage carries one.
-Groups are the Sequences by the first capture of their matching frames, with a trailing "No sequence" group, and the
-order is fixed (no direction). Outside Triage the server treats `groupBy=sequence` as no grouping rather than a 400,
-and the search store keeps the choice, so returning to Triage groups by Sequence again. The cursor continues a Sequence
-group by its ID alone, since its first capture moves when the frame that set it leaves.
+Groups are the Sequences by the first capture of every frame carrying them, the trash's included, with a trailing "No
+sequence" group, and the order is fixed (no direction). A recycle or a restore moves no group, so paging on repeats no
+frame and skips no Sequence. A move of a Sequence's earliest frames out of triage, an Undo putting an earlier Pick back,
+a merge at import and a purge do move one, and a group shown before the cursor can then come again on the next page;
+the grid drops a cell it already shows as a page lands, so no frame shows twice. Outside Triage the server treats
+`groupBy=sequence` as no grouping rather than a 400, and the search store keeps the choice, so returning to Triage
+groups by Sequence again. The cursor continues a Sequence group by its ID alone, since its first capture can move.
 
 ## 9. Tests
 
@@ -333,8 +345,10 @@ group by its ID alone, since its first capture moves when the frame that set it 
   times in Apple's export names with no metadata at all, and by likeness alone for frames with no metadata under names
   that carry no time (the undated statement's plan naming `asset_triage_undated` and sorting nothing, the DAO read
   keeping the matches alone and counting the rows it scanned, a service built with a cap of one comparing the newest
-  frame only, a concurrent move of a candidate leaving both frames without a Sequence), merges, membership through every operation, the queue (an undated Sequence after the
-  dated ones), the window, each outcome and its Undo, and a frame completing during a resolve (`contend`, red on
+  frame only, a concurrent move of a candidate leaving both frames without a Sequence; the dated read scanning only the
+  frames at the size and on the camera), merges, membership through every operation, the queue (an undated Sequence after the
+  dated ones), the window, each outcome and its Undo (memberships put back, a Pick paired since left where it is, an Undo
+  no outcome answered refused), and a frame completing during a resolve (`contend`, red on
   PostgreSQL without the advisory lock); `BaseDaoTests` the streaming read; `AssetImportServiceTests` the embeddings
   stored with the completion and read back exactly on both engines, and no general read carrying them.
 - `CurationControllerTests`, `CurationActionControllerTests`, `SearchResultsControllerTests`: the routes, the
@@ -424,10 +438,12 @@ in the rail are preloaded; a held arrow key does not queue originals ahead of th
 
 Hover over a pane and the **Loupe** shows the spot under the pointer at the original's pixels, so sharpness, noise and
 eyes are judged on the file and not on a pane that shrinks it; it shows on the pane under the pointer alone. Its level
-is one value for every frame, from 50% to 400% in steps of 50% (50% by default): the wheel over a pane
-steps it, the only control it has, the browser remembers it for the next open, and a label in the lens's corner reads it. Above 1:1 the pixels are crisp blocks, so blur and noise are the file's and not the browser's
-smoothing. It works while the stage is zoomed to a Person, and shows nothing over the bars beside the image or while a
-frame loads.
+is one value for every frame, from 50% to 400% in steps of 50% (50% by default), counted in pixels of the display, so
+100% shows each original pixel on one pixel of the screen whatever the display's scaling: the wheel over a pane steps
+it, a rung for each notch or about 100 pixels of a trackpad's swipe, the only control it has, the browser remembers it
+for the next open, and a label in the lens's corner reads it. Above 1:1 the pixels are crisp blocks, so blur and noise
+are the file's and not the browser's smoothing. It works while the stage is zoomed to a Person, and shows nothing over
+the bars beside the image or while a frame loads, so it never shows one frame's pixels under another's name.
 
 Under each pane a **Histogram** strip shows the frame's red, green and blue channels as three filled shapes on one axis,
 blended as light, so two that overlap read yellow, cyan or magenta and the three a neutral, with its luminance as a line
@@ -458,7 +474,7 @@ alone has neither), and in the center what Resolve will
 do: "Keep IMG_0042.jpg, recycle 3" with one Pick, "Keep 2, recycle 3" with several. With no Pick and one frame on the
 stage, that frame is kept; with no Pick and two on the stage, nothing is, and the center reads "Press 1 or 2 to keep a
 frame" with no button, so a frame on the stage is never recycled on a guess. A row above says how many frames to be
-recycled are in an album or a Location, since recycling takes them out and a restore does not add them back.
+recycled are in an album or a Location, since recycling takes them out and only Undo puts them back.
 
 ## 3. Keys
 
@@ -512,7 +528,9 @@ The moves:
 A row that answers with no content when reached becomes done and the move goes on in its direction. A move with nothing
 further stays on the set on show and on its row. The end state appears only when every row is done: "All done", or the
 count with **Start again**, which reads the rows afresh, for Sequences imported meanwhile or one still holding frames past
-the window. The next open row's opening frames are preloaded in the direction of the last move, so it paints at once.
+the window. The next open row's set is read ahead in the direction of the last move, with its opening frames
+preloaded, and shown when the walk reaches it while under a minute old and unchanged by a write of this session, so it
+paints at once and each set is rendered once.
 
 Leaving a set by a move remembers its Picks, pinned and focused frames and zoom, restored when the walk returns to it, for
 as long as Curation stays open; a Resolve, a Keep all or a Sequence ending forgets it.
@@ -535,9 +553,9 @@ Every action is saved as it happens, so closing loses only the undo entry.
 |---|---|
 | Resolve | Posts the Picks and the rest to `resolve`. The Picks are kept, the rest recycled, and the Sequence cleared when the set held all of it. |
 | Keep all | `resolve` with nothing to recycle. On a whole Sequence this dismisses a wrongly grouped burst; on part of one it changes nothing. |
-| Recycle a Bundle | The grid's own recycle endpoint on the Bundle's frames (a Pick in it stays). The set is read again, keeping the pinned frame, the focused frame, the Picks and the zoom, and the Bundles are recomputed against the frames left. |
-| Recycle a frame | The grid's own recycle endpoint on a frame of the stage, a Pick or not. The set is read again as after a Bundle's recycling, and the next frame takes the recycled one's place: the frame left on the stage is the pinned frame and the next frame in the rail's order comes in on the right, so two stay on the stage. |
-| Undo | One entry, the last mutation. A Resolve or Keep all goes back through `reopen`; a recycled Bundle or frame through the grid's restore, the frame back on the stage beside the one it was recycled from. The set is read again by its own ID wherever the walk has gone: its row is open again and the walk goes back to it, or if Start again replaced the rows and it is in none, the rows are read afresh, which list the undone Sequence again. The result is reported as a restore is (a frame imported again since stays in the trash). |
+| Recycle a Bundle | Curation's `recycle`, which recycles as the grid's Recycle does, on the Bundle's frames (a Pick in it stays). The set is read again, keeping the pinned frame, the focused frame, the Picks and the zoom, and the Bundles are recomputed against the frames left. |
+| Recycle a frame | Curation's `recycle` on a frame of the stage, a Pick or not. The set is read again as after a Bundle's recycling, and the next frame takes the recycled one's place: the frame left on the stage is the pinned frame and the next frame in the rail's order comes in on the right, so two stay on the stage. |
+| Undo | One entry, the last mutation, undone through `reopen` with the Undo its answer held: the frames come back into their albums and Locations, and a Resolve's or Keep all's Picks into their Sequences; a recycled frame comes back on the stage beside the one it was recycled from, a Pick again if it was one. The set is read again by its own ID wherever the walk has gone: its row is open again and the walk goes back to it, or if Start again replaced the rows and it is in none, the rows are read afresh, which list the undone Sequence again. The result is reported as a restore is (a frame imported again since stays in the trash). |
 
 A failed write goes to the snackbar and leaves the set on show, since nothing was saved. A failed read, whether it
 opens Curation or follows an outcome, shows "This set could not be read" with Try again and never leaves a set on show
@@ -549,7 +567,11 @@ Exit and Esc close Curation; a backdrop click does not. The selection is reset o
 set is done with, and a selection left standing would make the next one additive. The grid beneath keeps its scroll
 position. If the session changed nothing net of its undos, nothing else moves. Otherwise the frames still recycled
 leave the grid as the grid's own Recycle takes them (with the group counts and the total), and the Curate buttons come
-off the Sequences cleared; kept frames stay under their old header until the next search. On the map layout, which has
+off the Sequences cleared; kept frames stay under their old header until the next search, and a later page that
+holds one again, under "No sequence", shows no second cell of it. When a recycled
+frame had no cell (a walk of the queue recycles frames on pages never loaded), the grid searches again instead, since
+the total and the group counts drop only for cells, and so it does for an account with Curate own alone, whose Curate
+buttons count its own frames. On the map layout, which has
 no cells, the search runs again.
 
 After each Resolve, Keep all, Bundle recycling and Undo, the counts refresh: the nav, folder, album and Location counts

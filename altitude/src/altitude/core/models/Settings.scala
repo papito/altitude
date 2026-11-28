@@ -323,8 +323,9 @@ object Settings:
       Triage,
       "Sequence gap (milliseconds)",
       "A Sequence is frames of one scene shot within this long of each other on one camera, looking alike: a minute, so a " +
-        "scene with its pauses to reframe is one Sequence, not only a burst of a few seconds.",
-      Integer(1)
+        "scene with its pauses to reframe is one Sequence, not only a burst of a few seconds. At most ten minutes " +
+        "(600000), since an import compares its frame with every frame of that size shot on its camera within the gap.",
+      Integer(1, 600000)
     ),
     SettingDef(
       SEQUENCE_DINOV2_MIN_SIMILARITY,

@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.time.Instant
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -8,12 +9,15 @@ import altitude.core.Altitude
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.CurationFrame
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.QueuedSequence
+import altitude.core.models.RecycleResult
+import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.CurationRule
@@ -93,8 +97,8 @@ class CurationService(val app: Altitude):
    * shown, its Picks leave that Sequence so the set does not return to the queue; otherwise they stay, to be compared with the
    * other frames. Every ID is read before any Permission is checked, so an unknown ID is not found rather than refused. A Pick
    * that is not live once locked is refused, as the set would otherwise be recycled with nothing kept. Answers each Pick that
-   * left its Sequence, with that Sequence, for [[reopen]], and the frames it recycled: only those, the ones live and still of the
-   * set, are for a reopen to restore.
+   * left its Sequence, with that Sequence, the frames it recycled (the ones live and still of the set) and its Undo, which
+   * [[reopen]] takes back.
    *
    * A selection names its assets, and its frames are recycled wherever they are now. A Sequence's set (`sequenceId`, the Sequence
    * it was read as) recycles only the frames still in that Sequence or a Pick's, which a merge may have moved them to: a frame
@@ -138,9 +142,9 @@ class CurationService(val app: Altitude):
         .filter(asset => ofTheSet.forall(ids => asset.sequenceId.exists(ids.contains)))
         .map(_.persistedId)
         .toSet
-      app.service.library.recycleAssets(toRecycle)
+      val recycled = app.service.library.recycleAssets(toRecycle)
       dao.clearSequence(cleared.keySet): Unit
-      CurationOutcome(cleared, toRecycle)
+      outcomeOf(cleared, recycled)
     }
 
     logger.info(
@@ -149,32 +153,83 @@ class CurationService(val app: Altitude):
     outcome
 
   /**
-   * Undoes a [[resolve]] in one transaction: restores the recycled frames, as a restore does, and puts the Picks back in their
-   * Sequences. A Pick moved into a folder since stays sorted, as `setSequence` writes only rows still in triage. Every triaged
-   * Pick, in the trash or not, takes a Curate Permission, since `setSequence` writes each.
+   * A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo, which puts the
+   * frames back in their albums and Locations too
    */
-  def reopen(keepIds: Set[String], recycleIds: Set[String], sequenceOf: Map[String, String]): RestoreResult =
-    requireOutcome(keepIds, recycleIds)
-    if !sequenceOf.keySet.subsetOf(keepIds) then throw IllegalOperationException("Only a Pick goes back into a Sequence")
+  def recycle(assetIds: Set[String]): CurationOutcome =
+    val outcome = txManager.withTransaction(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
+    logger.info(s"Recycled ${outcome.recycled.size} of ${assetIds.size} frames of a Curation set")
+    outcome
+
+  /**
+   * Undoes a [[resolve]] or a [[recycle]] in one transaction, by the Undo it answered: restores the frames it recycled that still
+   * carry its recycle's stamp (`recycled_at`; a frame recycled again since, by anyone, is left in the trash), as a restore does,
+   * puts those that leave the trash back in the albums and Locations it took them out of (those still there), and puts each Pick
+   * back in the Sequence it left ([[stampBack]]). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome
+   * did, and one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a
+   * Curate Permission, since it may be written.
+   */
+  def reopen(undo: String): RestoreResult =
+    val restoration = app.service.undoSigner
+      .open(undo, RequestContext.getRepository.persistedId, accountId, Instant.now)
+      .getOrElse(throw IllegalOperationException("This Undo is no longer valid"))
+    val pickIds = restoration.sequenceOf.keySet
+    val setIds = pickIds ++ restoration.assetIds
 
     val (result, stamped) = txManager.withTransaction {
       dao.lockSequences()
       // The tree's turn, which the restore takes, comes before any row lock, as a restore and a folder delete take it. Then the
       // Picks it stamps and the frames it restores are locked in one pass, in ID order, as a move locks them
       app.service.folder.lockTree()
-      dao.lockCompleted(keepIds ++ recycleIds): Unit
-      val picks = requireKnown(keepIds ++ recycleIds).filter(asset => keepIds.contains(asset.persistedId))
+      dao.lockCompleted(setIds): Unit
+      val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
       AssetRules.requireCurate(picks.filter(_.isTriaged))
-      val result = app.service.library.restoreRecycledAssets(recycleIds)
-      val stamped =
-        sequenceOf.groupMap(_._2)(_._1).toList.map((sequenceId, assetIds) => dao.setSequence(assetIds.toSet, sequenceId)).sum
-      (result, stamped)
+      // Only the frames still in the trash from this outcome's recycle: one restored since and recycled again, by anyone, carries
+      // a later stamp, and a replayed Undo must not take back that recycle
+      val stamped = dao.getRecycledAt(restoration.assetIds)
+      val ofThisRecycle = restoration.assetIds.filter(id => restoration.recycledAt.exists(stamped.get(id).contains))
+      val result = app.service.library.restoreRecycledAssets(ofThisRecycle)
+      // Only the frames that left the trash are put back; a duplicate stays in the trash, in none
+      def restored(members: Map[String, Set[String]]) =
+        members.view.mapValues(_.intersect(result.restored)).filter(_._2.nonEmpty).toMap
+      app.service.album.restoreMemberships(restored(restoration.memberships.albums)): Unit
+      app.service.location.restoreMemberships(restored(restoration.memberships.locations)): Unit
+      (result, stampBack(restoration.sequenceOf, picks))
     }
 
     logger.info(
       s"Reopened a Curation set: ${result.restored.size} restored, ${result.duplicates.size} left in the trash as duplicates, " +
-        s"$stamped of ${sequenceOf.size} back in Sequences ${sequenceOf.values.toSet}")
+        s"$stamped of ${restoration.sequenceOf.size} back in Sequences ${restoration.sequenceOf.values.toSet}")
     result
+
+  /** The outcome of a resolve or a recycling, with its Undo sealed for this Library and account */
+  private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
+    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.memberships, recycled.recycledAt)
+    val undo = app.service.undoSigner.seal(
+      restoration,
+      RequestContext.getRepository.persistedId,
+      accountId,
+      Instant.now.plus(C.Curation.UNDO_LIFETIME))
+    CurationOutcome(sequenceOf, recycled.recycled, undo)
+
+  /**
+   * Puts the Picks back in the Sequences a resolve cleared them from, and answers how many went back. Only a still image in
+   * triage carrying no Sequence goes back: a Pick sorted since stays sorted, and one a later frame of its burst paired with stays
+   * in the Sequence they formed. And only into a Sequence it would not be alone in: one some frame still carries (the frames the
+   * resolve recycled, back from the trash or not), or one that goes back to two Picks or more, as a Keep all clears every frame.
+   */
+  private def stampBack(sequenceOf: Map[String, String], picks: List[Asset]): Int =
+    val free = picks.filter(pick => pick.isStillImage && pick.isTriaged && pick.sequenceId.isEmpty).map(_.persistedId).toSet
+    val back = sequenceOf.filter((pick, _) => free.contains(pick)).groupMap(_._2)(_._1)
+    val carriers = dao.countSequenceMembers(back.keySet).map(sequence => sequence.sequenceId -> sequence.members).toMap
+    back.toList.map {
+      (sequenceId, assetIds) =>
+        // A lone image is never a Sequence
+        if carriers.getOrElse(sequenceId, 0) + assetIds.size > 1 then dao.setSequence(assetIds.toSet, sequenceId) else 0
+    }.sum
+
+  // With no account in the context, an Undo is sealed for none, as a Curate own test reaches no asset
+  private def accountId: String = RequestContext.account.value.map(_.persistedId).getOrElse("")
 
   private def requireOutcome(keepIds: Set[String], recycleIds: Set[String]): Unit =
     if keepIds.isEmpty then throw IllegalOperationException("A Curation set needs a Pick")

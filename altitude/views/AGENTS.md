@@ -261,8 +261,9 @@ templates it serves, and the contracts a directory listing does not show.
 - `alpine/components/` — Alpine components, referenced by name from templates' `x-data`. `index.js` registers the
   main app's; `nav-page.js` registers those the nav needs on other pages (`contextMenu`, `localTime`, `searchPanel`,
   `filterCombobox`, `dateRange`); the Users and Import pages' own are registered by their page modules.
-  `curation-stage.js` is no component: Curation's stage rule (`stageOf`), DOM-free and tested under Node
-  (`scripts/test-js/curation-stage.test.mjs`), so it stays free of DOM access.
+  `curation-stage.js` is no component: Curation's stage rule (`stageOf`) and the view a recycling's Undo reads its set
+  in (`viewAfterUndo`), DOM-free and tested under Node (`scripts/test-js/curation-stage.test.mjs`), so it stays free of
+  DOM access.
 - `upload-form-page.js`, `settings-page.js`, `users-page.js` — the page modules of `pipeline.scala.html`,
   `settings.scala.html` and `users.scala.html`, pages with the nav outside the main app. Each calls `startNavPage()`
   (`nav-page.js`): the `html_common` bindings, the nav's components, the htmx request rule, the dialog wiring and the
@@ -1005,8 +1006,20 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   header. A dropped page hands it so, and so does a removed cell (`removeAssetsFromGrid`, the one place cells leave: a
   recycle, a move, a restore, Curation's recycling; `keepingCursor`, `cursorHolderOf`). `loadNextPage` finds a
   header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
-  none, its reload bringing its own; a grid left empty with pages still to load is searched again. A cell removed
-  while its page is in flight is not handed on: the page has nowhere to land.
+  none, its reload bringing its own; a grid left empty with pages still to load is searched again. An element
+  removed while the page after it is in flight holds the cursor too: the page lands after it, so with it gone the
+  page is lost, and the cursor that page was asked with goes to the grid's last element once the request settles
+  (`continueWhenSettled`), unless a cursor or a request is in the grid by then. The loading element is the grid's
+  last (`loadingElOf`): one followed by anything has its page in already.
+- An appended page shows no asset twice: a cell it brings whose ID the grid already holds is dropped as it lands
+  (`dropRepeatedCells`, on the settle of a page `loadNextPage` asked for, before its last cell is observed), so the
+  asset keeps the cell it had. Keyset pages repeat one when the order moved under the cursor: a Sequence's first capture
+  moved by a move out of triage, a merge or an Undo (**Group by Sequence** in `altitude/AGENTS.md`), or a Pick Curation
+  cleared now matching under No sequence. The footer total and the headers' counts are the server's counts of matches,
+  which a repeat leaves as they are. The page's last cell can be one, so the cursor goes on (`keepingCursor`), and a
+  header the page brought with no cell left under it goes, unless it is the grid's last element holding the cursor for
+  the rest of its group. A reloaded spacer's page is not deduplicated: it may overlap the page below, as the window
+  allows. The page window's records skip the dropped nodes (`connectedElements`).
 - A continuation sends its fragment's `data-results-layout`, `data-results-group-by` and `data-results-group-direction`
   as transient parameters, so the crowded-pin panel's grid stays a plain grid while the store says map.
 - A rejected page shows in the snackbar like any failed request (`js/listeners/htmx-requests.js`). This matters here
@@ -1103,7 +1116,8 @@ client says why.
 Sequence) with a `.result-group` header: a checkbox, the name, `data-group-key`, and the group's match count across
 every page in `.count`, the number in `data-count`, which the client reads and decrements. A Sequence has no name, so
 its header is its first capture's day and time (`Util.humanReadableDayAndTime`; seconds tell bursts of one minute
-apart). With two frames or more it has a Curate button (`data-app-sequence-id`) opening **Curation** on all the
+apart), over every frame carrying the Sequence, so it can be the time of a frame in the trash or one the search leaves
+out: the time that orders the groups, so a recycle moves no header (**Group by Sequence** in `altitude/AGENTS.md`). With two frames or more it has a Curate button (`data-app-sequence-id`) opening **Curation** on all the
 Sequence's frames out of the trash, even under a search showing some. Headers stick at `--results-sticky-height`
 (**Results title**); `#assets` is an isolation root so the drag stand-in paints above them.
 
@@ -1595,17 +1609,25 @@ keeps the keys from pressing a control by accident.
   - Pinning (`pinFocused`) replaces the pinned frame and moves focus to the next frame in the rail's order, or the
     previous at the end, so two frames stay on the stage. There is no unpinning by design: it would lose the comparison
     with no way back. Focusing the pinned frame shows it alone.
-  - A pane's Recycle (`recycleFrame`) goes through `recycleFrames`, as a Bundle's does: the grid's own endpoint, then a
-    read of the set again in `viewWithout(frameId)`. Focus moves to the next frame, never to the pinned one, and of two
-    frames on the stage the one left becomes the pinned frame, so the frame coming in is on the right. Undo puts the
-    frame back beside the one it was recycled from (the undo entry's `stage`).
+  - A pane's Recycle (`recycleFrame`) goes through `recycleFrames`, as a Bundle's does: Curation's recycle endpoint,
+    then a read of the set again in `viewWithout(frameId)`. Focus moves to the next frame, never to the pinned one, and
+    of two frames on the stage the one left becomes the pinned frame, so the frame coming in is on the right. Undo puts
+    the frame back beside the one it was recycled from (the undo entry's `stage`), a Pick again if it was one
+    (`viewAfterUndo` in `curation-stage.js`): the read after the recycling dropped it from the Picks, and Enter would
+    otherwise recycle it.
   - The Loupe is `js/common/loupe.js` (`attachLoupe`, answering `{ refresh, detach }`), which knows nothing of Curation.
     It maps the pointer through the image's bounding rect, which includes the zoom's transform, so it works on a zoomed
     stage, and draws with the image's `currentSrc` as the lens's background, so nothing is fetched. It writes only the
     lens's `data-level`, inline styles and `hidden`; `curation_set.css` has the rest. `watchStage` attaches it with the
     stage's `ResizeObserver`, `applyZoom` and `onImageSettled` (on `$nextTick`) refresh it, and `detachLoupe` detaches
-    it on the next set and on close. The level is one value for every frame (`loupeLevel`, a rung of `LOUPE_LEVELS`, 0.5
-    to 4 by halves, the first rung by default), remembered; the wheel over a pane is its only control.
+    it on the next set and on close. A loading pane hides its lens (`.pane.loading .loupe`), which still holds the frame
+    before until the new one's `load` redraws it. The level is one value for every frame (`loupeLevel`, a rung of
+    `LOUPE_LEVELS`, 0.5 to 4 by halves, the first rung by default), remembered; the wheel over a pane is its only
+    control, one rung per `WHEEL_STEP_PX` (100) of scroll it adds up (`wheelStepper`: lines and pages converted, the sum
+    restarted on a turn of direction), so a trackpad's swipe or a free-spinning wheel climbs as far as it scrolls. A
+    level counts device pixels per original pixel, so "100%" is one original pixel per pixel of the display at any
+    scaling: `lensPlacement` sizes the background in device pixels and puts the lens and the background's origin on
+    their grid (`scripts/test-js/loupe.test.mjs`).
   - The Histogram strip is `includes/histogram` (styled by `static/css/includes/histogram.css`), the one markup the Edit
     panel and the style guide's specimen render too. Its parameters are Alpine expressions of the host component. The
     include binds `clippingBlink` and `toggleClippingBlink()` itself, so every component that renders it must provide
@@ -1639,8 +1661,8 @@ keeps the keys from pressing a control by accident.
   - The center holds what `keepIds` answers: the Picks; with none and one frame on the stage, that frame; with none and
     two on the stage, nothing, so a frame on the stage is never recycled on a guess. With nothing to keep, the keep hint
     replaces Resolve, and Enter does nothing (`settle` refuses an empty list).
-  - The album-or-Location note (`recycledInAlbumOrLocationNote`) is empty while nothing is to be kept, or it would count
-    every frame. Its row shows whenever any frame of the set is in one (`hasFrameInAlbumOrLocation`) and holds one line
+  - The album-or-Location note (`recycledInAlbumOrLocationNote`) says recycling takes the frames out and only Undo puts
+    them back (a restore elsewhere does not). It is empty while nothing is to be kept, or it would count every frame. Its row shows whenever any frame of the set is in one (`hasFrameInAlbumOrLocation`) and holds one line
     while empty (`min-height: 1lh`), so a Pick does not shrink the panes mid-comparison; `contain: inline-size` keeps
     its text from widening the right column and moving the center.
 - **The keys** are a `document` listener (`handleKey`) while Curation is the active host, so they keep working when the
@@ -1664,7 +1686,12 @@ keeps the keys from pressing a control by accident.
     goes on in its direction. Only the move after an outcome (`nextSet`, `readSet`) wraps to the top; an N, P or click
     that finds nothing further stays on the set on show and its row.
   - The end state comes only when every row is done: the count is read again and no row is current (`position` -1).
-    `preloadNextSet` preloads the opening frames of the next open row in the direction of the last move.
+    `preloadNextSet` reads the next open row's set ahead, in the direction of the last move, and preloads its opening
+    frames; the walk shows that fragment when it reaches the row (`takePreloadedSet`), so each set is rendered once. A
+    row already read ahead is not read again, so the reads of the set on show after a recycling or an Undo add none.
+    The fragment is shown only under `PRELOADED_SET_LIFETIME_MS` (a minute) old, and a write to its Sequence (an Undo
+    that returns to it) drops it, as do Start again and closing; then the row is read as usual. Its image preloads stop
+    when another set is read ahead and on close.
 
   **Latest move wins.** N, P and a row click are moves (`move`): the walk stands on the target row at once, so the
   rail's highlight moves before the read answers. Each queue read takes a token (`moveToken`), and `nextMoveToken`
@@ -1683,25 +1710,31 @@ keeps the keys from pressing a control by accident.
   too few frames shows the too-few state.
 - **The outcomes.** Resolve and Keep all post to `/api/curation/r/:repoId/resolve` (`settle`), a Sequence's set with
   its `sequenceId` (`shownSequenceId`, null for a selection), so the server leaves a frame that left the Sequence
-  meanwhile where it went. Recycling a Bundle or a frame is the grid's own `DELETE /api/asset/r/:repoId/move`, then a
-  read of the set again.
+  meanwhile where it went. Recycling a Bundle or a frame posts to `/api/curation/r/:repoId/recycle`, which recycles as
+  the grid's Recycle does, then reads the set again. Each answers its `undo`, sealed on the server, which the client
+  holds opaque.
   - Undo holds one entry: the last mutation, with the Sequence of the set it was made on (`shownSequenceId`). It reads
     that set again by its own ID wherever the walk has gone (`returnToSequence`), and the walk goes back to its row.
     When Start again has replaced the rows and the Sequence is in none, `loadQueueRows` reads them afresh, keeping the
     done marks of the rows still listed. The return and the read are one `reading`, so a failure in either shows the
     unread state and Try again runs both.
-  - A Resolve or a Keep all is undone through `/api/curation/r/:repoId/reopen`, with what `resolve` answered
-    (`sequenceOf`, and `recycled` as the frames to restore), and its set opens as a new one. The frames recycled, the
-    grid's removal on close and the report's count are the answer's `recycled`, never the request's list. A recycled Bundle or frame is undone through the grid's own `PUT
-    /api/asset/r/:repoId/restore`, and its set keeps the view. `reportRestore` (`assets/asset-actions.js`) reports
-    either answer. A Keep all that changed nothing leaves the undo entry as it was.
+  - Every Undo posts the entry's `undo` to `/api/curation/r/:repoId/reopen`, which restores the frames the outcome
+    recycled, puts them back in the albums and Locations they left, and, for a Resolve or a Keep all, puts its Picks back
+    in their Sequences. A Resolve's or a Keep all's set opens as a new one; a recycled Bundle's or frame's set keeps the
+    view. The frames recycled and the grid's removal on close are the answer's `recycled`, never the request's list.
+    `reportRestore` (`assets/asset-actions.js`) reports the answer. A Keep all that changed nothing leaves the undo
+    entry as it was.
 - **The grid beneath** keeps its scroll position, and its selection is reset on every close, resolved or not, since a
   selection left standing would make the next one additive. `Const.events.curationClosed` carries what the session left
   changed, net of its undos (`recycledIds`, `clearedSequenceIds`); with nothing changed, nothing else moves. Otherwise
   `js/listeners/curation.js` takes the frames still recycled out through `removeAssetsFromGrid`, as the grid's own
-  Recycle does, and calls `removeCurateButtons` on the cleared Sequences. The map layout has no cells, so closing there
-  runs the search again (the store's `showsMap()`, false for any search with a description, whatever layout the store
-  keeps).
+  Recycle does, and calls `removeCurateButtons` on the cleared Sequences. Kept frames stay under their old header until
+  the next search; grouped by Sequence a cleared Pick now matches under No sequence, and that page brings no second cell
+  of it (**Infinite scroll + lazy load**). Closing runs the search again instead when the cells cannot tell the counts: on the map
+  layout, which has none (the store's `showsMap()`, false for any search with a description, whatever layout the store
+  keeps); when a recycled frame has no cell, as a walk of the queue leaves most, since the total and its group's count
+  drop only for cells; and with Curate own alone, whose Curate buttons count the account's own frames, which no
+  header's count does.
 - **The counts.** `Const.events.curationChanged` follows each Resolve, Keep all, recycling and Undo, and runs
   `refreshCounts` (see **Nav refresh**), which includes the `sequencesToCurate` store. A move of the walk announces
   nothing. The store is also refreshed when the Triage results render (`js/fragments/search-results.js`), when Curation

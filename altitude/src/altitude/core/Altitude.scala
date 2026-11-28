@@ -56,6 +56,7 @@ import altitude.core.service.SettingsService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
+import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
 import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
@@ -322,14 +323,6 @@ class Altitude(
   /** Missing model files are downloaded here and the start waits; a download that cannot finish fails the start. */
   final val models: ModelFiles = ModelFiles.ensure(config)
 
-  /** The most undated frames an undated import is compared with: per core, so the machine bounds the read, not triage's size */
-  final val undatedSequenceCandidates: Int =
-    val cores = Runtime.getRuntime.availableProcessors
-    val candidates = Const.Sequence.UNDATED_CANDIDATES_PER_CORE * cores
-    logger.info(
-      s"Undated Sequence candidates: $candidates (${Const.Sequence.UNDATED_CANDIDATES_PER_CORE} per core, $cores cores)")
-    candidates
-
   // A render decodes a whole original in floats, so Edit renders get their own, smaller pool
   final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
@@ -386,7 +379,9 @@ class Altitude(
 
   object service {
     val system: SystemService = SystemService(app)
-    val contentSigner: ContentSigner = ContentSigner(system.loadOrCreateSigningKey())
+    private val signingKey = system.loadOrCreateSigningKey()
+    val contentSigner: ContentSigner = ContentSigner(signingKey)
+    val undoSigner: UndoSigner = UndoSigner(signingKey)
     val paseto: PasetoService = PasetoService(app)
     val accountVersions: AccountVersions = AccountVersions.processWide
     val user: UserService = UserService(app)
@@ -404,7 +399,7 @@ class Altitude(
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)
-    val sequence: SequenceService = SequenceService(app, undatedSequenceCandidates)
+    val sequence: SequenceService = SequenceService(app, Const.Sequence.UNDATED_CANDIDATES)
     val curation: CurationService = CurationService(app)
     val person: PersonService = PersonService(app)
     val faceDetection: FaceDetectionService = FaceDetectionService(app)

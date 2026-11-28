@@ -136,4 +136,14 @@ trait SearchPlans { self: IntegrationTestCore =>
         planOf(statement)
       }
     else planOf(statement)
+
+  /**
+   * How often the plan reads `index` by its leading `repository_id`, a condition on the index rather than a pass over every
+   * Library's entries: PostgreSQL's `Index Cond` under the index's scan, SQLite's `USING INDEX <index> (repository_id=?`
+   */
+  protected def libraryReadsOf(plan: String, index: String): Int =
+    val read =
+      if (isPostgres) s"$index[^\\n]*\\n\\s*Index Cond: \\(+repository_id".r
+      else s"USING (?:COVERING )?INDEX $index \\(repository_id=".r
+    read.findAllIn(plan).size
 }

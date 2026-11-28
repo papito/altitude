@@ -125,8 +125,14 @@ object ImageMeasurement:
       case 4 => Imgproc.cvtColor(image, gray, Imgproc.COLOR_BGRA2GRAY)
       case channels => throw ImageException(s"An image of $channels channels cannot be measured")
 
-  private def fitScale(image: Mat): Double =
-    Math.min(1.0, ImageUtil.determineImageScale(image.width(), image.height(), MEASUREMENT_BOX_SIZE, MEASUREMENT_BOX_SIZE))
+  private def fitScale(image: Mat): Double = fitScale(image.width(), image.height())
+
+  /**
+   * The scale an image of this size is measured at, fitted into [[MEASUREMENT_BOX_SIZE]] and never enlarged, so a Face's box in
+   * the image's own pixels times it is the box its sharpness was measured over. A size of 0 (unknown) is 1.
+   */
+  def fitScale(width: Int, height: Int): Double =
+    Math.min(1.0, ImageUtil.determineImageScale(width, height, MEASUREMENT_BOX_SIZE, MEASUREMENT_BOX_SIZE))
 
   /** `INTER_AREA` averages the pixels it drops. At a scale of 1 this is the image itself, which the caller must not release */
   private def fitToBox(image: Mat, scale: Double): Mat =

@@ -1,7 +1,7 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
 import { attachLoupe } from "../../common/loupe.js"
-import { stageOf } from "./curation-stage.js"
+import { stageOf, viewAfterUndo } from "./curation-stage.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
@@ -49,7 +49,8 @@ const Phase = {
 // How much of the pane a zoomed Face's box fills, so its surroundings stay in view
 const ZOOMED_BOX_SHARE = 0.5
 
-// The Loupe's ladder in original pixels per screen pixel (1 is 1:1); the wheel over a pane steps a rung
+// The Loupe's ladder in device pixels per original pixel (1 is 1:1 on the display, whatever its scaling);
+// the wheel over a pane steps a rung per notch
 const LOUPE_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
 const PINNED_IMAGE_ID = "curationStagePinned"
@@ -122,21 +123,19 @@ function preloadFrame(frameId) {
     return image
 }
 
-/** Loads the originals a set's fragment opens on, so the next set paints at once */
+/** Loads the originals a set's fragment opens on, so the next set paints at once; answers their images */
 function preloadOpeningFrames(html) {
     const setEl = new DOMParser()
         .parseFromString(html, "text/html")
         .querySelector(`[${Const.attributes.openingFocusedId}]`)
 
-    for (const frameId of [
-        setEl?.dataset.openingPinnedId,
-        setEl?.dataset.openingFocusedId,
-    ]) {
-        if (frameId) {
-            preloadFrame(frameId)
-        }
-    }
+    return [setEl?.dataset.openingPinnedId, setEl?.dataset.openingFocusedId]
+        .filter(Boolean)
+        .map(preloadFrame)
 }
+
+// How long a set read ahead is shown when the walk reaches its row, rather than read again
+const PRELOADED_SET_LIFETIME_MS = 60_000
 
 /**
  * The transform, from the image's top left, that centers a Face's box in a pane under `object-fit:
@@ -350,6 +349,13 @@ export function curation() {
     let movesInFlight = 0
     // The last move's direction, in which the next set is preloaded
     let lastDirection = 1
+    // The next open row's set, read ahead once (`preloadNextSet`) and shown when the walk reaches the row:
+    // `{ sequenceId, html, readAt }`, with `html` null while the read is in flight or for a 204. Each
+    // preload takes a token, so an older one that answers late is dropped
+    let preloadedSet = null
+    let preloadToken = 0
+    // The images of the read-ahead set's opening frames, stopped when another set is read ahead or on close
+    let openingPreloads = []
     // What the session leaves changed, net of its undos, for the grid beneath
     const recycledIds = new Set()
     const clearedSequenceIds = new Set()
@@ -367,6 +373,36 @@ export function curation() {
                 neighbourPreloads.set(frameId, preloadFrame(frameId))
             }
         }
+    }
+
+    function stopOpeningPreloads() {
+        openingPreloads.forEach((image) => {
+            image.src = ""
+        })
+        openingPreloads = []
+    }
+
+    /** Drops the set read ahead, or only when it is `sequenceId`'s, which a write has changed */
+    function forgetPreloadedSet(sequenceId = null) {
+        if (sequenceId === null || preloadedSet?.sequenceId === sequenceId) {
+            preloadedSet = null
+            preloadToken++
+        }
+    }
+
+    /**
+     * The fragment read ahead for `sequenceId`, taken once, while under `PRELOADED_SET_LIFETIME_MS` old;
+     * null otherwise, and the row is read as usual. A write to its Sequence since dropped it already.
+     */
+    function takePreloadedSet(sequenceId) {
+        const set = preloadedSet
+        if (!set?.html || set.sequenceId !== sequenceId) {
+            return null
+        }
+        preloadedSet = null
+        return Date.now() - set.readAt < PRELOADED_SET_LIFETIME_MS
+            ? set.html
+            : null
     }
 
     function detachLoupe() {
@@ -430,7 +466,7 @@ export function curation() {
         // on show and on a selection
         shownSequenceId: null,
 
-        // The last mutation, for Undo: a Resolve or Keep all (with `keepIds`), or a recycling, which keeps
+        // The last mutation, for Undo: its sealed `undo`, which `reopen` takes back, and for a recycling
         // the view its set was left in and, for a stage frame, the stage it left
         undoEntry: null,
         reportText: "",
@@ -589,8 +625,8 @@ export function curation() {
                 return ""
             }
             return count === 1
-                ? "1 frame to recycle is in an album or Location: recycling takes it out, and a restore does not add it back"
-                : `${count} frames to recycle are in an album or Location: recycling takes them out, and a restore does not add them back`
+                ? "1 frame to recycle is in an album or Location: recycling takes it out, and only Undo puts it back"
+                : `${count} frames to recycle are in an album or Location: recycling takes them out, and only Undo puts them back`
         },
 
         fileUrl,
@@ -1237,7 +1273,9 @@ export function curation() {
 
                 const sequenceId = this.queueIds[index]
                 this.position = index
-                const html = await readSequenceSet(sequenceId, signal)
+                const html =
+                    takePreloadedSet(sequenceId) ??
+                    (await readSequenceSet(sequenceId, signal))
                 if (token !== moveToken || isClosed) {
                     return
                 }
@@ -1328,7 +1366,12 @@ export function curation() {
             return this.move(this.openRowFrom(this.position - 1, -1), -1)
         },
 
-        /** Preloads the opening frames of the next open row in the last move's direction; a failure costs only the head start */
+        /**
+         * Reads the next open row's set ahead, in the last move's direction, and preloads its opening frames,
+         * so it paints at once; the walk shows that fragment when it reaches the row (`takePreloadedSet`), so
+         * each set is rendered once. A row already read ahead is not read again, so the reads of the set on
+         * show after a recycling or an Undo cost nothing more. A failure costs only the head start.
+         */
         async preloadNextSet() {
             const nextId =
                 this.queueIds[
@@ -1337,16 +1380,26 @@ export function curation() {
                         lastDirection,
                     )
                 ]
-            if (!nextId) {
+            if (!nextId || preloadedSet?.sequenceId === nextId) {
                 return
             }
 
+            stopOpeningPreloads()
+            const token = ++preloadToken
+            preloadedSet = { sequenceId: nextId, html: null, readAt: 0 }
             try {
                 const html = await readSequenceSet(nextId)
+                if (token !== preloadToken || isClosed) {
+                    return
+                }
+                preloadedSet = { sequenceId: nextId, html, readAt: Date.now() }
                 if (html) {
-                    preloadOpeningFrames(html)
+                    openingPreloads = preloadOpeningFrames(html)
                 }
             } catch (error) {
+                if (token === preloadToken) {
+                    preloadedSet = null
+                }
                 console.debug(
                     `Could not preload the next Curation set: ${getHttpErrorMessage(error)}`,
                 )
@@ -1361,6 +1414,7 @@ export function curation() {
             return this.exclusively(() =>
                 this.reading(async () => {
                     await this.loadQueueRows({ reset: true })
+                    forgetPreloadedSet()
                     if (isClosed) {
                         return
                     }
@@ -1487,6 +1541,8 @@ export function curation() {
             }
             // The originals on the stage stop loading, and the component goes with the shell
             preloadOnly([])
+            stopOpeningPreloads()
+            forgetPreloadedSet()
             document.getElementById("curationModalContent")?.replaceChildren()
         },
 
@@ -1533,19 +1589,18 @@ export function curation() {
                     .filter((id) => !keepIds.includes(id))
                 // A Sequence's set names its Sequence, so a frame that left it meanwhile is not recycled
                 // from wherever it went; a selection names none. What was recycled is the answer's, never
-                // the request's: Undo restores those alone, and the grid loses only their cells
+                // the request's: the grid loses only their cells, and the sealed Undo restores those alone
                 const response = await http.post(
                     repoPath("api/curation", "/resolve"),
                     { keepIds, recycleIds, sequenceId: this.shownSequenceId },
                 )
-                const { sequenceOf, recycled } = response.data
+                const { sequenceOf, recycled, undo } = response.data
                 const changed =
                     recycled.length > 0 || Object.keys(sequenceOf).length > 0
 
                 if (changed) {
                     this.undoEntry = {
-                        keepIds,
-                        recycleIds: recycled,
+                        undo,
                         sequenceOf,
                         sequenceId: this.shownSequenceId,
                     }
@@ -1554,6 +1609,8 @@ export function curation() {
                         clearedSequenceIds.add(id),
                     )
                 }
+                // A set read ahead of the written Sequence is no longer what it holds
+                forgetPreloadedSet(this.shownSequenceId)
                 announceChanged()
 
                 if (changed && !this.isQueue) {
@@ -1594,25 +1651,30 @@ export function curation() {
         },
 
         /**
-         * Recycles through the grid's own endpoint and rereads the set so its Bundles are recomputed. The
+         * Recycles as the grid's Recycle does, through Curation's endpoint, whose sealed Undo also puts the
+         * frames back in their albums and Locations, and rereads the set so its Bundles are recomputed. The
          * set keeps its view, or for `stageFrameId` the view without that frame.
          */
         recycleFrames(assetIds, stageFrameId = null) {
             return this.exclusively(async () => {
-                await http.delete(repoPath("api/asset", "/move"), {
-                    data: { assetIds },
-                })
+                const response = await http.post(
+                    repoPath("api/curation", "/recycle"),
+                    { assetIds },
+                )
+                const { recycled, undo } = response.data
 
                 const view = this.currentView()
                 this.undoEntry = {
-                    recycleIds: assetIds,
+                    undo,
                     sequenceId: this.shownSequenceId,
                     view,
                     stage: stageFrameId
                         ? { pinnedId: view.pinnedId, focusedId: view.focusedId }
                         : null,
                 }
-                assetIds.forEach((id) => recycledIds.add(id))
+                recycled.forEach((id) => recycledIds.add(id))
+                // A set read ahead of the written Sequence is no longer what it holds
+                forgetPreloadedSet(this.shownSequenceId)
                 announceChanged()
 
                 await this.openSet({
@@ -1622,11 +1684,12 @@ export function curation() {
         },
 
         /**
-         * Undoes the last mutation and rereads its set wherever the walk has gone; on the queue the walk
-         * returns to its reopened row. The return and the read are one `reading`, so Try again runs both.
-         * A Resolve or Keep all goes through `reopen`, which also restores the Picks of the Sequences it
-         * cleared, and opens as a new set. A recycling is a plain restore that keeps the view, with a stage
-         * frame back beside the one it left. A frame whose content was imported again stays in the trash.
+         * Undoes the last mutation through `reopen`, with the sealed Undo its answer held, which restores the
+         * frames it recycled into their albums and Locations, and rereads its set wherever the walk has gone;
+         * on the queue the walk returns to its reopened row. The return and the read are one `reading`, so
+         * Try again runs both. A Resolve or Keep all also puts back the Picks of the Sequences it cleared,
+         * and opens as a new set. A recycling keeps the view, with a stage frame back beside the one it left
+         * and a recycled Pick a Pick again. A frame whose content was imported again stays in the trash.
          */
         undo() {
             const entry = this.undoEntry
@@ -1637,15 +1700,10 @@ export function curation() {
             return this.exclusively(async () => {
                 const isOnShow =
                     this.showsSet && entry.sequenceId === this.shownSequenceId
-                const response = entry.keepIds
-                    ? await http.post(repoPath("api/curation", "/reopen"), {
-                          keepIds: entry.keepIds,
-                          recycleIds: entry.recycleIds,
-                          sequenceOf: entry.sequenceOf,
-                      })
-                    : await http.put(repoPath("api/asset", "/restore"), {
-                          assetIds: entry.recycleIds,
-                      })
+                const response = await http.post(
+                    repoPath("api/curation", "/reopen"),
+                    { undo: entry.undo },
+                )
                 const { restored, duplicates } = response.data
 
                 if (restored.length > 0 || duplicates.length > 0) {
@@ -1657,12 +1715,19 @@ export function curation() {
                 Object.values(entry.sequenceOf ?? {}).forEach((id) =>
                     clearedSequenceIds.delete(id),
                 )
+                // A set read ahead of the undone Sequence is no longer what it holds
+                forgetPreloadedSet(entry.sequenceId)
                 announceChanged()
 
                 const view =
                     entry.view &&
                     (isOnShow
-                        ? { ...this.currentView(), ...entry.stage }
+                        ? viewAfterUndo({
+                              current: this.currentView(),
+                              undoneView: entry.view,
+                              stage: entry.stage,
+                              restored,
+                          })
                         : entry.view)
                 await this.reading(async () => {
                     if (this.isQueue) {

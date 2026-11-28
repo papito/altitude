@@ -12,8 +12,9 @@ import altitude.core.util.Util
  * Nothing here writes an asset: album writes change membership rows only, an add share-locking the assets it adds. A recycle
  * (`LibraryService.recycleAssets`) drops a recycled asset from every album, and purging cascades the memberships.
  */
-class AlbumService(val app: Altitude) extends BaseService[Album]:
+class AlbumService(val app: Altitude) extends MembershipService[Album]:
   override protected val dao: AlbumDao = app.DAO.album
+  override protected val rowsName: String = "albums"
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Album.NAME, Api.Constraints.MAX_ALBUM_NAME_LENGTH)

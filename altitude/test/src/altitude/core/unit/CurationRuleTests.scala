@@ -40,7 +40,8 @@ import altitude.core.util.CurationRule
       sequence: Option[String] = None,
       faces: List[Face] = Nil,
       capturedAt: Option[LocalDateTime] = Some(takenAt),
-      importedAt: Option[LocalDateTime] = None): CurationFrame =
+      importedAt: Option[LocalDateTime] = None,
+      size: (Int, Int) = (0, 0)): CurationFrame =
     CurationFrame(
       asset = Asset(
         id = Some(id),
@@ -54,7 +55,9 @@ import altitude.core.util.CurationRule
         imageQuality = quality,
         sequenceId = sequence,
         originalCreatedAt = capturedAt,
-        createdAt = importedAt
+        createdAt = importedAt,
+        width = size._1,
+        height = size._2
       ),
       faces = faces,
       inAlbumOrLocation = false
@@ -151,6 +154,36 @@ import altitude.core.util.CurationRule
 
     bundlesOf(set) shouldBe List(BundleKind.Blurry -> List("middle"))
     bundledFrame(set, "middle").reasons shouldBe List(FaceSharpness("anna", 40, 100))
+  }
+
+  test("Blurry: a similar size is judged at the measurement box, so frames of two resolutions compare by their framing") {
+
+    /**
+     * Setup:
+     *
+     * A Person in a 6,000 × 4,000 frame and in a 1,500 × 1,000 one, framed alike: a box four times as wide in the larger frame,
+     * the other Face under half as sharp. Then the same boxes, 200 pixels wide in both frames.
+     *
+     * Assertions:
+     *
+     * Face sharpness is measured with each frame fitted into `MEASUREMENT_BOX_SIZE`, so the boxes are compared at that fit: the
+     * framed-alike Faces are the same size there and the softer frame is Blurry, while the boxes of one pixel width are 16 times
+     * apart in area there and are never compared.
+     */
+    val large = (6000, 4000)
+    val small = (1500, 1000)
+    val framedAlike = assess(
+      frame("a", size = large, faces = List(face("anna", sharpness = Some(100), width = 400, height = 400))),
+      frame("b", size = small, faces = List(face("anna", sharpness = Some(40), width = 100, height = 100)))
+    )
+    bundlesOf(framedAlike) shouldBe List(BundleKind.Blurry -> List("b"))
+    bundledFrame(framedAlike, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
+
+    bundlesOf(
+      assess(
+        frame("a", size = large, faces = List(face("anna", sharpness = Some(100), width = 200, height = 200))),
+        frame("b", size = small, faces = List(face("anna", sharpness = Some(40), width = 200, height = 200)))
+      )) shouldBe empty
   }
 
   test("Blurry: any soft Person is enough, and Face sharpness is never compared across Persons") {

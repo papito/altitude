@@ -33,3 +33,20 @@ export function stageOf({ view, openingPinnedId, openingFocusedId, isInSet }) {
 
     return { pinnedId, focusedId }
 }
+
+/**
+ * The view a set on show is read again in after a recycling's Undo: `current` as it stands, with a stage
+ * frame back where the recycling took it from (`stage`, none for a Bundle's) and the Picks of the view the
+ * recycling left (`undoneView`) that the Undo `restored` Picks again. The read after the recycling dropped
+ * them from the view, so without them Enter would recycle a frame the user had picked.
+ */
+export function viewAfterUndo({ current, undoneView, stage, restored }) {
+    const restoredPicks = undoneView.pickIds.filter((id) =>
+        restored.includes(id),
+    )
+    return {
+        ...current,
+        ...stage,
+        pickIds: [...new Set([...current.pickIds, ...restoredPicks])],
+    }
+}

@@ -26,7 +26,8 @@ enum BulkyMetadata:
  * not in the row, so no read of a row carries it: the file name sort names it beside `filename`.
  *
  * The bulky Scene embeddings (`dinov2_embedding`, `siglip2_embedding`) are not in this row, so [[AssetRow.columnList]] leaves
- * them out too; only the hand-written Sequence candidates statements select them.
+ * them out too; only the hand-written Sequence candidates statements select them. Nor is `recycled_at`, a recycle's stamp, which
+ * only the recycle, the restore paths and a Curation reopen name (`AssetDao.setRecycled`, `clearRecycledAt`, `getRecycledAt`).
  */
 case class AssetRow[T[_]](
     id: T[String],

@@ -472,6 +472,30 @@ abstract class BaseDao[Model <: BaseModel]:
         scanned
     }
 
+  /**
+   * The rows of a membership table (an album's or a Location's, `groupColumn` naming the row holding the assets) that hold any of
+   * the assets, by the holding row's ID, each with those of the assets it holds
+   */
+  protected def membershipsIn(
+      membershipTable: String,
+      groupColumn: String,
+      assetColumn: String,
+      assetIds: Set[String]): Map[String, Set[String]] =
+    if assetIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT $groupColumn, $assetColumn
+        FROM $membershipTable
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND $assetColumn $inIdSet
+    """
+
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+      .groupMap(_(groupColumn).toString.trim)(_(assetColumn).toString.trim)
+      .view
+      .mapValues(_.toSet)
+      .toMap
+
   def getByIds(ids: Set[String]): List[Model] =
     if ids.isEmpty then return List()
 

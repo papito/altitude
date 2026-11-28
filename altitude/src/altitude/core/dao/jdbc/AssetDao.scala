@@ -263,6 +263,43 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     )
     updateByBySql(sql, values)
 
+  override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int =
+    if assetIds.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.IS_RECYCLED} = ?, ${FieldConst.Asset.RECYCLED_AT} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    val values: List[Any] = List(
+      nativeBool(recycledAt.isDefined),
+      recycledAt.map(nativeUtcTimestamp).orNull,
+      RequestContext.getRepository.persistedId,
+      idSet(assetIds))
+    updateByBySql(sql, values)
+
+  override def clearRecycledAt(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.RECYCLED_AT} = NULL
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+
+  override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
+    if assetIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.RECYCLED_AT}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND ${FieldConst.Asset.RECYCLED_AT} IS NOT NULL
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).flatMap {
+      rec => getDateTimeField(rec.get(FieldConst.Asset.RECYCLED_AT)).map(rec(FieldConst.ID).toString.trim -> _)
+    }.toMap
+
   override def getHistograms(assetIds: Set[String]): Map[String, Histogram] =
     if assetIds.isEmpty then return Map.empty
 
@@ -400,8 +437,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val values = RequestContext.getRepository.persistedId :: selection._2
     manyBySqlQuery(sql, values).map(makeModel)
 
-  override def getSequenceCandidates(asset: Asset, gapMs: Int): List[Asset] =
-    sequenceCandidatesStatement(asset, gapMs).fold(List.empty[Asset])((sql, values) => manyBySqlQuery(sql, values).map(makeModel))
+  override def getSequenceCandidates(asset: Asset, gapMs: Int)(keep: Asset => Boolean): BaseDao.Collected[Asset] =
+    sequenceCandidatesStatement(asset, gapMs).fold(BaseDao.Collected(List.empty[Asset], 0)) {
+      (sql, values) => collectBySqlQuery(sql, values)(rec => Some(makeModel(rec)).filter(keep))
+    }
 
   /**
    * Binds the repository, then the asset's ID. A copy of what `SequenceRule.isDated` and `isUndated` share, to spare reading full
@@ -422,7 +461,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
    * Public so the query-plan tests can explain it. Each calendar day of the window leads the triage capture-day index and the
    * timestamp seeks within it. `is_recycled` is probed for both values: an asset recycled from triage keeps its Sequence, so a
    * burst frame imported meanwhile still joins it. Not locked, as the undated statement is not: the matches are locked through
-   * [[lockSequenceFrames]] before they are stamped. The source test completes the copy of `SequenceRule.isDated`.
+   * [[lockSequenceFrames]] before they are stamped. The source test completes the copy of `SequenceRule.isDated`; the size and
+   * camera tests copy `SequenceRule.matches`, so a window of a wide gap holds only the frames that could pair, not every one shot
+   * meanwhile. The caller streams the rows, so only the matches' embeddings are held.
    */
   def sequenceCandidatesStatement(asset: Asset, gapMs: Int): Option[(String, List[Any])] =
     asset.originalCreatedAt.map {
@@ -432,6 +473,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         val days = Iterator.iterate(from.toLocalDate)(_.plusDays(1)).takeWhile(!_.isAfter(to.toLocalDate)).toList
         val sources = SequenceRule.CameraClockSources.map(_.dbValue).toList.sorted
         def placeholders(values: List[?]): String = values.map(_ => "?").mkString(", ")
+        // The same camera model, or both naming none
+        val deviceModel = jsonText(FieldConst.Asset.PUBLIC_METADATA, FieldConst.PublicMetadata.DEVICE_MODEL)
+        val (sameCamera, cameraValues) =
+          asset.publicMetadata.deviceModel.fold((s"$deviceModel IS NULL", Nil))(model => (s"$deviceModel = ?", List(model)))
 
         val sql = s"""
           SELECT $candidateColumns
@@ -441,10 +486,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
              AND ${dayOf(FieldConst.Asset.ORIGINAL_CREATED_AT)} IN (${placeholders(days)})
              AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} BETWEEN ? AND ?
              AND ${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE} IN (${placeholders(sources)})
+             AND ${FieldConst.Asset.WIDTH} = ?
+             AND ${FieldConst.Asset.HEIGHT} = ?
+             AND $sameCamera
         """
 
         val values = RequestContext.getRepository.persistedId :: asset.persistedId :: days.map(nativeLocalDate) :::
-          List(nativeLocalDateTime(from), nativeLocalDateTime(to)) ::: sources
+          List(nativeLocalDateTime(from), nativeLocalDateTime(to)) ::: sources ::: List(
+            asset.width,
+            asset.height) ::: cameraValues
         (sql, values)
     }
 
