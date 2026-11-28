@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { cursorHeirOf, cursorHolderOf, HEADER_CLASS } from "./cells.js"
 import { runSearch } from "./search.js"
 
 /**
@@ -11,6 +12,10 @@ import { runSearch } from "./search.js"
  *
  * The page window (`page-window.js`) folds pages far above into spacers and drops pages far below. It
  * learns which cursor an arriving page was requested with from the request in flight here.
+ *
+ * The cursor lives on one element, so it must outlive that element leaving the grid: a dropped page
+ * hands it back to the last cell, and a removed cell (a recycle, a move, Curation's recycling) to the
+ * grid's last element, which may be a group header whose rest the next page brings (`keepingCursor`).
  *
  * A continuation is sent with the layout and grouping its results fragment was rendered with, not the
  * store's: the crowded-pin panel's grid is a plain grid while the store says map.
@@ -27,8 +32,13 @@ const pendingPageLoads = new WeakMap()
 
 let nextPageObserver = null
 
-/** Loads the page `lastCellEl` continues to, after the cell; a page already in flight shares its request */
-export function loadNextPage(lastCellEl) {
+/**
+ * Loads the page `fromEl` continues to, after the element carrying its cursor: `fromEl` itself, or the
+ * group header after it that the cursor was handed to once the cells beyond it left the grid. A page
+ * already in flight shares its request.
+ */
+export function loadNextPage(fromEl) {
+    const lastCellEl = cursorHolderAfter(fromEl)
     const pending = pendingPageLoads.get(lastCellEl)
     if (pending) {
         return pending.request
@@ -58,6 +68,60 @@ export function loadNextPage(lastCellEl) {
     pendingPageLoads.set(lastCellEl, { after, request })
 
     return request
+}
+
+/** `el`, or the group header right after it that carries the cursor or its request in flight */
+function cursorHolderAfter(el) {
+    for (
+        let holderEl = el.nextElementSibling;
+        holderEl?.classList.contains(HEADER_CLASS);
+        holderEl = holderEl.nextElementSibling
+    ) {
+        if (holderEl.dataset.appSearchAfter || pendingPageLoads.has(holderEl)) {
+            return holderEl
+        }
+    }
+    return el
+}
+
+/**
+ * Makes `el`, a cell or a group header, the one the next page continues from at `after`, watched as a
+ * last cell is, so it loads at once when in view
+ */
+export function continueFrom(el, after) {
+    el.dataset.appSearchAfter = after
+    observeContinuationCell(el)
+}
+
+/**
+ * Runs `remove`, which takes elements out of `gridEl`, so that the next page's cursor outlives the element
+ * carrying it: the cursor goes to the grid's last element left (`cursorHeirOf`). A page spacer left last
+ * needs none, as its reload brings its own. Answers false when the grid is left empty with pages still to
+ * load, which only a new search can reach.
+ */
+export function keepingCursor(gridEl, remove) {
+    const holderEl = cursorHolderOf(gridEl)
+    const after = holderEl?.dataset.appSearchAfter
+    remove()
+
+    if (!holderEl || holderEl.isConnected) {
+        return true
+    }
+
+    nextPageObserver?.unobserve(holderEl)
+    if (gridEl.children.length === 0) {
+        return false
+    }
+
+    const heirEl = cursorHeirOf(gridEl)
+    if (heirEl) {
+        console.debug(
+            "The cursor's element left the grid; continuing after: %s",
+            after,
+        )
+        continueFrom(heirEl, after)
+    }
+    return true
 }
 
 /** The cursor of the page `lastCellEl` is loading, or undefined when none is in flight */

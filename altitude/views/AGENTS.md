@@ -230,6 +230,8 @@ templates it serves, and the contracts a directory listing does not show.
   page with the nav.
 - `search-results/` — the search, the grid and Asset detail, one behaviour per module. `search.js` is the single entry
   point for every search request: a caller passes only what it knows and the `searchParams` store supplies the rest.
+  `cells.js` is tested under Node on stand-ins for the grid's elements (`scripts/test-js/grid-cursor.test.mjs`), so its
+  cursor helpers read nothing but the elements they are given.
 - `edit/` — Image editing in Asset detail (`htmx/view_image_detail_modal`, `includes/edit_panel`,
   `includes/edit_stage_tools`); see **Edit panel**. `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and
   `edit-session.js` are DOM-free and tested under Node (`scripts/test-js/`, `make test-js`), so they stay free of DOM
@@ -259,6 +261,8 @@ templates it serves, and the contracts a directory listing does not show.
 - `alpine/components/` — Alpine components, referenced by name from templates' `x-data`. `index.js` registers the
   main app's; `nav-page.js` registers those the nav needs on other pages (`contextMenu`, `localTime`, `searchPanel`,
   `filterCombobox`, `dateRange`); the Users and Import pages' own are registered by their page modules.
+  `curation-stage.js` is no component: Curation's stage rule (`stageOf`), DOM-free and tested under Node
+  (`scripts/test-js/curation-stage.test.mjs`), so it stays free of DOM access.
 - `upload-form-page.js`, `settings-page.js`, `users-page.js` — the page modules of `pipeline.scala.html`,
   `settings.scala.html` and `users.scala.html`, pages with the nav outside the main app. Each calls `startNavPage()`
   (`nav-page.js`): the `html_common` bindings, the nav's components, the htmx request rule, the dialog wiring and the
@@ -995,6 +999,14 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   Location page can hold its last asset in an earlier cell too). It is observed only while nothing follows it in the
   grid. `loadNextPage(lastCellEl)` keeps the request in flight per cell (`pendingCursorOf`), so the detail modal,
   stepping past the last loaded cell, shares it.
+- The cursor lives on that one element, so it is handed on whenever the element leaves (`continueFrom`, then watched
+  as a last cell is), always to what is then the grid's last element (`cursorHeirOf` in `cells.js`): a cell, or the
+  header of a group whose loaded cells all left while it has more beyond them, so the next page lands under that
+  header. A dropped page hands it so, and so does a removed cell (`removeAssetsFromGrid`, the one place cells leave: a
+  recycle, a move, a restore, Curation's recycling; `keepingCursor`, `cursorHolderOf`). `loadNextPage` finds a
+  header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
+  none, its reload bringing its own; a grid left empty with pages still to load is searched again. A cell removed
+  while its page is in flight is not handed on: the page has nowhere to land.
 - A continuation sends its fragment's `data-results-layout`, `data-results-group-by` and `data-results-group-direction`
   as transient parameters, so the crowded-pin panel's grid stays a plain grid while the store says map.
 - A rejected page shows in the snackbar like any failed request (`js/listeners/htmx-requests.js`). This matters here
@@ -1569,7 +1581,10 @@ keeps the keys from pressing a control by accident.
   - The server chooses the opening pair (`CurationSet.openingFrames`, on the set root's `data-opening-pinned-id` and
     `data-opening-focused-id`), so every set opens on two frames and Enter keeps nothing until there is a Pick. A set
     read again after a recycling or its Undo gets a `view` (`currentView`: pinned, focused, Picks, zoom), which
-    `showSet` keeps as far as its frames are still in the set.
+    `showSet` keeps as far as its frames are still in the set (`stageOf`, `alpine/components/curation-stage.js`). A
+    role whose frame is gone takes its opening frame, or the other opening frame when that one is the frame the other
+    role holds: a Bundle's recycling that takes the focused frame beside a pinned one never leaves that frame alone on
+    the stage, where Enter would keep it and recycle the rest. Only focusing the pinned frame on purpose shows one.
   - A pane reuses its `<img>`, and the browser paints the old picture until the new one is in. So from a frame change
     until `load` or `error` (`isPaneLoading`, `settledSrcs`) the image is hidden behind `.media-spinner`, and a pane
     never shows a frame under another's name. The zoom is applied on `load`, before the image shows. `preloadOnly`
@@ -1666,15 +1681,18 @@ keeps the keys from pressing a control by accident.
   A selection or a Sequence opened alone (`!isQueue`) has no rows and no next set: a Keep all that changes nothing
   closes Curation, a Resolve or a Keep all that changes something stays open on the report, and a recycling that leaves
   too few frames shows the too-few state.
-- **The outcomes.** Resolve and Keep all post to `/api/curation/r/:repoId/resolve` (`settle`). Recycling a Bundle or a
-  frame is the grid's own `DELETE /api/asset/r/:repoId/move`, then a read of the set again.
+- **The outcomes.** Resolve and Keep all post to `/api/curation/r/:repoId/resolve` (`settle`), a Sequence's set with
+  its `sequenceId` (`shownSequenceId`, null for a selection), so the server leaves a frame that left the Sequence
+  meanwhile where it went. Recycling a Bundle or a frame is the grid's own `DELETE /api/asset/r/:repoId/move`, then a
+  read of the set again.
   - Undo holds one entry: the last mutation, with the Sequence of the set it was made on (`shownSequenceId`). It reads
     that set again by its own ID wherever the walk has gone (`returnToSequence`), and the walk goes back to its row.
     When Start again has replaced the rows and the Sequence is in none, `loadQueueRows` reads them afresh, keeping the
     done marks of the rows still listed. The return and the read are one `reading`, so a failure in either shows the
     unread state and Try again runs both.
   - A Resolve or a Keep all is undone through `/api/curation/r/:repoId/reopen`, with what `resolve` answered
-    (`sequenceOf`), and its set opens as a new one. A recycled Bundle or frame is undone through the grid's own `PUT
+    (`sequenceOf`, and `recycled` as the frames to restore), and its set opens as a new one. The frames recycled, the
+    grid's removal on close and the report's count are the answer's `recycled`, never the request's list. A recycled Bundle or frame is undone through the grid's own `PUT
     /api/asset/r/:repoId/restore`, and its set keeps the view. `reportRestore` (`assets/asset-actions.js`) reports
     either answer. A Keep all that changed nothing leaves the undo entry as it was.
 - **The grid beneath** keeps its scroll position, and its selection is reset on every close, resolved or not, since a

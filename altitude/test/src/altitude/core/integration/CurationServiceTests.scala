@@ -18,6 +18,7 @@ import altitude.core.RequestContext
 import altitude.core.dao.jdbc.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.BundleKind
+import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Person
 import altitude.core.models.RestoreResult
@@ -291,7 +292,7 @@ import altitude.core.service.FaceDetectionService
 
     val picks = ids(undated.take(1))
     val others = ids(undated.tail)
-    val cleared = curation.resolve(picks, others)
+    val cleared = curation.resolve(picks, others, None).sequenceOf
     cleared shouldBe Map(undated.head.persistedId -> sequenceId)
     stored(undated.head).sequenceId shouldBe None
     stored(undated.head).isRecycled shouldBe false
@@ -411,7 +412,7 @@ import altitude.core.service.FaceDetectionService
     val window = curation.sequenceSet(sequenceId).value.frames.map(_.asset)
     val pastWindow = frames.drop(MAX_FRAMES)
 
-    curation.resolve(ids(window), Set.empty) shouldBe empty
+    curation.resolve(ids(window), Set.empty, None).sequenceOf shouldBe empty
     frames.map(stored).foreach {
       frame =>
         frame.isRecycled shouldBe false
@@ -419,7 +420,7 @@ import altitude.core.service.FaceDetectionService
     }
     frameIds(curation.sequenceSet(sequenceId)) shouldBe window.map(_.persistedId)
 
-    curation.resolve(ids(window.take(1)), ids(window.drop(1))) shouldBe empty
+    curation.resolve(ids(window.take(1)), ids(window.drop(1)), None).sequenceOf shouldBe empty
 
     stored(window.head).sequenceId shouldBe Some(sequenceId)
     stored(window.head).isRecycled shouldBe false
@@ -627,7 +628,7 @@ import altitude.core.service.FaceDetectionService
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
 
-    curation.resolve(ids(frames.take(1)), ids(frames.tail)) shouldBe Map(frames.head.persistedId -> sequenceId)
+    curation.resolve(ids(frames.take(1)), ids(frames.tail), None).sequenceOf shouldBe Map(frames.head.persistedId -> sequenceId)
 
     val pick = stored(frames.head)
     pick.sequenceId shouldBe None
@@ -664,7 +665,7 @@ import altitude.core.service.FaceDetectionService
         Stats.RECYCLED_ASSETS)
     }
 
-    val failure = the[ConstraintException] thrownBy curation.resolve(ids(frames.take(1)), ids(frames.tail))
+    val failure = the[ConstraintException] thrownBy curation.resolve(ids(frames.take(1)), ids(frames.tail), None)
     failure.getMessage should include(Stats.RECYCLED_ASSETS)
 
     frames.map(stored).foreach {
@@ -689,7 +690,7 @@ import altitude.core.service.FaceDetectionService
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
 
-    curation.resolve(ids(frames.take(2)), ids(frames.drop(2))) shouldBe
+    curation.resolve(ids(frames.take(2)), ids(frames.drop(2)), None).sequenceOf shouldBe
       frames.take(2).map(_.persistedId -> sequenceId).toMap
 
     frames.take(2).map(stored).map(pick => (pick.sequenceId, pick.isRecycled)) shouldBe List((None, false), (None, false))
@@ -711,7 +712,7 @@ import altitude.core.service.FaceDetectionService
     val frames = burst(0, frames = 4)
     val sequenceId = sequenceOf(frames)
 
-    curation.resolve(ids(frames.take(1)), Set(frames(1).persistedId)) shouldBe empty
+    curation.resolve(ids(frames.take(1)), Set(frames(1).persistedId), None).sequenceOf shouldBe empty
 
     stored(frames.head).sequenceId shouldBe Some(sequenceId)
     stored(frames(1)).isRecycled shouldBe true
@@ -724,17 +725,20 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames with the last recycled from the grid, then a set of the other two resolved.
+     * A burst of three frames with the last recycled from the grid, then a set of the other two resolved, the one in the trash
+     * named among the frames to recycle too.
      *
      * Assertions:
      *
-     * The set holds every live frame, so the Pick leaves the Sequence.
+     * The set holds every live frame, so the Pick leaves the Sequence. The answer names only the frame this resolve recycled, not
+     * the one already in the trash, which a reopen must not restore.
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
     testApp.service.library.recycleAssets(Set(frames.last.persistedId))
 
-    curation.resolve(ids(frames.take(1)), Set(frames(1).persistedId)) shouldBe Map(frames.head.persistedId -> sequenceId)
+    curation.resolve(ids(frames.take(1)), ids(frames.tail), None) shouldBe
+      CurationOutcome(Map(frames.head.persistedId -> sequenceId), recycled = Set(frames(1).persistedId))
 
     stored(frames.head).sequenceId shouldBe None
     queueShouldHold()
@@ -758,9 +762,13 @@ import altitude.core.service.FaceDetectionService
     val lone = importFrame(frame(5), taken = Some(takenAt(90)))
     val partSequence = sequenceOf(part)
 
-    val cleared = curation.resolve(
-      keepIds = Set(whole.head.persistedId, part.head.persistedId),
-      recycleIds = Set(whole.last.persistedId, part(1).persistedId, lone.persistedId))
+    val cleared = curation
+      .resolve(
+        keepIds = Set(whole.head.persistedId, part.head.persistedId),
+        recycleIds = Set(whole.last.persistedId, part(1).persistedId, lone.persistedId),
+        sequenceId = None
+      )
+      .sequenceOf
 
     cleared shouldBe Map(whole.head.persistedId -> sequenceOf(whole))
     stored(whole.head).sequenceId shouldBe None
@@ -786,7 +794,7 @@ import altitude.core.service.FaceDetectionService
     val part = burst(0, frames = 3)
     val whole = burst(3, startingAt = 30, model = "Nikon Z8")
 
-    curation.resolve(ids(part.take(2)), Set.empty) shouldBe empty
+    curation.resolve(ids(part.take(2)), Set.empty, None).sequenceOf shouldBe empty
 
     part.map(stored).foreach {
       frame =>
@@ -796,11 +804,114 @@ import altitude.core.service.FaceDetectionService
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
     queueShouldHold(sequenceOf(part), sequenceOf(whole))
 
-    curation.resolve(ids(whole), Set.empty) shouldBe whole.map(_.persistedId -> sequenceOf(whole)).toMap
+    curation.resolve(ids(whole), Set.empty, None).sequenceOf shouldBe whole.map(_.persistedId -> sequenceOf(whole)).toMap
 
     whole.map(stored).map(frame => (frame.sequenceId, frame.isRecycled)) shouldBe List((None, false), (None, false))
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
     queueShouldHold(sequenceOf(part))
+  }
+
+  test("A Sequence's resolve leaves a frame moved out of triage meanwhile, and a selection's recycles it") {
+
+    /**
+     * Setup:
+     *
+     * A burst of three frames whose second is moved into a folder after its set was read (another tab or account), then the set
+     * resolved as the Sequence's with the first as the Pick. Then another burst of three, with its second moved the same way,
+     * resolved as a selection of the same frames.
+     *
+     * Assertions:
+     *
+     * The Sequence's resolve recycles only the frame still in the Sequence, and answers that frame alone: the moved frame stays
+     * live in its folder. The Pick then holds every live frame of the Sequence, so it leaves it. The selection's resolve recycles
+     * the moved frame as well, since a selection names its assets wherever they are.
+     */
+    val rootFolderId = RequestContext.getRepository.rootFolderId
+    val frames = burst(0, frames = 3)
+    val sequenceId = sequenceOf(frames)
+    testApp.service.library.moveAssetsToFolder(Set(frames(1).persistedId), rootFolderId)
+
+    curation.resolve(ids(frames.take(1)), ids(frames.tail), Some(sequenceId)) shouldBe
+      CurationOutcome(Map(frames.head.persistedId -> sequenceId), recycled = ids(frames.drop(2)))
+
+    val moved = stored(frames(1))
+    (moved.isRecycled, moved.isTriaged, moved.folderId) shouldBe (false, false, rootFolderId)
+    stored(frames(2)).isRecycled shouldBe true
+    stored(frames.head).sequenceId shouldBe None
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
+
+    val selected = burst(3, startingAt = 30, frames = 3, model = "Nikon Z8")
+    testApp.service.library.moveAssetsToFolder(Set(selected(1).persistedId), rootFolderId)
+
+    curation.resolve(ids(selected.take(1)), ids(selected.tail), None).recycled shouldBe ids(selected.tail)
+
+    selected.tail.map(stored(_).isRecycled) shouldBe List(true, true)
+  }
+
+  test("A Sequence's resolve leaves the frames another resolve kept meanwhile, and follows a merge of its Sequence") {
+
+    /**
+     * Setup:
+     *
+     * A burst of three frames whose set is open twice: one Keep all dismisses the Sequence, then the other resolves the
+     * Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one of another
+     * ID after its set was read, resolved as the Sequence it was read as.
+     *
+     * Assertions:
+     *
+     * The second resolve recycles nothing and clears nothing, and answers so: the Keep all left no frame in a Sequence. After the
+     * merge the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
+     */
+    val frames = burst(0, frames = 3)
+    val sequenceId = sequenceOf(frames)
+    curation.resolve(ids(frames), Set.empty, Some(sequenceId)): Unit
+
+    curation.resolve(ids(frames.take(1)), ids(frames.tail), Some(sequenceId)) shouldBe CurationOutcome(Map.empty, Set.empty)
+
+    frames.map(stored).map(frame => (frame.isRecycled, frame.sequenceId)) shouldBe List.fill(3)((false, None))
+
+    val merged = burst(3, startingAt = 30, frames = 3, model = "Nikon Z8")
+    val readAs = sequenceOf(merged)
+    val survivor = UUID.randomUUID.toString
+    testContext.setAssetSequence(merged, survivor)
+
+    curation.resolve(ids(merged.take(1)), ids(merged.tail), Some(readAs)) shouldBe
+      CurationOutcome(Map(merged.head.persistedId -> survivor), recycled = ids(merged.tail))
+
+    merged.tail.map(stored(_).isRecycled) shouldBe List(true, true)
+  }
+
+  test("A resolve whose Pick a grid recycle takes meanwhile is refused and recycles nothing") {
+
+    /**
+     * Setup:
+     *
+     * A burst of three frames. A third transaction holds the Pick; then a grid recycle of the Pick starts and waits on it; then a
+     * resolve of the set with that Pick starts, reads the Pick as live, and waits; then the Pick is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The recycle commits and the resolve, judging the Pick on its locked row, refuses the set as having no live Pick. The other
+     * frames stay live and in the Sequence.
+     *
+     * Edge cases:
+     *
+     * A resolve that judges its Picks before its locks would recycle the other frames too, and the set would be in the trash with
+     * nothing kept.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val frames = burst(0, frames = 3)
+    val sequenceId = sequenceOf(frames)
+    val pick = frames.head.persistedId
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", pick): Unit)(
+      () => testApp.service.library.recycleAssets(Set(pick)),
+      () => an[IllegalOperationException] should be thrownBy curation.resolve(Set(pick), ids(frames.tail), Some(sequenceId))
+    )
+
+    stored(frames.head).isRecycled shouldBe true
+    frames.tail.map(stored).map(frame => (frame.isRecycled, frame.sequenceId)) shouldBe
+      List((false, Some(sequenceId)), (false, Some(sequenceId)))
   }
 
   /**
@@ -843,7 +954,7 @@ import altitude.core.service.FaceDetectionService
 
     whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", lowest.persistedId): Unit)(
       () => testApp.service.library.recycleAssets(ids(List(lowest, highest))),
-      () => curation.resolve(ids(List(pick)), ids(List(lowest))): Unit
+      () => curation.resolve(ids(List(pick)), ids(List(lowest)), None): Unit
     )
 
     List(lowest, pick, highest).map(stored(_).isRecycled) shouldBe List(true, false, true)
@@ -905,7 +1016,7 @@ import altitude.core.service.FaceDetectionService
 
     contend(
       first = complete(),
-      second = curation.resolve(ids(frames.take(1)), ids(frames.tail)) shouldBe empty
+      second = curation.resolve(ids(frames.take(1)), ids(frames.tail), None).sequenceOf shouldBe empty
     )
 
     stored(frames.head).sequenceId shouldBe Some(sequenceId)
@@ -931,7 +1042,8 @@ import altitude.core.service.FaceDetectionService
     val sequenceId = sequenceOf(frames)
 
     contend(
-      first = curation.resolve(ids(frames.take(1)), ids(frames.tail)) shouldBe Map(frames.head.persistedId -> sequenceId),
+      first = curation.resolve(ids(frames.take(1)), ids(frames.tail), None).sequenceOf shouldBe Map(
+        frames.head.persistedId -> sequenceId),
       second = complete()
     )
 
@@ -965,16 +1077,16 @@ import altitude.core.service.FaceDetectionService
     switchContextRepo(testContext.repositories.head)
 
     List(
-      () => curation.resolve(Set.empty, Set(first)),
-      () => curation.resolve(Set.empty, Set.empty),
-      () => curation.resolve(Set(first), Set(first, second)),
-      () => curation.resolve(Set(inTrash), Set(first)),
+      () => curation.resolve(Set.empty, Set(first), None),
+      () => curation.resolve(Set.empty, Set.empty, None),
+      () => curation.resolve(Set(first), Set(first, second), None),
+      () => curation.resolve(Set(inTrash), Set(first), None),
       () => curation.reopen(Set.empty, Set(inTrash), Map.empty),
       () => curation.reopen(Set(first), Set(first), Map.empty),
       () => curation.reopen(Set(first), Set(inTrash), Map(second -> sequenceId))
     ).foreach(call => an[IllegalOperationException] should be thrownBy call())
-    an[NotFoundException] should be thrownBy curation.resolve(Set(foreign), Set(first))
-    an[NotFoundException] should be thrownBy curation.resolve(Set(first, "no-such-asset"), Set(second))
+    an[NotFoundException] should be thrownBy curation.resolve(Set(foreign), Set(first), None)
+    an[NotFoundException] should be thrownBy curation.resolve(Set(first, "no-such-asset"), Set(second), None)
 
     stored(frames.head).isRecycled shouldBe false
     stored(frames(1)).isRecycled shouldBe false
@@ -1002,8 +1114,8 @@ import altitude.core.service.FaceDetectionService
 
     val picks = ids(frames.take(1))
     val others = ids(frames.tail)
-    val cleared = curation.resolve(picks, others)
-    val clearedOfKept = curation.resolve(ids(kept), Set.empty)
+    val cleared = curation.resolve(picks, others, None).sequenceOf
+    val clearedOfKept = curation.resolve(ids(kept), Set.empty, None).sequenceOf
     queueShouldHold()
 
     curation.reopen(picks, others, cleared) shouldBe RestoreResult(restored = others, duplicates = Set.empty)
@@ -1038,7 +1150,7 @@ import altitude.core.service.FaceDetectionService
     val sequenceId = sequenceOf(frames)
     val picks = ids(frames.take(1))
     val others = ids(frames.tail)
-    val cleared = curation.resolve(picks, others)
+    val cleared = curation.resolve(picks, others, None).sequenceOf
 
     val imported = importFrame(frame(1), taken = Some(takenAt(1)))
 
@@ -1065,7 +1177,7 @@ import altitude.core.service.FaceDetectionService
      */
     val frames = burst(0, frames = 3)
     val picks = ids(frames.take(1))
-    val cleared = curation.resolve(picks, ids(frames.tail))
+    val cleared = curation.resolve(picks, ids(frames.tail), None).sequenceOf
 
     a[NotFoundException] should be thrownBy
       curation.reopen(picks, ids(frames.tail) + "00000000-0000-0000-0000-000000000000", cleared)
@@ -1091,7 +1203,7 @@ import altitude.core.service.FaceDetectionService
     val sequenceId = sequenceOf(frames)
     val picks = ids(frames.take(1))
     val others = ids(frames.tail)
-    val cleared = curation.resolve(picks, others)
+    val cleared = curation.resolve(picks, others, None).sequenceOf
 
     testApp.service.library.moveAssetsToFolder(picks, RequestContext.getRepository.rootFolderId)
 
@@ -1119,7 +1231,8 @@ import altitude.core.service.FaceDetectionService
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
-    curation.resolve(Set(frames.last.persistedId), ids(frames.init)) shouldBe Map(frames.last.persistedId -> sequenceId)
+    curation.resolve(Set(frames.last.persistedId), ids(frames.init), None).sequenceOf shouldBe Map(
+      frames.last.persistedId -> sequenceId)
     queueShouldHold()
 
     val later = importFrame(frame(3), taken = Some(takenAt(61)), subSecond = Some("500"))
@@ -1147,7 +1260,7 @@ import altitude.core.service.FaceDetectionService
      */
     val frames = burst(0)
     val sequenceId = sequenceOf(frames)
-    curation.resolve(ids(frames.take(1)), ids(frames.tail))
+    curation.resolve(ids(frames.take(1)), ids(frames.tail), None).sequenceOf
 
     val later = importFrame(frame(2), taken = Some(takenAt(2)))
 

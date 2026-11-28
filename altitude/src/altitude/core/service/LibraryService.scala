@@ -39,6 +39,10 @@ object LibraryService:
     "x-none" // used by tests to force empty preview data
   )
 
+  // How many times a completion runs in all while PostgreSQL ends it as a deadlock's victim: a failed completion discards the
+  // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
+  private val COMPLETION_ATTEMPTS = 3
+
 class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
@@ -105,10 +109,13 @@ class LibraryService(val app: Altitude):
    * counts it and settles its Import file as imported, so the record says imported exactly when the asset is complete. Without a
    * destination the asset stays in Triage, in its burst's Sequence if any; with one it is sorted on arrival ([[sortInto]]). A
    * lost destination or an uncreatable folder fails it with `ImportDestinationException`, a drop that creates nothing and is
-   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted.
+   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted. A completion PostgreSQL
+   * ends as a deadlock's victim runs again in a transaction of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
    */
   def completeImport(asset: Asset, origin: Option[ImportOrigin] = None): Asset =
-    txManager.withTransaction {
+    txManager.withTransactionRetryingDeadlocks(
+      s"The completion of asset [${asset.persistedId}]",
+      LibraryService.COMPLETION_ATTEMPTS) {
       // The asset's owner, its importer too, before its row: a rename or a delete of the account locks the account and then
       // rewrites its assets in ID order, this one among them, while the completion locks its burst's frames after its own row
       app.service.user.shareLock(asset.ownerUserId)

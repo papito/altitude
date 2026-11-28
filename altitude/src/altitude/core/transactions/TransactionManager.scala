@@ -7,6 +7,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.sql.Connection
+import java.sql.SQLException
 import java.sql.Statement
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -45,6 +46,16 @@ object TransactionManager:
 
   /** A wait for a pooled connection longer than this, HikariCP's own timeout, is logged */
   private val SLOW_CONNECTION_WAIT_MS = 30000L
+
+  /** PostgreSQL's SQLState for a transaction it ended to break a deadlock */
+  private val DEADLOCK_DETECTED = "40P01"
+
+  /** Whether `e`, or an exception it wraps (`BaseDao.statementFailed` wraps the driver's), ended its transaction in a deadlock */
+  private def isDeadlockVictim(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {
+      case sql: SQLException => sql.getSQLState == DEADLOCK_DETECTED
+      case _ => false
+    }
 
   /**
    * The system property naming a folder that holds this platform's sqlite-vector build. The Docker image sets it to the folder
@@ -182,6 +193,22 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
 
   def withTransaction[A](f: => A): A =
     if isInTransaction then f else transaction(readOnly = false)(f)
+
+  /**
+   * [[withTransaction]] for a write whose failure costs more than running it again (an import's completion, whose failure
+   * discards the asset): when PostgreSQL ends it as a deadlock's victim it runs again, after its rollback, up to `attempts` runs
+   * in all, each retry a WARN naming `what` and the deadlock, so a lock-order bug still shows. Joined to an outer transaction it
+   * runs once: the victim's rollback is the whole transaction's, so only the outermost wrapper can run it again.
+   */
+  def withTransactionRetryingDeadlocks[A](what: => String, attempts: Int)(f: => A): A =
+    def run(attempt: Int): A =
+      try withTransaction(f)
+      catch
+        case e: Exception if attempt < attempts && TransactionManager.isDeadlockVictim(e) =>
+          logger.warn(s"$what was ended to break a deadlock; running it again, attempt ${attempt + 1} of $attempts", e)
+          run(attempt + 1)
+
+    if isInTransaction then f else run(attempt = 1)
 
   /**
    * A write transaction set up to search face vectors ([[vectorSearchSetup]]). On SQLite, whose connections register the vector

@@ -153,6 +153,66 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.afterCommit(throw IllegalStateException("A failing action outside a transaction"))
   }
 
+  test("A write that a deadlock ends runs again in a transaction of its own, up to its attempts, and a joined one never does") {
+
+    /**
+     * Setup:
+     *
+     * An asset, and a write that adds one to its size and then fails as a deadlock's victim (SQLState 40P01, wrapped as a failed
+     * statement is) on its first two runs, given three attempts. Then one failing on every run, given two; one failing otherwise;
+     * and one run inside another transaction.
+     *
+     * Assertions:
+     *
+     * The first runs three times and commits once: the size is one more, the failed runs' writes rolled back, and its
+     * after-commit action runs once. The second fails with the deadlock after two runs, and the third with its own failure after
+     * one. Inside another transaction the write runs once and its deadlock reaches the caller, since the victim's rollback is the
+     * whole transaction's.
+     */
+    def deadlock = new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
+    val asset = testContext.persistAsset()
+    def size: Long = testApp.service.asset.getById(asset.persistedId).sizeBytes
+    def grow(): Unit = update("UPDATE asset SET size_bytes = size_bytes + 1 WHERE id = ?", asset.persistedId): Unit
+    val before = size
+    var runs = 0
+    var committed = 0
+
+    testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 3) {
+      runs += 1
+      grow()
+      testApp.txManager.afterCommit(committed += 1)
+      if (runs < 3) throw deadlock
+    }
+    (runs, committed) shouldBe (3, 1)
+    size shouldBe before + 1
+
+    runs = 0
+    val exhausted = intercept[SQLException](testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 2) {
+      runs += 1
+      throw deadlock
+    })
+    exhausted.getCause.asInstanceOf[SQLException].getSQLState shouldBe "40P01"
+    runs shouldBe 2
+
+    runs = 0
+    intercept[IllegalStateException](testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 3) {
+      runs += 1
+      throw IllegalStateException("Not a deadlock")
+    })
+    runs shouldBe 1
+
+    runs = 0
+    intercept[SQLException](testApp.txManager.withTransaction {
+      testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 3) {
+        runs += 1
+        grow()
+        throw deadlock
+      }
+    })
+    runs shouldBe 1
+    size shouldBe before + 1
+  }
+
   test("A transaction leaves no connection behind, committed or failed") {
 
     /**

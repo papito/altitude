@@ -103,9 +103,10 @@ import altitude.core.models.Asset
      *
      * Assertions:
      *
-     * Resolving with the first frame kept recycles the others, takes the kept frame out of the Sequence, answers with that frame
-     * and its Sequence, and empties the queue. Posting the answer back to reopen restores the two, answers as the restore
-     * endpoint does, and puts the frame back, so the Sequence is queued again.
+     * Resolving the Sequence's set, named by `sequenceId` as the modal sends it, with the first frame kept recycles the others,
+     * takes the kept frame out of the Sequence, answers with that frame and its Sequence and with the two it recycled, and
+     * empties the queue. Posting the answer back to reopen restores the two, answers as the restore endpoint does, and puts the
+     * frame back, so the Sequence is queued again.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -118,11 +119,14 @@ import altitude.core.models.Asset
         val (keep, recycle) = (frames.take(1), frames.drop(1))
         queueOf(host, repoId) shouldBe List(sequenceId)
 
-        val resolved = post(host, repoId, "resolve", outcome(keep, recycle))
+        val ofSequence = outcome(keep, recycle)
+        ofSequence("sequenceId") = sequenceId
+        val resolved = post(host, repoId, "resolve", ofSequence)
         resolved.statusCode shouldBe 200
         resolved.headers("content-type").head should include("application/json")
         val answer = ujson.read(resolved.text())
-        answer.obj.keySet.toSet shouldBe Set("sequenceOf")
+        answer.obj.keySet.toSet shouldBe Set("sequenceOf", "recycled")
+        answer("recycled").arr.map(_.str).toSet shouldBe ids(recycle).toSet
         answer("sequenceOf").obj.toMap.view.mapValues(_.str).toMap shouldBe Map(keep.head.persistedId -> sequenceId)
 
         stored(keep.head).sequenceId shouldBe None
@@ -152,11 +156,12 @@ import altitude.core.models.Asset
     /**
      * Setup:
      *
-     * A Sequence of three frames, two of them resolved with nothing recycled.
+     * A Sequence of three frames, two of them resolved with nothing recycled, as a selection, whose `sequenceId` the modal sends
+     * as null.
      *
      * Assertions:
      *
-     * The answer holds no Sequence, the frames keep theirs, and the Sequence stays in the queue.
+     * The answer holds no Sequence and no frame recycled, the frames keep theirs, and the Sequence stays in the queue.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -167,9 +172,13 @@ import altitude.core.models.Asset
         val frames = List.fill(3)(triaged())
         testContext.setAssetSequence(frames, sequenceId)
 
-        val response = post(host, repoId, "resolve", outcome(frames.take(2), Nil))
+        val selection = outcome(frames.take(2), Nil)
+        selection("sequenceId") = ujson.Null
+        val response = post(host, repoId, "resolve", selection)
         response.statusCode shouldBe 200
-        ujson.read(response.text())("sequenceOf").obj shouldBe empty
+        val answer = ujson.read(response.text())
+        answer("sequenceOf").obj shouldBe empty
+        answer("recycled").arr shouldBe empty
         frames.map(stored(_).sequenceId) shouldBe List.fill(3)(Some(sequenceId))
         queueOf(host, repoId) shouldBe List(sequenceId)
     }
@@ -280,8 +289,9 @@ import altitude.core.models.Asset
      * Assertions:
      *
      * Resolve and reopen each answer a JSON 400 with the reason in `error`, and the frames stay as they were, for a non-UUID
-     * among the Picks, the frames to recycle, or a reopen's `sequenceOf` keys and values, and for a body that is no JSON object.
-     * The non-UUIDs include 40 characters, which overflow `CHAR(36)` on PostgreSQL and which SQLite would store.
+     * among the Picks, the frames to recycle, the Sequence a resolve names, or a reopen's `sequenceOf` keys and values, and for a
+     * body that is no JSON object. The non-UUIDs include 40 characters, which overflow `CHAR(36)` on PostgreSQL and which SQLite
+     * would store.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -302,6 +312,11 @@ import altitude.core.models.Asset
 
         def body(keepIds: String, recycleIds: String): ujson.Obj =
           ujson.Obj("keepIds" -> List(keepIds), "recycleIds" -> List(recycleIds))
+        def sequenced(keepIds: String, recycleIds: String, sequenceId: String): ujson.Obj = {
+          val payload = body(keepIds, recycleIds)
+          payload("sequenceId") = sequenceId
+          payload
+        }
         def undo(keepIds: String, recycleIds: String, sequenceOf: (String, String)): ujson.Obj = {
           val payload = body(keepIds, recycleIds)
           payload("sequenceOf") = ujson.Obj(sequenceOf._1 -> sequenceOf._2)
@@ -313,6 +328,7 @@ import altitude.core.models.Asset
             withClue(s"$bad: ") {
               shouldBeRefused(post(host, repoId, "resolve", body(bad, other)))
               shouldBeRefused(post(host, repoId, "resolve", body(pick, bad)))
+              shouldBeRefused(post(host, repoId, "resolve", sequenced(pick, other, bad)))
               shouldBeRefused(post(host, repoId, "reopen", undo(bad, other, pick -> sequenceId)))
               shouldBeRefused(post(host, repoId, "reopen", undo(pick, bad, pick -> sequenceId)))
               shouldBeRefused(post(host, repoId, "reopen", undo(pick, other, pick -> bad)))

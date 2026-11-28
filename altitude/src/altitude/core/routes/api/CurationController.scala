@@ -25,20 +25,31 @@ class CurationController(using logger: Logger) extends BaseController:
   def count(repoId: String)(using request: Request): Response[String] =
     jsonResponse(ujson.Obj(fields.COUNT -> App.altitude.service.curation.countQueue()))
 
-  /** Keeps the Picks, recycles the others and answers with each Pick that left its Sequence, for Undo to post back to `reopen` */
+  /**
+   * Keeps the Picks, recycles the others and answers with each Pick that left its Sequence and the frames it recycled, for Undo
+   * to post back to `reopen`. A Sequence's set names the Sequence it was read as (`sequenceId`), a selection's none
+   */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/resolve")
   def resolve(repoId: String)(using request: Request): Response[String] =
     Try {
       val jsonIn = unscrubbedJson.get
-      (idsOf(jsonIn, fields.KEEP_IDS), idsOf(jsonIn, fields.RECYCLE_IDS))
+      val sequenceId = jsonIn.value.get(fields.SEQUENCE_ID).filterNot(_.isNull).map(id => uuid(id.str))
+      (idsOf(jsonIn, fields.KEEP_IDS), idsOf(jsonIn, fields.RECYCLE_IDS), sequenceId)
     }.toOption match
-      case None => jsonError(s"Expected ${fields.KEEP_IDS} and ${fields.RECYCLE_IDS} arrays of UUIDs", 400)
-      case Some((keepIds, recycleIds)) =>
+      case None =>
+        jsonError(
+          s"Expected ${fields.KEEP_IDS} and ${fields.RECYCLE_IDS} arrays of UUIDs, and a UUID or none as ${fields.SEQUENCE_ID}",
+          400)
+      case Some((keepIds, recycleIds, sequenceId)) =>
         answeringJson {
-          val sequenceOf = App.altitude.service.curation.resolve(keepIds, recycleIds)
-          jsonResponse(ujson.Obj(fields.SEQUENCE_OF -> ujson.Obj.from(sequenceOf.view.mapValues(ujson.Str(_)))))
+          val outcome = App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceId)
+          jsonResponse(
+            ujson.Obj(
+              fields.SEQUENCE_OF -> ujson.Obj.from(outcome.sequenceOf.view.mapValues(ujson.Str(_))),
+              fields.RECYCLED -> ujson.Arr.from(outcome.recycled.toList.sorted.map(ujson.Str(_)))
+            ))
         }
 
   /** The Undo of a `resolve`, given its lists and its answer; a duplicate left in the trash is reported as a restore does */

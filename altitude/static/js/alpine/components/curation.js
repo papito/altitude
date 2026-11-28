@@ -1,6 +1,7 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
 import { attachLoupe } from "../../common/loupe.js"
+import { stageOf } from "./curation-stage.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
@@ -976,8 +977,9 @@ export function curation() {
 
         /**
          * Shows a set's fragment and reads its frames. `view`, for the same set read again, keeps what was
-         * pinned, focused, picked and zoomed as far as those frames remain. A fragment holding no set (too
-         * few frames left) shows the too-few state.
+         * pinned, focused, picked and zoomed as far as those frames remain (`stageOf`), so a stage frame
+         * gone with a Bundle's recycling never leaves one frame alone on the stage. A fragment holding no
+         * set (too few frames left) shows the too-few state.
          */
         showSet(html, { view = null } = {}) {
             if (isClosed) {
@@ -1010,23 +1012,19 @@ export function curation() {
             }))
             const isInSet = (frameId) =>
                 frames.some((frame) => frame.id === frameId)
-            const kept = (frameId, opening) =>
-                frameId !== undefined && (frameId === null || isInSet(frameId))
-                    ? frameId
-                    : opening
 
             this.frames = frames
             this.bundleOf = Object.fromEntries(
                 frames.map((frame) => [frame.id, frame.bundleKind]),
             )
-            this.pinnedId = kept(
-                view?.pinnedId,
-                setEl.dataset.openingPinnedId ?? null,
-            )
-            this.focusedId = kept(
-                view?.focusedId,
-                setEl.dataset.openingFocusedId ?? null,
-            )
+            const { pinnedId, focusedId } = stageOf({
+                view,
+                openingPinnedId: setEl.dataset.openingPinnedId ?? null,
+                openingFocusedId: setEl.dataset.openingFocusedId ?? null,
+                isInSet,
+            })
+            this.pinnedId = pinnedId
+            this.focusedId = focusedId
             this.pickIds = view ? view.pickIds.filter(isInSet) : []
             this.zoomPersonId = view?.zoomPersonId ?? null
             // The fragment's images and canvases are new, and the set's reads and Histogram paths its own
@@ -1533,22 +1531,25 @@ export function curation() {
                 const recycleIds = this.frames
                     .map((frame) => frame.id)
                     .filter((id) => !keepIds.includes(id))
+                // A Sequence's set names its Sequence, so a frame that left it meanwhile is not recycled
+                // from wherever it went; a selection names none. What was recycled is the answer's, never
+                // the request's: Undo restores those alone, and the grid loses only their cells
                 const response = await http.post(
                     repoPath("api/curation", "/resolve"),
-                    { keepIds, recycleIds },
+                    { keepIds, recycleIds, sequenceId: this.shownSequenceId },
                 )
-                const { sequenceOf } = response.data
+                const { sequenceOf, recycled } = response.data
                 const changed =
-                    recycleIds.length > 0 || Object.keys(sequenceOf).length > 0
+                    recycled.length > 0 || Object.keys(sequenceOf).length > 0
 
                 if (changed) {
                     this.undoEntry = {
                         keepIds,
-                        recycleIds,
+                        recycleIds: recycled,
                         sequenceOf,
                         sequenceId: this.shownSequenceId,
                     }
-                    recycleIds.forEach((id) => recycledIds.add(id))
+                    recycled.forEach((id) => recycledIds.add(id))
                     Object.values(sequenceOf).forEach((id) =>
                         clearedSequenceIds.add(id),
                     )
@@ -1556,7 +1557,7 @@ export function curation() {
                 announceChanged()
 
                 if (changed && !this.isQueue) {
-                    this.reportText = `Kept ${framesText(keepIds.length)}, recycled ${framesText(recycleIds.length)}`
+                    this.reportText = `Kept ${framesText(keepIds.length)}, recycled ${framesText(recycled.length)}`
                     this.showNoSet(Phase.report)
                     return
                 }

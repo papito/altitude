@@ -111,6 +111,10 @@ object Api:
       val KEEP_IDS = "keepIds"
       val RECYCLE_IDS = "recycleIds"
       val SEQUENCE_OF = "sequenceOf"
+      // The Sequence a set was read as; a selection's resolve has none
+      val SEQUENCE_ID = "sequenceId"
+      // The frames a resolve recycled
+      val RECYCLED = "recycled"
       val COUNT = "count"
 
     // The Edit's JSON API: a save's body and the state it answers

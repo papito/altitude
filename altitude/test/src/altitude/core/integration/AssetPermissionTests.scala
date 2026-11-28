@@ -197,11 +197,11 @@ import altitude.core.util.Query
     val others = theirs(isTriaged = true)
     val curation = testApp.service.curation
 
-    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop, others)))
-    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.resolve(ids(others), ids(drop)))
+    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop, others), None))
+    an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.resolve(ids(others), ids(drop), None))
     recycledIds shouldBe empty
 
-    as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop)))
+    as(Permission.CurateOwn)(curation.resolve(ids(keep), ids(drop), None))
     recycledIds shouldBe ids(drop)
 
     an[ForbiddenException] should be thrownBy as(Permission.CurateOwn)(curation.reopen(ids(keep, others), ids(drop), Map.empty))
@@ -209,7 +209,7 @@ import altitude.core.util.Query
 
     as(Permission.CurateOwn)(curation.reopen(ids(keep), ids(drop), Map.empty)).restored shouldBe ids(drop)
 
-    as(Permission.CurateAll)(curation.resolve(ids(others), ids(drop)))
+    as(Permission.CurateAll)(curation.resolve(ids(others), ids(drop), None))
     recycledIds shouldBe ids(drop)
   }
 
@@ -299,7 +299,7 @@ import altitude.core.util.Query
 
     as(Permission.CurateOwn) {
       curation.queue().map(_.sequenceId) shouldBe List(sequenceId)
-      curation.resolve(ids(keep1, keep2), ids(drop)) shouldBe Map(
+      curation.resolve(ids(keep1, keep2), ids(drop), None).sequenceOf shouldBe Map(
         keep1.persistedId -> sequenceId,
         keep2.persistedId -> sequenceId)
       curation.queue() shouldBe empty
@@ -341,8 +341,8 @@ import altitude.core.util.Query
     val curation = testApp.service.curation
 
     as(Permission.CurateOwn) {
-      an[NotFoundException] should be thrownBy curation.resolve(ids(others, foreign), Set.empty)
-      an[NotFoundException] should be thrownBy curation.resolve(ids(own), ids(others) + unknown)
+      an[NotFoundException] should be thrownBy curation.resolve(ids(others, foreign), Set.empty, None)
+      an[NotFoundException] should be thrownBy curation.resolve(ids(own), ids(others) + unknown, None)
       an[NotFoundException] should be thrownBy curation.reopen(ids(others, foreign), Set.empty, Map.empty)
       an[NotFoundException] should be thrownBy curation.reopen(ids(own), ids(others) + unknown, Map.empty)
     }

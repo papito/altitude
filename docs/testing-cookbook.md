@@ -425,6 +425,10 @@ try {
 } finally allowDeleting()
 ```
 
+On PostgreSQL it takes a SQLState and can refuse the first statement alone, so a transaction run again gets through:
+`refuse("UPDATE", "asset", id, sqlState = Some("40P01"), once = true)` fails an asset's first update as a deadlock's
+victim (`SequenceServiceTests`, a completion run again). A leftover trigger of a killed run is replaced by the next call.
+
 ### A file store that fails
 
 `breakFileStore(repository)` replaces the Library's `files` directory with a plain file, so storing any asset there

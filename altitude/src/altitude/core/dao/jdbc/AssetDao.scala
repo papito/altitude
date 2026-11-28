@@ -631,7 +631,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   /**
    * Public so the query-plan tests can explain it. The live frames of the Sequences and those among `assetIds`, in one pass in ID
-   * order, as the library operations' locking select is, so the two cannot deadlock.
+   * order, as the library operations' locking select is, so a resolve that locks its whole set with its Picks' Sequences here
+   * cannot deadlock with them.
    */
   def liveSequenceMembersStatement(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): (String, List[Any]) =
     val (frames, values) =

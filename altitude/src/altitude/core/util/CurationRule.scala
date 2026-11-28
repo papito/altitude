@@ -79,8 +79,9 @@ object CurationRule:
       frame => (frame.asset.originalCreatedAt.isEmpty, frame.asset.originalCreatedAt, frame.asset.createdAt, frame.asset.id))
 
   /**
-   * A Face at least the gap under the same Person's best, or, in a Sequence, a Person in at least half of its frames missing
-   * here. The best comes from the other frames only: a Person twice in this one (twins) is nothing a Pick can tell apart.
+   * A Person whose best Face here is at least the gap under that Person's best in the other frames, or, in a Sequence, a Person
+   * in most of its frames missing here. The best comes from the other frames only: a Person twice in this one (twins) is nothing
+   * a Pick can tell apart, so only this frame's better Face of them is compared, as the face strip shows it.
    */
   private def poorFaces(
       frame: CurationFrame,
@@ -88,25 +89,28 @@ object CurationRule:
       sequenceMates: List[CurationFrame],
       settings: Settings): List[CurationReason] =
     val belowBest = for
-      face <- frame.faces
-      person <- face.personId
+      (person, faces) <- facesByPerson(frame)
+      quality = faces.map(_.quality).max
       best <- facesOf(person, others).map(_.quality).maxOption
-      if best - face.quality >= settings.curationFaceQualityGap
-    yield FaceQuality(person, face.quality, best)
+      if best - quality >= settings.curationFaceQualityGap
+    yield FaceQuality(person, quality, best)
 
     val sequenceSize = sequenceMates.size + 1
     val foundInMates = sequenceMates.flatMap(mate => personIds(mate).distinct)
     val missing = foundInMates.distinct.filterNot(personIds(frame).contains).flatMap {
       person =>
         val foundIn = foundInMates.count(_ == person)
-        Option.when(foundIn * 2 >= sequenceSize)(PersonMissing(person, foundIn, sequenceSize))
+        // A strict majority: at half, two halves holding a Person each would put every frame in the Bundle. As this frame lacks
+        // the Person, a majority is always at least two frames
+        Option.when(foundIn * 2 > sequenceSize)(PersonMissing(person, foundIn, sequenceSize))
     }
 
     belowBest ++ missing
 
   /**
-   * A Person under the ratio of their sharpest similar-size Face in another frame. A frame with no such Person is compared whole
-   * against the sharpest of its Sequence, and not at all outside one.
+   * A Person under the ratio of their sharpest similar-size Face in another frame. Of a Person twice here, only the Face that
+   * fares best against its comparison is judged, as for Poor faces. A frame with no such Person is compared whole against the
+   * sharpest of its Sequence, and not at all outside one.
    */
   private def blurry(
       frame: CurationFrame,
@@ -115,11 +119,15 @@ object CurationRule:
       settings: Settings): List[CurationReason] =
     val ratio = settings.curationBlurRatio
     val comparablePeople = for
-      face <- frame.faces
-      person <- face.personId
-      sharpness <- face.sharpness
-      best <- facesOf(person, others).filter(isSimilarSize(face, _)).flatMap(_.sharpness).maxOption
-    yield FaceSharpness(person, sharpness, best)
+      (person, faces) <- facesByPerson(frame)
+      compared = for
+        face <- faces
+        sharpness <- face.sharpness
+        best <- facesOf(person, others).filter(isSimilarSize(face, _)).flatMap(_.sharpness).maxOption
+      yield FaceSharpness(person, sharpness, best)
+      // The margin over the ratio, which needs no division by a best of 0
+      bestCompared <- compared.maxByOption(reason => reason.sharpness - ratio * reason.best)
+    yield bestCompared
 
     if comparablePeople.nonEmpty then comparablePeople.filter(reason => reason.sharpness < ratio * reason.best)
     else
@@ -184,6 +192,10 @@ object CurationRule:
     frames.flatMap(_.faces).filter(_.personId.contains(person))
 
   private def personIds(frame: CurationFrame): List[String] = frame.faces.flatMap(_.personId)
+
+  /** The frame's Faces of each Person, the Persons in the order of their first Face, so the reasons keep the Faces' order */
+  private def facesByPerson(frame: CurationFrame): List[(String, List[Face])] =
+    personIds(frame).distinct.map(person => person -> frame.faces.filter(_.personId.contains(person)))
 
   private def isSimilarSize(face: Face, other: Face): Boolean =
     val (area, otherArea) = (face.width.toLong * face.height, other.width.toLong * other.height)

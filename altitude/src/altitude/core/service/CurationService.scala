@@ -11,6 +11,7 @@ import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.CurationFrame
+import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.QueuedSequence
 import altitude.core.models.RestoreResult
@@ -91,29 +92,36 @@ class CurationService(val app: Altitude):
    * Keeps the Picks and recycles the others, in one transaction. When the set holds every live frame of a Sequence the account is
    * shown, its Picks leave that Sequence so the set does not return to the queue; otherwise they stay, to be compared with the
    * other frames. Every ID is read before any Permission is checked, so an unknown ID is not found rather than refused. A Pick
-   * that is not live is refused, as the set would otherwise be recycled with nothing kept. Answers each Pick that left its
-   * Sequence, with that Sequence, for [[reopen]].
+   * that is not live once locked is refused, as the set would otherwise be recycled with nothing kept. Answers each Pick that
+   * left its Sequence, with that Sequence, for [[reopen]], and the frames it recycled: only those, the ones live and still of the
+   * set, are for a reopen to restore.
+   *
+   * A selection names its assets, and its frames are recycled wherever they are now. A Sequence's set (`sequenceId`, the Sequence
+   * it was read as) recycles only the frames still in that Sequence or a Pick's, which a merge may have moved them to: a frame
+   * moved out of triage meanwhile, or kept by another resolve, was taken out of the set by someone else, and stays.
    */
-  def resolve(keepIds: Set[String], recycleIds: Set[String]): Map[String, String] =
+  def resolve(keepIds: Set[String], recycleIds: Set[String], sequenceId: Option[String]): CurationOutcome =
     requireOutcome(keepIds, recycleIds)
 
     val setIds = keepIds ++ recycleIds
-    val (cleared, recycled) = txManager.withTransaction {
+    val outcome = txManager.withTransaction {
       dao.lockSequences()
-      requireKnown(setIds)
-      val live = liveAmong(setIds)
-      val picks = live.filter(asset => keepIds.contains(asset.persistedId))
+      // Read unlocked only to learn which Sequences to lock with the set, from every Pick in the trash or not: one restored
+      // before the lock below is then live with its Sequence's other frames locked and counted. This writer holds the turn, so
+      // the only other change to a Pick's Sequence meanwhile is a move clearing it, which its locked row then says
+      val readSequenceIds = requireKnown(setIds).filter(asset => keepIds.contains(asset.persistedId)).flatMap(_.sequenceId).toSet
+
+      // The set's live rows and the live frames of its Picks' Sequences, locked in one pass in ID order, as a library operation
+      // locks the rows it writes, so the two never wait on each other in a cycle. Everything below is judged on these rows, so
+      // a move or a recycle meanwhile is settled in what they say
+      val locked = dao.lockLiveFrames(readSequenceIds, setIds)
+      val picks = locked.filter(asset => keepIds.contains(asset.persistedId))
       if picks.size < keepIds.size then throw IllegalOperationException("A Pick is no live asset of the repository")
       AssetRules.requireCurate(picks.filter(_.isTriaged))
 
-      // The members are locked, so a move or a recycle meanwhile is settled in what they say; a Pick moved after the read above
-      // is no longer among them. The frames to recycle are locked in the same pass, in ID order, as a library operation locks the
-      // rows it writes, so the two never wait on each other in a cycle
       val owner = AssetRules.curatedOwner
       val sequenceIds = picks.flatMap(_.sequenceId).toSet
-      val members = dao
-        .lockLiveFrames(sequenceIds, recycleIds)
-        .filter(m => m.sequenceId.exists(sequenceIds.contains) && owner.forall(_ == m.ownerUserId))
+      val members = locked.filter(m => m.sequenceId.exists(sequenceIds.contains) && owner.forall(_ == m.ownerUserId))
       val cleared = members
         .groupBy(_.sequenceId.get)
         .toList
@@ -124,15 +132,21 @@ class CurationService(val app: Altitude):
         }
         .toMap
 
-      app.service.library.recycleAssets(recycleIds)
+      val ofTheSet = sequenceId.map(sequenceIds + _)
+      val toRecycle = locked
+        .filter(asset => recycleIds.contains(asset.persistedId))
+        .filter(asset => ofTheSet.forall(ids => asset.sequenceId.exists(ids.contains)))
+        .map(_.persistedId)
+        .toSet
+      app.service.library.recycleAssets(toRecycle)
       dao.clearSequence(cleared.keySet): Unit
-      (cleared, live.size - picks.size)
+      CurationOutcome(cleared, toRecycle)
     }
 
     logger.info(
-      s"Resolved a Curation set: ${keepIds.size} kept, $recycled recycled, " +
-        s"${cleared.size} out of Sequences ${cleared.values.toSet}")
-    cleared
+      s"Resolved a Curation set${sequenceId.fold("")(id => s" of Sequence [$id]")}: ${keepIds.size} kept, " +
+        s"${outcome.recycled.size} recycled, ${outcome.sequenceOf.size} out of Sequences ${outcome.sequenceOf.values.toSet}")
+    outcome
 
   /**
    * Undoes a [[resolve]] in one transaction: restores the recycled frames, as a restore does, and puts the Picks back in their

@@ -58,6 +58,12 @@ case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
  */
 case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure])
 
+/**
+ * What a resolve did: each Pick that left its Sequence, with that Sequence, which a reopen takes back; and the frames it
+ * recycled, which may be fewer than it was asked to (a frame already in the trash, or one that left a Sequence's set meanwhile)
+ */
+case class CurationOutcome(sequenceOf: Map[String, String], recycled: Set[String])
+
 /** A row of the face strip: a Person of the set and its Face in each frame holding one, by the frame's asset ID */
 case class CurationFaceRow(personId: String, faces: Map[String, Face])
 

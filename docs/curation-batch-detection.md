@@ -207,8 +207,8 @@ A frame is tested for four problems, in this order of seriousness:
 
 | Bundle | A frame is in it when |
 |---|---|
-| **Poor faces** | One of its Faces' quality is at least `curation.face_quality_gap` below the same Person's best in the set's *other* frames. Or, among the frames of its Sequence in the set, a Person found in at least half of them has no Face in this one. |
-| **Blurry** | A Person it shares with another frame, at a similar size (box areas within 2×), has Face sharpness under `curation.blur_ratio` of that Person's best at that size. A frame with no such Person, in a Sequence, is compared on whole-frame sharpness against the sharpest other frame of its Sequence with the same ratio. A frame with neither is never Blurry. |
+| **Poor faces** | Its best Face of a Person has a quality at least `curation.face_quality_gap` below the same Person's best in the set's *other* frames. Or, among the frames of its Sequence in the set, a Person found in more than half of them has no Face in this one. |
+| **Blurry** | A Person it shares with another frame, at a similar size (box areas within 2×), has Face sharpness under `curation.blur_ratio` of that Person's best at that size; of a Person twice in it, the Face that fares best is judged. A frame with no such Person, in a Sequence, is compared on whole-frame sharpness against the sharpest other frame of its Sequence with the same ratio. A frame with neither is never Blurry. |
 | **Too dark** | `crushed_shadows` ≥ `curation.crushed_fraction`, or `luminance` < `curation.dark_luminance`. Or, in a Sequence, its luminance is on the dark side of the target (0.45) and at least `curation.luminance_gap` farther from it than the Sequence's frame nearest the target. |
 | **Too bright** | `clipped_highlights` ≥ `curation.clipped_fraction`, or `luminance` > `curation.bright_luminance`. Or the same gap on the bright side. |
 
@@ -222,10 +222,13 @@ Principles behind the table:
   best frame of its Sequence or the best Face of its Person, by a ratio or a gap that is a Setting. The absolute
   exposure thresholds exist only for a frame that is bad whatever its neighbours look like.
 - **The worst face dominates, and the cast must be whole.** A group shot with one poor face is a poor group shot, and
-  a frame where someone the burst shows in half its frames is missing lost them to a turn or a blink. Both are tests
-  of the Poor faces Bundle, not terms of a score.
-- **A Person's best is taken from the other frames.** A Person twice in one frame (twins) is nothing a Pick can tell
-  apart.
+  a frame where someone the burst shows in most of its frames is missing lost them to a turn or a blink. Both are tests
+  of the Poor faces Bundle, not terms of a score. A Person in exactly half the frames is missing from none: otherwise a
+  two-frame Sequence whose frames hold a Person each (a background face, a face recognized as a new person) would put
+  both frames in the Bundle, leaving no Contender.
+- **A Person's best is taken from the other frames.** A Person twice in one frame (twins, or two people merged into one
+  Person) is nothing a Pick can tell apart, so a frame is judged by its best Face of that Person, as the face strip
+  shows it.
 - **One Bundle per frame, the rest as chips.** A frame sits under its most serious problem, with that problem's
   reasons; its other problems are chips on the frame.
 - **A problem of every frame is a notice, not a Bundle.** An absolute Too dark or Too bright that holds for every frame
@@ -246,12 +249,16 @@ Bundles), and the face strip's rows
 
 Two writes, each one transaction under the Sequence writers' lock:
 
-**`resolve(keepIds, recycleIds)`** keeps the Picks, recycles the others through `LibraryService.recycleAssets` (so the
-stats are counted as any recycle), and clears the Picks out of each Sequence the set held in full. It refuses an empty
-`keepIds`, an overlap between the lists, and a Pick that is no live asset of the repository (which would recycle the set
-with nothing kept). It answers with each Pick that left its Sequence and that Sequence, which Undo needs. Keep all is
-`resolve` with nothing to recycle: on a whole Sequence it dismisses a wrongly grouped burst; on part of one it changes
-nothing.
+**`resolve(keepIds, recycleIds, sequenceId)`** keeps the Picks, recycles the others through
+`LibraryService.recycleAssets` (so the stats are counted as any recycle), and clears the Picks out of each Sequence the
+set held in full. It judges the set on its rows as they stand once locked. A Sequence's set (`sequenceId`, the Sequence
+it was read as) recycles only its frames still in that Sequence or a Pick's: a frame moved out of triage meanwhile, in
+another tab or by another account, or kept by another resolve, stays where it is. A selection names its assets, which
+are recycled wherever they are. It refuses an empty `keepIds`, an overlap between the lists, and a Pick that is no live
+asset of the repository once locked (which would recycle the set with nothing kept). It answers with each Pick that left
+its Sequence and that Sequence, and with the frames it recycled, which may be fewer than it was asked to: Undo needs
+both, and restores only those frames. Keep all is `resolve` with nothing to recycle: on a whole Sequence it dismisses a
+wrongly grouped burst; on part of one it changes nothing.
 
 **`reopen(keepIds, recycleIds, sequenceOf)`** is the Undo: it restores the recycled frames through
 `restoreRecycledAssets` (a frame whose content was imported again stays in the trash as a duplicate; an unknown ID is a
@@ -299,7 +306,7 @@ Every route requires a login; a repository the user does not own is a 404.
 | `GET /htmx/curation/r/:repoId/sequence/:sequenceId` | The set's fragment (`htmx/curation_set`), or 204 under two frames so a queue's Sequence gone meanwhile is passed over silently. A non-UUID is a plain-text 400. |
 | `POST /htmx/curation/r/:repoId/selection` | The set's fragment for `assetIds` (comma-separated, in a JSON body), or the fragment saying too few frames are left. Over 100 IDs or no valid selection is a plain-text 400. |
 | `GET /api/curation/r/:repoId/count` | `{count}` |
-| `POST /api/curation/r/:repoId/resolve` | Takes `{keepIds, recycleIds}`, answers `{sequenceOf}`: each Pick that left its Sequence |
+| `POST /api/curation/r/:repoId/resolve` | Takes `{keepIds, recycleIds, sequenceId}` (`sequenceId` null for a selection), answers `{sequenceOf, recycled}`: each Pick that left its Sequence, and the frames it recycled |
 | `POST /api/curation/r/:repoId/reopen` | Takes `{keepIds, recycleIds, sequenceOf}`, answers `{restored, duplicates}` as the restore endpoint does |
 
 On the writes, a refusal or a malformed body (not a JSON object, a list missing or holding anything but UUIDs) is a

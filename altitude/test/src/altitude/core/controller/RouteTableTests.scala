@@ -670,7 +670,16 @@ import altitude.core.routes.decorators.requirePermission
           Probe(404, body = json(Api.Field.Curation.KEEP_IDS -> ids(fx.frames.head), Api.Field.Curation.RECYCLE_IDS -> ids())),
           Probe(
             404,
-            body = json(Api.Field.Curation.KEEP_IDS -> ids(fx.myAsset), Api.Field.Curation.RECYCLE_IDS -> ids(fx.frames*)))
+            body = json(Api.Field.Curation.KEEP_IDS -> ids(fx.myAsset), Api.Field.Curation.RECYCLE_IDS -> ids(fx.frames*))),
+          Probe(
+            200,
+            body = json(
+              Api.Field.Curation.KEEP_IDS -> ids(fx.myAsset),
+              Api.Field.Curation.RECYCLE_IDS -> ids(),
+              Api.Field.Curation.SEQUENCE_ID -> fx.sequence),
+            why =
+              "the Sequence a set was read as only narrows what it recycles, and another repository's holds none of its frames"
+          )
         )
     }.needs(Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/curation/r/:repoId/reopen") {

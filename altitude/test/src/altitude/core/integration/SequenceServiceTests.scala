@@ -277,6 +277,38 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).originalOwner.name) shouldBe List(renamed.name, renamed.name)
   }
 
+  test("A completion PostgreSQL ends as a deadlock's victim runs again and commits once") {
+
+    /**
+     * Setup:
+     *
+     * Two frames of a burst imported unpaired under strict thresholds, the second put back to before its completion. The database
+     * ends the first run of that completion as a deadlock's victim (SQLState 40P01), as a lock-order bug would, through a trigger
+     * on the frame's row that fails only its first update (`refuse`, once).
+     *
+     * Assertions:
+     *
+     * The completion runs again and commits: the frame is complete and in one Sequence with the other, and the triage count rose
+     * by the one completion that committed, the failed run's rolled back.
+     */
+    assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
+    val frames = withStrictThresholds(List(importFrame(frame(0)), importFrame(frame(1), taken = Some(takenAt(1)))))
+    val completing = frames(1)
+    testApp.txManager.withTransaction(
+      update("UPDATE asset SET is_pipeline_processed = FALSE WHERE id = ?", completing.persistedId))
+    val triaged = testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS)
+
+    val allowUpdating = refuse("UPDATE", "asset", completing.persistedId, sqlState = Some("40P01"), once = true)
+    try testApp.service.library.completeImport(stored(completing)): Unit
+    finally allowUpdating()
+
+    stored(completing).isPipelineProcessed shouldBe true
+    val sequenceId = stored(completing).sequenceId
+    sequenceId should not be None
+    stored(frames.head).sequenceId shouldBe sequenceId
+    testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triaged + 1
+  }
+
   test("The candidates are read through the triage capture-day index", Slow) {
 
     /**

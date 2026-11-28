@@ -155,14 +155,15 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * Makes the repository's Sequence writers take turns. Row locks cannot: a resolve's locking read misses a frame completing
    * until it commits, and each writer picks the rows it locks by a read made before its locks (an assignment's matches, a
-   * resolve's Picks), which another writer's changes would make stale. A library operation does not take it; each writer locks
-   * its rows in one pass in ID order, as those operations do, so neither waits on the other in a cycle.
+   * resolve's Picks), which another writer's changes would make stale. So it orders the Sequence writers among themselves alone.
+   * A library operation does not take it: each writer locks the rows it writes in one pass in ID order, as those operations do,
+   * so neither waits on the other in a cycle.
    */
   def lockSequences(): Unit
 
   /**
-   * The completed frames out of the trash of the Sequences and among `assetIds`, locked in one pass in ID order: a resolve's
-   * Sequence members with the frames it recycles
+   * The completed frames out of the trash of the Sequences and among `assetIds`, locked in one pass in ID order: a resolve's set,
+   * its Picks and the frames it recycles, with the members of its Picks' Sequences
    */
   def lockLiveFrames(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): List[Asset]
 
