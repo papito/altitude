@@ -490,17 +490,16 @@ import altitude.core.util.Sha256
 
     // Another transaction holds the table locked, so the version read runs past a one-second time limit and is cancelled
     withSetting(Settings.DB_POSTGRES_READ_STATEMENT_TIMEOUT, "1") {
-      val locking = testApp.txManager.connection(readOnly = false)
-      try {
-        val stmt = locking.createStatement()
-        try stmt.execute("LOCK TABLE system IN ACCESS EXCLUSIVE MODE")
-        finally stmt.close()
+      testApp.txManager.withConnection(readOnly = false) {
+        locking =>
+          try {
+            val stmt = locking.createStatement()
+            try stmt.execute("LOCK TABLE system IN ACCESS EXCLUSIVE MODE")
+            finally stmt.close()
 
-        // Taken for a fresh database, the migration would run all.sql over the existing schema
-        intercept[SQLException](testApp.migrationService.migrate()).getSQLState shouldBe "57014"
-      } finally {
-        locking.rollback()
-        locking.close()
+            // Taken for a fresh database, the migration would run all.sql over the existing schema
+            intercept[SQLException](testApp.migrationService.migrate()).getSQLState shouldBe "57014"
+          } finally locking.rollback()
       }
     }
   }

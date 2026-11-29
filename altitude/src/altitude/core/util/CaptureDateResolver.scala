@@ -183,7 +183,10 @@ object CaptureDateResolver:
     )
   )
 
-  /** Filename guesses rank below every metadata source and pass the same strict calendar and plausibility checks. */
+  /**
+   * Filename guesses rank below every metadata source with a time of day, above an XMP date alone and the XMP modification time,
+   * and pass the same strict calendar and plausibility checks.
+   */
   private def filenameCandidates(fileName: String): List[CaptureDate] =
     nameShapes.flatMap {
       shape =>

@@ -26,9 +26,10 @@ import altitude.core.util.Query
 /**
  * Reads the Curation queue and sets, sorted by `CurationRule` as they are read, so nothing the rule decides is stored; a set's
  * reads share one snapshot. With Curate own alone an account is shown only its own frames (`AssetRules.curatedOwner`), so a set
- * never holds a frame its outcome would be refused for. Each write (a resolve, a recycling, a reopen) waits at most `writeLimit`
- * for the database (`TransactionManager.withTransactionWithin`, `Const.Curation.WRITE_LIMIT`, a parameter so a test can set its
- * own) and otherwise saves nothing and is a `LibraryBusyException`.
+ * never holds a frame its outcome would be refused for. Each write (a resolve, a recycling, a reopen) has `writeLimit` from its
+ * start, its waits for the database and its commit included (`TransactionManager.withTransactionWithin`,
+ * `Const.Curation.WRITE_LIMIT`, a parameter so a test can set its own), and past it saves nothing and is a
+ * `LibraryBusyException`.
  */
 class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Curation.WRITE_LIMIT):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)

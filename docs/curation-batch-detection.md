@@ -91,13 +91,18 @@ share, so it exists exactly while some asset carries it and there is no row to l
 ### The rule (`SequenceRule`, pure)
 
 A frame is of one of two kinds, each a still image in triage with a hash. A **dated** frame (`isDated`) has a capture
-time from the camera's own clock (EXIF original, EXIF digitized, XMP create date or the file name, where a phone's app
-wrote that clock to the second; the gap test needs whole seconds, which a name gives, and the fraction of a second a
-camera writes only orders the frames inside one second, frames with none ordering by import time and then ID). No
-camera model is needed: a frame saved out of a messaging app names none. An **undated** frame (`isUndated`) has no
-capture time at all: its metadata was stripped and its name carries no time. A time from a container or GPS makes an
-image neither: it is no camera clock and cannot space the frames of a burst, and it is not a time that was stripped, so
-such an image is measured and hashed but never joins. An asset is **eligible** (`isEligible`) when it is either kind.
+time from the camera's own clock, with a time of day (`SequenceRule.CameraClockSources`: EXIF original, EXIF digitized,
+XMP create date or the file name, where a phone's app wrote that clock to the second; the gap test needs whole seconds,
+which a name gives, and the fraction of a second a camera writes only orders the frames inside one second, frames with
+none ordering by import time and then ID). No camera model is needed: a frame saved out of a messaging app names none.
+An **undated** frame (`isUndated`) has no capture time at all: its metadata was stripped and its name carries no time.
+A time from a container or GPS makes an image neither: it is no camera clock and cannot space the frames of a burst,
+and it is not a time that was stripped, so such an image is measured and hashed but never joins. Nor does an XMP date
+with no time of day, which reads as midnight (`CaptureDateSource.XmpDateOnly`: images of one day would all be 0 s
+apart), or `xmp:ModifyDate` (`XmpModifyDate`), the last save's time, which an export sets for a whole batch.
+`CaptureDateResolver` gives these two their own sources, ranked below every rung with a time of day (the date alone
+above the modification time), so they still date the asset when nothing timed does. An asset is **eligible**
+(`isEligible`) when it is either kind.
 
 Two dated frames **match** when they were captured at most `sequence.max_gap_ms` apart (a minute by default), on the
 same camera (both name the same device model, or neither names one, so an original and its metadata-stripped copy are
@@ -156,10 +161,10 @@ reads that carry the Scene embeddings. Then:
   earliest first capture, then the ID; undated Sequences have no first capture, and a merge is of one kind only, so
   among them the tie falls to the ID), the others' members repointed in one update.
 
-A frame a concurrent move is sorting meanwhile stays out on either path: a dated candidate's row is held by the move
-and re-evaluated once it commits, and an undated candidate, which the unlocked read still returns on PostgreSQL, is
-dropped by the locked re-read the same way, so the asset is never stamped alone. `setSequence` writes only rows still
-in triage besides.
+A frame a concurrent move is sorting meanwhile stays out on either path: the assignment re-reads its candidates locked,
+in one pass in ID order (`AssetDao.lockSequenceFrames`), and only those still in triage once locked go on, so a dated
+or an undated candidate the move sorts is dropped there and the asset is never stamped alone. `setSequence` writes only
+rows still in triage besides.
 
 ### What changes membership
 
@@ -177,11 +182,18 @@ A cleared Pick stays a candidate of assignment, so a later frame of its burst fo
 ### Locking
 
 Assignment, resolve and reopen each take `AssetDao.lockSequences()` first: an advisory transaction lock keyed by the
-repository on PostgreSQL (SQLite's single write connection already serializes writers). Row locks cannot do this. A
-write transaction is READ COMMITTED, and a frame completing is in no row a resolve's `FOR UPDATE` read finds until it
-commits, however long the statement waits; and a merge repoints members outside its candidates while a selection's
-resolve recycles frames outside its Picks' Sequences, so neither can lock all its rows in one ordered pass. The
-advisory lock makes the writers of a repository's Sequences take turns instead.
+repository on PostgreSQL (SQLite's single write connection already serializes writers), so the writers of a
+repository's Sequences take turns. Row locks cannot do that: a write transaction is READ COMMITTED, so a frame still
+completing is in no row a resolve's `FOR UPDATE` read finds until it commits, and each writer picks the rows it locks by
+a read made before its locks (an assignment's matches, a resolve's Picks), which another writer's changes would make
+stale.
+
+The library operations (recycle, move, restore, purge) take no turn, so each Sequence writer then locks every row it
+writes in one pass in ID order, as they do: an assignment re-reads its matches locked, with every member of their
+Sequences when they merge (`lockSequenceFrames`); a resolve locks its set with its Picks' Sequences (`lockLiveFrames`)
+and judges its Picks on those rows; a reopen takes the folder tree's turn and then locks its Picks with the frames it
+restores. So the turn orders the Sequence writers among themselves, and the one ID-ordered pass orders each against the
+library operations (**Lock order** in `altitude/AGENTS.md`).
 
 ## 3. Curation sets (`CurationService`)
 
@@ -265,8 +277,9 @@ Three writes, `resolve` and `reopen` each one transaction under the Sequence wri
 set held in full. It judges the set on its rows as they stand once locked. A Sequence's set (`sequenceId`, the Sequence
 it was read as) recycles only its frames still in that Sequence or a Pick's: a frame moved out of triage meanwhile, in
 another tab or by another account, or kept by another resolve, stays where it is. A selection names its assets, which
-are recycled wherever they are. It refuses an empty `keepIds`, an overlap between the lists, and a Pick that is no live
-asset of the repository once locked (which would recycle the set with nothing kept). It answers with each Pick that left
+are recycled wherever they are. It refuses an empty `keepIds`, an overlap between the lists, more IDs than
+`MAX_SET_FRAMES` in all, and a Pick that is no live asset of the repository once locked (which would recycle the set
+with nothing kept). It answers with each Pick that left
 its Sequence and that Sequence, with the frames it recycled, which may be fewer than it was asked to, and with its Undo.
 Keep all is `resolve` with nothing to recycle: on a whole Sequence it dismisses a wrongly grouped burst; on part of one
 it changes nothing.
@@ -310,7 +323,10 @@ starting points:
 | `curation.luminance_gap` | 0.1 | Too dark / Too bright within a Sequence: distance from the target beyond the nearest frame's |
 
 Code constants (`Const.Curation`): `MIN_FRAMES` 2 (under it there is no set and a Sequence is not in the queue),
-`MAX_SELECTION` 100 (the most IDs a selection posts), `MAX_SEQUENCE_FRAMES` 100 (a Sequence's window).
+`MAX_SELECTION` 100 (the most IDs a selection posts), `MAX_SEQUENCE_FRAMES` 100 (a Sequence's window), `MAX_SET_FRAMES`
+100, the larger of the two (the most IDs a resolve or a Curation recycling names), `UNDO_LIFETIME` a day (an Undo held
+longer is refused) and `WRITE_LIMIT` 45 s (how long a write may take, its waits for the database included, before it
+gives up, saving nothing).
 
 ## 7. Routes
 
@@ -328,8 +344,9 @@ Every route requires a login; a repository the user does not own is a 404.
 | `POST /api/curation/r/:repoId/reopen` | Takes `{undo}`, as an outcome answered it, answers `{restored, duplicates}` as the restore endpoint does |
 
 On the writes, a refusal or a malformed body (not a JSON object, a list missing or holding anything but UUIDs, an Undo
-that is no outcome's of this Library and account) is a JSON 400 and an unknown asset a JSON 404. Every ID is validated
-as a UUID because each reaches a statement.
+that is no outcome's of this Library and account, more IDs than `MAX_SET_FRAMES`) is a JSON 400. An unknown asset is a
+JSON 404 on a resolve and a reopen; a recycle leaves unknown and foreign IDs out, recycling the rest, and answers 200.
+Every ID is validated as a UUID because each reaches a statement.
 
 ## 8. Group by Sequence
 
@@ -394,7 +411,7 @@ clears that Sequence.
 │ Showing the first│  ┌───────────────────────────┐ ┌───────────────────────────┐    │ Sequences      │
 │ 100 of 2,000 …   │  │ Keep  Blurry              │ │ Too dark                  │    │        4 of 12 │
 │ Too close to call│  │                           │ │                           │    │                │
-│ Every frame: 8% …│  │      pinned frame         │ │      focused frame        │    │   [cover] ✓    │
+│ Every frame is … │  │      pinned frame         │ │      focused frame        │    │   [cover] ✓    │
 │                  │  │                           │ │                           │    │   8 frames     │
 │ Contenders (2)   │  └───────────────────────────┘ └───────────────────────────┘    │   12 Mar 2026  │
 │                  │    ▁▂▃▅▇▅▃▂▁  R G B + luminance  ▁▁▂▅▇▇▅▂▁  R G B + luminance  │                │
@@ -407,7 +424,7 @@ clears that Sequence.
 │  Face quality …  │  P2   [👤]   [👤]   [👤]   [👤]                                   │   3 frames     │
 │                  ├──────────────────────────────────────────────────────────────────┤   No date      │
 │ Blurry (1)       │  2 frames to recycle are in an album or Location: …              │                │
-│  [ⓘ] [Recycle]   │  ← → ↑ ↓ move, R recycle   [Keep IMG_0041.jpg, recycle 3 ⏎]  [Keep all A] [Previous P] [Next N]
+│  [ⓘ] [Recycle]   │  ← → ↑ ↓ move, R recycle, H Histogram, L Loupe   [Keep IMG_0041.jpg, recycle 3 ⏎]  [Keep all A] [Previous P] [Next N]
 └──────────────────┴──────────────────────────────────────────────────────────────────┴────────────────┘
 ```
 
@@ -520,9 +537,10 @@ presses that button; a pointer click hands focus back to the shell so Enter reso
 | Esc | Close Curation |
 
 Actions run one at a time: an action's key or an arrow pressed while a set is being resolved or read does nothing, while
-1, 2, Space, H, Q and the Loupe's keys still act on the set on show. A second click of a double click is dropped, since
-the first click's action has put another control under the pointer. A write that has been out a second shows a spinner
-beside the title. The server gives a write up after 45 s of waiting for the database, saving nothing, and the snackbar
+1, 2, Space, H, Q and the Loupe's keys still act on the set on show. A double click's later clicks are dropped after a first
+click on a write (Recycle, Resolve, Keep all, Undo), since the write has put another control under the pointer; any other
+control takes every click, so quick clicks on Next move a row each. A write that has been out a second shows a spinner
+beside the title. The server gives a write up 45 s after it starts, its waits for the database included, saving nothing, and the snackbar
 says the library is busy; every request gives up after a minute, and a write with no answer leaves no set on show, as a
 failed read does, since it may have been saved. N, P and a click on the rail are moves, not actions: see **The walk of the queue**.
 
@@ -544,11 +562,13 @@ The moves:
 |---|---|
 | N | The nearest open row below. With none, nothing: the button is disabled |
 | P | The nearest open row above. With none, nothing: the button is disabled |
-| Click on an open row | That row. The current row does nothing |
+| Click on an open row | That row. The current row does nothing while its set is on show, and reads it again while none is |
 | After a Resolve, a Keep all, or a recycling that leaves too few frames | The nearest open row below, else the first open row from the top, else the end state |
 
 A row that answers with no content when reached becomes done and the move goes on in its direction. A move with nothing
-further stays on the set on show and on its row. The end state appears only when every row is done: "All done", or the
+further stays on the set on show and on its row; with no set on show (a move from the unread state, or its Try again
+meeting only rows that turned done) it reads on from the row it started at, as after an outcome, so the walk never stays
+unread on a done row. The end state appears only when every row is done: "All done", or the
 count with **Start again**, which reads the rows afresh, for Sequences imported meanwhile or one still holding frames past
 the window. The next open row's set is read ahead in the direction of the last move, with its opening frames
 preloaded, and shown when the walk reaches it while under a minute old and unchanged by a write of this session, so it

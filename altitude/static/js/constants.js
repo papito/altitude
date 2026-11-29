@@ -159,6 +159,9 @@ export const Const = {
         sequenceId: "data-app-sequence-id",
         // On the Detail panel's Curation link: the Sequence it opens over Asset detail
         curateSequence: "data-app-curate-sequence",
+        // On a Curation control that runs a write: a double click's later clicks are dropped, wherever they land
+        // (`dropRepeatedClick`)
+        clickOnce: "data-app-click-once",
         // On a row of Curation's Sequence rail; not `data-app-sequence-id`, which finds a group header's Curate
         railSequenceId: "data-rail-sequence-id",
         // On a group header's Curate: the fewest frames it stays for (`Const.Curation.MIN_FRAMES`)

@@ -11,6 +11,7 @@ import java.sql.SQLException
 import java.sql.SQLTransientConnectionException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ a, be, empty, have, include, not, should, shouldBe }
 import org.scalatest.tagobjects.Slow
@@ -335,6 +336,114 @@ import altitude.core.transactions.TransactionManager
       manager.shutdown()
       List("", "-wal", "-shm").foreach(suffix => Files.deleteIfExists(Paths.get(s"$dbFile$suffix")))
     }
+  }
+
+  test("A write within a limit gives up once its waits together pass the limit, saving nothing") {
+
+    /**
+     * Setup:
+     *
+     * An asset, and a write within a limit of three seconds that adds one to its size. On PostgreSQL another transaction holds an
+     * advisory turn (the Library's Sequence turn) for two seconds and another the asset's row for four, and the write takes the
+     * turn before it writes the row. On SQLite another transaction holds the one write connection for two seconds, and the write,
+     * once it has the connection, works for a second and a half before its statement: a transaction there waits on nothing else.
+     *
+     * Assertions:
+     *
+     * Each wait fits in the limit, but together they pass it: the write gives up with the busy refusal, on PostgreSQL at the
+     * limit and before the row is let go, on SQLite at its statement, and the size is unchanged.
+     *
+     * Edge cases:
+     *
+     * A write whose work alone runs past a limit of half a second, with no statement after it, is rolled back at its commit, the
+     * same refusal, unsaved.
+     */
+    val asset = testContext.persistAsset()
+    def size: Long = testApp.service.asset.getById(asset.persistedId).sizeBytes
+    // On the transaction's connection, as a DAO writes: the test's `update` rethrows a failure without its cause
+    def grow(): Unit = {
+      val statement = RequestContext.getConn.prepareStatement("UPDATE asset SET size_bytes = size_bytes + 1 WHERE id = ?")
+      try {
+        statement.setString(1, asset.persistedId)
+        statement.executeUpdate(): Unit
+      } finally statement.close()
+    }
+    val before = size
+    val limit = java.time.Duration.ofSeconds(3)
+
+    // A transaction on another thread that takes its locks, says so, and holds them until `millis` after `start` counts down
+    val start = new CountDownLatch(1)
+    def holding(millis: Long)(locks: => Unit): (Thread, AtomicReference[Option[Throwable]], CountDownLatch) = {
+      val held = new CountDownLatch(1)
+      val (thread, failure) = onAnotherThread(testApp.txManager.withTransaction {
+        locks
+        held.countDown()
+        start.await(10, TimeUnit.SECONDS)
+        Thread.sleep(millis)
+      })
+      (thread, failure, held)
+    }
+    val holders =
+      if (isSqlite) List(holding(2000)(()))
+      else
+        List(
+          holding(2000)(testApp.DAO.asset.lockSequences()),
+          holding(4000)(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", asset.persistedId): Unit))
+    holders.foreach(_._3.await(10, TimeUnit.SECONDS) shouldBe true)
+
+    val started = System.nanoTime
+    start.countDown()
+    val refused = intercept[altitude.core.LibraryBusyException](testApp.txManager.withTransactionWithin(limit) {
+      if (isSqlite) Thread.sleep(1500)
+      else testApp.DAO.asset.lockSequences()
+      grow()
+    })
+    val waited = (System.nanoTime - started).nanos.toMillis
+    holders.foreach { case (thread, failure, _) => joined(thread); failure.get.foreach(throw _) }
+
+    refused.getMessage shouldBe Const.Msg.Err.LIBRARY_BUSY
+    waited should be >= limit.toMillis
+    waited should be < 3900L
+    size shouldBe before
+
+    intercept[altitude.core.LibraryBusyException](testApp.txManager.withTransactionWithin(java.time.Duration.ofMillis(500)) {
+      grow()
+      Thread.sleep(700)
+    })
+    size shouldBe before
+  }
+
+  test("A write within a limit waits for a pooled connection no longer than its limit") {
+
+    /**
+     * Setup:
+     *
+     * A transaction manager whose writes have one connection: the test application's on SQLite, its one write connection, and on
+     * PostgreSQL one of its own over a pool of one. A write transaction holds that connection on another thread until a write
+     * within a limit of one second, begun meanwhile, has ended.
+     *
+     * Assertions:
+     *
+     * The bounded write gives up with the busy refusal after the second, long before HikariCP's own 30 seconds. Once the holder
+     * has let go, the next bounded write has the connection: the refused borrow took no turn with it.
+     */
+    val ownManager = Option.when(!isSqlite)(
+      new TransactionManager(
+        testApp.config.withValue(Const.Conf.POSTGRES_POOL_SIZE, ConfigValueFactory.fromAnyRef(1)),
+        None,
+        () => None))
+    val manager = ownManager.getOrElse(testApp.txManager)
+    val limit = java.time.Duration.ofSeconds(1)
+
+    try {
+      val (bounded, waited) = whileWriting(manager, holdFor = None)(manager.withTransactionWithin(limit)(()))
+      bounded.left.toOption.get shouldBe a[altitude.core.LibraryBusyException]
+      // The limit runs from the call, a moment before `whileWriting` starts its clock
+      waited should be >= limit.toMillis - 100
+      waited should be < 30000L
+
+      manager.withTransactionWithin(limit)(1) shouldBe 1
+    } finally ownManager.foreach(_.shutdown())
   }
 
   test("SQLite read and write connections are in WAL mode, enforce foreign keys and keep temporary storage in memory") {

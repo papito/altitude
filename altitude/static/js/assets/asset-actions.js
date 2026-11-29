@@ -85,7 +85,8 @@ export function createAssetActions({
     }
 
     /**
-     * The one place cells leave the grid. Each cell leaves its group's header count, but the footer
+     * The one place an asset's cells leave the grid on a user action (a page's repeated cells are dropped as
+     * it lands, `dropRepeatedCells` in `infinite-scroll.js`). Each cell leaves its group's header count, but the footer
      * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
      * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
      * searched again.

@@ -1,7 +1,8 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
 import { attachLoupe } from "../../common/loupe.js"
-import { curationKeyOf, isRepeatedClick } from "./curation-input.js"
+import { createRepeatedClickGuard, curationKeyOf } from "./curation-input.js"
+import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import { stageOf, viewAfterUndo } from "./curation-stage.js"
 import { isOutcomeUnknown, REQUEST_TIMEOUT_MS } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
@@ -323,6 +324,8 @@ export function curation() {
     // Closure state rather than component data: nothing reactive reads any of it
     let onKeydown = null
     let stageObserver = null
+    // Which clicks a double click on a write leaves to drop (`dropRepeatedClick`)
+    const dropsRepeatedClick = createRepeatedClickGuard()
     // The Loupe over the set on show
     let loupe = null
     let isBusy = false
@@ -363,13 +366,16 @@ export function curation() {
     let movesInFlight = 0
     // The last move's direction, in which the next set is preloaded
     let lastDirection = 1
-    // The next open row's set, read ahead once (`preloadNextSet`) and shown when the walk reaches the row:
-    // `{ sequenceId, html, readAt }`, with `html` null while the read is in flight or for a 204. Each
-    // preload takes a token, so an older one that answers late is dropped
-    let preloadedSet = null
-    let preloadToken = 0
-    // The images of the read-ahead set's opening frames, stopped when another set is read ahead or on close
-    let openingPreloads = []
+    // The next open row's set, read ahead once (`preloadNextSet`) and shown when the walk reaches the row
+    const readAhead = createReadAhead({
+        read: (sequenceId) => readSequenceSet(sequenceId),
+        preload: preloadOpeningFrames,
+        lifetimeMs: PRELOADED_SET_LIFETIME_MS,
+    })
+    // The loads of the opening frames of the set on show, when it was read ahead: its panes bind their
+    // sources a tick after the fragment is in and take the same requests, so the loads run on until
+    // another set, or none, replaces it
+    let shownLoads = []
     // What the session leaves changed, net of its undos, for the grid beneath
     const recycledIds = new Set()
     const clearedSequenceIds = new Set()
@@ -393,34 +399,10 @@ export function curation() {
         }
     }
 
-    function stopOpeningPreloads() {
-        openingPreloads.forEach((image) => {
-            image.src = ""
-        })
-        openingPreloads = []
-    }
-
-    /** Drops the set read ahead, or only when it is `sequenceId`'s, which a write has changed */
-    function forgetPreloadedSet(sequenceId = null) {
-        if (sequenceId === null || preloadedSet?.sequenceId === sequenceId) {
-            preloadedSet = null
-            preloadToken++
-        }
-    }
-
-    /**
-     * The fragment read ahead for `sequenceId`, taken once, while under `PRELOADED_SET_LIFETIME_MS` old;
-     * null otherwise, and the row is read as usual. A write to its Sequence since dropped it already.
-     */
-    function takePreloadedSet(sequenceId) {
-        const set = preloadedSet
-        if (!set?.html || set.sequenceId !== sequenceId) {
-            return null
-        }
-        preloadedSet = null
-        return Date.now() - set.readAt < PRELOADED_SET_LIFETIME_MS
-            ? set.html
-            : null
+    /** Holds the loads of the set now on show (none for a set read in its turn), stopping those held before */
+    function holdShownLoads(images) {
+        stopImages(shownLoads)
+        shownLoads = images
     }
 
     function detachLoupe() {
@@ -1089,10 +1071,12 @@ export function curation() {
          * gone with a Bundle's recycling never leaves one frame alone on the stage. A fragment holding no
          * set (too few frames left) shows the too-few state.
          */
-        showSet(html, { view = null } = {}) {
+        showSet(html, { view = null, loads = [] } = {}) {
             if (isClosed) {
+                stopImages(loads)
                 return
             }
+            holdShownLoads(loads)
 
             const hostEl = document.getElementById("curationSet")
             replaceSetHost(hostEl, html)
@@ -1238,12 +1222,22 @@ export function curation() {
         },
 
         /**
-         * Bound in the capture phase on the shell, so it runs before any control's own listener: the second
-         * click of a double click on a button never reaches it, since the first click's action has put
-         * another control there (the next Bundle's Recycle, the next set's Keep all, the frame that moved in)
+         * Bound in the capture phase on the shell, so it runs before any control's own listener: after a
+         * first click on a write's control (`data-app-click-once`), the double click's later clicks reach no
+         * button, since the write has put another control there (the next Bundle's Recycle, the next set's
+         * Keep all, the frame that moved in). Other controls take every click of a quick run.
          */
         dropRepeatedClick(event) {
-            if (isRepeatedClick(event) && event.target.closest?.("button")) {
+            const target = event.target
+            if (
+                dropsRepeatedClick({
+                    detail: event.detail,
+                    onWrite: Boolean(
+                        target.closest?.(`[${Const.attributes.clickOnce}]`),
+                    ),
+                    onButton: Boolean(target.closest?.("button")),
+                })
+            ) {
                 event.preventDefault()
                 event.stopPropagation()
             }
@@ -1258,6 +1252,7 @@ export function curation() {
             stageObserver.disconnect()
             detachLoupe()
             preloadOnly([])
+            holdShownLoads([])
             clippingReads = new Map()
             histogramPathsOf.clear()
             drawnSrcs.clear()
@@ -1391,10 +1386,12 @@ export function curation() {
 
                 const sequenceId = this.queueIds[index]
                 this.position = index
-                const html =
-                    takePreloadedSet(sequenceId) ??
-                    (await readSequenceSet(sequenceId, signal))
+                const taken = await readAhead.take(sequenceId, signal)
+                const html = taken
+                    ? taken.html
+                    : await readSequenceSet(sequenceId, signal)
                 if (token !== moveToken || isClosed) {
+                    stopImages(taken?.images ?? [])
                     return
                 }
 
@@ -1407,7 +1404,7 @@ export function curation() {
                         this.rememberShownView()
                     }
                     this.shownSequenceId = sequenceId
-                    this.showSet(html, { view })
+                    this.showSet(html, { view, loads: taken?.images })
                     lastDirection = step
                     this.preloadNextSet()
                     return
@@ -1420,9 +1417,10 @@ export function curation() {
                 return
             }
             if (wrap) {
-                // Every row is done, so none is current
+                // Every row is done, so none is current. The count is read again but not awaited: the end
+                // state follows it as it answers, and a read that never settles holds no action up
                 this.position = -1
-                await Alpine.store(Const.state.sequencesToCurate).refresh()
+                Alpine.store(Const.state.sequencesToCurate).refresh()
                 this.showNoSet(Phase.end)
                 return
             }
@@ -1493,9 +1491,10 @@ export function curation() {
 
         /**
          * Reads the next open row's set ahead, in the last move's direction, and preloads its opening frames,
-         * so it paints at once; the walk shows that fragment when it reaches the row (`takePreloadedSet`), so
-         * each set is rendered once. A row already read ahead is not read again, so the reads of the set on
-         * show after a recycling or an Undo cost nothing more. A failure costs only the head start.
+         * so it paints at once; the walk shows that fragment when it reaches the row (`readAhead.take`, which
+         * awaits a read still on its way), so each set is rendered once. A row already read ahead, or being
+         * read, is not read again, so the reads of the set on show after a recycling or an Undo cost nothing
+         * more. A failure costs only the head start.
          */
         async preloadNextSet() {
             const nextId =
@@ -1505,26 +1504,13 @@ export function curation() {
                         lastDirection,
                     )
                 ]
-            if (!nextId || preloadedSet?.sequenceId === nextId) {
+            if (!nextId || readAhead.holds(nextId)) {
                 return
             }
 
-            stopOpeningPreloads()
-            const token = ++preloadToken
-            preloadedSet = { sequenceId: nextId, html: null, readAt: 0 }
             try {
-                const html = await readSequenceSet(nextId)
-                if (token !== preloadToken || isClosed) {
-                    return
-                }
-                preloadedSet = { sequenceId: nextId, html, readAt: Date.now() }
-                if (html) {
-                    openingPreloads = preloadOpeningFrames(html)
-                }
+                await readAhead.start(nextId)
             } catch (error) {
-                if (token === preloadToken) {
-                    preloadedSet = null
-                }
                 console.debug(
                     `Could not preload the next Curation set: ${getHttpErrorMessage(error)}`,
                 )
@@ -1539,7 +1525,7 @@ export function curation() {
             return this.exclusively(() =>
                 this.reading(async () => {
                     await this.loadQueueRows({ reset: true })
-                    forgetPreloadedSet()
+                    readAhead.forget()
                     if (isClosed) {
                         return
                     }
@@ -1761,8 +1747,8 @@ export function curation() {
             announceClosed()
             // The originals on the stage stop loading, and the component goes with the shell
             preloadOnly([])
-            stopOpeningPreloads()
-            forgetPreloadedSet()
+            holdShownLoads([])
+            readAhead.forget()
             document.getElementById("curationModalContent")?.replaceChildren()
         },
 
@@ -1834,7 +1820,7 @@ export function curation() {
                     )
                 }
                 // A set read ahead of the written Sequence is no longer what it holds
-                forgetPreloadedSet(this.shownSequenceId)
+                readAhead.forget(this.shownSequenceId)
                 announceChanged()
 
                 if (changed && !this.isQueue) {
@@ -1898,7 +1884,7 @@ export function curation() {
                 }
                 recycled.forEach((id) => recycledIds.add(id))
                 // A set read ahead of the written Sequence is no longer what it holds
-                forgetPreloadedSet(this.shownSequenceId)
+                readAhead.forget(this.shownSequenceId)
                 announceChanged()
 
                 await this.openSet({
@@ -1942,7 +1928,7 @@ export function curation() {
                     clearedSequenceIds.delete(id),
                 )
                 // A set read ahead of the undone Sequence is no longer what it holds
-                forgetPreloadedSet(entry.sequenceId)
+                readAhead.forget(entry.sequenceId)
                 announceChanged()
 
                 const view =

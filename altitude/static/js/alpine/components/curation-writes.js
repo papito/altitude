@@ -5,9 +5,10 @@
 
 /**
  * Every request of Curation gives up after this long, so one that never answers cannot leave Curation busy for good. The server
- * gives a Curation write up after `Const.Curation.WRITE_LIMIT` (45 s) of waiting for the database, rolled back and answered with
- * a 409 (the library is busy, nothing saved), so a write the server took is answered before this; one still unanswered at this
- * point was lost on its way (a dropped connection, a proxy), and whether it was saved is unknown.
+ * gives a Curation write `Const.Curation.WRITE_LIMIT` (45 s) from its start, its waits for the database and its commit included;
+ * past it the write is rolled back and answered with a 409 (the library is busy, nothing saved), so a write the server took is
+ * answered before this and never commits after it; one still unanswered at this point was lost on its way (a dropped connection,
+ * a proxy), and whether it was saved is unknown.
  */
 export const REQUEST_TIMEOUT_MS = 60_000
 

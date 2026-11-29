@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { requestCuration } from "../alpine/components/curation.js"
+import { REQUEST_TIMEOUT_MS } from "../alpine/components/curation-writes.js"
 import { isModalActiveOrOpening } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
@@ -63,10 +64,65 @@ function detailAfterCuration({ assetId, cellEl }, recycledIds) {
 }
 
 /**
+ * Reopens Asset detail where Curation left it, through its cell as a click would, so stepping goes on
+ * from there, unless another dialog has taken over from Curation or is taking over (one opened over
+ * Curation released it a tick before it shows itself). A search the close ran (`searching`) replaces the
+ * grid and its cells, so it is awaited and the detail resumes through the asset's cell in the new grid,
+ * the first when a Location grouping holds several. The new grid holds its first page alone: an asset
+ * further down has no cell there, and Asset detail resumes with nowhere to step, as from a map pin.
+ */
+async function resumeAssetDetail(app, { assetId, cellEl }, searching) {
+    if (searching) {
+        try {
+            await searching
+        } catch (error) {
+            // The search reports its own failure; the old grid, and the cell, are still there
+            console.debug("The grid's search after Curation failed", error)
+        }
+    }
+    if (isModalActiveOrOpening()) {
+        return
+    }
+
+    const resumedCellEl =
+        searching && !cellEl?.isConnected
+            ? (cellsOf(assetId)[0] ?? null)
+            : cellEl
+    htmx.ajax(
+        "GET",
+        `/htmx/asset/r/${app.context.getRepoId()}/modals/asset-detail/${assetId}`,
+        {
+            source: resumedCellEl?.querySelector("img[hx-get]"),
+            target: "#imageDetailModalContent",
+            swap: "innerHTML",
+        },
+    )
+}
+
+/**
+ * Loads Curation's shell. `htmx.ajax` takes no timeout of its own, so the request's is set as htmx
+ * configures it: the load gives up after `REQUEST_TIMEOUT_MS`, as every request of Curation does.
+ */
+function loadCurationShell(app) {
+    const hostEl = document.getElementById("curationModalContent")
+    const timingOut = (event) => {
+        if (event.target === hostEl) {
+            hostEl.removeEventListener("htmx:config:request", timingOut)
+            event.detail.ctx.request.timeout = REQUEST_TIMEOUT_MS
+        }
+    }
+    hostEl.addEventListener("htmx:config:request", timingOut)
+
+    htmx.ajax("GET", `/htmx/curation/r/${app.context.getRepoId()}`, {
+        target: "#curationModalContent",
+        swap: "innerHTML",
+    })
+}
+
+/**
  * The Detail panel's Curation link opens Curation in place on a plain click, keeping Asset detail's
- * place; Asset detail comes back there when Curation closes, through its cell as a click would, so
- * stepping goes on from it. A modified or middle click is left to the browser's new tab
- * (`openCurationInLocation`).
+ * place; Asset detail comes back there when Curation closes (`resumeAssetDetail`). A modified or middle
+ * click is left to the browser's new tab (`openCurationInLocation`).
  */
 export function registerCurationListeners(app) {
     // Asset detail's place while Curation is open over it
@@ -103,11 +159,7 @@ export function registerCurationListeners(app) {
         const { resumeDetail: place = null, ...entry } = event.detail ?? {}
         resumeDetail = place
         requestCuration(entry)
-
-        htmx.ajax("GET", `/htmx/curation/r/${app.context.getRepoId()}`, {
-            target: "#curationModalContent",
-            swap: "innerHTML",
-        })
+        loadCurationShell(app)
     })
 
     /**
@@ -153,7 +205,8 @@ export function registerCurationListeners(app) {
      * it cannot tell the counts from its cells: the map has none, a recycled frame with no cell (on a
      * page not loaded, as a walk of the queue leaves most) leaves the total and its group's count where
      * they were, and with Curate own alone a Curate button counts the account's frames, which a header's
-     * count does not; and when a write was out as Curation closed, or gave up, whose outcome is unknown.
+     * count does not; and when a write was out as Curation closed, or gave up, whose outcome is unknown,
+     * when the counts are read again too, since no `curationChanged` told them of it.
      */
     document.body.addEventListener(Const.events.curationClosed, (event) => {
         const { recycledIds, clearedSequenceIds, searchesAgain } = event.detail
@@ -163,33 +216,25 @@ export function registerCurationListeners(app) {
 
         Alpine.store(Const.state.selectedAssets).reset()
 
+        let searching = null
         if (searchesAgain) {
-            runSearch()
+            searching = runSearch()
+            app.assetActions.refreshCounts()
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||
                 recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
                 !context.holds(Const.permission.curateAll)
             if (cellsCannotTell) {
-                runSearch()
+                searching = runSearch()
             } else {
                 app.assetActions.removeAssetsFromGrid(recycledIds)
                 removeCurateButtons(clearedSequenceIds)
             }
         }
 
-        // Another dialog may have taken over from Curation, or be taking over: one opened over Curation
-        // released it a tick before it shows itself
-        if (detail && !isModalActiveOrOpening()) {
-            htmx.ajax(
-                "GET",
-                `/htmx/asset/r/${app.context.getRepoId()}/modals/asset-detail/${detail.assetId}`,
-                {
-                    source: detail.cellEl?.querySelector("img[hx-get]"),
-                    target: "#imageDetailModalContent",
-                    swap: "innerHTML",
-                },
-            )
+        if (detail) {
+            resumeAssetDetail(app, detail, searching)
         }
     })
 }

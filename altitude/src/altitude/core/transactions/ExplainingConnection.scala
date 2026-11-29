@@ -1,8 +1,5 @@
 package altitude.core.transactions
 
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
-import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.PreparedStatement
 
@@ -21,9 +18,9 @@ object ExplainingConnection:
   private val EXECUTING = Set("execute", "executeQuery", "executeUpdate", "addBatch")
 
   def apply(conn: Connection, explainer: SqlExplainer): Connection =
-    proxy(classOf[Connection]) {
+    JdbcProxy.of(classOf[Connection]) {
       (method, args) =>
-        (forward(conn, method, args), args) match
+        (JdbcProxy.forward(conn, method, args), args) match
           case (statement: PreparedStatement, Array(sql: String, _*))
               if method.getName == "prepareStatement" && SqlExplainer.isExplainable(sql) =>
             explainingStatement(conn, statement, sql, explainer)
@@ -42,27 +39,17 @@ object ExplainingConnection:
     val binds = mutable.Map[Int, Bind]()
     var isOffered = false
 
-    proxy(classOf[PreparedStatement]) {
+    JdbcProxy.of(classOf[PreparedStatement]) {
       (method, args) =>
         (method.getName, args) match
           // setX(index, value, ...); the second argument of setNull is a type, not a value
           case (name, Array(index: Integer, value, _*)) if name.startsWith("set") =>
-            binds(index) = Bind(if name == "setNull" then null else value, forward(_, method, args))
+            binds(index) = Bind(if name == "setNull" then null else value, JdbcProxy.forward(_, method, args))
           case ("clearParameters", _) => binds.clear()
           case (name, null) if EXECUTING(name) && !isOffered =>
             isOffered = true
             explainer.offer(conn, sql, binds.toMap)
           case _ =>
 
-        forward(statement, method, args)
+        JdbcProxy.forward(statement, method, args)
     }
-
-  private def proxy[A](interface: Class[A])(handler: (Method, Array[AnyRef]) => AnyRef): A =
-    Proxy
-      .newProxyInstance(interface.getClassLoader, Array[Class[?]](interface), (_, method, args) => handler(method, args))
-      .asInstanceOf[A]
-
-  /** Calls the method on the wrapped object, rethrowing its failure unwrapped */
-  private def forward(target: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
-    try method.invoke(target, args*)
-    catch case ex: InvocationTargetException => throw ex.getCause

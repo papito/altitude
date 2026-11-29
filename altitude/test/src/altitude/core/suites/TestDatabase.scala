@@ -18,29 +18,24 @@ object TestDatabase {
           PRAGMA INTEGRITY_CHECK;
         """.stripMargin
 
-      val conn = testApp.txManager.connection(readOnly = false)
-      // Autocommit, since VACUUM cannot run in a transaction
-      conn.setAutoCommit(true)
+      testApp.txManager.withConnection(readOnly = false) {
+        conn =>
+          // Autocommit, since VACUUM cannot run in a transaction
+          conn.setAutoCommit(true)
 
-      val stmt = conn.createStatement()
-
-      try {
-        stmt.executeUpdate(sql)
-      } finally {
-        stmt.close()
-        conn.close()
+          val stmt = conn.createStatement()
+          try stmt.executeUpdate(sql)
+          finally stmt.close()
       }
 
     case C.DbEngineName.POSTGRES =>
-      val conn = testApp.txManager.connection(readOnly = false)
-      val stmt = conn.createStatement()
-
-      try {
-        stmt.executeUpdate("DROP SCHEMA IF EXISTS \"public\" CASCADE; CREATE SCHEMA \"public\";")
-        conn.commit()
-      } finally {
-        stmt.close()
-        conn.close()
+      testApp.txManager.withConnection(readOnly = false) {
+        conn =>
+          val stmt = conn.createStatement()
+          try {
+            stmt.executeUpdate("DROP SCHEMA IF EXISTS \"public\" CASCADE; CREATE SCHEMA \"public\";")
+            conn.commit()
+          } finally stmt.close()
       }
   }
 

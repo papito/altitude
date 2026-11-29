@@ -263,9 +263,11 @@ templates it serves, and the contracts a directory listing does not show.
   `filterCombobox`, `dateRange`); the Users and Import pages' own are registered by their page modules.
   `curation-stage.js` is no component: Curation's stage rule (`stageOf`) and the view a recycling's Undo reads its set
   in (`viewAfterUndo`), DOM-free and tested under Node (`scripts/test-js/curation-stage.test.mjs`), so it stays free of
-  DOM access; so is `curation-input.js`, how Curation names a key press (`curationKeyOf`) and tells a double click's
-  second click (`isRepeatedClick`), tested by `scripts/test-js/curation-input.test.mjs`, and `curation-writes.js`, the
-  requests' timeout and which failed write may have been saved (`isOutcomeUnknown`, `scripts/test-js/curation-writes.test.mjs`).
+  DOM access; so is `curation-input.js`, how Curation names a key press (`curationKeyOf`) and which later clicks of a
+  double click on a write it drops (`createRepeatedClickGuard`), tested by `scripts/test-js/curation-input.test.mjs`;
+  `curation-writes.js`, the requests' timeout and which failed write may have been saved (`isOutcomeUnknown`,
+  `scripts/test-js/curation-writes.test.mjs`); and `curation-read-ahead.js`, the next set read ahead
+  (`createReadAhead`, `scripts/test-js/curation-read-ahead.test.mjs`).
 - `upload-form-page.js`, `settings-page.js`, `users-page.js` — the page modules of `pipeline.scala.html`,
   `settings.scala.html` and `users.scala.html`, pages with the nav outside the main app. Each calls `startNavPage()`
   (`nav-page.js`): the `html_common` bindings, the nav's components, the htmx request rule, the dialog wiring and the
@@ -1005,8 +1007,8 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
 - The cursor lives on that one element, so it is handed on whenever the element leaves (`continueFrom`, then watched
   as a last cell is), always to what is then the grid's last element (`cursorHeirOf` in `cells.js`): a cell, or the
   header of a group whose loaded cells all left while it has more beyond them, so the next page lands under that
-  header. A dropped page hands it so, and so does a removed cell (`removeAssetsFromGrid`, the one place cells leave: a
-  recycle, a move, a restore, Curation's recycling; `keepingCursor`, `cursorHolderOf`). `loadNextPage` finds a
+  header. A dropped page hands it so, and so does a removed cell (`removeAssetsFromGrid`, the one place an asset's cells
+  leave on a user action: a recycle, a move, a restore, Curation's recycling; `keepingCursor`, `cursorHolderOf`). `loadNextPage` finds a
   header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
   none, its reload bringing its own; a grid left empty with pages still to load is searched again. An element
   removed while the page after it is in flight holds the cursor too: the page lands after it, so with it gone the
@@ -1191,6 +1193,9 @@ loading in Asset detail. The fragment (`htmx/view_image_detail_modal.scala.html`
 player. Loading (`showMedia`):
 - Each load gets a request token; only the latest for the still-active open may change anything, so a superseded
   completion never shows a stale asset or reopens a modal.
+- A step goes on from the shown cell (`currentCellEl`). A search that swapped the grid under the open modal leaves that
+  cell disconnected, so it is re-bound to the shown asset's cell in the new grid, the first when a Location grouping
+  holds several; while the new grid holds none, there is nowhere to step.
 - The player is hidden while any asset loads, so an emptied player never shows in the previous frame.
 - The box is fitted from the shown element's size (`naturalWidth`, `videoWidth`), not the stored one, which is the file
   header's: a browser turns an image upright by its EXIF orientation.
@@ -1542,17 +1547,21 @@ page or nav entry, so the nav keeps marking the view it opened from, and a reloa
 Every way in dispatches `Const.events.curateRequested` with its entry. `js/listeners/curation.js` names the entry
 (`requestCuration`) and loads a new shell through `htmx.ajax` on every open, so each open starts with every row open and
 no undo entry. `js/fragments/curation.js` opens `ModalHost.curation` with focus on `#curation`, whose `tabindex="-1"`
-keeps the keys from pressing a control by accident. The shell drops the second click of a double click on any of its
-buttons in the capture phase (`dropRepeatedClick`, `isRepeatedClick`), before the button hears it: every action replaces
-what is under the pointer, so that click would land on what took the first one's place (the next Bundle's Recycle, the
-next set's Keep all, the frame that moved in).
+keeps the keys from pressing a control by accident. A write's controls (both Recycles, Resolve, Keep all, Undo) carry
+`data-app-click-once` (`Const.attributes.clickOnce`): after a first click on one, the shell drops the double click's
+later clicks on any of its buttons in the capture phase (`dropRepeatedClick`, `createRepeatedClickGuard`), before the
+button hears them, since the write replaces what is under the pointer and they would land on what took its place (the
+next Bundle's Recycle, the next set's Keep all, the frame that moved in, Exit in the end state). Any other control takes
+every click of a quick run, so three quick clicks on Next move three rows.
 
 - The queue: Triage's `#curateSequences`, with no detail (see **Results title**).
 - One Sequence, `{ sequenceId }`: a Sequence's group header (see **Group headers**) or the Detail panel's Curation row
   (see **Detail panel**). A plain click on the row's link (`data-app-curate-sequence`) adds `resumeDetail`, Asset
   detail's asset and cell. On close, unless another modal has taken over, Asset detail reopens through that cell, or,
   when Curation recycled the asset, through the nearest cell left (`detailAfterCuration`), so stepping goes on from
-  there. A modifier or middle click opens the link's new tab, Triage with `?curate=<sequenceId>`:
+  there; when the close searches the grid again, through that asset's cell in the new grid (`resumeAssetDetail`). A
+  later search under the open detail (a write settling after the close) re-binds stepping the same way: the navigator
+  goes on from the shown asset's cell in the new grid (`currentCellEl` in `detail-navigator.js`). A modifier or middle click opens the link's new tab, Triage with `?curate=<sequenceId>`:
   `openCurationInLocation` answers it on load, after `runSearch()` starts, only for a user with a Curate Permission, and
   the first search's replaced URL drops the parameter.
 - A selection, `{ assetIds }`: the batch ops' Curate, through `Const.events.batchCurateRequested` and its cap (see
@@ -1598,8 +1607,10 @@ next set's Keep all, the frame that moved in).
     failed write goes to the snackbar and leaves the set on show, since nothing was saved. Every action is saved as it
     happens, so closing loses only the undo entry.
   - Every request of Curation, reads and writes, gives up after `REQUEST_TIMEOUT_MS` (60 s, `curation-writes.js`;
-    `http/client.js` sets no timeout of its own), so none can leave Curation busy for good. The server gives each write
-    up first, after `Const.Curation.WRITE_LIMIT` (45 s) of waiting for the database, saving nothing and answering 409
+    `http/client.js` sets no timeout of its own), so none can leave Curation busy for good: the count's read
+    (`sequencesToCurate.refresh`) and the shell's load too, whose `htmx.ajax` takes no timeout of its own, so
+    `loadCurationShell` sets the request's on `htmx:config:request`. The server gives each write
+    up first, `Const.Curation.WRITE_LIMIT` (45 s) after it starts, its waits for the database included, saving nothing and answering 409
     ("The library is busy: nothing was saved"), which the snackbar reports with the set left on show, as any refusal
     (**Write timeouts** in `altitude/AGENTS.md`). The writes go through `postWrite`: while one is out the shell is
     `aria-busy` (`writing`), and after `BUSY_SPINNER_DELAY_MS` (1 s) the header shows its spinner (`showsBusySpinner`,
@@ -1645,7 +1656,7 @@ next set's Keep all, the frame that moved in).
     the frame back beside the one it was recycled from (the undo entry's `stage`), a Pick again if it was one
     (`viewAfterUndo` in `curation-stage.js`): the read after the recycling dropped it from the Picks, and Enter would
     otherwise recycle it.
-  - The Loupe is `js/common/loupe.js` (`attachLoupe`, answering `{ refresh, detach }`), which knows nothing of Curation.
+  - The Loupe is `js/common/loupe.js` (`attachLoupe`, answering `{ refresh, toggleCentered, step, detach }`), which knows nothing of Curation.
     It maps the pointer through the image's bounding rect, which includes the zoom's transform, so it works on a zoomed
     stage, and draws with the image's `currentSrc` as the lens's background, so nothing is fetched. It writes only the
     lens's `data-level`, inline styles and `hidden`; `curation_set.css` has the rest. `watchStage` attaches it with the
@@ -1731,13 +1742,21 @@ next set's Keep all, the frame that moved in).
     that finds nothing further stays on the set on show and its row. With no set on show (a move from the unread state,
     or its Try again meeting only rows that turned done) it reads on from the row it started at as after an outcome, so
     the walk never stays unread on a done row.
-  - The end state comes only when every row is done: the count is read again and no row is current (`position` -1).
+  - The end state comes only when every row is done: the count is read again, not awaited, and no row is current
+    (`position` -1).
     `preloadNextSet` reads the next open row's set ahead, in the direction of the last move, and preloads its opening
-    frames; the walk shows that fragment when it reaches the row (`takePreloadedSet`), so each set is rendered once. A
-    row already read ahead is not read again, so the reads of the set on show after a recycling or an Undo add none.
-    The fragment is shown only under `PRELOADED_SET_LIFETIME_MS` (a minute) old, and a write to its Sequence (an Undo
-    that returns to it) drops it, as do Start again and closing; then the row is read as usual. Its image preloads stop
-    when another set is read ahead and on close.
+    frames; the walk shows that fragment when it reaches the row (`readAhead.take`), so each set is rendered once: a
+    move that reaches the row while its read is still on its way awaits that read rather than make another (a later
+    move's abort of its signal ends the wait at once, as it aborts a read of its own), and a row
+    read ahead as having too few frames left is done without a second read. A row already read ahead, or being read,
+    is not read again, so the reads of the set on show after a recycling or an Undo add none. The fragment is shown
+    only under `PRELOADED_SET_LIFETIME_MS` (a minute) old, and a write to its Sequence (an Undo that returns to it)
+    drops it, as do Start again and closing; then the row is read as usual. The bookkeeping is
+    `curation-read-ahead.js` (`createReadAhead`), DOM-free and tested by
+    `scripts/test-js/curation-read-ahead.test.mjs`. Its image preloads stop when another set is read ahead, when it
+    is dropped, and on close; once the walk shows the set, they pass to the set on show (`shownLoads`,
+    `holdShownLoads`), since its panes bind their sources a tick later and take the same requests, and stop only when
+    another set, or none, replaces it.
 
   **Latest move wins.** N, P and a row click are moves (`move`): the walk stands on the target row at once, so the
   rail's highlight moves before the read answers. Each queue read takes a token (`moveToken`), and `nextMoveToken`
@@ -1775,14 +1794,16 @@ next set's Keep all, the frame that moved in).
   changed, net of its undos (`recycledIds`, `clearedSequenceIds`); with nothing changed, nothing else moves. Otherwise
   `js/listeners/curation.js` takes the frames still recycled out through `removeAssetsFromGrid`, as the grid's own
   Recycle does, and calls `removeCurateButtons` on the cleared Sequences. Asset detail reopens unless another dialog has
-  taken over or is taking over (`isModalActiveOrOpening`: one opened over Curation releases it a tick before it shows). Kept frames stay under their old header until
+  taken over or is taking over (`isModalActiveOrOpening`: one opened over Curation releases it a tick before it shows;
+  `resumeAssetDetail`). After a search the close ran, it reopens once the new grid is in, through the asset's cell
+  there; an asset past the new grid's first page has no cell and reopens with nowhere to step. Kept frames stay under their old header until
   the next search; grouped by Sequence a cleared Pick now matches under No sequence, and that page brings no second cell
   of it (**Infinite scroll + lazy load**). Closing runs the search again instead when the cells cannot tell the counts: on the map
   layout, which has none (the store's `showsMap()`, false for any search with a description, whatever layout the store
   keeps); when a recycled frame has no cell, as a walk of the queue leaves most, since the total and its group's count
   drop only for cells; with Curate own alone, whose Curate buttons count the account's own frames, which no
   header's count does; and when the session's outcome is unknown (`searchesAgain`: a write was out at the close, or
-  gave up).
+  gave up), which refreshes the counts too, since no `curationChanged` told them of it.
 - **The counts.** `Const.events.curationChanged` follows each Resolve, Keep all, recycling and Undo, and runs
   `refreshCounts` (see **Nav refresh**), which includes the `sequencesToCurate` store. A move of the walk announces
   nothing. The store is also refreshed when the Triage results render (`js/fragments/search-results.js`), when Curation

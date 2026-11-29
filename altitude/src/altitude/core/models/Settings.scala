@@ -375,8 +375,8 @@ object Settings:
       CURATION_FACE_QUALITY_GAP,
       Triage,
       "Curation face quality gap",
-      "A frame has Poor faces when one of its Faces' quality is at least this far below the same Person's best in the " +
-        "Curation set. On the scale of the enroll threshold. Above 0, or every frame with a Face would have Poor faces.",
+      "A frame has Poor faces when its best Face of a Person is at least this far below that Person's best in the set's " +
+        "other frames. On the scale of the enroll threshold. Above 0, or every frame with a Face would have Poor faces.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(

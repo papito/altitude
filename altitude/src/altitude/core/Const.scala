@@ -65,9 +65,10 @@ object Const:
     val MAX_SET_FRAMES: Int = Math.max(MAX_SELECTION, MAX_SEQUENCE_FRAMES)
     // How long an outcome's Undo can be taken back: Curation holds it while open, and one held past this is refused
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
-    // The longest a Curation write (resolve, recycle, reopen) waits for the database before it gives up, saving nothing: under the
-    // modal's request timeout (`REQUEST_TIMEOUT_MS` in `curation.js`, 60 s), so the client hears the refusal and never gives up
-    // on a write that then commits
+    // The longest a Curation write (resolve, recycle, reopen) takes from its start, its waits for the database and its commit
+    // included, before it gives up, saving nothing (`TransactionManager.withTransactionWithin`): under the modal's request timeout
+    // (`REQUEST_TIMEOUT_MS` in `curation-writes.js`, 60 s), so the client hears the refusal and never gives up on a write that then
+    // commits
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:

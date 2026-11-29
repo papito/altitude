@@ -155,7 +155,7 @@
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
           <span x-text="keepLabel(@frame)"></span> <kbd x-text="keepKey(@frame)"></kbd>
         </button>
-        <button type="button" class="action-button small warning" x-on:click="recycleFrame(@frame)">Recycle <kbd x-text="recycleKey(@frame)"></kbd></button>
+        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Recycle <kbd x-text="recycleKey(@frame)"></kbd></button>
       </div>
     </figcaption>
   </figure>
@@ -209,7 +209,7 @@
                       aria-label="Details"
                       :aria-pressed="showsDetails('@{bundle.kind}')"
                       x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
-              <button type="button" class="action-button small warning" x-on:click="recycleBundle('@{bundle.kind}')">Recycle</button>
+              <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Recycle</button>
               <p class="reason" x-show="showsDetails('@{bundle.kind}')">@bundleReason(bundle)</p>
             </header>
             <ul class="frames">
@@ -291,10 +291,10 @@
           @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
             <span class="keep-hint" x-show="keepIds.length === 0">Press 1 or 2 to keep a frame</span>
-            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> <kbd>Enter</kbd></button>
+            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> <kbd>Enter</kbd></button>
           </div>
           <div class="actions">
-            <button type="button" class="action-button" x-on:click="keepAll()">Keep all <kbd>A</kbd></button>
+            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all <kbd>A</kbd></button>
             @* Each moves to the nearest open row of the Sequence rail on its side *@
             <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous <kbd>P</kbd></button>
             <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next <kbd>N</kbd></button>
