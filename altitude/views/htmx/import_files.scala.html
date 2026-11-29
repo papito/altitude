@@ -11,8 +11,9 @@
 
 @repoId = @{ RequestContext.getRepository.persistedId }
 @importId = @{ listed.anImport.persistedId }
+@import altitude.core.util.Util
 @sizes = @{ Const.ImportHistory }
-@count(n: Int) = @{ f"$n%,d" }
+@count(n: Int) = @{ Util.count(n) }
 
 @* The route of the Import's first `number` files, those of one outcome when one is given *@
 @view(outcome: Option[ImportOutcome], number: Int) = @{

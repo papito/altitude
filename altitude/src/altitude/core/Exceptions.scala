@@ -74,6 +74,13 @@ case class SceneEmbedderClosedException() extends Exception("The Scene embedder 
  */
 case class ModelFilesException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 
+/**
+ * A write bounded in time (`TransactionManager.withTransactionWithin`) waited past its limit for the database, on a lock or for
+ * SQLite's one write connection, and gave up, rolled back: nothing of it was saved. A 409, to be tried again
+ * (`BaseController.answering`, `answeringJson`); not the 503 of a stop, nor `BusyException`'s.
+ */
+case class LibraryBusyException(msg: String) extends Exception(msg)
+
 /** Work bounded to a few at once has no free slot: a 503, to be asked again */
 case class BusyException(msg: String) extends Exception(msg)
 

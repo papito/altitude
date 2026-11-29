@@ -2,16 +2,19 @@
 @import altitude.core.models.BundleKind
 @import altitude.core.models.CurationBundle
 @import altitude.core.models.CurationFrame
+@import altitude.core.models.CurationNotice
 @import altitude.core.models.CurationProblem
 @import altitude.core.models.CurationReason
 @import altitude.core.models.CurationSet
 @import altitude.core.models.ExposureMeasure
 @import altitude.core.util.ImageMeasurement
+@import altitude.core.util.ReadingFormat
 @import altitude.core.util.Util
 
 @* A Curation set, as CurationRule sorted it; with none, too few frames were left to compare. Frames are named in
    `data-frame-id` and face strip columns in `data-column-frame-id`, since `data-asset-id` finds the grid's cells beneath. The
-   root carries `ImageMeasurement`'s levels and box so the client restates none of its constants. Every outcome control is
+   root carries `ImageMeasurement`'s levels and box so the client restates none of its constants, and for the Sequence rail's
+   row the set's live frames past the window included and its cover, the first in capture order. Every outcome control is
    offered: Curation needs Curate, and the set holds only the frames the account may curate (`AssetRules.curatedOwner`). *@
 @(set: Option[CurationSet])
 
@@ -24,30 +27,49 @@
   }
 }
 
-@percent(fraction: Double) = @{ f"${fraction * 100}%.0f%%" }
-
+@* Numbers in `Locale.ROOT`, each with the decimals that tell it from what it is compared with (`ReadingFormat`) *@
 @exposure(reading: CurationReason.Exposure) = @{
+  val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
   reading.measure match {
-    case ExposureMeasure.CrushedShadows => s"${percent(reading.value)} crushed shadows"
-    case ExposureMeasure.ClippedHighlights => s"${percent(reading.value)} blown highlights"
-    case ExposureMeasure.DarkLuminance | ExposureMeasure.BrightLuminance => s"Luminance ${percent(reading.value)}"
+    case ExposureMeasure.CrushedShadows => s"$value crushed shadows, the limit $limit"
+    case ExposureMeasure.ClippedHighlights => s"$value blown highlights, the limit $limit"
+    case ExposureMeasure.DarkLuminance => s"Luminance $value, under $limit"
+    case ExposureMeasure.BrightLuminance => s"Luminance $value, over $limit"
   }
+}
+
+@* A notice's reading is its frames' mildest value, so it bounds each of them *@
+@noticeReading(reading: CurationReason.Exposure) = @{
+  val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
+  reading.measure match {
+    case ExposureMeasure.CrushedShadows => s"at least $value crushed shadows, the limit $limit"
+    case ExposureMeasure.ClippedHighlights => s"at least $value blown highlights, the limit $limit"
+    case ExposureMeasure.DarkLuminance => s"luminance at most $value, under $limit"
+    case ExposureMeasure.BrightLuminance => s"luminance at least $value, over $limit"
+  }
+}
+
+@* With `anyOf`, no reading holds for every frame, and each frame is past one of them at least *@
+@noticeText(notice: CurationNotice) = @{
+  s"Every frame is ${bundleName(notice.kind)}${if (notice.anyOf) " by one of" else ""}: ${notice.readings.map(noticeReading).mkString("; ")}"
 }
 
 @reasonText(reason: CurationReason) = @{
   reason match {
-    case CurationReason.FaceQuality(_, quality, best) => f"Face quality $quality%.1f against $best%.1f, that person's best"
+    case CurationReason.FaceQuality(_, quality, best) =>
+      val (value, against) = ReadingFormat.pair(quality, best, minDecimals = 1)
+      s"Face quality $value against $against, that person's best"
     case CurationReason.PersonMissing(_, foundIn, frames) => s"No face of a person found in $foundIn of $frames frames"
-    case CurationReason.FaceSharpness(_, sharpness, best) => f"Face sharpness $sharpness%.0f against $best%.0f, that person's sharpest"
-    case CurationReason.FrameSharpness(sharpness, sharpest) => f"Sharpness $sharpness%.0f against $sharpest%.0f, the Sequence's sharpest"
-    case reading: CurationReason.Exposure =>
-      reading.measure match {
-        case ExposureMeasure.DarkLuminance => s"${exposure(reading)}, under ${percent(reading.limit)}"
-        case ExposureMeasure.BrightLuminance => s"${exposure(reading)}, over ${percent(reading.limit)}"
-        case _ => s"${exposure(reading)}, the limit ${percent(reading.limit)}"
-      }
+    case CurationReason.FaceSharpness(_, sharpness, best) =>
+      val (value, against) = ReadingFormat.pair(sharpness, best)
+      s"Face sharpness $value against $against, that person's sharpest"
+    case CurationReason.FrameSharpness(sharpness, sharpest) =>
+      val (value, against) = ReadingFormat.pair(sharpness, sharpest)
+      s"Sharpness $value against $against, the Sequence's sharpest"
+    case reading: CurationReason.Exposure => exposure(reading)
     case CurationReason.LuminanceGap(luminance, nearest) =>
-      s"Luminance ${percent(luminance)} against ${percent(nearest)}, the Sequence's nearest the target"
+      val (value, against) = ReadingFormat.percentsOf(luminance, nearest)
+      s"Luminance $value against $against, the Sequence's nearest the target"
   }
 }
 
@@ -58,8 +80,10 @@
 }
 
 @* `data-problems` lists what the stage's tag says, the frame's Bundle first; a Contender has none. `data-histogram` is the
-   Histogram's relative bytes in Base64 (a byte per bin: luminance, then red, green and blue, on one scale). A frame not
-   measured has no histogram and no clipping fractions. *@
+   Histogram's relative bytes in Base64 (a byte per bin: luminance, then red, green and blue, on one scale), and
+   `data-histogram-peak` its tallest bin's share of the pixels, by which the stage's two strips share a scale. A frame not
+   measured has no histogram and no clipping fractions. A mark is an image with a name (`role="img"`), which the button's name
+   takes in while it shows; the focused frame's button is `aria-current`. *@
 @railFrame(frame: CurationFrame, bundleKind: Option[BundleKind], isSole: Boolean, reasons: List[CurationReason], chips: List[CurationProblem]) = {
   @defining(frame.asset.persistedId) { frameId =>
   <li class="curation-frame"
@@ -68,14 +92,15 @@
       @if(bundleKind.isDefined) {data-bundle-kind="@{bundleKind.get}"
       data-problems="@{(bundleKind.get :: chips.map(_.kind)).map(bundleName).mkString(",")}"}
       @if(frame.inAlbumOrLocation) {data-in-album-or-location="true"}
-      @for(histogram <- frame.histogram) {data-histogram="@{java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)}"}
+      @for(histogram <- frame.histogram) {data-histogram="@{java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)}"
+      data-histogram-peak="@{histogram.peak}"}
       @for(quality <- frame.asset.imageQuality) {data-crushed-shadows="@{quality.crushedShadows}"
       data-clipped-highlights="@{quality.clippedHighlights}"}
       :class="{ focused: focusedId === '@{frameId}' }">
-    <button type="button" class="curation-preview" title="@{frame.asset.fileName}" x-on:click="focusFrame('@{frameId}')">
+    <button type="button" class="curation-preview" title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
       <img loading="lazy" src="@{Util.contentUrl(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
-      <i class="fas fa-thumbtack" aria-label="Pinned" x-show="pinnedId === '@{frameId}'"></i>
-      <i class="fas fa-check-circle" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
+      <i class="fas fa-thumbtack" role="img" aria-label="Pinned" x-show="pinnedId === '@{frameId}'"></i>
+      <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
     </button>
     <div class="about">
       <span class="file-name">@{frame.asset.fileName}</span>
@@ -145,15 +170,17 @@
     <article id="curationSetView"
              @if(opening._1.isDefined) {data-opening-pinned-id="@{opening._1.get.asset.persistedId}"}
              data-opening-focused-id="@{opening._2.asset.persistedId}"
+             data-sequence-frames="@{curationSet.frames.size + curationSet.heldBack}"
+             data-cover-src="@{Util.contentUrl(Const.DataStore.PREVIEW, curationSet.frames.head.asset.persistedId)}"
              data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
              data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
       <aside id="curationRail" aria-label="Frames">
         @if(curationSet.heldBack > 0) {
-          <p class="notice">Showing the first @{curationSet.frames.size} of @{f"${curationSet.frames.size + curationSet.heldBack}%,d"} frames. The Sequence stays in the queue with the rest.</p>
+          <p class="notice">Showing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. The Sequence stays in the queue with the rest.</p>
         }
         @for(notice <- curationSet.notices) {
-          <p class="notice warning">Every frame: @{notice.readings.map(exposure).mkString(", ")}</p>
+          <p class="notice warning">@noticeText(notice)</p>
         }
         @if(curationSet.isTooCloseToCall) {
           <p class="notice">Too close to call</p>
@@ -174,7 +201,7 @@
           <section class="curation-bundle">
             <header>
               <h3>@bundleName(bundle.kind) <span class="count">(@{bundle.frames.size})</span>
-                <i class="fas fa-check-circle" aria-label="Holds a frame to keep" x-show="bundleHoldsPick('@{bundle.kind}')"></i></h3>
+                <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep" x-show="bundleHoldsPick('@{bundle.kind}')"></i></h3>
               @* Shows the Bundle's reason line and its frames' reasons, which start hidden *@
               <button type="button"
                       class="action-button small"
@@ -216,7 +243,7 @@
                               title="@{frame.asset.fileName}"
                               x-on:click="focusFrame('@{frameId}')">
                         <img loading="lazy" src="@{Util.contentUrl(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
-                        <i class="fas fa-check-circle" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
+                        <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
                       </button>
                     </th>
                     }
@@ -260,7 +287,7 @@
           @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
              does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> recycle the frame's Bundle, <kbd>H</kbd> Histogram</small>
+          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> recycle the frame's Bundle, <kbd>H</kbd> Histogram, <kbd>L</kbd> Loupe</small>
           @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
             <span class="keep-hint" x-show="keepIds.length === 0">Press 1 or 2 to keep a frame</span>

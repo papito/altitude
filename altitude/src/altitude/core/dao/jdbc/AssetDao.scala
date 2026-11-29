@@ -288,6 +288,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
 
+  override def getOwner(assetId: String): Option[String] =
+    val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption
+      .map(_(FieldConst.Asset.OWNER_USER_ID).toString.trim)
+
   override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
     if assetIds.isEmpty then return Map.empty
 
@@ -443,12 +448,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     }
 
   /**
-   * Binds the repository, then the asset's ID. A copy of what `SequenceRule.isDated` and `isUndated` share, to spare reading full
-   * rows; the rule stays the authority, so change both together. The flags are literals so the partial triage index is read.
-   * `is_recycled` is left to each statement, as only the dated one's index holds it.
+   * Binds the repository, the asset's owner, then the asset's ID. A copy of what `SequenceRule.isDated` and `isUndated` share,
+   * with the owner `SequenceRule.matches` requires, to spare reading full rows; the rule stays the authority, so change both
+   * together. The flags are literals so the partial triage index is read. `is_recycled` is left to each statement, as only the
+   * dated one's index holds it.
    */
   private val sequenceCandidatesWhere: String = s"""
        WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Asset.OWNER_USER_ID} = ?
          AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
          AND ${FieldConst.Asset.IS_TRIAGED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = FALSE
@@ -463,7 +470,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
    * burst frame imported meanwhile still joins it. Not locked, as the undated statement is not: the matches are locked through
    * [[lockSequenceFrames]] before they are stamped. The source test completes the copy of `SequenceRule.isDated`; the size and
    * camera tests copy `SequenceRule.matches`, so a window of a wide gap holds only the frames that could pair, not every one shot
-   * meanwhile. The caller streams the rows, so only the matches' embeddings are held.
+   * meanwhile, nor another account's. The caller streams the rows, so only the matches' embeddings are held.
    */
   def sequenceCandidatesStatement(asset: Asset, gapMs: Int): Option[(String, List[Any])] =
     asset.originalCreatedAt.map {
@@ -491,7 +498,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
              AND $sameCamera
         """
 
-        val values = RequestContext.getRepository.persistedId :: asset.persistedId :: days.map(nativeLocalDate) :::
+        val values = RequestContext.getRepository.persistedId :: asset.ownerUserId :: asset.persistedId ::
+          days.map(nativeLocalDate) :::
           List(nativeLocalDateTime(from), nativeLocalDateTime(to)) ::: sources ::: List(
             asset.width,
             asset.height) ::: cameraValues
@@ -503,12 +511,12 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec)).filter(keep))
 
   /**
-   * Public so the query-plan tests can explain it. The asset's size is one run of the partial index `asset_triage_undated`,
-   * walked from the newest and stopped at the limit, so an undated import's cost is bounded by the limit whatever else triage
-   * holds (below the limit PostgreSQL may bitmap-scan and sort instead, at the same cost). The capture-time and size tests
-   * complete the copy of `SequenceRule.isUndated`. Not locked: Sequence writers take turns through [[lockSequences]], and the
-   * matches are re-read locked through [[lockSequenceFrames]] before they are stamped. The caller streams the rows, so only the
-   * matches' embeddings are held.
+   * Public so the query-plan tests can explain it. The asset's owner and size are one run of the partial index
+   * `asset_triage_undated`, walked from the newest and stopped at the limit, so an undated import's cost is bounded by the limit
+   * whatever else triage holds, another account's frames included (below the limit PostgreSQL may bitmap-scan and sort instead,
+   * at the same cost). The capture-time and size tests complete the copy of `SequenceRule.isUndated`. Not locked: Sequence
+   * writers take turns through [[lockSequences]], and the matches are re-read locked through [[lockSequenceFrames]] before they
+   * are stamped. The caller streams the rows, so only the matches' embeddings are held.
    */
   def undatedSequenceCandidatesStatement(asset: Asset, limit: Int): (String, List[Any]) =
     val sql = s"""
@@ -521,7 +529,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     ORDER BY ${FieldConst.CREATED_AT} DESC, ${FieldConst.ID} DESC
        LIMIT ?
     """
-    (sql, List(RequestContext.getRepository.persistedId, asset.persistedId, asset.width, asset.height, limit))
+    (sql, List(RequestContext.getRepository.persistedId, asset.ownerUserId, asset.persistedId, asset.width, asset.height, limit))
 
   override def countSequenceMembers(sequenceIds: Set[String]): List[SequenceMembers] =
     if sequenceIds.isEmpty then return List.empty[SequenceMembers]

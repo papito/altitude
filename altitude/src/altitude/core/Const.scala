@@ -60,8 +60,15 @@ object Const:
     // The most frames of a Sequence a set reads, first in capture order, for the same cost: Sequences chain transitively, so a
     // static 1 s time-lapse is one Sequence of any length
     val MAX_SEQUENCE_FRAMES = 100
+    // The most IDs a resolve (its Picks and the frames to recycle) or a Curation recycling names: no set holds more, and each ID
+    // binds a parameter
+    val MAX_SET_FRAMES: Int = Math.max(MAX_SELECTION, MAX_SEQUENCE_FRAMES)
     // How long an outcome's Undo can be taken back: Curation holds it while open, and one held past this is refused
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
+    // The longest a Curation write (resolve, recycle, reopen) waits for the database before it gives up, saving nothing: under the
+    // modal's request timeout (`REQUEST_TIMEOUT_MS` in `curation.js`, 60 s), so the client hears the refusal and never gives up
+    // on a write that then commits
+    val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
@@ -325,6 +332,7 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
+      val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Unknown N names are reserved"
       // A rename to a name another live Person holds, spelled as that Person's name is stored

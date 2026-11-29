@@ -91,6 +91,14 @@ export function isModalActive() {
     return getActiveModalHost() !== null
 }
 
+/**
+ * Whether a host is displayed or one is about to be: an open over another host releases that one first
+ * and displays its own a tick later (`activatingOpenId`), so in that tick nothing is active yet
+ */
+export function isModalActiveOrOpening() {
+    return isModalActive() || activatingOpenId !== null
+}
+
 export function getModalOpenId() {
     return modalStore()?.openId ?? 0
 }

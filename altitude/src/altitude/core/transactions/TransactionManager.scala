@@ -3,11 +3,13 @@ package altitude.core.transactions
 import com.typesafe.config.Config
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import com.zaxxer.hikari.pool.HikariPool
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.sql.Connection
 import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
 import java.sql.Statement
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -19,7 +21,9 @@ import scala.collection.mutable.ListBuffer
 import scala.util.control.NonFatal
 
 import altitude.core.Const
+import altitude.core.LibraryBusyException
 import altitude.core.NativeLibraries
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
 import altitude.core.models.SceneModel
@@ -49,6 +53,22 @@ object TransactionManager:
 
   /** PostgreSQL's SQLState for a transaction it ended to break a deadlock */
   private val DEADLOCK_DETECTED = "40P01"
+
+  /** PostgreSQL's SQLStates for a lock wait past `lock_timeout` and a statement past `statement_timeout` */
+  private val LOCK_NOT_AVAILABLE = "55P03"
+  private val QUERY_CANCELED = "57014"
+
+  /**
+   * Whether `e`, or an exception it wraps, is a bounded write's wait running out: on PostgreSQL a lock or a statement past its
+   * limit (a read through `Db.read` turns the second into a `QueryTimeoutException`), on SQLite the write connection not lent in
+   * time (HikariCP's `SQLTransientConnectionException`)
+   */
+  private def isWaitRunOut(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {
+      case _: SQLTransientConnectionException | _: QueryTimeoutException => true
+      case sql: SQLException => sql.getSQLState == LOCK_NOT_AVAILABLE || sql.getSQLState == QUERY_CANCELED
+      case _ => false
+    }
 
   /** Whether `e`, or an exception it wraps (`BaseDao.statementFailed` wraps the driver's), ended its transaction in a deadlock */
   private def isDeadlockVictim(e: Throwable): Boolean =
@@ -160,11 +180,18 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * A connection borrowed from the read or the write pool with a transaction of its own begun: the caller commits or rolls back,
    * and closes it to return it.
    */
-  def connection(readOnly: Boolean): Connection =
+  def connection(readOnly: Boolean): Connection = connection(readOnly, waitLimit = None)
+
+  /** With a `waitLimit`, a write's waits are bounded as [[withTransactionWithin]] says */
+  private def connection(readOnly: Boolean, waitLimit: Option[java.time.Duration]): Connection =
     val (readPool, writePool) = pools
     val pool = if readOnly then readPool else writePool
     val waitStarted = System.nanoTime
-    val conn = pool.getConnection
+    // HikariCP's own wait is the pool's; its pool takes a shorter one per borrow
+    val conn = waitLimit match
+      case Some(limit) if engine == Const.DbEngineName.SQLITE =>
+        pool.getHikariPoolMXBean.asInstanceOf[HikariPool].getConnection(limit.toMillis)
+      case _ => pool.getConnection
     val waitedMs = (System.nanoTime - waitStarted) / 1000000
     // SQLite's writers queue for the one write connection, so a long write holds up every writer behind it
     if waitedMs > TransactionManager.SLOW_CONNECTION_WAIT_MS then
@@ -175,6 +202,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       // On SQLite this begins the transaction, IMMEDIATE on the write connection
       conn.setAutoCommit(false)
       if readOnly && engine == Const.DbEngineName.POSTGRES then beginPostgresRead(conn)
+      if !readOnly && engine == Const.DbEngineName.POSTGRES then waitLimit.foreach(limitPostgresWrite(conn, _))
       if engine == Const.DbEngineName.SQLITE then registerVectorColumns(conn.unwrap(classOf[SQLiteConnection]))
       explainer.fold(conn)(ExplainingConnection(conn, _))
     catch
@@ -191,8 +219,31 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     try statement.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY" + timeLimit.getOrElse(""))
     finally statement.close()
 
+  /** A write's waits bounded for the transaction alone: each lock wait and each statement, `SET LOCAL` ending with it */
+  private def limitPostgresWrite(conn: Connection, limit: java.time.Duration): Unit =
+    val statement = conn.createStatement()
+    try statement.execute(s"SET LOCAL lock_timeout = ${limit.toMillis}; SET LOCAL statement_timeout = ${limit.toMillis}")
+    finally statement.close()
+
   def withTransaction[A](f: => A): A =
     if isInTransaction then f else transaction(readOnly = false)(f)
+
+  /**
+   * [[withTransaction]] for a write a client waits on with a time limit of its own (Curation's): it gives up rather than wait
+   * past `limit` for the database, and then nothing of it is saved, so the client hears a refusal and never gives up on a write
+   * that then commits. On PostgreSQL each lock wait (a row's, an advisory lock's) and each statement is bounded by `limit`
+   * (`lock_timeout`, `statement_timeout`); on SQLite the wait for the one write connection, behind the writers queued for it,
+   * whose own wait is `db.sqlite.write_connection_timeout`. A wait run out rolls the transaction back and is a
+   * [[LibraryBusyException]]. Joined to an outer transaction, it is bounded as that one is.
+   */
+  def withTransactionWithin[A](limit: java.time.Duration)(f: => A): A =
+    if isInTransaction then f
+    else
+      try transaction(readOnly = false, waitLimit = Some(limit))(f)
+      catch
+        case ex: Exception if TransactionManager.isWaitRunOut(ex) =>
+          logger.info(s"A write gave up after waiting up to ${limit.toMillis} ms for the database: ${ex.getMessage}")
+          throw LibraryBusyException(Const.Msg.Err.LIBRARY_BUSY)
 
   /**
    * [[withTransaction]] for a write whose failure costs more than running it again (an import's completion, whose failure
@@ -301,8 +352,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * Runs `f` in a transaction of its own, on a connection the thread holds until `f` ends. A write is committed; a read has
    * nothing to keep and is rolled back, as is a transaction that failed.
    */
-  private def transaction[A](readOnly: Boolean)(f: => A): A =
-    val conn = connection(readOnly)
+  private def transaction[A](readOnly: Boolean, waitLimit: Option[java.time.Duration] = None)(f: => A): A =
+    val conn = connection(readOnly, waitLimit)
     val actions = ListBuffer[() => Unit]()
 
     val res =

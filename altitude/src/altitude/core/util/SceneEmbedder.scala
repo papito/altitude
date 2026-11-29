@@ -174,10 +174,26 @@ object OnnxSceneEmbedder:
     val scale: IArray[Float] = model.std.map(std => 1f / (255f * std))
     val offset: IArray[Float] = model.mean.zip(model.std).map((mean, std) => -mean / std)
 
+  /**
+   * Past this aspect ratio [[SceneFit.CenterCrop]] crops the source before it resizes: the whole image fitted by its short side
+   * is `aspect` squares of the model's side, hundreds of MB for an extreme strip, for one square kept. Up to it the whole image
+   * is fitted first, as the thresholds were calibrated on, which costs at most a few MB.
+   */
+  private[core] val CROP_FIRST_ASPECT = 16
+
   /** The image fitted to the model's square as packed RGB bytes, row-major: the input before normalization */
   private[core] def prepare(image: Mat, model: SceneModel): Array[Byte] =
     val side = model.inputSize
     model.fit match
+      case SceneFit.CenterCrop if isPastCropFirstAspect(image) =>
+        // The source's own center square, resized: within a fraction of a source pixel of the square cut from the fitted image
+        val short = Math.min(image.width(), image.height())
+        val center = new Mat(image, new Rect((image.width() - short) / 2, (image.height() - short) / 2, short, short))
+        try
+          val squared = resized(center, side, side)
+          try rgbBytes(squared)
+          finally squared.release()
+        finally center.release()
       case SceneFit.CenterCrop =>
         val fitted = fitShortSide(image, side)
         try
@@ -190,6 +206,9 @@ object OnnxSceneEmbedder:
         val squashed = resized(image, side, side)
         try rgbBytes(squashed)
         finally squashed.release()
+
+  private def isPastCropFirstAspect(image: Mat): Boolean =
+    Math.max(image.width(), image.height()).toLong > CROP_FIRST_ASPECT.toLong * Math.min(image.width(), image.height())
 
   /** The long side never rounds below `side`, so a square of the side fits inside */
   private def fitShortSide(image: Mat, side: Int): Mat =

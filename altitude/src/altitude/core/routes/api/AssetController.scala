@@ -14,27 +14,30 @@ import altitude.core.routes.decorators.requirePermission
 class AssetController(using logger: Logger) extends BaseController:
   private val prefix = "api/asset"
 
+  // Each body is parsed inside `answeringJson`, so a malformed one, or an ID that is no UUID, is a JSON 400 and reaches no
+  // statement
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
   def moveAssets(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = unscrubbedJson.get
-    val folderId = jsonIn(Api.Field.FOLDER_ID).str
-    val assetIdSet = jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet
-    logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
+    answeringJson {
+      val jsonIn: ujson.Obj = unscrubbedJson.get
+      val folderId = uuidOf(jsonIn, Api.Field.FOLDER_ID)
+      val assetIdSet = uuidsOf(jsonIn, Api.Field.ASSET_IDS)
+      logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
 
-    // A move out of the trash leaves an asset whose content is live again, as a restore does
-    answeringJson(restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId)))
+      // A move out of the trash leaves an asset whose content is live again, as a restore does
+      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.delete(f"/$prefix/r/:repoId/move")
   def moveAssetsToTrash(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = unscrubbedJson.get
-    val assetIdSet = jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet
-    logger.trace(s"Recycling assets ${assetIdSet.mkString(", ")}")
-
     answeringJson {
+      val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+      logger.trace(s"Recycling assets ${assetIdSet.mkString(", ")}")
+
       App.altitude.service.library.recycleAssets(assetIdSet)
       jsonResponse(ujson.Obj())
     }
@@ -43,22 +46,23 @@ class AssetController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.put(f"/$prefix/r/:repoId/restore")
   def restoreAssets(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = unscrubbedJson.get
-    val assetIdSet = jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet
-    logger.trace(s"Restoring assets ${assetIdSet.mkString(", ")}")
+    answeringJson {
+      val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+      logger.trace(s"Restoring assets ${assetIdSet.mkString(", ")}")
 
-    answeringJson(restoreResponse(App.altitude.service.library.restoreRecycledAssets(assetIdSet)))
+      restoreResponse(App.altitude.service.library.restoreRecycledAssets(assetIdSet))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Purge)
   @cask.delete(f"/$prefix/r/:repoId/purge")
   def purgeSelectedAssets(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = unscrubbedJson.get
-    val assetIdSet = jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet
-    logger.trace(s"Purging selected assets ${assetIdSet.mkString(", ")}")
+    answeringJson {
+      val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+      logger.trace(s"Purging selected assets ${assetIdSet.mkString(", ")}")
 
-    App.altitude.service.library.purgeSelectedAssets(assetIdSet)
-
-    cask.Response("{}", 200, Seq(("Content-Type", "application/json")))
+      App.altitude.service.library.purgeSelectedAssets(assetIdSet)
+      jsonResponse(ujson.Obj())
+    }
 
   initialize()

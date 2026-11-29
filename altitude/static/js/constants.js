@@ -111,8 +111,11 @@ export const Const = {
         curateRequested: "CURATE_REQUESTED_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
-        // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed
+        // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and
+        // `detail.searchesAgain` that the grid cannot tell from them
         curationClosed: "CURATION_CLOSED_EVENT",
+        // A write that was out as Curation closed has settled, saved or not: the grid searches again
+        curationWriteSettled: "CURATION_WRITE_SETTLED_EVENT",
     },
 
     /**

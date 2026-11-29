@@ -180,14 +180,14 @@ object CurationRule:
 
   /**
    * The notice of one absolute problem, when every frame has it (an unmeasured frame has no readings, so it stops the notice). It
-   * names the tests every frame fails, or else every test some frame fails.
+   * names the tests every frame fails, or else every test some frame fails, as any of them: each frame fails at least one.
    */
   private def noticeOf(kind: BundleKind, readingsPerFrame: List[List[Exposure]]): Option[CurationNotice] =
     Option.when(readingsPerFrame.nonEmpty && readingsPerFrame.forall(_.nonEmpty)) {
       val byMeasure = readingsPerFrame.flatten.groupBy(_.measure)
       val inEveryFrame = byMeasure.filter((_, readings) => readings.size == readingsPerFrame.size)
       val named = if inEveryFrame.nonEmpty then inEveryFrame else byMeasure
-      CurationNotice(kind, named.values.map(mildest).toList.sortBy(_.measure.ordinal))
+      CurationNotice(kind, named.values.map(mildest).toList.sortBy(_.measure.ordinal), anyOf = inEveryFrame.isEmpty)
     }
 
   /** The reading true of all a notice's frames: a dark luminance is mildest at its highest, the others at their lowest */

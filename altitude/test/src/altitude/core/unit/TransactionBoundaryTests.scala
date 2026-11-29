@@ -82,7 +82,15 @@ import scala.meta.*
 }
 
 object TransactionBoundaryTests {
-  private val Wrappers = Set("withTransaction", "asReadOnly", "withFaceVector", "withFaceVectorReadOnly", "withVectorSearch")
+  private val Wrappers = Set(
+    "withTransaction",
+    "withTransactionWithin",
+    "withTransactionRetryingDeadlocks",
+    "asReadOnly",
+    "withFaceVector",
+    "withFaceVectorReadOnly",
+    "withVectorSearch"
+  )
   private val TransactionNames = Wrappers + "txManager"
 
   private case class SourceFile(path: String, tree: Tree)

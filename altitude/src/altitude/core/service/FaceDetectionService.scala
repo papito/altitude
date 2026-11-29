@@ -7,7 +7,6 @@ import org.bytedeco.javacpp.Loader
 import org.bytedeco.opencv.opencv_java
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.Mat
-import org.opencv.core.MatOfByte
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Rect
@@ -28,6 +27,7 @@ import altitude.core.Environment
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
 import altitude.core.models.Settings
+import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.determineImageScale
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.ImageUtil.matFromBytes
@@ -278,17 +278,12 @@ class FaceDetectionService(app: Altitude):
         val rect = FaceDetectionService.faceDetectToRect(res, imageMat.cols(), imageMat.rows())
         val faceImage: Mat = imageMat.submat(rect)
 
-        val imageBytes = new MatOfByte
-        Imgcodecs.imencode(".png", faceImage, imageBytes)
-
-        val alignedImageBytes = new MatOfByte
-        Imgcodecs.imencode(".png", alignedFaceImage, alignedImageBytes)
-
-        val alignedFaceImageGsBytes = new MatOfByte
-        Imgcodecs.imencode(".png", alignedFaceImageGs, alignedFaceImageGsBytes)
-
-        // The thumbnail, the checksum and the stored file share one copy, so the checksum is over the exact bytes stored
-        val crop = imageBytes.toArray
+        // The thumbnail, the checksum and the stored file share one copy, so the checksum is over the exact bytes stored. The gray
+        // crop is needed for its encoding alone, so it is released whichever encode fails
+        val (crop, alignedImageBytes, alignedImageGsBytes) =
+          try
+            (ImageUtil.encodePng(faceImage), ImageUtil.encodePng(alignedFaceImage), ImageUtil.encodePng(alignedFaceImageGs))
+          finally alignedFaceImageGs.release()
         val displayImage = makeImageThumbnail(crop, FaceDetectionService.faceDetectionBoxPx)
 
         val face = Face(
@@ -307,14 +302,9 @@ class FaceDetectionService(app: Altitude):
         val faceImages = FaceImages(
           image = crop,
           displayImage = displayImage,
-          alignedImage = alignedImageBytes.toArray,
-          alignedImageGs = alignedFaceImageGsBytes.toArray
+          alignedImage = alignedImageBytes,
+          alignedImageGs = alignedImageGsBytes
         )
-
-        imageBytes.release()
-        alignedImageBytes.release()
-        alignedFaceImageGsBytes.release()
-        alignedFaceImageGs.release()
 
         FaceEntry(face, faceImages, res, faceImage, alignedFaceImage)
     }

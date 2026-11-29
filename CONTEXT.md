@@ -467,8 +467,8 @@ only, under the folder's path.
 _Avoid_: Preview (a single asset's still), Peek, Folder preview.
 
 **Sequence**:
-Still images in triage that the import found shot as one scene: within a
-minute of each other by the time of day the camera's clock wrote or, failing
+Still images in triage, all of one owner's, that the import found shot as one
+scene: within a minute of each other by the time of day the camera's clock wrote or, failing
 that, by the time in the file name (a date with no time, or the time a file
 was last saved, does not count), on the same camera or both naming none,
 looking alike by their Scene embeddings, or by their perceptual hashes where

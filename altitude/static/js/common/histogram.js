@@ -2,8 +2,8 @@
  * A Histogram drawn as SVG paths. DOM-free, so the tests run it under Node.
  *
  * Each bin is a byte relative to the tallest bin of all four channels (`Histogram.relativeBytes` on the server,
- * `readHistogram` in the Edit's renderer), so the channels share one scale. Colors are filled shapes; luminance is an
- * open line over them.
+ * `readHistogram` in the Edit's renderer), so the channels share one scale; `onSharedScale` puts two Histograms on one.
+ * Colors are filled shapes; luminance is an open line over them.
  */
 
 /** The `viewBox` of the `<svg>` */
@@ -63,6 +63,20 @@ export function channelPaths(binsByChannel) {
                 : areaPath(binsByChannel[channel]),
         ]),
     )
+}
+
+/**
+ * Bytes relative to their own Histogram's tallest bin (`peak`, the fraction of pixels it holds), put on
+ * the scale of the tallest of `peaks`, so two Histograms drawn side by side share one: the one with the
+ * lower peak is drawn lower. A Histogram as tall as any is drawn as it is.
+ */
+export function onSharedScale(bytes, peak, peaks) {
+    const tallest = Math.max(peak, ...peaks)
+    if (!(peak > 0) || peak >= tallest) {
+        return bytes
+    }
+    const scale = peak / tallest
+    return Uint8Array.from(bytes, (bin) => Math.round(bin * scale))
 }
 
 /** A fraction (a number or an attribute's string) as "14.2%"; empty for none */

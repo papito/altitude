@@ -38,6 +38,7 @@ import altitude.core.unit.PermissionsTests
 import altitude.core.unit.PersonModelTests
 import altitude.core.unit.PipelineUtilsTests
 import altitude.core.unit.RangeStreamingTests
+import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RowColumnTests
 import altitude.core.unit.SceneEmbedderTests
 import altitude.core.unit.SearchQueryModelTests
@@ -113,6 +114,7 @@ abstract class AllUnitTestSuites
     new DescribeEmbedderTests,
     new SequenceRuleTests,
     new CurationRuleTests,
+    new ReadingFormatTests,
     new RangeStreamingTests,
     new ContentSignerTests,
     new TransactionBoundaryTests,

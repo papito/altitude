@@ -566,6 +566,58 @@ import altitude.core.service.FaceDetectionService
     held(curation.sequenceSet(sequenceOf(frames))) shouldBe List(false, true, true, false)
   }
 
+  test("A Curation write that cannot have the database within its limit gives up and saves nothing") {
+
+    /**
+     * Setup:
+     *
+     * A burst of three frames and the Undo of a recycling of its last frame, restored since. Another transaction holds, on
+     * PostgreSQL, the Library's Sequence turn (the advisory lock every Curation write takes first), and on SQLite the one write
+     * connection, with the frames' rows locked on PostgreSQL as a library operation would. A Curation service whose writes wait
+     * at most a second.
+     *
+     * Assertions:
+     *
+     * A resolve, a recycling and a reopen each give up within seconds, well before the holder lets go, with the busy refusal, and
+     * nothing changes: every frame stays out of the trash and in the Sequence. Once the holder has let go, the same resolve
+     * commits.
+     */
+    val frames = burst(0, frames = 3)
+    val sequenceId = sequenceOf(frames)
+    val bounded = altitude.core.service.CurationService(testApp, java.time.Duration.ofSeconds(1))
+    val undo = curation.recycle(Set(frames.last.persistedId)).undo
+    testApp.service.library.restoreRecycledAssets(Set(frames.last.persistedId)): Unit
+
+    val holding = new java.util.concurrent.CountDownLatch(1)
+    val release = new java.util.concurrent.CountDownLatch(1)
+    val (holder, holderFailure) = onAnotherThread {
+      testApp.txManager.withTransaction {
+        testApp.DAO.asset.lockSequences()
+        testApp.DAO.asset.lockLiveFrames(Set.empty, ids(frames)): Unit
+        holding.countDown()
+        holdUntil(release)
+      }
+    }
+    try
+      holding.await(30, java.util.concurrent.TimeUnit.SECONDS) shouldBe true
+      def givesUp(write: => Any): Unit =
+        val started = System.nanoTime
+        val refused = intercept[altitude.core.LibraryBusyException](write)
+        refused.getMessage shouldBe Const.Msg.Err.LIBRARY_BUSY
+        (System.nanoTime - started) / 1_000_000_000 should be < 10L
+
+      givesUp(bounded.resolve(Set(frames.head.persistedId), ids(frames.tail), Some(sequenceId)))
+      givesUp(bounded.recycle(ids(frames.tail)))
+      givesUp(bounded.reopen(undo))
+      frames.map(stored).map(frame => (frame.isRecycled, frame.sequenceId)) shouldBe List.fill(3)((false, Some(sequenceId)))
+    finally
+      release.countDown()
+      joined(holder)
+    holderFailure.get shouldBe None
+
+    bounded.resolve(Set(frames.head.persistedId), ids(frames.tail), Some(sequenceId)).recycled shouldBe ids(frames.tail)
+  }
+
   test("A set is sorted by the Settings as they are when it is read") {
 
     /**
@@ -580,8 +632,11 @@ import altitude.core.service.FaceDetectionService
      */
     val sequenceId = sequenceOf(burst(0))
 
-    withSetting(Settings.CURATION_DARK_LUMINANCE, "1") {
-      curation.sequenceSet(sequenceId).value.notices.map(_.kind) should contain(BundleKind.TooDark)
+    // The dark limit stays under the bright one
+    withSetting(Settings.CURATION_BRIGHT_LUMINANCE, "1") {
+      withSetting(Settings.CURATION_DARK_LUMINANCE, "0.99") {
+        curation.sequenceSet(sequenceId).value.notices.map(_.kind) should contain(BundleKind.TooDark)
+      }
     }
     withSetting(Settings.CURATION_DARK_LUMINANCE, "0") {
       withSetting(Settings.CURATION_CRUSHED_FRACTION, "1") {

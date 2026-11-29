@@ -1,6 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { requestCuration } from "../alpine/components/curation.js"
-import { isModalActive } from "../common/modal.js"
+import { isModalActiveOrOpening } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
@@ -136,6 +136,15 @@ export function registerCurationListeners(app) {
     })
 
     /**
+     * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
+     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped.
+     */
+    document.body.addEventListener(Const.events.curationWriteSettled, () => {
+        runSearch()
+        app.assetActions.refreshCounts()
+    })
+
+    /**
      * The selection is reset however Curation ended, or the next selection would be additive. The grid
      * keeps its scroll: recycled frames leave it as Recycle takes them, a cleared Sequence's group loses
      * its Curate button, and kept frames stay under their old header until the next search; a later page
@@ -144,22 +153,24 @@ export function registerCurationListeners(app) {
      * it cannot tell the counts from its cells: the map has none, a recycled frame with no cell (on a
      * page not loaded, as a walk of the queue leaves most) leaves the total and its group's count where
      * they were, and with Curate own alone a Curate button counts the account's frames, which a header's
-     * count does not.
+     * count does not; and when a write was out as Curation closed, or gave up, whose outcome is unknown.
      */
     document.body.addEventListener(Const.events.curationClosed, (event) => {
-        const { recycledIds, clearedSequenceIds } = event.detail
+        const { recycledIds, clearedSequenceIds, searchesAgain } = event.detail
         const detail =
             resumeDetail && detailAfterCuration(resumeDetail, recycledIds)
         resumeDetail = null
 
         Alpine.store(Const.state.selectedAssets).reset()
 
-        if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
-            const searchesAgain =
+        if (searchesAgain) {
+            runSearch()
+        } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
+            const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||
                 recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
                 !context.holds(Const.permission.curateAll)
-            if (searchesAgain) {
+            if (cellsCannotTell) {
                 runSearch()
             } else {
                 app.assetActions.removeAssetsFromGrid(recycledIds)
@@ -167,8 +178,9 @@ export function registerCurationListeners(app) {
             }
         }
 
-        // Another dialog may have taken over from Curation
-        if (detail && !isModalActive()) {
+        // Another dialog may have taken over from Curation, or be taking over: one opened over Curation
+        // released it a tick before it shows itself
+        if (detail && !isModalActiveOrOpening()) {
             htmx.ajax(
                 "GET",
                 `/htmx/asset/r/${app.context.getRepoId()}/modals/asset-detail/${detail.assetId}`,

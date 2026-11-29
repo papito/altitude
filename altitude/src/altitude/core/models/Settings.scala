@@ -94,9 +94,15 @@ case class SettingDef(
 
 /**
  * A rule between two numeric Settings: `holds(value of field, value of other)`. Judged only when both pass their own rules, and
- * reported against `field`.
+ * reported against `field`, or, with an `otherMessage`, against `other` when only `other` was submitted: the value that broke the
+ * rule is the one just typed.
  */
-case class CrossRule(field: String, other: String, holds: (Double, Double) => Boolean, message: String)
+case class CrossRule(
+    field: String,
+    other: String,
+    holds: (Double, Double) => Boolean,
+    message: String,
+    otherMessage: Option[String] = None)
 
 /**
  * An immutable typed snapshot of the `setting` table, replaced whole on every load and save; the companion is the registry. Both
@@ -370,35 +376,40 @@ object Settings:
       Triage,
       "Curation face quality gap",
       "A frame has Poor faces when one of its Faces' quality is at least this far below the same Person's best in the " +
-        "Curation set. On the scale of the enroll threshold.",
-      Decimal(0)
+        "Curation set. On the scale of the enroll threshold. Above 0, or every frame with a Face would have Poor faces.",
+      Decimal(0, minExclusive = true)
     ),
     SettingDef(
       CURATION_CLIPPED_FRACTION,
       Triage,
       "Curation clipped highlights",
-      s"A frame is Too bright when at least this fraction of its pixels are clipped highlights. $everyFrameNotice",
-      Decimal(0, 1)
+      "A frame is Too bright when at least this fraction of its pixels are clipped highlights. Above 0, or every frame would be " +
+        "Too bright. " +
+        everyFrameNotice,
+      Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       CURATION_CRUSHED_FRACTION,
       Triage,
       "Curation crushed shadows",
-      s"A frame is Too dark when at least this fraction of its pixels are crushed shadows. $everyFrameNotice",
-      Decimal(0, 1)
+      "A frame is Too dark when at least this fraction of its pixels are crushed shadows. Above 0, or every frame would be " +
+        "Too dark. " +
+        everyFrameNotice,
+      Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       CURATION_DARK_LUMINANCE,
       Triage,
       "Curation dark limit",
-      s"A frame is Too dark when its mean brightness, 0 to 1, is under this. $everyFrameNotice",
+      "A frame is Too dark when its mean brightness, 0 to 1, is under this. Under the bright limit, or every frame would be " +
+        s"Too dark or Too bright. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_BRIGHT_LUMINANCE,
       Triage,
       "Curation bright limit",
-      s"A frame is Too bright when its mean brightness, 0 to 1, is over this. $everyFrameNotice",
+      s"A frame is Too bright when its mean brightness, 0 to 1, is over this. Over the dark limit. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
@@ -406,8 +417,9 @@ object Settings:
       Triage,
       "Curation brightness gap",
       "In a Sequence, a frame is Too dark or Too bright when its mean brightness, 0 to 1, is at least this much farther from " +
-        s"the target of ${ImageMeasurement.TARGET_LUMINANCE} than the Sequence's frame nearest the target.",
-      Decimal(0, 1)
+        s"the target of ${ImageMeasurement.TARGET_LUMINANCE} than the Sequence's frame nearest the target. Above 0, or every frame " +
+        "of a Sequence but the nearest would be Too dark or Too bright.",
+      Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       SEARCH_DESCRIBE_MIN_PROBABILITY,
@@ -523,14 +535,22 @@ object Settings:
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
       _ >= _,
-      "Must be at least the minimum cluster frames")
+      "Must be at least the minimum cluster frames"),
+    // At or above the bright limit, every frame would be Too dark or Too bright
+    CrossRule(
+      CURATION_DARK_LUMINANCE,
+      CURATION_BRIGHT_LUMINANCE,
+      _ < _,
+      "Must be under the bright limit",
+      Some("Must be over the dark limit"))
   )
 
   /**
    * Why each of `values` is invalid, by name. A cross-field rule is judged only when both fields pass their own rules and its
-   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change.
+   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `submitted` are the names
+   * a save or a check was sent, the rest being the values kept; a rule broken by its `other` alone is reported there.
    */
-  def validate(values: Map[String, String], engine: String): Map[String, String] =
+  def validate(values: Map[String, String], engine: String, submitted: Set[String] = Set.empty): Map[String, String] =
     val own: Map[String, String] = values.flatMap {
       (name, text) =>
         byName.get(name) match
@@ -545,7 +565,10 @@ object Settings:
             case (Some(field), Some(other)) if !own.contains(rule.field) && !own.contains(rule.other) =>
               val holds =
                 rule.holds(byName(rule.field).valueType.number(field).get, byName(rule.other).valueType.number(other).get)
-              Option.unless(holds)(rule.field -> rule.message)
+              val reportedOnOther = !submitted.contains(rule.field) && submitted.contains(rule.other)
+              Option.unless(holds) {
+                rule.otherMessage.filter(_ => reportedOnOther).map(rule.other -> _).getOrElse(rule.field -> rule.message)
+              }
             case _ => None
       }
       .toMap

@@ -94,6 +94,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** Clears the recycle stamp, for assets a move took out of the trash with its own update; how many rows changed */
   def clearRecycledAt(assetIds: Set[String]): Int
 
+  /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
+  def getOwner(assetId: String): Option[String]
+
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
 

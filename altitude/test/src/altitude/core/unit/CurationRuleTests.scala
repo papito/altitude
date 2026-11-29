@@ -641,18 +641,21 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Different tests give a notice with one reading per test. A shared test gives that reading alone, as the other is not true
-     * of every frame. Both problems give both notices, Too dark first.
+     * Different tests give a notice with one reading per test, marked as any of them, since each holds for one frame. A shared
+     * test gives that reading alone, as the other is not true of every frame, and it holds for each. Both problems give both
+     * notices, Too dark first.
      */
     val mixed = assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(luminance = 0.1)))
     mixed.notices shouldBe List(
       CurationNotice(
         BundleKind.TooDark,
-        List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05), Exposure(ExposureMeasure.DarkLuminance, 0.1, 0.15))))
+        List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05), Exposure(ExposureMeasure.DarkLuminance, 0.1, 0.15)),
+        anyOf = true))
     bundlesOf(mixed) shouldBe empty
 
     val shared = assess(frame("a", measuring(crushed = 0.1, luminance = 0.1)), frame("b", measuring(crushed = 0.2)))
-    shared.notices shouldBe List(CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05))))
+    shared.notices shouldBe List(
+      CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05)), anyOf = false))
 
     val both = assess(frame("a", measuring(crushed = 0.1, clipped = 0.1)), frame("b", measuring(crushed = 0.2, clipped = 0.2)))
     both.notices.map(_.kind) shouldBe List(BundleKind.TooDark, BundleKind.TooBright)
@@ -745,7 +748,8 @@ import altitude.core.util.CurationRule
      *
      * The unmeasured frame is a Contender, marked unmeasured, even with a poor Face or a missing Person. Its Face still sets the
      * Person's best for the measured frames, but it is neither the sharpest nor the nearest of its Sequence. Since nothing is
-     * known of it, no notice covers every frame, and it can be the sole Contender.
+     * known of it, no notice covers every frame. It is never the sole Contender, the rule's suggestion: it is in no Bundle for
+     * what is not known of it.
      */
     val poorFace = assess(
       frame("unmeasured", None, faces = List(face("anna", quality = 10))),
@@ -777,7 +781,8 @@ import altitude.core.util.CurationRule
     val dark = assess(frame("unmeasured", None), frame("a", measuring(crushed = 0.1)))
     dark.notices shouldBe empty
     bundlesOf(dark) shouldBe List(BundleKind.TooDark -> List("a"))
-    dark.soleContender.map(_.asset.id.get) shouldBe Some("unmeasured")
+    idsOf(dark.contenders) shouldBe List("unmeasured")
+    dark.soleContender shouldBe None
   }
 
   test("Too close to call: no Bundle means no suggestion, and a sole Contender is the one suggestion") {

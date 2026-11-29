@@ -256,11 +256,13 @@ import altitude.core.util.Query
      *
      * Holding Curate own, every Curation read counts only the account's frames: the queue holds the first Sequence with two
      * members, the second Sequence has too few to compare, a selection of all six frames holds its three, the set size of its
-     * frame is two, and the grouped grid's counts are two and one.
+     * frame is two and another account's frame of the same Sequence has none (a set opened from it would not hold it), and the
+     * grouped grid's counts are two and one.
      *
      * Edge cases:
      *
-     * Holding Curate all, the queue holds both Sequences with all their frames, and the grid needs no counts of its own.
+     * Holding Curate all, the queue holds both Sequences with all their frames, the other account's frame has the set size of its
+     * whole Sequence, and the grid needs no counts of its own.
      */
     val first = UUID.randomUUID.toString
     val second = UUID.randomUUID.toString
@@ -278,12 +280,14 @@ import altitude.core.util.Query
       curation.sequenceSet(second) shouldBe None
       frameIds(curation.selectionSet(ids(firstFrames ++ secondFrames*))) shouldBe ids(firstFrames.take(2) :+ secondFrames.head*)
       curation.setSizeOf(testApp.service.asset.getById(firstFrames.head.persistedId)) shouldBe Some(2)
+      curation.setSizeOf(testApp.service.asset.getById(firstFrames.last.persistedId)) shouldBe None
       curation.curatableFrameCounts(Set(first, second, UUID.randomUUID.toString)) shouldBe Some(Map(first -> 2, second -> 1))
     }
 
     as(Permission.CurateAll) {
       curation.queue().map(_.members).toSet shouldBe Set(3)
       curation.countQueue() shouldBe 2
+      curation.setSizeOf(testApp.service.asset.getById(firstFrames.last.persistedId)) shouldBe Some(3)
       curation.curatableFrameCounts(Set(first, second)) shouldBe None
     }
   }

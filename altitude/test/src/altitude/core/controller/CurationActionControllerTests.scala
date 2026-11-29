@@ -55,7 +55,7 @@ import altitude.core.service.FaceDetectionService
     """data-rail-sequence-id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
   /** The queue's rows, each from its root to the next one's */
-  private def queueRows(html: String): List[String] = html.split("<li ").toList.tail.map("<li " + _)
+  private def queueRows(html: String): List[String] = html.split("<li>").toList.tail.map("<li>" + _)
 
   private def frameIds(html: String): List[String] =
     """data-frame-id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
@@ -124,9 +124,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The fragment has one row per Sequence, earliest capture first and the undated one last. Each row carries its Sequence's ID,
-     * the Preview of its cover (the frame captured first, or imported first when undated), its frame count and its first
-     * capture's day, or "No date".
+     * The fragment has one row per Sequence, earliest capture first and the undated one last. Each row is a button carrying its
+     * Sequence's ID, the Preview of its cover (the frame captured first, or imported first when undated), its frame count and its
+     * first capture's day, or "No date"; its done mark is an image with a name.
      *
      * Edge cases:
      *
@@ -174,6 +174,11 @@ import altitude.core.service.FaceDetectionService
           (row, frames) =>
             row should include(previewOf(frames.last))
             frames.init.foreach(frame => (row should not).include(previewOf(frame)))
+        }
+        rows.zip(List(earlier, later, undated)).foreach {
+          (row, id) =>
+            row should include(s"""<button type="button" class="curation-queue-row" data-rail-sequence-id="$id" tabindex="-1">""")
+            row should include("""role="img" aria-label="Dealt with"""")
         }
         rows.head should include("2 frames")
         rows.head should include("1 Jun 2024")
@@ -263,8 +268,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The first set is Too close to call with a notice of the shared problem, and both frames are unmarked Contenders, the first
-     * pinned and the second focused. The second set is Too close to call too, and notes the unmeasured frame.
+     * The first set is Too close to call with a notice of the shared problem, naming it, the mildest reading and the limit, and
+     * both frames are unmarked Contenders, the first pinned and the second focused. The second set is Too close to call too, and
+     * notes the unmeasured frame.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -278,7 +284,7 @@ import altitude.core.service.FaceDetectionService
 
         val html = getSet(host, repoId, sequenceId).text()
         html should include("Too close to call")
-        html should include("Every frame: 8% blown highlights")
+        html should include("Every frame is Too bright: at least 8% blown highlights, the limit 5%")
         (html should not).include("The only frame with no problem")
         frameIds(section(html, "Contenders")).toSet shouldBe blown.map(_.persistedId).toSet
         html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
@@ -290,6 +296,46 @@ import altitude.core.service.FaceDetectionService
         val noted = getSet(host, repoId, other).text()
         noted should include("Too close to call")
         noted should include("Not measured")
+    }
+  }
+
+  test("A notice says when each frame is past only one of its readings, and every reason reads its numbers apart") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of two frames, one with 10% crushed shadows and the other at 10% luminance, both Too dark by different tests. A
+     * second Sequence of a soft frame of sharpness 0.4 beside two of 0.9, one of them at 14.6% luminance, rendered while the
+     * JVM's default locale is German, which writes a decimal comma.
+     *
+     * Assertions:
+     *
+     * The first notice names both readings as any of them, each with its limit. In the second set the dark frame's luminance
+     * reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        testContext.setAssetSequence(List(frame(fine.copy(crushedShadows = 0.1)), frame(fine.copy(luminance = 0.1))), sequenceId)
+        getSet(host, repoId, sequenceId).text() should include(
+          "Every frame is Too dark by one of: at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%")
+
+        val other = UUID.randomUUID().toString
+        testContext.setAssetSequence(
+          List(
+            frame(fine.copy(sharpness = 0.9)),
+            frame(fine.copy(sharpness = 0.4)),
+            frame(fine.copy(sharpness = 0.9, luminance = 0.146))),
+          other)
+        val before = java.util.Locale.getDefault
+        java.util.Locale.setDefault(java.util.Locale.GERMANY)
+        val html =
+          try getSet(host, repoId, other).text()
+          finally java.util.Locale.setDefault(before)
+        html should include("Luminance 14.6%, under 15%")
+        html should include("Sharpness 0.4 against 0.9")
     }
   }
 
@@ -442,7 +488,8 @@ import altitude.core.service.FaceDetectionService
      * Assertions:
      *
      * Over the window the fragment holds the first `MAX_SEQUENCE_FRAMES` frames, says how many of how many it shows, and that the
-     * Sequence stays in the queue. At the window it says neither.
+     * Sequence stays in the queue. At the window it says neither. Its root gives the Sequence rail's row the Sequence's live
+     * frames, past the window too, and its cover's Preview: the first frame, then the next once that one is recycled.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -457,12 +504,17 @@ import altitude.core.service.FaceDetectionService
         frameIds(over) should have size max
         over should include(s"Showing the first $max of ${max + 1} frames")
         over should include("The Sequence stays in the queue")
+        def coverOf(asset: Asset) = s"""data-cover-src="/content/r/$repoId/preview/${asset.persistedId}""""
+        over should include(s"""data-sequence-frames="${max + 1}"""")
+        over should include(coverOf(frames.head))
 
         testApp.service.library.recycleAssets(Set(frames.head.persistedId))
         val at = getSet(host, repoId, sequenceId).text()
         frameIds(at) should have size max
         (at should not).include("Showing the first")
         (at should not).include("stays in the queue")
+        at should include(s"""data-sequence-frames="$max"""")
+        at should include(coverOf(frames(1)))
     }
   }
 
@@ -567,8 +619,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The measured frame's rail item carries the Histogram's relative bytes in Base64 and its stored crushed and blown fractions.
-     * The unmeasured frame's carries none of the three.
+     * The measured frame's rail item carries the Histogram's relative bytes in Base64, its tallest bin's share of the pixels, and
+     * its stored crushed and blown fractions. The unmeasured frame's carries none of them. Each frame's Preview button is bound
+     * to be `aria-current` while focused, and its marks are images with names.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -592,8 +645,13 @@ import altitude.core.service.FaceDetectionService
 
         val relative = java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)
         railItem(measured) should include(s"""data-histogram="$relative"""")
+        railItem(measured) should include(s"""data-histogram-peak="${histogram.peak}"""")
+        histogram.peak shouldBe 0.066f
         railItem(measured) should include("""data-crushed-shadows="0.005"""")
         railItem(measured) should include("""data-clipped-highlights="0.142"""")
+        response.text() should include(s""":aria-current="focusedId === '${measured.persistedId}'"""")
+        response.text() should include("""role="img" aria-label="Pinned"""")
+        response.text() should include("""role="img" aria-label="Keep"""")
         List("data-histogram", "data-crushed-shadows", "data-clipped-highlights").foreach {
           attribute => (railItem(unmeasured) should not).include(attribute)
         }

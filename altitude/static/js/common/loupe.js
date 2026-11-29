@@ -15,6 +15,9 @@ import { Const } from "../constants.js"
  * that shows what the pane shows is no lens. Only the pane under the pointer shows its lens. The
  * wheel steps one rung per `WHEEL_STEP_PX` of scroll it adds up, so a trackpad's swipe or a wheel
  * spun free climbs as far as it scrolls, not to an end of the ladder at its first event.
+ *
+ * The keyboard has its own way in (`toggleCentered`, `step`): the lens over the center of a pane's
+ * image, shown while the pointer is over no pane, and stepped a rung at a time.
  */
 
 // The scroll one rung takes: a mouse wheel's notch in Chrome, three lines in Firefox
@@ -30,11 +33,16 @@ const WHEEL_LINE_PX = WHEEL_STEP_PX / 3
 /**
  * `panes` are `{ paneEl, imageEl, lensEl }`; the stylesheet sizes the lens. `refresh` re-places the
  * lens from the last pointer position, for when the pixels under a resting pointer change.
+ * `toggleCentered(imageEl)` shows the lens over the center of that pane's image, or hides it again,
+ * and answers whether it shows; `step(steps)` moves the level shown by that many rungs, and does
+ * nothing while no lens shows.
  */
 export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
     let level = validLevel(levels, readLevel())
     // The last pointer position and its pane; null while over none
     let pointer = null
+    // The pane whose image center the keyboard put the lens on; null for none
+    let centered = null
     const wheelSteps = wheelStepper()
     const bindings = []
 
@@ -45,21 +53,27 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
 
     const hideAll = () => panes.forEach(({ lensEl }) => hideLens(lensEl))
 
+    // The pointer's spot, else the centered pane's image center; null for neither
+    const shownAt = () =>
+        pointer ??
+        (centered && isShown(centered.imageEl) ? centerOf(centered) : null)
+
     // Measures before writing, so the browser lays the stage out once
     const place = () => {
-        const spot = pointer && pixelUnder(pointer)
+        const at = shownAt()
+        const spot = at && pixelUnder(at)
         if (!spot) {
             hideAll()
             return
         }
 
         const placement = measureLens(
-            pointer.pane,
+            at.pane,
             spot.pixel,
             effectiveLevel(levels, level, spot.fit * deviceRatio()),
         )
         for (const pane of panes) {
-            if (pane === pointer.pane) {
+            if (pane === at.pane) {
                 drawLens(pane.lensEl, placement)
             } else {
                 hideLens(pane.lensEl)
@@ -74,9 +88,10 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
 
     for (const pane of panes) {
         bind(pane.paneEl, "pointermove", track(pane))
+        // The keyboard's lens comes back once the pointer leaves
         bind(pane.paneEl, "pointerleave", () => {
             pointer = null
-            hideAll()
+            place()
         })
         bind(
             pane.paneEl,
@@ -92,8 +107,7 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
                     return
                 }
 
-                // The pane does not scroll. Stepping from the level shown, not the one chosen,
-                // makes every step change what the lens shows
+                // The pane does not scroll
                 event.preventDefault()
                 const at = { x: event.clientX, y: event.clientY, pane }
                 const spot = pixelUnder(at)
@@ -109,15 +123,7 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
                 if (steps === 0) {
                     return
                 }
-                const next = steppedLevel(
-                    levels,
-                    effectiveLevel(levels, level, spot.fit * deviceRatio()),
-                    steps,
-                )
-                if (next !== level) {
-                    level = next
-                    saveLevel(level)
-                }
+                stepFrom(spot, steps)
                 pointer = at
                 place()
             },
@@ -125,12 +131,42 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
         )
     }
 
+    // Stepping from the level shown, not the one chosen, makes every step change what the lens shows
+    function stepFrom(spot, steps) {
+        const next = steppedLevel(
+            levels,
+            effectiveLevel(levels, level, spot.fit * deviceRatio()),
+            steps,
+        )
+        if (next !== level) {
+            level = next
+            saveLevel(level)
+        }
+    }
+
     return {
         refresh: place,
+        toggleCentered(imageEl) {
+            centered = centered
+                ? null
+                : (panes.find((pane) => pane.imageEl === imageEl) ?? null)
+            place()
+            return centered !== null
+        },
+        step(steps) {
+            const at = shownAt()
+            const spot = at && pixelUnder(at)
+            if (!spot) {
+                return
+            }
+            stepFrom(spot, steps)
+            place()
+        },
         // The lenses are left as they were found, for a caller that keeps them past the Loupe
         detach() {
             bindings.splice(0).forEach((unbind) => unbind())
             pointer = null
+            centered = null
             for (const { lensEl } of panes) {
                 hideLens(lensEl)
                 lensEl.removeAttribute("style")
@@ -232,6 +268,26 @@ function paintedBox(imageEl) {
         left: rect.left + (rect.width - naturalWidth * fit) / 2,
         top: rect.top + (rect.height - naturalHeight * fit) / 2,
         fit,
+    }
+}
+
+/** The viewport point at the center of the pane's painted image, as a pointer over it would be */
+function centerOf(pane) {
+    const { imageEl } = pane
+    return {
+        ...paintedCenter(paintedBox(imageEl), {
+            width: imageEl.naturalWidth,
+            height: imageEl.naturalHeight,
+        }),
+        pane,
+    }
+}
+
+/** The center of a painted box (`paintedBox`) of an image of `naturalSize` */
+export function paintedCenter({ left, top, fit }, naturalSize) {
+    return {
+        x: left + (naturalSize.width * fit) / 2,
+        y: top + (naturalSize.height * fit) / 2,
     }
 }
 

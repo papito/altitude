@@ -14,6 +14,7 @@ import altitude.core.Altitude
 import altitude.core.ConstraintException
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
@@ -681,6 +682,72 @@ import altitude.core.util.SequenceRule
 
     switchContextRepo(testContext.repositories.head)
     stored(first).sequenceId shouldBe None
+  }
+
+  test("A frame of another account does not pair, dated or undated, and is never scanned") {
+
+    /**
+     * Setup:
+     *
+     * A dated burst frame and an undated one, each handed to another account once imported (its `owner_user_id` rewritten, as an
+     * account's delete moves its assets to an Admin); then the next frame of each burst imported by the context's account. The
+     * DAO's reads for the new frames, with a test that keeps every row.
+     *
+     * Assertions:
+     *
+     * Neither new frame is in a Sequence, nor is the other account's frame: two accounts' frames of one camera at one scene are
+     * no burst. Both reads scan no row, since the owner is in their SQL prefilter.
+     */
+    val otherAccount = testContext.persistUser()
+    val theirs = List(importFrame(frame(0)), importUndated(frame(2), 1))
+    testApp.txManager.withTransaction(
+      theirs.foreach(
+        asset => update("UPDATE asset SET owner_user_id = ? WHERE id = ?", otherAccount.persistedId, asset.persistedId)))
+
+    val dated = importFrame(frame(1), subSecond = Some("500"))
+    val undated = importUndated(frame(3), 2)
+    (theirs ++ List(dated, undated)).map(stored(_).sequenceId) shouldBe List.fill(4)(None)
+
+    testApp.txManager.withTransaction {
+      testApp.DAO.asset.getSequenceCandidates(stored(dated), gapMs = 60000)(_ => true).scanned shouldBe 0
+      testApp.DAO.asset.getUndatedSequenceMatches(stored(undated), limit = 100)(_ => true).scanned shouldBe 0
+    }
+  }
+
+  test("A frame whose account is deleted during its import pairs as the Admin's frame it became") {
+
+    /**
+     * Setup:
+     *
+     * An undated burst frame handed to another account, as an account's delete hands its assets to the Admin who deletes it. The
+     * next frame of the burst taken through the pipeline's stages one by one: persisted for the context's account, handed to the
+     * other account as the same delete would while it waits, then measured and completed from the model read before.
+     *
+     * Assertions:
+     *
+     * The completion pairs the frame by the owner its row holds, so both frames share a Sequence, rather than by the owner the
+     * model it was given still names.
+     */
+    val me = RequestContext.getAccount.persistedId
+    val otherAccount = testContext.persistUser()
+    val theirs = importUndated(frame(2), 1)
+    def handOver(asset: Asset): Unit =
+      testApp.txManager.withTransaction(
+        update("UPDATE asset SET owner_user_id = ? WHERE id = ?", otherAccount.persistedId, asset.persistedId))
+    handOver(theirs)
+
+    val staged = testApp.service.staging.stage(frame(3))
+    // The size the pipeline's metadata stage would read: the burst's frames share it
+    val uploaded = testApp.service.library.stagedFileToAsset("frame.jpg", staged).asset
+    val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
+    handOver(persisted)
+    val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset
+    measured.ownerUserId shouldBe me
+    val completed = testApp.service.library.completeImport(measured)
+
+    completed.sequenceId should not be empty
+    stored(theirs).sequenceId shouldBe completed.sequenceId
+    stored(completed).ownerUserId shouldBe otherAccount.persistedId
   }
 
   test("Frames named by Apple's export a second apart share a Sequence, and a frame with EXIF and a camera model joins neither") {

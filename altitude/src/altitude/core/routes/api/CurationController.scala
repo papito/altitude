@@ -4,11 +4,9 @@ import cask.Request
 import cask.Response
 import org.slf4j.Logger
 
-import scala.util.Try
-
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.Validators
+import altitude.core.ValidationException
 import altitude.core.models.CurationOutcome
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
@@ -35,19 +33,12 @@ class CurationController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/resolve")
   def resolve(repoId: String)(using request: Request): Response[String] =
-    Try {
+    answeringJson {
       val jsonIn = unscrubbedJson.get
-      val sequenceId = jsonIn.value.get(fields.SEQUENCE_ID).filterNot(_.isNull).map(id => uuid(id.str))
-      (idsOf(jsonIn, fields.KEEP_IDS), idsOf(jsonIn, fields.RECYCLE_IDS), sequenceId)
-    }.toOption match
-      case None =>
-        jsonError(
-          s"Expected ${fields.KEEP_IDS} and ${fields.RECYCLE_IDS} arrays of UUIDs, and a UUID or none as ${fields.SEQUENCE_ID}",
-          400)
-      case Some((keepIds, recycleIds, sequenceId)) =>
-        answeringJson {
-          outcomeResponse(App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceId))
-        }
+      val sequenceId = Option.unless(jsonIn.value.get(fields.SEQUENCE_ID).forall(_.isNull))(uuidOf(jsonIn, fields.SEQUENCE_ID))
+      val (keepIds, recycleIds) = (uuidsOf(jsonIn, fields.KEEP_IDS), uuidsOf(jsonIn, fields.RECYCLE_IDS))
+      outcomeResponse(App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceId))
+    }
 
   /**
    * Recycles a Bundle's or a frame's assets as the grid's Recycle does, and answers the frames it recycled and its Undo, which
@@ -57,9 +48,9 @@ class CurationController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/recycle")
   def recycle(repoId: String)(using request: Request): Response[String] =
-    Try(idsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)).toOption match
-      case None => jsonError(s"Expected ${Api.Field.ASSET_IDS}, an array of UUIDs", 400)
-      case Some(assetIds) => answeringJson(outcomeResponse(App.altitude.service.curation.recycle(assetIds)))
+    answeringJson {
+      outcomeResponse(App.altitude.service.curation.recycle(uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)))
+    }
 
   /**
    * The Undo of a `resolve` or a `recycle`, the one it answered; a duplicate left in the trash is reported as a restore does. An
@@ -69,9 +60,13 @@ class CurationController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/reopen")
   def reopen(repoId: String)(using request: Request): Response[String] =
-    Try(unscrubbedJson.get(fields.UNDO).str).toOption match
-      case None => jsonError(s"Expected ${fields.UNDO}, the Undo an outcome answered", 400)
-      case Some(undo) => answeringJson(restoreResponse(App.altitude.service.curation.reopen(undo)))
+    answeringJson {
+      val undo = unscrubbedJson.get.value
+        .get(fields.UNDO)
+        .flatMap(_.strOpt)
+        .getOrElse(throw ValidationException(s"Expected ${fields.UNDO}, the Undo an outcome answered"))
+      restoreResponse(App.altitude.service.curation.reopen(undo))
+    }
 
   private def outcomeResponse(outcome: CurationOutcome): Response[String] =
     jsonResponse(
@@ -80,12 +75,5 @@ class CurationController(using logger: Logger) extends BaseController:
         fields.RECYCLED -> ujson.Arr.from(outcome.recycled.toList.sorted.map(ujson.Str(_))),
         fields.UNDO -> outcome.undo
       ))
-
-  private def idsOf(jsonIn: ujson.Obj, field: String): Set[String] = jsonIn(field).arr.map(id => uuid(id.str)).toSet
-
-  /** Every ID of these bodies reaches a statement */
-  private def uuid(id: String): String =
-    require(Validators.isUuid(id))
-    id
 
   initialize()

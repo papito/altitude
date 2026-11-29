@@ -205,6 +205,40 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(landscape, portrait, small).foreach(_.release())
   }
 
+  test("DINOv2 crops an image longer than 16:1 before it resizes, and fits one at 16:1 whole as before") {
+
+    /**
+     * Setup:
+     *
+     * A 6400x400 image (16:1) and a 2000x20 strip (100:1) of the synthetic pattern, and a 20x2000 strip, its portrait.
+     *
+     * Assertions:
+     *
+     * At 16:1 the input is still the whole image resized with its short side at 224 and cut to its center square, byte for byte.
+     * Past it, the input is the source's own center square resized to 224x224, so the long side is never fitted in memory (the
+     * 100:1 strip's would be 22400 pixels long): the same square either way the strip runs.
+     */
+    val side = SceneModel.Dinov2.inputSize
+    val atLimit = pattern(6400, 400)
+    val strip = pattern(2000, 20)
+    val portrait = new Mat()
+    Core.transpose(strip, portrait)
+    try
+      OnnxSceneEmbedder.prepare(atLimit, SceneModel.Dinov2) shouldBe
+        centerSquareRgb(atLimit, 3584, 224, side, Imgproc.INTER_AREA)
+
+      val center = strip.submat(new Rect((2000 - 20) / 2, 0, 20, 20))
+      try
+        OnnxSceneEmbedder.prepare(strip, SceneModel.Dinov2) shouldBe resizedRgb(center, side, side, Imgproc.INTER_CUBIC)
+      finally center.release()
+      val portraitCenter = portrait.submat(new Rect(0, (2000 - 20) / 2, 20, 20))
+      try
+        OnnxSceneEmbedder.prepare(portrait, SceneModel.Dinov2) shouldBe
+          resizedRgb(portraitCenter, side, side, Imgproc.INTER_CUBIC)
+      finally portraitCenter.release()
+    finally List(atLimit, strip, portrait).foreach(_.release())
+  }
+
   test("SigLIP 2's input is the whole image squashed to its square, the edges of the frame kept") {
 
     /**

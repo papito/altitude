@@ -262,6 +262,32 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(otherCamera, frame, settings) shouldBe false
   }
 
+  test("Frames of two owners never match, dated or undated, however alike") {
+
+    /**
+     * Setup:
+     *
+     * The dated frame and a candidate a second later, and the undated frame and an undated candidate, each pair otherwise a
+     * match, then with the candidate owned by another account.
+     *
+     * Assertions:
+     *
+     * Each pair matches with one owner and not with two, in both directions: two accounts' bodies of one camera model at one
+     * scene are not one burst.
+     */
+    val dated = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
+    val undatedCandidate = undated.copy(id = Some("frame-2"))
+    List(frame -> dated, undated -> undatedCandidate).foreach {
+      (asset, candidate) =>
+        withClue(candidate.originalCreatedAt) {
+          SequenceRule.matches(asset, candidate, settings) shouldBe true
+          val others = candidate.copy(ownerUserId = "other")
+          SequenceRule.matches(asset, others, settings) shouldBe false
+          SequenceRule.matches(others, asset, settings) shouldBe false
+        }
+    }
+  }
+
   test("Each Scene model's similarity is compared with its own threshold, and either model's likeness is enough") {
 
     /**

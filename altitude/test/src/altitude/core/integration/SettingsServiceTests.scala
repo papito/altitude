@@ -401,7 +401,7 @@ import altitude.core.models.SettingType
     testApp.settings.current.sequenceSiglip2MinSimilarity shouldBe 0.95
   }
 
-  test("The Curation thresholds are Live settings of the Triage section, and the fractions are inclusive of 0 and 1") {
+  test("The Curation thresholds are Live settings of the Triage section, and a test that flags at a value takes no 0") {
 
     /**
      * Setup:
@@ -410,13 +410,17 @@ import altitude.core.models.SettingType
      *
      * Assertions:
      *
-     * Each is a Live setting of the Triage section on both engines. Each of the six fractions takes 0 and 1 and refuses a value
-     * just outside either.
+     * Each is a Live setting of the Triage section on both engines. Each of the six fractions takes 1 and refuses a value just
+     * outside 0 to 1. The blur ratio and the dark limit take 0, which turns their test off. The clipped and crushed fractions and
+     * the brightness gap flag a frame at their value, so at 0 they would flag every frame: they are refused at 0 and take a value
+     * just above it.
      *
      * Edge cases:
      *
-     * The Face quality gap, a difference of embedding norms rather than a fraction, has no upper bound: it takes 30 and refuses
-     * only a value under 0.
+     * The Face quality gap, a difference of embedding norms rather than a fraction, has no upper bound: it takes 30, and is
+     * refused at 0 as the other tests that flag at their value are. The luminance limits are validated beside each other, as the
+     * screen submits them: the dark limit takes 0.99 under a bright one of 1, and a bright limit of 0 is refused on the dark
+     * limit, which cannot be under it.
      */
     val curation = List(
       Settings.CURATION_BLUR_RATIO,
@@ -434,20 +438,63 @@ import altitude.core.models.SettingType
         definition.engine shouldBe None
     }
 
+    val flagAtValue = List(
+      Settings.CURATION_FACE_QUALITY_GAP,
+      Settings.CURATION_CLIPPED_FRACTION,
+      Settings.CURATION_CRUSHED_FRACTION,
+      Settings.CURATION_LUMINANCE_GAP)
+    // The two limits kept apart, so each fraction is judged on its own rule
+    val apart = Map(Settings.CURATION_DARK_LUMINANCE -> "0", Settings.CURATION_BRIGHT_LUMINANCE -> "1")
     val fractions = curation.filterNot(_ == Settings.CURATION_FACE_QUALITY_GAP)
     fractions.foreach {
       name =>
-        testApp.settings.validate(Map(name -> "0")) shouldBe empty
-        testApp.settings.validate(Map(name -> "1")) shouldBe empty
-        testApp.settings.validate(Map(name -> "-0.01")) shouldBe Map(name -> "Must be at least 0")
-        testApp.settings.validate(Map(name -> "1.01")) shouldBe Map(name -> "Must be at most 1")
+        // The dark limit stays under the bright one, which is at most 1
+        val top = if name == Settings.CURATION_DARK_LUMINANCE then "0.99" else "1"
+        testApp.settings.validate(apart + (name -> top)) shouldBe empty
+        val atLeast = if flagAtValue.contains(name) then "Must be above 0" else "Must be at least 0"
+        testApp.settings.validate(apart + (name -> "-0.01")) shouldBe Map(name -> atLeast)
+        testApp.settings.validate(apart + (name -> "1.01")) shouldBe Map(name -> "Must be at most 1")
+    }
+
+    List(Settings.CURATION_BLUR_RATIO, Settings.CURATION_DARK_LUMINANCE).foreach {
+      name => testApp.settings.validate(apart + (name -> "0")) shouldBe empty
+    }
+    testApp.settings.validate(Map(Settings.CURATION_DARK_LUMINANCE -> "0", Settings.CURATION_BRIGHT_LUMINANCE -> "0")) shouldBe
+      Map(Settings.CURATION_DARK_LUMINANCE -> "Must be under the bright limit")
+
+    flagAtValue.foreach {
+      name =>
+        testApp.settings.validate(Map(name -> "0")) shouldBe Map(name -> "Must be above 0")
+        testApp.settings.validate(Map(name -> "0.01")) shouldBe empty
     }
 
     // A gap in Face quality, which is an embedding's norm and not a fraction: no cap
-    testApp.settings.validate(Map(Settings.CURATION_FACE_QUALITY_GAP -> "0")) shouldBe empty
     testApp.settings.validate(Map(Settings.CURATION_FACE_QUALITY_GAP -> "30")) shouldBe empty
-    testApp.settings.validate(Map(Settings.CURATION_FACE_QUALITY_GAP -> "-0.01")) shouldBe
-      Map(Settings.CURATION_FACE_QUALITY_GAP -> "Must be at least 0")
+  }
+
+  test("The dark limit is under the bright limit") {
+
+    /**
+     * Setup:
+     *
+     * A dark limit above the bright limit, one equal to it, one just under it, and a bright limit lowered under the stored dark
+     * limit of 0.15 with no dark limit submitted.
+     *
+     * Assertions:
+     *
+     * A dark limit at or above the bright one is refused, on the dark limit alone, since every frame would then be Too dark or
+     * Too bright. One just under it is valid. A bright limit lowered under the dark limit stored, submitted alone, is refused on
+     * the bright limit, the value just typed.
+     */
+    def limits(dark: String, bright: String) =
+      Map(Settings.CURATION_DARK_LUMINANCE -> dark, Settings.CURATION_BRIGHT_LUMINANCE -> bright)
+
+    testApp.settings.validate(limits("0.8", "0.75")) shouldBe Map(
+      Settings.CURATION_DARK_LUMINANCE -> "Must be under the bright limit")
+    testApp.settings.validate(limits("0.75", "0.75")).keySet shouldBe Set(Settings.CURATION_DARK_LUMINANCE)
+    testApp.settings.validate(limits("0.74", "0.75")) shouldBe empty
+    testApp.settings.validate(Map(Settings.CURATION_BRIGHT_LUMINANCE -> "0.1")) shouldBe
+      Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be over the dark limit")
   }
 
   test("A saved Curation threshold reaches its accessor at once, with no restart waiting") {

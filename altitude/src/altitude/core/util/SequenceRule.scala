@@ -8,9 +8,9 @@ import altitude.core.models.SceneModel
 import altitude.core.models.Settings
 
 /**
- * The rule that puts two still images in one Sequence: frames of one scene, shot close together by the camera's clock on the same
- * camera, at the same size, and alike by either Scene model, or by their hashes where no model embedded both. Images with no
- * capture time pair by size and likeness alone. Pure, so it is tested on its own.
+ * The rule that puts two still images in one Sequence: frames of one account's, of one scene, shot close together by the camera's
+ * clock on the same camera, at the same size, and alike by either Scene model, or by their hashes where no model embedded both.
+ * Images with no capture time pair by owner, size and likeness alone. Pure, so it is tested on its own.
  */
 object SequenceRule:
 
@@ -54,10 +54,13 @@ object SequenceRule:
 
   /**
    * Symmetric on purpose, so the rule stands on its own, though the caller already gated the asset: the repeat costs a few field
-   * tests per candidate.
+   * tests per candidate. Both frames must have one owner, the account that imported them (or the Admin its assets moved to): the
+   * camera is told by its model's name alone, so two accounts' bodies of one model at one scene would otherwise be one burst, and
+   * under Curate own neither account would see the whole Sequence.
    */
   def matches(asset: Asset, candidate: Asset, settings: Settings): Boolean =
-    shotTogether(asset, candidate, settings) &&
+    asset.ownerUserId == candidate.ownerUserId &&
+      shotTogether(asset, candidate, settings) &&
       asset.width == candidate.width && asset.height == candidate.height &&
       lookAlike(asset, candidate, settings)
 

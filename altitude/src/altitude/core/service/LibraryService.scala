@@ -119,7 +119,10 @@ class LibraryService(val app: Altitude):
       // The asset's owner, its importer too, before its row: a rename or a delete of the account locks the account and then
       // rewrites its assets in ID order, this one among them, while the completion locks its burst's frames after its own row
       app.service.user.shareLock(asset.ownerUserId)
-      val completed = app.service.asset.markAsCompleted(asset)
+      // The owner as stored once that turn is taken: an account deleted while the file went through the pipeline has handed its
+      // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds
+      val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(asset.ownerUserId)
+      val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = owner))
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath)

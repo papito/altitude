@@ -8,6 +8,7 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.models.Asset
 import altitude.core.models.Memberships
 import altitude.core.models.Restoration
@@ -284,7 +285,9 @@ import altitude.core.models.Restoration
      *
      * Edge cases:
      *
-     * A missing list, a list of non-strings, and a missing or non-string Undo are 400s too, before anything is read.
+     * A missing list, a list of non-strings, and a missing or non-string Undo are 400s too, before anything is read. So are a
+     * resolve and a recycle naming more frames than a set holds (`MAX_SET_FRAMES`), the Picks and the frames to recycle together,
+     * however many of the IDs are unknown, so no statement binds a parameter per ID of a body of any size.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -322,6 +325,10 @@ import altitude.core.models.Restoration
         shouldBeRefused("reopen", outcome(List(first), List(recycled)))
         shouldBeRefused("reopen", ujson.Obj("undo" -> 1))
         shouldBeRefused("recycle", ujson.Obj("assetIds" -> ujson.Arr(1)))
+
+        val pastTheCap = List.fill(Const.Curation.MAX_SET_FRAMES)(UUID.randomUUID().toString)
+        shouldBeRefused("resolve", ujson.Obj("keepIds" -> ids(List(first)), "recycleIds" -> pastTheCap))
+        shouldBeRefused("recycle", ujson.Obj("assetIds" -> (first.persistedId :: pastTheCap)))
 
         List(first, second).map(stored(_).isRecycled) shouldBe List(false, false)
         stored(recycled).isRecycled shouldBe true

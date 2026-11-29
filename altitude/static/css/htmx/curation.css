@@ -44,6 +44,11 @@
   font-weight: var(--font-weight-bold);
 }
 
+/* The spinner of a write that has been out a second, beside the title */
+#curation > header .busy {
+  color: var(--theme-neutral-3);
+}
+
 /* The count holds the header's middle, pushing Undo and Exit to its right edge */
 #curation > header .count {
   flex: 1;

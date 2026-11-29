@@ -1,12 +1,15 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
 import { attachLoupe } from "../../common/loupe.js"
+import { curationKeyOf, isRepeatedClick } from "./curation-input.js"
 import { stageOf, viewAfterUndo } from "./curation-stage.js"
+import { isOutcomeUnknown, REQUEST_TIMEOUT_MS } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
     HISTOGRAM_CHANNELS,
     NO_PATHS,
+    onSharedScale,
     percentLabel,
 } from "../../common/histogram.js"
 import {
@@ -67,6 +70,13 @@ const CLIPPING_ID_OF = {
     [FOCUSED_IMAGE_ID]: FOCUSED_CLIPPING_ID,
 }
 
+// A write running this long shows the header's spinner; a quicker one shows nothing
+const BUSY_SPINNER_DELAY_MS = 1000
+
+// The Clipping reads a set keeps, newest first: both panes' and the two before, so stepping back and forth
+// reads nothing again, while a long walk with the blink on holds no mask per frame it saw
+const CLIPPING_READS_KEPT = 4
+
 // What the next shell to load is opened on; the shell's request carries no parameters
 let requestedEntry = {}
 
@@ -91,6 +101,7 @@ function framesText(count) {
 async function readQueueRows() {
     const response = await http.get(repoPath("htmx/curation", "/queue"), {
         responseType: "text",
+        timeout: REQUEST_TIMEOUT_MS,
     })
     return response.data
 }
@@ -102,7 +113,7 @@ async function readSequenceSet(sequenceId, signal = undefined) {
             "htmx/curation",
             `/sequence/${encodeURIComponent(sequenceId)}`,
         ),
-        { responseType: "text", signal },
+        { responseType: "text", signal, timeout: REQUEST_TIMEOUT_MS },
     )
     return response.status === 204 ? null : response.data
 }
@@ -111,7 +122,7 @@ async function readSelectionSet(assetIds) {
     const response = await http.post(
         repoPath("htmx/curation", "/selection"),
         { assetIds: assetIds.join(",") },
-        { responseType: "text" },
+        { responseType: "text", timeout: REQUEST_TIMEOUT_MS },
     )
     return response.data
 }
@@ -255,10 +266,15 @@ function saveSequenceRailShown(shown) {
 
 /**
  * Decodes `data-histogram`: Base64 of a byte per bin, the channels in `HISTOGRAM_CHANNELS` order, each
- * bin scaled by the server to the tallest of the four
+ * bin scaled by the server to the tallest of the four. `peak` is that bin's share of the pixels
+ * (`data-histogram-peak`), and `peaks` those of the frames beside it on the stage, whose scale it shares.
  */
-function histogramPaths(base64) {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+function histogramPaths(base64, peak, peaks) {
+    const bytes = onSharedScale(
+        Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
+        peak,
+        peaks,
+    )
     const binCount = bytes.length / HISTOGRAM_CHANNELS.length
     return channelPaths(
         Object.fromEntries(
@@ -291,18 +307,6 @@ function replaceSetHost(hostEl, html = "") {
     hostEl.innerHTML = html
 }
 
-/**
- * "shift+1" or "shift+2" for the 1 or 2 key with Shift, else null. Shift types a symbol that differs by
- * layout, so the key is told by its position; on AZERTY, whose digits are shifted, the press types the
- * digit and stays the Pick's key.
- */
-function recycleKeyOf(event) {
-    const digit = /^Digit([12])$/.exec(event.code)?.[1]
-    return event.shiftKey && digit && event.key !== digit
-        ? `shift+${digit}`
-        : null
-}
-
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
         `#curationFaces [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
@@ -323,6 +327,13 @@ export function curation() {
     let loupe = null
     let isBusy = false
     let isClosed = false
+    // Set when a write gave up or Curation closed while one was out: what it saved is unknown, so the grid
+    // beneath searches again on close
+    let isOutcomeUnknownSoFar = false
+    // Set when Curation closed while a write was out: once that write settles, the grid searches again, since the search the
+    // close ran may have come before its commit
+    let isWriteOutAtClose = false
+    let busySpinnerTimer = null
     // The read Try again runs
     let retryRead = null
     // The focused frame's neighbours being preloaded, by frame ID
@@ -338,6 +349,9 @@ export function curation() {
     // The source each Clipping canvas holds the mask of, by the canvas's ID, so a mask is not drawn twice
     const drawnSrcs = new Map()
     let onQueueClick = null
+    let onQueueFocus = null
+    // The Sequence rail's row that last had focus, its one Tab stop while it is listed; else the current row's
+    let railFocusId = null
     // What the user made of each set a move left, by Sequence, restored when the walk returns; dropped
     // once its row is done or the queue is read again
     const rememberedViews = new Map()
@@ -360,10 +374,14 @@ export function curation() {
     const recycledIds = new Set()
     const clearedSequenceIds = new Set()
 
-    /** Preloads these frames and stops any others, so a held arrow key does not queue originals ahead of the one on show */
-    function preloadOnly(frameIds) {
+    /**
+     * Preloads these frames and stops any others, so a held arrow key does not queue originals ahead of the
+     * one on show. A preload of `keepIds` is left running and none is started: the frame just focused is
+     * on its way into its pane, which takes the same request.
+     */
+    function preloadOnly(frameIds, keepIds = []) {
         for (const [frameId, image] of neighbourPreloads) {
-            if (!frameIds.includes(frameId)) {
+            if (!frameIds.includes(frameId) && !keepIds.includes(frameId)) {
                 image.src = ""
                 neighbourPreloads.delete(frameId)
             }
@@ -416,6 +434,7 @@ export function curation() {
                 detail: {
                     recycledIds: [...recycledIds],
                     clearedSequenceIds: [...clearedSequenceIds],
+                    searchesAgain: isOutcomeUnknownSoFar,
                 },
             }),
         )
@@ -453,6 +472,9 @@ export function curation() {
         showsHistogram: rememberedHistogramShown(),
         // Held across opens
         showsSequenceRail: rememberedSequenceRailShown(),
+        // A write is out: the shell is `aria-busy`, and after `BUSY_SPINNER_DELAY_MS` the header's spinner shows
+        writing: false,
+        showsBusySpinner: false,
 
         // What Curation walks: the queue's IDs and position, else one Sequence or a selection
         queueIds: [],
@@ -487,6 +509,18 @@ export function curation() {
             // The rail follows the walk
             this.$watch("position", () => this.paintRail())
             onQueueClick = (event) => this.onQueueRowClick(event)
+            onQueueFocus = (event) => {
+                const rowEl = event.target.closest?.(
+                    `[${Const.attributes.railSequenceId}]`,
+                )
+                if (rowEl) {
+                    railFocusId = rowEl.dataset.railSequenceId
+                    this.paintRailTabStop()
+                }
+            }
+            document
+                .getElementById("curationQueueHost")
+                .addEventListener("focusin", onQueueFocus)
             document
                 .getElementById("curationQueueHost")
                 .addEventListener("click", onQueueClick)
@@ -511,6 +545,9 @@ export function curation() {
             document
                 .getElementById("curationQueueHost")
                 ?.removeEventListener("click", onQueueClick)
+            document
+                .getElementById("curationQueueHost")
+                ?.removeEventListener("focusin", onQueueFocus)
             stageObserver.disconnect()
             detachLoupe()
         },
@@ -655,16 +692,28 @@ export function curation() {
             return this.frames.find((frame) => frame.id === frameId)
         },
 
-        /** Empty paths for no frame or one not measured; they are the frame's, so they show while its image loads */
+        /**
+         * Empty paths for no frame or one not measured; they are the frame's, so they show while its image
+         * loads. The strips of the two frames on the stage share one scale, the taller one's, so a bin's
+         * height compares across the panes: a strip is drawn again as the frame beside it changes.
+         */
         histogramOf(frameId) {
-            const histogram = this.frameOf(frameId)?.histogram
-            if (!histogram) {
+            const frame = this.frameOf(frameId)
+            if (!frame?.histogram) {
                 return NO_PATHS
             }
-            if (!histogramPathsOf.has(frameId)) {
-                histogramPathsOf.set(frameId, histogramPaths(histogram))
+            const peaks = [this.leftFrameId, this.rightFrameId]
+                .filter((id) => id && id !== frameId)
+                .map((id) => this.frameOf(id)?.histogramPeak)
+                .filter((peak) => peak > 0)
+            const key = `${frameId} ${peaks.join(" ")}`
+            if (!histogramPathsOf.has(key)) {
+                histogramPathsOf.set(
+                    key,
+                    histogramPaths(frame.histogram, frame.histogramPeak, peaks),
+                )
             }
-            return histogramPathsOf.get(frameId)
+            return histogramPathsOf.get(key)
         },
 
         /** The strip's left corner, the fraction of pixels crushed; empty for a frame not measured */
@@ -692,6 +741,10 @@ export function curation() {
          */
         onImageSettled(event) {
             const imageEl = event.target
+            // An event of a source the pane has left: its new one is still loading, and fires its own
+            if (!imageEl.complete) {
+                return
+            }
             const src = imageEl.getAttribute("src")
             this.settledSrcs[imageEl.id] = src
             if (imageEl.naturalWidth > 0 && imageEl.naturalHeight > 0) {
@@ -709,22 +762,40 @@ export function curation() {
         /**
          * The image's Clipping read, cached for the set by source; cached as its promise while in flight,
          * so a second draw awaits the same read. A failed read leaves the cache, so the next draw retries.
+         * Only the last `CLIPPING_READS_KEPT` reads stay, each a byte per pixel of the measurement box; a
+         * read dropped while in flight is not put back when it finishes.
          */
         clippingOf(imageEl) {
             const src = imageEl.currentSrc
             const reads = clippingReads
             let read = reads.get(src)
-            if (!read) {
+            if (read) {
+                // The Map's order is the reads' age, so the one used now goes last
+                reads.delete(src)
+                reads.set(src, read)
+            } else {
                 read = readClipping(imageEl, {
                     fitBox: measurement.fitBox,
                     clippedLevel: measurement.clippedLevel,
                     crushedLevel: measurement.crushedLevel,
                 })
                 reads.set(src, read)
+                const pending = read
                 read.then(
-                    (result) => reads.set(src, result),
-                    () => reads.delete(src),
+                    (result) => {
+                        if (reads.get(src) === pending) {
+                            reads.set(src, result)
+                        }
+                    },
+                    () => {
+                        if (reads.get(src) === pending) {
+                            reads.delete(src)
+                        }
+                    },
                 )
+                while (reads.size > CLIPPING_READS_KEPT) {
+                    reads.delete(reads.keys().next().value)
+                }
             }
             return read
         },
@@ -898,10 +969,11 @@ export function curation() {
             }
         },
 
-        /** Preloads the frames an arrow key goes to next */
+        /** Preloads the frames an arrow key goes to next, and lets the focused frame's preload run on */
         preloadNeighbours() {
             preloadOnly(
                 [this.neighbourOf(-1), this.neighbourOf(1)].filter(Boolean),
+                [this.focusedId],
             )
         },
 
@@ -1043,6 +1115,8 @@ export function curation() {
                 // The import's measurement: the Histogram's bytes in Base64, and the crushed and blown
                 // fractions
                 histogram: frameEl.dataset.histogram ?? null,
+                // The tallest bin's share of the pixels, which the stage's two strips share a scale by
+                histogramPeak: Number(frameEl.dataset.histogramPeak) || null,
                 crushed: percentLabel(frameEl.dataset.crushedShadows),
                 blown: percentLabel(frameEl.dataset.clippedHighlights),
             }))
@@ -1076,9 +1150,38 @@ export function curation() {
             }
 
             this.phase = Phase.set
+            this.paintQueueRow(this.shownSequenceId, setEl)
             this.watchStage()
             this.keepFocusInside()
             this.preloadNeighbours()
+        },
+
+        /**
+         * A Sequence's rail row says what its set read now says: its live frames past the window included
+         * (`data-sequence-frames`), and its cover, the first in capture order (`data-cover-src`). So a row
+         * follows the recyclings and Undos of its set rather than the queue's read when Curation opened.
+         */
+        paintQueueRow(sequenceId, setEl) {
+            if (!sequenceId) {
+                return
+            }
+            const rowEl = document.querySelector(
+                `#curationQueueHost [${Const.attributes.railSequenceId}="${CSS.escape(sequenceId)}"]`,
+            )
+            const frames = Number(setEl.dataset.sequenceFrames)
+            const framesEl = rowEl?.querySelector(".frames")
+            if (framesEl && frames > 0) {
+                framesEl.textContent = framesText(frames)
+            }
+            const coverEl = rowEl?.querySelector("img")
+            const coverSrc = setEl.dataset.coverSrc
+            if (
+                coverEl &&
+                coverSrc &&
+                coverEl.getAttribute("src") !== coverSrc
+            ) {
+                coverEl.setAttribute("src", coverSrc)
+            }
         },
 
         /** Observes the new images' resizes, which change a zoom, and attaches the Loupe over the panes */
@@ -1131,6 +1234,18 @@ export function curation() {
         refocusAfterPointer(event) {
             if (event.detail > 0) {
                 document.getElementById("curation").focus()
+            }
+        },
+
+        /**
+         * Bound in the capture phase on the shell, so it runs before any control's own listener: the second
+         * click of a double click on a button never reaches it, since the first click's action has put
+         * another control there (the next Bundle's Recycle, the next set's Keep all, the frame that moved in)
+         */
+        dropRepeatedClick(event) {
+            if (isRepeatedClick(event) && event.target.closest?.("button")) {
+                event.preventDefault()
+                event.stopPropagation()
             }
         },
 
@@ -1249,8 +1364,11 @@ export function curation() {
          * reads: the first with a set shows (in `options`' view on the starting row, else its remembered
          * view), and one with no content is marked done. With `wrap` (after an outcome) the walk restarts
          * from the top once the direction runs out, then shows the end state. Without it (N, P, a click),
-         * running out leaves the walk on the set on show, or with none at `fromIndex`. The set replaced is
-         * remembered here, so what the user did while the read was on its way is kept.
+         * running out leaves the walk on the set on show. With none on show (the move came from the unread
+         * state, or its Try again met only rows that turned done), it reads on from `fromIndex` as after an
+         * outcome, so the walk shows the set the move left, or another, or the end state, and never stays
+         * unread on a done row. The set replaced is remembered here, so what the user did while the read
+         * was on its way is kept.
          */
         async readQueueFrom(
             startIndex,
@@ -1308,10 +1426,17 @@ export function curation() {
                 this.showNoSet(Phase.end)
                 return
             }
-            // Nothing further in that direction: the set on show keeps its row, or, with none on show
-            // (the unread state), the walk stands where the move started
+            // Nothing further in that direction: the set on show keeps its row
             const shownIndex = this.queueIds.indexOf(this.shownSequenceId)
-            this.position = shownIndex >= 0 ? shownIndex : fromIndex
+            if (shownIndex >= 0) {
+                this.position = shownIndex
+                return
+            }
+            await this.readQueueFrom(this.openRowFrom(fromIndex, 1), 1, {
+                wrap: true,
+                token,
+                signal,
+            })
         },
 
         /** A row is done once its set is resolved or kept, or its Sequence answers with no content */
@@ -1464,11 +1589,15 @@ export function curation() {
             )
             rowEls.forEach((rowEl, index) => {
                 const isCurrent = index === this.position
+                const isDone = this.doneIds.has(rowEl.dataset.railSequenceId)
                 rowEl.classList.toggle("current", isCurrent)
-                rowEl.classList.toggle(
-                    "done",
-                    this.doneIds.has(rowEl.dataset.railSequenceId),
-                )
+                rowEl.classList.toggle("done", isDone)
+                // A done row is passed over, so its button presses nothing; it stays focusable and named
+                if (isDone) {
+                    rowEl.setAttribute("aria-disabled", "true")
+                } else {
+                    rowEl.removeAttribute("aria-disabled")
+                }
                 if (isCurrent) {
                     rowEl.setAttribute("aria-current", "true")
                     rowEl.scrollIntoView({ block: "nearest" })
@@ -1476,9 +1605,52 @@ export function curation() {
                     rowEl.removeAttribute("aria-current")
                 }
             })
+            this.paintRailTabStop()
         },
 
-        /** Moves the walk to the clicked row; the current row and a done row do nothing */
+        /**
+         * The rail is one Tab stop, a roving `tabindex`: 0 on the row that last had focus, or with none
+         * (or one no longer listed) on the current row, else the first; -1 on the others, which ↑, ↓, Home
+         * and End reach (`moveRailFocus`)
+         */
+        paintRailTabStop() {
+            const rowEls = [
+                ...document.querySelectorAll(
+                    `#curationQueueHost [${Const.attributes.railSequenceId}]`,
+                ),
+            ]
+            const ids = rowEls.map((rowEl) => rowEl.dataset.railSequenceId)
+            const stopId = ids.includes(railFocusId)
+                ? railFocusId
+                : (ids[this.position] ?? ids[0])
+            rowEls.forEach((rowEl) => {
+                rowEl.tabIndex =
+                    rowEl.dataset.railSequenceId === stopId ? 0 : -1
+            })
+        },
+
+        /** ↑ and ↓ move focus a row, Home and End to the ends; the walk moves only when a row is pressed */
+        moveRailFocus(rowEl, key) {
+            const rowEls = [
+                ...document.querySelectorAll(
+                    `#curationQueueHost [${Const.attributes.railSequenceId}]`,
+                ),
+            ]
+            const from = rowEls.indexOf(rowEl)
+            const to = {
+                arrowup: Math.max(0, from - 1),
+                arrowdown: Math.min(rowEls.length - 1, from + 1),
+                home: 0,
+                end: rowEls.length - 1,
+            }[key]
+            rowEls[to]?.focus()
+        },
+
+        /**
+         * Moves the walk to the clicked row, a button, so Enter and Space press it too. A done row does
+         * nothing, nor does the current row while its set is on show; with none on show (the unread state)
+         * it reads that row again.
+         */
         onQueueRowClick(event) {
             const rowEl = event.target.closest(
                 `[${Const.attributes.railSequenceId}]`,
@@ -1487,7 +1659,7 @@ export function curation() {
             const index = this.queueIds.indexOf(sequenceId)
             if (
                 index < 0 ||
-                index === this.position ||
+                (index === this.position && this.showsSet) ||
                 this.doneIds.has(sequenceId)
             ) {
                 return
@@ -1511,8 +1683,8 @@ export function curation() {
 
         /**
          * Runs one action at a time, and none while a move reads. A failed write is reported and leaves the
-         * set on show, nothing saved. An action finishing after Curation closed announces what it changed,
-         * which closing could not know yet.
+         * set on show, nothing saved. A write that gave up (`REQUEST_TIMEOUT_MS`) may have been saved, so it
+         * leaves no set on show, as a failed read does, and Try again reads the set again.
          */
         async exclusively(action) {
             if (isBusy || isClosed || movesInFlight > 0) {
@@ -1523,22 +1695,70 @@ export function curation() {
             try {
                 await action()
             } catch (error) {
+                if (isClosed) {
+                    return
+                }
                 showErrorSnackBar(
                     `Error in Curation: ${getHttpErrorMessage(error)}`,
                 )
+                if (error.isOutcomeUnknown) {
+                    retryRead = () => this.reading(() => this.readSet())
+                    this.showNoSet(Phase.unread)
+                }
             } finally {
                 isBusy = false
-                if (isClosed) {
-                    announceClosed()
+            }
+        },
+
+        /**
+         * Posts one of the writes (resolve, recycle, reopen), with the shell `aria-busy` while it is out and
+         * the header's spinner once it has run `BUSY_SPINNER_DELAY_MS`. One that failed with no answer of the
+         * server's own (`isOutcomeUnknown`: no answer, a gateway's) is marked so: it may have been saved all
+         * the same. The server's own refusal, the busy library's 409 among them, saved nothing. The caller
+         * drops an answer that comes after Curation closed; that close told the grid to search again, and
+         * once the write settles, answered or not, the grid searches once more (`curationWriteSettled`),
+         * since the first search may have come before the write's commit.
+         */
+        async postWrite(path, body) {
+            this.writing = true
+            busySpinnerTimer = setTimeout(() => {
+                this.showsBusySpinner = true
+            }, BUSY_SPINNER_DELAY_MS)
+            try {
+                return await http.post(repoPath("api/curation", path), body, {
+                    timeout: REQUEST_TIMEOUT_MS,
+                })
+            } catch (error) {
+                if (isOutcomeUnknown(error)) {
+                    isOutcomeUnknownSoFar = true
+                    error.isOutcomeUnknown = true
+                }
+                throw error
+            } finally {
+                clearTimeout(busySpinnerTimer)
+                this.writing = false
+                this.showsBusySpinner = false
+                if (isWriteOutAtClose) {
+                    isWriteOutAtClose = false
+                    document.body.dispatchEvent(
+                        new CustomEvent(Const.events.curationWriteSettled),
+                    )
                 }
             }
         },
 
+        /**
+         * The grid beneath hears at once what the session changed, a write still out or not: one that never
+         * answers cannot hold the grid stale, and the grid searches again since what it saved is unknown, and
+         * again once that write settles (`postWrite`)
+         */
         onClosed() {
             isClosed = true
-            if (!isBusy) {
-                announceClosed()
+            if (this.writing) {
+                isOutcomeUnknownSoFar = true
+                isWriteOutAtClose = true
             }
+            announceClosed()
             // The originals on the stage stop loading, and the component goes with the shell
             preloadOnly([])
             stopOpeningPreloads()
@@ -1590,10 +1810,14 @@ export function curation() {
                 // A Sequence's set names its Sequence, so a frame that left it meanwhile is not recycled
                 // from wherever it went; a selection names none. What was recycled is the answer's, never
                 // the request's: the grid loses only their cells, and the sealed Undo restores those alone
-                const response = await http.post(
-                    repoPath("api/curation", "/resolve"),
-                    { keepIds, recycleIds, sequenceId: this.shownSequenceId },
-                )
+                const response = await this.postWrite("/resolve", {
+                    keepIds,
+                    recycleIds,
+                    sequenceId: this.shownSequenceId,
+                })
+                if (isClosed) {
+                    return
+                }
                 const { sequenceOf, recycled, undo } = response.data
                 const changed =
                     recycled.length > 0 || Object.keys(sequenceOf).length > 0
@@ -1657,10 +1881,10 @@ export function curation() {
          */
         recycleFrames(assetIds, stageFrameId = null) {
             return this.exclusively(async () => {
-                const response = await http.post(
-                    repoPath("api/curation", "/recycle"),
-                    { assetIds },
-                )
+                const response = await this.postWrite("/recycle", { assetIds })
+                if (isClosed) {
+                    return
+                }
                 const { recycled, undo } = response.data
 
                 const view = this.currentView()
@@ -1700,10 +1924,12 @@ export function curation() {
             return this.exclusively(async () => {
                 const isOnShow =
                     this.showsSet && entry.sequenceId === this.shownSequenceId
-                const response = await http.post(
-                    repoPath("api/curation", "/reopen"),
-                    { undo: entry.undo },
-                )
+                const response = await this.postWrite("/reopen", {
+                    undo: entry.undo,
+                })
+                if (isClosed) {
+                    return
+                }
                 const { restored, duplicates } = response.data
 
                 if (restored.length > 0 || duplicates.length > 0) {
@@ -1764,9 +1990,13 @@ export function curation() {
          * Bound on the document while Curation is the active host. Arrows move focus through the rail; 1 and
          * 2 toggle the left and right frame as a Pick (1 is the only frame when one is on the stage), and
          * Shift+1 or Shift+2 recycles it. Space pins, Enter resolves, A keeps all, R recycles the focused
-         * frame's Bundle, H toggles the strips, Q the rail, N and P move the walk, Z undoes; Esc is
-         * `global.js`'s. Only the arrows repeat, so a held key cannot resolve set after set, and while busy
-         * an arrow moves nothing but still does not scroll the rail.
+         * frame's Bundle, H toggles the strips, Q the rail, N and P move the walk, Z undoes, L shows the
+         * Loupe over the focused frame's center or hides it, and + (or =) and - step its level; Esc is
+         * `global.js`'s. Keys are named by `curationKeyOf`: a letter works on any layout, and Shift held
+         * with any key but the recycle chords does nothing. Only the arrows and the Loupe's steps repeat,
+         * so a held key cannot resolve set after set. While an action runs, the actions and the arrows do
+         * nothing (an arrow still does not scroll the rail); 1, 2, Space, H, Q and the Loupe's keys act on
+         * the set on show, which the action's outcome then replaces or keeps.
          */
         handleKey(event) {
             if (
@@ -1779,7 +2009,10 @@ export function curation() {
                 return
             }
 
-            const key = recycleKeyOf(event) ?? event.key.toLowerCase()
+            const key = curationKeyOf(event)
+            if (key === null) {
+                return
+            }
             // A focused control takes its own activation keys
             if (
                 (key === "enter" || key === " ") &&
@@ -1788,11 +2021,30 @@ export function curation() {
                 return
             }
 
+            // In the Sequence rail, ↑, ↓, Home and End move focus through its rows rather than the frames
+            const railRowEl = event.target.closest?.(
+                `#curationQueueHost [${Const.attributes.railSequenceId}]`,
+            )
+            if (
+                railRowEl &&
+                ["arrowup", "arrowdown", "home", "end"].includes(key)
+            ) {
+                event.preventDefault()
+                this.moveRailFocus(railRowEl, key)
+                return
+            }
+
             const repeatable = {
                 arrowleft: () => this.moveFocus(-1),
                 arrowup: () => this.moveFocus(-1),
                 arrowright: () => this.moveFocus(1),
                 arrowdown: () => this.moveFocus(1),
+            }
+            // The Loupe's level is no action, so it steps while one runs too
+            const loupeSteps = {
+                "+": () => loupe?.step(1),
+                "=": () => loupe?.step(1),
+                "-": () => loupe?.step(-1),
             }
             const once = {
                 " ": () => this.pinFocused(),
@@ -1809,6 +2061,7 @@ export function curation() {
                 n: () => this.moveNext(),
                 p: () => this.movePrevious(),
                 z: () => this.undo(),
+                l: () => this.toggleCenteredLoupe(),
             }
 
             if (Object.hasOwn(repeatable, key)) {
@@ -1816,9 +2069,19 @@ export function curation() {
                 if (!isBusy) {
                     repeatable[key]()
                 }
+            } else if (Object.hasOwn(loupeSteps, key)) {
+                event.preventDefault()
+                loupeSteps[key]()
             } else if (Object.hasOwn(once, key) && !event.repeat) {
                 event.preventDefault()
                 once[key]()
+            }
+        },
+
+        /** The Loupe's keyboard way in: the lens over the center of the focused frame's image, or hidden again */
+        toggleCenteredLoupe() {
+            if (this.showsSet) {
+                loupe?.toggleCentered(document.getElementById(FOCUSED_IMAGE_ID))
             }
         },
 

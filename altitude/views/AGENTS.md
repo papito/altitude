@@ -263,7 +263,9 @@ templates it serves, and the contracts a directory listing does not show.
   `filterCombobox`, `dateRange`); the Users and Import pages' own are registered by their page modules.
   `curation-stage.js` is no component: Curation's stage rule (`stageOf`) and the view a recycling's Undo reads its set
   in (`viewAfterUndo`), DOM-free and tested under Node (`scripts/test-js/curation-stage.test.mjs`), so it stays free of
-  DOM access.
+  DOM access; so is `curation-input.js`, how Curation names a key press (`curationKeyOf`) and tells a double click's
+  second click (`isRepeatedClick`), tested by `scripts/test-js/curation-input.test.mjs`, and `curation-writes.js`, the
+  requests' timeout and which failed write may have been saved (`isOutcomeUnknown`, `scripts/test-js/curation-writes.test.mjs`).
 - `upload-form-page.js`, `settings-page.js`, `users-page.js` — the page modules of `pipeline.scala.html`,
   `settings.scala.html` and `users.scala.html`, pages with the nav outside the main app. Each calls `startNavPage()`
   (`nav-page.js`): the `html_common` bindings, the nav's components, the htmx request rule, the dialog wiring and the
@@ -1540,7 +1542,10 @@ page or nav entry, so the nav keeps marking the view it opened from, and a reloa
 Every way in dispatches `Const.events.curateRequested` with its entry. `js/listeners/curation.js` names the entry
 (`requestCuration`) and loads a new shell through `htmx.ajax` on every open, so each open starts with every row open and
 no undo entry. `js/fragments/curation.js` opens `ModalHost.curation` with focus on `#curation`, whose `tabindex="-1"`
-keeps the keys from pressing a control by accident.
+keeps the keys from pressing a control by accident. The shell drops the second click of a double click on any of its
+buttons in the capture phase (`dropRepeatedClick`, `isRepeatedClick`), before the button hears it: every action replaces
+what is under the pointer, so that click would land on what took the first one's place (the next Bundle's Recycle, the
+next set's Keep all, the frame that moved in).
 
 - The queue: Triage's `#curateSequences`, with no detail (see **Results title**).
 - One Sequence, `{ sequenceId }`: a Sequence's group header (see **Group headers**) or the Detail panel's Curation row
@@ -1562,9 +1567,16 @@ keeps the keys from pressing a control by accident.
   - `loadQueueRows` reads `htmx/curation_queue.scala.html` through the axios client into `#curationQueueHost` and takes
     `queueIds` from each row's `data-rail-sequence-id` (`Const.attributes.railSequenceId`) in document order. Never key
     the rail on `data-app-sequence-id`: that marks a group header's Curate button, which `removeCurateButtons` removes.
-  - A row has no Alpine binding. `paintRail` (a `$watch` on `position`, and after the rows load) writes `.current` with
-    `aria-current` and `.done` (from `doneIds`) directly, so a long queue costs nothing per move. One delegated listener
-    on the host (`onQueueRowClick`) moves the walk to an open row.
+  - A row is a `<button>` in its list item, pressed by Enter or Space. It has no Alpine binding. `paintRail` (a
+    `$watch` on `position`, and after the rows load) writes `.current` with `aria-current` and `.done` with
+    `aria-disabled` (from `doneIds`) directly, so a long queue costs nothing per move. The rail is one Tab stop, a roving
+    `tabindex` (`paintRailTabStop`): 0 on the row that last had focus (a `focusin` listener on the host, `railFocusId`),
+    else the current row, -1 on the rest. With focus on a row, ↑, ↓, Home and End move focus among the rows
+    (`moveRailFocus`) instead of the frames; ← and → still move the frames. One delegated listener on the
+    host (`onQueueRowClick`) moves the walk to an open row, or reads the current row again while no set is on show.
+  - A row's count and cover are the queue's as read, until a set of its Sequence is read again: `paintQueueRow` writes
+    them from the set root's `data-sequence-frames` (the live frames, past the window too) and `data-cover-src` (its
+    first frame in capture order's Preview), so a row follows its set's recyclings and Undos.
   - `toggleSequenceRail` (Q and the header's button, remembered) does nothing off the queue, and hiding the rail
     changes nothing about the walk. Showing it repaints on `$nextTick`, since a hidden row cannot be scrolled into view.
 - **The state** is `x-data="curation"` on the shell's root (`alpine/components/curation.js`), so it outlives each
@@ -1575,11 +1587,25 @@ keeps the keys from pressing a control by accident.
   - `replaceSetHost` destroys the old fragment's Alpine trees (`Alpine.destroyTree`) before it swaps or empties the
     host, so no loop of the old fragment runs on the new set's state. Keep that order.
   - Exit and Esc close Curation through `closeModal` (Esc is `global.js`'s); a backdrop click does not. The component
-    watches `$store.modal.activeHost`, announces `Const.events.curationClosed` and empties the host, so the originals
-    stop loading. An action still running announces when it finishes (`exclusively`'s `finally`).
-  - Actions run one at a time (`exclusively`), so a key pressed during one does nothing. A failed write goes to the
-    snackbar and leaves the set on show, since nothing was saved. Every action is saved as it happens, so closing loses
-    only the undo entry.
+    watches `$store.modal.activeHost`, announces `Const.events.curationClosed` at once and empties the host, so the
+    originals stop loading. A write still out then is never waited for: the announcement carries `searchesAgain`, since
+    what it saved is unknown, and its late answer is dropped (each write returns once it sees `isClosed`). Once that
+    write settles, answered, failed or timed out, the closed session dispatches `Const.events.curationWriteSettled`, on
+    which `js/listeners/curation.js`, which outlives the shell, searches and refreshes the counts again: the close's search
+    may have come before the write's commit.
+  - Actions run one at a time (`exclusively`): an action key or an arrow pressed during one does nothing, while 1, 2,
+    Space, H, Q and the Loupe's keys still act on the set on show, which the action's outcome then replaces or keeps. A
+    failed write goes to the snackbar and leaves the set on show, since nothing was saved. Every action is saved as it
+    happens, so closing loses only the undo entry.
+  - Every request of Curation, reads and writes, gives up after `REQUEST_TIMEOUT_MS` (60 s, `curation-writes.js`;
+    `http/client.js` sets no timeout of its own), so none can leave Curation busy for good. The server gives each write
+    up first, after `Const.Curation.WRITE_LIMIT` (45 s) of waiting for the database, saving nothing and answering 409
+    ("The library is busy: nothing was saved"), which the snackbar reports with the set left on show, as any refusal
+    (**Write timeouts** in `altitude/AGENTS.md`). The writes go through `postWrite`: while one is out the shell is
+    `aria-busy` (`writing`), and after `BUSY_SPINNER_DELAY_MS` (1 s) the header shows its spinner (`showsBusySpinner`,
+    `.busy` in `curation.css`). A write with no answer of the server's own (`isOutcomeUnknown`: the time ran out, the
+    connection was lost, or a gateway's 502 or 504) may have been saved: it is marked so, leaves no set on show, as a
+    failed read does, Try again reads the set again, and the close searches the grid again.
 - **A failed read** of a set or of the queue (`reading`), on open or after an outcome, goes to the snackbar and shows
   the unread state, whose Try again runs that read again (`retryRead`). No set stays on show past a failed read, so a
   set whose outcome was saved cannot be acted on twice. The walk's position and the undo entry stay, and on the queue
@@ -1593,7 +1619,9 @@ keeps the keys from pressing a control by accident.
   `rightFrameId`). With nothing pinned, or the pinned frame focused, it is one pane, the focused frame, which counts as
   the left frame. Pinning keeps nothing: Resolve keeps the Picks, or with none the one frame on the stage.
   - The server chooses the opening pair (`CurationSet.openingFrames`, on the set root's `data-opening-pinned-id` and
-    `data-opening-focused-id`), so every set opens on two frames and Enter keeps nothing until there is a Pick. A set
+    `data-opening-focused-id`), so every set opens on two frames and Enter keeps nothing until there is a Pick. The focused
+    frame's rail Preview is `aria-current`, and the Pinned and Keep marks (and a Bundle's and a queue row's check) are
+    icons with `role="img"` and their name in `aria-label`, so the button holding one says it while it shows. A set
     read again after a recycling or its Undo gets a `view` (`currentView`: pinned, focused, Picks, zoom), which
     `showSet` keeps as far as its frames are still in the set (`stageOf`, `alpine/components/curation-stage.js`). A
     role whose frame is gone takes its opening frame, or the other opening frame when that one is the frame the other
@@ -1601,9 +1629,11 @@ keeps the keys from pressing a control by accident.
     the stage, where Enter would keep it and recycle the rest. Only focusing the pinned frame on purpose shows one.
   - A pane reuses its `<img>`, and the browser paints the old picture until the new one is in. So from a frame change
     until `load` or `error` (`isPaneLoading`, `settledSrcs`) the image is hidden behind `.media-spinner`, and a pane
-    never shows a frame under another's name. The zoom is applied on `load`, before the image shows. `preloadOnly`
-    preloads the focused frame's neighbours and stops stale preloads, so a held arrow does not queue originals ahead of
-    the frame on show.
+    never shows a frame under another's name. `onImageSettled` passes over an event of a source the pane has already
+    left (the image not `complete`: its new source is loading and fires its own). The zoom is applied on `load`, before
+    the image shows. `preloadOnly` preloads the focused frame's neighbours and stops stale preloads, so a held arrow does
+    not queue originals ahead of the frame on show, but leaves the focused frame's own preload running, since its pane
+    takes the same request.
   - The pane's tag (`.pane-tag`) is in `.pane`, not on the image, so a zoom's transform leaves it in place. Both panes
     carry the bottom hairline, transparent on the unfocused one, so the images keep the same height as focus moves.
   - Pinning (`pinFocused`) replaces the pinned frame and moves focus to the next frame in the rail's order, or the
@@ -1622,9 +1652,12 @@ keeps the keys from pressing a control by accident.
     stage's `ResizeObserver`, `applyZoom` and `onImageSettled` (on `$nextTick`) refresh it, and `detachLoupe` detaches
     it on the next set and on close. A loading pane hides its lens (`.pane.loading .loupe`), which still holds the frame
     before until the new one's `load` redraws it. The level is one value for every frame (`loupeLevel`, a rung of
-    `LOUPE_LEVELS`, 0.5 to 4 by halves, the first rung by default), remembered; the wheel over a pane is its only
-    control, one rung per `WHEEL_STEP_PX` (100) of scroll it adds up (`wheelStepper`: lines and pages converted, the sum
-    restarted on a turn of direction), so a trackpad's swipe or a free-spinning wheel climbs as far as it scrolls. A
+    `LOUPE_LEVELS`, 0.5 to 4 by halves, the first rung by default), remembered. The wheel over a pane steps it one rung
+    per `WHEEL_STEP_PX` (100) of scroll it adds up (`wheelStepper`: lines and pages converted, the sum restarted on a turn
+    of direction), so a trackpad's swipe or a free-spinning wheel climbs as far as it scrolls. The keyboard's way in: L
+    shows the lens over the center of the focused frame's image (`toggleCentered`, `paintedCenter`), or hides it, off on
+    each new set; it shows whenever the pointer is over no pane, and + (or =) and - step the level a rung (`step`), which
+    does nothing while no lens shows. A
     level counts device pixels per original pixel, so "100%" is one original pixel per pixel of the display at any
     scaling: `lensPlacement` sizes the background in device pixels and puts the lens and the background's origin on
     their grid (`scripts/test-js/loupe.test.mjs`).
@@ -1635,10 +1668,13 @@ keeps the keys from pressing a control by accident.
   - The strip's data is the frame's, measured at import (`ImageMeasurement`), so it shows while the image loads. The
     rail item carries `data-histogram`, the Base64 of `Histogram.relativeBytes`: a byte per bin, 64 bins a channel in
     `HISTOGRAM_CHANNELS` order (luminance, red, green, blue), each bin over the tallest of all four channels
-    (`HISTOGRAM_TALLEST`, 255), so they share one scale. It also carries `data-crushed-shadows` and
-    `data-clipped-highlights`, the corners' stored fractions. A frame not measured carries none of the three and gets
-    `NO_PATHS`. `histogramOf` decodes a frame's paths through `common/histogram.js`'s `channelPaths` (shared with the
-    Edit panel) the first time it is on the stage, cached by frame ID and cleared with the set.
+    (`HISTOGRAM_TALLEST`, 255), so they share one scale, and `data-histogram-peak`, that tallest bin's share of the
+    pixels (`Histogram.peak`). It also carries `data-crushed-shadows` and `data-clipped-highlights`, the corners' stored
+    fractions. A frame not measured carries none of them and gets `NO_PATHS`. `histogramOf` decodes a frame's paths
+    through `common/histogram.js`'s `channelPaths` (shared with the Edit panel), on the scale of the taller of the two
+    frames on the stage (`onSharedScale`), so a bin's height compares across the panes: the lower one is drawn lower, and
+    a strip is drawn again as the frame beside it changes. The paths are cached by frame and the peak beside it, and
+    cleared with the set.
   - H (`toggleHistogram`, `showsHistogram`, remembered) does nothing with no set on show. Hiding the strips turns the
     Clipping blink off, since the strip is its only switch, and hands focus to the shell when a strip held it.
   - The Clipping blink (`clippingBlink`) is one switch for the stage, off on every open and whenever the strips hide,
@@ -1648,7 +1684,9 @@ keeps the keys from pressing a control by accident.
     counted, not the same to the pixel. The levels and the box come from the set root's `data-clipped-level`,
     `data-crushed-level` and `data-measurement-box` (`ImageMeasurement`'s constants), so the client restates none.
   - Reads are cached by `currentSrc` in `clippingReads` (the promise while in flight, so a second draw awaits it), a new
-    map for each set, so a read that finishes after its set has gone fills only a dead cache. `drawClipping` paints only
+    map for each set, so a read that finishes after its set has gone fills only a dead cache. It keeps the last
+    `CLIPPING_READS_KEPT` (4), a byte per pixel of the measurement box each, so stepping back and forth reads nothing
+    again and a long walk with the blink on holds no mask per frame it saw; a read dropped in flight is not put back. `drawClipping` paints only
     if the set, the pane's source and the blink still hold when the read is in. The canvas is laid out as the image is,
     and `applyZoom` writes the image's transform to both. Its colors are the canvas's computed `color` (blown) and
     `border-color` (crushed), read at each draw (`clippingColors`), so they follow the theme.
@@ -1669,10 +1707,16 @@ keeps the keys from pressing a control by accident.
   focused control leaves with a fragment. The key table is in Part 2 of `docs/curation-batch-detection.md` and in
   `handleKey`'s comment.
   - They are ignored in a text field (`isTextEditingTarget`) or with Ctrl, Cmd or Alt held.
-  - Shift+1 and Shift+2 are told by `event.code` (`recycleKeyOf`), since the symbol Shift types differs by layout. On
-    AZERTY, where the digits are on the shifted level, that press types the digit and stays the Pick's key; only the
-    button recycles there.
-  - Only the arrows repeat when held, so a held key cannot resolve set after set or run through the queue. `handleKey`
+  - `curationKeyOf` (`curation-input.js`) names a press. A letter is the one it types on a Latin layout, an accented one
+    itself (Turkish F's "ı" is no R). A letter of another script (Cyrillic, Greek, Hebrew) is the one of its place on
+    QWERTY (`event.code`), so the letter keys work there, but for a place that types ASCII punctuation, which stays that
+    punctuation: Q is dead on Greek and Hebrew, and Dvorak's ";" is no Z.
+  - Shift+1 and Shift+2 are told by `event.code`, since the symbol Shift types differs by layout. On AZERTY, where the
+    digits are on the shifted level, that press types the digit and stays the Pick's key; only the button recycles
+    there. "+" is the Loupe's whatever types it, Shift+1 on Swiss boards included, where only the buttons recycle the
+    left frame. Shift with any other key does nothing (Shift+Enter does not resolve).
+  - Only the arrows and the Loupe's + and - repeat when held, so a held key cannot resolve set after set or run through
+    the queue. `handleKey`
     calls `preventDefault` on the arrows even while a set is resolved or read, so ↑ and ↓ never scroll the rail.
   - Enter or Space on a focused button or link presses that control. A pointer click hands focus back to the shell
     (`refocusAfterPointer`), so Enter resolves next.
@@ -1684,7 +1728,9 @@ keeps the keys from pressing a control by accident.
   every row (`doneIds` cleared), so a Sequence over the window, done for this walk, is offered again.
   - Every move goes to an open row (`openRowFrom`, `readQueueFrom`). A row that answers 204 becomes done and the move
     goes on in its direction. Only the move after an outcome (`nextSet`, `readSet`) wraps to the top; an N, P or click
-    that finds nothing further stays on the set on show and its row.
+    that finds nothing further stays on the set on show and its row. With no set on show (a move from the unread state,
+    or its Try again meeting only rows that turned done) it reads on from the row it started at as after an outcome, so
+    the walk never stays unread on a done row.
   - The end state comes only when every row is done: the count is read again and no row is current (`position` -1).
     `preloadNextSet` reads the next open row's set ahead, in the direction of the last move, and preloads its opening
     frames; the walk shows that fragment when it reaches the row (`takePreloadedSet`), so each set is rendered once. A
@@ -1728,13 +1774,15 @@ keeps the keys from pressing a control by accident.
   selection left standing would make the next one additive. `Const.events.curationClosed` carries what the session left
   changed, net of its undos (`recycledIds`, `clearedSequenceIds`); with nothing changed, nothing else moves. Otherwise
   `js/listeners/curation.js` takes the frames still recycled out through `removeAssetsFromGrid`, as the grid's own
-  Recycle does, and calls `removeCurateButtons` on the cleared Sequences. Kept frames stay under their old header until
+  Recycle does, and calls `removeCurateButtons` on the cleared Sequences. Asset detail reopens unless another dialog has
+  taken over or is taking over (`isModalActiveOrOpening`: one opened over Curation releases it a tick before it shows). Kept frames stay under their old header until
   the next search; grouped by Sequence a cleared Pick now matches under No sequence, and that page brings no second cell
   of it (**Infinite scroll + lazy load**). Closing runs the search again instead when the cells cannot tell the counts: on the map
   layout, which has none (the store's `showsMap()`, false for any search with a description, whatever layout the store
   keeps); when a recycled frame has no cell, as a walk of the queue leaves most, since the total and its group's count
-  drop only for cells; and with Curate own alone, whose Curate buttons count the account's own frames, which no
-  header's count does.
+  drop only for cells; with Curate own alone, whose Curate buttons count the account's own frames, which no
+  header's count does; and when the session's outcome is unknown (`searchesAgain`: a write was out at the close, or
+  gave up).
 - **The counts.** `Const.events.curationChanged` follows each Resolve, Keep all, recycling and Undo, and runs
   `refreshCounts` (see **Nav refresh**), which includes the `sequencesToCurate` store. A move of the walk announces
   nothing. The store is also refreshed when the Triage results render (`js/fragments/search-results.js`), when Curation

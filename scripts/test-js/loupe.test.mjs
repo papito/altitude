@@ -1,6 +1,6 @@
 /**
  * The Loupe's arithmetic (`altitude/static/js/common/loupe.js`): how far a wheel steps the level, which level a pane
- * shows, and where the lens and its background go on a scaled display. The module loads behind a `window` stand-in, as
+ * shows, where the lens and its background go on a scaled display, and where the keyboard puts the lens. The module loads behind a `window` stand-in, as
  * `constants.js` sets `window.Const`. Run by `make test-js`.
  */
 import { test } from "node:test"
@@ -8,7 +8,7 @@ import assert from "node:assert/strict"
 
 globalThis.window = globalThis
 
-const { effectiveLevel, lensPlacement, steppedLevel, wheelStepper, WHEEL_IDLE_MS, WHEEL_STEP_PX } = await import(
+const { effectiveLevel, lensPlacement, paintedCenter, steppedLevel, wheelStepper, WHEEL_IDLE_MS, WHEEL_STEP_PX } = await import(
     "../../altitude/static/js/common/loupe.js"
 )
 
@@ -131,4 +131,11 @@ test("At 100% each original pixel is one device pixel, laid on the device grid a
     assert.equal(parseFloat(twice.backgroundSize) * 1.5, 12000)
     assert.equal(twice.imageRendering, "pixelated")
     assert.equal(twice.level, "200%")
+})
+
+test("The keyboard's lens is at the center of the painted image, letterbox bars aside", () => {
+    // A 4000x3000 original painted at a tenth, 50 px in from the pane's left edge
+    assert.deepEqual(paintedCenter({ left: 50, top: 0, fit: 0.1 }, { width: 4000, height: 3000 }), { x: 250, y: 150 })
+    // A portrait one, 20 px down
+    assert.deepEqual(paintedCenter({ left: 0, top: 20, fit: 0.2 }, { width: 1000, height: 2000 }), { x: 100, y: 220 })
 })

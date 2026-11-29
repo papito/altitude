@@ -26,9 +26,11 @@ import altitude.core.util.Query
 /**
  * Reads the Curation queue and sets, sorted by `CurationRule` as they are read, so nothing the rule decides is stored; a set's
  * reads share one snapshot. With Curate own alone an account is shown only its own frames (`AssetRules.curatedOwner`), so a set
- * never holds a frame its outcome would be refused for.
+ * never holds a frame its outcome would be refused for. Each write (a resolve, a recycling, a reopen) waits at most `writeLimit`
+ * for the database (`TransactionManager.withTransactionWithin`, `Const.Curation.WRITE_LIMIT`, a parameter so a test can set its
+ * own) and otherwise saves nothing and is a `LibraryBusyException`.
  */
-class CurationService(val app: Altitude):
+class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Curation.WRITE_LIMIT):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val dao: AssetDao = app.DAO.asset
   protected val txManager: TransactionManager = app.txManager
@@ -46,13 +48,15 @@ class CurationService(val app: Altitude):
 
   /**
    * How many frames Curation would compare for the asset's Sequence: its whole live size, past the window a set reads. None for
-   * an asset in the trash, which Curation does not show, or a Sequence with too few frames left.
+   * an asset in the trash, which Curation does not show, another account's under Curate own, or a Sequence with too few frames
+   * left.
    */
   def setSizeOf(asset: Asset): Option[Int] =
     txManager.asReadOnly {
       val owner = AssetRules.curatedOwner
+      // Under Curate own another account's frame is in none of the account's sets, so a set opened from it would not hold it
       asset.sequenceId
-        .filterNot(_ => asset.isRecycled)
+        .filterNot(_ => asset.isRecycled || owner.exists(_ != asset.ownerUserId))
         .map(dao.countSequenceFrames(_, owner))
         .filter(_ >= C.Curation.MIN_FRAMES)
     }
@@ -108,7 +112,7 @@ class CurationService(val app: Altitude):
     requireOutcome(keepIds, recycleIds)
 
     val setIds = keepIds ++ recycleIds
-    val outcome = txManager.withTransaction {
+    val outcome = txManager.withTransactionWithin(writeLimit) {
       dao.lockSequences()
       // Read unlocked only to learn which Sequences to lock with the set, from every Pick in the trash or not: one restored
       // before the lock below is then live with its Sequence's other frames locked and counted. This writer holds the turn, so
@@ -157,7 +161,8 @@ class CurationService(val app: Altitude):
    * frames back in their albums and Locations too
    */
   def recycle(assetIds: Set[String]): CurationOutcome =
-    val outcome = txManager.withTransaction(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
+    requireSetSize(assetIds)
+    val outcome = txManager.withTransactionWithin(writeLimit)(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
     logger.info(s"Recycled ${outcome.recycled.size} of ${assetIds.size} frames of a Curation set")
     outcome
 
@@ -176,7 +181,7 @@ class CurationService(val app: Altitude):
     val pickIds = restoration.sequenceOf.keySet
     val setIds = pickIds ++ restoration.assetIds
 
-    val (result, stamped) = txManager.withTransaction {
+    val (result, stamped) = txManager.withTransactionWithin(writeLimit) {
       dao.lockSequences()
       // The tree's turn, which the restore takes, comes before any row lock, as a restore and a folder delete take it. Then the
       // Picks it stamps and the frames it restores are locked in one pass, in ID order, as a move locks them
@@ -234,6 +239,12 @@ class CurationService(val app: Altitude):
   private def requireOutcome(keepIds: Set[String], recycleIds: Set[String]): Unit =
     if keepIds.isEmpty then throw IllegalOperationException("A Curation set needs a Pick")
     if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be recycled")
+    requireSetSize(keepIds ++ recycleIds)
+
+  /** No set holds more frames, and each ID binds a parameter of the reads and locks, so a larger body is refused unread */
+  private def requireSetSize(assetIds: Set[String]): Unit =
+    if assetIds.size > C.Curation.MAX_SET_FRAMES then
+      throw IllegalOperationException(s"A Curation set holds at most ${C.Curation.MAX_SET_FRAMES} frames")
 
   /** In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused */
   private def requireKnown(assetIds: Set[String]): List[Asset] =
