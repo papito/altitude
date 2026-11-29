@@ -77,6 +77,11 @@ import altitude.core.util.SequenceRule
      * The frame is eligible, and so are copies with a time from the digitized tag, XMP or the file name, with no capture time,
      * with no Scene embedding (the hash is the floor), or with no device model. A Video, an animated image, a sorted asset, one
      * with the container's creation time and one without a hash are not.
+     *
+     * Edge cases:
+     *
+     * An XMP date with no time, read as midnight, and an XMP modification time are no camera clock: an image dated by either
+     * joins no Sequence, or images of one day all read at midnight would pair whatever hours apart.
      */
     SequenceRule.isEligible(frame) shouldBe true
     SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.ExifDigitized))) shouldBe true
@@ -91,6 +96,8 @@ import altitude.core.util.SequenceRule
     SequenceRule.isEligible(frame.copy(isTriaged = false)) shouldBe false
     SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.ContainerCreationTime))) shouldBe false
     SequenceRule.isEligible(frame.copy(perceptualHash = None)) shouldBe false
+    SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.XmpDateOnly))) shouldBe false
+    SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.XmpModifyDate))) shouldBe false
   }
 
   test("A frame with a camera time is dated, one with no capture time is undated, and one with a container time is neither") {
@@ -253,6 +260,32 @@ import altitude.core.util.SequenceRule
     val otherCamera = candidate.copy(publicMetadata = PublicMetadata(deviceModel = Some("Nikon Z8")))
     SequenceRule.matches(frame, otherCamera, settings) shouldBe false
     SequenceRule.matches(otherCamera, frame, settings) shouldBe false
+  }
+
+  test("Frames of two owners never match, dated or undated, however alike") {
+
+    /**
+     * Setup:
+     *
+     * The dated frame and a candidate a second later, and the undated frame and an undated candidate, each pair otherwise a
+     * match, then with the candidate owned by another account.
+     *
+     * Assertions:
+     *
+     * Each pair matches with one owner and not with two, in both directions: two accounts' bodies of one camera model at one
+     * scene are not one burst.
+     */
+    val dated = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
+    val undatedCandidate = undated.copy(id = Some("frame-2"))
+    List(frame -> dated, undated -> undatedCandidate).foreach {
+      (asset, candidate) =>
+        withClue(candidate.originalCreatedAt) {
+          SequenceRule.matches(asset, candidate, settings) shouldBe true
+          val others = candidate.copy(ownerUserId = "other")
+          SequenceRule.matches(asset, others, settings) shouldBe false
+          SequenceRule.matches(others, asset, settings) shouldBe false
+        }
+    }
   }
 
   test("Each Scene model's similarity is compared with its own threshold, and either model's likeness is enough") {

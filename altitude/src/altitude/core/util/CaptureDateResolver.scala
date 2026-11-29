@@ -56,13 +56,17 @@ object CaptureDateResolver:
       tag("Exif SubIFD", key, source).map(
         candidate => fraction.fold(candidate)(nanos => candidate.copy(at = candidate.at.withNano(nanos))))
 
+    // The XMP creation dates, those with a time of day apart from those without
+    val (timedXmp, xmpDatesAlone) = List("xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal")
+      .flatMap(xmpCreation(field))
+      .partition(_.source == XmpCreateDate)
+
     // Order is semantic priority, not chronological order. A bad candidate never hides a later key in the same rung.
     exif("Date/Time Original", "Sub-Sec Time Original", ExifOriginal) ++
       exif("Date/Time Digitized", "Sub-Sec Time Digitized", ExifDigitized) ++
       tag("Exif IFD0", "Date/Time", ExifFileChange) ++
       // An XMP date is ISO 8601 and may carry its own fraction, which orders a burst as the EXIF subsecond tag does
-      List("xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal", "xmp:ModifyDate").flatMap(
-        key => parsed(field("XMP", key), XmpCreateDate, keepFraction = true)) ++
+      timedXmp ++
       iptc("Date Created", "Time Created") ++ iptc("Digital Date Created", "Digital Time Created") ++
       List("PNG-tEXt", "PNG-iTXt", "PNG-zTXt").flatMap(tag(_, "Creation Time", PngCreationTime)) ++
       // A phone's own recording date: a local wall clock with an offset, discarded like every other offset
@@ -76,7 +80,20 @@ object CaptureDateResolver:
           date <- field("GPS", "GPS Date Stamp")
           time <- field("GPS", "GPS Time-Stamp")
         yield s"$date ${time.trim.stripSuffix(" UTC")}",
-        GpsTimestamp) ++ filenameCandidates(inputs.fileName)
+        GpsTimestamp) ++ filenameCandidates(inputs.fileName) ++
+      // Below every rung with a time of day: an XMP date with none reads as midnight, and the modification time is the last
+      // save's, which an export sets for a whole batch. Each dates the asset under a source of its own, which no camera clock is
+      // (`SequenceRule.CameraClockSources`), and only when no time of day was found anywhere else
+      xmpDatesAlone ++ parsed(field("XMP", "xmp:ModifyDate"), XmpModifyDate, keepFraction = true)
+
+  /** An XMP creation date, recorded as a date alone when it spells no time of day */
+  private def xmpCreation(field: (String, String) => Option[String])(key: String): List[CaptureDate] =
+    field("XMP", key).toList.flatMap {
+      raw =>
+        WallClockParser.parseTimed(raw, keepFraction = true).map {
+          (at, timed) => CaptureDate(at, if timed then CaptureDateSource.XmpCreateDate else CaptureDateSource.XmpDateOnly)
+        }
+    }
 
   /**
    * The MP4 / QuickTime creation time: a UTC instant metadata-extractor describes in the JVM's zone, with a numeric offset in the
@@ -166,7 +183,10 @@ object CaptureDateResolver:
     )
   )
 
-  /** Filename guesses rank below every metadata source and pass the same strict calendar and plausibility checks. */
+  /**
+   * Filename guesses rank below every metadata source with a time of day, above an XMP date alone and the XMP modification time,
+   * and pass the same strict calendar and plausibility checks.
+   */
   private def filenameCandidates(fileName: String): List[CaptureDate] =
     nameShapes.flatMap {
       shape =>
@@ -243,9 +263,13 @@ private[core] object WallClockParser:
 
   /**
    * The wall clock a string spells, to the whole second: a fraction in the string is dropped unless `keepFraction`, and then kept
-   * to the microsecond, the precision both engines store, as [[parseSubSecond]] keeps the EXIF tag's
+   * to the microsecond, the precision both engines store, as [[parseSubSecond]] keeps the EXIF tag's. A date with no time of day
+   * is midnight.
    */
-  def parse(raw: String, keepFraction: Boolean = false): Option[LocalDateTime] =
+  def parse(raw: String, keepFraction: Boolean = false): Option[LocalDateTime] = parseTimed(raw, keepFraction).map(_._1)
+
+  /** As [[parse]], with whether the string spelled a time of day: a date alone is not one, though it parses as midnight */
+  def parseTimed(raw: String, keepFraction: Boolean = false): Option[(LocalDateTime, Boolean)] =
     Option(raw).flatMap {
       value =>
         val trimmed = value.trim.replaceAll("\\s+", " ")
@@ -254,10 +278,9 @@ private[core] object WallClockParser:
             formatter =>
               Try {
                 val parsed = formatter.parse(trimmed)
-                val local =
-                  if parsed.isSupported(ChronoField.HOUR_OF_DAY) then LocalDateTime.from(parsed)
-                  else LocalDate.from(parsed).atStartOfDay()
-                local.truncatedTo(if keepFraction then ChronoUnit.MICROS else ChronoUnit.SECONDS)
+                val timed = parsed.isSupported(ChronoField.HOUR_OF_DAY)
+                val local = if timed then LocalDateTime.from(parsed) else LocalDate.from(parsed).atStartOfDay()
+                (local.truncatedTo(if keepFraction then ChronoUnit.MICROS else ChronoUnit.SECONDS), timed)
               }.toOption
           }
           .nextOption()

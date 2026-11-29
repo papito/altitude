@@ -1,5 +1,5 @@
-/* Curation's Sequence rail rows: each Sequence's cover Preview with its frame count and first day beneath. The current row
-   takes the focused frame's accent edge; a done row is dimmed and shows its check */
+/* Curation's Sequence rail rows: each Sequence's cover Preview with its frame count and first day beneath, one button a row.
+   The current row takes the focused frame's accent edge; a done row is dimmed and shows its check */
 #curationQueue {
   display: grid;
   row-gap: var(--space-5);
@@ -8,13 +8,23 @@
   list-style: none;
 }
 
+/* The item holds its row's button as a grid, which stretches it across */
+#curationQueue > li {
+  display: grid;
+}
+
+/* A row is a button, so its own box, font and background are left to the row's look */
 .curation-queue-row {
   display: grid;
   justify-items: center;
   row-gap: var(--space-1);
+  padding: 0;
   color: var(--theme-neutral-3);
+  font-family: inherit;
   font-size: var(--font-size-small);
   cursor: pointer;
+  background: none;
+  border: 0;
 }
 
 .curation-queue-row.current .curation-preview {

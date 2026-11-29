@@ -39,6 +39,10 @@ object LibraryService:
     "x-none" // used by tests to force empty preview data
   )
 
+  // How many times a completion runs in all while PostgreSQL ends it as a deadlock's victim: a failed completion discards the
+  // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
+  private val COMPLETION_ATTEMPTS = 3
+
 class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
@@ -105,14 +109,20 @@ class LibraryService(val app: Altitude):
    * counts it and settles its Import file as imported, so the record says imported exactly when the asset is complete. Without a
    * destination the asset stays in Triage, in its burst's Sequence if any; with one it is sorted on arrival ([[sortInto]]). A
    * lost destination or an uncreatable folder fails it with `ImportDestinationException`, a drop that creates nothing and is
-   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted.
+   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted. A completion PostgreSQL
+   * ends as a deadlock's victim runs again in a transaction of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
    */
   def completeImport(asset: Asset, origin: Option[ImportOrigin] = None): Asset =
-    txManager.withTransaction {
+    txManager.withTransactionRetryingDeadlocks(
+      s"The completion of asset [${asset.persistedId}]",
+      LibraryService.COMPLETION_ATTEMPTS) {
       // The asset's owner, its importer too, before its row: a rename or a delete of the account locks the account and then
       // rewrites its assets in ID order, this one among them, while the completion locks its burst's frames after its own row
       app.service.user.shareLock(asset.ownerUserId)
-      val completed = app.service.asset.markAsCompleted(asset)
+      // The owner as stored once that turn is taken: an account deleted while the file went through the pipeline has handed its
+      // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds
+      val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(asset.ownerUserId)
+      val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = owner))
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath)
@@ -349,7 +359,7 @@ class LibraryService(val app: Altitude):
 
   private def restoreRecycledAsset(asset: Asset): Unit =
     logger.debug(s"Restoring recycled asset [${asset.persistedId}]")
-    app.service.asset.setRecycledProp(asset, isRecycled = false)
+    app.service.asset.setRecycled(Set(asset.persistedId), None)
 
     // An asset recycled from Triage has no folder
     if !asset.isTriaged then
@@ -394,6 +404,8 @@ class LibraryService(val app: Altitude):
               FieldConst.Asset.IS_TRIAGED -> false,
               FieldConst.Asset.SEQUENCE_ID -> None)
           ))
+        // Out of the trash, if it came from there
+        app.service.asset.clearRecycledAt(restored.map(_.persistedId).toSet)
 
         // A recycled asset counts as recycled even when it was recycled from triage and keeps its triage flag, and an asset moved
         // from one folder to another stays sorted
@@ -411,21 +423,20 @@ class LibraryService(val app: Altitude):
 
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
-   * (`AssetRules.requireRecycle`) recycles nothing
+   * (`AssetRules.requireRecycle`) recycles nothing. Answers the assets it recycled and the album and Location memberships it took
+   * them out of, which only the Undo of a Curation recycling puts back.
    */
-  def recycleAssets(assetIds: Set[String]): Unit =
+  def recycleAssets(assetIds: Set[String]): RecycleResult =
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
       logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable")
 
-      if assetsToRecycle.nonEmpty then
-        val assetQuery = new Query().add(FieldConst.ID -> Query.IN(assetsToRecycle.map(_.persistedId).toSet[Any]))
-
-        app.service.asset.updateByQuery(
-          query = assetQuery,
-          data = Map(FieldConst.Asset.IS_RECYCLED -> true)
-        )
+      if assetsToRecycle.isEmpty then RecycleResult(Set.empty, Memberships(), None)
+      else
+        // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
+        val recycledAt = Util.utcNow
+        app.service.asset.setRecycled(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt))
 
         // Only the assets not already in the recycle bin are counted and lose their faces
         app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
@@ -434,9 +445,12 @@ class LibraryService(val app: Altitude):
         app.service.person.recycleFacesForAssets(recycledIds)
 
         // Albums and Locations only point at assets; a recycled asset leaves every one of them and a restore does not bring
-        // it back
+        // it back. What it left is read first, for a Curation Undo to put back
+        val memberships =
+          Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
         app.service.album.removeAssetsFromAllAlbums(recycledIds)
         app.service.location.removeAssetsFromAllLocations(recycledIds)
+        RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
     }
 
   def purgeRecycleBin(): Unit =

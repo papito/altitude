@@ -1,8 +1,9 @@
 @import altitude.core.Const
 @import altitude.core.models.Import
+@import altitude.core.util.Util
 
 @(anImport: Import, isOutOfBand: Boolean = false)
 
 @* An Import's title: its name, or for an upload of files the number of its files (`Import.expectedTotal`). The status
    feed swaps it out of band by its ID beside the status, so the number follows the files. It reads no request context. *@
-<strong id="@Const.ImportHistory.titleId(anImport.persistedId)" class="title"@if(isOutOfBand) { hx-swap-oob="true"}>@anImport.name.getOrElse {@{f"${anImport.expectedTotal}%,d"} @if(anImport.expectedTotal == 1) {file} else {files}}</strong>
+<strong id="@Const.ImportHistory.titleId(anImport.persistedId)" class="title"@if(isOutOfBand) { hx-swap-oob="true"}>@anImport.name.getOrElse {@{Util.count(anImport.expectedTotal)} @if(anImport.expectedTotal == 1) {file} else {files}}</strong>

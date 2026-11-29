@@ -1,4 +1,5 @@
 @import altitude.core.models.ListedPerson
+@import altitude.core.util.Util
 
 @(people: List[ListedPerson])
 
@@ -10,6 +11,6 @@
     data-option-label="@{person.name.getOrElse("")}">
     @includes.html.search_person_cover(person, isLazy = true)
     <span class="name" data-option-name>@{person.name.getOrElse("")}</span>
-    <span class="count">@{f"$visibleCount%,d"}<span class="visually-hidden"> @if(visibleCount == 1) {asset} else {assets}</span></span>
+    <span class="count">@{Util.count(visibleCount)}<span class="visually-hidden"> @if(visibleCount == 1) {asset} else {assets}</span></span>
 </li>
 }

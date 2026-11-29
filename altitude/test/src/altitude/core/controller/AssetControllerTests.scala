@@ -381,4 +381,70 @@ import altitude.core.models.Asset
         testContext.rowsOf(otherRepo) shouldBe othersBefore
     }
   }
+
+  test("A malformed body, or an ID that is not a UUID, is a JSON 400 on every asset route and changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with a live asset, a recycled one and the folder "target-folder".
+     *
+     * Assertions:
+     *
+     * Moving, recycling, restoring and purging each answer a JSON 400 with the reason in `error` for a body that is no JSON
+     * object or no JSON, a missing or non-array `assetIds`, an ID of no string, and an ID that is not a UUID (40 characters among
+     * them, which overflow `CHAR(36)` on PostgreSQL); a move also for a missing folder or one that is not a UUID. Neither asset
+     * moves, leaves or enters the trash, or is purged.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val live = testContext.persistAsset()
+        val recycled = testContext.persistAsset()
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+        val folderId = testApp.service.folder.add("target-folder").persistedId
+
+        def send(method: String, route: String, data: String) =
+          requests.send(method)(
+            s"$host/api/asset/r/$repoId/$route",
+            cookies = testContext.cookies,
+            headers = Map("Content-Type" -> "application/json"),
+            data = data,
+            check = false)
+
+        val routes = List("PUT" -> "move", "DELETE" -> "move", "PUT" -> "restore", "DELETE" -> "purge")
+        def withIds(ids: ujson.Value) = ujson.Obj(Api.Field.FOLDER_ID -> folderId, Api.Field.ASSET_IDS -> ids)
+        val malformed = List("[]", "1", "{", "not json") ++ List(
+          ujson.Obj(Api.Field.FOLDER_ID -> folderId),
+          withIds(ujson.Str(live.persistedId)),
+          withIds(ujson.Arr(1)),
+          withIds(ujson.Arr(live.persistedId, "not-a-uuid")),
+          withIds(ujson.Arr(recycled.persistedId, "x" * 40))
+        ).map(ujson.write(_))
+        val badFolders = List(
+          ujson.Obj(Api.Field.ASSET_IDS -> Seq(live.persistedId)),
+          ujson.Obj(Api.Field.FOLDER_ID -> "not-a-uuid", Api.Field.ASSET_IDS -> Seq(live.persistedId))
+        ).map(ujson.write(_))
+
+        val refusals = routes.flatMap((method, route) => malformed.map((method, route, _))) ++
+          badFolders.map(("PUT", "move", _))
+        refusals.foreach {
+          (method, route, data) =>
+            withClue(s"$method $route $data: ") {
+              val response = send(method, route, data)
+              response.statusCode shouldBe 400
+              response.headers("content-type").head should include("application/json")
+              ujson.read(response.text())("error").str.nonEmpty shouldBe true
+            }
+        }
+
+        val liveNow: Asset = testApp.service.asset.getById(live.persistedId)
+        val recycledNow: Asset = testApp.service.asset.getById(recycled.persistedId)
+        (liveNow.isRecycled, liveNow.folderId) shouldBe (false, live.folderId)
+        recycledNow.isRecycled shouldBe true
+    }
+  }
 }

@@ -36,8 +36,13 @@ object ImageUtil:
    * corrupt data is first found here.
    */
   private def decode(data: Array[Byte], flags: Int, keepAlpha: Boolean): Mat =
-    val image = Imgcodecs.imdecode(new MatOfByte(data*), flags)
+    // A native copy of the whole file, released at once rather than whenever the collector finalizes it
+    val encoded = new MatOfByte(data*)
+    val image =
+      try Imgcodecs.imdecode(encoded, flags)
+      finally encoded.release()
     if !image.empty() then return image
+    image.release()
 
     val decoded =
       try Option(ImageIO.read(new ByteArrayInputStream(data)))
@@ -210,6 +215,14 @@ object ImageUtil:
     box
 
   def encodePreview(box: Mat): Array[Byte] = encodeWebp(box, Const.AssetView.PREVIEW_WEBP_QUALITY)
+
+  /** Lossless; the encoder's native buffer is released whatever happens */
+  def encodePng(image: Mat): Array[Byte] =
+    val buffer = new MatOfByte()
+    try
+      if !Imgcodecs.imencode(".png", image, buffer) then throw ImageException("The image cannot be encoded as PNG")
+      buffer.toArray
+    finally buffer.release()
 
   /**
    * Lossy; `quality` (0 to 100) governs the color planes only: libwebp keeps the alpha plane exact, and drops it when every pixel

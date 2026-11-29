@@ -9,8 +9,10 @@ import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
+import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
 import altitude.core.ValidationException
+import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.RestoreResult
 import altitude.core.routes.decorators.forbidden
@@ -87,6 +89,27 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       errors.trigger()
     ids
 
+  /**
+   * A JSON body's array of IDs under `field`, every one a UUID, since each reaches a statement. A missing field, one that is no
+   * array, an entry that is no string or no UUID is a [[ValidationException]] naming the field, a 400 under [[answeringJson]].
+   */
+  def uuidsOf(json: ujson.Obj, field: String): Set[String] =
+    json.value.get(field).flatMap(_.arrOpt) match
+      case None => throw invalid(field, s"Expected $field, an array of UUIDs")
+      case Some(values) => values.map(value => uuidIn(value, field)).toSet
+
+  /** A JSON body's UUID under `field`, refused as [[uuidsOf]] refuses an entry */
+  def uuidOf(json: ujson.Obj, field: String): String =
+    json.value.get(field).map(uuidIn(_, field)).getOrElse(throw invalid(field, s"Expected $field, a UUID"))
+
+  private def uuidIn(value: ujson.Value, field: String): String =
+    value.strOpt.filter(Validators.isUuid).getOrElse(throw invalid(field, C.Msg.Err.VALUE_NOT_A_UUID))
+
+  private def invalid(field: String, message: String): ValidationException =
+    val ex = ValidationException()
+    ex.errors += field -> message
+    ex
+
   /** Turns a route's expected failures into plain-text refusals the snackbar reports; any other failure is the route's own */
   def answering(f: => Response[String]): Response[String] =
     try f
@@ -95,6 +118,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case ex: ForbiddenException => forbidden(ex.getMessage, json = false)
       case ex: NotFoundException => textError(ex.getMessage, 404)
       case ex: IllegalOperationException => textError(ex.getMessage, 409)
+      case ex: LibraryBusyException => textError(ex.getMessage, 409)
 
   /** [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409 */
   def answeringJson(f: => Response[String]): Response[String] =
@@ -104,6 +128,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
       case ex: NotFoundException => jsonError(ex.getMessage, 404)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
+      case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
 
   /** What a bad request says: its message, or its field errors when it has none */
   private def whyInvalid(ex: ValidationException): String =

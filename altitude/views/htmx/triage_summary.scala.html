@@ -1,12 +1,13 @@
 @import altitude.core.models.TriageSummary
 @import altitude.core.util.TriageSubset
+@import altitude.core.util.Util
 
 @(summary: TriageSummary)
 
 @* The Triage summary. A count above zero is a search trigger for its Triage subset, named by its aria-label since its text
    is a bare number. The counts are LibraryService.triageSummary's. *@
 
-@count(n: Int) = @{ f"$n%,d" }
+@count(n: Int) = @{ Util.count(n) }
 
 @searchLink(n: Int, label: String, subset: TriageSubset) = {<a href="#" data-app-search="click" data-app-search-subset="@{subset.apiValue}" aria-label="@label">@count(n)</a>}
 

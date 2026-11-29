@@ -2,6 +2,13 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { getResponseStatus } from "../common/htmx-events.js"
 import {
+    CELL_CLASS,
+    cursorHeirOf,
+    HEADER_CLASS,
+    SPACER_CLASS,
+} from "./cells.js"
+import {
+    continueFrom,
     observeContinuationCell,
     pendingCursorOf,
     renderedGridParamsOf,
@@ -20,7 +27,8 @@ import { runSearch } from "./search.js"
  * only two pages are loaded. The header of a group still open at the page's end stays before the
  * spacer, sticking over and counting the group's loaded cells. A spacer within a viewport is reloaded
  * as a continuation (a 204 means its assets are gone, and the spacer goes); a reload that overfills
- * the window drops the bottom page, whose cursor goes back on the new last cell.
+ * the window drops the bottom page, whose cursor goes back on what is now last, a cell or a group
+ * header (`cursorHeirOf`).
  *
  * Rows above the viewport re-wrap on every change and `#assets` has `overflow-anchor: none`, so the
  * scroll position is restored here from the first cell on screen. A spacer is no `.cell`, header or
@@ -28,8 +36,6 @@ import { runSearch } from "./search.js"
  */
 
 export const MAX_LOADED_CELLS = 600
-
-const SPACER_CLASS = "page-spacer"
 
 // Per grid (`#assets` is replaced on every search): the scroll pane, the page records in grid
 // order, and the scroll anchor noted before a change
@@ -255,14 +261,12 @@ function dropPage(grid, page) {
     page.nodes.forEach((node) => node.remove())
     forget(grid, page)
 
-    // The last cell continues to the dropped page, unless a spacer follows it: the spacer's reload
-    // keeps the cursor its last cell is rendered with, since nothing follows it then
-    const lastEl = Array.from(grid.assetsElement.children).findLast(
-        (el) => isCell(el) || isSpacer(el),
-    )
-    if (lastEl && isCell(lastEl)) {
-        lastEl.dataset.appSearchAfter = page.after
-        observeContinuationCell(lastEl)
+    // What is now last continues to the dropped page: a cell, or the header of a group the page went
+    // on under (a cursor handed to it, `keepingCursor`), so the page comes back under it. A spacer last
+    // needs nothing: its reload keeps the cursor its last cell is rendered with, since nothing follows
+    const heirEl = cursorHeirOf(grid.assetsElement)
+    if (heirEl) {
+        continueFrom(heirEl, page.after)
     }
 
     console.debug("Dropped the page after %s", page.after)
@@ -376,11 +380,11 @@ function connectedElements(page) {
 }
 
 function isCell(node) {
-    return node instanceof Element && node.classList.contains("cell")
+    return node instanceof Element && node.classList.contains(CELL_CLASS)
 }
 
 function isHeader(node) {
-    return node.classList.contains("result-group")
+    return node.classList.contains(HEADER_CLASS)
 }
 
 /** Cells left the grid: the group headers recount */

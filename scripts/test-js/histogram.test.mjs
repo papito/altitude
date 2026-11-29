@@ -10,6 +10,7 @@ import {
     channelPaths,
     linePath,
     NO_PATHS,
+    onSharedScale,
     percentLabel,
     pointsOf,
 } from "../../altitude/static/js/common/histogram.js"
@@ -48,4 +49,15 @@ test("A fraction reads as a percentage to one decimal, and none as nothing", () 
     assert.equal(percentLabel("0.08"), "8.0%")
     assert.equal(percentLabel(undefined), "")
     assert.equal(percentLabel(null), "")
+})
+
+test("Two Histograms share the scale of the taller: the lower one shrinks and the taller stays", () => {
+    const bytes = Uint8Array.from([0, 128, 255])
+    // A peak of 0.1 beside one of 0.2 is drawn at half its height
+    assert.deepEqual([...onSharedScale(bytes, 0.1, [0.1, 0.2])], [0, 64, 128])
+    assert.deepEqual([...onSharedScale(bytes, 0.2, [0.1, 0.2])], [0, 128, 255])
+    // Alone, or beside an equal or unmeasured one, a Histogram is drawn as it is
+    assert.equal(onSharedScale(bytes, 0.1, [0.1]), bytes)
+    assert.equal(onSharedScale(bytes, 0.1, [0.1, 0.1]), bytes)
+    assert.equal(onSharedScale(bytes, 0.1, []), bytes)
 })

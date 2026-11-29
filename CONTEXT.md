@@ -467,12 +467,13 @@ only, under the folder's path.
 _Avoid_: Preview (a single asset's still), Peek, Folder preview.
 
 **Sequence**:
-Still images in triage that the import found shot as one scene: within a
-minute of each other by the camera's clock or, failing that, by the time in
-the file name, on the same camera or both naming none, looking alike by
-their Scene embeddings, or by their perceptual hashes where either has none;
-or, for images with no capture time, looking alike among the recently
-imported images of their size.
+Still images in triage, all of one owner's, that the import found shot as one
+scene: within a minute of each other by the time of day the camera's clock wrote or, failing
+that, by the time in the file name (a date with no time, or the time a file
+was last saved, does not count), on the same camera or both naming none,
+looking alike by their Scene embeddings, or by their perceptual hashes where
+either has none; or, for images with no capture time, looking alike among the
+recently imported images of their size.
 An image is in at most one Sequence, and a Sequence ends when its last image
 leaves triage or is purged. A kept frame leaves its Sequence when the
 Curation set resolved holds all of that Sequence's frames still out of the
@@ -546,9 +547,11 @@ A Curation set with no Bundle: the measurements cannot separate its frames.
 
 **Loupe**:
 The lens that rides with the pointer over a frame on Curation's stage and shows
-the spot under it at the original's pixels, or a multiple of them. Its level is
-one value for every frame, stepped by the wheel over a pane, and kept
-for the next open. It changes nothing about the frame.
+the spot under it at the original's pixels, or a multiple of them. L shows it
+over the center of the focused frame without the pointer, or hides it again.
+Its level is one value for every frame, stepped by the wheel over a pane or by
++ and - (= as +), and kept for the next open. It changes nothing about the
+frame.
 _Avoid_: Magnifier, Magnifying glass, Zoom (the stage's zoom to a Person's
 face).
 

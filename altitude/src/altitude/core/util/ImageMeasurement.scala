@@ -125,15 +125,30 @@ object ImageMeasurement:
       case 4 => Imgproc.cvtColor(image, gray, Imgproc.COLOR_BGRA2GRAY)
       case channels => throw ImageException(s"An image of $channels channels cannot be measured")
 
-  private def fitScale(image: Mat): Double =
-    Math.min(1.0, ImageUtil.determineImageScale(image.width(), image.height(), MEASUREMENT_BOX_SIZE, MEASUREMENT_BOX_SIZE))
+  private def fitScale(image: Mat): Double = fitScale(image.width(), image.height())
 
-  /** `INTER_AREA` averages the pixels it drops. At a scale of 1 this is the image itself, which the caller must not release */
+  /**
+   * The scale an image of this size is measured at, fitted into [[MEASUREMENT_BOX_SIZE]] and never enlarged, so a Face's box in
+   * the image's own pixels times it is the box its sharpness was measured over. A size of 0 (unknown) is 1.
+   */
+  def fitScale(width: Int, height: Int): Double =
+    Math.min(1.0, ImageUtil.determineImageScale(width, height, MEASUREMENT_BOX_SIZE, MEASUREMENT_BOX_SIZE))
+
+  /**
+   * `INTER_AREA` averages the pixels it drops. At a scale of 1 this is the image itself, which the caller must not release. A
+   * strip past about 2560:1 would round its short side to no pixel, which OpenCV refuses: that side keeps one pixel, so the strip
+   * is measured and hashed like any image. Every other image is resized by the scale alone, as OpenCV sizes it.
+   */
   private def fitToBox(image: Mat, scale: Double): Mat =
     if scale >= 1.0 then image
     else
       val scaled = new Mat()
-      try Imgproc.resize(image, scaled, new Size(), scale, scale, Imgproc.INTER_AREA)
+      // OpenCV rounds a scaled side half to even, as `rint` does
+      def sideOf(pixels: Int) = Math.rint(pixels * scale)
+      val size =
+        if sideOf(image.width()) >= 1 && sideOf(image.height()) >= 1 then new Size()
+        else new Size(Math.max(1.0, sideOf(image.width())), Math.max(1.0, sideOf(image.height())))
+      try Imgproc.resize(image, scaled, size, scale, scale, Imgproc.INTER_AREA)
       catch
         case e: Throwable =>
           scaled.release()

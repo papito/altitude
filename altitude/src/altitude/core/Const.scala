@@ -45,10 +45,12 @@ object Const:
     val MIN_FACES_THRESHOLD = 3
 
   object Sequence:
-    // The most undated frames an undated import is compared with, per core, newest first. Undated frames have no capture time to
-    // window by, so without a cap one import's cost grows with every undated frame in Triage. A candidate is ~6 KB to read (two
-    // Scene embeddings), ~30 MB per core per import, and two dot products to compare.
-    val UNDATED_CANDIDATES_PER_CORE = 5000
+    // The most undated frames an undated import is compared with, newest first. Undated frames have no capture time to window
+    // by, so without a cap one import's cost grows with every undated frame in Triage. A candidate is ~6 KB to read (two Scene
+    // embeddings), ~60 MB per import, and two dot products to compare. Fixed, not per core: an import's completion is one stage,
+    // read on one thread inside its transaction, which holds the Library's Sequence lock on PostgreSQL and the one write
+    // connection on SQLite
+    val UNDATED_CANDIDATES = 10000
 
   object Curation:
     // With fewer frames left there is no Curation set, and a Sequence is not in the queue
@@ -58,6 +60,16 @@ object Const:
     // The most frames of a Sequence a set reads, first in capture order, for the same cost: Sequences chain transitively, so a
     // static 1 s time-lapse is one Sequence of any length
     val MAX_SEQUENCE_FRAMES = 100
+    // The most IDs a resolve (its Picks and the frames to recycle) or a Curation recycling names: no set holds more, and each ID
+    // binds a parameter
+    val MAX_SET_FRAMES: Int = Math.max(MAX_SELECTION, MAX_SEQUENCE_FRAMES)
+    // How long an outcome's Undo can be taken back: Curation holds it while open, and one held past this is refused
+    val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
+    // The longest a Curation write (resolve, recycle, reopen) takes from its start, its waits for the database and its commit
+    // included, before it gives up, saving nothing (`TransactionManager.withTransactionWithin`): under the modal's request timeout
+    // (`REQUEST_TIMEOUT_MS` in `curation-writes.js`, 60 s), so the client hears the refusal and never gives up on a write that then
+    // commits
+    val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
@@ -321,6 +333,7 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
+      val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Unknown N names are reserved"
       // A rename to a name another live Person holds, spelled as that Person's name is stored

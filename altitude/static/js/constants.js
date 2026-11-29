@@ -111,8 +111,11 @@ export const Const = {
         curateRequested: "CURATE_REQUESTED_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
-        // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed
+        // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and
+        // `detail.searchesAgain` that the grid cannot tell from them
         curationClosed: "CURATION_CLOSED_EVENT",
+        // A write that was out as Curation closed has settled, saved or not: the grid searches again
+        curationWriteSettled: "CURATION_WRITE_SETTLED_EVENT",
     },
 
     /**
@@ -156,6 +159,9 @@ export const Const = {
         sequenceId: "data-app-sequence-id",
         // On the Detail panel's Curation link: the Sequence it opens over Asset detail
         curateSequence: "data-app-curate-sequence",
+        // On a Curation control that runs a write: a double click's later clicks are dropped, wherever they land
+        // (`dropRepeatedClick`)
+        clickOnce: "data-app-click-once",
         // On a row of Curation's Sequence rail; not `data-app-sequence-id`, which finds a group header's Curate
         railSequenceId: "data-rail-sequence-id",
         // On a group header's Curate: the fewest frames it stays for (`Const.Curation.MIN_FRAMES`)

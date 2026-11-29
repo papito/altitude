@@ -9,6 +9,8 @@ import {
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { cellsOf } from "../search-results/cells.js"
 import { decrementDateGroupOf } from "../search-results/date-groups.js"
+import { keepingCursor } from "../search-results/infinite-scroll.js"
+import { runSearch } from "../search-results/search.js"
 
 /** An asset whose content was imported again after it was recycled stays in the trash; the server names both */
 export function reportRestore({ restored, duplicates }) {
@@ -83,28 +85,41 @@ export function createAssetActions({
     }
 
     /**
-     * The one place cells leave the grid. Each cell leaves its group's header count, but the footer
-     * total counts assets, so it drops by one per asset that had a cell.
+     * The one place an asset's cells leave the grid on a user action (a page's repeated cells are dropped as
+     * it lands, `dropRepeatedCells` in `infinite-scroll.js`). Each cell leaves its group's header count, but the footer
+     * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
+     * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
+     * searched again.
      */
     function removeAssetsFromGrid(assetIds) {
         let removedCount = 0
 
-        for (const assetId of assetIds) {
-            const cellEls = cellsOf(assetId)
-            if (cellEls.length === 0) {
-                continue
-            }
+        const removeCells = () => {
+            for (const assetId of assetIds) {
+                const cellEls = cellsOf(assetId)
+                if (cellEls.length === 0) {
+                    continue
+                }
 
-            for (const cellEl of cellEls) {
-                decrementDateGroupOf(cellEl)
-                cellEl.remove()
+                for (const cellEl of cellEls) {
+                    decrementDateGroupOf(cellEl)
+                    cellEl.remove()
+                }
+                removedCount++
             }
-            removedCount++
         }
+
+        // With no grid there is no cell to remove either
+        const gridEl = document.getElementById("assets")
+        const continues = !gridEl || keepingCursor(gridEl, removeCells)
 
         if (removedCount > 0) {
             selectedAssets().noteGridChange()
             Alpine.store(Const.state.resultsTotal).decrement(removedCount)
+        }
+
+        if (!continues) {
+            runSearch()
         }
     }
 

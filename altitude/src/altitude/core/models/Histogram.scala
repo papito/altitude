@@ -60,10 +60,13 @@ case class Histogram(luminance: IArray[Float], red: IArray[Float], green: IArray
     channels.foreach(floats.put)
     buffer.array
 
+  /** The tallest bin of the four channels, the share of the pixels it holds: what [[relativeBytes]] scales to 255 */
+  def peak: Float = channels.map(_.max).max
+
   /**
    * A byte per bin for drawing, in the order of [[toBytes]], scaled to the tallest bin of the four channels so they share one
    * scale and the tallest reaches 255. Read a byte as unsigned.
    */
   def relativeBytes: Array[Byte] =
-    val tallest = channels.map(_.max).max
+    val tallest = peak
     channels.flatMap(_.map(bin => if tallest > 0 then Math.round(255 * bin / tallest).toByte else 0.toByte)).toArray

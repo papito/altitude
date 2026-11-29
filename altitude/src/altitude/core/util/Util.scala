@@ -111,6 +111,9 @@ object Util:
   /** A calendar day as "12 Mar 2026"; no zone is involved */
   def humanReadableShortDate(date: LocalDate): String = date.format(shortDateFormatter)
 
+  /** A count with its thousands grouped, "1,234", in `Locale.ROOT`: the server's locale never changes what a page shows */
+  def count(n: Long): String = String.format(Locale.ROOT, "%,d", n)
+
   private val dayAndMonthFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
   /** A calendar day without its year, "12 Mar" */

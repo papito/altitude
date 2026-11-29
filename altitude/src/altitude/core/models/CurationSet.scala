@@ -53,10 +53,17 @@ case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
 
 /**
  * An absolute Too dark or Too bright that holds for every frame, which no Pick can fix. The readings are the tests every frame is
- * past, or failing any, each test some frame is past. Each reading is the mildest value among the frames past that test, so it
- * holds for all of them.
+ * past, or failing any, each test some frame is past (`anyOf`): then every frame is past at least one of them. Each reading is
+ * the mildest value among the frames past that test, so it holds for each of those frames.
  */
-case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure])
+case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure], anyOf: Boolean = false)
+
+/**
+ * What a resolve or a Curation recycling did: each Pick that left its Sequence, with that Sequence; the frames it recycled, which
+ * may be fewer than it was asked to (a frame already in the trash, or one that left a Sequence's set meanwhile); and its Undo,
+ * the sealed [[Restoration]] a reopen takes back
+ */
+case class CurationOutcome(sequenceOf: Map[String, String], recycled: Set[String], undo: String)
 
 /** A row of the face strip: a Person of the set and its Face in each frame holding one, by the frame's asset ID */
 case class CurationFaceRow(personId: String, faces: Map[String, Face])
@@ -86,9 +93,12 @@ case class CurationSet(
   /** With no Bundle, the measurements cannot separate the frames */
   def isTooCloseToCall: Boolean = bundles.isEmpty
 
-  /** The rule's one suggestion: the only frame with no problem, when others have one */
+  /**
+   * The rule's one suggestion: the only frame with no problem, when others have one. An unmeasured frame is a Contender for what
+   * is not known of it, so it is never suggested.
+   */
   def soleContender: Option[CurationFrame] = contenders match
-    case List(only) if bundles.nonEmpty => Some(only)
+    case List(only) if bundles.nonEmpty && only.isMeasured => Some(only)
     case _ => None
 
   /** The frames in the order of the Bundle rail */

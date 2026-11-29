@@ -14,6 +14,7 @@ import altitude.core.Altitude
 import altitude.core.ConstraintException
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
@@ -88,28 +89,29 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("A burst across midnight pairs, and so does one under a gap longer than a day") {
+  test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
 
     /**
      * Setup:
      *
      * A frame a second before midnight and the next a second after it, so the candidate window spans two calendar days. Then,
-     * under a two-day gap, a frame thirty hours earlier, so the window spans five days with the frame's day strictly inside it.
+     * under the longest gap the Setting takes, ten minutes, a frame nine minutes after midnight, whose window reaches back into
+     * the first day.
      *
      * Assertions:
      *
-     * The frames around midnight share a Sequence, and the earlier frame joins it: every day of the window is read, not only its
-     * first and last.
+     * The frames around midnight share a Sequence, and the later frame joins it: both days of the window are read, its first and
+     * last.
      */
     val before = importFrame(frame(0), taken = Some("2024:06:01 23:59:59"))
     val after = importFrame(frame(1), taken = Some("2024:06:02 00:00:01"))
     after.sequenceId should not be None
     stored(before).sequenceId shouldBe after.sequenceId
 
-    val thirtyHoursEarlier = withSetting(Settings.SEQUENCE_MAX_GAP_MS, (2 * 24 * 3600 * 1000).toString) {
-      importFrame(frame(2), taken = Some("2024:05:31 17:59:59"))
+    val nineMinutesLater = withSetting(Settings.SEQUENCE_MAX_GAP_MS, "600000") {
+      importFrame(frame(2), taken = Some("2024:06:02 00:09:00"))
     }
-    thirtyHoursEarlier.sequenceId shouldBe after.sequenceId
+    nineMinutesLater.sequenceId shouldBe after.sequenceId
   }
 
   test("A candidate a concurrent move sorts is not stamped with a Sequence") {
@@ -277,6 +279,38 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).originalOwner.name) shouldBe List(renamed.name, renamed.name)
   }
 
+  test("A completion PostgreSQL ends as a deadlock's victim runs again and commits once") {
+
+    /**
+     * Setup:
+     *
+     * Two frames of a burst imported unpaired under strict thresholds, the second put back to before its completion. The database
+     * ends the first run of that completion as a deadlock's victim (SQLState 40P01), as a lock-order bug would, through a trigger
+     * on the frame's row that fails only its first update (`refuse`, once).
+     *
+     * Assertions:
+     *
+     * The completion runs again and commits: the frame is complete and in one Sequence with the other, and the triage count rose
+     * by the one completion that committed, the failed run's rolled back.
+     */
+    assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
+    val frames = withStrictThresholds(List(importFrame(frame(0)), importFrame(frame(1), taken = Some(takenAt(1)))))
+    val completing = frames(1)
+    testApp.txManager.withTransaction(
+      update("UPDATE asset SET is_pipeline_processed = FALSE WHERE id = ?", completing.persistedId))
+    val triaged = testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS)
+
+    val allowUpdating = refuse("UPDATE", "asset", completing.persistedId, sqlState = Some("40P01"), once = true)
+    try testApp.service.library.completeImport(stored(completing)): Unit
+    finally allowUpdating()
+
+    stored(completing).isPipelineProcessed shouldBe true
+    val sequenceId = stored(completing).sequenceId
+    sequenceId should not be None
+    stored(frames.head).sequenceId shouldBe sequenceId
+    testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triaged + 1
+  }
+
   test("The candidates are read through the triage capture-day index", Slow) {
 
     /**
@@ -387,6 +421,52 @@ import altitude.core.util.SequenceRule
 
     importFrame(frame(4))
     read(limit = 100).scanned shouldBe 3
+  }
+
+  test("The dated read returns only the matches at the frame's size and on its camera, and counts the rows it scanned") {
+
+    /**
+     * Setup:
+     *
+     * Dated imports a second apart under strict thresholds, so the import pairs none and the read is tested alone: a burst frame,
+     * the different picture, a half-size frame, a frame on another camera, one naming no camera, and a new burst frame. The new
+     * frame's dated matches are read through the DAO under the default rule, and with a test that refuses everything.
+     *
+     * Assertions:
+     *
+     * The read keeps the burst frame and scans two rows: that one and the different picture, which share the new frame's size and
+     * camera. Refusing everything, it keeps none and still scans two.
+     *
+     * Edge cases:
+     *
+     * The half-size frame and the frames of another camera, or naming none, are filtered out in SQL and never scanned, so a gap
+     * raised for an event shoot costs the frames that could pair, not every frame shot meanwhile. A frame naming no camera reads
+     * the ones naming none.
+     */
+    val (first, newFrame) = withStrictThresholds {
+      val first = importFrame(frame(0), taken = Some(takenAt(0)))
+      importFrame(otherPicture, taken = Some(takenAt(1)))
+      importFrame(frame(2, scale = 0.5), taken = Some(takenAt(2)))
+      importFrame(frame(3), taken = Some(takenAt(3)), model = Some("Nikon Z8"))
+      importFrame(frame(4), taken = Some(takenAt(4)), model = None)
+      (first, importFrame(frame(5), taken = Some(takenAt(5))))
+    }
+    stored(newFrame).sequenceId shouldBe None
+    val settings = testApp.settings.current
+
+    def read(of: Asset, keep: Asset => Boolean) =
+      testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(of, gapMs = 60000)(keep))
+
+    val matches = read(newFrame, SequenceRule.matches(newFrame, _, settings))
+    matches.kept.map(_.persistedId) shouldBe List(first.persistedId)
+    matches.scanned shouldBe 2
+
+    val none = read(newFrame, _ => false)
+    none.kept shouldBe empty
+    none.scanned shouldBe 2
+
+    val noCamera = importFrame(frame(6), taken = Some(takenAt(6)), model = None)
+    read(stored(noCamera), _ => true).scanned shouldBe 1
   }
 
   test("Undated frames of one scene share a Sequence, and a dated frame of it joins neither") {
@@ -602,6 +682,72 @@ import altitude.core.util.SequenceRule
 
     switchContextRepo(testContext.repositories.head)
     stored(first).sequenceId shouldBe None
+  }
+
+  test("A frame of another account does not pair, dated or undated, and is never scanned") {
+
+    /**
+     * Setup:
+     *
+     * A dated burst frame and an undated one, each handed to another account once imported (its `owner_user_id` rewritten, as an
+     * account's delete moves its assets to an Admin); then the next frame of each burst imported by the context's account. The
+     * DAO's reads for the new frames, with a test that keeps every row.
+     *
+     * Assertions:
+     *
+     * Neither new frame is in a Sequence, nor is the other account's frame: two accounts' frames of one camera at one scene are
+     * no burst. Both reads scan no row, since the owner is in their SQL prefilter.
+     */
+    val otherAccount = testContext.persistUser()
+    val theirs = List(importFrame(frame(0)), importUndated(frame(2), 1))
+    testApp.txManager.withTransaction(
+      theirs.foreach(
+        asset => update("UPDATE asset SET owner_user_id = ? WHERE id = ?", otherAccount.persistedId, asset.persistedId)))
+
+    val dated = importFrame(frame(1), subSecond = Some("500"))
+    val undated = importUndated(frame(3), 2)
+    (theirs ++ List(dated, undated)).map(stored(_).sequenceId) shouldBe List.fill(4)(None)
+
+    testApp.txManager.withTransaction {
+      testApp.DAO.asset.getSequenceCandidates(stored(dated), gapMs = 60000)(_ => true).scanned shouldBe 0
+      testApp.DAO.asset.getUndatedSequenceMatches(stored(undated), limit = 100)(_ => true).scanned shouldBe 0
+    }
+  }
+
+  test("A frame whose account is deleted during its import pairs as the Admin's frame it became") {
+
+    /**
+     * Setup:
+     *
+     * An undated burst frame handed to another account, as an account's delete hands its assets to the Admin who deletes it. The
+     * next frame of the burst taken through the pipeline's stages one by one: persisted for the context's account, handed to the
+     * other account as the same delete would while it waits, then measured and completed from the model read before.
+     *
+     * Assertions:
+     *
+     * The completion pairs the frame by the owner its row holds, so both frames share a Sequence, rather than by the owner the
+     * model it was given still names.
+     */
+    val me = RequestContext.getAccount.persistedId
+    val otherAccount = testContext.persistUser()
+    val theirs = importUndated(frame(2), 1)
+    def handOver(asset: Asset): Unit =
+      testApp.txManager.withTransaction(
+        update("UPDATE asset SET owner_user_id = ? WHERE id = ?", otherAccount.persistedId, asset.persistedId))
+    handOver(theirs)
+
+    val staged = testApp.service.staging.stage(frame(3))
+    // The size the pipeline's metadata stage would read: the burst's frames share it
+    val uploaded = testApp.service.library.stagedFileToAsset("frame.jpg", staged).asset
+    val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
+    handOver(persisted)
+    val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset
+    measured.ownerUserId shouldBe me
+    val completed = testApp.service.library.completeImport(measured)
+
+    completed.sequenceId should not be empty
+    stored(theirs).sequenceId shouldBe completed.sequenceId
+    stored(completed).ownerUserId shouldBe otherAccount.persistedId
   }
 
   test("Frames named by Apple's export a second apart share a Sequence, and a frame with EXIF and a camera model joins neither") {
@@ -902,9 +1048,8 @@ import altitude.core.util.SequenceRule
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
 
-    // A write transaction: the candidates are locked until it ends
-    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 60000))
-    val candidate = candidates.find(_.id == first.id).value
+    val candidates = testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(second, gapMs = 60000)(_ => true))
+    val candidate = candidates.kept.find(_.id == first.id).value
     SceneModel.values.foreach(model => candidate.sceneEmbeddings.of(model).value.values.length shouldBe model.dimensions)
 
     val results = testApp.service.library.search(new SearchQuery(rpp = 10)).records

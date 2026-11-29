@@ -25,3 +25,38 @@ export function assetIdOf(cellEl) {
             ?.dataset.assetId ?? null
     )
 }
+
+// A cell, a folded page's stand-in (`page-window.js`), and a group's header
+export const CELL_CLASS = "cell"
+export const SPACER_CLASS = "page-spacer"
+export const HEADER_CLASS = "result-group"
+
+/**
+ * The element of `gridEl` carrying the cursor the next page continues from (`data-app-search-after`): a cell,
+ * or a group header the cursor was handed to (`cursorHeirOf`). Never a page spacer, whose attribute is the
+ * cursor of the page it folds. Null when no page follows or its request is in flight.
+ */
+export function cursorHolderOf(gridEl) {
+    return (
+        Array.from(gridEl.children).findLast(
+            (el) =>
+                !el.classList.contains(SPACER_CLASS) &&
+                Boolean(el.dataset.appSearchAfter),
+        ) ?? null
+    )
+}
+
+/**
+ * Where the cursor goes once the element carrying it has left `gridEl`: the grid's last element, a cell or
+ * the header of a group whose cells beyond the loaded pages the next page brings, so the page lands after
+ * it and under that header. Null when a page spacer is last, whose reload gives its last cell a cursor of its
+ * own, or when nothing is left.
+ */
+export function cursorHeirOf(gridEl) {
+    const lastEl = gridEl.lastElementChild
+    return lastEl &&
+        (lastEl.classList.contains(CELL_CLASS) ||
+            lastEl.classList.contains(HEADER_CLASS))
+        ? lastEl
+        : null
+}

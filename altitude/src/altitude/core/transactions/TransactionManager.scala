@@ -7,7 +7,12 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.sql.Connection
+import java.sql.SQLException
+import java.sql.SQLTimeoutException
+import java.sql.SQLTransientConnectionException
 import java.sql.Statement
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteConfig
@@ -15,10 +20,14 @@ import org.sqlite.SQLiteConnection
 import org.sqlite.SQLiteDataSource
 
 import scala.collection.mutable.ListBuffer
+import scala.concurrent.duration.Deadline
+import scala.concurrent.duration.DurationLong
 import scala.util.control.NonFatal
 
 import altitude.core.Const
+import altitude.core.LibraryBusyException
 import altitude.core.NativeLibraries
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
 import altitude.core.models.SceneModel
@@ -45,6 +54,76 @@ object TransactionManager:
 
   /** A wait for a pooled connection longer than this, HikariCP's own timeout, is logged */
   private val SLOW_CONNECTION_WAIT_MS = 30000L
+
+  /** PostgreSQL's SQLState for a transaction it ended to break a deadlock */
+  private val DEADLOCK_DETECTED = "40P01"
+
+  /** PostgreSQL's SQLStates for a lock wait past `lock_timeout` and a statement past `statement_timeout` */
+  private val LOCK_NOT_AVAILABLE = "55P03"
+  private val QUERY_CANCELED = "57014"
+
+  /**
+   * Whether `e`, or an exception it wraps, is a bounded write's time running out: no connection lent in time
+   * (`SQLTransientConnectionException`), no time left for a statement or the commit (`SQLTimeoutException`, [[millisLeft]]), and
+   * on PostgreSQL a lock or a statement past the limit it was given (a read through `Db.read` turns the second into a
+   * `QueryTimeoutException`)
+   */
+  private def isWaitRunOut(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {
+      case _: SQLTransientConnectionException | _: SQLTimeoutException | _: QueryTimeoutException => true
+      case sql: SQLException => sql.getSQLState == LOCK_NOT_AVAILABLE || sql.getSQLState == QUERY_CANCELED
+      case _ => false
+    }
+
+  /**
+   * The whole milliseconds a write with a `deadline` has left. With none, its time has run out: a `SQLTimeoutException`, which
+   * fails what was about to wait (a borrow, a statement, the commit) before it starts. Never 0, which PostgreSQL and HikariCP
+   * take for no limit at all.
+   */
+  def millisLeft(deadline: Deadline): Long =
+    val millis = deadline.timeLeft.toMillis
+    if millis <= 0 then throw SQLTimeoutException("The write's time limit has run out")
+    millis
+
+  /**
+   * A pool and its turns: a fair semaphore of a permit per connection, taken before HikariCP is asked for one and given back once
+   * the connection is. HikariCP waits for a connection as long as its pool's one timeout; a turn bounds each borrow by its own
+   * wait, so a write with a deadline waits no longer than the time it has left, and the borrowers queue in the order they came.
+   * With a turn taken a connection is free, and HikariCP lends it at once, unless it is still being opened.
+   */
+  final private class Pool(val source: HikariDataSource):
+    private val turns = Semaphore(source.getMaximumPoolSize, true)
+
+    /** The pool's own wait for a connection: HikariCP's timeout, which a borrow with no wait of its own keeps */
+    val timeoutMs: Long = source.getConnectionTimeout
+
+    /** A connection, waiting at most `waitMs` for a turn, then failing as HikariCP does, with no connection taken */
+    def borrow(waitMs: Long): Connection =
+      if !turns.tryAcquire(waitMs, TimeUnit.MILLISECONDS) then
+        throw SQLTransientConnectionException(
+          s"${source.getPoolName} - Connection is not available, request timed out after ${waitMs}ms.")
+      try source.getConnection
+      catch
+        case ex: Throwable =>
+          turns.release()
+          throw ex
+
+    /** Returns a borrowed connection to the pool, and its turn */
+    def giveBack(conn: Connection): Unit =
+      try conn.close()
+      finally turns.release()
+
+    /** Closes a borrowed connection for good, for the pool to replace, and gives its turn back */
+    def evict(conn: Connection): Unit =
+      try source.evictConnection(conn)
+      finally turns.release()
+
+  /** Whether `e`, or an exception it wraps (`BaseDao.statementFailed` wraps the driver's), ended its transaction in a deadlock */
+  private def isDeadlockVictim(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {
+      case sql: SQLException => sql.getSQLState == DEADLOCK_DETECTED
+      case _ => false
+    }
 
   /**
    * The system property naming a folder that holds this platform's sqlite-vector build. The Docker image sets it to the folder
@@ -133,31 +212,44 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * The read pool and the write pool, the same one on PostgreSQL. Opened on first use: the folder of a SQLite database is created
    * at startup, after this manager.
    */
-  private lazy val pools: (HikariDataSource, HikariDataSource) =
+  private lazy val pools: (TransactionManager.Pool, TransactionManager.Pool) =
     val opened = engine match
       case Const.DbEngineName.POSTGRES =>
-        val pool = postgresPool()
+        val pool = TransactionManager.Pool(postgresPool())
         (pool, pool)
       case Const.DbEngineName.SQLITE =>
         val readPoolSize = config.getInt(Const.Conf.SQLITE_READ_POOL_SIZE)
-        (sqlitePool("sqlite-read", readPoolSize, isReadPool = true), sqlitePool("sqlite-write", 1, isReadPool = false))
+        (
+          TransactionManager.Pool(sqlitePool("sqlite-read", readPoolSize, isReadPool = true)),
+          TransactionManager.Pool(sqlitePool("sqlite-write", 1, isReadPool = false)))
       case other => throw IllegalArgumentException(s"Unknown datasource [$other]")
     isOpen = true
     opened
 
+  private def poolFor(readOnly: Boolean): TransactionManager.Pool = if readOnly then pools._1 else pools._2
+
   /**
-   * A connection borrowed from the read or the write pool with a transaction of its own begun: the caller commits or rolls back,
-   * and closes it to return it.
+   * Lends `f` a connection of the read or the write pool with a transaction of its own begun, and returns it to its pool once `f`
+   * ends: `f` commits or rolls back.
    */
-  def connection(readOnly: Boolean): Connection =
-    val (readPool, writePool) = pools
-    val pool = if readOnly then readPool else writePool
+  def withConnection[A](readOnly: Boolean)(f: Connection => A): A =
+    val pool = poolFor(readOnly)
+    val conn = connection(pool, readOnly, deadline = None)
+    try f(conn)
+    finally pool.giveBack(conn)
+
+  /**
+   * A connection borrowed from `pool` with a transaction of its own begun, for the caller to give back. A write with a `deadline`
+   * waits for it no longer than the time left, and its statements are bounded by it ([[DeadlineConnection]]); any other borrow
+   * waits as long as its pool's timeout.
+   */
+  private def connection(pool: TransactionManager.Pool, readOnly: Boolean, deadline: Option[Deadline]): Connection =
     val waitStarted = System.nanoTime
-    val conn = pool.getConnection
-    val waitedMs = (System.nanoTime - waitStarted) / 1000000
+    val conn = pool.borrow(deadline.fold(pool.timeoutMs)(TransactionManager.millisLeft))
+    val waitedMs = (System.nanoTime - waitStarted).nanos.toMillis
     // SQLite's writers queue for the one write connection, so a long write holds up every writer behind it
     if waitedMs > TransactionManager.SLOW_CONNECTION_WAIT_MS then
-      logger.warn(s"Waited ${waitedMs / 1000} s for a connection of the ${pool.getPoolName} pool")
+      logger.warn(s"Waited ${waitedMs / 1000} s for a connection of the ${pool.source.getPoolName} pool")
     logger.trace(s"Borrowed connection $conn. Read-only: $readOnly")
 
     try
@@ -165,12 +257,13 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       conn.setAutoCommit(false)
       if readOnly && engine == Const.DbEngineName.POSTGRES then beginPostgresRead(conn)
       if engine == Const.DbEngineName.SQLITE then registerVectorColumns(conn.unwrap(classOf[SQLiteConnection]))
-      explainer.fold(conn)(ExplainingConnection(conn, _))
+      val bounded = deadline.fold(conn)(DeadlineConnection(conn, _, isPostgres = engine == Const.DbEngineName.POSTGRES))
+      explainer.fold(bounded)(ExplainingConnection(bounded, _))
     catch
       case ex: Exception =>
         // Closed and replaced rather than returned: a connection whose setup failed (a vector column it cannot register) would
         // fail every transaction it is lent to
-        pool.evictConnection(conn)
+        pool.evict(conn)
         throw ex
 
   /** The transaction's own settings, before its first statement; `SET LOCAL` ends with the transaction */
@@ -182,6 +275,41 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
 
   def withTransaction[A](f: => A): A =
     if isInTransaction then f else transaction(readOnly = false)(f)
+
+  /**
+   * [[withTransaction]] for a write a client waits on with a time limit of its own (Curation's): the whole transaction has
+   * `limit` from its call, a deadline the borrow of its connection, each statement and its commit share, so it gives up rather
+   * than run past it, and then nothing of it is saved. The client hears a refusal and never gives up on a write that then
+   * commits. The borrow waits for its pool no longer than the time left (on SQLite the one write connection, behind the writers
+   * queued for it). Before each statement the time left is checked, and on PostgreSQL it becomes the statement's `lock_timeout`
+   * and `statement_timeout`, so the waits on its rows and turns (advisory locks) together stay within it
+   * ([[DeadlineConnection]]); a commit with none left rolls back. A wait run out rolls the transaction back and is a
+   * [[LibraryBusyException]]. Joined to an outer transaction, it is bounded as that one is.
+   */
+  def withTransactionWithin[A](limit: java.time.Duration)(f: => A): A =
+    if isInTransaction then f
+    else
+      try transaction(readOnly = false, deadline = Some(Deadline.now + limit.toNanos.nanos))(f)
+      catch
+        case ex: Exception if TransactionManager.isWaitRunOut(ex) =>
+          logger.info(s"A write gave up after waiting up to ${limit.toMillis} ms for the database: ${ex.getMessage}")
+          throw LibraryBusyException(Const.Msg.Err.LIBRARY_BUSY)
+
+  /**
+   * [[withTransaction]] for a write whose failure costs more than running it again (an import's completion, whose failure
+   * discards the asset): when PostgreSQL ends it as a deadlock's victim it runs again, after its rollback, up to `attempts` runs
+   * in all, each retry a WARN naming `what` and the deadlock, so a lock-order bug still shows. Joined to an outer transaction it
+   * runs once: the victim's rollback is the whole transaction's, so only the outermost wrapper can run it again.
+   */
+  def withTransactionRetryingDeadlocks[A](what: => String, attempts: Int)(f: => A): A =
+    def run(attempt: Int): A =
+      try withTransaction(f)
+      catch
+        case e: Exception if attempt < attempts && TransactionManager.isDeadlockVictim(e) =>
+          logger.warn(s"$what was ended to break a deadlock; running it again, attempt ${attempt + 1} of $attempts", e)
+          run(attempt + 1)
+
+    if isInTransaction then f else run(attempt = 1)
 
   /**
    * A write transaction set up to search face vectors ([[vectorSearchSetup]]). On SQLite, whose connections register the vector
@@ -274,22 +402,25 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * Runs `f` in a transaction of its own, on a connection the thread holds until `f` ends. A write is committed; a read has
    * nothing to keep and is rolled back, as is a transaction that failed.
    */
-  private def transaction[A](readOnly: Boolean)(f: => A): A =
-    val conn = connection(readOnly)
+  private def transaction[A](readOnly: Boolean, deadline: Option[Deadline] = None)(f: => A): A =
+    val pool = poolFor(readOnly)
+    val conn = connection(pool, readOnly, deadline)
     val actions = ListBuffer[() => Unit]()
 
     val res =
       try
         val res = RequestContext.conn.withValue(Some(conn))(afterCommitActions.withValue(Some(actions))(f))
-        if readOnly then rollback(conn) else conn.commit()
+        if readOnly then rollback(conn)
+        else
+          // A write past its deadline is rolled back, unsaved: its client has given up on it
+          deadline.foreach(TransactionManager.millisLeft)
+          conn.commit()
         res
       catch
         case ex: Exception =>
           rollback(conn)
           throw ex
-      finally
-        // Returns the connection to its pool
-        conn.close()
+      finally pool.giveBack(conn)
 
     if !readOnly then runAfterCommit(actions.toList)
     res
@@ -314,12 +445,13 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     if engine != Const.DbEngineName.SQLITE then return
 
     try
-      val conn = pools._2.getConnection
+      val writePool = pools._2
+      val conn = writePool.borrow(writePool.timeoutMs)
       try
         val statement = conn.createStatement()
         try statement.execute("PRAGMA optimize")
         finally statement.close()
-      finally conn.close()
+      finally writePool.giveBack(conn)
       logger.trace("SQLite statistics optimized")
     catch case NonFatal(ex) => logger.warn(s"Could not optimize SQLite statistics: ${ex.getMessage}")
 
@@ -328,7 +460,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     if !isOpen then return
 
     val (readPool, writePool) = pools
-    Set(readPool, writePool).foreach(_.close())
+    Set(readPool, writePool).foreach(_.source.close())
     logger.debug("Connection pools closed")
 
   private def isInTransaction: Boolean = RequestContext.conn.value.isDefined

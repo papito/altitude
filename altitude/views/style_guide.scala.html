@@ -1048,7 +1048,7 @@
              focused frame wears the accent's edge, on its Preview in the rail and along the bottom of its pane on the stage.</p>
           <div class="sg-row">
             <p class="notice">Too close to call</p>
-            <p class="notice warning">Every frame: 8% blown highlights</p>
+            <p class="notice warning">Every frame is Too bright: at least 8% blown highlights, the limit 5%</p>
             <span class="curation-chip">Too bright</span>
             <strong class="curation-chip sole">The only frame with no problem</strong>
           </div>
@@ -1075,16 +1075,16 @@
              only the marks.</p>
           <div class="curation-bundle sg-curation-bundle">
             <header>
-              <h3>Blurry <span class="count">(1)</span> <i class="fas fa-check-circle" aria-label="Holds a frame to keep"></i></h3>
+              <h3>Blurry <span class="count">(1)</span> <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep"></i></h3>
               <button type="button" class="action-button small" aria-expanded="true">Hide</button>
               <button type="button" class="action-button small warning">Recycle</button>
               <p class="reason">Sharpness 40 against 200, the Sequence's sharpest</p>
             </header>
             <ul class="frames">
               <li class="curation-frame focused">
-                <button type="button" class="curation-preview" aria-label="Focus the frame">
-                  <i class="fas fa-thumbtack" aria-label="Pinned"></i>
-                  <i class="fas fa-check-circle" aria-label="Keep"></i>
+                <button type="button" class="curation-preview" aria-label="Focus the frame" aria-current="true">
+                  <i class="fas fa-thumbtack" role="img" aria-label="Pinned"></i>
+                  <i class="fas fa-check-circle" role="img" aria-label="Keep"></i>
                 </button>
                 <div class="about">
                   <span class="file-name">IMG_0042.jpg</span>
@@ -1094,20 +1094,27 @@
               </li>
             </ul>
           </div>
-          <p>The Sequence rail lists the Sequences Curation walks on the queue, a row each (<code>.curation-queue-row</code>): the
-             Sequence's cover in the same Preview, its frame count and its first capture's day, dimmed small text under it. The
-             current row (<code>.current</code>) wears the accent's edge the focused frame does, and a row dealt with
-             (<code>.done</code>) is dimmed and wears the Preview's check, which no other row shows.</p>
+          <p>The Sequence rail lists the Sequences Curation walks on the queue, a row each, a button in its list item
+             (<code>.curation-queue-row</code>), so Tab reaches it and Enter or Space presses it: the Sequence's cover in the same
+             Preview, its frame count and its first capture's day, dimmed small text under it. The current row
+             (<code>.current</code>, <code>aria-current</code>) wears the accent's edge the focused frame does, and a row dealt
+             with (<code>.done</code>, <code>aria-disabled</code>) is dimmed and wears the Preview's check, which no other row
+             shows. Every mark is an icon with <code>role="img"</code> and its name in <code>aria-label</code>, so the button's
+             name says it while it shows.</p>
           <ul class="sg-curation-queue">
-            <li class="curation-queue-row done">
-              <span class="curation-preview"><i class="fas fa-check-circle" aria-label="Dealt with"></i></span>
-              <span class="frames">8 frames</span>
-              <span class="date">12 Mar 2026</span>
+            <li>
+              <button type="button" class="curation-queue-row done" aria-disabled="true">
+                <span class="curation-preview"><i class="fas fa-check-circle" role="img" aria-label="Dealt with"></i></span>
+                <span class="frames">8 frames</span>
+                <span class="date">12 Mar 2026</span>
+              </button>
             </li>
-            <li class="curation-queue-row current" aria-current="true">
-              <span class="curation-preview"><i class="fas fa-check-circle" aria-label="Dealt with"></i></span>
-              <span class="frames">3 frames</span>
-              <span class="date">No date</span>
+            <li>
+              <button type="button" class="curation-queue-row current" aria-current="true">
+                <span class="curation-preview"><i class="fas fa-check-circle" role="img" aria-label="Dealt with"></i></span>
+                <span class="frames">3 frames</span>
+                <span class="date">No date</span>
+              </button>
             </li>
           </ul>
         </section>

@@ -315,13 +315,10 @@ import altitude.core.transactions.TransactionManager
      * The test application's connection is not a proxy, the explaining manager's is, and the failing statement throws the
      * driver's SQL exception rather than the proxy's wrapper.
      */
-    def isProxied(manager: TransactionManager): Boolean = {
-      val conn = manager.connection(readOnly = true)
-      try Proxy.isProxyClass(conn.getClass)
-      finally {
-        conn.rollback()
-        conn.close()
-      }
+    def isProxied(manager: TransactionManager): Boolean = manager.withConnection(readOnly = true) {
+      conn =>
+        try Proxy.isProxyClass(conn.getClass)
+        finally conn.rollback()
     }
 
     isProxied(testApp.txManager) shouldBe false

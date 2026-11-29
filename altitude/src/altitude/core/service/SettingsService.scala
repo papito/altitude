@@ -65,7 +65,7 @@ class SettingsService(app: Altitude):
 
   /** The errors of `values` over the current set, by name: a Setting not in `values` keeps its current value */
   def validate(values: Map[String, String]): Map[String, String] =
-    Settings.validate(merged(current, trimmed(values)), app.dataSourceType)
+    Settings.validate(merged(current, trimmed(values)), app.dataSourceType, values.keySet)
 
   /**
    * Saves `values` over the current set and replaces the snapshot. On any failing field nothing is written, and the
@@ -76,7 +76,7 @@ class SettingsService(app: Altitude):
     val submitted = trimmed(values)
     val merged = this.merged(before, submitted)
 
-    val errors = Settings.validate(merged, app.dataSourceType)
+    val errors = Settings.validate(merged, app.dataSourceType, submitted.keySet)
     if errors.nonEmpty then
       val ex = ValidationException()
       ex.errors ++= errors

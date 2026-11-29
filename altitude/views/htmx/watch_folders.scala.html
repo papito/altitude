@@ -2,6 +2,7 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.models.WatchFolderCard
+@import altitude.core.util.Util
 
 @(cards: List[WatchFolderCard], isAdmin: Boolean)
 
@@ -11,7 +12,7 @@
 
 @repoId = @{ RequestContext.getRepository.persistedId }
 @route = @{ s"/htmx/watch-folders/r/$repoId" }
-@count(n: Int) = @{ f"$n%,d" }
+@count(n: Int) = @{ Util.count(n) }
 @successDetail(message: String) = @{ ujson.write(ujson.Obj("message" -> message)) }
 @idOf(card: WatchFolderCard) = @{ card.watchFolder.persistedId }
 @named(card: WatchFolderCard) = @{ ujson.write(ujson.Obj(Api.Field.WatchFolder.WATCH_FOLDER_ID -> card.watchFolder.persistedId)) }

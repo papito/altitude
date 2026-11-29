@@ -30,20 +30,23 @@ import altitude.core.util.QueryResult
 class AssetService(val app: Altitude) extends BaseService[Asset]:
   override protected val dao: AssetDao = app.DAO.asset
 
-  def setRecycledProp(asset: Asset, isRecycled: Boolean): Unit =
-    if asset.isRecycled == isRecycled then return
-
-    txManager.withTransaction {
-      logger.debug(s"Setting asset [${asset.persistedId}] recycled flag to [$isRecycled]")
-
-      dao.updateById(asset.persistedId, Map(FieldConst.Asset.IS_RECYCLED -> isRecycled))
-    }
-
   def getByChecksum(checksum: String): Option[Asset] =
     txManager.asReadOnly {
       val q = new Query(params = Map(FieldConst.Asset.CHECKSUM -> checksum))
       val existing = query(q)
       if existing.nonEmpty then Some(existing.records.head) else None
+    }
+
+  /** Into the trash stamped with when the recycle ran, or with none out of it (`AssetDao.setRecycled`) */
+  def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Unit =
+    txManager.withTransaction {
+      dao.setRecycled(assetIds, recycledAt): Unit
+    }
+
+  /** Clears the recycle stamp of assets a move took out of the trash (`AssetDao.clearRecycledAt`) */
+  def clearRecycledAt(assetIds: Set[String]): Unit =
+    txManager.withTransaction {
+      dao.clearRecycledAt(assetIds): Unit
     }
 
   /** Which of these contents a live asset holds (`asset_01` allows one each), read in one statement whatever their number */

@@ -5,6 +5,8 @@ import org.scalatest.matchers.should.Matchers.shouldBe
 import org.slf4j.{ Logger, LoggerFactory }
 
 import altitude.core.Api
+import altitude.core.Const
+import altitude.core.LibraryBusyException
 import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 
@@ -57,5 +59,23 @@ import altitude.core.routes.BaseController
     withFieldErrors.statusCode shouldBe 400
     ujson.read(withFieldErrors.data)("error").str shouldBe "Required"
     controller.answering(throw fieldErrors).data shouldBe "Required"
+  }
+
+  test("A write that gave up on a busy library is a 409 saying so, JSON or plain text") {
+
+    /**
+     * Setup:
+     *
+     * A route that throws `LibraryBusyException`, answered as JSON and as plain text.
+     *
+     * Assertions:
+     *
+     * Each is a 409 carrying the message: not the 503 of a stop, nor a 500.
+     */
+    val busy = controller.answeringJson(throw LibraryBusyException(Const.Msg.Err.LIBRARY_BUSY))
+    busy.statusCode shouldBe 409
+    ujson.read(busy.data)("error").str shouldBe Const.Msg.Err.LIBRARY_BUSY
+    val plain = controller.answering(throw LibraryBusyException(Const.Msg.Err.LIBRARY_BUSY))
+    (plain.statusCode, plain.data) shouldBe (409, Const.Msg.Err.LIBRARY_BUSY)
   }
 }

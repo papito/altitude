@@ -25,7 +25,7 @@
     }
     @if(total > assets.size) {
     <footer>
-        <span>Showing @{assets.size} of @{f"$total%,d"}</span>
+        <span>Showing @{assets.size} of @{Util.count(total)}</span>
         <a class="action-button small" href="/r/@{RequestContext.getRepository.persistedId}?@{Api.Field.Search.FOLDER_ID}=@{folder.persistedId}" target="_blank" rel="noopener">Show in new tab</a>
     </footer>
     }

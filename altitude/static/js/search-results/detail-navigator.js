@@ -13,7 +13,7 @@ import {
     describeInMediaSession,
     unloadVideo,
 } from "../common/video-playback.js"
-import { assetIdOf } from "./cells.js"
+import { assetIdOf, cellsOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
@@ -124,7 +124,16 @@ export function createSearchDetailCoordinator({
         return getActiveModalHost() === ModalHost.assetDetail
     }
 
+    /**
+     * The cell navigation starts from. A search that swapped the grid under the open modal (the one a
+     * Curation write runs as it settles) leaves it disconnected: navigation then goes on from the shown
+     * asset's cell in the new grid, the first when a Location grouping holds several, or from none
+     * while the new grid holds no cell of it.
+     */
     function currentCellEl() {
+        if (currentCell && !currentCell.isConnected) {
+            currentCell = cellsOf(assetIdOf(currentCell))[0] ?? currentCell
+        }
         return currentCell?.isConnected ? currentCell : null
     }
 

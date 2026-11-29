@@ -7,8 +7,8 @@ import altitude.core.models.Asset
 
 /**
  * The group a grouped page row belongs to. All `None` is the "No date", "No location" or "No sequence" group; a Sequence whose
- * matching frames have no capture time has its ID alone. Location groups are ordered by `pathKey`, Sequence groups by
- * `firstCapturedAt`, the first capture of the matching frames.
+ * frames have no capture time has its ID alone. Location groups are ordered by `pathKey`, Sequence groups by `firstCapturedAt`,
+ * the first capture of every frame carrying the Sequence, the trash's included, so a recycle or a restore does not move it.
  */
 enum SearchGroupKey:
   case Day(date: Option[LocalDate])

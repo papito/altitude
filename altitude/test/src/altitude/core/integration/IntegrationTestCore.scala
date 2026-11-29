@@ -446,25 +446,40 @@ abstract class IntegrationTestCore
     (assets.find(_.persistedId == first).get, assets.find(_.persistedId == second).get)
   }
 
-  /** Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`) on the row of `table` with the ID until the cleanup runs */
-  protected def refuse(event: String, table: String, rowId: String): () => Unit = {
-    val (create, drop) = testApp.dataSourceType match {
-      case Const.DbEngineName.POSTGRES =>
+  /**
+   * Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`, `UPDATE`) on the row of `table` with the ID until the
+   * cleanup runs. On PostgreSQL the refusal can carry a `sqlState` (`40P01`, as a deadlock's victim fails) and hold for the first
+   * such statement only (`once`), so a transaction run again gets through. A run killed before its cleanup leaves the trigger
+   * behind in PostgreSQL's test database, which keeps its schema between runs, so the next call there replaces it.
+   */
+  protected def refuse(
+      event: String,
+      table: String,
+      rowId: String,
+      sqlState: Option[String] = None,
+      once: Boolean = false): () => Unit = {
+    val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
+    require(isPostgres || (sqlState.isEmpty && !once), "Only PostgreSQL refuses with a SQLState or once")
+    val (create, drop) =
+      if (isPostgres) {
+        val raise = s"RAISE EXCEPTION 'Refused by the test'${sqlState.fold("")(state => s" USING ERRCODE = '$state'")};"
+        val body = if (once) s"IF nextval('refused_by_test') = 1 THEN $raise END IF; RETURN COALESCE(NEW, OLD);" else raise
         (
           List(
-            "CREATE FUNCTION refused_by_test() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'Refused by the test'; END $$ " +
-              "LANGUAGE plpgsql",
+            s"DROP TRIGGER IF EXISTS refused_by_test ON $table",
+            "DROP SEQUENCE IF EXISTS refused_by_test",
+            "CREATE SEQUENCE refused_by_test",
+            s"CREATE OR REPLACE FUNCTION refused_by_test() RETURNS trigger AS $$$$ BEGIN $body END $$$$ LANGUAGE plpgsql",
             s"CREATE TRIGGER refused_by_test BEFORE $event ON $table FOR EACH ROW WHEN (OLD.id = '$rowId') " +
               "EXECUTE FUNCTION refused_by_test()"
           ),
-          List(s"DROP TRIGGER refused_by_test ON $table", "DROP FUNCTION refused_by_test()"))
-      case _ =>
+          List(s"DROP TRIGGER refused_by_test ON $table", "DROP FUNCTION refused_by_test()", "DROP SEQUENCE refused_by_test"))
+      } else
         (
           List(
             s"CREATE TRIGGER refused_by_test BEFORE $event ON $table WHEN OLD.id = '$rowId' " +
               "BEGIN SELECT RAISE(ABORT, 'Refused by the test'); END"),
           List("DROP TRIGGER refused_by_test"))
-    }
 
     testApp.txManager.withTransaction(create.foreach(update(_)))
     () => testApp.txManager.withTransaction(drop.foreach(update(_)))

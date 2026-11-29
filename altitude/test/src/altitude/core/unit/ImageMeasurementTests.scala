@@ -136,6 +136,32 @@ import altitude.core.util.ImageMeasurement
     List(sharp, soft, softer).foreach(_.release())
   }
 
+  test("A strip too thin to keep a pixel across when fitted is measured, with its hash") {
+
+    /**
+     * Setup:
+     *
+     * Flat mid-gray strips of 3000x1 and 1x3000, past 2560:1, where fitting the long side into the measurement box would round
+     * the short side to no pixel; and a 2000x2 strip, whose short side keeps one.
+     *
+     * Assertions:
+     *
+     * Each is measured, its short side kept at one pixel: an Image quality at mid luminance, a hash and a Histogram holding every
+     * pixel, rather than a failed measurement that would leave the image with no hash and so out of any Sequence.
+     */
+    List((3000, 1), (1, 3000), (2000, 2)).foreach {
+      (width, height) =>
+        withClue(s"${width}x$height: ") {
+          val image = new Mat(height, width, CvType.CV_8UC3, new Scalar(128, 128, 128))
+          try
+            val measurement = ImageMeasurement.measure(image, Nil)
+            measurement.quality.luminance shouldBe (128.0 / 255) +- 0.01
+            measurement.histogram.luminance.sum shouldBe 1.0f +- 1e-4f
+          finally image.release()
+        }
+    }
+  }
+
   test("A flat white image clips, a flat black one crushes, and a mid-gray does neither") {
 
     /**

@@ -1,6 +1,7 @@
 @import altitude.core.Const
 @import altitude.core.models.Import
 @import altitude.core.models.ImportOutcome
+@import altitude.core.util.Util
 
 @(anImport: Import, isPushed: Boolean = false)
 
@@ -10,7 +11,7 @@
    bar shows, so the bar is hidden from a screen reader.
    The status feed renders this element to replace the one of its ID (`isPushed`), with the title out of band. It reads
    no request context: the actor that renders it has none. *@
-@count(n: Int) = @{ f"$n%,d" }
+@count(n: Int) = @{ Util.count(n) }
 
 <div id="@Const.ImportHistory.statusId(anImport.persistedId)" class="status@if(anImport.isInProgress) { in-progress}">
     <div class="bar" aria-hidden="true">

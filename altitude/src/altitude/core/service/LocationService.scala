@@ -14,8 +14,9 @@ import altitude.core.util.Util
  * Categories and Locations, one table and one name pool per repository. Nothing here touches an asset, only membership rows; a
  * recycled asset leaves every Location (`LibraryService.recycleAssets`), and a purge's row delete cascades its memberships.
  */
-class LocationService(val app: Altitude) extends BaseService[Location]:
+class LocationService(val app: Altitude) extends MembershipService[Location]:
   override protected val dao: LocationDao = app.DAO.location
+  override protected val rowsName: String = "Locations"
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Location.NAME, Api.Constraints.MAX_LOCATION_NAME_LENGTH)

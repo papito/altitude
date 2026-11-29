@@ -36,7 +36,9 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
      *
      * Edge cases:
      *
-     * An IPTC date with no time resolves to midnight, while a GPS date stamp with no time stamp resolves to nothing.
+     * An IPTC date with no time resolves to midnight, while a GPS date stamp with no time stamp resolves to nothing. An XMP date
+     * with no time resolves to midnight too, recorded as a date alone, and `xmp:ModifyDate` as a modification time: neither is
+     * the camera's clock.
      */
     val expected = LocalDateTime.of(2024, 7, 4, 8, 9, 10)
     val examples = List(
@@ -51,9 +53,12 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
         ("GPS", "GPS Date Stamp", "2024:07:04"),
         ("GPS", "GPS Time-Stamp", "08:09:10.123 UTC"))
     ) ++
-      List("xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal", "xmp:ModifyDate").map {
+      List("xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal").map {
         key => CaptureDateSource.XmpCreateDate -> inputs(("XMP", key, "2024-07-04T08:09:10-12:00"))
-      } ++ List("PNG-tEXt", "PNG-iTXt", "PNG-zTXt").map {
+      } ++ List(CaptureDateSource.XmpModifyDate -> inputs(("XMP", "xmp:ModifyDate", "2024-07-04T08:09:10-12:00"))) ++ List(
+        "PNG-tEXt",
+        "PNG-iTXt",
+        "PNG-zTXt").map {
         directory => CaptureDateSource.PngCreationTime -> inputs((directory, "Creation Time", "Thu, 4 Jul 2024 08:09:10 GMT"))
       }
     examples.foreach {
@@ -63,6 +68,11 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateResolver.resolve(inputs(("IPTC", "Date Created", "2024:07:04")), ceiling).map(_.at) shouldBe
       Some(LocalDateTime.of(2024, 7, 4, 0, 0))
     CaptureDateResolver.resolve(inputs(("GPS", "GPS Date Stamp", "2024:07:04")), ceiling) shouldBe None
+    List("xmp:CreateDate", "photoshop:DateCreated", "exif:DateTimeOriginal").foreach {
+      key =>
+        CaptureDateResolver.resolve(inputs(("XMP", key, "2024-07-04")), ceiling) shouldBe
+          Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpDateOnly))
+    }
   }
 
   test("The camera's subsecond tag refines the EXIF original and digitized wall clocks, and no other") {
@@ -193,32 +203,35 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     /**
      * Setup:
      *
-     * Metadata with a date in every metadata source, each on a different day of January 2024; and a second set with an EXIF
-     * original at the 1970 epoch sentinel, an XMP create date three days past the ceiling, and a plausible Photoshop date.
+     * Metadata with a date in every metadata source, each on a different day of January 2024 but the three XMP ones (a time, a
+     * date alone and a modification time) on the 4th; and a second set with an EXIF original at the 1970 epoch sentinel, an XMP
+     * create date three days past the ceiling, and a plausible Photoshop date with no time.
      *
      * Assertions:
      *
-     * The candidates come back in priority order, one for every source but the filename, and dropping the sources one at a time
-     * from the top lets the next one win. Implausible values, though ranked higher, stay among the candidates while resolution
-     * skips them for the first plausible one.
+     * The candidates come back in priority order, one for every source but the filename, an XMP date alone and the XMP
+     * modification time last, and dropping the sources one at a time from the top lets the next one win. Implausible values,
+     * though ranked higher, stay among the candidates while resolution skips them for the first plausible one.
      */
-    val fields = List(
-      ("Exif SubIFD", "Date/Time Original", "2024:01:01 01:00:00"),
-      ("Exif SubIFD", "Date/Time Digitized", "2024:01:02 01:00:00"),
-      ("Exif IFD0", "Date/Time", "2024:01:03 01:00:00"),
-      ("XMP", "xmp:CreateDate", "2024-01-04T01:00:00Z"),
-      ("IPTC", "Date Created", "2024:01:05"),
-      ("PNG-tEXt", "Creation Time", "2024:01:06"),
-      ("QuickTime Metadata", "Creation Date", "2024-01-07T01:00:00+0100"),
-      ("PNG-tIME", "Last Modification Time", "2024:01:08 01:00:00"),
-      ("MP4", "Creation Time", "Tue Jan 09 01:00:00 UTC 2024"),
-      ("GPS", "GPS Date Stamp", "2024:01:10"),
-      ("GPS", "GPS Time-Stamp", "01:00:00 UTC")
+    // The fields of each source, in its priority order
+    val bySource = List(
+      List(("Exif SubIFD", "Date/Time Original", "2024:01:01 01:00:00")),
+      List(("Exif SubIFD", "Date/Time Digitized", "2024:01:02 01:00:00")),
+      List(("Exif IFD0", "Date/Time", "2024:01:03 01:00:00")),
+      List(("XMP", "xmp:CreateDate", "2024-01-04T01:00:00Z")),
+      List(("IPTC", "Date Created", "2024:01:05")),
+      List(("PNG-tEXt", "Creation Time", "2024:01:06")),
+      List(("QuickTime Metadata", "Creation Date", "2024-01-07T01:00:00+0100")),
+      List(("PNG-tIME", "Last Modification Time", "2024:01:08 01:00:00")),
+      List(("MP4", "Creation Time", "Tue Jan 09 01:00:00 UTC 2024")),
+      List(("GPS", "GPS Date Stamp", "2024:01:10"), ("GPS", "GPS Time-Stamp", "01:00:00 UTC")),
+      List(("XMP", "photoshop:DateCreated", "2024-01-04")),
+      List(("XMP", "xmp:ModifyDate", "2024-01-04T02:00:00Z"))
     )
     val expectedSources = CaptureDateSource.values.toList.filterNot(_ == CaptureDateSource.FileName)
-    CaptureDateResolver.candidates(inputs(fields*)).map(_.source) shouldBe expectedSources
+    CaptureDateResolver.candidates(inputs(bySource.flatten*)).map(_.source) shouldBe expectedSources
     expectedSources.indices.foreach {
-      n => CaptureDateResolver.resolve(inputs(fields.drop(n)*), ceiling).map(_.source) shouldBe Some(expectedSources(n))
+      n => CaptureDateResolver.resolve(inputs(bySource.drop(n).flatten*), ceiling).map(_.source) shouldBe Some(expectedSources(n))
     }
     val fallback = inputs(
       ("Exif SubIFD", "Date/Time Original", "1970:01:01 00:00:00"),
@@ -227,7 +240,41 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     )
     CaptureDateResolver.candidates(fallback).size shouldBe 3
     CaptureDateResolver.resolve(fallback, ceiling) shouldBe
-      Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpCreateDate))
+      Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpDateOnly))
+  }
+
+  test("An XMP date with no time and the XMP modification time give way to any capture time with a time of day") {
+
+    /**
+     * Setup:
+     *
+     * A date-only `photoshop:DateCreated` beside, in turn, a timed XMP `exif:DateTimeOriginal`, an IPTC date with its time, and a
+     * file name that spells a time; then an `xmp:ModifyDate` beside the same file name, and the date-only and modification dates
+     * together with nothing else.
+     *
+     * Assertions:
+     *
+     * The timed capture wins each time, however low its rung: midnight of a date alone, or the time an export saved the file,
+     * would otherwise date the frame and hide the time it was taken. With nothing timed, the date alone wins over the
+     * modification time, as a creation date names the day the photo was taken.
+     */
+    val dateAlone = ("XMP", "photoshop:DateCreated", "2024-07-04")
+    val modified = ("XMP", "xmp:ModifyDate", "2024-07-09T10:00:00Z")
+    val taken = LocalDateTime.of(2024, 7, 4, 8, 9, 10)
+    def named(fileName: String, fields: (String, String, String)*): CaptureDateInputs =
+      inputs(fields*).copy(fileName = fileName)
+
+    CaptureDateResolver.resolve(inputs(dateAlone, ("XMP", "exif:DateTimeOriginal", "2024-07-04T08:09:10")), ceiling) shouldBe
+      Some(CaptureDate(taken, CaptureDateSource.XmpCreateDate))
+    CaptureDateResolver.resolve(
+      inputs(dateAlone, ("IPTC", "Date Created", "2024:07:04"), ("IPTC", "Time Created", "08:09:10")),
+      ceiling) shouldBe Some(CaptureDate(taken, CaptureDateSource.IptcCreated))
+    CaptureDateResolver.resolve(named("IMG_20240704_080910.jpg", dateAlone), ceiling) shouldBe
+      Some(CaptureDate(taken, CaptureDateSource.FileName))
+    CaptureDateResolver.resolve(named("IMG_20240704_080910.jpg", modified), ceiling) shouldBe
+      Some(CaptureDate(taken, CaptureDateSource.FileName))
+    CaptureDateResolver.resolve(inputs(modified, dateAlone), ceiling) shouldBe
+      Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpDateOnly))
   }
 
   test("Capture metadata spells a wall clock, regardless of offset, precision or separators") {

@@ -40,7 +40,8 @@ import altitude.core.util.CurationRule
       sequence: Option[String] = None,
       faces: List[Face] = Nil,
       capturedAt: Option[LocalDateTime] = Some(takenAt),
-      importedAt: Option[LocalDateTime] = None): CurationFrame =
+      importedAt: Option[LocalDateTime] = None,
+      size: (Int, Int) = (0, 0)): CurationFrame =
     CurationFrame(
       asset = Asset(
         id = Some(id),
@@ -54,7 +55,9 @@ import altitude.core.util.CurationRule
         imageQuality = quality,
         sequenceId = sequence,
         originalCreatedAt = capturedAt,
-        createdAt = importedAt
+        createdAt = importedAt,
+        width = size._1,
+        height = size._2
       ),
       faces = faces,
       inAlbumOrLocation = false
@@ -151,6 +154,36 @@ import altitude.core.util.CurationRule
 
     bundlesOf(set) shouldBe List(BundleKind.Blurry -> List("middle"))
     bundledFrame(set, "middle").reasons shouldBe List(FaceSharpness("anna", 40, 100))
+  }
+
+  test("Blurry: a similar size is judged at the measurement box, so frames of two resolutions compare by their framing") {
+
+    /**
+     * Setup:
+     *
+     * A Person in a 6,000 × 4,000 frame and in a 1,500 × 1,000 one, framed alike: a box four times as wide in the larger frame,
+     * the other Face under half as sharp. Then the same boxes, 200 pixels wide in both frames.
+     *
+     * Assertions:
+     *
+     * Face sharpness is measured with each frame fitted into `MEASUREMENT_BOX_SIZE`, so the boxes are compared at that fit: the
+     * framed-alike Faces are the same size there and the softer frame is Blurry, while the boxes of one pixel width are 16 times
+     * apart in area there and are never compared.
+     */
+    val large = (6000, 4000)
+    val small = (1500, 1000)
+    val framedAlike = assess(
+      frame("a", size = large, faces = List(face("anna", sharpness = Some(100), width = 400, height = 400))),
+      frame("b", size = small, faces = List(face("anna", sharpness = Some(40), width = 100, height = 100)))
+    )
+    bundlesOf(framedAlike) shouldBe List(BundleKind.Blurry -> List("b"))
+    bundledFrame(framedAlike, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
+
+    bundlesOf(
+      assess(
+        frame("a", size = large, faces = List(face("anna", sharpness = Some(100), width = 200, height = 200))),
+        frame("b", size = small, faces = List(face("anna", sharpness = Some(40), width = 200, height = 200)))
+      )) shouldBe empty
   }
 
   test("Blurry: any soft Person is enough, and Face sharpness is never compared across Persons") {
@@ -334,8 +367,8 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Alone, no Pick can fix it, so it is no problem. Beside the other frame, its weaker Face is within the gap of the other
-     * frame's, so only the other frame has Poor faces.
+     * Alone, no Pick can fix it, so it is no problem. Beside the other frame, it is judged by its better Face, so only the other
+     * frame has Poor faces.
      */
     val twins = frame("twins", faces = List(face("anna", quality = 22), face("anna", quality = 15)))
     bundlesOf(assess(twins, frame("other"))) shouldBe empty
@@ -345,33 +378,69 @@ import altitude.core.util.CurationRule
     bundledFrame(set, "other").reasons shouldBe List(FaceQuality("anna", 16, 22))
   }
 
-  test("Poor faces: in a Sequence, a Person found in at least half of its frames and missing from this one") {
+  test("Poor faces and Blurry: a frame is judged by its best Face of a Person, against the other frames' best") {
 
     /**
      * Setup:
      *
-     * Sequences of four and of three frames with a Person in two frames, then in one. Three frames in no Sequence with the Person
-     * in two. A selection mixing two Sequences and a frame in none.
+     * Two frames each holding one Person twice (twins, or two people merged into one Person): a Face of quality 22 and one of 15,
+     * then a sharp Face and a soft one at one size. Then a frame whose two Faces of the Person are both under the other frame's.
      *
      * Assertions:
      *
-     * With the Person in at least half, the frames without it have Poor faces, with the count as the reason; in fewer, nothing
-     * does. Out of a Sequence the clause does not apply, and it counts only the frames of the Sequence.
+     * With the same pair in both frames neither frame has Poor faces or is Blurry: each frame's better Face matches the other's
+     * best, as the face strip shows a frame's better Face. A frame whose better Face is still under the gap has Poor faces, with
+     * that better Face's quality as the reason.
+     */
+    val pairOfQualities = List(face("anna", quality = 22), face("anna", quality = 15))
+    val qualities = assess(frame("a", faces = pairOfQualities), frame("b", faces = pairOfQualities))
+    bundlesOf(qualities) shouldBe empty
+    idsOf(qualities.contenders) shouldBe List("a", "b")
+
+    val pairOfSharpness = List(face("anna", sharpness = Some(100)), face("anna", sharpness = Some(30)))
+    bundlesOf(assess(frame("a", faces = pairOfSharpness), frame("b", faces = pairOfSharpness))) shouldBe empty
+
+    val bothUnder = assess(
+      frame("a", faces = List(face("anna", quality = 22))),
+      frame("b", faces = List(face("anna", quality = 15), face("anna", quality = 18))))
+    bundlesOf(bothUnder) shouldBe List(BundleKind.PoorFaces -> List("b"))
+    bundledFrame(bothUnder, "b").reasons shouldBe List(FaceQuality("anna", 18, 22))
+
+    val bothSoft = assess(
+      frame("a", faces = List(face("anna", sharpness = Some(100)))),
+      frame("b", faces = List(face("anna", sharpness = Some(20)), face("anna", sharpness = Some(40)))))
+    bundlesOf(bothSoft) shouldBe List(BundleKind.Blurry -> List("b"))
+    bundledFrame(bothSoft, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
+  }
+
+  test("Poor faces: in a Sequence, a Person found in most of its frames and missing from this one") {
+
+    /**
+     * Setup:
+     *
+     * Sequences of four and of three frames with a Person in three frames, two, then one. Three frames in no Sequence with the
+     * Person in two. A selection mixing a Sequence of three, another Sequence and a frame in none.
+     *
+     * Assertions:
+     *
+     * With the Person in more than half, the frames without it have Poor faces, with the count as the reason; in half or fewer,
+     * nothing does. Out of a Sequence the clause does not apply, and it counts only the frames of the Sequence.
      */
     val withAnna = List(face("anna"))
 
-    val half = assess(
+    val most = assess(
       frame("a", sequence = Burst, faces = withAnna),
       frame("b", sequence = Burst, faces = withAnna),
-      frame("c", sequence = Burst),
-      frame("d", sequence = Burst))
-    bundlesOf(half) shouldBe List(BundleKind.PoorFaces -> List("c", "d"))
-    bundledFrame(half, "c").reasons shouldBe List(PersonMissing("anna", 2, 4))
+      frame("c", sequence = Burst, faces = withAnna),
+      frame("d", sequence = Burst)
+    )
+    bundlesOf(most) shouldBe List(BundleKind.PoorFaces -> List("d"))
+    bundledFrame(most, "d").reasons shouldBe List(PersonMissing("anna", 3, 4))
 
     bundlesOf(
       assess(
         frame("a", sequence = Burst, faces = withAnna),
-        frame("b", sequence = Burst),
+        frame("b", sequence = Burst, faces = withAnna),
         frame("c", sequence = Burst),
         frame("d", sequence = Burst))) shouldBe empty
 
@@ -390,11 +459,42 @@ import altitude.core.util.CurationRule
 
     val mixed = assess(
       frame("a", sequence = Burst, faces = withAnna),
-      frame("b", sequence = Burst),
-      frame("c", sequence = OtherBurst),
-      frame("d"))
-    bundlesOf(mixed) shouldBe List(BundleKind.PoorFaces -> List("b"))
-    bundledFrame(mixed, "b").reasons shouldBe List(PersonMissing("anna", 1, 2))
+      frame("b", sequence = Burst, faces = withAnna),
+      frame("c", sequence = Burst),
+      frame("d", sequence = OtherBurst),
+      frame("e")
+    )
+    bundlesOf(mixed) shouldBe List(BundleKind.PoorFaces -> List("c"))
+    bundledFrame(mixed, "c").reasons shouldBe List(PersonMissing("anna", 2, 3))
+  }
+
+  test("Poor faces: a Person in half of a Sequence's frames, or in one of two, is missing from none") {
+
+    /**
+     * Setup:
+     *
+     * Sequences of two frames, each frame holding a Person of its own (a face recognized as a new person, or a background face
+     * found in one frame), then the same Person in one frame alone. A Sequence of four frames split two and two between two
+     * Persons.
+     *
+     * Assertions:
+     *
+     * No frame has Poor faces, so a set split between halves keeps its Contenders and nothing bundles every frame.
+     */
+    val split =
+      assess(frame("a", sequence = Burst, faces = List(face("anna"))), frame("b", sequence = Burst, faces = List(face("ben"))))
+    bundlesOf(split) shouldBe empty
+    idsOf(split.contenders) shouldBe List("a", "b")
+
+    bundlesOf(assess(frame("a", sequence = Burst, faces = List(face("anna"))), frame("b", sequence = Burst))) shouldBe empty
+
+    bundlesOf(
+      assess(
+        frame("a", sequence = Burst, faces = List(face("anna"))),
+        frame("b", sequence = Burst, faces = List(face("anna"))),
+        frame("c", sequence = Burst, faces = List(face("ben"))),
+        frame("d", sequence = Burst, faces = List(face("ben")))
+      )) shouldBe empty
   }
 
   test("Too dark and Too bright: the absolute tests, in and out, anywhere in the set") {
@@ -541,18 +641,21 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Different tests give a notice with one reading per test. A shared test gives that reading alone, as the other is not true
-     * of every frame. Both problems give both notices, Too dark first.
+     * Different tests give a notice with one reading per test, marked as any of them, since each holds for one frame. A shared
+     * test gives that reading alone, as the other is not true of every frame, and it holds for each. Both problems give both
+     * notices, Too dark first.
      */
     val mixed = assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(luminance = 0.1)))
     mixed.notices shouldBe List(
       CurationNotice(
         BundleKind.TooDark,
-        List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05), Exposure(ExposureMeasure.DarkLuminance, 0.1, 0.15))))
+        List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05), Exposure(ExposureMeasure.DarkLuminance, 0.1, 0.15)),
+        anyOf = true))
     bundlesOf(mixed) shouldBe empty
 
     val shared = assess(frame("a", measuring(crushed = 0.1, luminance = 0.1)), frame("b", measuring(crushed = 0.2)))
-    shared.notices shouldBe List(CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05))))
+    shared.notices shouldBe List(
+      CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05)), anyOf = false))
 
     val both = assess(frame("a", measuring(crushed = 0.1, clipped = 0.1)), frame("b", measuring(crushed = 0.2, clipped = 0.2)))
     both.notices.map(_.kind) shouldBe List(BundleKind.TooDark, BundleKind.TooBright)
@@ -645,7 +748,8 @@ import altitude.core.util.CurationRule
      *
      * The unmeasured frame is a Contender, marked unmeasured, even with a poor Face or a missing Person. Its Face still sets the
      * Person's best for the measured frames, but it is neither the sharpest nor the nearest of its Sequence. Since nothing is
-     * known of it, no notice covers every frame, and it can be the sole Contender.
+     * known of it, no notice covers every frame. It is never the sole Contender, the rule's suggestion: it is in no Bundle for
+     * what is not known of it.
      */
     val poorFace = assess(
       frame("unmeasured", None, faces = List(face("anna", quality = 10))),
@@ -668,13 +772,17 @@ import altitude.core.util.CurationRule
     )
     bundlesOf(sequence) shouldBe empty
 
-    val missing = assess(frame("unmeasured", None, Burst), frame("a", sequence = Burst, faces = List(face("anna"))))
+    val missing = assess(
+      frame("unmeasured", None, Burst),
+      frame("a", sequence = Burst, faces = List(face("anna"))),
+      frame("b", sequence = Burst, faces = List(face("anna"))))
     bundlesOf(missing) shouldBe empty
 
     val dark = assess(frame("unmeasured", None), frame("a", measuring(crushed = 0.1)))
     dark.notices shouldBe empty
     bundlesOf(dark) shouldBe List(BundleKind.TooDark -> List("a"))
-    dark.soleContender.map(_.asset.id.get) shouldBe Some("unmeasured")
+    idsOf(dark.contenders) shouldBe List("unmeasured")
+    dark.soleContender shouldBe None
   }
 
   test("Too close to call: no Bundle means no suggestion, and a sole Contender is the one suggestion") {
