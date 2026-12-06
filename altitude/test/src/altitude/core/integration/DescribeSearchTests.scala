@@ -117,11 +117,11 @@ object DescribeSearchTests {
   private def triaged(relPath: String): Asset =
     testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(relPath))
 
-  /** A fixture image imported and moved out of triage into `folder`, the root folder by default */
+  /** A fixture image imported and sorted out of triage into `folder`, the root folder by default */
   private def sorted(relPath: String, folder: Option[Folder] = None): Asset = {
     val asset = triaged(relPath)
     testApp.service.library
-      .moveAssetsToFolder(Set(asset.persistedId), folder.fold(testContext.repository.rootFolderId)(_.persistedId))
+      .sortAssetsIntoFolder(Set(asset.persistedId), folder.fold(testContext.repository.rootFolderId)(_.persistedId))
     asset
   }
 

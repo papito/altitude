@@ -238,7 +238,7 @@ opens on what the view shows: in Browse on All while triaged items are shown
 and on Library while they are not, in Triage on Triage. A pick lasts for the
 search it is made for and is not remembered. The results of Triage are shown
 in Triage, and the others in Browse. While Triage is picked the panel has no
-folder filter, since a folder holds no triaged asset. A Guest, who sees no
+folder filter, since Triage searches no folder. A Guest, who sees no
 triaged asset, has no such row. Library is a label of this row alone: the
 term Library stays the whole of it, Triage and Trash included.
 _Avoid_: Scope, Search scope, Mode.
@@ -340,8 +340,8 @@ allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 
 **Organize**:
-The Permission to arrange a Library: sort assets out of Triage into folders,
-move sorted assets, manage folders, albums, Locations and Categories, and merge
+The Permission to arrange a Library: move assets into folders (a triaged one
+stays in Triage), manage folders, albums, Locations and Categories, and merge
 or hide People. An upload that skips Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
@@ -448,9 +448,10 @@ browser remembers.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
-The view of imported assets not yet sorted into a folder. The explorer there
+The view of imported assets not yet sorted. A triaged asset moved into a
+folder stays in Triage; only sorting takes it out. The explorer there
 manages folders, Locations and People, and searches People and Locations
-among the triaged assets alone; a folder holds no triaged asset, so it is
+among the triaged assets alone; Triage searches no folder, so a folder is
 only described. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.

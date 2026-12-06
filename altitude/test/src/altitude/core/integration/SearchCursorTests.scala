@@ -1063,7 +1063,7 @@ import altitude.core.util.*
      * Setup:
      *
      * A Sequence of frames at 10:00:00 and 10:00:40, and another of frames at 10:00:10 and 10:00:20, read three a page by capture
-     * time, so the first page ends inside the second Sequence. The first Sequence's 10:00:00 frame is then moved into a folder,
+     * time, so the first page ends inside the second Sequence. The first Sequence's 10:00:00 frame is then sorted into a folder,
      * which takes it out of triage and so out of the Sequence.
      *
      * Assertions:
@@ -1082,7 +1082,7 @@ import altitude.core.util.*
 
     val first = firstPage(grouping, sort, rpp = 3)
     ids(first) shouldEqual List(moved.head.id, moved(1).id, overtaken.head.id)
-    testApp.service.library.moveAssetsToFolder(Set(moved.head.id), RequestContext.getRepository.rootFolderId)
+    testApp.service.library.sortAssetsIntoFolder(Set(moved.head.id), RequestContext.getRepository.rootFolderId)
 
     val second = continue(first.nextCursor.get, grouping, sort, rpp = 3)
     second.groups.map(_.key.cursorGroupId) shouldEqual List(Some(overtakenId), Some(movedId), None)

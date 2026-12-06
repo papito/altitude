@@ -884,37 +884,37 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceOf(part))
   }
 
-  test("A Sequence's resolve leaves a frame moved out of triage meanwhile, and a selection's recycles it") {
+  test("A Sequence's resolve leaves a frame sorted out of triage meanwhile, and a selection's recycles it") {
 
     /**
      * Setup:
      *
-     * A burst of three frames whose second is moved into a folder after its set was read (another tab or account), then the set
-     * resolved as the Sequence's with the first as the Pick. Then another burst of three, with its second moved the same way,
+     * A burst of three frames whose second is sorted into a folder after its set was read (another tab or account), then the set
+     * resolved as the Sequence's with the first as the Pick. Then another burst of three, with its second sorted the same way,
      * resolved as a selection of the same frames.
      *
      * Assertions:
      *
-     * The Sequence's resolve recycles only the frame still in the Sequence, and answers that frame alone: the moved frame stays
+     * The Sequence's resolve recycles only the frame still in the Sequence, and answers that frame alone: the sorted frame stays
      * live in its folder. The Pick then holds every live frame of the Sequence, so it leaves it. The selection's resolve recycles
-     * the moved frame as well, since a selection names its assets wherever they are.
+     * the sorted frame as well, since a selection names its assets wherever they are.
      */
     val rootFolderId = RequestContext.getRepository.rootFolderId
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
-    testApp.service.library.moveAssetsToFolder(Set(frames(1).persistedId), rootFolderId)
+    testApp.service.library.sortAssetsIntoFolder(Set(frames(1).persistedId), rootFolderId)
 
     answered(curation.resolve(ids(frames.take(1)), ids(frames.tail), Some(sequenceId))) shouldBe
       (Map(frames.head.persistedId -> sequenceId), ids(frames.drop(2)))
 
-    val moved = stored(frames(1))
-    (moved.isRecycled, moved.isTriaged, moved.folderId) shouldBe (false, false, rootFolderId)
+    val sorted = stored(frames(1))
+    (sorted.isRecycled, sorted.isTriaged, sorted.folderId) shouldBe (false, false, rootFolderId)
     stored(frames(2)).isRecycled shouldBe true
     stored(frames.head).sequenceId shouldBe None
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
 
     val selected = burst(3, startingAt = 30, frames = 3, model = "Nikon Z8")
-    testApp.service.library.moveAssetsToFolder(Set(selected(1).persistedId), rootFolderId)
+    testApp.service.library.sortAssetsIntoFolder(Set(selected(1).persistedId), rootFolderId)
 
     curation.resolve(ids(selected.take(1)), ids(selected.tail), None).recycled shouldBe ids(selected.tail)
 
@@ -1034,24 +1034,24 @@ import altitude.core.service.FaceDetectionService
     stored(pick).sequenceId shouldBe None
   }
 
-  test("A reopen and a move of its frames at once both commit") {
+  test("A reopen and a sort of its frames at once both commit") {
 
     /**
      * Setup:
      *
-     * Two triaged assets: the one of the higher ID recycled. A third transaction holds the other; then a move of both into the
+     * Two triaged assets: the one of the higher ID recycled. A third transaction holds the other; then a sort of both into the
      * root folder starts and waits on it; then a reopen of a set keeping the lower and having recycled the higher, putting the
      * Pick back in a Sequence, starts and waits; then the lower is let go (`whileHolding`).
      *
      * Assertions:
      *
-     * Neither fails. The move, first in line, sorts both out of the trash and triage; the reopen then finds nothing to restore
+     * Neither fails. The sort, first in line, takes both out of the trash and triage; the reopen then finds nothing to restore
      * and leaves the sorted Pick out of the Sequence.
      *
      * Edge cases:
      *
      * A reopen that restores the recycled asset and then stamps the Pick would hold the higher ID while waiting on the lower,
-     * which the move holds while it waits on the higher: a deadlock PostgreSQL ends by failing one of them.
+     * which the sort holds while it waits on the higher: a deadlock PostgreSQL ends by failing one of them.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val List(pick, recycled) = List.fill(2)(testContext.persistAsset(isTriaged = true)).sortBy(_.persistedId)
@@ -1060,7 +1060,7 @@ import altitude.core.service.FaceDetectionService
     val reopened = new java.util.concurrent.atomic.AtomicReference[Option[RestoreResult]](None)
 
     whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", pick.persistedId): Unit)(
-      () => testApp.service.library.moveAssetsToFolder(ids(List(pick, recycled)), rootFolderId),
+      () => testApp.service.library.sortAssetsIntoFolder(ids(List(pick, recycled)), rootFolderId),
       () =>
         reopened.set(
           Some(curation.reopen(
@@ -1283,12 +1283,12 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold()
   }
 
-  test("A Pick moved into a folder before a reopen stays sorted") {
+  test("A Pick sorted into a folder before a reopen stays sorted") {
 
     /**
      * Setup:
      *
-     * A burst of three frames resolved with one Pick, the Pick moved out of triage into a folder, then a reopen.
+     * A burst of three frames resolved with one Pick, the Pick sorted out of triage into a folder, then a reopen.
      *
      * Assertions:
      *
@@ -1301,13 +1301,13 @@ import altitude.core.service.FaceDetectionService
     val others = ids(frames.tail)
     val outcome = curation.resolve(picks, others, None)
 
-    testApp.service.library.moveAssetsToFolder(picks, RequestContext.getRepository.rootFolderId)
+    testApp.service.library.sortAssetsIntoFolder(picks, RequestContext.getRepository.rootFolderId)
 
     curation.reopen(outcome.undo) shouldBe RestoreResult(restored = others, duplicates = Set.empty)
 
-    val moved = stored(frames.head)
-    moved.isTriaged shouldBe false
-    moved.sequenceId shouldBe None
+    val sorted = stored(frames.head)
+    sorted.isTriaged shouldBe false
+    sorted.sequenceId shouldBe None
     frames.tail.map(stored(_).sequenceId).distinct shouldBe List(Some(sequenceId))
     queueShouldHold(sequenceId)
     curation.queue().map(_.members) shouldBe List(2)
@@ -1344,17 +1344,17 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames resolved with the first as the Pick, the recycled frame then moved out of the trash into a folder,
-     * which sorts it out of the Sequence; then the resolve's Undo.
+     * A burst of two frames resolved with the first as the Pick, the recycled frame then sorted out of the trash into a folder,
+     * which takes it out of the Sequence; then the resolve's Undo.
      *
      * Assertions:
      *
      * No frame carries the Sequence any more, and the Undo gives it to the Pick alone, so the Pick stays out of it: a lone image
-     * is never a Sequence. The moved frame is no longer in the trash and is not restored.
+     * is never a Sequence. The sorted frame is no longer in the trash and is not restored.
      */
     val frames = burst(0)
     val outcome = curation.resolve(ids(frames.take(1)), ids(frames.tail), None)
-    testApp.service.library.moveAssetsToFolder(ids(frames.tail), RequestContext.getRepository.rootFolderId)
+    testApp.service.library.sortAssetsIntoFolder(ids(frames.tail), RequestContext.getRepository.rootFolderId)
 
     curation.reopen(outcome.undo) shouldBe RestoreResult(restored = Set.empty, duplicates = Set.empty)
 

@@ -699,7 +699,7 @@ import altitude.core.util.NameKey
     /**
      * Setup:
      *
-     * The standard folder tree, with a triaged asset moved into folder1.
+     * The standard folder tree, with a triaged asset sorted into folder1.
      *
      * Assertions:
      *
@@ -710,7 +710,7 @@ import altitude.core.util.NameKey
 
     treeCounts(rootFolderId) shouldEqual 0
 
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), f.folder1.persistedId)
+    testApp.service.library.sortAssetsIntoFolder(Set(asset.persistedId), f.folder1.persistedId)
 
     val counts = treeCounts
     counts(f.folder1.persistedId) shouldEqual 1

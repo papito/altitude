@@ -62,19 +62,10 @@ export function createAssetActions({
     }
 
     // An asset can have several cells (a Location grouping shows it under each of its Locations)
-    function removeTriageStyling(assetIds) {
-        for (const assetId of assetIds) {
-            for (const cellEl of cellsOf(assetId)) {
-                delete cellEl.dataset.isTriaged
-                cellEl.querySelector(".triage-marker")?.remove()
-            }
-        }
-    }
-
     /*
-     * While a move is in flight the triage marker stays hidden (`.move-pending` in
-     * search_results.css), so a successful move never repaints it between the drop and
-     * `removeTriageStyling()` deleting it.
+     * While a move is in flight the cell's markers stay hidden (`.move-pending` in
+     * search_results.css), so a cell that a successful move takes off the grid never repaints them
+     * between the drop and its removal.
      */
     function setMovePending(assetIds, isPending) {
         for (const assetId of assetIds) {
@@ -124,10 +115,14 @@ export function createAssetActions({
     }
 
     function shouldRemoveFromGrid(destinationFolderId) {
-        // A move takes an asset out of Triage and out of the Trash alike
+        // A move takes an asset out of the Trash. A triaged asset stays in Triage, so its cell stays
+        // in the Triage view, and the Triage view has no folder to leave
         const currentView = Alpine.store(Const.state.currentView)
-        if (currentView.isTriageView() || currentView.isTrashBinView()) {
+        if (currentView.isTrashBinView()) {
             return true
+        }
+        if (currentView.isTriageView()) {
+            return false
         }
 
         const viewedFolderId = context.getCurrentFolderId()
@@ -182,8 +177,6 @@ export function createAssetActions({
                 duplicates,
                 notDone: "not moved",
             })
-
-            removeTriageStyling(moved)
 
             if (shouldRemoveFromGrid(folderId)) {
                 removeAssetsFromGrid(moved)

@@ -211,7 +211,7 @@ further down the purge (`DeletePersonFilesFlow`): its row, files and Faces stay,
 queue again, so the cover's key (below) never drops a cover without a repick. An import the pipeline drops, or one a crash
 cut off (pruned at startup), is undone (`LibraryService.discardImport`): a cover on one of its faces moves off it as on
 purge, the assets it added to the counts are given back, its faces and their files go, and a person it started, left with
-no face, is deleted. Moving a live asset between folders or out of triage does not touch the counts.
+no face, is deleted. Moving a live asset into a folder, or sorting it out of triage, does not touch the counts.
 
 A person with no cover, no Face of theirs being left to be one, shows a placeholder in its place (`.no-cover`, `fa-user`)
 in the People tab, the results title and the merge modal. `person.cover_face_id` references `face (id)` with

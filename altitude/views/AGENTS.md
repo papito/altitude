@@ -1021,7 +1021,7 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
 - An appended page shows no asset twice: a cell it brings whose ID the grid already holds is dropped as it lands
   (`dropRepeatedCells`, on the settle of a page `loadNextPage` asked for, before its last cell is observed), so the
   asset keeps the cell it had. Keyset pages repeat one when the order moved under the cursor: a Sequence's first capture
-  moved by a move out of triage, a merge or an Undo (**Group by Sequence** in `altitude/AGENTS.md`), or a Pick Curation
+  moved by a sort out of triage, a merge or an Undo (**Group by Sequence** in `altitude/AGENTS.md`), or a Pick Curation
   cleared now matching under No sequence. The footer total and the headers' counts are the server's counts of matches,
   which a repeat leaves as they are. The page's last cell can be one, so the cursor goes on (`keepingCursor`), and a
   header the page brought with no cell left under it goes, unless it is the grid's last element holding the cursor for
@@ -2146,7 +2146,7 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   search the panel will run (`pickOfPanelSearch`): in Triage the Triage view; in Browse the repository view with the
   triage filter in force; anywhere else the repository view with the choice remembered in the browser
   (`rememberedTriaged`), for a member alone (`context.seesTriaged()`), since a Guest is refused the filter. A folder's
-  Search here is Browse's even from Triage, since a folder holds no triaged asset.
+  Search here is Browse's even from Triage, since Triage searches no folder.
 
   The read goes through the axios client, not htmx, so only the latest opening's answer is put in; a failure is an
   error snackbar and closes the panel. The panel is invisible while empty (`.search-panel:empty`). Focus goes to

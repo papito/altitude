@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.shouldBe
 
@@ -81,6 +82,63 @@ import altitude.core.util.Query
     for (asset <- assets) {
       testApp.service.asset.getById(asset.persistedId).folderId shouldBe folders.last.persistedId
     }
+  }
+
+  test("A move into a folder keeps a triaged asset in Triage and in its Sequence") {
+
+    /**
+     * Setup:
+     *
+     * A folder and two triaged assets in one Sequence; the first is moved into the folder.
+     *
+     * Assertions:
+     *
+     * The moved asset is in the folder and still triaged, in its Sequence, and the stats still count both assets in Triage.
+     */
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val frames = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    val sequenceId = UUID.randomUUID().toString
+    testContext.setAssetSequence(frames, sequenceId)
+
+    testApp.service.library.moveAssetsToFolder(Set(frames.head.persistedId), folder.persistedId)
+
+    val moved = testApp.service.asset.getById(frames.head.persistedId)
+    (moved.folderId, moved.isTriaged, moved.sequenceId) shouldBe (folder.persistedId, true, Some(sequenceId))
+    val stats = testApp.service.stats.getStats
+    (stats.getStatValue(Stats.TRIAGE_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (2, 0)
+  }
+
+  test("Sorting takes assets out of Triage into a folder") {
+
+    /**
+     * Setup:
+     *
+     * A folder, two triaged assets in one Sequence and a third triaged asset recycled from Triage; the first and the recycled one
+     * are sorted into the folder.
+     *
+     * Assertions:
+     *
+     * Both sorted assets are in the folder, out of Triage and in no Sequence, the recycled one out of the Trash too; the stats
+     * count them sorted and the other frame still in Triage.
+     */
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val frames = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    testContext.setAssetSequence(frames, UUID.randomUUID().toString)
+    val recycled = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+    testApp.service.library.sortAssetsIntoFolder(Set(frames.head.persistedId, recycled.persistedId), folder.persistedId)
+
+    for (asset <- List(frames.head, recycled)) {
+      val sorted = testApp.service.asset.getById(asset.persistedId)
+      (sorted.folderId, sorted.isTriaged, sorted.isRecycled, sorted.sequenceId) shouldBe
+        (folder.persistedId, false, false, None)
+    }
+    val stats = testApp.service.stats.getStats
+    (
+      stats.getStatValue(Stats.SORTED_ASSETS),
+      stats.getStatValue(Stats.TRIAGE_ASSETS),
+      stats.getStatValue(Stats.RECYCLED_ASSETS)) shouldBe (2, 1, 0)
   }
 
   test("Move asset to a different folder") {

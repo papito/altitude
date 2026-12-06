@@ -41,6 +41,31 @@ import altitude.core.util.Query
       .length shouldBe 1
   }
 
+  test("A triaged asset recycled with its folder is restored into it") {
+
+    /**
+     * Setup:
+     *
+     * A folder under a parent, a triaged asset moved into it, and the parent deleted, which recycles both folders and the asset;
+     * the asset is then restored.
+     *
+     * Assertions:
+     *
+     * The asset is live, still triaged and in its folder, and the folder and its parent are out of the Trash.
+     */
+    val parent: Folder = testApp.service.folder.add("parent")
+    val folder: Folder = testApp.service.folder.add(name = "folder", parentId = parent.id)
+    val asset: Asset = testContext.persistAsset(isTriaged = true)
+    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId)
+    testApp.service.library.deleteFolderById(parent.persistedId)
+
+    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
+
+    val restored = testApp.service.asset.getById(asset.persistedId)
+    (restored.folderId, restored.isTriaged, restored.isRecycled) shouldBe (folder.persistedId, true, false)
+    List(parent, folder).map(f => testApp.service.folder.getById(f.persistedId).isRecycled) shouldBe List(false, false)
+  }
+
   test("A move into a folder in the Trash is refused and moves nothing") {
 
     /**
