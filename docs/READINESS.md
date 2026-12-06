@@ -353,7 +353,7 @@ Decoder limits and timeouts are under [Malicious files](#malicious-files).
   - Fix: the OpenTelemetry Java agent for request, JDBC and JVM metrics; Micrometer and Prometheus for queue depth, stage latency and drop causes; GlitchTip or Sentry for crashes.
 - [ ] Little supply-chain hygiene: there is no CI, and `.github` holds only [copilot-instructions.md]. GitHub's Dependabot security updates reach the npm lint tooling alone; nothing reads [build.mill] or the vendored JS libraries. Effort: S–M.
   - Fix: Renovate, a GitHub Actions job with OSV-Scanner or Trivy, and releases with a CycloneDX SBOM (syft), cosign keyless signing and SLSA provenance.
-- [ ] ONNX Runtime's telemetry is off only where a variable says so. Altitude sends none of its own. ONNX Runtime's official build, which runs the Scene models and SigLIP 2's text tower, keeps a device ID under the home folder's cache and sends usage events to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is in the process's environment before its library initializes; nothing in the JVM switches all of it off afterwards ([SceneEmbedder] `OnnxEnvironment`). The image sets the variable ([Dockerfile]), and the build sets it for every dev and test run ([build.mill] `forkEnv`, [OnnxEnvironmentTests]). The platform jar's launcher sets it too: started without it, it starts the JVM once more with the variable set ([Launcher]). Only a JVM started some other way without it, such as the thin jars of `./mill altitude.dist` run outside the image, runs with the telemetry on, and one WARN says so. Effort: S.
+- [ ] ONNX Runtime's telemetry is off only where a variable says so. Altitude sends none of its own. ONNX Runtime's official build, which runs the Scene models and SigLIP 2's text tower, keeps a device ID under the home folder's cache and sends usage events to Microsoft unless `ORT_DISABLE_TELEMETRY=1` is in the process's environment before its library initializes; nothing in the JVM switches all of it off afterwards ([SceneEmbedder] `OnnxEnvironment`). The image sets the variable ([Dockerfile]), and the build sets it for every dev and test run ([build.mill] `forkEnv`). The platform jar's launcher sets it too: started without it, it starts the JVM once more with the variable set ([Launcher]). Only a JVM started some other way without it, such as the thin jars of `./mill altitude.dist` run outside the image, runs with the telemetry on, and one WARN says so. Effort: S.
   - Fix: a start script beside the thin jars that sets the variable, or the launcher as their main class too.
 - [ ] No `SECURITY.md`. Effort: S.
 - [ ] No LICENSE file: [build.mill] declares MIT in `pomSettings`, but no file exists. Effort: S.
@@ -367,7 +367,7 @@ Decoder limits and timeouts are under [Malicious files](#malicious-files).
   - OpenCV 4.9.0, FFmpeg 6.1.1 and javacv/javacpp 1.5.10 date from early 2024; metadata-extractor 2.19.0 is about 3 years old.
   - `postgresql:42.7.4` is in the range of CVE-2025-49146, which matters only with `channelBinding=require`.
   - Scala 3.6.3 is neither the LTS nor current.
-  - ONNX Runtime 1.31.1 (the Scene models and SigLIP 2's text tower) and the vendored sqlite-vector builds also run in process. An ONNX Runtime upgrade is more than a version bump: [SceneEmbedder] `OnnxEnvironment` reaches its private members by reflection, to keep its environment alive while a stop drains, and fails the start naming the version when they are gone ([OnnxEnvironmentTests] and `make smoke-docker` are the checks).
+  - ONNX Runtime 1.31.1 (the Scene models and SigLIP 2's text tower) and the vendored sqlite-vector builds also run in process. An ONNX Runtime upgrade is more than a version bump: [SceneEmbedder] `OnnxEnvironment` reaches its private members by reflection, to keep its environment alive while a stop drains, and fails the start naming the version when they are gone (`make smoke-docker` is the check).
 
   Fix: drop `commons-fileupload`; bump Tika and the bytedeco natives (javacpp-presets 1.5.11 or later: FFmpeg 7.x or 8.x, OpenCV 4.10+); let Renovate and OSV-Scanner keep them current.
 
@@ -470,7 +470,6 @@ Entries leave this list when their items close.
 [TempFolderTests]: ../altitude/test/src/altitude/core/unit/TempFolderTests.scala
 [AppStartTests]: ../altitude/test/src/altitude/core/unit/AppStartTests.scala
 [LogSettingsTests]: ../altitude/test/src/altitude/core/unit/LogSettingsTests.scala
-[OnnxEnvironmentTests]: ../altitude/test/src/altitude/core/unit/OnnxEnvironmentTests.scala
 [SessionControllerTests]: ../altitude/test/src/altitude/core/unit/SessionControllerTests.scala
 [ServerShutdownTests]: ../altitude/test/src/altitude/core/integration/ServerShutdownTests.scala
 [ErrorAnswerControllerTests]: ../altitude/test/src/altitude/core/controller/ErrorAnswerControllerTests.scala

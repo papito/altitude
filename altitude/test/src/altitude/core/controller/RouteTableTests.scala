@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.TestContext
+
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,7 +13,6 @@ import org.scalatest.matchers.should.Matchers.*
 import scala.jdk.CollectionConverters.*
 import scala.meta.*
 import scala.util.matching.Regex
-
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -31,6 +31,8 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
+
+import scala.annotation.tailrec
 
 /**
  * One table over every route of `App.allRoutes`: who may call it, and how it answers another repository's IDs. A new route fails
@@ -1281,21 +1283,28 @@ object RouteTableTests {
   /**
    * The ID-shaped `Api.Field` values the controller's method names, in its body and in every member of the controller,
    * `BaseController` or an object under `routes` that it reaches by name, transitively. A field aliasing part of `Api` (`private
-   * val fields = Api.Field.Curation`) is followed. Reading by name over-approximates, so a field the route names without acting
+   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name over-approximates, so a field the route names without acting
    * on it is one its row says it ignores.
    */
   def idFieldsOf(controller: String, method: String): Set[String] = {
     val members = routeMembers.filter(member => member.owner.forall(Set(controller, "BaseController").contains))
     val byName = members.groupBy(_.name)
-    val aliases: Map[String, List[String]] = members.flatMap {
-      case Member(name, _, field: Defn.Val) =>
-        selectPath(field.rhs).filter(path => path.headOption.contains("Api")).map(name -> _)
+    // Keyed by the owner too: controllers and their companion objects each name their own alias `fields`
+    val aliases: Map[(Option[String], String), List[String]] = members.flatMap {
+      case Member(name, owner, field: Defn.Val) =>
+        selectPath(field.rhs).filter(path => path.headOption.contains("Api")).map((owner, name) -> _)
       case _ => None
     }.toMap
 
-    def resolve(path: List[String]): Option[String] =
-      apiConstants.get(aliases.get(path.head).fold(path)(_ ++ path.tail))
+    // An alias is the one of the class or object the naming member is in, else the controller's, else `BaseController`'s or
+    // an object's. Any other order would let another owner's alias of the same name stand in, by the order the files are read
+    def resolve(owner: Option[String])(path: List[String]): Option[String] = {
+      val owners = List(owner, Some(controller), Some("BaseController"), None).distinct
+      val alias = owners.flatMap(from => aliases.get((from, path.head))).headOption
+      apiConstants.get(alias.fold(path)(_ ++ path.tail))
+    }
 
+    @tailrec
     def reached(pending: List[Member], seen: Set[Member]): Set[Member] = pending match {
       case Nil => seen
       case member :: rest if seen.contains(member) => reached(rest, seen)
@@ -1307,7 +1316,10 @@ object RouteTableTests {
     val start = members.filter(member => member.name == method && member.owner.contains(controller))
     require(start.nonEmpty, s"No method $method in $controller")
     reached(start, Set.empty)
-      .flatMap(_.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve) }.flatten)
+      .flatMap {
+        member =>
+          member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
+      }
       .filter(isIdName)
   }
 }

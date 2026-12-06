@@ -25,6 +25,9 @@
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
+@* Narrowed results show less than the whole view: anything the results title names, or a map area (`#bboxScope`) *@
+@isNarrowed = @{ filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined || subset.isDefined || text.isDefined || bbox.isDefined }
+
 @* The effective scope of these results, as the server resolved it; the folder tree and the album list highlight the
    viewed one from it. A continuation of the grid sends the layout and grouping it was rendered with: the crowded-pin
    panel's grid is a plain grid while the store says map. *@
@@ -158,10 +161,10 @@
   </div>
 </div>
 
-@* Triage's row, outside the toolbar so it scrolls away with the grid: Curation on the whole queue, whatever the search
-   shows, since only a frame in triage carries a Sequence. It waits for the count and goes at zero. It is a Curate
-   Permission's, as is every way into Curation *@
-@if(view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
+@* Triage's row, outside the toolbar so it scrolls away with the grid: Curation on the whole queue, since only a frame
+   in triage carries a Sequence. Narrowed results have no row: it would offer every Sequence beside results that are not
+   all of Triage. It waits for the count and goes at zero. It is a Curate Permission's, as is every way into Curation *@
+@if(view == Const.Search.View.TRIAGE && !isNarrowed && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
 <div id="curateQueue" style="display: none" x-data x-show="$store.sequencesToCurate.hasAny">
   <button id="curateSequences"
           type="button"

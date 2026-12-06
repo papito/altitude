@@ -1095,9 +1095,11 @@ offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, 
 (`static/css/htmx/map_view.css`).
 
 In Triage, for a Curate Permission holder, `#curateQueue` follows the toolbar: `#curateSequences` opens Curation on the
-whole queue whatever the search shows (`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. It is
-outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; it stays hidden until the count arrives and
-while it is zero.
+whole queue (`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders it only for
+the whole of Triage (`isNarrowed`): results with a title (a person, a Location, Search text, a subset, filters) or a map
+area (`#bboxScope`) have none, since the button would offer every Sequence beside results that are not all of Triage; a
+sort, a grouping and the map layout keep it. It is outside `#searchControl`, so it scrolls away and the sticky offsets
+ignore it; it stays hidden until the count arrives and while it is zero.
 
 **Batch ops** — What the selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is

@@ -394,7 +394,7 @@ Four ways in, all opening the same modal:
 
 | Way in | Where | Opens on |
 |---|---|---|
-| **Curate all 3 sequences** | A centered row of its own under Triage's results toolbar. Hidden until the count is read, and gone at zero. | The whole queue, whatever the search shows. |
+| **Curate all 3 sequences** | A centered row of its own under Triage's results toolbar, only while the results are all of Triage: a search, a filter, a subset or a map area takes it away. Hidden until the count is read, and gone at zero. | The whole queue. |
 | **Curate** on a group header | Each Sequence's header when the grid is grouped by Sequence and the Sequence has two frames or more. | That one Sequence: all its frames still out of the trash, even under a search showing only some. |
 | **Curate Selected** in the batch ops | The selection's action bar (toolbar and footer copies) while two or more assets are selected. | The selection. Over 100 assets the snackbar says so and nothing opens; the server refuses it too, but only the client says why. |
 | The **Curation** row of the Detail panel | Asset detail of a frame whose Sequence has a set to open. A plain click opens Curation over Asset detail, which comes back when it closes; any other click opens its link in a new tab. | That frame's Sequence. |
