@@ -25,7 +25,8 @@
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
-@* Narrowed results show less than the whole view: anything the results title names, or a map area (`#bboxScope`) *@
+@* Narrowed results show less than the whole view: anything the results title names, or a map area (`#bboxScope`). Triage's
+   hold the Triage-only notice in place of the Triage summary *@
 @isNarrowed = @{ filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined || subset.isDefined || text.isDefined || bbox.isDefined }
 
 @* The effective scope of these results, as the server resolved it; the folder tree and the album list highlight the
@@ -161,15 +162,27 @@
   </div>
 </div>
 
-@* Triage's row, outside the toolbar so it scrolls away with the grid: the Triage summary and Curate All, centered
-   together. Both are about the whole of Triage, so narrowed results have no row: the summary would count, and Curate All
-   offer, what the results do not show. That also leaves the crowded-pin panel, whose results always have a map area, no
-   second summary beside the grid's. The summary is `hx-preserve`, so it loads once and every later search that keeps
-   the row keeps it; a search that drops the row drops it, and the next that renders the row loads it again.
+@* Triage's row, outside the toolbar so it scrolls away with the grid. For the whole of Triage it holds the Triage summary
+   and Curate All, centered together. Both are about the whole of Triage, so narrowed results hold the Triage-only notice
+   in their place: the summary would count, and Curate All offer, what the results do not show. The summary is
+   `hx-preserve`, so it loads once and every later search that keeps it keeps it; a search that drops it drops it, and
+   the next that renders it loads it again.
    Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. It waits for the count
-   and goes at zero. It is a Curate Permission's, as is every way into Curation *@
-@if(view == Const.Search.View.TRIAGE && !isNarrowed) {
+   and goes at zero. It is a Curate Permission's, as is every way into Curation.
+   The notice's "Show all results (in new tab)" opens this search in Browse with the triaged assets shown, in a new tab, as
+   its label says, so it needs no hidden text for a screen reader. Its href is the search params store's, so it names
+   every filter of the search as the store holds it *@
+@if(view == Const.Search.View.TRIAGE) {
 <div id="triageRow">
+  @if(isNarrowed) {
+  <p id="triageOnlyNotice" class="notice warning triage-only-notice">
+    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+    <span>Only showing Triage results. <a x-data
+         :href="'/r/@{RequestContext.getRepository.persistedId}?' + $store.searchParams.allResultsQueryString()"
+         target="_blank"
+         rel="noopener">Show all results (in new tab)</a></span>
+  </p>
+  } else {
   <div id="triageSummary"
        hx-preserve
        hx-get="/htmx/triage/r/@{RequestContext.getRepository.persistedId}/summary"
@@ -184,6 +197,7 @@
           x-data
           x-show="$store.sequencesToCurate.hasAny"
           @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
+  }
   }
 </div>
 }

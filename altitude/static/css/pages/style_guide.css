@@ -251,7 +251,7 @@
   width: var(--modal-content-width);
 }
 
-.sg-triage-summary .triage-summary {
+.sg-triage-summary :is(.triage-summary, .triage-only-notice) {
   color: var(--theme-neutral-4);
 }
 

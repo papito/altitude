@@ -38,8 +38,8 @@
 }
 
 /* Triage's row after the toolbar: the toolbar's bottom padding is the space above its line, which stops at the side
-   padding. The summary and Curate All sit together on its center, the scale's largest step apart; the summary wraps and
-   Curate All keeps its own width */
+   padding. The summary and Curate All, or the Triage-only notice, sit on its center, the summary and Curate All the
+   scale's largest step apart; the summary wraps and Curate All keeps its own width */
 #triageRow {
   display: flex;
   justify-content: center;
@@ -48,6 +48,24 @@
   margin-inline: var(--space-8);
   padding-block: var(--space-6);
   border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+/* The Triage-only notice, laid out as the Triage summary is: its icon in the warning color, its text wrapping beside it.
+   A class, as the summary's is, so the style guide's specimen takes these rules */
+.triage-only-notice {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-4);
+}
+
+.triage-only-notice .fa-exclamation-triangle {
+  color: var(--warning-color);
+}
+
+/* "Show all results (in new tab)" in the text's own color, as the summary's links */
+.triage-only-notice a {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
 }
 
 #curateSequences {

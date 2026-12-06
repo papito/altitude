@@ -1006,13 +1006,22 @@
              in Triage's row under the results toolbar is one, with <code>fa-info-circle</code> in <code>--info-color</code> before its
              sentences, which wrap beside it; Curation's notices are under Badges &amp; states. The total is plain text; each other
              count above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
-             region, since it reloads after every change it counts.</p>
+             region, since it reloads after every change it counts. Narrowed Triage results hold the Triage-only notice
+             (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
+             the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.</p>
           @* The Triage summary as htmx/triage_summary renders it, at about the width it has beside Curate All; its links are
              no search triggers here *@
           <div class="sg-triage-summary">
             <p class="notice triage-summary">
               <i class="fas fa-info-circle" aria-hidden="true"></i>
               <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. All have a Location.</span>
+            </p>
+          </div>
+          @* The Triage-only notice as includes/search_results renders it, its link going nowhere here *@
+          <div class="sg-triage-summary">
+            <p class="notice warning triage-only-notice">
+              <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+              <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
             </p>
           </div>
           <div id="serverError">#serverError: something went wrong on the server.</div>

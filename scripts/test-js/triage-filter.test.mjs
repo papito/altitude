@@ -182,3 +182,25 @@ test("a value the server would refuse flips nothing and is not remembered", () =
     assert.equal(store.triaged, null)
     assert.equal(remembered.has(KEY), false)
 })
+
+test("Triage's narrowed results link to the same search in Browse with triaged items shown, its grouping left behind", () => {
+    remembered.set(KEY, "false")
+
+    const store = memberStore(
+        "?view=triage&folderId=trips&q=beach&takenFrom=2024-06-01&sort=relevance&layout=map&groupBy=sequence",
+    )
+
+    assert.equal(
+        store.allResultsQueryString(),
+        "view=repository&folderId=trips&takenFrom=2024-06-01&q=beach&triaged=true&layout=map&sort=relevance",
+    )
+
+    // The link's search is a page load's: the filter it names wins, and the remembered choice stays
+    const opened = memberStore(`?${store.allResultsQueryString()}`)
+    assert.equal(opened.showsTriaged(), true)
+    assert.equal(remembered.get(KEY), "false")
+
+    // The store itself still holds Triage's search
+    assert.equal(store.view, "triage")
+    assert.equal(store.groupBy, "sequence")
+})

@@ -189,7 +189,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row, and the Triage summary in it, is in Triage's results only while they are all of Triage") {
+  test("Triage's row holds the Triage summary while the results are all of Triage, and the Triage-only notice otherwise") {
 
     /**
      * Setup:
@@ -198,13 +198,14 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Triage's results hold the row and the summary's host. Triage's results narrowed by Search text, by the Person, by a
-     * folder, by a subset, by a date range or by a map area hold neither, as they hold no Curate All.
+     * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed by Search text,
+     * by the Person, by a folder, by a subset, by a date range or by a map area hold the row with the Triage-only notice and its
+     * "Show all results (in new tab)" link opening in a new tab, and no summary's host, as they hold no Curate All.
      *
      * Edge cases:
      *
-     * A sort, a grouping and the map layout narrow nothing: Triage's results under each still hold both. The repository and
-     * trash views' results hold neither.
+     * A sort, a grouping and the map layout narrow nothing: Triage's results under each still hold the summary's host. The
+     * repository and trash views' results hold no row.
      */
     testContext.persistRepository()
     login()
@@ -230,14 +231,24 @@ import altitude.core.util.TriageSubset
           Map("subset" -> TriageSubset.NoLocation.apiValue),
           Map("takenFrom" -> "2024-01-01"),
           Map("bbox" -> "0,0,10,10"),
-          Map("bbox" -> "0,0,10,10", "layout" -> "map"),
-          Map("view" -> "repository"),
-          Map("view" -> "trashbin")
+          Map("bbox" -> "0,0,10,10", "layout" -> "map")
         )
         for (params <- narrowed)
           withClue(params) {
             val page = results(params)
+            page should include("""id="triageRow"""")
+            page should include("""id="triageOnlyNotice"""")
+            page should include("Only showing Triage results.")
+            page should include("Show all results (in new tab)")
+            page should include("""target="_blank"""")
+            (page should not).include("triageSummary")
+          }
+
+        for (params <- List(Map("view" -> "repository"), Map("view" -> "trashbin")))
+          withClue(params) {
+            val page = results(params)
             (page should not).include("triageRow")
+            (page should not).include("triageOnlyNotice")
             (page should not).include("triageSummary")
           }
 
@@ -247,6 +258,7 @@ import altitude.core.util.TriageSubset
             val page = results(params)
             page should include("""id="triageRow"""")
             page should include("""id="triageSummary"""")
+            (page should not).include("triageOnlyNotice")
           }
     }
   }

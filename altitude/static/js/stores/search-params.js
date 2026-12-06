@@ -496,6 +496,20 @@ export function createSearchParamsStore() {
             return serializeSearchParams(this.snapshot(), overrides)
         },
 
+        /**
+         * This search in Browse with its triaged assets shown, all of what narrowed Triage results
+         * are the triaged part of (Triage's "Show all results (in new tab)"). Its sort and layout go
+         * along; the grouping does not, since Sequence groups only Triage's frames.
+         */
+        allResultsQueryString() {
+            return this.toQueryString({
+                view: Const.views.repository,
+                triaged: TRIAGED.shown,
+                groupBy: null,
+                groupDirection: null,
+            })
+        },
+
         /** Whether triaged items are shown: only `triaged=true` shows them, the server's rule as well */
         showsTriaged() {
             return this.triaged === TRIAGED.shown

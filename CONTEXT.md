@@ -461,6 +461,14 @@ how many are in no Location; each of the last two counts above zero shows
 those assets.
 _Avoid_: Banner, Callout, Tally, Info message.
 
+**Triage-only notice**:
+The warning above Triage's results, in the Triage summary's place while they
+are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
+the advanced search's filters or a map area), saying they are only the
+triaged assets, with a link to the same search in Browse, triaged items shown,
+in a new tab.
+_Avoid_: Banner, Filter warning.
+
 **Quick view**:
 A wide dialog, opened from Triage on a folder with no triaged asset, showing
 the folder's first 100 sorted assets, to look at only, under the folder's path.

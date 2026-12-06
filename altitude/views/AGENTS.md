@@ -861,12 +861,12 @@ The lists scroll only through a height chain across files: `#explorerViews` (`st
 by `html[data-dock-side]`, and a pane is an `auto 1fr` grid with both minimums reset whose `.list` scrolls.
 
 **Triage summary** — `#triageSummary`, first in `#triageRow` under the results toolbar (`includes/search_results`,
-**Results title**), hosts the Triage summary. The server renders the row in Triage alone, and only for the whole of
-Triage (`isNarrowed`, **Results title**): it counts the whole of Triage, which narrowed results do not show, so they have
-no row, as they have no Curate All. A map area narrows, so the crowded-pin panel, whose results always have one, holds no
-second host. The host is `hx-preserve`: it loads once with the first results and every later search that renders the
-row keeps it, so a sort, a grouping or a change of layout is no extra request; a search that renders no row drops it,
-and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
+**Results title**), hosts the Triage summary. The server renders the row in Triage alone, and the host only for the
+whole of Triage (`isNarrowed`, **Results title**): it counts the whole of Triage, which narrowed results do not show, so
+their row holds the Triage-only notice instead (**Results title**), as it holds no Curate All. A map area narrows, so the
+crowded-pin panel, whose results always have one, holds no second host. The host is `hx-preserve`: it loads once with
+the first results and every later search that renders it keeps it, so a sort, a grouping or a change of layout is no
+extra request; a search that renders no host drops it, and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
 the Results title's × brings the whole of Triage back. The fragment's wording and counts are the server's
 (**Triage summary, scope dialogs and Quick view** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
 (`data-app-search-subset`). Its `aria-label` names what it shows, since its text is a bare number, and it opens under its
@@ -1097,16 +1097,22 @@ background (`--view-tint` over `--theme-neutral-2`) and use padding, not margin,
 
 The toolbar is the lead (the total, then **Batch ops**), the controls (a search with a description has no Map segment and
 offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, `htmx/trashbin_header`); the layout is in
-`static/css/includes/search_results.css`. The crowded-pin panel hides the title and the toolbar
-(`static/css/htmx/map_view.css`); its map area leaves `#triageRow` out.
+`static/css/includes/search_results.css`. The crowded-pin panel hides the title, the toolbar
+and `#triageRow` (`static/css/htmx/map_view.css`): its map area would make the row the Triage-only notice, which the
+results behind the panel already answer for.
 
-In Triage, `#triageRow` follows the toolbar: the Triage summary (**Triage summary**) and, for a Curate Permission
-holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation on the whole queue
-(`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders the row only for the
-whole of Triage (`isNarrowed`): results with a title (a person, a folder, a Location, Search text, a subset, filters) or a
-map area (`#bboxScope`) have none, since the summary would count and the button offer every Sequence beside results
-that are not all of Triage; a sort, a grouping and the map layout keep it. The row is outside `#searchControl`, so it
-scrolls away and the sticky offsets ignore it; the button stays hidden until the count arrives and while it is zero.
+In Triage, `#triageRow` follows the toolbar. For the whole of Triage it holds the Triage summary (**Triage summary**)
+and, for a Curate Permission holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation
+on the whole queue (`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. Narrowed results
+(`isNarrowed`: a title, a person, a folder, a Location, Search text, a subset, filters, or a map area, `#bboxScope`) hold
+neither, since the summary would count and the button offer every Sequence beside results that are not all of Triage;
+a sort, a grouping and the map layout narrow nothing. Their row holds the Triage-only notice (`#triageOnlyNotice`, a
+`.notice.warning.triage-only-notice` laid out as the summary is): "Only showing Triage results." and "Show all results (in new tab)", a link opening the
+same search in Browse with the triaged assets shown, in a new tab. Its `href` is bound to the search params store's
+`allResultsQueryString()`, so it names every filter the search holds, its sort and its layout, with `triaged=true`, which
+a URL's filter wins without being remembered (**Search parameters**), and no grouping, since Sequence groups only Triage's frames. The
+row is outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; the button stays hidden until the
+count arrives and while it is zero.
 
 **Batch ops** — What the selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is
@@ -2590,7 +2596,8 @@ Every search request goes through **one** function, `runSearch` in `js/search-re
 the explorer, the Search input, the Sort, Group and layout menus, continuous scroll, the detail modal's page at the
 end of the grid. A caller passes only the parameter it knows; the `searchParams` store supplies the rest. Nothing else
 builds a URL for `/htmx/search/r/:repoId`; other URLs built from the store (the map's cells in `map-view.js`, a
-navigation to Browse) use its `toQueryString`, so they carry the same parameters.
+navigation to Browse, the Triage-only notice's link through `allResultsQueryString`) use its `toQueryString`, so they
+carry the same parameters.
 
 `js/stores/search-params.js` owns the parameters (`DEFAULTS`, in serialization order) and every rule for combining
 them; its comments are the detailed spec. The store holds no position: a search starts at its first page, and a later
