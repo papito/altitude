@@ -189,6 +189,68 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("Triage's row, and the Triage summary in it, is in Triage's results only while they are all of Triage") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with one Person and one folder.
+     *
+     * Assertions:
+     *
+     * Triage's results hold the row and the summary's host. Triage's results narrowed by Search text, by the Person, by a
+     * folder, by a subset, by a date range or by a map area hold neither, as they hold no Curate All.
+     *
+     * Edge cases:
+     *
+     * A sort, a grouping and the map layout narrow nothing: Triage's results under each still hold both. The repository and
+     * trash views' results hold neither.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val person = testApp.service.person.addPerson(Person())
+        val folder = testApp.service.folder.add("Trips")
+
+        def results(params: Map[String, String]) =
+          requests
+            .get(
+              s"$host/htmx/search/r/${testContext.repository.persistedId}",
+              params = Map("view" -> "triage") ++ params,
+              cookies = testContext.cookies
+            )
+            .text()
+
+        val narrowed = List(
+          Map("q" -> "beach"),
+          Map("personId" -> person.persistedId),
+          Map("folderId" -> folder.persistedId),
+          Map("subset" -> TriageSubset.UnknownPeople.apiValue),
+          Map("subset" -> TriageSubset.NoLocation.apiValue),
+          Map("takenFrom" -> "2024-01-01"),
+          Map("bbox" -> "0,0,10,10"),
+          Map("bbox" -> "0,0,10,10", "layout" -> "map"),
+          Map("view" -> "repository"),
+          Map("view" -> "trashbin")
+        )
+        for (params <- narrowed)
+          withClue(params) {
+            val page = results(params)
+            (page should not).include("triageRow")
+            (page should not).include("triageSummary")
+          }
+
+        val whole = List(Map.empty, Map("sort" -> "filename0"), Map("groupBy" -> "sequence"), Map("layout" -> "map"))
+        for (params <- whole)
+          withClue(params) {
+            val page = results(params)
+            page should include("""id="triageRow"""")
+            page should include("""id="triageSummary"""")
+          }
+    }
+  }
+
   test("A Person's scope dialog is a 204 with triaged assets, and otherwise offers the Person in Browse") {
 
     /**

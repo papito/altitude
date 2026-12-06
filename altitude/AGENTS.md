@@ -938,7 +938,7 @@ Coordinates: `latitude` / `longitude` on `asset` are WGS84 decimal degrees, null
 
 ## Triage summary, scope dialogs and Quick view
 
-`TriageController` (`routes/web/partial/`, `@requireLogin()` then `@requireMember()`, so a Guest gets 403) serves the **Triage summary** (shown under Triage's results toolbar), the scope dialog for a click on a folder, a Person or a Location in the Triage explorer, and **Quick view** of a folder.
+`TriageController` (`routes/web/partial/`, `@requireLogin()` then `@requireMember()`, so a Guest gets 403) serves the **Triage summary** (shown under Triage's results toolbar while the results are all of Triage), the scope dialog for a click on a folder, a Person or a Location in the Triage explorer, and **Quick view** of a folder.
 
 - Triage finds only triaged assets. A folder (its own or its subfolders'), Person or Location with some is a 204 with no body, and the client then searches Triage scoped to it. One without triaged assets gets a `TriageScope` dialog pointing to Browse: a folder's says it has none in Triage and counts its Browse assets, with Quick view. The scope route takes exactly one of `folderId`, `personId`, `locationId`; none or several is a plain-text 400.
 - Every count is `LibraryService.count` over the scope a search of that view would run (`SearchRequestParser.parse`), so it matches the results its link opens. A dialog's Browse count is Browse's default scope: the folder with its subfolders, or the Location, no triaged or recycled assets.

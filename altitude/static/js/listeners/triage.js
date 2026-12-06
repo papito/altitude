@@ -15,7 +15,7 @@ export function registerTriageListeners(app) {
 let reloadPending = false
 
 /**
- * Does nothing while no summary is shown: outside Triage, or over a map area's results. One change
+ * Does nothing while no summary is shown: outside Triage, or over narrowed results. One change
  * asks several times in one task (`refreshCounts` reloads the nav and the Location counts and
  * announces `peopleChanged`), so the asks join one microtask: one change, one request. The host's requests queue (htmx's default `hx-sync`), so a reload asked while
  * one is in flight reads the counts after it lands, and no response is swapped in after a newer one.

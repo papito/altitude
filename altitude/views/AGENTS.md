@@ -861,11 +861,13 @@ The lists scroll only through a height chain across files: `#explorerViews` (`st
 by `html[data-dock-side]`, and a pane is an `auto 1fr` grid with both minimums reset whose `.list` scrolls.
 
 **Triage summary** — `#triageSummary`, first in `#triageRow` under the results toolbar (`includes/search_results`,
-**Results title**), hosts the Triage summary. The server renders the row in Triage alone, and not over a map area's
-results (`bbox`), so the crowded-pin panel, whose results always have one, holds no second host. The host is
-`hx-preserve`: it loads once with the first results and every later search keeps it, so a search is no extra request;
-a search that renders no host drops it, and the next that renders one loads it again. It shows over narrowed results
-too, since it counts the whole of Triage and its counts narrow them. The fragment's wording and counts are the server's
+**Results title**), hosts the Triage summary. The server renders the row in Triage alone, and only for the whole of
+Triage (`isNarrowed`, **Results title**): it counts the whole of Triage, which narrowed results do not show, so they have
+no row, as they have no Curate All. A map area narrows, so the crowded-pin panel, whose results always have one, holds no
+second host. The host is `hx-preserve`: it loads once with the first results and every later search that renders the
+row keeps it, so a sort, a grouping or a change of layout is no extra request; a search that renders no row drops it,
+and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
+the Results title's × brings the whole of Triage back. The fragment's wording and counts are the server's
 (**Triage summary, scope dialogs and Quick view** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
 (`data-app-search-subset`). Its `aria-label` names what it shows, since its text is a bare number, and it opens under its
 own Results title (**Results title**). The paragraph is deliberately not a live region: the snackbar has already
@@ -1100,11 +1102,11 @@ offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, 
 
 In Triage, `#triageRow` follows the toolbar: the Triage summary (**Triage summary**) and, for a Curate Permission
 holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation on the whole queue
-(`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders the button only for the whole of Triage
-(`isNarrowed`): results with a title (a person, a Location, Search text, a subset, filters) or a map area (`#bboxScope`)
-have none, since it would offer every Sequence beside results that are not all of Triage; a sort, a grouping and the map
-layout keep it. The row is outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; the button stays
-hidden until the count arrives and while it is zero.
+(`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders the row only for the
+whole of Triage (`isNarrowed`): results with a title (a person, a folder, a Location, Search text, a subset, filters) or a
+map area (`#bboxScope`) have none, since the summary would count and the button offer every Sequence beside results
+that are not all of Triage; a sort, a grouping and the map layout keep it. The row is outside `#searchControl`, so it
+scrolls away and the sticky offsets ignore it; the button stays hidden until the count arrives and while it is zero.
 
 **Batch ops** — What the selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is
@@ -2719,7 +2721,7 @@ in markup and holds for every trigger:
   instead (`requestScopeDialog`), except the root folder, which does nothing (`isRootFolder`). A folder (its own or
   its subfolders'), Person or Location with triaged assets is a 204 and then searches (`runTriggerSearch`, from
   `js/listeners/dialogs.js`); one without them gets its dialog (**Scope dialog and Quick view**). An empty value
-  searches, so the Results title's × and the Triage summary's total still clear a scope there.
+  searches, so the Results title's × still clears a scope there.
 - Everything else searches.
 
 `runSearch` called directly is not routed, so the caller decides, as the `personMerged` listener does by searching only
