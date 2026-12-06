@@ -115,14 +115,11 @@ export function createAssetActions({
     }
 
     function shouldRemoveFromGrid(destinationFolderId) {
-        // A move takes an asset out of the Trash. A triaged asset stays in Triage, so its cell stays
-        // in the Triage view, and the Triage view has no folder to leave
+        // A move takes an asset out of the Trash. A triaged asset stays in Triage, so in the Triage
+        // view, as in Browse, its cell leaves only a viewed folder the destination is outside of
         const currentView = Alpine.store(Const.state.currentView)
         if (currentView.isTrashBinView()) {
             return true
-        }
-        if (currentView.isTriageView()) {
-            return false
         }
 
         const viewedFolderId = context.getCurrentFolderId()

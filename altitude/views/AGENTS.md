@@ -196,9 +196,10 @@ each at an alpha in relative color syntax, so it holds in either theme:
 **The explorer in Triage** — In Triage the explorer still manages what it lists, but a search finds only triaged assets
 (the glossary's **Triage**). Its tabs differ from Browse's in four ways, none of them in the tabs' markup or renderers:
 
-- `routeOf` (`js/search-results/search-triggers.js`) routes a search trigger naming a folder, a Person or a Location to
-  its scope dialog instead, unless the Person or Location has triaged assets; a folder (its name, a leaf's icon, a
-  Results title crumb) holds none, and the root folder does nothing (the rule: **Triggers** under **Search
+- `routeOf` (`js/search-results/search-triggers.js`) routes a search trigger naming a folder (its name, a leaf's icon, a
+  Results title crumb), a Person or a Location to the scope route, which searches Triage scoped to it when it has
+  triaged assets (a folder's own or its subfolders') and opens its scope dialog otherwise; the root folder does nothing
+  (the rule: **Triggers** under **Search
   parameters**; the dialog: **Scope dialog and Quick view**). What never searched acts as in Browse: a branch's expand
   control, a Category's row, the ⋯ menus, the add buttons, a Person's rename pencil, every drag and drop. A Person
   dropped on another merges and searches only if the results show one of the two (**Event Flow**).
@@ -694,8 +695,8 @@ gestures, and its name and icon do nothing in Triage. In a non-root row the name
 |---|---|---|
 | Collapsed branch icon (`fa-folder-plus`) | Reveal direct children only | Expand all levels in this branch |
 | Partly or fully expanded branch icon (`fa-folder-minus`) | Close the branch and reset descendants | Close the branch and reset descendants |
-| Folder name | Navigate to the folder (in Triage: its scope dialog, nothing for the root) | No expansion action |
-| Plain root or leaf icon (`fa-folder`) | Navigate to the folder (in Triage: its scope dialog, nothing for the root) | No expansion action |
+| Folder name | Navigate to the folder (in Triage: the scope route, nothing for the root) | No expansion action |
+| Plain root or leaf icon (`fa-folder`) | Navigate to the folder (in Triage: the scope route, nothing for the root) | No expansion action |
 
 Enter and Space are single-click activations. `collapse()` also collapses every descendant branch (the
 **reset invariant**: a reopened branch shows one level, and hidden descendant expansion never lingers), and moves focus
@@ -881,7 +882,7 @@ route instead of searching (`requestScopeDialog` in `js/search-results/search-tr
 folder's exception: **Triggers** under **Search parameters**). The request is an ordinary open of the popover host,
 anchored to the trigger's `data-app-dialog-anchor` or `data-unanchored` when the trigger names none (a Results title
 crumb, **Modals**). An open that the user replaced or dismissed in the meantime shows no dialog and runs no search. A
-204 means the Person or Location has triaged assets, and `js/listeners/dialogs.js` runs the trigger's own search
+204 means the folder, Person or Location has triaged assets, and `js/listeners/dialogs.js` runs the trigger's own search
 (`runTriggerSearch`). Anything else is `htmx/triage_scope_dialog`. Its Close needs the bare `x-data`, because the
 popover host has no Alpine scope.
 
@@ -2146,7 +2147,7 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   search the panel will run (`pickOfPanelSearch`): in Triage the Triage view; in Browse the repository view with the
   triage filter in force; anywhere else the repository view with the choice remembered in the browser
   (`rememberedTriaged`), for a member alone (`context.seesTriaged()`), since a Guest is refused the filter. A folder's
-  Search here is Browse's even from Triage, since Triage searches no folder.
+  Search here is Triage's from Triage, as any opening there is.
 
   The read goes through the axios client, not htmx, so only the latest opening's answer is put in; a failure is an
   error snackbar and closes the panel. The panel is invisible while empty (`.search-panel:empty`). Focus goes to
@@ -2161,8 +2162,7 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   parameter: a pick is the search's `view` and `triaged`, in the row's hidden inputs. **Library** is the repository
   view with `triaged=false` (the sorted assets), **All** the repository view with `triaged=true`, **Triage** the Triage
   view, which holds no filter. Library here means the sorted assets alone; the glossary's Library is the whole
-  (`CONTEXT.md`). While Triage is picked the Folder field is hidden (`searchesTriage`) and its folder is in neither the
-  search nor the badge's count (`searchOfForm`). The People field requests its options with the two inputs as they
+  (`CONTEXT.md`). The Folder field is shown under every pick. The People field requests its options with the two inputs as they
   stand (`data-options-params`), so its counts match the search. The badge does not count the pick, Clear leaves it,
   and it lasts for the search it is submitted with (**Search parameters**).
 - **Describe.** A `textarea` with `maxlength` from `Const.Search.MAX_DESCRIPTION_LENGTH`, the server's bound (which
@@ -2365,7 +2365,8 @@ interact.js bindings; listeners reach them through `app.assetActions` / `app.sea
 is the composition root that wires them. A restore answers `{restored, duplicates}`: an asset whose content was imported
 again after it was recycled stays in the Trash, so only the `restored` cells leave the grid and the snackbar warns about
 the rest. A move answers the same, since it takes an asset out of the Trash too: every cell but the `duplicates`' is
-moved (and leaves the grid in Triage, the Trash or a folder the destination is outside of), the duplicates stay
+moved (and leaves the grid in the Trash, or in a folder's results, Browse's or Triage's, the destination is outside
+of), the duplicates stay
 selected while the moved ones are deselected, and `reportLeftInTrash` words both snackbars.
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
@@ -2715,8 +2716,8 @@ in markup and holds for every trigger:
 
 - **Trash** has no explorer: a trigger carrying `folderId` silently does nothing.
 - **Triage** finds only triaged assets: a trigger naming a folder, Person or Location asks the Triage scope route
-  instead (`requestScopeDialog`). A folder always gets the dialog, except the root folder, which does nothing
-  (`isRootFolder`). A Person or Location with triaged assets is a 204 and then searches (`runTriggerSearch`, from
+  instead (`requestScopeDialog`), except the root folder, which does nothing (`isRootFolder`). A folder (its own or
+  its subfolders'), Person or Location with triaged assets is a 204 and then searches (`runTriggerSearch`, from
   `js/listeners/dialogs.js`); one without them gets its dialog (**Scope dialog and Quick view**). An empty value
   searches, so the Results title's × and the Triage summary's total still clear a scope there.
 - Everything else searches.

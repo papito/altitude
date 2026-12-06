@@ -12,8 +12,7 @@
    name (`Api.Field.Search`). `idPrefix` opens every ID, so the style guide's specimen can share a page with the nav's panel.
 
    "Search in" adds no parameter: a pick is the search's `view` and `triaged`, held in two hidden inputs. A Guest sees no
-   triaged asset, so its form has neither. While Triage is picked the Folder field is hidden and left out of the search,
-   since a folder holds no triaged asset.
+   triaged asset, so its form has neither.
 
    The server names the chips: an ID that names nothing in the Library gets neither a chip nor a place in its input. The
    People field asks for its options with the form's `view` and `triaged` as they stand, so an option's number of assets is
@@ -37,8 +36,8 @@
 @includes.html.search_chip(kind, label, lead = lead, attributes = Seq("data-option-id" -> id, "data-option-label" -> label))
 }
 
-@combobox(key: String, label: String, param: String, options: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil, shownBy: Option[String] = None, hidden: Boolean = false)(chips: Html) = {
-@includes.html.filter_combobox(idPrefix + key, label, param, s"/htmx/search/r/$repoId/options/$options", kind, placeholder, ids, fullMessage, afterLabel, optionsParams, shownBy, hidden)(chips)
+@combobox(key: String, label: String, param: String, options: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html) = {
+@includes.html.filter_combobox(idPrefix + key, label, param, s"/htmx/search/r/$repoId/options/$options", kind, placeholder, ids, fullMessage, afterLabel, optionsParams)(chips)
 }
 
 @peopleMatchSwitch = {
@@ -122,7 +121,7 @@
             </div>
         </div>
 
-        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, "folders", "folder", "any folder", names.folder.map(_.id).toList, shownBy = Option.when(isMember)("!searchesTriage"), hidden = view == Const.Search.View.TRIAGE) {
+        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, "folders", "folder", "any folder", names.folder.map(_.id).toList) {
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
         }
 

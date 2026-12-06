@@ -5,9 +5,9 @@
 
 @(scope: TriageScope)
 
-@* What a click on a folder, a Person or a Location of the Triage explorer shows when it does not search. A folder holds no
-   triaged asset, so it is described by its Browse count, with Quick view, which takes this dialog's place in the general
-   modal host. The bare x-data is the scope Close's Alpine handler needs: the popover host has none. *@
+@* What a click on a folder, a Person or a Location of the Triage explorer shows when it does not search: it has no triaged
+   asset. A folder is described by its Browse count, with Quick view, which takes this dialog's place in the general modal
+   host. The bare x-data is the scope Close's Alpine handler needs: the popover host has none. *@
 
 @repoId = @{ RequestContext.getRepository.persistedId }
 
@@ -40,7 +40,7 @@
     }
     case TriageScope.InFolder(folder, count) => {
         @dialog(folder.name,
-                s"This folder has ${Util.count(count)} results in the library",
+                s"This folder has no assets in Triage, and ${Util.count(count)} in the library",
                 Some(("Show in new tab", Api.Field.Search.FOLDER_ID, folder.persistedId)),
                 Some(folder.persistedId))
     }

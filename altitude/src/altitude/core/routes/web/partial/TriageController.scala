@@ -34,8 +34,8 @@ class TriageController(using logger: Logger) extends BaseController:
     htmlResponse(htmx.html.triage_summary(App.altitude.service.library.triageSummary()))
 
   /**
-   * A click on a folder, a Person or a Location. One with triaged assets is a 204, and the client searches Triage scoped to it;
-   * one without, and a folder always, is the dialog with its Browse count. The root folder and a Category are a 400.
+   * A click on a folder, a Person or a Location. One with triaged assets (a folder's own or its subfolders') is a 204, and the
+   * client searches Triage scoped to it; one without is the dialog pointing to Browse. The root folder and a Category are a 400.
    */
   @requireLogin()
   @requireMember()
@@ -74,9 +74,13 @@ class TriageController(using logger: Logger) extends BaseController:
 
   private def folderDialog(id: String): Response[String] =
     val folder = describedFolder(id)
-    val count = App.altitude.service.library.count(browseScope(folderId = Some(folder.persistedId)).query())
-    logger.debug(s"Folder [$id] has $count assets in Browse")
-    htmlResponse(htmx.html.triage_scope_dialog(TriageScope.InFolder(folder, count)))
+    val triaged = countInTriage(folderId = Some(folder.persistedId))
+    logger.debug(s"Folder [$id] has $triaged assets in Triage")
+    if triaged > 0 then noContentResponse
+    else
+      val count = App.altitude.service.library.count(browseScope(folderId = Some(folder.persistedId)).query())
+      logger.debug(s"Folder [$id] has $count assets in Browse")
+      htmlResponse(htmx.html.triage_scope_dialog(TriageScope.InFolder(folder, count)))
 
   private def personDialog(id: String): Response[String] =
     val person = App.altitude.service.person.getLiveInRepository(id)
@@ -101,8 +105,11 @@ class TriageController(using logger: Logger) extends BaseController:
       throw ValidationException("The root folder is the whole repository: there is nothing to describe")
     App.altitude.service.folder.getById(id)
 
-  private def countInTriage(personId: Option[String] = None, locationId: Option[String] = None): Int =
-    App.altitude.service.library.count(scope(Const.Search.View.TRIAGE, None, personId, locationId).query())
+  private def countInTriage(
+      folderId: Option[String] = None,
+      personId: Option[String] = None,
+      locationId: Option[String] = None): Int =
+    App.altitude.service.library.count(scope(Const.Search.View.TRIAGE, folderId, personId, locationId).query())
 
   /** Browse with its defaults: no triaged or recycled asset */
   private def browseScope(folderId: Option[String] = None, locationId: Option[String] = None): SearchRequestParser.Scope =

@@ -3,8 +3,7 @@
  * the form's entries are the search.
  *
  * The "Search in" row's pick (Library, Triage or All) is the search's `view` and `triaged`, held in
- * two hidden inputs. A folder holds no triaged asset, so the Folder field is hidden while Triage is
- * picked, and its folder left out of the search. A Guest's form has no row.
+ * two hidden inputs. A Guest's form has no row.
  */
 import { Const } from "../../constants.js"
 import {
@@ -34,10 +33,6 @@ export function searchPanel() {
             this.view = formEl.elements.view?.value ?? null
             this.triaged = formEl.elements.triaged?.value ?? null
             this.countFilters()
-        },
-
-        get searchesTriage() {
-            return this.view === Const.views.triage
         },
 
         searchesIn(view, triaged) {

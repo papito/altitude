@@ -1,17 +1,15 @@
 @import altitude.core.routes.SearchRequestParser
 
-@(id: String, label: String, param: String, optionsUrl: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil, shownBy: Option[String] = None, hidden: Boolean = false)(chips: Html)
+@(id: String, label: String, param: String, optionsUrl: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html)
 
 @* A combobox field that chooses names as chips, on the ARIA combobox pattern. The typed input has no name, so only the
    hidden input of comma-separated IDs (`param`) is submitted. Its rules are scoped by the advanced search panel's class,
    which whatever holds the field wears.
    `kind` is its chips' kind, whose icon leads the box (a person has none). `fullMessage`, given for a field that takes
    several, is what it says once it holds as many as a search takes. `optionsParams` names the inputs of the field's form
-   whose values a request for the options carries. `shownBy` is the outer component's `x-show` expression, and `hidden`
-   whether the field renders hidden, as that expression will have it. *@
+   whose values a request for the options carries. *@
 <div class="field"
      x-data="filterCombobox"
-     @for(shown <- shownBy) {x-show="@shown"@if(hidden) { style="display: none"}}
      x-on:focusout="onFocusOut($event)"
      x-on:search-panel-clear="clear()"
      data-options-url="@optionsUrl"@if(optionsParams.nonEmpty) { data-options-params="@{optionsParams.mkString(" ")}"}

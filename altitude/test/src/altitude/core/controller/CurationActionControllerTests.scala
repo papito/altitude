@@ -412,12 +412,12 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A logged-in user's repository with one Person.
+     * A logged-in user's repository with one Person and one folder.
      *
      * Assertions:
      *
-     * Triage's results narrowed by Search text, by the Person, by a subset, by a date range or by a map area do not hold the
-     * Curate button, which would open the whole queue beside results that are not all of Triage.
+     * Triage's results narrowed by Search text, by the Person, by a folder, by a subset, by a date range or by a map area do not
+     * hold the Curate button, which would open the whole queue beside results that are not all of Triage.
      *
      * Edge cases:
      *
@@ -429,6 +429,7 @@ import altitude.core.service.FaceDetectionService
     withServer(App) {
       host =>
         val person: Person = testApp.service.person.addPerson(Person())
+        val folder = testApp.service.folder.add("Trips")
 
         def triage(params: Map[String, String]) =
           requests
@@ -438,6 +439,7 @@ import altitude.core.service.FaceDetectionService
         val narrowed = List(
           Map("q" -> "beach"),
           Map("personId" -> person.persistedId),
+          Map("folderId" -> folder.persistedId),
           Map("subset" -> "unknownPeople"),
           Map("subset" -> "noLocation"),
           Map("takenFrom" -> "2024-01-01"),

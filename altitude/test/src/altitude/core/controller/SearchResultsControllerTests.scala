@@ -22,6 +22,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.EditRecipe
+import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
@@ -1181,6 +1182,59 @@ import altitude.core.util.Util
           }
 
         htmlSearch(host, repoId, Map(Api.Field.Search.TRIAGED -> "maybe")).statusCode shouldBe 400
+    }
+  }
+
+  test("The Triage view scoped to a folder shows the triaged assets of its subtree under the folder's path") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Trips and its subfolder Italy: a triaged asset moved into each, a sorted
+     * asset in Trips, a recycled triaged asset in Trips, and a triaged asset in no folder.
+     *
+     * Assertions:
+     *
+     * The Triage view scoped to Trips renders the two triaged assets of Trips and Italy and totals 2, titled by the folder as the
+     * leaf, and carries the folder as the results' scope. Scoped to Italy it renders Italy's alone, with Trips as a crumb.
+     *
+     * Edge cases:
+     *
+     * The sorted, the recycled and the unfoldered triaged assets are left out.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val italy = testApp.service.folder.add("Italy", parentId = trips.id)
+        def triagedIn(folder: Option[Folder]) =
+          testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = true))
+        val inTrips = triagedIn(Some(trips))
+        val inItaly = triagedIn(Some(italy))
+        val sorted = testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+        val recycled = triagedIn(Some(trips))
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+        val unfoldered = triagedIn(None)
+
+        def triage(folder: Folder) =
+          htmlSearch(host, repoId, Map(Api.Field.Search.VIEW -> "triage", Api.Field.Search.FOLDER_ID -> folder.persistedId))
+
+        val tripsResponse = triage(trips)
+        tripsResponse.statusCode shouldBe 200
+        val tripsPage = tripsResponse.text()
+        cellIds(tripsPage).toSet shouldBe Set(inTrips.persistedId, inItaly.persistedId)
+        for (other <- List(sorted, recycled, unfoldered)) (tripsPage should not).include(cell(other))
+        tripsPage should include("""data-results-total="2"""")
+        tripsPage should include("""<span class="leaf">Trips</span>""")
+        tripsPage should include(s"""data-results-folder-id="${trips.persistedId}"""")
+
+        val italyPage = triage(italy).text()
+        cellIds(italyPage) shouldBe List(inItaly.persistedId)
+        italyPage should include(s"""data-app-search-folder-id="${trips.persistedId}"""")
+        italyPage should include("""<span class="leaf">Italy</span>""")
     }
   }
 

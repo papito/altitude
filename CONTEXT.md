@@ -237,8 +237,7 @@ covers: Library, the sorted assets; Triage, the triaged ones; or All, both. It
 opens on what the view shows: in Browse on All while triaged items are shown
 and on Library while they are not, in Triage on Triage. A pick lasts for the
 search it is made for and is not remembered. The results of Triage are shown
-in Triage, and the others in Browse. While Triage is picked the panel has no
-folder filter, since Triage searches no folder. A Guest, who sees no
+in Triage, and the others in Browse. A Guest, who sees no
 triaged asset, has no such row. Library is a label of this row alone: the
 term Library stays the whole of it, Triage and Trash included.
 _Avoid_: Scope, Search scope, Mode.
@@ -450,9 +449,8 @@ _Avoid_: Browse mode, Repository view in user-facing text.
 **Triage**:
 The view of imported assets not yet sorted. A triaged asset moved into a
 folder stays in Triage; only sorting takes it out. The explorer there
-manages folders, Locations and People, and searches People and Locations
-among the triaged assets alone; Triage searches no folder, so a folder is
-only described. The quick search typed there, and an Advanced search opened
+manages folders, Locations and People, and searches each among the triaged
+assets alone; one with none in Triage is only described. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
@@ -463,8 +461,8 @@ Location; each of the last two counts above zero shows those assets.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Quick view**:
-A wide dialog showing a folder's first 100 assets from Triage, to look at
-only, under the folder's path.
+A wide dialog, opened from Triage on a folder with no triaged asset, showing
+the folder's first 100 sorted assets, to look at only, under the folder's path.
 _Avoid_: Preview (a single asset's still), Peek, Folder preview.
 
 **Sequence**:

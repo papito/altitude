@@ -11,9 +11,9 @@ import { runSearch } from "./search.js"
  * `routeOf` is the one rule on where a trigger's event goes in the current view:
  * - In the Trash, which has no explorer, a trigger carrying a folder does nothing.
  * - In Triage, a trigger naming a folder, a Person or a Location asks the Triage scope route instead.
- *   A folder holds no triaged asset, so it always gets the dialog, except the root folder, which does
- *   nothing. A Person or a Location with triaged assets is a 204 and then searches; one without them
- *   gets the dialog. An empty value names nothing and searches, so a scope can still be cleared.
+ *   One with triaged assets (a folder's own or its subfolders') is a 204 and then searches; one
+ *   without them gets the dialog. The root folder does nothing. An empty value names nothing and
+ *   searches, so a scope can still be cleared.
  * - Everything else searches.
  */
 const PREFIX = "appSearch"

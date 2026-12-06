@@ -544,8 +544,8 @@ import altitude.core.util.Util
      *
      * The form opens with a "Search in" toggle group before the Describe field, its segments Library, Triage and All, the pick
      * pressed and held in hidden `view` and `triaged` inputs. Library (`triaged` false) is the default, All is `triaged=true`,
-     * and Triage is the Triage view with no `triaged`. The Folder field is hidden under the Triage view alone, still holding the
-     * folder's chip and ID.
+     * and Triage is the Triage view with no `triaged`. The Folder field is shown under every pick, the Triage view's beside the
+     * folder holding its chip and ID.
      *
      * Edge cases:
      *
@@ -593,12 +593,12 @@ import altitude.core.util.Util
           segments(form) shouldBe (List("Library", "Triage", "All"), List(pressed))
           inputValue(form, fields.VIEW) shouldBe view
           inputValue(form, fields.TRIAGED) shouldBe triaged
-          folderField(form) should include("""x-show="!searchesTriage"""")
-          folderField(form).contains("display: none") shouldBe (pressed == "Triage")
+          (folderField(form) should not).include("x-show")
+          (folderField(form) should not).include("display: none")
         }
 
         val withFolder = get(host, repoId, "panel", triage + (fields.FOLDER_ID -> trips.persistedId)).text()
-        folderField(withFolder) should include("display: none")
+        (folderField(withFolder) should not).include("display: none")
         inputValue(withFolder, fields.FOLDER_ID) shouldBe trips.persistedId
         carriedIn(withFolder).map(_.label) shouldBe List("Trips")
 

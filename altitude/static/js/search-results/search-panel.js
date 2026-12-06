@@ -66,18 +66,9 @@ function filterCountInForce() {
     return Alpine.store(Const.state.searchParams)?.filterCount() ?? 0
 }
 
-/**
- * A folder holds no triaged asset, so a Triage search drops the folder the hidden field may have
- * kept from another pick.
- */
+/** The search the form's entries make */
 export function searchOfForm(formEl) {
-    const search = Object.fromEntries(new FormData(formEl))
-
-    if (search.view === triage) {
-        delete search.folderId
-    }
-
-    return search
+    return Object.fromEntries(new FormData(formEl))
 }
 
 /** Counts the filled fields as the store counts a search's; a form outside the panel counts nothing */
@@ -163,14 +154,14 @@ function pageView() {
 }
 
 /**
- * The view and triage filter the panel opens on. A folder's search goes to Browse even from Triage,
- * since a folder holds no triaged asset. Off Browse, the triage filter is the one remembered in this
- * browser, as Browse will be seeded with it.
+ * The view and triage filter the panel opens on: Triage's from Triage, a folder's Search here
+ * included. Off Browse, the triage filter is the one remembered in this browser, as Browse will be
+ * seeded with it.
  */
-function pickOfPanelSearch(filters) {
+function pickOfPanelSearch() {
     const view = pageView()
 
-    if (view === triage && !filters.folderId) {
+    if (view === triage) {
         return { view: triage, triaged: null }
     }
 
@@ -203,7 +194,7 @@ async function loadForm(panelEl) {
         q: quickSearchFormEl().elements.q.value.trim(),
         ...openingFilters,
     }
-    Object.assign(filters, pickOfPanelSearch(filters))
+    Object.assign(filters, pickOfPanelSearch())
     openingFilters = null
     panelEl.replaceChildren()
 

@@ -282,23 +282,64 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A folder's scope dialog counts its sorted assets and those of its subfolders, and offers Browse and Quick view") {
+  test("A folder's scope dialog is a 204 when the folder or a subfolder holds a triaged asset") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder Trips and its subfolder Italy: two sorted assets in Trips and one in Italy, a
-     * recycled asset in Trips, and a triaged asset the fixture puts in Trips (the import never does). An empty folder, Empty.
+     * A logged-in user's repository with the folder Trips and its subfolder Italy, a triaged asset moved into Italy, and a sorted
+     * asset in Trips. The folder Old holds only a triaged asset recycled from it.
      *
      * Assertions:
      *
-     * Trips' scope dialog, titled "Trips", counts 3 results, with a link opening Browse scoped to the folder in a new tab, a
-     * Quick view button loading into the general modal host, and Close.
+     * The scope dialogs of Trips and of Italy are both an empty 204, so the client searches Triage scoped to the folder.
      *
      * Edge cases:
      *
-     * The recycled and the triaged assets are not counted. Empty says it has no assets and offers Close alone. The root folder is
-     * a 400, and so is a request naming no scope or two.
+     * Old, whose only triaged asset is in the trash, is no 204 but its dialog, since Triage leaves the trash out.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val italy = testApp.service.folder.add("Italy", Some(trips.persistedId))
+        val old = testApp.service.folder.add("Old")
+        testContext.insertAsset(testContext.makeAsset(folder = Some(italy), isTriaged = true))
+        inFolder(trips)
+        val recycled = testContext.insertAsset(testContext.makeAsset(folder = Some(old), isTriaged = true))
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+        for (folder <- List(trips, italy)) {
+          val response = scope(host, Api.Field.Search.FOLDER_ID -> folder.persistedId)
+          withClue(s"${folder.name}: ")(response.statusCode shouldBe 204)
+          response.text() shouldBe ""
+        }
+
+        val oldResponse = scope(host, Api.Field.Search.FOLDER_ID -> old.persistedId)
+        oldResponse.statusCode shouldBe 200
+        plain(oldResponse.text()) should include("This folder has no assets")
+    }
+  }
+
+  test(
+    "A folder's scope dialog without triaged assets counts its sorted ones and those of its subfolders, with Browse and Quick view") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Trips and its subfolder Italy: two sorted assets in Trips and one in Italy,
+     * and a recycled asset in Trips. An empty folder, Empty.
+     *
+     * Assertions:
+     *
+     * Trips' scope dialog, titled "Trips", says it has no assets in Triage and counts 3 in the library, with a link opening
+     * Browse scoped to the folder in a new tab, a Quick view button loading into the general modal host, and Close.
+     *
+     * Edge cases:
+     *
+     * The recycled asset is not counted. Empty says it has no assets and offers Close alone. The root folder is a 400, and so is
+     * a request naming no scope or two.
      */
     testContext.persistRepository()
     login()
@@ -312,14 +353,13 @@ import altitude.core.util.TriageSubset
         inFolder(trips)
         inFolder(italy)
         testApp.service.library.recycleAssets(Set(inFolder(trips).persistedId))
-        testContext.insertAsset(testContext.makeAsset(folder = Some(trips), isTriaged = true))
 
         val response = scope(host, Api.Field.Search.FOLDER_ID -> trips.persistedId)
         response.statusCode shouldBe 200
         val page = response.text()
         page should include("""data-app-fragment="modal"""")
         page should include("""data-app-modal-title="Trips"""")
-        plain(page) should include("This folder has 3 results in the library")
+        plain(page) should include("This folder has no assets in Triage, and 3 in the library")
         page should include(s"""href="/r/$repoId?folderId=${trips.persistedId}" target="_blank" rel="noopener"""")
         linkText(page, "target=\"_blank\"") shouldBe Some("Show in new tab")
         page should include(s"""hx-get="/htmx/triage/r/$repoId/modals/quick-view"""")
@@ -330,6 +370,7 @@ import altitude.core.util.TriageSubset
 
         val emptyPage = scope(host, Api.Field.Search.FOLDER_ID -> empty.persistedId).text()
         plain(emptyPage) should include("This folder has no assets")
+        (plain(emptyPage) should not).include("in Triage")
         (emptyPage should not).include("<a ")
         (emptyPage should not).include("hx-get")
         plain(emptyPage) should include("Close")
