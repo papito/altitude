@@ -192,6 +192,10 @@ import scala.annotation.tailrec
     }
   }
 
+  /**
+   * What every name in the other repository carries, and no answer may show. A word no page, script or message holds: the check
+   * is a plain substring match on the whole answer, so a common word such as "theirs" would fail it with nothing leaked.
+   */
   private val MARK = "Quxtheirs"
 
   // The part of a path that names its Library
