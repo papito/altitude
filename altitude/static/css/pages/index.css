@@ -93,12 +93,6 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   border-bottom: 0;
 }
 
-/* Inset as the tab list is, so the summary's icon lines up with the first tab's */
-#triageSummary {
-  grid-column: 1 / -1;
-  margin: 0 var(--panel-padding) var(--space-4);
-}
-
 /* Centered on the tab row, inset as the tab list is */
 #dockSideMenuHost {
   align-self: center;

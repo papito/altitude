@@ -937,7 +937,7 @@ Coordinates: `latitude` / `longitude` on `asset` are WGS84 decimal degrees, null
 
 ## Triage summary, scope dialogs and Quick view
 
-`TriageController` (`routes/web/partial/`, `@requireLogin()` then `@requireMember()`, so a Guest gets 403) serves the **Triage summary**, the scope dialog for a click on a folder, a Person or a Location in the Triage explorer, and **Quick view** of a folder.
+`TriageController` (`routes/web/partial/`, `@requireLogin()` then `@requireMember()`, so a Guest gets 403) serves the **Triage summary** (shown under Triage's results toolbar), the scope dialog for a click on a folder, a Person or a Location in the Triage explorer, and **Quick view** of a folder.
 
 - Triage finds only triaged assets. A Person or Location with some is a 204 with no body, and the client then searches Triage scoped to it. A folder, or a Person or Location without triaged assets, gets a `TriageScope` dialog pointing to Browse. The scope route takes exactly one of `folderId`, `personId`, `locationId`; none or several is a plain-text 400.
 - Every count is `LibraryService.count` over the scope a search of that view would run (`SearchRequestParser.parse`), so it matches the results its link opens. A dialog's Browse count is Browse's default scope: the folder with its subfolders, or the Location, no triaged or recycled assets.
@@ -945,7 +945,7 @@ Coordinates: `latitude` / `longitude` on `asset` are WGS84 decimal degrees, null
 - Quick view searches `withoutTotal` and takes its total from the same exact `count` as the folder's dialog, so the two never differ, even past `Const.Search.TOTAL_CAP`.
 - 400: the root folder (the whole repository) and a Category (holds no assets). 404: an unknown or another repository's folder, Person or Location, and a Person merged away or a bad match (`PersonService.getLiveInRepository`).
 
-Templates, click routing and the summary's refresh: `views/AGENTS.md` **The explorer in Triage**, **Triage summary**, **Scope dialog and Quick view**. Tests: `TriageControllerTests`; `SearchServiceTests` for the summary's counts.
+Templates, click routing and the summary's refresh: `views/AGENTS.md` **Triage summary**, **The explorer in Triage**, **Scope dialog and Quick view**. Tests: `TriageControllerTests`; `SearchServiceTests` for the summary's counts.
 
 ## Locations
 

@@ -456,7 +456,7 @@ there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Triage summary**:
-The sentence above the Triage explorer's tabs stating how many assets are in
+The sentence above Triage's results stating how many assets are in
 triage, how many of them have an Unknown person, and how many are in no
 Location; each of the last two counts above zero shows those assets.
 _Avoid_: Banner, Callout, Tally, Info message.

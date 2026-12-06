@@ -40,16 +40,6 @@
           @* Each tab is the link itself; a successful load marks its tab selected, and the initial tab is loaded the same way
              below *@
           <div id="explorerHeader">
-            @* Triage alone: the Triage summary, a row of its own above the tabs, kept across tab loads. Its reloads are
-               issued from this host so they take turns (htmx's default queue) *@
-            @if(current == Const.NavEntry.TRIAGE) {
-            <div id="triageSummary"
-                 hx-get="/htmx/triage/r/@{RequestContext.getRepository.persistedId}/summary"
-                 hx-trigger="load"
-                 hx-target="this"
-                 hx-swap="innerHTML"></div>
-            }
-
             <div role="tablist">
               <a id="foldersTab"
                  role="tab"

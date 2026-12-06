@@ -49,10 +49,10 @@
   overflow-y: auto;
 }
 
-/* The panel's header names what it holds, so the loaded fragment's title, toolbar and Curate queue are hidden */
+/* The panel's header names what it holds, so the loaded fragment's title and toolbar are hidden (its map area has no
+   Triage row) */
 #mapPanel .results-title,
-#mapPanel #searchControl,
-#mapPanel #curateQueue {
+#mapPanel #searchControl {
   display: none;
 }
 

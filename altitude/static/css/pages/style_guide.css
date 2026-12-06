@@ -246,7 +246,7 @@
   row-gap: var(--control-vertical-space);
 }
 
-/* At about an explorer's width, in the text color it has there rather than a usage note's */
+/* At about the width it has beside Curate All, in the results' text color rather than a usage note's */
 .sg-triage-summary {
   width: var(--modal-content-width);
 }

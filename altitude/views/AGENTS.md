@@ -141,7 +141,7 @@ HTMX partials (`views/htmx/`):
   client-side once the tab has settled; rows and their actions are in `js/common/folder-tree.js`, `album-list.js` and
   `location-list.js`. `htmx/people`'s `peopleTab` component loads each pane's list itself. See
   **Folder tree expansion and viewed scope**, **Albums**, **Locations** and **People tab**; Curation's partials are
-  under **Curation**, the Triage explorer's under **Triage summary** and **Scope dialog and Quick view**, and every
+  under **Curation**, the Triage explorer's under **Scope dialog and Quick view**, and every
   template under **Key Files**.
 - The styles the explorer's menus and rows share (`.menu-ctrl`, `.context-menu`, `.asset-count`) live in `core.css`.
 
@@ -175,8 +175,7 @@ HTMX partials (`views/htmx/`):
 The explorer tabs (`index.scala.html`, in `#explorerHeader`) are the links themselves (`<a role="tab">`, selected by
 `aria-selected="true"`). The initial tab is loaded through `htmx.ajax` with the tab as `source`, so it is selected as a
 click would select it. The URL fragment names the tab to open; none, or one naming no tab of the view (`#albums` in
-Triage), opens Folders. The server leaves the Albums tab out of Triage and puts the Triage summary's host above the tab
-list there (**Triage summary**). The Trash hides the explorer through CSS. Placement against the results:
+Triage), opens Folders. The server leaves the Albums tab out of Triage. The Trash hides the explorer through CSS. Placement against the results:
 **Explorer dock**.
 
 **Triage's and the Trash's look** — Triage is marked by the accent (`--theme-accent`), the Trash by `--warning-color`,
@@ -207,7 +206,7 @@ each at an alpha in relative color syntax, so it holds in either theme:
   `.count`. The cells stay and the code that patches them runs as in Browse; the Triage summary says what Triage holds.
 - Everything keeps its Browse cursor except the root folder's name and icon, which do nothing: `pages/index.css` sets
   `cursor: default` over `folders.css`'s pointer.
-- The **Triage summary** sits above the tabs on every tab (the header's layout: **Explorer dock**).
+- The **Triage summary** is not the explorer's: it sits in Triage's row under the results toolbar (**Triage summary**).
 
 ## JS Directory ↔ Template Mapping
 
@@ -860,15 +859,19 @@ The lists scroll only through a height chain across files: `#explorerViews` (`st
 `auto 1fr` grid at full height, `#explorerPanelContent` scrolls every tab, `#people` is a full-height flex column or row
 by `html[data-dock-side]`, and a pane is an `auto 1fr` grid with both minimums reset whose `.list` scrolls.
 
-**Triage summary** — `#triageSummary` in `#explorerHeader` (`index.scala.html`) hosts the Triage summary. The server
-renders the host in Triage alone; it loads once with the page and survives tab loads, since it belongs to no tab. The
-fragment's wording and counts are the server's (**Triage summary, scope dialogs and Quick view** in
-`altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
+**Triage summary** — `#triageSummary`, first in `#triageRow` under the results toolbar (`includes/search_results`,
+**Results title**), hosts the Triage summary. The server renders the row in Triage alone, and not over a map area's
+results (`bbox`), so the crowded-pin panel, whose results always have one, holds no second host. The host is
+`hx-preserve`: it loads once with the first results and every later search keeps it, so a search is no extra request;
+a search that renders no host drops it, and the next that renders one loads it again. It shows over narrowed results
+too, since it counts the whole of Triage and its counts narrow them. The fragment's wording and counts are the server's
+(**Triage summary, scope dialogs and Quick view** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
 (`data-app-search-subset`). Its `aria-label` names what it shows, since its text is a bare number, and it opens under its
 own Results title (**Results title**). The paragraph is deliberately not a live region: the snackbar has already
 reported each change it counts, and a region would read the whole sentence again on every reload.
 
-Every reload goes through `app.reloadTriageSummary()` (`js/listeners/triage.js`), which does nothing outside Triage. It
+Every reload goes through `app.reloadTriageSummary()` (`js/listeners/triage.js`), which does nothing while no host is
+shown. It
 runs on `peopleChanged`, every `FrontendApp.reloadNav()` and `reloadLocationCounts()`, and `locationDeleted`. One change
 asks several times in one task, so the asks join one request after a microtask. The request is issued from the host, so
 htmx's default `hx-sync` queue orders the reloads and a response never lands after a newer one.
@@ -1091,15 +1094,16 @@ background (`--view-tint` over `--theme-neutral-2`) and use padding, not margin,
 
 The toolbar is the lead (the total, then **Batch ops**), the controls (a search with a description has no Map segment and
 offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, `htmx/trashbin_header`); the layout is in
-`static/css/includes/search_results.css`. The crowded-pin panel hides the title, the toolbar and `#curateQueue`
-(`static/css/htmx/map_view.css`).
+`static/css/includes/search_results.css`. The crowded-pin panel hides the title and the toolbar
+(`static/css/htmx/map_view.css`); its map area leaves `#triageRow` out.
 
-In Triage, for a Curate Permission holder, `#curateQueue` follows the toolbar: `#curateSequences` opens Curation on the
-whole queue (`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders it only for
-the whole of Triage (`isNarrowed`): results with a title (a person, a Location, Search text, a subset, filters) or a map
-area (`#bboxScope`) have none, since the button would offer every Sequence beside results that are not all of Triage; a
-sort, a grouping and the map layout keep it. It is outside `#searchControl`, so it scrolls away and the sticky offsets
-ignore it; it stays hidden until the count arrives and while it is zero.
+In Triage, `#triageRow` follows the toolbar: the Triage summary (**Triage summary**) and, for a Curate Permission
+holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation on the whole queue
+(`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. The template renders the button only for the whole of Triage
+(`isNarrowed`): results with a title (a person, a Location, Search text, a subset, filters) or a map area (`#bboxScope`)
+have none, since it would offer every Sequence beside results that are not all of Triage; a sort, a grouping and the map
+layout keep it. The row is outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; the button stays
+hidden until the count arrives and while it is zero.
 
 **Batch ops** — What the selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is
@@ -2104,7 +2108,7 @@ and correct:
   (**People tab**).
 
 The pick is the **Dock side menu**, `#dockSideMenuHost`, at the end of `#explorerHeader` (a grid: the tab list in the
-`1fr` column, the menu in the `auto` one; in Triage the Triage summary spans both above them, **Triage summary**). It is
+`1fr` column, the menu in the `auto` one). It is
 a compact choice menu (**Context menus**) whose options carry `data-app-dock-side` and a glyph from the sprite
 `includes/dock_glyphs` (included by `index.scala.html` and the style guide). `dock.js` (`syncDockControl`) checks the
 effective side's option and gives the trigger its glyph and label on init and on every change.

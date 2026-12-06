@@ -257,7 +257,7 @@ closing Asset detail, and only when the results are scoped to one of the two peo
 become the destination's then, and results scoped to the destination are read again, while every other result stays as it
 is (**Detail panel** in `views/AGENTS.md`).
 
-The Triage summary above the Triage explorer's tabs counts, among other things, the assets in triage that have an
+The Triage summary above Triage's results counts, among other things, the assets in triage that have an
 **Unknown person** (the glossary's term): a triaged asset outside the trash with a Face of a Person who has no name and is
 neither hidden, merged away nor discarded as a bad match, whatever their bucket, so an Unmatched person or a Matched one.
 A named person on the same asset does not keep it out; an asset whose Faces are all of named, hidden, merged-away or

@@ -161,15 +161,30 @@
   </div>
 </div>
 
-@* Triage's row, outside the toolbar so it scrolls away with the grid: Curation on the whole queue, since only a frame
-   in triage carries a Sequence. Narrowed results have no row: it would offer every Sequence beside results that are not
-   all of Triage. It waits for the count and goes at zero. It is a Curate Permission's, as is every way into Curation *@
-@if(view == Const.Search.View.TRIAGE && !isNarrowed && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
-<div id="curateQueue" style="display: none" x-data x-show="$store.sequencesToCurate.hasAny">
+@* Triage's row, outside the toolbar so it scrolls away with the grid: the Triage summary and Curate All, centered
+   together. A map area's results have no row, so the crowded-pin panel, whose results always have one, holds no second
+   summary beside the grid's. The summary is `hx-preserve`, so it loads once and every later search keeps it; it shows
+   over narrowed results too, since it counts the whole of Triage and its links narrow them.
+   Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. Narrowed results have
+   none: it would offer every Sequence beside results that are not all of Triage. It waits for the count and goes at
+   zero. It is a Curate Permission's, as is every way into Curation *@
+@if(view == Const.Search.View.TRIAGE && bbox.isEmpty) {
+<div id="triageRow">
+  <div id="triageSummary"
+       hx-preserve
+       hx-get="/htmx/triage/r/@{RequestContext.getRepository.persistedId}/summary"
+       hx-trigger="load"
+       hx-target="this"
+       hx-swap="innerHTML"></div>
+  @if(!isNarrowed && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
   <button id="curateSequences"
           type="button"
           class="action-button small curate lit"
+          style="display: none"
+          x-data
+          x-show="$store.sequencesToCurate.hasAny"
           @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
+  }
 </div>
 }
 
