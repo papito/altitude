@@ -65,9 +65,10 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   /**
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
-   * restores, folder adds, moves and renames, and moves of assets into folders. Each takes it before reading, so the second sees
-   * what the first committed: a completion, an add, a move or an asset move finds its destination in the Trash, a rename its
-   * folder there or under its new parent, a delete recycles what the first put there, and a move sees another's new parent.
+   * restores, folder adds, moves and renames, moves of assets into folders and sorts out of Triage. Each takes it before reading,
+   * so the second sees what the first committed: a completion, an add, a move or an asset move finds its destination in the
+   * Trash, a rename its folder there or under its new parent, a delete recycles what the first put there, a move sees another's
+   * new parent, and a sort of a whole search matches what a restore brought back.
    */
   def lockTree(): Unit =
     txManager.withTransaction {

@@ -167,6 +167,15 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count records, capped at ${query.totalCap}")
     count
 
+  override def matchingIds(query: SearchQuery): Set[String] =
+    import dialect.*
+
+    if matchesNothing(query) then return Set.empty
+    val statement = SearchQueries.allIds(searchDialect, query, RequestContext.getRepository.persistedId)
+    val ids = Db.read(dialect)(_.runSql[String](statement)).toSet
+    logger.trace(s"Read the IDs of ${ids.size} matching records")
+    ids
+
   override def searchGrouped(query: SearchQuery): GroupedSearchPage =
     import dialect.*
     given TypeMapper[SortValue] = searchDialect.sortValueMapper

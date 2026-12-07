@@ -424,23 +424,56 @@ class LibraryService(val app: Altitude):
     txManager.withTransaction {
       // Before the reads and row locks (**Lock order**)
       app.service.folder.lockTree()
-      val assetsToSort = app.service.asset.getAssetsToSort(assetIds)
-      logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
-
-      if assetsToSort.nonEmpty then
-        val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
-        // Each row is written once: an asset in no folder takes the root folder in the update that sorts it
-        val (folderless, inFolders) = assetsToSort.partition(_.folderId.isEmpty)
-        if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
-        if folderless.nonEmpty then
-          val rootFolderId = RequestContext.getRepository.rootFolderId
-          app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
-
-        app.service.stats.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
-        logger.info(s"Sorted ${assetsToSort.length} assets out of Triage")
-
-      assetsToSort.length
+      sortInTurn(assetIds)
     }
+
+  /**
+   * Sorts every asset a search of the Triage view matches, as [[sortAssets]] sorts a selection, and answers how many it sorted.
+   * The search is resolved and its matches are read here, under the tree's turn, in the transaction that sorts them: the set is
+   * the one the search matches as the sort runs, in a page of the results or not and past the cap of a search's total, so an
+   * asset imported since the results were counted is sorted too.
+   *
+   * Two searches are refused (`IllegalOperationException`), sorting nothing: one that is not the Triage view's, and a Describe
+   * search, whose results are a likeness ranking that ends at a threshold and a limit, so only a selection of it is sorted. A
+   * request's description stands beside the query built from it (`SearchRequestParser.Scope`), so the caller hands it in as
+   * `description`; a query that carries a description itself (`SearchQuery.described`) is refused the same way.
+   */
+  def sortMatching(query: SearchQuery, description: Option[String]): Int =
+    if !query.isTriageView then throw IllegalOperationException(altitude.core.Const.Msg.Err.SORT_OUTSIDE_TRIAGE)
+    if description.isDefined || query.described.isDefined then
+      throw IllegalOperationException(altitude.core.Const.Msg.Err.SORT_DESCRIBED)
+
+    txManager.withTransaction {
+      // Before the search is resolved and read (**Lock order**): a restore, a move or a folder delete under way is seen done, so
+      // the matches are those of the Library the sort then writes
+      app.service.folder.lockTree()
+      val matching = app.service.search.matchingIds(app.service.search.withResolvedScope(query))
+      logger.debug(s"Sorting a whole search out of Triage: ${matching.size} assets match")
+      sortInTurn(matching)
+    }
+
+  /**
+   * The sort itself, of [[sortAssets]] and [[sortMatching]], which hold the tree's turn in their transaction: locks the live
+   * triaged assets among the IDs in ID order, writes them and moves their stats from triage to sorted. Answers how many it
+   * sorted.
+   */
+  private def sortInTurn(assetIds: Set[String]): Int =
+    val assetsToSort = app.service.asset.getAssetsToSort(assetIds)
+    logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
+
+    if assetsToSort.nonEmpty then
+      val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
+      // Each row is written once: an asset in no folder takes the root folder in the update that sorts it
+      val (folderless, inFolders) = assetsToSort.partition(_.folderId.isEmpty)
+      if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
+      if folderless.nonEmpty then
+        val rootFolderId = RequestContext.getRepository.rootFolderId
+        app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
+
+      app.service.stats.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
+      logger.info(s"Sorted ${assetsToSort.length} assets out of Triage")
+
+    assetsToSort.length
 
   /** The query of exactly these assets, by ID */
   private def withIds(assets: List[Asset]): Query =

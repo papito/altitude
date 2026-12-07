@@ -41,6 +41,9 @@ trait SearchDao:
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int
 
+  /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
+  def matchingIds(query: SearchQuery): Set[String]
+
   /** Folder ID to how many assets of the default view it holds itself; a folder with none is absent */
   def countByFolder(): Map[String, Int]
 

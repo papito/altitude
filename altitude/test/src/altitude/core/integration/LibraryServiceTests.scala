@@ -8,8 +8,15 @@ import org.scalatest.matchers.should.Matchers.shouldBe
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.models.*
+import altitude.core.util.Described
+import altitude.core.util.DescribedPart
+import altitude.core.util.DescribeRanking
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
+import altitude.core.util.TriageSubset
+import altitude.core.util.Util
 
 @DoNotDiscover class LibraryServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -245,6 +252,335 @@ import altitude.core.util.Query
 
     val sorted = testApp.service.asset.getById(asset.persistedId)
     (sorted.isTriaged, sorted.folderId) shouldBe (false, testContext.repository.rootFolderId)
+  }
+
+  /** A triaged asset in no folder, with no file */
+  private def triagedAsset(filename: String = Util.randomStr(50)): Asset =
+    testContext.insertAsset(testContext.makeAsset(filename = filename, isTriaged = true))
+
+  /** The IDs of the assets among these that are still triaged */
+  private def stillTriaged(assets: Asset*): Set[String] =
+    assets.map(asset => testApp.service.asset.getById(asset.persistedId)).filter(_.isTriaged).map(_.persistedId).toSet
+
+  /** Sorts what a search with no description matches: the whole of Triage unless the search narrows it */
+  private def sortTriage(narrowedTo: SearchQuery = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)): Int =
+    testApp.service.library.sortMatching(narrowedTo, description = None)
+
+  test("Sorting a whole search takes every asset in Triage out of it, past the cap of a search's total") {
+
+    /**
+     * Setup:
+     *
+     * Three triaged assets, two of them in one Sequence and the third moved into a folder. Beside them a sorted asset, a triaged
+     * asset recycled from Triage, and a triaged asset in a second Library. The whole of Triage is sorted, by a search whose total
+     * is capped at one.
+     *
+     * Assertions:
+     *
+     * The sort answers three, though the search's total stops at its cap: all three assets are out of Triage and in no Sequence,
+     * the two in no folder in the root folder and the third still in its own. The stats count four sorted, none in Triage and one
+     * recycled.
+     *
+     * Edge cases:
+     *
+     * The recycled asset stays triaged in the Trash, no row of the second Library changes, and the same sort again, with nothing
+     * left in Triage, answers zero.
+     */
+    val library = testContext.repository
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val frames = List.fill(2)(triagedAsset())
+    testContext.setAssetSequence(frames, UUID.randomUUID().toString)
+    val inFolder = triagedAsset()
+    testApp.service.library.moveAssetsToFolder(Set(inFolder.persistedId), folder.persistedId)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
+    val recycled = triagedAsset()
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+    val otherLibrary = testContext.persistRepository()
+    switchContextRepo(otherLibrary)
+    testContext.insertAsset(testContext.makeAsset(repository = Some(otherLibrary), isTriaged = true))
+    val otherRows = testContext.rowsOf(otherLibrary)
+    switchContextRepo(library)
+
+    val wholeOfTriage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW, totalCap = 1)
+    testApp.service.library.cappedCount(wholeOfTriage) shouldBe 2
+    sortTriage(wholeOfTriage) shouldBe 3
+
+    for (asset <- frames) {
+      val sorted = testApp.service.asset.getById(asset.persistedId)
+      (sorted.isTriaged, sorted.sequenceId, sorted.folderId) shouldBe (false, None, library.rootFolderId)
+    }
+    val sortedInFolder = testApp.service.asset.getById(inFolder.persistedId)
+    (sortedInFolder.isTriaged, sortedInFolder.folderId) shouldBe (false, folder.persistedId)
+    val stats = testApp.service.stats.getStats
+    (
+      stats.getStatValue(Stats.SORTED_ASSETS),
+      stats.getStatValue(Stats.TRIAGE_ASSETS),
+      stats.getStatValue(Stats.RECYCLED_ASSETS)) shouldBe (4, 0, 1)
+
+    val inTrash = testApp.service.asset.getById(recycled.persistedId)
+    (inTrash.isRecycled, inTrash.isTriaged) shouldBe (true, true)
+    testContext.rowsOf(otherLibrary) shouldBe otherRows
+    sortTriage(wholeOfTriage) shouldBe 0
+  }
+
+  test("Sorting a search narrowed by a folder sorts the triaged assets in the folder and below it") {
+
+    /**
+     * Setup:
+     *
+     * A folder with a subfolder, and a second folder. Four triaged assets: one moved into the folder, one into its subfolder, one
+     * into the second folder, and one in no folder. Triage narrowed by the first folder is sorted.
+     *
+     * Assertions:
+     *
+     * The sort answers two: the assets in the folder and in its subfolder are out of Triage, each still in its own folder, while
+     * the asset in the second folder and the one in no folder stay triaged.
+     *
+     * Edge cases:
+     *
+     * Triage narrowed by the root folder is the whole of Triage: its sort takes out the two that were left, the one in no folder
+     * included.
+     */
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val subfolder: Folder = testApp.service.folder.add(name = "folder1_1", parentId = folder.id)
+    val otherFolder: Folder = testApp.service.folder.add("folder2")
+    val List(inFolder, inSubfolder, elsewhere, folderless) = List.fill(4)(triagedAsset())
+    List(inFolder -> folder, inSubfolder -> subfolder, elsewhere -> otherFolder).foreach {
+      (asset, destination) => testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), destination.persistedId)
+    }
+
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = Set(folder.persistedId))) shouldBe 2
+
+    stillTriaged(inFolder, inSubfolder, elsewhere, folderless) shouldBe Set(elsewhere.persistedId, folderless.persistedId)
+    testApp.service.asset.getById(inFolder.persistedId).folderId shouldBe folder.persistedId
+    testApp.service.asset.getById(inSubfolder.persistedId).folderId shouldBe subfolder.persistedId
+
+    val root = testContext.repository.rootFolderId
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = Set(root))) shouldBe 2
+    stillTriaged(elsewhere, folderless) shouldBe Set.empty
+  }
+
+  test("Sorting a search narrowed by a Person sorts the triaged assets with a Face of that Person") {
+
+    /**
+     * Setup:
+     *
+     * Two people. Four triaged assets, with Faces of: the first Person, both people, the second Person, and nobody. Triage
+     * narrowed by the first Person is sorted.
+     *
+     * Assertions:
+     *
+     * The sort answers two: the two assets with a Face of the first Person are out of Triage.
+     *
+     * Edge cases:
+     *
+     * The asset with the second Person's Face alone and the one with no Face stay triaged.
+     */
+    val List(alice, bob) = List("Alice", "Bob").map(name => testApp.service.person.addPerson(Person(name = Some(name))))
+    val List(withAlice, withBoth, withBob, withNobody) = List.fill(4)(triagedAsset())
+    List(alice -> withAlice, alice -> withBoth, bob -> withBoth, bob -> withBob).zipWithIndex.foreach {
+      case ((person, asset), seed) => testContext.addTestFace(person, asset, TestContext.unitVector(seed)): Unit
+    }
+
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, personIds = Set(alice.persistedId))) shouldBe 2
+
+    stillTriaged(withAlice, withBoth, withBob, withNobody) shouldBe Set(withBob.persistedId, withNobody.persistedId)
+  }
+
+  test("Sorting a search narrowed by a Location sorts the triaged assets in that Location") {
+
+    /**
+     * Setup:
+     *
+     * Two Locations. Four triaged assets: two in the first Location, one in the second, and one in neither. Triage narrowed by
+     * the first Location is sorted.
+     *
+     * Assertions:
+     *
+     * The sort answers two: the two assets in the first Location are out of Triage.
+     *
+     * Edge cases:
+     *
+     * The asset in the second Location and the one in no Location stay triaged.
+     */
+    val beach = testApp.service.location.addLocation("Beach", 1, 2)
+    val lake = testApp.service.location.addLocation("Lake", 3, 4)
+    val List(onBeach, alsoOnBeach, onLake, nowhere) = List.fill(4)(triagedAsset())
+    testApp.service.location.addAssets(beach.persistedId, Set(onBeach.persistedId, alsoOnBeach.persistedId))
+    testApp.service.location.addAssets(lake.persistedId, Set(onLake.persistedId))
+
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, locationIds = Set(beach.persistedId))) shouldBe 2
+
+    stillTriaged(onBeach, alsoOnBeach, onLake, nowhere) shouldBe Set(onLake.persistedId, nowhere.persistedId)
+  }
+
+  test("Sorting a search narrowed by Search text sorts the triaged assets the text finds") {
+
+    /**
+     * Setup:
+     *
+     * Four triaged assets: two with "beach" in their file names, one named for a lake and one for a hill. Triage is sorted three
+     * times, narrowed by Search text each time: text that finds nothing, "lake", and the excluded term "-beach" alone.
+     *
+     * Assertions:
+     *
+     * Narrowed by "lake" the sort answers one: the asset the text finds is out of Triage and the other three stay triaged.
+     *
+     * Edge cases:
+     *
+     * Search text that finds nothing sorts nothing and answers zero. An excluded term alone, which is matched over the Library
+     * rather than from the text's own hits, sorts what it leaves in: "-beach" takes out the hill's asset and leaves the two it
+     * excludes triaged.
+     */
+    val all @ List(beach, alsoBeach, lake, hill) =
+      List("beach one.jpg", "beach two.jpg", "lake.jpg", "hill.jpg").map(triagedAsset)
+
+    def narrowedBy(text: String) = new SearchQuery(params = SearchQuery.TRIAGE_VIEW, text = Some(text))
+
+    sortTriage(narrowedBy("mountain")) shouldBe 0
+    stillTriaged(all*) shouldBe all.map(_.persistedId).toSet
+
+    sortTriage(narrowedBy("lake")) shouldBe 1
+    stillTriaged(all*) shouldBe Set(beach, alsoBeach, hill).map(_.persistedId)
+
+    sortTriage(narrowedBy("-beach")) shouldBe 1
+    stillTriaged(all*) shouldBe Set(beach, alsoBeach).map(_.persistedId)
+  }
+
+  test("Sorting a search narrowed by a Triage subset sorts the triaged assets of the subset") {
+
+    /**
+     * Setup:
+     *
+     * A Location holding one triaged asset, and two triaged assets in no Location. Triage narrowed by the No location subset is
+     * sorted.
+     *
+     * Assertions:
+     *
+     * The sort answers two: the two assets in no Location are out of Triage.
+     *
+     * Edge cases:
+     *
+     * The asset in the Location stays triaged.
+     */
+    val beach = testApp.service.location.addLocation("Beach", 1, 2)
+    val List(onBeach, nowhere, alsoNowhere) = List.fill(3)(triagedAsset())
+    testApp.service.location.addAssets(beach.persistedId, Set(onBeach.persistedId))
+
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, subset = Some(TriageSubset.NoLocation))) shouldBe 2
+
+    stillTriaged(onBeach, nowhere, alsoNowhere) shouldBe Set(onBeach.persistedId)
+  }
+
+  test("A sort of a whole search is refused outside the Triage view") {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset. A sort is asked of a search of Browse, of Browse with the triaged assets shown, of the Trash, and of a
+     * search that names no view.
+     *
+     * Assertions:
+     *
+     * Each is refused as an illegal operation that says only a search of Triage is sorted whole, and sorts nothing: the asset
+     * stays triaged and the stats count it in Triage.
+     */
+    val asset = triagedAsset()
+    val browse = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
+    val browseWithTriaged = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> false)
+    val trash = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false)
+
+    List(browse, browseWithTriaged, trash, Map.empty[String, Any]).foreach {
+      view =>
+        withClue(s"$view: ") {
+          intercept[IllegalOperationException](sortTriage(new SearchQuery(params = view))).getMessage shouldBe
+            Const.Msg.Err.SORT_OUTSIDE_TRIAGE
+        }
+    }
+
+    stillTriaged(asset) shouldBe Set(asset.persistedId)
+    testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
+  }
+
+  test("A sort of a whole Describe search is refused") {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset. A sort is asked of the whole of Triage with a description beside the search, as a request carries one.
+     *
+     * Assertions:
+     *
+     * It is refused as an illegal operation that says a Describe search's results are sorted as a selection only, and sorts
+     * nothing: the asset stays triaged.
+     *
+     * Edge cases:
+     *
+     * A search that carries the description itself, as one part of a sorted Describe search's ranking does, is refused the same
+     * way.
+     */
+    val asset = triagedAsset()
+    val wholeOfTriage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+
+    intercept[IllegalOperationException](
+      testApp.service.library.sortMatching(wholeOfTriage, description = Some("a dog on a beach"))).getMessage shouldBe
+      Const.Msg.Err.SORT_DESCRIBED
+
+    val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
+    val nearerPart = wholeOfTriage.describedBy(Described(ranking, DescribedPart.Nearer))
+    intercept[IllegalOperationException](sortTriage(nearerPart)).getMessage shouldBe Const.Msg.Err.SORT_DESCRIBED
+
+    stillTriaged(asset) shouldBe Set(asset.persistedId)
+  }
+
+  test("An asset imported between a search's count and its sort is sorted too") {
+
+    /**
+     * Setup:
+     *
+     * Two triaged assets, counted by the search of the whole of Triage as a confirmation would show them. A third triaged asset
+     * is imported after the count, and then the same search is sorted.
+     *
+     * Assertions:
+     *
+     * The sort answers three, not the two counted: it sorts what the search matches when it runs, so the asset imported meanwhile
+     * is out of Triage with the others and Triage is empty.
+     */
+    val wholeOfTriage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+    val counted = List.fill(2)(triagedAsset())
+    testApp.service.library.count(wholeOfTriage) shouldBe 2
+    val importedMeanwhile = triagedAsset()
+
+    sortTriage(wholeOfTriage) shouldBe 3
+
+    stillTriaged(importedMeanwhile :: counted*) shouldBe Set.empty
+    testApp.service.library.count(wholeOfTriage) shouldBe 0
+  }
+
+  test("A sort of a whole search during a restore waits for the tree's turn and sorts what the restore brought back") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a triaged asset recycled from Triage. Its restore is held open in a transaction of its own, and then a sort
+     * of the whole of Triage starts (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The sort waits: it takes the tree's turn before it reads what its search matches, as the restore took it. Once the restore
+     * commits, the sort answers one and the restored asset is out of Triage, where a search read before the turn would have
+     * matched nothing.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val asset = triagedAsset()
+    testApp.service.library.recycleAssets(Set(asset.persistedId))
+
+    whileHolding(testApp.service.library.restoreRecycledAssets(Set(asset.persistedId)): Unit)(
+      () => (sortTriage() shouldBe 1): Unit)
+
+    val sorted = testApp.service.asset.getById(asset.persistedId)
+    (sorted.isRecycled, sorted.isTriaged) shouldBe (false, false)
   }
 
   test("Move asset to a different folder") {

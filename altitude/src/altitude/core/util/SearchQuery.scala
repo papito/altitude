@@ -116,6 +116,9 @@ class SearchQuery(
   /** A first page does, unless the search was asked for without one (`withoutTotal`) */
   def isTotalCounted: Boolean = cursor.isEmpty && countsTotal
 
+  /** Whether the search is of the Triage view: it carries the view's flags, whatever else narrows it */
+  def isTriageView: Boolean = SearchQuery.TRIAGE_VIEW.forall((flag, value) => params.get(flag).contains(value))
+
   val isGrouped: Boolean = grouping.isDefined
   val isSorted: Boolean = searchSort.nonEmpty
 

@@ -552,6 +552,18 @@ class SearchService(val app: Altitude):
     logger.trace(s"Counted $count matching assets, capped at ${query.totalCap}, in ${System.currentTimeMillis - started}ms")
     count
 
+  /**
+   * The ID of every asset the search matches, however many, for an operation on a whole search. The query's page, sort and
+   * grouping play no part.
+   */
+  def matchingIds(query: SearchQuery): Set[String] =
+    val started = System.currentTimeMillis
+    val ids = txManager.asReadOnly {
+      searchDao.matchingIds(query)
+    }
+    logger.trace(s"Read the IDs of ${ids.size} matching assets in ${System.currentTimeMillis - started}ms")
+    ids
+
   /** What the map draws for a viewport at a zoom: the cells over the plotted points in the box, and the Locations pinned in it */
   def mapCells(query: SearchQuery, bbox: BoundingBox, zoom: Int): MapCells =
     val started = System.currentTimeMillis

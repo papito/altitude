@@ -132,6 +132,10 @@ object SearchQueries:
       Nil,
       sql"SELECT count(*) FROM (${cappedIds(engine, matching(engine, query, repositoryId), query.totalCap)}) AS m")
 
+  /** The ID of every match, uncapped and in no order: the rows [[count]] counts */
+  def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
+
   /**
    * How many matches carry a SigLIP 2 embedding, capped as [[cappedCount]] is: whether a Describe search's candidates are few
    * enough to rank one by one

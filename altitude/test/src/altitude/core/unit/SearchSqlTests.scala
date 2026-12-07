@@ -740,6 +740,34 @@ import altitude.core.util.SortValue
     }
   }
 
+  test("The IDs of every match are read from the matching relation, with no count, order or limit") {
+
+    /**
+     * Setup:
+     *
+     * The text "beach" with a recycled flag, a Location filter and a cap of 2, rendered as the statement that reads the ID of
+     * every match.
+     *
+     * Assertions:
+     *
+     * It selects the asset's ID alone from the matching relation, after the text's CTE and with every filter. It counts nothing
+     * and has neither an ordering nor a limit: the cap of a search's total plays no part.
+     */
+    for ((engine, dialect) <- engines) withClue(engine) {
+      val query = textQuery("beach", params = Map("is_recycled" -> false), locationIds = Set("l1"), totalCap = 2)
+      val ids = SearchQueries.allIds(dialect, query, "repo-1").toString.replaceAll("\\s+", " ").trim
+
+      withClue(ids) {
+        ids.contains(") SELECT asset0.id AS res FROM asset asset0 WHERE ") shouldBe true
+        ids.contains("asset0.is_recycled = ?") shouldBe true
+        ids.contains("location_asset") shouldBe true
+        ids.contains("count(") shouldBe false
+        ids.contains("ORDER BY") shouldBe false
+        ids.contains("LIMIT") shouldBe false
+      }
+    }
+  }
+
   test("Folder and column filters bind their values") {
 
     /**
