@@ -4,7 +4,9 @@
 @* The confirmation of a sort of everything a search of Triage matches. `count` is how many assets the search matches now,
    and `filters` are the search's filters by parameter name, which the submit sends back, so the server sorts what the
    search matches by then. A sort has no way back, so the dialog names no field to focus: initial focus is on the close
-   control, and opening it cannot press the action. The bare x-data serves Cancel's Alpine handler. *@
+   control, and opening it cannot press the action. For the same reason a submit made while one is out is dropped
+   (`hx-sync`): htmx would otherwise queue it and send it once the first has answered, so a double click on the action
+   would sort a second time, taking what arrived in Triage in between. The bare x-data serves Cancel's Alpine handler. *@
 @(count: Int, filters: Seq[(String, String)])
 
 <form action="#"
@@ -17,6 +19,7 @@
       hx-swap="none"
       hx-post="/htmx/triage/r/@{ RequestContext.getRepository.persistedId }/sort"
       hx-trigger="submit"
+      hx-sync="drop"
       hx-json-enc>
     @if(count == 0) {
     <p>There is nothing to move out of Triage.</p>

@@ -1,11 +1,14 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { reportSorted } from "../assets/asset-actions.js"
+import { runSearch } from "../search-results/search.js"
 
 /**
  * Triage's row under the results toolbar. The Triage summary loads once and is reloaded after any
  * change it counts: `peopleChanged` covers asset mutations, Person changes and Face corrections,
  * any of which can make a Person Unknown or named or take an asset out of triage. The row's button
- * moves a selection out of Triage on the click, with no confirmation.
+ * moves a selection out of Triage on the click, with no confirmation; with no selection it moves
+ * everything the search matches, which the sort dialog confirms first.
  */
 export function registerTriageListeners(app) {
     document.body.addEventListener(Const.events.peopleChanged, () => {
@@ -21,9 +24,36 @@ export function registerTriageListeners(app) {
                 app.assetActions.sortAssets({
                     assetIds: selectedAssets.toArray(),
                 })
+                return
             }
+
+            // The dialog counts the search the button's total counts, and its submit sends the
+            // search's filters back, so the server sorts what the search matches by then. A search
+            // the server will not sort whole (one with a description) opens no dialog: its refusal
+            // is reported as a failed open is
+            const query = Alpine.store(
+                Const.state.searchParams,
+            ).countedQueryString()
+
+            htmx.ajax(
+                "GET",
+                `/htmx/triage/r/${app.context.getRepoId()}/dialogs/sort?${query}`,
+                { swap: "innerHTML", target: "#modalContent" },
+            )
         },
     )
+
+    /**
+     * The sort dialog's submit succeeded. The same search runs again, since what it matched has left
+     * Triage: the results now hold what arrived meanwhile, or nothing, and narrowed results then show
+     * the Triage empty state. The number reported is the server's, which can differ from the one the
+     * dialog showed. Every count a sort changes reloads, as after a selection's sort.
+     */
+    document.body.addEventListener(Const.events.triageSorted, (event) => {
+        reportSorted(event.detail.sorted)
+        runSearch()
+        app.assetActions.refreshCounts()
+    })
 }
 
 // Whether a reload is already asked for in the running task

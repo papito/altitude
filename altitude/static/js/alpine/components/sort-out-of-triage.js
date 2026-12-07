@@ -41,7 +41,8 @@ export function sortOutOfTriage() {
         /**
          * Announces a click for `js/listeners/triage.js`. The later clicks of a double click are
          * dropped: the first has moved the selection, so they would land on a button that by then
-         * offers the whole results. A key press on the button counts no clicks and goes through.
+         * offers the whole results, and ask for their confirmation. A key press on the button counts
+         * no clicks and goes through.
          */
         request(event) {
             if (event.detail > 1) {

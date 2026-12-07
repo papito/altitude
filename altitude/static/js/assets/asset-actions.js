@@ -41,8 +41,11 @@ function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
     )
 }
 
-/** The server's count of the assets it took out of Triage: those among the asked ones it still found there */
-function reportSorted(sorted) {
+/**
+ * The server's count of the assets it took out of Triage: those it still found there, among a
+ * selection's or among everything a search matched as it was confirmed
+ */
+export function reportSorted(sorted) {
     showSuccessSnackBar(
         `Moved ${sorted === 1 ? "1 asset" : `${sorted} assets`} out of Triage`,
     )

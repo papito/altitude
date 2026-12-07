@@ -497,6 +497,16 @@ export function createSearchParamsStore() {
         },
 
         /**
+         * This search as the results count it, for what acts on everything the total counts (the
+         * sort of a whole Triage search). On the map the map area narrows the crowded-pin panel
+         * alone, the results behind it counting the whole search, so it is left out there; on the
+         * grid it narrows the results and stays.
+         */
+        countedQueryString() {
+            return this.toQueryString(this.showsMap() ? { bbox: null } : {})
+        },
+
+        /**
          * This search in Browse with its triaged assets shown, all of what narrowed Triage results
          * are the triaged part of (Triage's "Show all results (in new tab)"). Its sort and layout go
          * along; the grouping does not, since Sequence groups only Triage's frames.

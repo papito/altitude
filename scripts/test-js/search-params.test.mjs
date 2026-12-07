@@ -1,5 +1,6 @@
 /**
- * The search parameters' rules for a description (`altitude/static/js/stores/search-params.js`).
+ * The search parameters' rules for a description, and for the map area in what the results count
+ * (`altitude/static/js/stores/search-params.js`).
  * The store's module is loaded as the browser runs it: `constants.js` publishes itself on `window`,
  * and the store reads remembered choices from `localStorage`, so a stand-in for each is in place
  * before the module is loaded. Run by `make test-js`.
@@ -312,4 +313,36 @@ test("the store seeds, replaces and clears a description, and says where the res
     assert.equal(store.filterCount(), 1)
     assert.equal(store.showsMap(), true)
     assert.equal(store.toQueryString(), "view=repository&q=sunset&layout=map")
+})
+
+test("what acts on everything the results count asks without the map area on the map, and with it on the grid", () => {
+    const store = createSearchParamsStore()
+    store.seedFromLocation(
+        "?view=triage&folderId=trips&bbox=1,2,3,4&layout=map&sort=filename0&groupBy=sequence",
+    )
+
+    // The map's total is the whole search's: the area narrows the crowded-pin panel alone
+    assert.equal(store.showsMap(), true)
+    assert.equal(
+        store.countedQueryString(),
+        "view=triage&folderId=trips&layout=map&sort=filename0&groupBy=sequence",
+    )
+
+    // The search itself keeps the area, for the panel and the bookmarkable URL
+    assert.equal(store.bbox, "1,2,3,4")
+    assert.equal(sent(store.toQueryString()).bbox, "1,2,3,4")
+
+    // "Show only these in the grid": the area narrows the grid's results, and so what is counted
+    store.merge({ layout: "grid" })
+    assert.deepEqual(sent(store.countedQueryString()), {
+        view: "triage",
+        folderId: "trips",
+        bbox: "1,2,3,4",
+        sort: "filename0",
+        groupBy: "sequence",
+    })
+
+    // With no area the two are one search
+    store.merge({ bbox: null, layout: "map" })
+    assert.equal(store.countedQueryString(), store.toQueryString())
 })

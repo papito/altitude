@@ -377,7 +377,9 @@ Domain event chains:
 - `assetMoved` / `assetTrashed` (`js/listeners/assets.js`) escalate to `batchAssetsMoved` / `batchAssetsRecycled` when
   the asset is among the selected ones. A recycle bin purge announces `trashPurged`, which refreshes the counts.
 - `sortOutOfTriageRequested` is a click on Triage's "Move … out of Triage" button; `js/listeners/triage.js` sorts the
-  selection, if there is one (**Results title**).
+  selection, or with none requests the Sort dialog for the whole results (**Results title**). The dialog's submit
+  announces `triageSorted` (`detail.sorted`, the server's number), which the same module handles: the search runs
+  again and every count reloads (**Sort dialog**).
 - `peopleChanged` means a person's count or bucket may have changed. A merge, a hide, a show, a discard, a rename,
   every Detail panel Face correction and every asset mutation through `refreshCounts()` (`js/assets/asset-actions.js`)
   announce it, since a person's number follows their assets. Its listeners read no detail: the People tab reloads its
@@ -598,7 +600,10 @@ presentation follows the request's target and the template does not say which. `
 runs the operation lifecycle for every dialog kind (`registerDialogKind`):
 
 - `htmx:before:request` captures the dialog's handle (for a modal or popover dialog, its open) and success metadata
-  while the fragment is still in the DOM; a repeated submission while one is pending is dropped.
+  while the fragment is still in the DOM; a request the fragment issues while one is pending is dropped. A second
+  submit of the same form or button never gets that far: htmx queues it behind the first (its default `hx-sync`) and
+  sends it once the first has settled, as an operation of its own, with a success event of its own. A dialog whose
+  operation must not run twice declares `hx-sync="drop"` on the element that issues it (**Sort dialog**).
 - The response dispatches the success event exactly once and lets page updates through even if the dialog was closed
   or replaced, but closes the initiating dialog only if it is still active.
 - A validation response (`HX-Retarget: this`, `HX-Reswap: outerHTML settle:0`,
@@ -881,20 +886,38 @@ htmx's default `hx-sync` queue orders the reloads and a response never lands aft
 of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
 `altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served by
 `GET /htmx/triage/r/:repoId/dialogs/sort` to a holder of Organize, with the search's parameters as the search request
-sends them. Nothing in the client requests it yet: Triage's button (**Results title**) so far sorts a selection alone,
-which takes no dialog.
+sends them. Triage's button (**Results title**) asks for it when there is no selection; a selection takes no dialog.
 
 - It says how many assets leave Triage and that nothing puts them back ("120 assets leave Triage. Nothing puts them
   back."). The action is a success button, "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
   A search that matches nothing gets one sentence and no action.
 - It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it cannot press the
-  action: a sort has no way back.
+  action: a sort has no way back. It names no return-focus selector either: Cancel returns focus to the control that
+  had it at the click, the button, and after a sort no control stands for the button, which has left with the results.
 - The search's filters are hidden fields named as the search parameters are (`q`, `folderId`, …), and the form posts
   them as JSON (`hx-json-enc`) to `POST /htmx/triage/r/:repoId/sort`. The view, sort, grouping, layout and paging are
-  no fields. A description opens no dialog: the route refuses it with a 409, which the snackbar reports as a warning.
-- Its success event is `TRIAGE_SORTED_EVENT`, named in the template alone until a listener handles it: `Const.events`
-  has no entry for it yet. The detail is the server's (`App-Success-Detail`): `{"sorted": n}`, the number sorted, which
-  can differ from the number the dialog showed.
+  no fields. The form declares `hx-sync="drop"`, so a submit made while one is out (a double click on the action, a
+  held Enter) is dropped: queued, as htmx's default would have it, it would sort a second time once the first answered,
+  taking what arrived in Triage in between, and announce a second success (**Modals**).
+- The request is `js/listeners/triage.js`'s, into the general modal with the search params store's
+  `countedQueryString()`: the search as the results' total counts it, so the dialog counts what the button's label
+  names. That is the store's query string, but for the map area in map layout: there the area narrows the crowded-pin
+  panel alone and the total behind it is the whole search's, while the dialog route narrows by a `bbox` whenever one is
+  sent, so the store leaves it out. On the grid the area narrows the results and is sent.
+- A refusal of that request opens nothing and is reported as any failed open is (**Modals**): a description's 409 as a
+  warning in the server's words, which the button never asks for, being hidden over a description with no selection;
+  anything else (a count past the read time limit) as an error.
+- Its success event is `TRIAGE_SORTED_EVENT` (`Const.events.triageSorted`). The detail is the server's
+  (`App-Success-Detail`): `{"sorted": n}`, the number sorted, which can differ from the number the dialog showed.
+- On that event `js/listeners/triage.js` reports the server's number in the selection's words (`reportSorted` of
+  `js/assets/asset-actions.js`: "Moved 12 assets out of Triage"), runs the same search again (`runSearch()` with
+  nothing changed, so the place, the filters, the sort, the grouping and the layout stay) and reloads every count
+  (`refreshCounts`, **Nav refresh**). No cell is taken off the grid: the sort was of the search, not of the cells
+  loaded, and the search run again shows what is left, which is what arrived in between or nothing. Narrowed results
+  that hold nothing then show the Triage empty state, whose link now finds the moved assets in Browse (**Results
+  title**); the whole of Triage keeps its row, the summary reloaded, without the button. On the map the search run
+  again keeps a map area, so an open crowded-pin panel opens again over it.
+- A refused or failed submit is the snackbar's, the dialog staying open to be submitted again (**Modals**).
 
 **Map view** — `layout` (`grid` | `map`) is a search parameter (**Search parameters**), set by `#layoutToggle`. A search
 with a description is laid out only on the grid, so its toggle has no Map segment. In map layout the server disables
@@ -1120,6 +1143,7 @@ and `#triageRow` (`static/css/htmx/map_view.css`): its map area would make the r
 results behind the panel already answer for. The server cannot tell the panel's request from a grid's with a map area,
 so the hidden row holds a second `#sortOutOfTriage`, as it holds a second notice; nothing looks the button up by its ID
 (its click is its own component's), and a selection made in the panel is moved by the button of the row behind it.
+With no selection that button offers the whole search behind the panel, not the panel's map area (**Sort dialog**).
 
 In Triage, `#triageRow` follows the toolbar. For the whole of Triage it holds the Triage summary (**Triage summary**)
 and, for a Curate Permission holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation
@@ -1147,10 +1171,11 @@ row over a search that matches nothing.
   so a Describe search's results leave by selection alone.
 - A click announces `Const.events.sortOutOfTriageRequested` (the component's `request`), which
   `js/listeners/triage.js` handles. The later clicks of a double click are dropped: the first has moved the selection,
-  and the button under the pointer by then offers the whole results.
+  and the button under the pointer by then offers the whole results, whose confirmation they would ask for.
 - With a selection the listener calls `assetActions.sortAssets` (**Nav refresh**): the selection is sorted on the
-  click, with no confirmation and no way back. With no selection a click does nothing yet: the whole results' path,
-  through the Sort dialog, is not wired.
+  click, with no confirmation and no way back. With no selection it requests the Sort dialog (**Sort dialog**), which
+  counts everything the search matches, loaded in the grid or not and past the total's cap, and sorts it once
+  confirmed.
 - The row is a centered, wrapping flex row (`static/css/includes/search_results.css`). The buttons keep their width
   (`flex: none`) and the summary or the notice takes what they leave, up to its own width (`flex: 1 1 0` under
   `max-width: max-content`), wrapping its text. So the row looks as it did wherever everything fits on one line, and
@@ -2434,7 +2459,9 @@ cells leave the grid, which lowers the total, the selection is cleared if it was
 A sort (`sortAssets`, `PUT /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the
 snackbar reports ("Moved 12 assets out of Triage", "Moved 1 asset out of Triage"). It can be fewer than were asked,
 since an asset recycled or sorted meanwhile is left out; none of the asked ones is in Triage any longer, so every
-cell leaves all the same. A refusal is an error in the snackbar and nothing leaves. A restore answers
+cell leaves all the same. A refusal is an error in the snackbar and nothing leaves. The sort of a whole search
+(**Sort dialog**) takes no cell off the grid: its success runs the search again, reports through the same
+`reportSorted` and reloads the counts through `refreshCounts`. A restore answers
 `{restored, duplicates}`: an asset whose content was imported again after it was recycled stays in the Trash, so only
 the `restored` cells leave the grid and the snackbar warns about the rest. A move answers the same, since it takes an
 asset out of the Trash too: every cell but the `duplicates`' is
@@ -2663,8 +2690,8 @@ Every search request goes through **one** function, `runSearch` in `js/search-re
 the explorer, the Search input, the Sort, Group and layout menus, continuous scroll, the detail modal's page at the
 end of the grid. A caller passes only the parameter it knows; the `searchParams` store supplies the rest. Nothing else
 builds a URL for `/htmx/search/r/:repoId`; other URLs built from the store (the map's cells in `map-view.js`, a
-navigation to Browse, the Triage-only notice's link through `allResultsQueryString`) use its `toQueryString`, so they
-carry the same parameters.
+navigation to Browse, the Triage-only notice's link through `allResultsQueryString`, the Sort dialog's request through
+`countedQueryString`) use its `toQueryString`, so they carry the same parameters.
 
 `js/stores/search-params.js` owns the parameters (`DEFAULTS`, in serialization order) and every rule for combining
 them; its comments are the detailed spec. The store holds no position: a search starts at its first page, and a later

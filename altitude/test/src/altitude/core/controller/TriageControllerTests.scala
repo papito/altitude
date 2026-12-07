@@ -538,9 +538,9 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The dialog of the whole of Triage is a modal fragment titled "Move out of Triage" that says 3 assets leave Triage and
-     * nothing puts them back. Its form posts to the sort route and declares the sort's success event, and its action, "Move all 3
-     * out of Triage", is a success button beside Cancel. The dialog of Triage narrowed to Trips counts 2, and narrowed further by
-     * the Search text "harbor" counts 1, in the singular.
+     * nothing puts them back. Its form posts to the sort route, drops a submit made while one is out, and declares the sort's
+     * success event, and its action, "Move all 3 out of Triage", is a success button beside Cancel. The dialog of Triage narrowed
+     * to Trips counts 2, and narrowed further by the Search text "harbor" counts 1, in the singular.
      *
      * Edge cases:
      *
@@ -567,6 +567,8 @@ import altitude.core.util.TriageSubset
         page should include("""data-app-modal-title="Move out of Triage"""")
         page should include("""data-app-success-event="TRIAGE_SORTED_EVENT"""")
         page should include(s"""hx-post="/htmx/triage/r/$repoId/sort"""")
+        // htmx would otherwise queue a second submit behind the first and sort again once it answered
+        page should include("""hx-sync="drop"""")
         page should include("""<button type="submit" class="action-button success">""")
         (page should not).include("data-app-dialog-autofocus-selector")
         plain(page) shouldBe "3 assets leave Triage. Nothing puts them back. Move all 3 out of Triage Cancel"

@@ -109,8 +109,11 @@ export const Const = {
         // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, a selection with
         // `detail.assetIds`
         curateRequested: "CURATE_REQUESTED_EVENT",
-        // Triage's "Move … out of Triage" button: sorts the selection
+        // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
+        // everything the search matches
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
+        // The confirmed sort of everything a search of Triage matched; `detail.sorted` is the number the server sorted
+        triageSorted: "TRIAGE_SORTED_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
         // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and

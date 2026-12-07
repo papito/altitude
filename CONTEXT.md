@@ -450,7 +450,8 @@ _Avoid_: Browse mode, Repository view in user-facing text.
 **Triage**:
 The view of imported assets not yet sorted. A triaged asset moved into a
 folder stays in Triage; only sorting takes it out, with the button that ends
-the row above its results. The explorer there
+the row above its results: the selection, or with none everything the results
+hold. The explorer there
 manages folders, Locations and People, and searches each among the triaged
 assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
@@ -459,8 +460,10 @@ _Avoid_: Triage mode, Inbox, Unsorted.
 **Sort**:
 To take a triaged asset out of Triage into the sorted Library, for good:
 nothing puts it back. One in no folder lands in the root folder. The button
-reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" while
-there is a selection.
+reads "Move 12 selected out of Triage" while there is a selection, which it
+sorts on the click, and otherwise "Move all 120 out of Triage": everything the
+search matches, shown in the grid or not, once a dialog that says how many has
+been confirmed. A Describe search's results are sorted as a selection only.
 _Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
 folder and sorts nothing.
 
@@ -480,7 +483,8 @@ _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage, how many of them have an Unknown person, and
 how many are in no Location; each of the last two counts above zero shows
-those assets. It is first in the row that ends with the button that sorts.
+those assets. It is first in the row that ends with the button that sorts,
+which with no selection offers all of Triage.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -488,9 +492,10 @@ The warning above Triage's results, in the Triage summary's place while they
 are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
-in a new tab. The button that sorts follows it in the same row. Narrowed
+in a new tab. The button that sorts follows it in the same row, and with no
+selection offers what the narrowed results hold. Narrowed
 results that find nothing on the grid show the Triage empty state instead,
-with no row and no button.
+with no row and no button, as they do once everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Triage empty state**:
