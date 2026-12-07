@@ -155,6 +155,15 @@ val inFolder = testContext.persistAsset(folder = Some(folder))
 val named = testContext.insertAsset(testContext.makeAsset(filename = "beach.jpg"))
 ```
 
+A fixture is sorted from the start unless `isTriaged` is set. To sort a triaged one in the test,
+`testApp.service.library.sortAssets(ids)` leaves each asset in its folder and puts one in no folder in the root folder;
+`sortIntoFolder(ids, folderId)` (`IntegrationTestCore`) first moves the assets into a folder of the test's choosing, out of
+the trash too:
+
+```scala
+sortIntoFolder(Set(triaged.persistedId), folder.persistedId)
+```
+
 ### Setting what an import would have found
 
 An asset made by `insertAsset` has none of what the pipeline measures, and one made by `persistAsset` has whatever its

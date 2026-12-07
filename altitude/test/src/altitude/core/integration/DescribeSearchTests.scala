@@ -120,8 +120,7 @@ object DescribeSearchTests {
   /** A fixture image imported and sorted out of triage into `folder`, the root folder by default */
   private def sorted(relPath: String, folder: Option[Folder] = None): Asset = {
     val asset = triaged(relPath)
-    testApp.service.library
-      .sortAssetsIntoFolder(Set(asset.persistedId), folder.fold(testContext.repository.rootFolderId)(_.persistedId))
+    sortIntoFolder(Set(asset.persistedId), folder.fold(testContext.repository.rootFolderId)(_.persistedId))
     asset
   }
 

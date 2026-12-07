@@ -699,18 +699,18 @@ import altitude.core.util.NameKey
     /**
      * Setup:
      *
-     * The standard folder tree, with a triaged asset sorted into folder1.
+     * The standard folder tree, with a triaged asset in no folder that is moved into folder1 and sorted.
      *
      * Assertions:
      *
-     * The asset counts nowhere while triaged, then in folder1 and the root.
+     * The asset counts nowhere while triaged and in no folder, then in folder1 and the root.
      */
     val f = folderHierarchyFixture
     val asset: Asset = testContext.persistAsset(isTriaged = true)
 
     treeCounts(rootFolderId) shouldEqual 0
 
-    testApp.service.library.sortAssetsIntoFolder(Set(asset.persistedId), f.folder1.persistedId)
+    sortIntoFolder(Set(asset.persistedId), f.folder1.persistedId)
 
     val counts = treeCounts
     counts(f.folder1.persistedId) shouldEqual 1

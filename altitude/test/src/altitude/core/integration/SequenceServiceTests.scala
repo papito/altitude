@@ -131,10 +131,9 @@ import altitude.core.util.SequenceRule
       (importFrame(frame(0)), importFrame(frame(4), taken = Some(takenAt(1))))
     }
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
-    val rootFolderId = RequestContext.getRepository.rootFolderId
 
     contend(
-      first = testApp.service.library.sortAssetsIntoFolder(Set(first.persistedId), rootFolderId),
+      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(stored(second)).sequenceId shouldBe None
     )
 
@@ -546,10 +545,9 @@ import altitude.core.util.SequenceRule
       (importUndated(frame(0), 1), importUndated(frame(4), 2))
     }
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
-    val rootFolderId = RequestContext.getRepository.rootFolderId
 
     contend(
-      first = testApp.service.library.sortAssetsIntoFolder(Set(first.persistedId), rootFolderId),
+      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(second).sequenceId shouldBe None
     )
 
@@ -786,7 +784,7 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * A burst of three frames in one Sequence, and a folder. One frame is sorted into the folder, then the other two.
+     * A burst of three frames in one Sequence, and a folder. One frame is moved into the folder and sorted, then the other two.
      *
      * Assertions:
      *
@@ -802,13 +800,13 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).sequenceId).distinct shouldBe List(sequenceId)
     val folder = testApp.service.folder.add("sorted")
 
-    testApp.service.library.sortAssetsIntoFolder(Set(frames.head.persistedId), folder.persistedId)
+    sortIntoFolder(Set(frames.head.persistedId), folder.persistedId)
     val sorted = stored(frames.head)
     sorted.isTriaged shouldBe false
     sorted.sequenceId shouldBe None
     frames.tail.map(stored(_).sequenceId).distinct shouldBe List(sequenceId)
 
-    testApp.service.library.sortAssetsIntoFolder(frames.tail.map(_.persistedId).toSet, folder.persistedId)
+    sortIntoFolder(frames.tail.map(_.persistedId).toSet, folder.persistedId)
     frames.map(stored(_).sequenceId).distinct shouldBe List(None)
     frames.map(stored(_).isTriaged).distinct shouldBe List(false)
     testApp.txManager.withTransaction(testApp.DAO.asset.countSequenceMembers(Set(sequenceId.get))) shouldBe Nil
@@ -823,12 +821,17 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * Two frames in one Sequence. One is recycled, then restored; then recycled again and sorted out of the trash into a folder.
+     * Two frames in one Sequence. One is recycled, then restored; then recycled again, sorted while in the trash, moved out of
+     * the trash into a folder and sorted there.
      *
      * Assertions:
      *
-     * In the trash the frame keeps its triage flag and its Sequence, and restored it is back in both. Sorted from the trash into
-     * a folder it leaves triage and the Sequence, while the other frame keeps it.
+     * In the trash the frame keeps its triage flag and its Sequence, and restored it is back in both. Moved out of the trash into
+     * a folder it is in both again, and sorted there it leaves triage and the Sequence, while the other frame keeps it.
+     *
+     * Edge cases:
+     *
+     * The sort of the frame in the trash sorts nothing: the frame stays there, triaged and in its Sequence.
      */
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
@@ -848,8 +851,16 @@ import altitude.core.util.SequenceRule
     restored.sequenceId shouldBe sequenceId
 
     testApp.service.library.recycleAssets(Set(first.persistedId))
+    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 0
+    val inTrash = stored(first)
+    (inTrash.isRecycled, inTrash.isTriaged, inTrash.sequenceId) shouldBe (true, true, sequenceId)
+
     val folder = testApp.service.folder.add("sorted")
-    testApp.service.library.sortAssetsIntoFolder(Set(first.persistedId), folder.persistedId)
+    testApp.service.library.moveAssetsToFolder(Set(first.persistedId), folder.persistedId)
+    val moved = stored(first)
+    (moved.isRecycled, moved.isTriaged, moved.sequenceId) shouldBe (false, true, sequenceId)
+
+    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 1
     val sorted = stored(first)
     sorted.isRecycled shouldBe false
     sorted.isTriaged shouldBe false

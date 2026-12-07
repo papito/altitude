@@ -1,10 +1,12 @@
 package altitude.core.integration
 
+import altitude.test.TestContext
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.models.*
 import altitude.core.util.Query
@@ -108,37 +110,141 @@ import altitude.core.util.Query
     (stats.getStatValue(Stats.TRIAGE_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (2, 0)
   }
 
-  test("Sorting takes assets out of Triage into a folder") {
+  test("Sorting takes the selected assets out of Triage and their Sequence, and counts them sorted") {
 
     /**
      * Setup:
      *
-     * A folder, two triaged assets in one Sequence and a third triaged asset recycled from Triage; the first and the recycled one
-     * are sorted into the folder.
+     * Three triaged assets in one Sequence; the first two are sorted.
      *
      * Assertions:
      *
-     * Both sorted assets are in the folder, out of Triage and in no Sequence, the recycled one out of the Trash too; the stats
-     * count them sorted and the other frame still in Triage.
+     * The sort answers two. Both assets are out of Triage and in no Sequence, and the stats count them and their bytes sorted,
+     * with one asset's left in Triage.
+     *
+     * Edge cases:
+     *
+     * The third asset, which the selection leaves out, stays triaged and in the Sequence.
+     */
+    val frames = List.fill(3)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    val sequenceId = UUID.randomUUID().toString
+    testContext.setAssetSequence(frames, sequenceId)
+
+    testApp.service.library.sortAssets(frames.take(2).map(_.persistedId).toSet) shouldBe 2
+
+    for (asset <- frames.take(2)) {
+      val sorted = testApp.service.asset.getById(asset.persistedId)
+      (sorted.isTriaged, sorted.sequenceId) shouldBe (false, None)
+    }
+    val left = testApp.service.asset.getById(frames.last.persistedId)
+    (left.isTriaged, left.sequenceId) shouldBe (true, Some(sequenceId))
+    val stats = testApp.service.stats.getStats
+    (stats.getStatValue(Stats.SORTED_ASSETS), stats.getStatValue(Stats.TRIAGE_ASSETS)) shouldBe (2, 1)
+    (stats.getStatValue(Stats.SORTED_BYTES), stats.getStatValue(Stats.TRIAGE_BYTES)) shouldBe
+      (2 * TestContext.ASSET_SIZE, TestContext.ASSET_SIZE)
+  }
+
+  test("A sorted asset in no folder lands in the root folder") {
+
+    /**
+     * Setup:
+     *
+     * Two triaged assets, one in no folder and one moved into a folder; both are sorted.
+     *
+     * Assertions:
+     *
+     * The asset that was in no folder is in the root folder, so every sorted asset has one.
+     *
+     * Edge cases:
+     *
+     * The asset moved into a folder before the sort stays in that folder.
      */
     val folder: Folder = testApp.service.folder.add("folder1")
-    val frames = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
-    testContext.setAssetSequence(frames, UUID.randomUUID().toString)
+    val List(folderless, inFolder) = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    testApp.service.library.moveAssetsToFolder(Set(inFolder.persistedId), folder.persistedId)
+
+    testApp.service.library.sortAssets(Set(folderless.persistedId, inFolder.persistedId)) shouldBe 2
+
+    testApp.service.asset.getById(folderless.persistedId).folderId shouldBe testContext.repository.rootFolderId
+    testApp.service.asset.getById(inFolder.persistedId).folderId shouldBe folder.persistedId
+  }
+
+  test("A sort skips an asset in the Trash, a sorted asset and an ID that is no asset of the Library") {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset, a triaged asset recycled from Triage and a sorted asset in a folder, with a triaged asset in a second
+     * Library. All four are sorted in one selection, with an ID no asset has.
+     *
+     * Assertions:
+     *
+     * The sort answers one and refuses nothing: only the live triaged asset is sorted. The recycled asset stays in the Trash,
+     * triaged and in no folder, the sorted asset stays in its folder, the stats count two sorted and one recycled, and no row of
+     * the second Library changes.
+     *
+     * Edge cases:
+     *
+     * The same selection sorted again, which now holds nothing to sort, and an empty selection each answer zero and leave the
+     * stats as they were.
+     */
+    val library = testContext.repository
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val triaged = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     val recycled = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
+    val sorted = testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
 
-    testApp.service.library.sortAssetsIntoFolder(Set(frames.head.persistedId, recycled.persistedId), folder.persistedId)
+    val otherLibrary = testContext.persistRepository()
+    switchContextRepo(otherLibrary)
+    val foreign = testContext.insertAsset(testContext.makeAsset(repository = Some(otherLibrary), isTriaged = true))
+    val otherRows = testContext.rowsOf(otherLibrary)
+    switchContextRepo(library)
 
-    for (asset <- List(frames.head, recycled)) {
-      val sorted = testApp.service.asset.getById(asset.persistedId)
-      (sorted.folderId, sorted.isTriaged, sorted.isRecycled, sorted.sequenceId) shouldBe
-        (folder.persistedId, false, false, None)
+    val selection = Set(triaged, recycled, sorted, foreign).map(_.persistedId) + UUID.randomUUID().toString
+    testApp.service.library.sortAssets(selection) shouldBe 1
+
+    def sortedAndRecycled = {
+      val stats = testApp.service.stats.getStats
+      (
+        stats.getStatValue(Stats.SORTED_ASSETS),
+        stats.getStatValue(Stats.TRIAGE_ASSETS),
+        stats.getStatValue(Stats.RECYCLED_ASSETS))
     }
-    val stats = testApp.service.stats.getStats
-    (
-      stats.getStatValue(Stats.SORTED_ASSETS),
-      stats.getStatValue(Stats.TRIAGE_ASSETS),
-      stats.getStatValue(Stats.RECYCLED_ASSETS)) shouldBe (2, 1, 0)
+    testApp.service.asset.getById(triaged.persistedId).isTriaged shouldBe false
+    val inTrash = testApp.service.asset.getById(recycled.persistedId)
+    (inTrash.isRecycled, inTrash.isTriaged, inTrash.folderId) shouldBe (true, true, "")
+    testApp.service.asset.getById(sorted.persistedId).folderId shouldBe folder.persistedId
+    sortedAndRecycled shouldBe (2, 0, 1)
+    testContext.rowsOf(otherLibrary) shouldBe otherRows
+
+    testApp.service.library.sortAssets(selection) shouldBe 0
+    testApp.service.library.sortAssets(Set.empty) shouldBe 0
+    sortedAndRecycled shouldBe (2, 0, 1)
+  }
+
+  test("A sort during a folder delete waits for the tree's turn") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an empty folder and a triaged asset in no folder. A delete of the folder is held open in a transaction of
+     * its own, and then a sort of the asset starts (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The sort waits, though the delete holds no row the sort reads or writes: it takes the tree's turn before its rows, as the
+     * delete did. Once the delete commits, the asset is sorted into the root folder.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+
+    whileHolding(testApp.service.library.deleteFolderById(folder.persistedId))(
+      () => (testApp.service.library.sortAssets(Set(asset.persistedId)) shouldBe 1): Unit)
+
+    val sorted = testApp.service.asset.getById(asset.persistedId)
+    (sorted.isTriaged, sorted.folderId) shouldBe (false, testContext.repository.rootFolderId)
   }
 
   test("Move asset to a different folder") {

@@ -370,30 +370,14 @@ class LibraryService(val app: Altitude):
       app.service.folder.restoreRecycled(app.service.folder.getById(asset.folderId)): Unit
 
   /**
-   * Moves assets into a folder, which also takes them out of the Trash; see [[placeInFolder]]. A triaged asset stays in Triage
-   * and in its Sequence: only [[sortAssetsIntoFolder]] takes an asset out of Triage.
+   * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only
+   * [[sortAssets]] takes an asset out of Triage. An asset moved out of the Trash is restored, taking what recycling it would; as
+   * in [[restoreRecycledAssets]], one whose content is live again stays in the Trash and is reported among the `duplicates`, and
+   * the rest move ([[leavingTheTrash]]). A destination in the Trash is refused (`IllegalOperationException`), as a stale folder
+   * picker may still offer one. It takes the tree's turn first, as a restore and a folder delete do, so of two restores or moves
+   * of copies of one content the second sees the first's, and a delete of the destination at the same time is seen done.
    */
   def moveAssetsToFolder(assetIds: Set[String], destFolderId: String): RestoreResult =
-    placeInFolder(assetIds, destFolderId, sort = false)
-
-  /**
-   * Sorts assets into a folder: moves them there as [[moveAssetsToFolder]] does, and takes them out of Triage. The update clears
-   * every sorted asset's Sequence: a sorted asset never carries one, so a Sequence whose last member is sorted is gone, and an
-   * asset recycled from Triage keeps its Sequence until sorted. No route calls it yet: it is what a mechanism for taking assets
-   * out of Triage builds on.
-   */
-  def sortAssetsIntoFolder(assetIds: Set[String], destFolderId: String): RestoreResult =
-    placeInFolder(assetIds, destFolderId, sort = true)
-
-  /**
-   * Puts assets in a folder, taking them out of the Trash and, with `sort`, out of Triage and their Sequences. An asset moved out
-   * of the Trash is restored, taking what recycling it would; as in [[restoreRecycledAssets]], one whose content is live again
-   * stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). A destination in the
-   * Trash is refused (`IllegalOperationException`), as a stale folder picker may still offer one. It takes the tree's turn first,
-   * as a restore and a folder delete do, so of two restores or moves of copies of one content the second sees the first's, and a
-   * delete of the destination at the same time is seen done.
-   */
-  private def placeInFolder(assetIds: Set[String], destFolderId: String, sort: Boolean): RestoreResult =
     if destFolderId == null then throw IllegalOperationException("Destination folder ID cannot be null")
 
     val result = txManager.withTransaction {
@@ -406,25 +390,19 @@ class LibraryService(val app: Altitude):
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
       val assetsToMove = live ++ restored
 
-      val action = if sort then "Sorting" else "Moving"
-      logger.debug(s"$action assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}, ${assetsToMove.length} to move")
+      logger.debug(s"Moving assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}, ${assetsToMove.length} to move")
       if assetsToMove.nonEmpty then
-        val assetQuery = new Query().add(FieldConst.ID -> Query.IN(assetsToMove.map(_.persistedId).toSet[Any]))
-
         refusingAContentImportedMeanwhile(
           app.service.asset.updateByQuery(
-            query = assetQuery,
-            data = Map(FieldConst.Asset.FOLDER_ID -> destFolderId, FieldConst.Asset.IS_RECYCLED -> false) ++
-              (if sort then Map(FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None) else Map.empty)
+            query = withIds(assetsToMove),
+            data = Map(FieldConst.Asset.FOLDER_ID -> destFolderId, FieldConst.Asset.IS_RECYCLED -> false)
           ))
         // Out of the trash, if it came from there
         app.service.asset.clearRecycledAt(restored.map(_.persistedId).toSet)
 
         // A recycled asset counts as recycled even when it was recycled from triage and keeps its triage flag; out of the trash it
-        // counts in Triage again unless sorted, and an asset moved from one folder to another stays sorted
-        app.service.stats.transition(
-          before = assetsToMove,
-          after = assetsToMove.map(asset => asset.copy(isRecycled = false, isTriaged = asset.isTriaged && !sort)))
+        // counts in Triage again, and an asset moved from one folder to another stays sorted
+        app.service.stats.transition(before = assetsToMove, after = assetsToMove.map(_.copy(isRecycled = false)))
 
         // Only the assets coming out of recycle give their faces back; triage and folder moves leave face counts alone
         if restored.nonEmpty then app.service.person.restoreFacesForAssets(restored.map(_.persistedId).toSet)
@@ -434,6 +412,39 @@ class LibraryService(val app: Altitude):
 
     if result.duplicates.nonEmpty then logger.debug(s"Moving assets left ${result.duplicates.size} in the trash as duplicates")
     result
+
+  /**
+   * Sorts the live triaged assets among the IDs out of Triage, for good, in one transaction, and answers how many it sorted. A
+   * sorted asset never carries a Sequence, so the sort clears it, and is always in a folder, so one in none lands in the root
+   * folder. An ID that is in the Trash, already sorted or no asset of the Library is left out, not refused: an asset in the Trash
+   * keeps its triage flag and its Sequence until it is restored and sorted. It takes the tree's turn first, as a move, a restore
+   * and a folder delete do, and then locks the rows it writes in ID order (**Lock order**).
+   */
+  def sortAssets(assetIds: Set[String]): Int =
+    txManager.withTransaction {
+      // Before the reads and row locks (**Lock order**)
+      app.service.folder.lockTree()
+      val assetsToSort = app.service.asset.getAssetsToSort(assetIds)
+      logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
+
+      if assetsToSort.nonEmpty then
+        val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
+        // Each row is written once: an asset in no folder takes the root folder in the update that sorts it
+        val (folderless, inFolders) = assetsToSort.partition(_.folderId.isEmpty)
+        if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
+        if folderless.nonEmpty then
+          val rootFolderId = RequestContext.getRepository.rootFolderId
+          app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
+
+        app.service.stats.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
+        logger.info(s"Sorted ${assetsToSort.length} assets out of Triage")
+
+      assetsToSort.length
+    }
+
+  /** The query of exactly these assets, by ID */
+  private def withIds(assets: List[Asset]): Query =
+    new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))
 
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
@@ -483,8 +494,7 @@ class LibraryService(val app: Altitude):
    */
   private def markForPurging(assets: List[Asset]): List[Asset] =
     if assets.nonEmpty then
-      val purgeQuery = new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))
-      app.service.asset.updateByQuery(purgeQuery, Map(FieldConst.Asset.IS_PURGED -> true))
+      app.service.asset.updateByQuery(withIds(assets), Map(FieldConst.Asset.IS_PURGED -> true))
 
       app.service.stats.transition(before = assets, after = Nil)
       logger.info(s"Marked ${assets.size} assets for purging")

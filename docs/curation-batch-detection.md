@@ -163,7 +163,7 @@ reads that carry the Scene embeddings. Then:
 
 A frame a concurrent sort is taking out of triage meanwhile stays out on either path: the assignment re-reads its candidates locked,
 in one pass in ID order (`AssetDao.lockSequenceFrames`), and only those still in triage once locked go on, so a dated
-or an undated candidate the move sorts is dropped there and the asset is never stamped alone. `setSequence` writes only
+or an undated candidate the sort takes out is dropped there and the asset is never stamped alone. `setSequence` writes only
 rows still in triage besides.
 
 ### What changes membership
@@ -171,11 +171,11 @@ rows still in triage besides.
 | Operation | Effect |
 |---|---|
 | Move into a folder (also out of the trash) | None: a triaged asset stays in triage and keeps its Sequence. |
-| Sort out of triage (also out of the trash) | `sequence_id` goes NULL with the triage flag. A sorted asset never carries a Sequence. |
+| Sort out of triage (the live triaged assets alone) | `sequence_id` goes NULL with the triage flag. A sorted asset never carries a Sequence. A frame in the trash is not sorted, and keeps its Sequence until it is restored and sorted. |
 | Recycle from triage | Nothing. The frame keeps its flag and its Sequence, so the next frame of its burst imported later still joins it, and a restore brings the pair back together. |
 | Restore | Nothing. |
 | Curation resolve (also Keep all) | Each Pick's Sequence is decided on its own: when the set holds **all** of that Sequence's frames still out of the trash, the Picks leave it (`clearSequence`); otherwise they stay, to be compared later with the frames the set did not hold. Recycled frames keep it. |
-| Curation reopen (Undo) | The recycled frames come back, into their albums and Locations too, and the Picks go back into the Sequences resolve cleared, where a Pick is still a still image in triage with no Sequence and would not be alone in it. A Pick moved into a folder since stays sorted, and one a later frame paired with stays in their Sequence. |
+| Curation reopen (Undo) | The recycled frames come back, into their albums and Locations too, and the Picks go back into the Sequences resolve cleared, where a Pick is still a still image in triage with no Sequence and would not be alone in it. A Pick sorted since stays sorted, and one a later frame paired with stays in their Sequence. |
 | Purge, discard, repository delete | Nothing beyond the row's delete. |
 
 A cleared Pick stays a candidate of assignment, so a later frame of its burst forms a new Sequence with it.

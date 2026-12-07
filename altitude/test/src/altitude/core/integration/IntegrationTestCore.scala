@@ -186,6 +186,15 @@ abstract class IntegrationTestCore
   }
 
   /**
+   * Moves the assets into the folder, out of the trash too, and then sorts them out of triage: a fixture's sorted assets in a
+   * folder of the test's choosing, which a sort alone never picks
+   */
+  def sortIntoFolder(assetIds: Set[String], folderId: String): Unit = {
+    testApp.service.library.moveAssetsToFolder(assetIds, folderId): Unit
+    testApp.service.library.sortAssets(assetIds): Unit
+  }
+
+  /**
    * Starts `f` on a thread of its own, under the test thread's repository, account, Permissions and grants as they are now (a
    * thread inherits none of them) but outside its transaction. Returns the thread and what `f` threw, which is set by the time
    * the thread is joined.

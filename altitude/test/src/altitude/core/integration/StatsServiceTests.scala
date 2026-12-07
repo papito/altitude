@@ -52,7 +52,8 @@ import altitude.core.util.Query
      * Setup:
      *
      * An asset in a folder, a triaged asset, and two assets recycled right after import, one from the folder and one from the
-     * root. The triaged asset is then sorted into the folder, and last a second, empty repository becomes the current one.
+     * root. The triaged asset is then moved into the folder and sorted, and last a second, empty repository becomes the current
+     * one.
      *
      * Assertions:
      *
@@ -83,7 +84,7 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.TOTAL_BYTES) shouldBe
       stats.getStatValue(Stats.TOTAL_ASSETS) * TestContext.ASSET_SIZE
 
-    testApp.service.library.sortAssetsIntoFolder(Set(triagedAsset.persistedId), folder1.persistedId)
+    sortIntoFolder(Set(triagedAsset.persistedId), folder1.persistedId)
 
     val stats2 = testApp.service.stats.getStats
     stats2.getStatValue(Stats.SORTED_ASSETS) shouldBe 2

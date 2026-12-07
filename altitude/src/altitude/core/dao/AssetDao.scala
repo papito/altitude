@@ -41,6 +41,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live and recycled assets among the IDs */
   def getAssetsToMove(assetIds: Set[String]): List[Asset]
 
+  /** The live triaged assets among the IDs */
+  def getAssetsToSort(assetIds: Set[String]): List[Asset]
+
   /** The recycled assets among the IDs */
   def getAssetsToRestore(assetIds: Set[String]): List[Asset]
 
@@ -134,8 +137,8 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * The completed, triaged, not purge-pending assets among the IDs or in the Sequences, in the trash or not, with their current
    * Sequence, locked in one pass in ID order, as a library operation locks the assets it changes. Re-reads a Sequence
-   * assignment's unlocked matches, with the members a merge of their Sequences repoints, before they are stamped, so one a move
-   * sorted meanwhile is left out.
+   * assignment's unlocked matches, with the members a merge of their Sequences repoints, before they are stamped, so one a sort
+   * took out of triage meanwhile is left out.
    */
   def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset]
 
