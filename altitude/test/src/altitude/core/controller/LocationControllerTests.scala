@@ -47,7 +47,8 @@ import altitude.core.App
           "categoryName",
           "latitude",
           "longitude",
-          "numOfAssets")
+          "numOfAssets",
+          "isTriaged")
         rows.last("categoryName").str shouldBe "Italy"
         rows.last("categoryId").str shouldBe category.persistedId
         rows.last("latitude").num shouldBe 44.7
@@ -57,6 +58,62 @@ import altitude.core.App
         rows(1)("kind").str shouldBe "category"
         rows(1)("latitude") shouldBe ujson.Null
         rows.head("categoryId") shouldBe ujson.Null
+    }
+  }
+
+  test("The Location list lists the triaged rows only when asked with triaged=true, and every row says whether it is one") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Category Italy, of Browse, holding Rome, added in Browse, and Alba, added in Triage;
+     * the Category Japan, added in Triage, holding Kyoto, added in Triage; and Pier, added in Triage, at the top level, holding
+     * one triaged asset.
+     *
+     * Assertions:
+     *
+     * Asked with no `triaged`, the Location list API answers Italy and Rome, each with `isTriaged` false. Asked with
+     * `triaged=true` it answers every row in path order: Alba, Japan, Kyoto and Pier with `isTriaged` true, and Pier with its one
+     * asset.
+     *
+     * Edge cases:
+     *
+     * `triaged=false` reads as none does. A `triaged` that is no boolean is a 400.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
+        locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true)
+        val japan = locations.addCategory("Japan", fromTriage = true)
+        locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+        val pier = locations.addLocation("Pier", 1, 2, fromTriage = true)
+        val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        locations.addAssets(pier.persistedId, Set(asset.persistedId))
+
+        def list(params: Map[String, String]): requests.Response =
+          requests.get(s"$host/api/location/r/$repoId/list", params = params, cookies = testContext.cookies, check = false)
+
+        /** Each row's name with its triaged flag, in the order listed */
+        def listed(response: requests.Response): List[(String, Boolean)] =
+          ujson.read(response.text()).arr.map(row => row("name").str -> row("isTriaged").bool).toList
+
+        for (params <- List(Map.empty[String, String], Map("triaged" -> "false"))) withClue(s"$params: ") {
+          val response = list(params)
+          response.statusCode shouldBe 200
+          listed(response) shouldBe List("Italy" -> false, "Rome" -> false)
+        }
+
+        val all = list(Map("triaged" -> "true"))
+        listed(all) shouldBe
+          List("Italy" -> false, "Alba" -> true, "Rome" -> false, "Japan" -> true, "Kyoto" -> true, "Pier" -> true)
+        ujson.read(all.text()).arr.last("numOfAssets").num shouldBe 1
+
+        list(Map("triaged" -> "maybe")).statusCode shouldBe 400
     }
   }
 

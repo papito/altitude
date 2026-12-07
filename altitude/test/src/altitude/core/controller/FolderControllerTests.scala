@@ -59,4 +59,62 @@ import altitude.core.models.Folder
         folder1_1Json("numOfChildren").num shouldBe 0
     }
   }
+
+  test("The folder tree lists the Triaged folders only when asked with triaged=true, and every folder says whether it is one") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with Work, a folder of Browse, holding Plans, added in Browse, and Drafts, added in Triage;
+     * and Trips, added in Triage, with Beach, added in Triage, below it.
+     *
+     * Assertions:
+     *
+     * Asked with no `triaged`, the folder tree API answers the root, Work and Plans, Work with one child, each with `isTriaged`
+     * false. Asked with `triaged=true` it answers every folder: Drafts, Trips and Beach with `isTriaged` true, Work with two
+     * children and Trips with one.
+     *
+     * Edge cases:
+     *
+     * `triaged=false` reads as none does. A `triaged` that is no boolean is a 400.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val work = folders.add("Work")
+        folders.add("Plans", work.id)
+        folders.add("Drafts", work.id, fromTriage = true)
+        val trips = folders.add("Trips", fromTriage = true)
+        folders.add("Beach", trips.id, fromTriage = true)
+
+        def tree(params: Map[String, String]): requests.Response =
+          requests.get(s"$host/api/folder/r/$repoId/tree", params = params, cookies = testContext.cookies, check = false)
+
+        /** Each folder of the tree by its path, with its number of children and its triaged flag */
+        def listed(node: ujson.Value, path: String = ""): Map[String, (Int, Boolean)] =
+          node("children").arr.flatMap(child => listed(child, s"$path/${child("name").str}")).toMap +
+            (path -> (node("numOfChildren").num.toInt, node("isTriaged").bool))
+
+        for (params <- List(Map.empty[String, String], Map("triaged" -> "false"))) withClue(s"$params: ") {
+          val response = tree(params)
+          response.statusCode shouldBe 200
+          listed(ujson.read(response.text())) shouldBe
+            Map("" -> (1, false), "/Work" -> (1, false), "/Work/Plans" -> (0, false))
+        }
+
+        listed(ujson.read(tree(Map("triaged" -> "true")).text())) shouldBe Map(
+          "" -> (2, false),
+          "/Trips" -> (1, true),
+          "/Trips/Beach" -> (0, true),
+          "/Work" -> (2, false),
+          "/Work/Drafts" -> (0, true),
+          "/Work/Plans" -> (0, false))
+
+        tree(Map("triaged" -> "maybe")).statusCode shouldBe 400
+    }
+  }
 }

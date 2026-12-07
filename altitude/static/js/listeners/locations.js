@@ -124,14 +124,19 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // The dialog's selection field is filled when it is hydrated (fragments/add-to-location.js)
+    // The dialog's selection field is filled when it is hydrated (fragments/add-to-location.js).
+    // It offers the Triaged Locations where triaged assets are in scope
     document.body.addEventListener(
         Const.events.batchAddToLocationRequested,
         () => {
             htmx.ajax(
                 "GET",
                 `/htmx/location/r/${repoId()}/dialogs/add-to-location`,
-                { swap: "innerHTML", target: "#modalContent" },
+                {
+                    swap: "innerHTML",
+                    target: "#modalContent",
+                    values: app.context.triagedVals(),
+                },
             )
         },
     )

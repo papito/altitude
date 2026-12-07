@@ -1,0 +1,7 @@
+@import altitude.core.Api
+
+@* Whether a dialog that offers folders or Locations was opened where triaged assets are in scope, in Triage or with the
+   triaged items shown, as the hidden field its submit carries back: a refused submit then offers what the dialog did.
+   Nothing is written otherwise, as the `triaged` parameter is sent as true or not at all. *@
+@(offersTriaged: Boolean)
+@if(offersTriaged) {<input type="hidden" name="@{ Api.Field.Search.TRIAGED }" value="true">}

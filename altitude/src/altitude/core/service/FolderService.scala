@@ -265,6 +265,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       super.add(folder)
     }
 
+  /** Every folder of the repository, Triaged and recycled ones included, in no order: the read for a caller that needs them all */
   def getAll: List[Folder] =
     txManager.asReadOnly {
       dao.query(new Query()).records
@@ -273,8 +274,14 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   /**
    * The live folder tree from the repository root, children sorted by name, each node with `numOfChildren` and the recursive
    * `numOfAssets`; two queries, one for the folders and one counting assets by folder.
+   *
+   * It is a list offered to a person, so it leaves the Triaged folders out unless `showTriaged` asks for them, which a caller
+   * does only where triaged assets are in scope. A Triaged folder goes with every folder below it, and a folder's `numOfChildren`
+   * is of the children listed. Its `numOfAssets` is the same either way: the assets of a Triaged folder left out still count in
+   * every folder above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]]) takes no such
+   * choice.
    */
-  def getTree: Folder =
+  def getTree(showTriaged: Boolean = false): Folder =
     txManager.asReadOnly {
       val folders = getAll.filterNot(_.isRecycled)
 
@@ -289,23 +296,31 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       // or import puts a live asset under a folder in the Trash (each takes the tree's turn and refuses such a destination)
       val directCounts = app.service.search.countByFolder()
 
-      assembleTree(rootFolder, childrenByParentId, directCounts)
+      assembleTree(rootFolder, childrenByParentId, directCounts, showTriaged)
     }
 
-  /** Post-order pass: a folder's asset count is its own assets plus those of its assembled children */
+  /**
+   * Post-order pass: a folder's asset count is its own assets plus those of every child assembled, and its children are those
+   * listed, without the Triaged folders unless `showTriaged`. A Triaged folder is dropped whole, so no folder below it is listed,
+   * whatever its own flag; by the invariant each of them is a Triaged folder too.
+   */
   private def assembleTree(
       folder: Folder,
       childrenByParentId: Map[String, List[Folder]],
-      directCounts: Map[String, Int]): Folder =
-    val children = childrenByParentId
-      .getOrElse(folder.persistedId, Nil)
+      directCounts: Map[String, Int],
+      showTriaged: Boolean): Folder =
+    val children =
+      childrenByParentId.getOrElse(folder.persistedId, Nil).map(assembleTree(_, childrenByParentId, directCounts, showTriaged))
+    val listed = children
+      .filter(child => showTriaged || !child.isTriaged)
       .sortBy(child => (SortKey.of(child.name), child.persistedId))
-      .map(assembleTree(_, childrenByParentId, directCounts))
 
     folder.copy(
-      children = children,
-      numOfChildren = children.length,
-      numOfAssets = directCounts.getOrElse(folder.persistedId, 0) + children.map(_.numOfAssets).sum)
+      children = listed,
+      numOfChildren = listed.length,
+      // Counted over every child, listed or not: what a count counts does not follow what the tree lists
+      numOfAssets = directCounts.getOrElse(folder.persistedId, 0) + children.map(_.numOfAssets).sum
+    )
 
   def isRootFolder(id: String): Boolean =
     id == contextRepo.rootFolderId

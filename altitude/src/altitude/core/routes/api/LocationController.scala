@@ -8,20 +8,30 @@ import scala.util.Try
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.models.Location
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
+import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
 class LocationController(using logger: Logger) extends BaseController:
   private val prefix = "api/location"
 
-  /** Categories and Locations in path order */
+  /**
+   * Categories and Locations in path order. Only `triaged=true` lists the Triaged Locations and the triaged Categories, as the
+   * People list takes it: a client sends it only where triaged assets are in scope, in Triage and with the triaged items shown. A
+   * Guest sees none of those, so its `triaged=true` is a 403.
+   */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/list")
-  def getLocationList(repoId: String)(using request: Request): Response[String] =
-    jsonResponse(ujson.Arr.from(App.altitude.service.location.getAll.map(toJson)))
+  def getLocationList(repoId: String, triaged: Option[Boolean] = None)(using request: Request): Response[String] =
+    refusedView(Const.Search.View.DEFAULT, triaged, json = true) match
+      case Some(refusal) => return refusal
+      case None =>
+    val listed = App.altitude.service.location.getListed(showTriaged = triaged.contains(true))
+    jsonResponse(ujson.Arr.from(listed.map(toJson)))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -56,7 +66,8 @@ class LocationController(using logger: Logger) extends BaseController:
       "categoryName" -> location.categoryName.map(ujson.Str(_)).getOrElse(ujson.Null),
       "latitude" -> location.latitude.map(ujson.Num(_)).getOrElse(ujson.Null),
       "longitude" -> location.longitude.map(ujson.Num(_)).getOrElse(ujson.Null),
-      "numOfAssets" -> location.numOfAssets
+      "numOfAssets" -> location.numOfAssets,
+      "isTriaged" -> location.isTriaged
     )
 
   initialize()

@@ -1377,6 +1377,52 @@ import altitude.core.models.Repository
     counts(italy.persistedId) shouldEqual 0
   }
 
+  test("The Location list leaves out the Triaged Locations and the triaged Categories unless it is asked for them") {
+
+    /**
+     * Setup:
+     *
+     * Italy, a Category of Browse, holding Rome, added in Browse, and Alba, added in Triage. Japan, a Category added in Triage,
+     * holding Kyoto, added in Triage. Spain, a Category of Browse whose one Location, Vigo, was added in Triage. At the top level
+     * Park, added in Browse, and Pier, added in Triage, which holds a triaged asset.
+     *
+     * Assertions:
+     *
+     * The list asked for nothing is Italy with Rome alone, Park and Spain, in path order: Alba, Pier, Vigo and Japan with its
+     * Kyoto are left out. Asked for the triaged ones, the list is every Category and Location, each row carrying its triaged
+     * flag, and Pier counts its asset.
+     *
+     * Edge cases:
+     *
+     * Spain, whose Locations are all triaged, is still listed, with none of them. The read of every row lists them all whatever a
+     * list is asked for.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy")
+    addLocation("Rome", Some(italy.persistedId))
+    locations.addLocation("Alba", paris._1, paris._2, Some(italy.persistedId), fromTriage = true)
+    val japan = locations.addCategory("Japan", fromTriage = true)
+    locations.addLocation("Kyoto", paris._1, paris._2, Some(japan.persistedId), fromTriage = true)
+    val spain = locations.addCategory("Spain")
+    locations.addLocation("Vigo", paris._1, paris._2, Some(spain.persistedId), fromTriage = true)
+    addLocation("Park")
+    val pier = locations.addLocation("Pier", paris._1, paris._2, fromTriage = true)
+    locations.addAssets(pier.persistedId, Set(triagedAsset().persistedId))
+    val everyRow = List("Italy", "Alba", "Rome", "Japan", "Kyoto", "Park", "Pier", "Spain", "Vigo")
+
+    locations.getListed().map(_.name) shouldBe List("Italy", "Rome", "Park", "Spain")
+    locations.getListed(showTriaged = false) shouldBe locations.getListed()
+    locations.getListed().exists(_.isTriaged) shouldBe false
+
+    val all = locations.getListed(showTriaged = true)
+    all.map(_.name) shouldBe everyRow
+    all.filter(_.isTriaged).map(_.name) shouldBe List("Alba", "Japan", "Kyoto", "Pier", "Vigo")
+    all.find(_.name == "Pier").value.numOfAssets shouldBe 1
+    all.find(_.name == "Kyoto").value.categoryName shouldBe Some("Japan")
+
+    listedNames shouldBe everyRow
+  }
+
   test("Locations are scoped to the repository and foreign IDs change nothing") {
 
     /**

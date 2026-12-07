@@ -153,25 +153,39 @@ class SearchService(val app: Altitude):
       val allFolderIds = (folderId :: allFolders.map(_.persistedId)).toSet
       query.withFolderIds(allFolderIds)
 
-  /** The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one */
-  def folderOptions(typed: String): List[NamedPath] =
+  /**
+   * The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one, and a
+   * Triaged folder only when `showTriaged` asks for them ([[listed]]). A folder below a Triaged folder is one too, by the
+   * invariant, so leaving each out by its own flag leaves out every folder below it.
+   */
+  def folderOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
     txManager.asReadOnly {
       val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
+      // Over every folder: a Triaged folder's path can go through folders of Browse
       val path = folderPaths(folders)
-      offered(folders, typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
+      offered(listed(folders, showTriaged), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
     }
 
   /**
-   * The Locations offered for the typed text, by their own names, each with its Category's name before its own. Categories are
-   * not offered, and text naming one offers none of its Locations.
+   * The Locations offered for the typed text, by their own names, each with its Category's name before its own; a Triaged
+   * Location only when `showTriaged` asks for them ([[listed]]). Categories are not offered, and text naming one offers none of
+   * its Locations.
    */
-  def locationOptions(typed: String): List[NamedPath] =
+  def locationOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
     txManager.asReadOnly {
       val names = searchDao.searchNames(Set(SearchSource.Location, SearchSource.Category))
       val categories = names(SearchSource.Category).map(category => category.id -> category.name).toMap
-      offered(names(SearchSource.Location), typed)(location => List(location.name)).map(
+      offered(listed(names(SearchSource.Location), showTriaged), typed)(location => List(location.name)).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
+
+  /**
+   * The candidates a list of options offers a person: the Triaged folders and Triaged Locations among them only with
+   * `showTriaged`, which a caller sets only where triaged assets are in scope. A Search text resolves against them all
+   * ([[resolveText]]).
+   */
+  private def listed(names: Seq[SearchName], showTriaged: Boolean): Seq[SearchName] =
+    if showTriaged then names else names.filterNot(_.isTriaged)
 
   /**
    * The people offered for the typed text, by name: those a Search text resolves names against, each with the number of `counted`

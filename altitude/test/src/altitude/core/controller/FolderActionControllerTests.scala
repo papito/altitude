@@ -224,7 +224,7 @@ import altitude.core.models.Repository
         }
 
         testApp.service.folder.getById(folder.persistedId).name shouldBe "to-rename"
-        testApp.service.folder.getTree.children.map(_.name) shouldBe List("to-rename")
+        testApp.service.folder.getTree().children.map(_.name) shouldBe List("to-rename")
     }
   }
 
@@ -331,7 +331,7 @@ import altitude.core.models.Repository
 
         val triaged = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name)
         triaged shouldBe List("Triage")
-        testApp.service.folder.getTree.children.map(_.name) shouldBe answers.map(_._1).sorted
+        testApp.service.folder.getTree(showTriaged = true).children.map(_.name) shouldBe answers.map(_._1).sorted
     }
   }
 

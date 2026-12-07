@@ -331,6 +331,42 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
+  test("The Watch folder dialog's destination folder field is never offered a Triaged folder") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox, added in
+     * Triage, at the top level.
+     *
+     * Assertions:
+     *
+     * The Add dialog's destination field names the folder options route and no form input to send with it. Asked as the field
+     * asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val folders = testApp.service.folder
+    val scans = folders.add("Scans")
+    folders.add("Drafts", scans.id, fromTriage = true)
+    folders.add("Inbox", fromTriage = true)
+
+    withServer(App) {
+      host =>
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
+        val dialog = get(route(host, repoId, "dialogs/add")).text()
+        dialog should include(s"""data-options-url="$optionsUrl"""")
+        (dialog should not).include("data-options-params")
+
+        def offered(typed: String): List[String] = {
+          val options = get(s"$host$optionsUrl?${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
+          """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
+        }
+        offered("") shouldBe List("Scans")
+        offered("drafts") shouldBe empty
+        offered("inbox") shouldBe empty
+    }
+  }
+
   test("The notice of what is deleted names the number of files a scan would find in the folder now") {
 
     /**

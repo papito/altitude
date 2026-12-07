@@ -2,7 +2,7 @@
 @import altitude.core.Api
 @import altitude.core.models.Location
 
-@(location: Location, categories: List[Location], title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
+@(location: Location, categories: List[Location], title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
 
 <form id="moveLocation" data-app-fragment="modal"
       data-app-modal-title="@{title}"
@@ -14,5 +14,6 @@
       hx-put="/htmx/location/r/@{RequestContext.getRepository.persistedId}/move">
   @includes.html.location_category_select(categories, formJson, fieldErrors, labelled = false)
   <input type="hidden" name="@{Api.Field.ID}" value="@{location.persistedId}">
+  @includes.html.triaged_field(offersTriaged)
   <button type="submit" class="action-button primary">Move "<strong>@{location.name}</strong>"</button>
 </form>

@@ -318,6 +318,81 @@ import altitude.core.util.Util
     }
   }
 
+  test("Folder and Location options hold the triaged ones in Triage or with the triaged items shown, and not otherwise") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with Work, a folder of Browse, holding Drafts, added in Triage; the Category Italy, of
+     * Browse, holding Rome, added in Browse, and Alba, added in Triage; and the Category Japan, added in Triage, holding Kyoto,
+     * added in Triage.
+     *
+     * Assertions:
+     *
+     * With no `view` or `triaged`, the folder options are Work alone and the Location options Rome alone. With `triaged=true`,
+     * and with the Triage view, they are every folder and every Location, each by its path. The panel's Folder and Locations
+     * fields request their options with the form's `view` and `triaged`, as its People field does.
+     *
+     * Edge cases:
+     *
+     * `triaged=false`, and a view that is neither (the Trash's), read as none does. A `triaged` that is no boolean is a 400, and
+     * so is `triaged=false` with the Triage view; `triaged=true` with it changes nothing. Typed text naming a triaged one offers
+     * it only where they are offered.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val work = folders.add("Work")
+        folders.add("Drafts", work.id, fromTriage = true)
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
+        locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true)
+        val japan = locations.addCategory("Japan", fromTriage = true)
+        locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+
+        def offered(kind: String, params: Map[String, String]): List[String] = {
+          val response = get(host, repoId, s"options/$kind", params)
+          response.statusCode shouldBe 200
+          carriedIn(response.text()).map(_.label)
+        }
+        val triage = Map(fields.VIEW -> Const.Search.View.TRIAGE)
+        val hiding = List(
+          Map.empty[String, String],
+          Map("triaged" -> "false"),
+          Map(fields.VIEW -> Const.Search.View.DEFAULT),
+          Map(fields.VIEW -> Const.Search.View.TRASHBIN))
+        val showing = List(Map("triaged" -> "true"), triage, triage + ("triaged" -> "true"))
+
+        for (params <- hiding) withClue(s"$params: ") {
+          offered("folders", params) shouldBe List("Work")
+          offered("locations", params) shouldBe List("Italy › Rome")
+          offered("folders", params + (fields.QUERY_TEXT -> "dra")) shouldBe empty
+          offered("locations", params + (fields.QUERY_TEXT -> "kyo")) shouldBe empty
+        }
+        for (params <- showing) withClue(s"$params: ") {
+          offered("folders", params) shouldBe List("Work", "Work › Drafts")
+          offered("locations", params) shouldBe List("Italy › Alba", "Japan › Kyoto", "Italy › Rome")
+          offered("folders", params + (fields.QUERY_TEXT -> "dra")) shouldBe List("Work › Drafts")
+          offered("locations", params + (fields.QUERY_TEXT -> "kyo")) shouldBe List("Japan › Kyoto")
+        }
+
+        for (kind <- List("folders", "locations")) withClue(s"[$kind]: ") {
+          get(host, repoId, s"options/$kind", Map("triaged" -> "maybe")).statusCode shouldBe 400
+          get(host, repoId, s"options/$kind", triage + ("triaged" -> "false")).statusCode shouldBe 400
+        }
+
+        val panel = get(host, repoId, "panel").text()
+        for (kind <- List("folders", "people", "locations")) withClue(s"[$kind]: ") {
+          panel should include(s"""data-options-url="/htmx/search/r/$repoId/options/$kind" data-options-params="view triaged"""")
+        }
+    }
+  }
+
   test("Options stop at 50, the first by name or by path") {
 
     /**

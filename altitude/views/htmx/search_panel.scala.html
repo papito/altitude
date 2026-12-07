@@ -15,12 +15,16 @@
    triaged asset, so its form has neither.
 
    The server names the chips: an ID that names nothing in the Library gets neither a chip nor a place in its input. The
-   People field asks for its options with the form's `view` and `triaged` as they stand, so an option's number of assets is
-   what the search will find. *@
+   Folder, People and Locations fields ask for their options with the form's `view` and `triaged` as they stand, so a
+   Person's number of assets is what the search will find, and a Triaged folder or Triaged Location is an option only
+   where the search holds triaged assets. *@
 
 @repoId = @{ RequestContext.getRepository.persistedId }
 
 @isMember = @{ RequestContext.isMember }
+
+@* The form's inputs an options request carries: a Guest's form has neither *@
+@scopeParams = @{ if (isMember) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
 
 @* The triage filter the form opens on: none in the Triage view *@
 @triaged = @{ if (view == Const.Search.View.TRIAGE) "" else showTriaged.toString }
@@ -121,15 +125,15 @@
             </div>
         </div>
 
-        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, "folders", "folder", "any folder", names.folder.map(_.id).toList) {
+        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, "folders", "folder", "any folder", names.folder.map(_.id).toList, optionsParams = scopeParams) {
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
         }
 
-        @combobox("People", "People", Api.Field.Search.PERSON_ID, "people", "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = if (isMember) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil) {
+        @combobox("People", "People", Api.Field.Search.PERSON_ID, "people", "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = scopeParams) {
             @for(person <- names.people) {@chosen("person", person.persistedId, person.name.getOrElse(""), lead = Some(includes.html.search_person_cover(person)))}
         }
 
-        @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, "locations", "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search")) {
+        @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, "locations", "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
             @for(location <- names.locations) {@chosen("location", location.id, location.label)}
         }
 

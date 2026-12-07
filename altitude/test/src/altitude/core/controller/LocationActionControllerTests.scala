@@ -461,6 +461,124 @@ import altitude.core.Const
     }
   }
 
+  test("The Location dialogs offer the triaged Categories and Locations when opened in Triage or with the triaged items shown") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Category Italy, of Browse, holding Rome, added in Browse; the Category Japan, added
+     * in Triage, holding Kyoto, added in Triage; and Pier, added in Triage, at the top level. Each dialog that offers a list is
+     * requested with no view, with Browse's, with `triaged=true` and with Triage's view.
+     *
+     * Assertions:
+     *
+     * Opened with no view or with Browse's alone, the Add location and Move location dialogs offer Italy alone as a Category and
+     * the Add to location dialog Rome alone, and no form carries the triaged field. Opened with `triaged=true` or with Triage's
+     * view, they offer both Categories, and Rome, Kyoto and Pier, and each form carries the hidden triaged field. A refused
+     * submit that carries the field answers the form with the triaged ones offered and the field kept; one without it offers them
+     * no more than its dialog did.
+     *
+     * Edge cases:
+     *
+     * The Move dialog of Kyoto opened with the triaged ones shows its triaged Category selected. `triaged=false` reads as none
+     * does, and a `triaged` that is no boolean is a 400. The Add location dialog opened in Triage keeps Triage's view field
+     * beside the triaged one.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
+        val japan = locations.addCategory("Japan", fromTriage = true)
+        val kyoto = locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+        val pier = locations.addLocation("Pier", 1, 2, fromTriage = true)
+        val (view, triaged) = (Api.Field.Search.VIEW, Api.Field.Search.TRIAGED)
+        val triagedField = s"""type="hidden" name="$triaged" value="true""""
+
+        def dialog(path: String, params: Map[String, String]): requests.Response =
+          requests.get(
+            s"$host/htmx/location/r/$repoId/dialogs/$path",
+            params = params,
+            cookies = testContext.cookies,
+            check = false)
+        def send(method: String, path: String, json: ujson.Obj): requests.Response =
+          requests.send(method)(
+            s"$host/htmx/location/r/$repoId/$path",
+            headers = jsonHeaders,
+            data = json.toString,
+            cookies = testContext.cookies,
+            check = false)
+
+        /** The IDs a form's select offers, the empty "(none)" choice left out */
+        def offered(html: String): Set[String] =
+          """<option value="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toSet
+
+        val moveRome = Map("id" -> rome.persistedId)
+        val categories = Set(italy.persistedId, japan.persistedId)
+        val everyLocation = Set(rome, kyoto, pier).map(_.persistedId)
+        val hiding = List(Map.empty[String, String], Map(view -> Const.Search.View.DEFAULT), Map(triaged -> "false"))
+        val showing = List(
+          Map(triaged -> "true"),
+          Map(view -> Const.Search.View.TRIAGE),
+          Map(view -> Const.Search.View.DEFAULT, triaged -> "true"))
+
+        for (params <- hiding) withClue(s"$params: ") {
+          for ((path, extra) <- List("add-location" -> Map.empty[String, String], "move-location" -> moveRome)) {
+            val form = dialog(path, params ++ extra).text()
+            offered(form) shouldBe Set(italy.persistedId)
+            (form should not).include(s"""name="$triaged"""")
+          }
+          val membership = dialog("add-to-location", params).text()
+          offered(membership) shouldBe Set(rome.persistedId)
+          (membership should not).include(s"""name="$triaged"""")
+        }
+        for (params <- showing) withClue(s"$params: ") {
+          for ((path, extra) <- List("add-location" -> Map.empty[String, String], "move-location" -> moveRome)) {
+            val form = dialog(path, params ++ extra).text()
+            offered(form) shouldBe categories
+            form should include(triagedField)
+          }
+          val membership = dialog("add-to-location", params).text()
+          offered(membership) shouldBe everyLocation
+          membership should include("Japan › Kyoto")
+          membership should include(triagedField)
+        }
+
+        val moveKyoto = dialog("move-location", Map("id" -> kyoto.persistedId, triaged -> "true")).text()
+        moveKyoto should include(s"""value="${japan.persistedId}" selected""")
+        dialog("add-location", Map(view -> Const.Search.View.TRIAGE)).text() should include(viewField(Const.Search.View.TRIAGE))
+        for (
+          (path, extra) <- List(
+            "add-location" -> Map.empty[String, String],
+            "move-location" -> moveRome,
+            "add-to-location" -> Map.empty[String, String])
+        )
+          withClue(s"[$path]: ")(dialog(path, extra + (triaged -> "maybe")).statusCode shouldBe 400)
+
+        // Each refusal: a blank name, a Location given as the Category, and no selection
+        val refusals = List(
+          ("POST", "add", "addLocation", ujson.Obj("name" -> " ", "latitude" -> "1", "longitude" -> "2"), categories),
+          ("PUT", "move", "moveLocation", ujson.Obj("id" -> rome.persistedId, "categoryId" -> pier.persistedId), categories),
+          ("PUT", "assets", "addToLocation", ujson.Obj("locationId" -> rome.persistedId, "assetIds" -> ""), everyLocation)
+        )
+        for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
+          val hidden = send(method, path, json)
+          validation(hidden, form)
+          offered(hidden.text()) shouldBe whole.intersect(Set(italy.persistedId, rome.persistedId))
+          (hidden.text() should not).include(s"""name="$triaged"""")
+
+          json(triaged) = "true"
+          val shown = send(method, path, json)
+          validation(shown, form)
+          offered(shown.text()) shouldBe whole
+          shown.text() should include(triagedField)
+        }
+    }
+  }
+
   /** The hidden field an add dialog carries its view in */
   private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
 

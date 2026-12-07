@@ -2,7 +2,7 @@
 @import altitude.core.Api
 @import altitude.core.models.Location
 
-@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
+@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
 
 @* js/fragments/add-to-location.js fills the hidden assetIds from the selection. *@
 <form id="addToLocation" data-app-fragment="modal"
@@ -24,5 +24,6 @@
     @if(fieldErrors.contains(Api.Field.Location.LOCATION_ID)) {<div class="error">@{fieldErrors(Api.Field.Location.LOCATION_ID)}</div>}
   </div>
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
+  @includes.html.triaged_field(offersTriaged)
   <button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Add</button>
 </form>

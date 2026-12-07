@@ -55,6 +55,19 @@ export const context = {
     },
 
     /**
+     * Whether a list of folders or Locations holds the triaged ones, as a request value:
+     * `{ triaged: "true" }` in Triage and with "Show triaged items" on, where triaged assets are in
+     * scope, and empty otherwise. The server takes `triaged` as true or not at all: a null would go
+     * out as `triaged=null`, which it refuses.
+     */
+    triagedVals: function () {
+        const showsTriaged =
+            Alpine.store(Const.state.currentView)?.isTriageView() ||
+            Alpine.store(Const.state.searchParams)?.showsTriaged()
+        return showsTriaged ? { triaged: "true" } : {}
+    },
+
+    /**
      * The folder being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */

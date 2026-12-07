@@ -158,8 +158,10 @@ HTMX partials (`views/htmx/`):
   the Import page's destination folders (**Import page**). The typed input has no `name`; only the hidden input of
   comma-separated IDs submits. Attributes configure the component: `data-options-url`; on a field of several
   `data-multiple`, `data-max-chosen` (`SearchRequestParser.MAX_IDS`) and `data-max-chosen-message`; and
-  `data-options-params`, the form inputs an options request carries (a member's People field names `view` and
-  `triaged`, so its counts follow the pick). The People label's row is as tall as the people match switch, so nothing
+  `data-options-params`, the form inputs an options request carries (a member's Folder, People and Locations fields
+  name `view` and `triaged`, so the options follow the pick: a Person's count, and whether a Triaged folder or a
+  Triaged Location is an option; a destination folder field names none, so it is never offered a Triaged folder). The
+  People label's row is as tall as the people match switch, so nothing
   moves when the switch appears.
 - `includes/search_chip` is the one chip, the panel's and a filtered search's results title's (**Results title**);
   scripts find its parts by `data-option-name` and `data-chip-remove`. `includes/search_filter_icon` is the one place a
@@ -829,7 +831,7 @@ switches over an empty `.list` host. Nothing of the tab is server state.
   through `htmx.ajax` into the pane's `.list`: on init, on a switch flip, on `peopleChanged`, and when "Show triaged
   items" flips (a `$watch` on the store's `triaged`). The host's `hx-sync="replace"` aborts the pane's load still in
   flight, so the latest bucket set lands.
-- `triaged=true` is added only when `searchParams.showsTriaged()` or the view is Triage. Never forward the store's value
+- `triaged=true` is added only when `searchParams.showsTriaged()` or the view is Triage (`context.triagedVals()`). Never forward the store's value
   as is: the `null` it holds for a Guest and outside Browse would go out as `triaged=null`, a 400.
 - In `htmx/people_list` a cell is found by `data-person-id` and has no id, since a person may be in both panes. Its
   number is `ListedPerson.visibleCount`; a person with nothing to find is left off (**People** in `docs/faces.md`).
@@ -977,6 +979,14 @@ Rename's input).
   and the form carries it back as a hidden `view` field (`includes/view_field`), which a validation replacement keeps.
   Only Triage's view makes what is added triaged; the server reads any other value, or none, as Browse (**Triaged
   folders and Locations** in `altitude/AGENTS.md`).
+- The dialogs that offer a list of Categories or Locations (Add location, Move to category, Add to location) send
+  `context.triagedVals()` with the dialog request: `triaged=true` in Triage and with "Show triaged items" on, nothing
+  otherwise, the People list's rule. The server then offers the triaged ones too and the form carries a hidden
+  `triaged` field back (`includes/triaged_field`), which a validation replacement keeps. The switch flips after a
+  trigger is built, so a trigger's `hx-vals` cannot hold it: `buildModalTriggerCtrl` and a context menu action take
+  `liveVals`, a function read as htmx configures the request (`htmx:config:request`), and Add to location passes the
+  values to `htmx.ajax`. The explorer's own folder tree and Location list fetches do not send `triaged` yet, so
+  neither lists a Triaged folder or Triaged Location in any view.
 - An add in Browse under a name a Triaged folder, or a Triaged Location of the same kind, holds adds nothing: that row
   enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads
   and shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and
@@ -2268,8 +2278,9 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   parameter: a pick is the search's `view` and `triaged`, in the row's hidden inputs. **Library** is the repository
   view with `triaged=false` (the sorted assets), **All** the repository view with `triaged=true`, **Triage** the Triage
   view, which holds no filter. Library here means the sorted assets alone; the glossary's Library is the whole
-  (`CONTEXT.md`). The Folder field is shown under every pick. The People field requests its options with the two inputs as they
-  stand (`data-options-params`), so its counts match the search. The badge does not count the pick, Clear leaves it,
+  (`CONTEXT.md`). The Folder field is shown under every pick. The Folder, People and Locations fields request their
+  options with the two inputs as they stand (`data-options-params`), so a Person's count matches the search, and a
+  Triaged folder or Triaged Location is an option under **All** and **Triage** and not under **Library**. The badge does not count the pick, Clear leaves it,
   and it lasts for the search it is submitted with (**Search parameters**).
 - **Describe.** A `textarea` with `maxlength` from `Const.Search.MAX_DESCRIPTION_LENGTH`, the server's bound (which
   counts the description trimmed). Enter searches and Shift+Enter breaks the line (`searchOnEnter`). It opens with the
@@ -2690,7 +2701,7 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 
 | File | Purpose |
 |---|---|
-| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), and the grid's metadata fields (**Metadata field visibility**) |
+| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's and the Location dialogs'), and the grid's metadata fields (**Metadata field visibility**) |
 | `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the tooltip, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |

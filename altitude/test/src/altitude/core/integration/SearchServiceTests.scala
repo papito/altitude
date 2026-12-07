@@ -2877,6 +2877,71 @@ import altitude.core.util.*
     people("", CountedAssets.All).map(_._1).toSet shouldBe searchable - alto.persistedId
   }
 
+  test("Advanced search options leave out the Triaged folders and Triaged Locations unless asked for them") {
+
+    /**
+     * Setup:
+     *
+     * Work, a folder of Browse, holding Plans, added in Browse, and Drafts, added in Triage; Trips, added in Triage, with Beach,
+     * added in Triage, below it. The Category Italy, of Browse, holding Rome, added in Browse, and Alba, added in Triage; the
+     * Category Japan, added in Triage, holding Kyoto, added in Triage; and Pier, added in Triage, in no Category.
+     *
+     * Assertions:
+     *
+     * Asked for nothing, the folder options are Work and Plans, and the Location options Rome alone. Asked for the triaged ones,
+     * they are every folder and every Location, a Triaged folder by its whole path and a Triaged Location with its Category
+     * before it.
+     *
+     * Edge cases:
+     *
+     * Text naming a Triaged folder or a Triaged Location offers it only when the triaged ones are asked for. A Search text still
+     * resolves either name, whatever a list offers.
+     */
+    val folders = testApp.service.folder
+    val work = folders.add("Work")
+    val plans = folders.add("Plans", work.id)
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy")
+    val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
+    val alba = locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true)
+    val japan = locations.addCategory("Japan", fromTriage = true)
+    val kyoto = locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+    val pier = locations.addLocation("Pier", 1, 2, fromTriage = true)
+    val options = testApp.service.search
+
+    options.folderOptions("") shouldBe
+      List(NamedPath(work.persistedId, List("Work")), NamedPath(plans.persistedId, List("Work", "Plans")))
+    options.folderOptions("", showTriaged = false) shouldBe options.folderOptions("")
+    options.folderOptions("", showTriaged = true) shouldBe List(
+      NamedPath(trips.persistedId, List("Trips")),
+      NamedPath(beach.persistedId, List("Trips", "Beach")),
+      NamedPath(work.persistedId, List("Work")),
+      NamedPath(drafts.persistedId, List("Work", "Drafts")),
+      NamedPath(plans.persistedId, List("Work", "Plans"))
+    )
+    options.folderOptions("drafts") shouldBe empty
+    options.folderOptions("drafts", showTriaged = true).map(_.id) shouldBe List(drafts.persistedId)
+
+    options.locationOptions("") shouldBe List(NamedPath(rome.persistedId, List("Italy", "Rome")))
+    options.locationOptions("", showTriaged = false) shouldBe options.locationOptions("")
+    options.locationOptions("", showTriaged = true) shouldBe List(
+      NamedPath(alba.persistedId, List("Italy", "Alba")),
+      NamedPath(kyoto.persistedId, List("Japan", "Kyoto")),
+      NamedPath(pier.persistedId, List("Pier")),
+      NamedPath(rome.persistedId, List("Italy", "Rome"))
+    )
+    options.locationOptions("kyoto") shouldBe empty
+    options.locationOptions("kyoto", showTriaged = true).map(_.id) shouldBe List(kyoto.persistedId)
+
+    def resolved(text: String): Map[SearchSource, Set[String]] =
+      options.resolveText(SearchText.parse(text).value).groups.head.alternatives.head.ids
+    resolved("drafts") shouldBe Map(SearchSource.Folder -> Set(drafts.persistedId))
+    resolved("kyoto") shouldBe Map(SearchSource.Location -> Set(kyoto.persistedId))
+  }
+
   test("Advanced search options and filter names read the names they use, and a Search text every name source") {
 
     /**

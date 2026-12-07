@@ -247,7 +247,7 @@ import altitude.core.util.NameKey
 
     folders.getById(drafts.persistedId).isTriaged shouldBe true
     folders.addOrAdopt("New").adopted shouldBe false
-    folders.getTree.children.map(_.name) shouldBe List("Drafts", "New", "Work")
+    folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Drafts", "New", "Work")
   }
 
   test("A deleted folder added again by name keeps its triaged flag in Triage and enters Browse when added in Browse") {
@@ -981,7 +981,7 @@ import altitude.core.util.NameKey
   private def assetCounts(tree: Folder): Map[String, Int] =
     tree.children.flatMap(assetCounts).toMap + (tree.persistedId -> tree.numOfAssets)
 
-  private def treeCounts: Map[String, Int] = assetCounts(testApp.service.folder.getTree)
+  private def treeCounts: Map[String, Int] = assetCounts(testApp.service.folder.getTree())
 
   private def rootFolderId: String = RequestContext.getRepository.rootFolderId
 
@@ -1000,7 +1000,7 @@ import altitude.core.util.NameKey
     val deleted: Folder = testApp.service.folder.add("deleted")
     testApp.service.library.deleteFolderById(deleted.persistedId)
 
-    val tree: Folder = testApp.service.folder.getTree
+    val tree: Folder = testApp.service.folder.getTree()
     tree.persistedId shouldEqual rootFolderId
     tree.children.map(_.name) shouldEqual List(f.folder1.name, f.folder2.name)
     tree.numOfChildren shouldEqual 2
@@ -1011,6 +1011,103 @@ import altitude.core.util.NameKey
     folder1.children.last.numOfChildren shouldEqual 0
 
     assetCounts(tree).keySet shouldNot contain(deleted.persistedId)
+  }
+
+  test("The folder tree leaves out the Triaged folders, each with the folders below it, unless it is asked for them") {
+
+    /**
+     * Setup:
+     *
+     * Archive, a folder of Browse. Work, a folder of Browse, holding Plans, added in Browse, and Drafts, added in Triage. Solo, a
+     * folder of Browse whose one folder, Notes, was added in Triage. Trips, added in Triage, with Beach below it and Dunes below
+     * Beach, both added in Triage.
+     *
+     * Assertions:
+     *
+     * The tree asked for nothing lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
+     * subtree are left out, and each folder's number of children is of those listed. Asked for the triaged ones, the tree lists
+     * every folder, each node carrying its triaged flag, and each number of children is of them all.
+     *
+     * Edge cases:
+     *
+     * Solo, whose only folder is a Triaged folder, lists with no children at all. The root folder is listed either way.
+     */
+    val folders = testApp.service.folder
+    folders.add("Archive")
+    val work = folders.add("Work")
+    folders.add("Plans", work.id)
+    folders.add("Drafts", work.id, fromTriage = true)
+    val solo = folders.add("Solo")
+    folders.add("Notes", solo.id, fromTriage = true)
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    folders.add("Dunes", beach.id, fromTriage = true)
+
+    /** Each folder of the tree by its path, with its number of children and whether it is a Triaged folder */
+    def listed(node: Folder, path: String = ""): Map[String, (Int, Boolean)] =
+      node.children.flatMap(child => listed(child, s"$path/${child.name}")).toMap + (path -> (node.numOfChildren, node.isTriaged))
+
+    listed(folders.getTree()) shouldBe Map(
+      "" -> (3, false),
+      "/Archive" -> (0, false),
+      "/Solo" -> (0, false),
+      "/Work" -> (1, false),
+      "/Work/Plans" -> (0, false))
+    folders.getTree(showTriaged = false) shouldBe folders.getTree()
+
+    listed(folders.getTree(showTriaged = true)) shouldBe Map(
+      "" -> (4, false),
+      "/Archive" -> (0, false),
+      "/Solo" -> (1, false),
+      "/Solo/Notes" -> (0, true),
+      "/Trips" -> (1, true),
+      "/Trips/Beach" -> (1, true),
+      "/Trips/Beach/Dunes" -> (0, true),
+      "/Work" -> (2, false),
+      "/Work/Drafts" -> (0, true),
+      "/Work/Plans" -> (0, false)
+    )
+    folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Archive", "Solo", "Trips", "Work")
+  }
+
+  test("A folder's asset count holds the assets of the Triaged folders the tree leaves out below it") {
+
+    /**
+     * Setup:
+     *
+     * Work, a folder of Browse, holding one sorted asset, with Drafts, added in Triage, below it; Trips, added in Triage. Two
+     * triaged assets moved into Drafts and one into Trips, which leaves all three triaged and both folders Triaged folders.
+     *
+     * Assertions:
+     *
+     * Asked for the triaged folders or not, the tree counts three assets in Work and four in the root: a count does not follow
+     * what is listed. Listed, Drafts counts two and Trips one.
+     *
+     * Edge cases:
+     *
+     * Work's count is three in a tree that lists no folder below it.
+     */
+    val folders = testApp.service.folder
+    val work = folders.add("Work")
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+    val trips = folders.add("Trips", fromTriage = true)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(work)))
+    def triagedIn(folder: Folder): Unit = {
+      val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+      testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId): Unit
+    }
+    triagedIn(drafts)
+    triagedIn(drafts)
+    triagedIn(trips)
+    triaged shouldBe Set("Drafts", "Trips")
+
+    val hidden = folders.getTree()
+    hidden.children.map(_.name) shouldBe List("Work")
+    hidden.children.head.children shouldBe Nil
+    assetCounts(hidden) shouldBe Map(rootFolderId -> 4, work.persistedId -> 3)
+
+    assetCounts(folders.getTree(showTriaged = true)) shouldBe
+      Map(rootFolderId -> 4, work.persistedId -> 3, drafts.persistedId -> 2, trips.persistedId -> 1)
   }
 
   test("Folder tree asset counts roll up recursively") {
@@ -1615,7 +1712,7 @@ import altitude.core.util.NameKey
     folders.getById(trips.persistedId).isRecycled shouldBe false
     folders.getById(trips.persistedId).name shouldBe "TRIPS"
     folders.getById(beach.persistedId).isRecycled shouldBe true
-    folders.getTree.children.map(_.name) shouldBe List("TRIPS")
+    folders.getTree().children.map(_.name) shouldBe List("TRIPS")
 
     intercept[DuplicateException](folders.add("Trips"))
   }
@@ -1913,11 +2010,14 @@ import altitude.core.util.NameKey
     folders.getById(trips.persistedId).name shouldBe longKeyName(60) + "x" * 16 + " (2)"
   }
 
-  /** The live children of the folder, sorted by name, as the folder tree has them; none for a folder not in it */
+  /**
+   * The live children of the folder, Triaged folders among them, sorted by name, as the folder tree asked for every folder has
+   * them; none for a folder not in it
+   */
   private def childrenOf(folderId: String): List[Folder] = {
     def find(node: Folder): Option[Folder] =
       if (node.persistedId == folderId) Some(node) else node.children.view.flatMap(find).headOption
-    find(testApp.service.folder.getTree).map(_.children).getOrElse(Nil)
+    find(testApp.service.folder.getTree(showTriaged = true)).map(_.children).getOrElse(Nil)
   }
 
   /**

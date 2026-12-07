@@ -163,6 +163,9 @@ function _ensureAddControls(repoId) {
 
     // The add dialogs carry the view to their adds: what is added in Triage is a Triaged Location
     const vals = context.viewVals()
+    // "Add location" offers the triaged Categories where the list holds them, which the switch
+    // changes after the button is built
+    const liveVals = () => context.triagedVals()
 
     actionsEl.appendChild(
         buildModalTriggerCtrl({
@@ -172,6 +175,7 @@ function _ensureAddControls(repoId) {
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
             vals,
+            liveVals,
             host: ModalHost.general,
         }),
     )
@@ -195,6 +199,7 @@ function _ensureAddControls(repoId) {
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
             vals,
+            liveVals,
             host: ModalHost.general,
         }),
     )
@@ -528,7 +533,12 @@ function _buildMenuCtrl(location, repoId) {
         { label: "Delete", dialog: "delete-location" },
     ]
     if (!isCategory) {
-        actions.push({ label: "Move to category", dialog: "move-location" })
+        // Offers the triaged Categories where the list holds them
+        actions.push({
+            label: "Move to category",
+            dialog: "move-location",
+            liveVals: () => context.triagedVals(),
+        })
     }
 
     return buildContextMenuCtrl({
@@ -537,10 +547,11 @@ function _buildMenuCtrl(location, repoId) {
         ariaLabel: `Actions for ${isCategory ? "category" : "location"} ${location.name}`,
         entityAttr: Const.attributes.locationId,
         entityId: location.id,
-        actions: actions.map(({ label, dialog }) => ({
+        actions: actions.map(({ label, dialog, liveVals }) => ({
             label,
             url: `/htmx/location/r/${repoId}/dialogs/${dialog}`,
             vals: { id: location.id },
+            liveVals,
         })),
     })
 }

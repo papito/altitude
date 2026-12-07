@@ -260,23 +260,24 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     lazy val (categoryRows, locationRows) =
       val locations = LocationRow.select
         .filter(location => location.repositoryId `=` repositoryId)
-        .map(location => (location.id, location.name, location.kind, location.categoryId))
-      Db.read(dialect)(_.run(locations)).partition((_, _, kind, _) => kind == LocationKind.Category.dbValue)
+        .map(location => (location.id, location.name, location.kind, location.categoryId, location.isTriaged))
+      Db.read(dialect)(_.run(locations)).partition((_, _, kind, _, _) => kind == LocationKind.Category.dbValue)
 
     def candidates(source: SearchSource): Seq[SearchName] = source match
       case SearchSource.Person =>
         val people = SearchQueries.searchablePeople(searchDialect, repositoryId)
         Db.read(dialect)(_.run(people)).map((id, name) => SearchName(id, name))
-      case SearchSource.Location => locationRows.map((id, name, _, categoryId) => SearchName(id, name, categoryId))
-      case SearchSource.Category => categoryRows.map((id, name, _, _) => SearchName(id, name))
+      case SearchSource.Location =>
+        locationRows.map((id, name, _, categoryId, isTriaged) => SearchName(id, name, categoryId, isTriaged))
+      case SearchSource.Category => categoryRows.map((id, name, _, _, isTriaged) => SearchName(id, name, isTriaged = isTriaged))
       case SearchSource.Folder =>
         val folders = FolderRow.select
           .filter {
             folder =>
               (folder.repositoryId `=` repositoryId) && (folder.isRecycled `=` false) && (folder.id <> repository.rootFolderId)
           }
-          .map(folder => (folder.id, folder.name, folder.parentId))
-        Db.read(dialect)(_.run(folders)).map((id, name, parentId) => SearchName(id, name, Some(parentId)))
+          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged))
+        Db.read(dialect)(_.run(folders)).map((id, name, parentId, isTriaged) => SearchName(id, name, Some(parentId), isTriaged))
       case SearchSource.Album =>
         val albums = AlbumRow.select.filter(album => album.repositoryId `=` repositoryId).map(album => (album.id, album.name))
         Db.read(dialect)(_.run(albums)).map((id, name) => SearchName(id, name))

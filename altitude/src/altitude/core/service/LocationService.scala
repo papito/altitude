@@ -133,10 +133,23 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     // A row once read as not triaged stays so: the flag is only ever cleared
     if category.isTriaged then enterBrowse(Set(category.persistedId)): Unit
 
+  /**
+   * Every Category and Location of the repository in path order, each Location with its Category's name and its asset count,
+   * triaged ones included: the read for a caller that needs them all. A list offered to a person is [[getListed]].
+   */
   def getAll: List[Location] =
     txManager.asReadOnly {
       dao.getAll
     }
+
+  /**
+   * The Categories and Locations a list offers a person, as [[getAll]] reads them. The Triaged Locations and the triaged
+   * Categories are left out unless `showTriaged` asks for them, which a caller does only where triaged assets are in scope. Each
+   * row is judged by its own flag: by the invariant a triaged Category holds Triaged Locations alone, so it goes with them, and a
+   * Category of Browse is listed without the Triaged Locations it holds.
+   */
+  def getListed(showTriaged: Boolean = false): List[Location] =
+    getAll.filter(location => showTriaged || !location.isTriaged)
 
   /** The Locations of the IDs with their category names, in no order; a category's or an unknown ID has no entry */
   def getLocationsByIds(ids: Set[String]): List[Location] =

@@ -14,8 +14,9 @@ export function buildNoMenuCell() {
 }
 
 /**
- * An action requests its dialog into the popover dialog host (`url`, `vals`), anchored to the
- * trigger, or runs a script (`run`), which closes the menu by opening a popover of its own;
+ * An action requests its dialog into the popover dialog host (`url`, `vals`, and `liveVals`, a
+ * function of the values read as the request is made), anchored to the trigger, or runs a script
+ * (`run`), which closes the menu by opening a popover of its own;
  * `{ separator: true }` is a rule. `triggerId` and `panelId` must be stable across rebuilds: focus
  * is restored by ID, and the dialogs return focus to the trigger. The cell is the component's root,
  * so the panel is never a DOM child of another entity's panel (see `contextMenu`).
@@ -41,7 +42,7 @@ export function buildContextMenuCtrl({
 
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"
-    actions.forEach(({ label, url, vals, run, separator }) => {
+    actions.forEach(({ label, url, vals, liveVals, run, separator }) => {
         if (separator) {
             actionsEl.appendChild(document.createElement("hr"))
             return
@@ -55,6 +56,7 @@ export function buildContextMenuCtrl({
             _requestPopoverDialogOnClick(actionEl, {
                 url,
                 vals,
+                liveVals,
                 anchorId: triggerId,
             })
         }
@@ -70,7 +72,8 @@ export function buildContextMenuCtrl({
 
 /**
  * The dialog returns focus to the button: anchored below it (`ModalHost.popover`) or centered
- * (`ModalHost.general`)
+ * (`ModalHost.general`). `vals` are the request's values known as the button is built, and
+ * `liveVals` a function of those read as the request is made.
  */
 export function buildModalTriggerCtrl({
     triggerId,
@@ -78,6 +81,7 @@ export function buildModalTriggerCtrl({
     iconClass,
     url,
     vals = {},
+    liveVals,
     buttonClass,
     host = ModalHost.popover,
 }) {
@@ -88,9 +92,19 @@ export function buildModalTriggerCtrl({
         buttonClass,
     })
     if (host === ModalHost.popover) {
-        _requestPopoverDialogOnClick(btnEl, { url, vals, anchorId: triggerId })
+        _requestPopoverDialogOnClick(btnEl, {
+            url,
+            vals,
+            liveVals,
+            anchorId: triggerId,
+        })
     } else if (host === ModalHost.general) {
-        _requestDialogOnClick(btnEl, { url, target: "#modalContent", vals })
+        _requestDialogOnClick(btnEl, {
+            url,
+            target: "#modalContent",
+            vals,
+            liveVals,
+        })
     } else {
         throw new Error(`Unsupported dialog host for ${triggerId}: ${host}`)
     }
@@ -318,16 +332,31 @@ function _buildPanel({ panelId }) {
     return panelEl
 }
 
-function _requestDialogOnClick(el, { url, target, vals = {} }) {
+function _requestDialogOnClick(el, { url, target, vals = {}, liveVals }) {
     el.setAttribute("hx-get", url)
     el.setAttribute("hx-target", target)
     el.setAttribute("hx-swap", "innerHTML")
     el.setAttribute("hx-trigger", "click")
     el.setAttribute("hx-vals", JSON.stringify(vals))
+    if (liveVals) {
+        // `hx-vals` holds what is known as the control is built. These are read as the request is
+        // made, and htmx builds a GET's query from the body after this event
+        el.addEventListener("htmx:config:request", (event) => {
+            if (event.target !== el) return
+            Object.entries(liveVals()).forEach(([name, value]) =>
+                event.detail.ctx.request.body.set(name, value),
+            )
+        })
+    }
 }
 
 // A popover dialog's request also names the trigger the dialog is placed below
-function _requestPopoverDialogOnClick(el, { url, vals, anchorId }) {
-    _requestDialogOnClick(el, { url, target: "#popoverContent", vals })
+function _requestPopoverDialogOnClick(el, { url, vals, liveVals, anchorId }) {
+    _requestDialogOnClick(el, {
+        url,
+        target: "#popoverContent",
+        vals,
+        liveVals,
+    })
     el.dataset.appDialogAnchor = anchorId
 }
