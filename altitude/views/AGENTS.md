@@ -578,7 +578,8 @@ the server knows arrives as JSON in the `App-Success-Detail` header (`BaseContro
 `Const.http.successDetailHeader` is the client's copy of `Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared
 detail. Single-field actions and small confirmations tied to a control (folder, album, Location
 and category actions, People rename, password and delete dialogs) are popover dialogs; dialogs that need room (Add
-location's map, Add to album, merge, the user and Watch folder forms) are modal. View settings is the one
+location's map, Add to album, merge, the user and Watch folder forms) and the confirmations of what acts on a whole
+set (the purge, the sort of a whole Triage search: **Sort dialog**) are modal. View settings is the one
 **inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search
 panel**).
 
@@ -868,6 +869,24 @@ shown. It
 runs on `peopleChanged`, every `FrontendApp.reloadNav()` and `reloadLocationCounts()`, and `locationDeleted`. One change
 asks several times in one task, so the asks join one request after a microtask. The request is issued from the host, so
 htmx's default `hx-sync` queue orders the reloads and a response never lands after a newer one.
+
+**Sort dialog** — `htmx/sort_triage_dialog` (`#sortTriage`, `static/css/htmx/sort_triage_dialog.css`) confirms the sort
+of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
+`altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served by
+`GET /htmx/triage/r/:repoId/dialogs/sort` to a holder of Organize, with the search's parameters as the search request
+sends them. Nothing in the client requests it yet.
+
+- It says how many assets leave Triage and that nothing puts them back ("120 assets leave Triage. Nothing puts them
+  back."). The action is a success button, "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
+  A search that matches nothing gets one sentence and no action.
+- It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it cannot press the
+  action: a sort has no way back.
+- The search's filters are hidden fields named as the search parameters are (`q`, `folderId`, …), and the form posts
+  them as JSON (`hx-json-enc`) to `POST /htmx/triage/r/:repoId/sort`. The view, sort, grouping, layout and paging are
+  no fields. A description opens no dialog: the route refuses it with a 409, which the snackbar reports as a warning.
+- Its success event is `TRIAGE_SORTED_EVENT`, named in the template alone until a listener handles it: `Const.events`
+  has no entry for it yet. The detail is the server's (`App-Success-Detail`): `{"sorted": n}`, the number sorted, which
+  can differ from the number the dialog showed.
 
 **Map view** — `layout` (`grid` | `map`) is a search parameter (**Search parameters**), set by `#layoutToggle`. A search
 with a description is laid out only on the grid, so its toggle has no Map segment. In map layout the server disables

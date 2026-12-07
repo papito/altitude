@@ -340,8 +340,9 @@ _Avoid_: Role, Right, Privilege, Policy.
 
 **Organize**:
 The Permission to arrange a Library: move assets into folders (a triaged one
-stays in Triage), manage folders, albums, Locations and Categories, and merge
-or hide People. An upload that skips Triage needs it as well as Import.
+stays in Triage), sort any account's triaged assets, manage folders, albums,
+Locations and Categories, and merge or hide People. An upload that skips
+Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
 **Setting**:

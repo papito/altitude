@@ -18,6 +18,7 @@ import altitude.core.models.*
 import altitude.core.service.BaseService
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
+import altitude.core.util.SearchQuery
 
 /** Every read and write of a repository-scoped table stays in the context repository, on both engines */
 @DoNotDiscover class RepositoryIsolationTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -438,6 +439,57 @@ import altitude.core.util.QueryResult
     testApp.service.location.getAssetIds(locationId) shouldBe empty
 
     testContext.rowsOf(repos.second) shouldEqual before
+  }
+
+  test("Another repository's triaged assets are sorted by neither a selection nor a search") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories. The second holds a folder, a Location and a Person, and a triaged asset in that folder and that Location
+     * with a Face of that Person. The first holds a triaged asset of its own.
+     *
+     * Assertions:
+     *
+     * From the first repository, a sort of a selection naming the second repository's asset sorts nothing, and neither does a
+     * sort of the Triage view narrowed to the second repository's folder, its Location or its Person: the first repository's
+     * asset stays in triage too. A sort of the whole Triage view then sorts the first repository's asset alone. Every row of the
+     * second repository is as it was, its asset still triaged.
+     */
+    val first = testContext.repository
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val folder = testApp.service.folder.add("theirs")
+    val location = testApp.service.location.addLocation("theirs", 48.8566, 2.3522)
+    val person = testApp.service.person.addPerson(Person())
+    val theirs =
+      testContext.insertAsset(testContext.makeAsset(repository = Some(second), folder = Some(folder), isTriaged = true))
+    testApp.service.location.addAssets(location.persistedId, Set(theirs.persistedId))
+    testContext.addTestFace(person, theirs, TestContext.unitVector(1))
+    switchContextRepo(first)
+    val mine = testContext.insertAsset(testContext.makeAsset(repository = Some(first), isTriaged = true))
+    val secondBefore = testContext.rowsOf(second)
+
+    def mineIsTriaged: Boolean = testApp.service.asset.getById(mine.persistedId).isTriaged
+    def triage(
+        folderIds: Set[String] = Set.empty,
+        locationIds: Set[String] = Set.empty,
+        personIds: Set[String] = Set.empty): SearchQuery =
+      new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = folderIds, locationIds = locationIds, personIds = personIds)
+
+    testApp.service.library.sortAssets(Set(theirs.persistedId)) shouldBe 0
+    val narrowedToTheirs = List(
+      triage(folderIds = Set(folder.persistedId)),
+      triage(locationIds = Set(location.persistedId)),
+      triage(personIds = Set(person.persistedId)))
+    for (search <- narrowedToTheirs) withClue(s"$search: ") {
+      testApp.service.library.sortMatching(search, description = None) shouldBe 0
+    }
+    mineIsTriaged shouldBe true
+
+    testApp.service.library.sortMatching(triage(), description = None) shouldBe 1
+    mineIsTriaged shouldBe false
+    testContext.rowsOf(second) shouldEqual secondBefore
   }
 
   test("Another repository's folder is neither renamed, moved, moved into nor deleted, and its tree is not read") {

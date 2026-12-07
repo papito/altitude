@@ -1,18 +1,25 @@
 package altitude.core.controller
 
 import altitude.test.TestContext
+import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe, startWith }
 
+import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.util.TriageSubset
 
 /**
- * Triage's own route, the Triage summary, and what Triage's results show around the grid: the summary's host, the Triage-only
- * notice, and the empty state of narrowed results that find nothing
+ * Triage's own routes (the Triage summary, and the sort of everything a Triage search matches: its confirmation dialog and the
+ * dialog's submit), and what Triage's results show around the grid: the summary's host, the Triage-only notice, and the empty
+ * state of narrowed results that find nothing
  */
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
 
@@ -63,6 +70,57 @@ import altitude.core.util.TriageSubset
   private def triaged(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
 
   private def inFolder(folder: Folder): Asset = testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
+
+  private def triagedIn(folder: Folder): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = Some(folder), isTriaged = true))
+
+  private def triagedNamed(filename: String, folder: Option[Folder] = None): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = folder, filename = filename, isTriaged = true))
+
+  private def repoId: String = testContext.repositories.head.persistedId
+
+  /** The confirmation dialog of a sort of everything a Triage search of `params` matches */
+  private def sortDialog(
+      host: String,
+      params: Map[String, String] = Map.empty,
+      cookies: Map[String, HttpCookie] = testContext.cookies) =
+    requests.get(s"$host/htmx/triage/r/$repoId/dialogs/sort", params = params, cookies = cookies, check = false)
+
+  /** The dialog's submit: `fields` as its form sends them, one JSON object of strings */
+  private def submitSort(
+      host: String,
+      fields: Map[String, ujson.Value] = Map.empty,
+      cookies: Map[String, HttpCookie] = testContext.cookies) =
+    requests.post(
+      s"$host/htmx/triage/r/$repoId/sort",
+      headers = Map("Content-Type" -> "application/json"),
+      data = ujson.write(ujson.Obj.from(fields)),
+      cookies = cookies,
+      check = false
+    )
+
+  /** How many assets a submit says it sorted, in its success detail */
+  private def sortedBy(response: requests.Response): Int = {
+    response.statusCode shouldBe 200
+    ujson.read(response.headers("app-success-detail").head)(Api.Field.Asset.SORTED).num.toInt
+  }
+
+  /** The dialog's hidden fields by name, each value as a form would send it */
+  private def hiddenFieldsOf(dialog: String): Map[String, String] =
+    """<input type="hidden" name="([^"]*)" value="([^"]*)">""".r
+      .findAllMatchIn(dialog)
+      .map {
+        field =>
+          val value = field.group(2)
+          // The ampersand last, so an escaped entity's own ampersand is not read as one
+          field.group(1) -> List("&lt;" -> "<", "&gt;" -> ">", "&quot;" -> "\"", "&#x27;" -> "'", "&amp;" -> "&").foldLeft(
+            value) { case (text, (entity, character)) => text.replace(entity, character) }
+      }
+      .toMap
+
+  /** Which of the assets are still in triage */
+  private def stillTriaged(assets: Asset*): Set[String] =
+    assets.map(_.persistedId).filter(id => (testApp.service.asset.getById(id): Asset).isTriaged).toSet
 
   private val unknownPeopleSubset = s"""data-app-search-subset="${TriageSubset.UnknownPeople.apiValue}""""
   private val noLocationSubset = s"""data-app-search-subset="${TriageSubset.NoLocation.apiValue}""""
@@ -359,6 +417,294 @@ import altitude.core.util.TriageSubset
         val whole = results(host, Map.empty)
         whole should include("""id="triageSummary"""")
         (whole should not).include("triageEmpty")
+    }
+  }
+
+  test("The sort dialog says how many assets its search takes out of Triage, and that nothing puts them back") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folders "Trips" and "Empty" and three triaged assets: two in Trips, one of them
+     * named "harbor.jpg", and one in no folder. Also a sorted asset in Trips and a triaged asset recycled from Trips.
+     *
+     * Assertions:
+     *
+     * The dialog of the whole of Triage is a modal fragment titled "Move out of Triage" that says 3 assets leave Triage and
+     * nothing puts them back. Its form posts to the sort route and declares the sort's success event, and its action, "Move all 3
+     * out of Triage", is a success button beside Cancel. The dialog of Triage narrowed to Trips counts 2, and narrowed further by
+     * the Search text "harbor" counts 1, in the singular.
+     *
+     * Edge cases:
+     *
+     * The sorted asset and the recycled one are counted nowhere. The dialog names no field to focus, so opening it leaves focus
+     * off its action. A search that matches nothing says there is nothing to move and has no action. A request naming the
+     * repository view is counted in Triage all the same.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val empty = testApp.service.folder.add("Empty")
+        triagedIn(trips)
+        triagedNamed("harbor.jpg", Some(trips))
+        triaged()
+        inFolder(trips)
+        testApp.service.library.recycleAssets(Set(triagedIn(trips).persistedId))
+
+        val whole = sortDialog(host)
+        whole.statusCode shouldBe 200
+        val page = whole.text()
+        page should include("""data-app-fragment="modal"""")
+        page should include("""data-app-modal-title="Move out of Triage"""")
+        page should include("""data-app-success-event="TRIAGE_SORTED_EVENT"""")
+        page should include(s"""hx-post="/htmx/triage/r/$repoId/sort"""")
+        page should include("""<button type="submit" class="action-button success">""")
+        (page should not).include("data-app-dialog-autofocus-selector")
+        plain(page) shouldBe "3 assets leave Triage. Nothing puts them back. Move all 3 out of Triage Cancel"
+
+        val inTrips = Map("folderId" -> trips.persistedId)
+        plain(sortDialog(host, inTrips).text()) shouldBe
+          "2 assets leave Triage. Nothing puts them back. Move all 2 out of Triage Cancel"
+        plain(sortDialog(host, inTrips + ("q" -> "harbor")).text()) shouldBe
+          "1 asset leaves Triage. Nothing puts it back. Move 1 out of Triage Cancel"
+        plain(sortDialog(host, inTrips + ("view" -> "repository")).text()) shouldBe
+          "2 assets leave Triage. Nothing puts them back. Move all 2 out of Triage Cancel"
+
+        val nothing = sortDialog(host, Map("folderId" -> empty.persistedId))
+        nothing.statusCode shouldBe 200
+        plain(nothing.text()) shouldBe "There is nothing to move out of Triage."
+        (nothing.text() should not).include("<button")
+    }
+  }
+
+  test("The sort dialog carries its search's filters as hidden fields, and their submit sorts what the search matches") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding the triaged assets "harbor-dawn.jpg" and
+     * "harbor-dawn-dusk.jpg", and the triaged asset "harbor-dawn.png" in no folder. The dialog is asked for Triage narrowed to
+     * Trips and by Search text that holds a quoted phrase, angle brackets, an ampersand and an excluded word, in a request that
+     * also names the Triage view, a sort, a grouping, a layout and a page size.
+     *
+     * Assertions:
+     *
+     * The dialog counts the one asset the search matches. Its hidden fields are the folder and the Search text as typed, and
+     * nothing else. Submitting those fields answers 200 with an empty body and a success detail saying 1 was sorted: that asset
+     * is out of triage, and the other two stay.
+     *
+     * Edge cases:
+     *
+     * The view, the sort, the grouping, the layout and the page size narrow nothing, so none of them becomes a field.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val matched = triagedNamed("harbor-dawn.jpg", Some(trips))
+        val excluded = triagedNamed("harbor-dawn-dusk.jpg", Some(trips))
+        val elsewhere = triagedNamed("harbor-dawn.png")
+
+        val text = """"harbor <dawn>" & -dusk"""
+        val dialog = sortDialog(
+          host,
+          Map(
+            "folderId" -> trips.persistedId,
+            "q" -> text,
+            "view" -> "triage",
+            "sort" -> "filename0",
+            "groupBy" -> "sequence",
+            "layout" -> "grid",
+            "rpp" -> "50"
+          )
+        )
+        dialog.statusCode shouldBe 200
+        plain(dialog.text()) should startWith("1 asset leaves Triage.")
+        val fields = hiddenFieldsOf(dialog.text())
+        fields shouldBe Map("folderId" -> trips.persistedId, "q" -> text)
+
+        val submit = submitSort(host, fields.map((name, value) => name -> ujson.Str(value)))
+        sortedBy(submit) shouldBe 1
+        submit.text() shouldBe ""
+        stillTriaged(matched, excluded, elsewhere) shouldBe Set(excluded.persistedId, elsewhere.persistedId)
+    }
+  }
+
+  test("A sort of a whole search is refused for a description, and for what a search of Triage refuses") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two triaged assets.
+     *
+     * Assertions:
+     *
+     * The dialog and its submit each answer a description with a plain-text 409 saying that a description's results are moved out
+     * of Triage only as a selection. Each answers an unknown subset, a blank description and a description beside a subset with a
+     * plain-text 400. The submit answers a field that is no string, and a body that is no JSON object, with a 400 too.
+     *
+     * Edge cases:
+     *
+     * No refusal renders a dialog, and none sorts an asset: both stay in triage.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val assets = List(triaged(), triaged())
+
+        def refused(response: requests.Response, status: Int): String = {
+          response.statusCode shouldBe status
+          response.headers("content-type").head should include("text/plain")
+          (response.text() should not).include("data-app-fragment")
+          response.text()
+        }
+        def both(fields: Map[String, String]): List[requests.Response] =
+          List(sortDialog(host, fields), submitSort(host, fields.map((name, value) => name -> ujson.Str(value))))
+
+        for (response <- both(Map("describe" -> "a dog on a beach")))
+          refused(response, 409) shouldBe Const.Msg.Err.SORT_DESCRIBED
+
+        val refusedBySearch = List(
+          Map("subset" -> "everything"),
+          Map("describe" -> " "),
+          Map("describe" -> "a dog on a beach", "subset" -> TriageSubset.NoLocation.apiValue)
+        )
+        for (fields <- refusedBySearch; response <- both(fields)) withClue(fields)(refused(response, 400))
+
+        refused(submitSort(host, Map("folderId" -> ujson.Num(5))), 400)
+        val noObject = requests.post(
+          s"$host/htmx/triage/r/$repoId/sort",
+          headers = Map("Content-Type" -> "application/json"),
+          data = "[]",
+          cookies = testContext.cookies,
+          check = false)
+        refused(noObject, 400)
+
+        stillTriaged(assets*) shouldBe assets.map(_.persistedId).toSet
+    }
+  }
+
+  test("Submitting the sort dialog sorts everything its search matches by then, and says how many in the success detail") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" and two triaged assets, one in Trips and one in no folder; also a
+     * sorted asset in Trips and a triaged asset recycled from Triage. A second repository of theirs holds a triaged asset. The
+     * dialog of the whole of Triage is rendered, counting 2, and a third triaged asset arrives before it is submitted.
+     *
+     * Assertions:
+     *
+     * The submit, with no field, answers 200 with an empty body and a success detail saying 3 were sorted. The three are out of
+     * triage: the one in Trips still there, the two in no folder in the root folder.
+     *
+     * Edge cases:
+     *
+     * The recycled asset stays triaged, in the Trash. No row of the second repository changes. A second submit finds nothing left
+     * in Triage and says 0.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val inTrips =
+          testContext.insertAsset(testContext.makeAsset(repository = Some(mine), folder = Some(trips), isTriaged = true))
+        val folderless = testContext.insertAsset(testContext.makeAsset(repository = Some(mine), isTriaged = true))
+        testContext.insertAsset(testContext.makeAsset(repository = Some(mine), folder = Some(trips)))
+        val recycled = testContext.insertAsset(testContext.makeAsset(repository = Some(mine), isTriaged = true))
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+        val theirs = testContext.persistRepository()
+        testContext.grant(testContext.user, theirs)
+        testApp.service.repository.switchContextToRepository(theirs)
+        testContext.insertAsset(testContext.makeAsset(repository = Some(theirs), isTriaged = true))
+        testApp.service.repository.switchContextToRepository(mine)
+        val theirsBefore = testContext.rowsOf(theirs)
+
+        plain(sortDialog(host).text()) should startWith("2 assets leave Triage.")
+        val arrived = testContext.insertAsset(testContext.makeAsset(repository = Some(mine), isTriaged = true))
+
+        val submit = submitSort(host)
+        sortedBy(submit) shouldBe 3
+        submit.text() shouldBe ""
+
+        stillTriaged(inTrips, folderless, arrived) shouldBe Set.empty
+        def folderOf(asset: Asset): String = (testApp.service.asset.getById(asset.persistedId): Asset).folderId
+        folderOf(inTrips) shouldBe trips.persistedId
+        folderOf(folderless) shouldBe mine.rootFolderId
+        folderOf(arrived) shouldBe mine.rootFolderId
+
+        val inTrash: Asset = testApp.service.asset.getById(recycled.persistedId)
+        (inTrash.isTriaged, inTrash.isRecycled) shouldBe (true, true)
+        testContext.rowsOf(theirs) shouldBe theirsBefore
+
+        sortedBy(submitSort(host)) shouldBe 0
+    }
+  }
+
+  test("Sorting out of Triage takes Organize, as a selection, in the dialog and at its submit") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a triaged asset, and three accounts logged in to it: a User holding every Permission but Organize, a Guest,
+     * and a User holding Organize alone.
+     *
+     * Assertions:
+     *
+     * The User without Organize and the Guest are each answered 403 by the sort of a selection, by the sort dialog and by its
+     * submit, in JSON on the API and in plain text elsewhere, and the asset stays in triage. The User holding Organize alone is
+     * shown the dialog counting the asset, and sorts it as a selection.
+     *
+     * Edge cases:
+     *
+     * The triaged asset is another account's: Organize sorts any account's triaged assets.
+     */
+    val library = testContext.persistRepository()
+    val asset = triaged()
+
+    withServer(App) {
+      host =>
+        def session(accountType: AccountType, permissions: Permissions): Map[String, HttpCookie] = {
+          val account = testContext.persistUser(Some(testContext.makeUser().copy(accountType = accountType)))
+          testContext.grant(account, library, permissions)
+          cookiesOf(host, account)
+        }
+        def sortSelection(cookies: Map[String, HttpCookie]) =
+          requests.put(
+            s"$host/api/asset/r/$repoId/sort",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> Seq(asset.persistedId))),
+            cookies = cookies,
+            check = false
+          )
+
+        val allButOrganize = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask)
+        val refused = List(
+          "a User without Organize" -> session(AccountType.User, allButOrganize),
+          "a Guest" -> session(AccountType.Guest, Permissions.none))
+        for ((who, cookies) <- refused) withClue(s"$who: ") {
+          val selection = sortSelection(cookies)
+          selection.statusCode shouldBe 403
+          selection.headers("content-type").head should include("application/json")
+          for (response <- List(sortDialog(host, cookies = cookies), submitSort(host, cookies = cookies))) {
+            response.statusCode shouldBe 403
+            response.headers("content-type").head should include("text/plain")
+          }
+          stillTriaged(asset) shouldBe Set(asset.persistedId)
+        }
+
+        val organizer = session(AccountType.User, Permissions.of(Permission.Organize))
+        plain(sortDialog(host, cookies = organizer).text()) should startWith("1 asset leaves Triage.")
+        val sorted = sortSelection(organizer)
+        sorted.statusCode shouldBe 200
+        ujson.read(sorted.text())(Api.Field.Asset.SORTED).num shouldBe 1
+        stillTriaged(asset) shouldBe Set.empty
     }
   }
 }

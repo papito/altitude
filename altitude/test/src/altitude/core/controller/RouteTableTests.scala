@@ -325,6 +325,14 @@ import scala.annotation.tailrec
           )
         )
     }.needs(Permission.Organize),
+    probed(PUT, "/api/asset/r/:repoId/sort") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids(fx.frames*)),
+            why = "sorting leaves out assets that are not the repository's"))
+    }.needs(Permission.Organize),
     probed(DELETE, "/api/asset/r/:repoId/move") {
       fx =>
         List(
@@ -639,6 +647,26 @@ import scala.annotation.tailrec
         }
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
+    probed(GET, "/htmx/triage/r/:repoId/dialogs/sort") {
+      fx =>
+        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
+          filter =>
+            Probe(
+              200,
+              query = Map(filter),
+              why = "a scope the repository does not hold matches nothing, so the dialog counts no asset")
+        }
+    }.needs(Permission.Organize),
+    probed(POST, "/htmx/triage/r/:repoId/sort") {
+      fx =>
+        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
+          (name, id) =>
+            Probe(
+              200,
+              body = json(name -> id),
+              why = "a scope the repository does not hold matches nothing, so nothing is sorted")
+        }
+    }.needs(Permission.Organize),
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),
@@ -1179,8 +1207,9 @@ import scala.annotation.tailrec
      * Edge cases:
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
-     * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, a folder
-     * move to a foreign parent (400), and pages that do not read the ID.
+     * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
+     * does in the sort of a whole search and its dialog, a folder move to a foreign parent (400), and pages that do not read the
+     * ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 

@@ -106,6 +106,8 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
+      // How many assets a sort took out of Triage, in the sort route's answer and the sort dialog's success detail
+      val SORTED = "sorted"
 
     object Curation:
       val KEEP_IDS = "keepIds"

@@ -251,6 +251,71 @@ import altitude.core.models.Asset
     }
   }
 
+  test("Sorting a selection via the PUT endpoint takes its triaged assets out of Triage and answers how many") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "target-folder" and two triaged assets, one in the folder and one in no
+     * folder; also a sorted asset and a triaged asset recycled from Triage. A second repository of theirs holds a triaged asset.
+     * All five IDs are sent in one selection, with an ID no asset has.
+     *
+     * Assertions:
+     *
+     * The sort endpoint answers a JSON 200 saying 2 were sorted. The two triaged assets are out of triage, the one in the folder
+     * still there and the one in no folder in the root folder.
+     *
+     * Edge cases:
+     *
+     * The other IDs are left out, not refused: the recycled asset stays triaged in the Trash, the sorted asset stays where it
+     * was, and no row of the second repository changes. The same selection sent again says 0.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folder = testApp.service.folder.add("target-folder")
+        val inFolder = testContext.insertAsset(testContext.makeAsset(folder = Some(folder), isTriaged = true))
+        val folderless = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        val sorted = testContext.insertAsset()
+        val recycled = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+        val otherRepo = testContext.persistRepository()
+        testContext.grant(testContext.user, otherRepo)
+        testApp.service.repository.switchContextToRepository(otherRepo)
+        val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(otherRepo), isTriaged = true))
+        testApp.service.repository.switchContextToRepository(repo)
+        val othersBefore = testContext.rowsOf(otherRepo)
+
+        val selection =
+          Seq(inFolder, folderless, sorted, recycled, theirs).map(_.persistedId) :+ java.util.UUID.randomUUID.toString
+        def sort() = requests.put(
+          s"$host/api/asset/r/$repoId/sort",
+          cookies = testContext.cookies,
+          headers = Map("Content-Type" -> "application/json"),
+          data = ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> selection)),
+          check = false
+        )
+
+        val response = sort()
+        response.statusCode shouldBe 200
+        response.headers("content-type").head should include("application/json")
+        ujson.read(response.text()) shouldBe ujson.Obj(Api.Field.Asset.SORTED -> 2)
+
+        def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+        (stored(inFolder).isTriaged, stored(inFolder).folderId) shouldBe (false, folder.persistedId)
+        (stored(folderless).isTriaged, stored(folderless).folderId) shouldBe (false, repo.rootFolderId)
+        (stored(recycled).isTriaged, stored(recycled).isRecycled) shouldBe (true, true)
+        stored(sorted).folderId shouldBe sorted.folderId
+        testContext.rowsOf(otherRepo) shouldBe othersBefore
+
+        ujson.read(sort().text()) shouldBe ujson.Obj(Api.Field.Asset.SORTED -> 0)
+    }
+  }
+
   test("Assets in a repository the user cannot see cannot be recycled") {
 
     /**
@@ -387,14 +452,14 @@ import altitude.core.models.Asset
     /**
      * Setup:
      *
-     * A logged-in user's repository with a live asset, a recycled one and the folder "target-folder".
+     * A logged-in user's repository with a live asset, a recycled one, a triaged one and the folder "target-folder".
      *
      * Assertions:
      *
-     * Moving, recycling, restoring and purging each answer a JSON 400 with the reason in `error` for a body that is no JSON
-     * object or no JSON, a missing or non-array `assetIds`, an ID of no string, and an ID that is not a UUID (40 characters among
-     * them, which overflow `CHAR(36)` on PostgreSQL); a move also for a missing folder or one that is not a UUID. Neither asset
-     * moves, leaves or enters the trash, or is purged.
+     * Moving, sorting, recycling, restoring and purging each answer a JSON 400 with the reason in `error` for a body that is no
+     * JSON object or no JSON, a missing or non-array `assetIds`, an ID of no string, and an ID that is not a UUID (40 characters
+     * among them, which overflow `CHAR(36)` on PostgreSQL); a move also for a missing folder or one that is not a UUID. No asset
+     * moves, leaves or enters the trash, leaves triage, or is purged.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -405,6 +470,7 @@ import altitude.core.models.Asset
         val live = testContext.persistAsset()
         val recycled = testContext.persistAsset()
         testApp.service.library.recycleAssets(Set(recycled.persistedId))
+        val triaged = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
         val folderId = testApp.service.folder.add("target-folder").persistedId
 
         def send(method: String, route: String, data: String) =
@@ -415,13 +481,14 @@ import altitude.core.models.Asset
             data = data,
             check = false)
 
-        val routes = List("PUT" -> "move", "DELETE" -> "move", "PUT" -> "restore", "DELETE" -> "purge")
+        val routes = List("PUT" -> "move", "PUT" -> "sort", "DELETE" -> "move", "PUT" -> "restore", "DELETE" -> "purge")
         def withIds(ids: ujson.Value) = ujson.Obj(Api.Field.FOLDER_ID -> folderId, Api.Field.ASSET_IDS -> ids)
         val malformed = List("[]", "1", "{", "not json") ++ List(
           ujson.Obj(Api.Field.FOLDER_ID -> folderId),
           withIds(ujson.Str(live.persistedId)),
           withIds(ujson.Arr(1)),
           withIds(ujson.Arr(live.persistedId, "not-a-uuid")),
+          withIds(ujson.Arr(triaged.persistedId, "not-a-uuid")),
           withIds(ujson.Arr(recycled.persistedId, "x" * 40))
         ).map(ujson.write(_))
         val badFolders = List(
@@ -445,6 +512,8 @@ import altitude.core.models.Asset
         val recycledNow: Asset = testApp.service.asset.getById(recycled.persistedId)
         (liveNow.isRecycled, liveNow.folderId) shouldBe (false, live.folderId)
         recycledNow.isRecycled shouldBe true
+        val triagedNow: Asset = testApp.service.asset.getById(triaged.persistedId)
+        (triagedNow.isTriaged, triagedNow.isRecycled, triagedNow.folderId) shouldBe (true, false, "")
     }
   }
 }
