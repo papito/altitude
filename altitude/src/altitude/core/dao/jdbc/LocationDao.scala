@@ -29,7 +29,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       kind = kindOf(row.kind),
       categoryId = row.categoryId,
       latitude = row.latitude,
-      longitude = row.longitude
+      longitude = row.longitude,
+      isTriaged = row.isTriaged
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Location =
@@ -40,6 +41,7 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       categoryId = Option(rec(FieldConst.Location.CATEGORY_ID)).map(_.asInstanceOf[String]),
       latitude = getDoubleField(rec(FieldConst.Location.LATITUDE)),
       longitude = getDoubleField(rec(FieldConst.Location.LONGITUDE)),
+      isTriaged = getBooleanField(rec(FieldConst.Location.IS_TRIAGED)),
       numOfAssets = rec.get(FieldConst.Location.NUM_OF_ASSETS).map(getIntField).getOrElse(0),
       categoryName = rec.get(FieldConst.Location.CATEGORY_NAME).flatMap(Option(_)).map(_.asInstanceOf[String])
     )
@@ -53,8 +55,9 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Location.CATEGORY_ID},
                                 ${FieldConst.Location.KIND}, ${FieldConst.Location.NAME}, ${FieldConst.Location.NAME_KEY},
-                                ${FieldConst.Location.NAME_SORT}, ${FieldConst.Location.LATITUDE}, ${FieldConst.Location.LONGITUDE})
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ${FieldConst.Location.NAME_SORT}, ${FieldConst.Location.LATITUDE}, ${FieldConst.Location.LONGITUDE},
+                                ${FieldConst.Location.IS_TRIAGED})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     val values: List[Any] = List(
@@ -66,7 +69,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       location.nameKey,
       SortKey.of(location.name).bytes,
       location.latitude.orNull,
-      location.longitude.orNull
+      location.longitude.orNull,
+      nativeBool(location.isTriaged)
     )
 
     addRecord(sql, values)

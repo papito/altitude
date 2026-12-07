@@ -22,7 +22,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       id = Option(row.id),
       name = row.name,
       parentId = row.parentId,
-      isRecycled = row.isRecycled
+      isRecycled = row.isRecycled,
+      isTriaged = row.isTriaged
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Folder =
@@ -31,6 +32,7 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       name = rec(FieldConst.Folder.NAME).asInstanceOf[String],
       parentId = rec(FieldConst.Folder.PARENT_ID).asInstanceOf[String],
       isRecycled = getBooleanField(rec(FieldConst.Folder.IS_RECYCLED)),
+      isTriaged = getBooleanField(rec(FieldConst.Folder.IS_TRIAGED)),
       numOfChildren = rec.get(FieldConst.Folder.NUM_OF_CHILDREN).map(getIntField).getOrElse(0)
     )
 
@@ -65,13 +67,19 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
     val sql = s"""
         INSERT INTO $tableName (
-                      ${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Folder.NAME}, ${FieldConst.Folder.NAME_KEY}, ${FieldConst.Folder.PARENT_ID}
+                      ${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Folder.NAME}, ${FieldConst.Folder.NAME_KEY}, ${FieldConst.Folder.PARENT_ID},
+                      ${FieldConst.Folder.IS_TRIAGED}
                     )
-             VALUES (?, ? , ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?)
     """
 
-    val sqlVals: List[Any] =
-      List(id, RequestContext.getRepository.persistedId, folder.name, folder.nameKey, folder.parentId)
+    val sqlVals: List[Any] = List(
+      id,
+      RequestContext.getRepository.persistedId,
+      folder.name,
+      folder.nameKey,
+      folder.parentId,
+      nativeBool(folder.isTriaged))
 
     addRecord(sql, sqlVals)
     folder.copy(id = Some(id))

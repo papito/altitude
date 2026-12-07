@@ -72,6 +72,46 @@ import altitude.core.models.Repository
     category.longitude shouldEqual None
   }
 
+  test("A Location and a category are stored with their triaged flag, off unless they carry it") {
+
+    /**
+     * Setup:
+     *
+     * A category and a Location under it added by name, and a category and a top-level Location added as models that carry the
+     * triaged flag.
+     *
+     * Assertions:
+     *
+     * The first two are read back not triaged and the last two triaged, each by its ID and in the list of Locations, so the two
+     * reads of a `location` row agree.
+     */
+    val locations = testApp.service.location
+    val category: Location = locations.addCategory("France")
+    val location: Location = addLocation("Paris", categoryId = Some(category.persistedId))
+    val triagedCategory: Location = locations.add(Location(name = "Italy", kind = LocationKind.Category, isTriaged = true))
+    val triagedLocation: Location = locations.add(
+      Location(
+        name = "Rome",
+        kind = LocationKind.Location,
+        latitude = Some(paris._1),
+        longitude = Some(paris._2),
+        isTriaged = true))
+
+    val listed = locations.getAll.map(row => row.persistedId -> row.isTriaged).toMap
+
+    for (row <- List(category, location)) {
+      row.isTriaged shouldBe false
+      (locations.getById(row.persistedId): Location).isTriaged shouldBe false
+      listed(row.persistedId) shouldBe false
+    }
+
+    for (row <- List(triagedCategory, triagedLocation)) {
+      row.isTriaged shouldBe true
+      (locations.getById(row.persistedId): Location).isTriaged shouldBe true
+      listed(row.persistedId) shouldBe true
+    }
+  }
+
   test(
     "A Location or category name with a control character, longer than 250 characters in NFC, or of too long a name key, is refused") {
 

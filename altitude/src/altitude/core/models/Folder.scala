@@ -15,6 +15,8 @@ case class Folder(
     name: String,
     children: List[Folder] = List(),
     isRecycled: Boolean = false,
+    // Whether it is a Triaged folder (`CONTEXT.md`)
+    isTriaged: Boolean = false,
     numOfChildren: Int = 0,
     numOfAssets: Int = 0)
   extends BaseModel

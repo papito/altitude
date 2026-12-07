@@ -109,6 +109,38 @@ import altitude.core.util.NameKey
     folder2.name shouldEqual "Folder one"
   }
 
+  test("A folder is stored with its triaged flag, off unless the folder carries it") {
+
+    /**
+     * Setup:
+     *
+     * A folder added by name, and under it a folder added as a model that carries the triaged flag.
+     *
+     * Assertions:
+     *
+     * The first is read back not triaged and the second triaged, each by its ID and in the list of every folder, so the two reads
+     * of a folder row agree.
+     *
+     * Edge cases:
+     *
+     * The repository's root folder is not triaged.
+     */
+    val folders = testApp.service.folder
+    val plain: Folder = folders.add("Plain")
+    val triaged: Folder = folders.add(Folder(name = "Triaged", parentId = plain.persistedId, isTriaged = true))
+
+    val listed = folders.getAll.map(folder => folder.persistedId -> folder.isTriaged).toMap
+
+    plain.isTriaged shouldBe false
+    folders.getById(plain.persistedId).isTriaged shouldBe false
+    listed(plain.persistedId) shouldBe false
+    listed(testContext.repository.rootFolderId) shouldBe false
+
+    triaged.isTriaged shouldBe true
+    folders.getById(triaged.persistedId).isTriaged shouldBe true
+    listed(triaged.persistedId) shouldBe true
+  }
+
   test("Deleting a folder should also recycle all children") {
 
     /**

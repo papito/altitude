@@ -154,6 +154,7 @@ object FieldConst:
     val NUM_OF_CHILDREN = "num_of_children"
     val CHILDREN = "children"
     val IS_RECYCLED = "is_recycled"
+    val IS_TRIAGED = "is_triaged"
 
     object Name:
       val ROOT = "root"
@@ -217,6 +218,7 @@ object FieldConst:
     val NAME_SORT = "name_sort"
     val LATITUDE = "latitude"
     val LONGITUDE = "longitude"
+    val IS_TRIAGED = "is_triaged"
     val LOCATION_ID = "location_id"
     val ASSET_ID = "asset_id"
     val NUM_OF_ASSETS = "num_of_assets"

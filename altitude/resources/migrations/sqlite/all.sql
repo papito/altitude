@@ -410,6 +410,8 @@ CREATE TABLE folder (
   -- folder is recycled, never deleted on its own.
   parent_id CHAR(36) NOT NULL,
   is_recycled TINYINT NOT NULL DEFAULT 0,
+  -- Whether it is a Triaged folder (CONTEXT.md)
+  is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
@@ -463,6 +465,8 @@ CREATE TABLE location (
   name_sort BLOB NOT NULL,
   latitude REAL,
   longitude REAL,
+  -- Whether it is a Triaged Location (CONTEXT.md), which either kind can be
+  is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   CHECK (kind IN ('category', 'location')),
   CHECK (kind <> 'category' OR (category_id IS NULL AND latitude IS NULL AND longitude IS NULL)),

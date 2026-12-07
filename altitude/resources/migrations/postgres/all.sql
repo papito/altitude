@@ -168,6 +168,8 @@ CREATE TABLE folder (
   -- folder is recycled, never deleted on its own.
   parent_id CHAR(36) COLLATE "C" NOT NULL,
   is_recycled BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Whether it is a Triaged folder (CONTEXT.md)
+  is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, parent_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
@@ -452,6 +454,8 @@ CREATE TABLE location (
   name_sort BYTEA NOT NULL,
   latitude DOUBLE PRECISION,
   longitude DOUBLE PRECISION,
+  -- Whether it is a Triaged Location (CONTEXT.md), which either kind can be
+  is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (kind IN ('category', 'location')),
   CHECK (kind <> 'category' OR (category_id IS NULL AND latitude IS NULL AND longitude IS NULL)),
   CHECK (kind <> 'location' OR (latitude IS NOT NULL AND longitude IS NOT NULL)),
