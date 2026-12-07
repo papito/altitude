@@ -44,8 +44,11 @@ trait SearchDao:
   /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
   def matchingIds(query: SearchQuery): Set[String]
 
-  /** Folder ID to how many assets of the default view it holds itself; a folder with none is absent */
-  def countByFolder(): Map[String, Int]
+  /**
+   * Folder ID to how many assets of the repository view it holds itself, its subfolders' left out: the sorted ones, and the
+   * triaged ones too only `withTriaged`, as Browse finds them with "Show triaged items" off or on. A folder with none is absent.
+   */
+  def countByFolder(withTriaged: Boolean): Map[String, Int]
 
   /** The plotted points in the box, aggregated into square cells of `cellDegrees` */
   def mapCells(query: SearchQuery, bbox: BoundingBox, cellDegrees: Double): List[MapCell]

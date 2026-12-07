@@ -15,9 +15,10 @@ class FolderController(using logger: Logger) extends BaseController:
   private val prefix = "api/folder"
 
   /**
-   * The non-recycled folder tree; `numOfAssets` counts the assets in a folder and every folder beneath it. Only `triaged=true`
-   * lists the Triaged folders, as the People list takes it: a client sends it only where triaged assets are in scope, in Triage
-   * and with the triaged items shown. A Guest sees none of those, so its `triaged=true` is a 403.
+   * The non-recycled folder tree; `numOfAssets` counts the assets in a folder and every folder beneath it. `triaged` has the
+   * meaning it has on the People list: a client sends `true` only where triaged assets are in scope, in Triage and with the
+   * triaged items shown, and only then does the tree list the Triaged folders and count the triaged assets; otherwise a count is
+   * of the sorted assets. A Guest sees none of those, so its `triaged=true` is a 403.
    */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/tree")

@@ -103,16 +103,18 @@ object SearchQueries:
       .map(person => (person.id, person.name))
 
   /**
-   * How many assets each folder holds itself: the default view's matches grouped by folder, so a count is what clicking the
-   * folder shows. It reads the capture-day index alone, which carries the folder.
+   * How many assets each folder holds itself: the repository view's matches grouped by folder, the triaged assets among them only
+   * `withTriaged`, so a count is what clicking the folder shows in Browse with "Show triaged items" in that position. It reads
+   * the capture-day index alone, which carries the folder and the triage flag.
    */
   def folderCounts(
       engine: SearchDialect,
-      repositoryId: String): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
+      repositoryId: String,
+      withTriaged: Boolean): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
     import engine.dialect.*
 
-    val defaultView = new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> false))
-    matching(engine, defaultView, repositoryId).groupBy(_.folderId)(_.size)
+    val repositoryView = new SearchQuery(params = SearchQuery.repositoryView(withTriaged))
+    matching(engine, repositoryView, repositoryId).groupBy(_.folderId)(_.size)
 
   /** The exact count of every match, uncapped */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =

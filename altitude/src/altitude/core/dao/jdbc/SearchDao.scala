@@ -151,9 +151,10 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count records")
     count
 
-  override def countByFolder(): Map[String, Int] =
+  override def countByFolder(withTriaged: Boolean): Map[String, Int] =
 
-    val counts = Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId)))
+    val counts =
+      Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId, withTriaged)))
     logger.trace(s"Counted the assets of ${counts.length} folders")
     // The assets in no folder (NULL: triaged ones) are no folder's
     counts.collect { case (Some(folderId), count) => folderId -> count }.toMap

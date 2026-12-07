@@ -277,8 +277,10 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *
    * It is a list offered to a person, so it leaves the Triaged folders out unless `showTriaged` asks for them, which a caller
    * does only where triaged assets are in scope. A Triaged folder goes with every folder below it, and a folder's `numOfChildren`
-   * is of the children listed. Its `numOfAssets` is the same either way: the assets of a Triaged folder left out still count in
-   * every folder above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]]) takes no such
+   * is of the children listed. `showTriaged` decides the counts too, as `triaged=true` decides a Person's on the People list:
+   * without it a folder counts its sorted assets, with it its triaged ones as well, so a count is what clicking the folder finds
+   * in Browse with "Show triaged items" in that position. A Triaged folder holds no sorted asset, so one left out adds nothing to
+   * the folders above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]]) takes no such
    * choice.
    */
   def getTree(showTriaged: Boolean = false): Folder =
@@ -294,7 +296,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
       // Assets in recycled folders never surface here: deleting a folder recycles its assets in the same transaction, and no move
       // or import puts a live asset under a folder in the Trash (each takes the tree's turn and refuses such a destination)
-      val directCounts = app.service.search.countByFolder()
+      val directCounts = app.service.search.countByFolder(withTriaged = showTriaged)
 
       assembleTree(rootFolder, childrenByParentId, directCounts, showTriaged)
     }
@@ -318,7 +320,8 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     folder.copy(
       children = listed,
       numOfChildren = listed.length,
-      // Counted over every child, listed or not: what a count counts does not follow what the tree lists
+      // Counted over every child, listed or not, as a search of the folder reaches its whole subtree. A child left out is a
+      // Triaged folder, which holds no sorted asset, so it adds nothing to a count without the triaged assets
       numOfAssets = directCounts.getOrElse(folder.persistedId, 0) + children.map(_.numOfAssets).sum
     )
 

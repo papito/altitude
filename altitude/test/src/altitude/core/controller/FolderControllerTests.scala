@@ -8,22 +8,24 @@ import altitude.core.models.Folder
 
 @DoNotDiscover class FolderControllerTests extends ControllerTestCore {
 
-  test("Folder tree JSON carries recursive asset counts") {
+  test("Folder tree JSON carries recursive asset counts, of the triaged assets too only with triaged=true") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with folder1 and its child folder1_1: two imported assets in folder1_1, one in folder1, and
-     * one triaged asset outside any folder.
+     * A logged-in user's repository with folder1 and its child folder1_1: two imported assets in folder1_1, one in folder1, a
+     * triaged asset moved into folder1_1, and one triaged asset outside any folder.
      *
      * Assertions:
      *
      * The folder tree API nests folder1_1 under folder1 under the root, and gives each folder its number of children and an asset
-     * count that includes the assets of every folder below it.
+     * count that includes the assets of every folder below it. Asked with no `triaged`, the counts are of the sorted assets: two
+     * in folder1_1, three in folder1 and the root. Asked with `triaged=true` they hold the triaged asset in folder1_1 too: three
+     * in folder1_1, four in folder1 and the root.
      *
      * Edge cases:
      *
-     * The triaged asset is counted nowhere, not even in the root.
+     * The triaged asset outside any folder is counted nowhere, not even in the root.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -37,26 +39,33 @@ import altitude.core.models.Folder
         testContext.persistAsset(folder = Some(folder1_1))
         testContext.persistAsset(folder = Some(folder1_1))
         testContext.persistAsset(folder = Some(folder1))
+        val movedIn = testContext.persistAsset(isTriaged = true)
+        testApp.service.library.moveAssetsToFolder(Set(movedIn.persistedId), folder1_1.persistedId): Unit
         testContext.persistAsset(isTriaged = true)
 
-        val response = requests.get(s"$host/api/folder/r/$repoId/tree", cookies = testContext.cookies)
+        /** The tree's answer, with the root's, folder1's and folder1_1's counts */
+        def countsOf(query: String): List[Int] = {
+          val response = requests.get(s"$host/api/folder/r/$repoId/tree$query", cookies = testContext.cookies)
 
-        response.statusCode shouldBe 200
-        response.headers("content-type").head should include("application/json")
+          response.statusCode shouldBe 200
+          response.headers("content-type").head should include("application/json")
 
-        val root = ujson.read(response.text())
-        root("isRoot").bool shouldBe true
-        root("numOfAssets").num shouldBe 3
+          val root = ujson.read(response.text())
+          root("isRoot").bool shouldBe true
 
-        val folder1Json = root("children")(0)
-        folder1Json("id").str shouldBe folder1.persistedId
-        folder1Json("numOfAssets").num shouldBe 3
-        folder1Json("numOfChildren").num shouldBe 1
+          val folder1Json = root("children")(0)
+          folder1Json("id").str shouldBe folder1.persistedId
+          folder1Json("numOfChildren").num shouldBe 1
 
-        val folder1_1Json = folder1Json("children")(0)
-        folder1_1Json("id").str shouldBe folder1_1.persistedId
-        folder1_1Json("numOfAssets").num shouldBe 2
-        folder1_1Json("numOfChildren").num shouldBe 0
+          val folder1_1Json = folder1Json("children")(0)
+          folder1_1Json("id").str shouldBe folder1_1.persistedId
+          folder1_1Json("numOfChildren").num shouldBe 0
+
+          List(root, folder1Json, folder1_1Json).map(_("numOfAssets").num.toInt)
+        }
+
+        countsOf("") shouldBe List(3, 3, 2)
+        countsOf("?triaged=true") shouldBe List(4, 4, 3)
     }
   }
 

@@ -553,9 +553,9 @@ class SearchService(val app: Altitude):
     logger.trace(s"Counted $count matching assets in ${System.currentTimeMillis - started}ms")
     count
 
-  def countByFolder(): Map[String, Int] =
+  def countByFolder(withTriaged: Boolean): Map[String, Int] =
     txManager.asReadOnly {
-      searchDao.countByFolder()
+      searchDao.countByFolder(withTriaged)
     }
 
   def cappedCount(query: SearchQuery): Int =

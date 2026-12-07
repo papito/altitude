@@ -192,3 +192,10 @@ class SearchQuery(
 object SearchQuery:
   /** The Triage view's flags: the triaged assets outside the trash, since an asset recycled from triage keeps its triage flag */
   val TRIAGE_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)
+
+  /**
+   * The repository view's flags, Browse's: the assets outside the trash, the triaged ones among them only `withTriaged`, as a
+   * request's `triaged=true` asks
+   */
+  def repositoryView(withTriaged: Boolean): Map[String, Any] =
+    Map(FieldConst.Asset.IS_RECYCLED -> false) ++ Option.unless(withTriaged)(FieldConst.Asset.IS_TRIAGED -> false)

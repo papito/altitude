@@ -746,9 +746,12 @@ folder removes it without selecting the parent.
 
 **Folder asset counts** — Every non-root row shows its folder's recursive asset count in an `.asset-count` cell
 (`#folder-count-{id}`, `js/common/asset-count.js`, shared with the albums and the Locations) directly after the name:
-`NYC (47)`. It counts the folder's own sorted assets plus those of every folder beneath it, without triaged or recycled
-assets. A zero is an empty cell, never `(0)`. The root row shows no count (the nav carries the repository total),
-though the tree JSON reports `numOfAssets` for it. The count is not a search trigger, and Triage hides it
+`NYC (47)`. It counts the folder's own assets plus those of every folder beneath it, never a recycled one: what clicking
+the folder finds in Browse. The tree JSON's `triaged` decides whether triaged assets count, with the People list's
+meaning: without it the count is of sorted assets (Browse with "Show triaged items" off), with `triaged=true` of the
+triaged ones too. The explorer's fetches send no `triaged` yet (**Explorer action dialogs**), so its counts are of
+sorted assets in every view. A zero is an empty cell, never `(0)`. The root row shows no count (the nav carries the
+repository total), though the tree JSON reports `numOfAssets` for it. The count is not a search trigger, and Triage hides it
 (**The explorer in Triage**). `FolderService.getTree` computes the counts on every fetch; nothing is stored.
 `refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**) and patches
 each `#folder-count-{id}` in place, keeping expansion, focus and open menus; it falls back to a full render when the
@@ -2437,8 +2440,10 @@ Where each control follows (each template's comment carries the detail):
   for Organize, but a folder's Search here, every account's (**Context menus**). A menu with no action left is
   `buildNoMenuCell` (`js/common/context-menu-markup.js`), so the row keeps its grid columns; without Organize each tab
   opens with `includes/cannot_organize` instead of its add controls. A folder's Delete needs Recycle too unless the
-  folder holds no asset (its recursive `numOfAssets` as the tree read it), since a delete recycles what it holds; the
-  server refuses a delete whose count went stale.
+  folder's count is zero (its recursive `numOfAssets` as the tree read it, of sorted assets alone unless the tree was
+  asked for the triaged ones: **Folder asset counts**), since a delete recycles what it holds. The server checks every
+  asset the delete recycles, a triaged one taking a Curate Permission rather than Recycle, and refuses a delete it may
+  not make, whatever the count said.
 - People: the rename pencil (`htmx/people_list`) and the results title's name editor (`htmx/view_person_name`) for Edit
   metadata; the cover choice, Hide / Show / Discard (`includes/results_title_inner`) and "Merge into …"
   (`includes/person_name_taken`) for Organize. The Detail panel's People section (`htmx/detail_panel_people`) is

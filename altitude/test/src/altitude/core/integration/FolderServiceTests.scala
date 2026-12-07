@@ -1070,7 +1070,14 @@ import altitude.core.util.NameKey
     folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Archive", "Solo", "Trips", "Work")
   }
 
-  test("A folder's asset count holds the assets of the Triaged folders the tree leaves out below it") {
+  /** Inserts a triaged asset and moves it into `folder`, where it stays triaged */
+  private def triagedIn(folder: Folder): Asset = {
+    val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId): Unit
+    asset
+  }
+
+  test("A Triaged folder's assets count in the folders above it only in a tree asked for the triaged folders") {
 
     /**
      * Setup:
@@ -1080,22 +1087,15 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * Asked for the triaged folders or not, the tree counts three assets in Work and four in the root: a count does not follow
-     * what is listed. Listed, Drafts counts two and Trips one.
-     *
-     * Edge cases:
-     *
-     * Work's count is three in a tree that lists no folder below it.
+     * The tree asked for nothing lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds
+     * no sorted asset, so the folders it leaves out add nothing. Asked for the triaged folders, the tree counts every live asset:
+     * two in Drafts, one in Trips, three in Work and four in the root.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
     val drafts = folders.add("Drafts", work.id, fromTriage = true)
     val trips = folders.add("Trips", fromTriage = true)
     testContext.insertAsset(testContext.makeAsset(folder = Some(work)))
-    def triagedIn(folder: Folder): Unit = {
-      val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-      testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId): Unit
-    }
     triagedIn(drafts)
     triagedIn(drafts)
     triagedIn(trips)
@@ -1104,10 +1104,50 @@ import altitude.core.util.NameKey
     val hidden = folders.getTree()
     hidden.children.map(_.name) shouldBe List("Work")
     hidden.children.head.children shouldBe Nil
-    assetCounts(hidden) shouldBe Map(rootFolderId -> 4, work.persistedId -> 3)
+    assetCounts(hidden) shouldBe Map(rootFolderId -> 1, work.persistedId -> 1)
 
     assetCounts(folders.getTree(showTriaged = true)) shouldBe
       Map(rootFolderId -> 4, work.persistedId -> 3, drafts.persistedId -> 2, trips.persistedId -> 1)
+  }
+
+  test("Folder counts leave the triaged assets out unless the tree is asked for them, and never count a recycled asset") {
+
+    /**
+     * Setup:
+     *
+     * The standard folder tree, every folder of Browse. In folder1_1 a sorted asset and a triaged one moved in; in folder1 a
+     * triaged asset moved in; in folder2_1 a sorted asset and a triaged one moved in, both then recycled; a triaged asset in no
+     * folder.
+     *
+     * Assertions:
+     *
+     * The tree asked for nothing counts the sorted assets alone, what Browse finds with the triaged items hidden: one in
+     * folder1_1, folder1 and the root. Asked for the triaged folders, it counts the triaged assets too, what Browse finds with
+     * them shown: two in folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder
+     * below it.
+     *
+     * Edge cases:
+     *
+     * The recycled assets, sorted and triaged, count nowhere either way. The triaged asset in no folder counts in no folder, not
+     * even the root.
+     */
+    val f = folderHierarchyFixture
+    testContext.persistAsset(folder = Some(f.folder1_1))
+    triagedIn(f.folder1_1)
+    triagedIn(f.folder1)
+    val recycledSorted = testContext.persistAsset(folder = Some(f.folder2_1))
+    val recycledTriaged = triagedIn(f.folder2_1)
+    testApp.service.library.recycleAssets(Set(recycledSorted.persistedId, recycledTriaged.persistedId))
+    testContext.persistAsset(isTriaged = true)
+
+    /** The counts of the folders that hold any of the assets, and of the root */
+    def countsOf(tree: Folder): List[Int] = {
+      val counts = assetCounts(tree)
+      List(f.folder1_1, f.folder1, f.folder2_1, f.folder2).map(folder => counts(folder.persistedId)) :+ counts(rootFolderId)
+    }
+
+    countsOf(testApp.service.folder.getTree()) shouldBe List(1, 1, 0, 0, 1)
+    countsOf(testApp.service.folder.getTree(showTriaged = true)) shouldBe List(2, 3, 0, 0, 3)
   }
 
   test("Folder tree asset counts roll up recursively") {
@@ -1351,23 +1391,26 @@ import altitude.core.util.NameKey
     /**
      * Setup:
      *
-     * The folder-count statement explained over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
+     * The folder-count statement, of the sorted assets alone and with the triaged ones, explained over an asset seeded into 5,000
+     * copies across 500 folders, rolled back afterwards.
      *
      * Assertions:
      *
-     * The plan reads `asset_search_date_taken`, which carries the folder, and never the table: an index-only scan on PostgreSQL,
-     * a covering index on SQLite.
+     * Each plan reads `asset_search_date_taken`, which carries the folder and the triage flag, and never the table: an index-only
+     * scan on PostgreSQL, a covering index on SQLite.
      */
     val folder: Folder = testApp.service.folder.add("Trips")
     val template = testContext.persistAsset(folder = Some(folder))
     val engine = searchDialect
-    val counts =
-      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId), engine.dialect)
+    def counts(withTriaged: Boolean) =
+      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, withTriaged), engine.dialect)
         .withCompleteQuery(false)
 
-    val plan = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500))(indexOnlyPlanOf(counts, "asset"))
+    val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500)) {
+      List(false, true).map(withTriaged => indexOnlyPlanOf(counts(withTriaged), "asset"))
+    }
 
-    withClue(plan) {
+    for (plan <- plans) withClue(plan) {
       if (isPostgres) plan should include("Index Only Scan using asset_search_date_taken")
       else plan should include("USING COVERING INDEX asset_search_date_taken")
     }
