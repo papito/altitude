@@ -188,6 +188,8 @@ each at an alpha in relative color syntax, so it holds in either theme:
   pane (results title, toolbar, Triage's row, group headers, the map's surfaces) paint `--view-tint` alone over
   `--theme-neutral-2`.
 - Triage tints its explorer flat (`pages/index.css`).
+- A Triaged folder's or Triaged Location's icon in the explorer takes the accent, in Triage and in Browse alike (**Folder
+  tree expansion and viewed scope**, **Locations**).
 - The **view band** (`main::after`, `pages/index.css`) names the view down the left edge of the results. It sits in the
   `content` grid area, so it follows the results on every Dock side, and its top is anchored to the toolbar
   (`#searchControl`'s `--results-toolbar`), so it follows a results title and a wrapping toolbar with no script. Its
@@ -215,7 +217,8 @@ each at an alpha in relative color syntax, so it holds in either theme:
 - The **Triage summary** is not the explorer's: it sits in Triage's row under the results toolbar (**Triage summary**).
 - What is added there is triaged: a folder is a Triaged folder, a Location or a Category a Triaged Location (the
   glossary's terms). The add dialogs carry the page's view to the server, which decides (**Explorer action dialogs**);
-  the renderers send it in every view, and no control differs.
+  the renderers send it in every view, and no control differs. Its row then wears the triaged marker, the accent on its
+  icon, as it does in Browse (**Folder tree expansion and viewed scope**).
 - The folder tree and the Location list hold the Triaged folders and Triaged Locations whatever "Show triaged items"
   says, as the People tab lists everyone: `context.triagedVals()` answers `triaged=true` in Triage (**Folder asset
   counts**, **Locations**).
@@ -750,6 +753,17 @@ carries the scope the server resolved (`data-results-repo-id`, `data-results-vie
 moves the highlight, it is absent in Triage and the trash, and every tree rebuild reapplies it. Deleting the viewed
 folder removes it without selecting the parent.
 
+Triage's accent (`--theme-accent`) marks a **Triaged folder** (the glossary's) on its own row's icon, in either view,
+since the tree lists one only where triaged assets are in scope (**Folder asset counts**). `markTriagedRow`
+(`js/common/triaged-row.js`, shared with the Location list) sets `Const.attributes.isTriaged` (`data-is-triaged`) on the
+node from the tree JSON's `isTriaged`, and one `folders.css` rule colors the icon of that node's own `.controls`, never a
+child's. The root is never triaged. The viewed scope's green wins on a row that is both, a Triaged folder in the viewed
+subtree: the marker's rule is as specific as the viewed scope's and comes before it. Color alone says nothing to a screen
+reader, so the row also ends with ", Triaged folder" in `.visually-hidden` text, after the count and outside the name,
+whose text the dialogs and snackbars read. A drop target's fill keeps the icon's color, the marker's as the green's. The
+marker is the explorer's alone: the advanced search panel's options list paths with no icon, and a native `<option>` of
+the Location dialogs' selects has none either.
+
 **Folder asset counts** — Every non-root row shows its folder's recursive asset count in an `.asset-count` cell
 (`#folder-count-{id}`, `js/common/asset-count.js`, shared with the albums and the Locations) directly after the name:
 `NYC (47)`. It counts the folder's own assets plus those of every folder beneath it, never a recycled one: what clicking
@@ -816,6 +830,11 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
 - A Location's icon and name are search triggers (**The explorer in Triage**).
 - The viewed Location is `searchParams.viewedLocationId()`, the store's `locationId` when it holds exactly one ID, so an
   advanced search of several marks no row. Only its own icon turns green, never its category's.
+- A Triaged Location's row and a triaged Category's take the folder tree's marker (**Folder tree expansion and viewed
+  scope**): `data-is-triaged` from the list JSON's `isTriaged`, Triage's accent on the row's own icon (a Category's
+  marker never reaches its Locations), and ", Triaged Location" or ", Triaged Category" in hidden text. Its
+  `locations.css` rule is less specific than the viewed Location's and comes before it, so a viewed Triaged Location is
+  green.
 - Add to location works like Add to album without creating. Its options read `Category › Location`, so the success
   detail takes the bare name from the option's `data-name`.
 - Add location is a modal dialog in the general modal host, sized for the **Location pin editor**; the other Location
@@ -1216,7 +1235,8 @@ Curate All stays hidden until the count arrives and while it is zero.
 Either row, the whole of Triage's or narrowed results', ends with `#sortOutOfTriage`, the button that sorts (the
 glossary's **Sort**; in the UI always "Move … out of Triage"): a small success action button, rendered for a holder of
 Organize and only over results that hold something (`total > 0`), so not in the row of an empty Triage, nor in a map's
-row over a search that matches nothing.
+row over a search that matches nothing. `.small`'s fill overrides the success tint, so it is the page surface edged and
+lettered in `--success-color`; the style guide's Feedback section shows it in the narrowed row (**Style guide**).
 
 - Its label and visibility are the `sortOutOfTriage` component's (`js/alpine/components/sort-out-of-triage.js`), read
   off the `selectedAssets`, `resultsTotal` and `searchParams` stores. With a selection: "Move 12 selected out of
@@ -2561,7 +2581,8 @@ The theme colors:
 - `--theme-secondary`: the supporting surface lifted off the page (a button, a hovered tab, row or menu action, a count
   pill; at 0.5 a toggle group's track).
 - `--theme-accent` (teal): where you are and what to do next: the current nav entry, Triage's stripes, tint and view
-  band, the brand's mark, the fill of `.action-button.primary`. `--theme-on-accent`: text on that fill.
+  band, the brand's mark, the fill of `.action-button.primary`, a Triaged folder's or Location's icon in the explorer.
+  `--theme-on-accent`: text on that fill.
 - The neutral scale, `-1` lightest to `-4` darkest in the light theme: `-1` is never a surface, only a sheen or hover veil
   at a low alpha; `-2` the page surface, a small button's fill, the pressed toggle segment and, at 0.84, a floating
   surface; `-3` lines and secondary text (4.5:1 on the page and the secondary surface); `-4` text. The dark side is out
@@ -2645,12 +2666,17 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
 - **Hand-written, keep in sync:** the specimens. **A new or changed shared primitive in `core.css` or `tabs.css` (a
   class meant for reuse) adds or updates its specimen in `style_guide.scala.html` in the same change.** A feature's own
   conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
-  Triage empty state, the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
+  explorer lists' viewed and triaged rows, Triage's row, the Triage empty state, the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
   classes, bare elements under `body.style-guide`) only lays the page out, from the `:root` variables. A specimen of a
   scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
-    by (`#editPanel`, `#people` with `--face-box` set, `#triageEmpty`, `.search-panel`), with no `x-data`,
-    `data-app-fragment`, `drag-drop` or `dropzone` class or search trigger, so nothing binds.
+    by (`#editPanel`, `#people` with `--face-box` set, `#rootFolderList`, `#locationList`, `#triageRow`,
+    `#triageEmpty`, `.search-panel`), with no `x-data`, `data-app-fragment`, `drag-drop` or `dropzone` class or search
+    trigger, so nothing binds. The explorer lists' rows carry no element ID, since the list modules find rows by ID.
+  - Triage's row is the narrowed results' form (the Triage-only notice, not the `#triageSummary` host, which
+    `reloadTriageSummary` would load into), and `#sortOutOfTriage` has a static label in place of its `sortOutOfTriage`
+    component. `.sg-triage-row` sets the row `position: relative`, so it stays in place instead of sticking and remains
+    the containing block of its line (`::before`).
   - A real include is bound to the `styleGuide` component or to nothing: the Edit panel's Histogram draws a sample with
     the real `channelPaths`; the advanced search panel's real form has its submit stopped by the wrapper; the Results
     title's real filter chips are bound only by the results hydrator, which the page does not run.

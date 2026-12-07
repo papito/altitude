@@ -246,13 +246,25 @@
   row-gap: var(--control-vertical-space);
 }
 
-/* At about the width it has beside Curate All, in the results' text color rather than a usage note's */
+/* The summary at about the width it has beside Curate All; it and the row's notice in the results' text color rather than
+   a usage note's */
 .sg-triage-summary {
   width: var(--modal-content-width);
 }
 
-.sg-triage-summary :is(.triage-summary, .triage-only-notice) {
+.sg-triage-summary .triage-summary, .sg-triage-row .triage-only-notice {
   color: var(--theme-neutral-4);
+}
+
+/* Triage's row in place, where the app sticks it under the toolbar. Relative, not static, so the row stays the containing
+   block of its line (::before) */
+.sg-triage-row #triageRow {
+  position: relative;
+}
+
+/* The folder tree and the Location list side by side, each as tall as its rows */
+.sg-explorer-lists {
+  align-items: start;
 }
 
 /* The empty state's specimen in columns laid out as the results grid's */

@@ -130,6 +130,9 @@ export const Const = {
     attributes: {
         expanded: "data-expanded",
         viewedScope: "data-viewed-scope",
+        // On a folder tree node or a Location list node of a Triaged folder or a Triaged Location, Categories included:
+        // its list's stylesheet colors the row's icon with Triage's accent
+        isTriaged: "data-is-triaged",
         // On a stage pane's lens: the Loupe's level ("200%"), which its stylesheet shows
         loupeLevel: "data-level",
         isRoot: "data-is-root",

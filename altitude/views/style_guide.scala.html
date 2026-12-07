@@ -991,7 +991,14 @@
              region, since it reloads after every change it counts. Narrowed Triage results hold the Triage-only notice
              (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
              the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.
-             Narrowed Triage results that find nothing on the grid have neither: the grid holds the empty state
+             Triage's row (<code>#triageRow</code>), under a hairline of <code>--theme-neutral-3</code> at 0.3, centers what
+             it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it ends with the button that
+             moves assets out of Triage (<code>#sortOutOfTriage</code>), a small success button. The small size's fill,
+             <code>--theme-neutral-2</code>, overrides the success tint, so it is the page surface edged and lettered in
+             <code>--success-color</code>. It reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" with a
+             selection. In the app the row sticks under the toolbar and paints Triage's tint; the specimen stays in place,
+             on the page surface, over narrowed results.
+             Narrowed Triage results that find nothing on the grid have no row: the grid holds the empty state
              (<code>#triageEmpty</code>, <code>includes/search_results</code>), a status. Its message is faint: the icon of
              what the results title names, at 1.4 times the headline, then "No triaged assets" in
              <code>--font-size-empty-state</code>, semibold, uppercase in <code>--letter-spacing-wide</code>, balanced over
@@ -1009,12 +1016,17 @@
               <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. All have a Location.</span>
             </p>
           </div>
-          @* The Triage-only notice as includes/search_results renders it, its link going nowhere here *@
-          <div class="sg-triage-summary">
-            <p class="notice warning triage-only-notice">
-              <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-              <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
-            </p>
+          @* Triage's row over narrowed results as includes/search_results renders it: the Triage-only notice, its link going
+             nowhere here, and the sort button with a static label in place of its `sortOutOfTriage` component, so nothing
+             binds to it *@
+          <div class="sg-triage-row">
+            <div id="triageRow">
+              <p id="triageOnlyNotice" class="notice warning triage-only-notice">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
+              </p>
+              <button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>
+            </div>
           </div>
           @* The empty state as includes/search_results renders it for a folder Browse finds assets in, in a grid laid out
              as #assets is, its cells the Preview box the server sets there; its link goes nowhere here *@
@@ -1052,6 +1064,109 @@
             <span class="drop-target">.drop-target</span>
             <div class="sg-badge-host"><span class="drag-count-badge">3</span></div>
             <span>.drag-count-badge</span>
+          </div>
+          <p>An explorer list's row (<code>htmx/folders.css</code>, <code>htmx/locations.css</code>) marks two states on its
+             icon. <code>--success-color</code> marks the viewed scope: the folder whose results are shown and every folder
+             below it, or the viewed Location alone, never its Category. <code>--theme-accent</code>, Triage's own,
+             marks a Triaged folder, a Triaged Location and a Triaged Category on its own row (<code>data-is-triaged</code>),
+             wherever the list holds one: in Triage, and in Browse with "Show triaged items" on. Color alone says nothing
+             to a screen reader, so the row ends with the term in <code>.visually-hidden</code> text after its count
+             (", Triaged folder"). On a row that is both, green wins: Iceland, a Triaged folder under the viewed Trips,
+             and Lisbon, the viewed Location. Options in a combobox or a select carry no icon and no marker.</p>
+          @* The folder tree and the Location list as js/common/folder-tree.js and location-list.js render them, inside the
+             IDs their rules are scoped by, with no IDs of their own, no drag-drop or dropzone class and no search trigger, so
+             nothing binds to them and the menus open nothing *@
+          <div class="sg-row sg-explorer-lists">
+            <div id="rootFolderList" class="folder-list">
+              <div class="folder root" data-is-root="true" data-expanded="true">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Root">⋯</button></div>
+                  <i class="fas fa-folder folder-icon"></i>
+                  <span class="folder-name">/</span>
+                </div>
+                <div class="children">
+                  <div class="folder" data-expanded="true" data-viewed-scope="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Trips">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Trips</span>
+                      <span class="asset-count">(48)</span>
+                    </div>
+                    <div class="children">
+                      <div class="folder" data-is-triaged="true" style="--depth: 2">
+                        <div class="controls">
+                          <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Iceland">⋯</button></div>
+                          <span class="trace"></span>
+                          <button type="button" class="expand-ctrl" aria-label="Open folder Iceland"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                          <span class="folder-name">Iceland</span>
+                          <span class="asset-count">(12)</span>
+                          <span class="visually-hidden">, Triaged folder</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-triaged="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Inbox">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Inbox"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Inbox</span>
+                      <span class="asset-count">(7)</span>
+                      <span class="visually-hidden">, Triaged folder</span>
+                    </div>
+                  </div>
+                  <div class="folder" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Archive">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Archive"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Archive</span>
+                      <span class="asset-count">(130)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="locationList" class="location-list">
+              <div class="location category" data-expanded="true" data-is-triaged="true">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for category Portugal">⋯</button></div>
+                  <button type="button" class="expand-ctrl" aria-label="Locations in Portugal" aria-expanded="true" title="Hide locations"><i class="fas fa-layer-group location-icon" aria-hidden="true"></i><span class="location-name">Portugal</span></button>
+                  <span class="visually-hidden">, Triaged Category</span>
+                </div>
+                <div class="children">
+                  <div class="location child" data-is-triaged="true" data-viewed-scope="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Lisbon">⋯</button></div>
+                      <span class="trace"></span>
+                      <i class="fas fa-map-marker-alt location-icon"></i>
+                      <span class="location-name">Lisbon</span>
+                      <span class="asset-count">(9)</span>
+                      <span class="visually-hidden">, Triaged Location</span>
+                    </div>
+                  </div>
+                  <div class="location child" data-is-triaged="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Sintra">⋯</button></div>
+                      <span class="trace"></span>
+                      <i class="fas fa-map-marker-alt location-icon"></i>
+                      <span class="location-name">Sintra</span>
+                      <span class="asset-count">(3)</span>
+                      <span class="visually-hidden">, Triaged Location</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="location top-level">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Home">⋯</button></div>
+                  <i class="fas fa-map-marker-alt location-icon"></i>
+                  <span class="location-name">Home</span>
+                  <span class="asset-count">(85)</span>
+                </div>
+              </div>
+            </div>
           </div>
           <p>Curation's rail says what is wrong with a set's frames. A notice (<code>.notice</code>, Feedback) is what the set
              says of itself: that it is too close to call, or, in the warning fill, a problem of every frame. A Bundle's row

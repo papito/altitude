@@ -122,6 +122,13 @@
     cursor: pointer;
 }
 
+/* Triage's accent marks a Triaged Location or a triaged Category, on its own row's icon: the child combinator keeps a
+   Category's marker off its Locations. Before the viewed Location's rule and less specific, so the viewed Location's
+   green wins on a row that is both */
+#locationList [data-is-triaged] > .controls .location-icon {
+    color: var(--theme-accent);
+}
+
 /* Green marks the Location whose results are displayed, on that row's own icon only: a category
    is never colored for a Location inside it */
 #locationList .location[data-viewed-scope] > .controls .location-icon {

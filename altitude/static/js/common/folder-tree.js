@@ -4,7 +4,8 @@
  *
  * The tree lists the Triaged folders, and its counts take in the triaged assets, only where
  * triaged assets are in scope: in Triage, and in Browse with "Show triaged items" on. It is
- * rendered again when that changes (`fragments/explorer.js`).
+ * rendered again when that changes (`fragments/explorer.js`). A Triaged folder's row is marked
+ * (`triaged-row.js`): its icon takes Triage's accent, unless the viewed scope's green covers it.
  *
  * A non-root row shows its folder's recursive asset count, never of recycled assets; the root shows
  * none, since the nav carries the repository total. A branch's icon button expands and collapses
@@ -22,6 +23,7 @@ import {
     buildNoMenuCell,
 } from "./context-menu-markup.js"
 import { showErrorSnackBar } from "./snackbar.js"
+import { markTriagedRow } from "./triaged-row.js"
 import { applyViewedFolderScope } from "./viewed-folder-scope.js"
 import { openSearchPanel } from "../search-results/search-panel.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
@@ -273,7 +275,12 @@ function _renderFolderNode(folder, repoId, depth) {
     folderEl.setAttribute(Const.attributes.parentFolderId, folder.parentId)
     folderEl.style.setProperty("--depth", depth)
 
-    folderEl.appendChild(_buildFolderControls(folder, repoId))
+    const controlsEl = _buildFolderControls(folder, repoId)
+    folderEl.appendChild(controlsEl)
+    // The root is never triaged
+    if (folder.isTriaged) {
+        markTriagedRow(folderEl, controlsEl, "Triaged folder")
+    }
     folderEl.appendChild(_buildChildrenDiv(folder, repoId, false, depth))
 
     return folderEl

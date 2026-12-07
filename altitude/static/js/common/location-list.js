@@ -8,7 +8,8 @@
  *
  * The list holds the Triaged Locations and the triaged Categories only where triaged assets are in
  * scope: in Triage, and in Browse with "Show triaged items" on. It is rendered again when that
- * changes (`fragments/explorer.js`).
+ * changes (`fragments/explorer.js`). A triaged row is marked (`triaged-row.js`): its icon takes
+ * Triage's accent, unless it is the viewed Location, whose green wins.
  *
  * Expansion survives every rebuild within the page and is not persisted across page loads.
  */
@@ -24,6 +25,7 @@ import {
 } from "./context-menu-markup.js"
 import { ModalHost } from "./modal.js"
 import { showErrorSnackBar } from "./snackbar.js"
+import { markTriagedRow } from "./triaged-row.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
 const SCOPE_MARKER = Const.attributes.viewedScope
@@ -441,6 +443,9 @@ function _buildCategoryNode(category, children, repoId) {
         controlsEl.appendChild(nameEl)
     }
     nodeEl.appendChild(controlsEl)
+    if (category.isTriaged) {
+        markTriagedRow(nodeEl, controlsEl, "Triaged Category")
+    }
 
     if (children.length > 0) {
         const childrenEl = document.createElement("div")
@@ -518,6 +523,9 @@ function _buildLocationRow(location, repoId, isChild) {
     )
 
     rowEl.appendChild(controlsEl)
+    if (location.isTriaged) {
+        markTriagedRow(rowEl, controlsEl, "Triaged Location")
+    }
     return rowEl
 }
 
