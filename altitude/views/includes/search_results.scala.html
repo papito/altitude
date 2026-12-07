@@ -201,7 +201,8 @@
    and goes at zero. It is a Curate Permission's, as is every way into Curation.
    The row ends, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
    rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
-   total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on. *@
+   total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
+   held key presses it once. *@
 @if(view == Const.Search.View.TRIAGE && !isEmptyTriage) {
 <div id="triageRow">
   @if(isNarrowed) {
@@ -234,6 +235,7 @@
           x-data="sortOutOfTriage"
           x-show="isOffered"
           x-text="label"
+          @@keydown="dropRepeat($event)"
           @@click="request($event)"></button>
   }
 </div>

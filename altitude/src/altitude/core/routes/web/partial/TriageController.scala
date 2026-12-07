@@ -44,51 +44,21 @@ class TriageController(using logger: Logger) extends BaseController:
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/sort")
-  def sortDialog(
-      repoId: String,
-      q: Option[String] = None,
-      folderId: Option[String] = None,
-      personId: Option[String] = None,
-      albumId: Option[String] = None,
-      locationId: Option[String] = None,
-      peopleMatch: Option[String] = None,
-      takenFrom: Option[String] = None,
-      takenTo: Option[String] = None,
-      importedFrom: Option[String] = None,
-      importedTo: Option[String] = None,
-      bbox: Option[String] = None,
-      subset: Option[String] = None,
-      describe: Option[String] = None,
-      params: cask.QueryParams /* allow unknown params */ )(using request: Request): Response[String] =
+  def sortDialog(repoId: String, params: cask.QueryParams /* allow unknown params */ )(using request: Request): Response[String] =
     answering {
-      val search = SearchRequestParser.Params(
-        view = Const.Search.View.TRIAGE,
-        q = q,
-        folderId = folderId,
-        personId = personId,
-        albumId = albumId,
-        locationId = locationId,
-        peopleMatch = peopleMatch,
-        takenFrom = takenFrom,
-        takenTo = takenTo,
-        importedFrom = importedFrom,
-        importedTo = importedTo,
-        bbox = bbox,
-        subset = subset,
-        describe = describe
-      )
+      val (named, search) = searchOf(name => params.value.get(name).flatMap(_.headOption))
       val query = sortable(search).query()
       try
         val count = App.altitude.service.library.count(query)
         logger.debug(s"Sort dialog: the search matches $count triaged assets")
-        htmlResponse(htmx.html.sort_triage_dialog(count, filtersOf(search)))
+        htmlResponse(htmx.html.sort_triage_dialog(count, named))
       catch case _: QueryTimeoutException => textError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
     }
 
   /**
    * The sort dialog's submit: sorts everything the search of its hidden fields matches as the sort runs, which may be more or
-   * fewer assets than the dialog counted, and answers how many in the success detail. It reads the filters the dialog writes, by
-   * the same names, and the view is Triage's whatever the body names.
+   * fewer assets than the dialog counted, and answers how many in the success detail. It reads the parameters the dialog writes,
+   * by the same names, and the view is Triage's whatever the body names.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -97,28 +67,46 @@ class TriageController(using logger: Logger) extends BaseController:
     answering {
       val json = unscrubbedJson.get
       // A form sends every field as text; anything else is no dialog's submit
-      def text(field: String): Option[String] =
-        json.value.get(field).map(value => value.strOpt.getOrElse(throw ValidationException(s"$field must be text")))
-      val search = SearchRequestParser.Params(
-        view = Const.Search.View.TRIAGE,
-        q = text(fields.QUERY_TEXT),
-        folderId = text(fields.FOLDER_ID),
-        personId = text(fields.PERSON_ID),
-        albumId = text(fields.ALBUM_ID),
-        locationId = text(fields.LOCATION_ID),
-        peopleMatch = text(fields.PEOPLE_MATCH),
-        takenFrom = text(fields.TAKEN_FROM),
-        takenTo = text(fields.TAKEN_TO),
-        importedFrom = text(fields.IMPORTED_FROM),
-        importedTo = text(fields.IMPORTED_TO),
-        bbox = text(fields.BBOX),
-        subset = text(fields.SUBSET),
-        describe = text(fields.DESCRIBE)
-      )
+      val (_, search) = searchOf(
+        name => json.value.get(name).map(value => value.strOpt.getOrElse(throw ValidationException(s"$name must be text"))))
       val scope = sortable(search)
       val sorted = App.altitude.service.library.sortMatching(scope.query(), scope.description)
       dialogSuccessResponse(ujson.Obj(Api.Field.Asset.SORTED -> sorted))
     }
+
+  /**
+   * The parameters a sort of a whole search reads, each under the name a request spells it with, and the field of the search it
+   * sets: the search's filters, and its description, which both routes refuse. The dialog reads them from its query and writes
+   * those it was given back as its hidden fields, which its submit reads from its body: what the dialog reads, what it writes and
+   * what the submit reads are this one list. A search's other parameters (the view, `triaged`, sort, grouping, layout, paging)
+   * are none of them.
+   */
+  private val searchParams: Seq[(String, (SearchRequestParser.Params, String) => SearchRequestParser.Params)] = Seq(
+    fields.QUERY_TEXT -> ((search, value) => search.copy(q = Some(value))),
+    fields.FOLDER_ID -> ((search, value) => search.copy(folderId = Some(value))),
+    fields.PERSON_ID -> ((search, value) => search.copy(personId = Some(value))),
+    fields.ALBUM_ID -> ((search, value) => search.copy(albumId = Some(value))),
+    fields.LOCATION_ID -> ((search, value) => search.copy(locationId = Some(value))),
+    fields.PEOPLE_MATCH -> ((search, value) => search.copy(peopleMatch = Some(value))),
+    fields.TAKEN_FROM -> ((search, value) => search.copy(takenFrom = Some(value))),
+    fields.TAKEN_TO -> ((search, value) => search.copy(takenTo = Some(value))),
+    fields.IMPORTED_FROM -> ((search, value) => search.copy(importedFrom = Some(value))),
+    fields.IMPORTED_TO -> ((search, value) => search.copy(importedTo = Some(value))),
+    fields.BBOX -> ((search, value) => search.copy(bbox = Some(value))),
+    fields.SUBSET -> ((search, value) => search.copy(subset = Some(value))),
+    fields.DESCRIBE -> ((search, value) => search.copy(describe = Some(value)))
+  )
+
+  /**
+   * The parameters of `searchParams` a request gives, in that list's order, each read by `get`, and the search they name:
+   * Triage's whatever view the request names
+   */
+  private def searchOf(get: String => Option[String]): (Seq[(String, String)], SearchRequestParser.Params) =
+    val named = searchParams.flatMap((name, set) => get(name).map(value => (name, value, set)))
+    val search = named.foldLeft(SearchRequestParser.Params(view = Const.Search.View.TRIAGE)) {
+      case (search, (_, value, set)) => set(search, value)
+    }
+    (named.map((name, value, _) => name -> value), search)
 
   /**
    * The scope of a search of Triage that can be sorted as a whole. Filters a search of Triage refuses are a 400 here too, and a
@@ -129,12 +117,5 @@ class TriageController(using logger: Logger) extends BaseController:
       case Left(message) => throw ValidationException(message)
       case Right(scope) if scope.description.isDefined => throw IllegalOperationException(Const.Msg.Err.SORT_DESCRIBED)
       case Right(scope) => scope
-
-  /**
-   * The filters a search names, each under the name a request spells it by, which is its field's name in `Params`. The view is
-   * not among them: both routes set it.
-   */
-  private def filtersOf(search: SearchRequestParser.Params): Seq[(String, String)] =
-    search.productElementNames.zip(search.productIterator).collect { case (name, Some(value: String)) => name -> value }.toSeq
 
   initialize()

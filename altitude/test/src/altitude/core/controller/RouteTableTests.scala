@@ -822,8 +822,11 @@ import scala.annotation.tailrec
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /** The ID fields the route reads from its body: those its code names through `Api.Field` that are no parameter */
-    def bodyIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
+    /**
+     * The ID fields the route reads by name: those its code names through `Api.Field` that are no parameter. A route reads them
+     * from its body, a GET, which has none, from its query (`cask.QueryParams`)
+     */
+    def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
   private def endpoints: List[Endpoint] =
@@ -921,7 +924,7 @@ import scala.annotation.tailrec
     )
   }
 
-  test("Every route is in the table, and every ID parameter and body ID field of a route is probed") {
+  test("Every route is in the table, and every ID parameter and ID field a route reads by name is probed") {
 
     /**
      * Setup:
@@ -932,8 +935,8 @@ import scala.annotation.tailrec
      *
      * Every route is a row and every row a route. Each ID parameter of a route, in its path or query, is sent by a probe or the
      * row says why it names no row. Each ID field the route's code names through `Api.Field` and does not take as a parameter is
-     * sent in a probe's body, or the row says why it names no row or why the route ignores it. A row taking no entity ID has none
-     * of these. Every probe that expects other than a 404 says why.
+     * sent in a probe's body, or a GET's in its query, or the row says why it names no row or why the route ignores it. A row
+     * taking no entity ID has none of these. Every probe that expects other than a 404 says why.
      *
      * Edge cases:
      *
@@ -947,20 +950,23 @@ import scala.annotation.tailrec
     withClue("Rows that are no route: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
 
     for (route <- routes; row <- rows.get(route.key)) withClue(s"[${route.method} ${route.path}]: ") {
-      row.ignored.keySet.diff(route.bodyIdFields) shouldBe empty
+      row.ignored.keySet.diff(route.namedIdFields) shouldBe empty
       row.ignored.values.filter(_.isEmpty) shouldBe empty
-      val bodyIdFields = route.bodyIdFields -- row.ignored.keySet
+      val namedIdFields = route.namedIdFields -- row.ignored.keySet
 
       row.ids match {
-        case Ids.NoEntity => (route.idParams ++ bodyIdFields) shouldBe empty
+        case Ids.NoEntity => (route.idParams ++ namedIdFields) shouldBe empty
         case Ids.NotEntity(params, reason) =>
-          (route.idParams ++ bodyIdFields) shouldBe params
+          (route.idParams ++ namedIdFields) shouldBe params
           reason should not be empty
         case Ids.Probed(probes) =>
           val built = probes(placeholders)
           built should not be empty
           route.idParams.diff(built.flatMap(probe => probe.path.keySet ++ probe.query.keySet).toSet) shouldBe empty
-          bodyIdFields.diff(built.flatMap(_.body.toList.flatMap(_.obj.keySet)).toSet) shouldBe empty
+          val sentByName =
+            built.flatMap(
+              probe => probe.body.toList.flatMap(_.obj.keySet) ++ (if (route.method == GET) probe.query.keySet else Nil))
+          namedIdFields.diff(sentByName.toSet) shouldBe empty
           built.filter(_.status != 404).filter(_.why.isEmpty) shouldBe empty
       }
     }

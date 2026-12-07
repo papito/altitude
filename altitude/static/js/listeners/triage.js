@@ -15,15 +15,27 @@ export function registerTriageListeners(app) {
         app.reloadTriageSummary()
     })
 
+    // Whether a selection's sort is out. Until it settles, failed or not, the button does nothing: a
+    // second sort of the same IDs would wait for the first and answer that it sorted none, and once
+    // the first had cleared the selection a press would ask for the whole results' confirmation
+    let sortingSelection = false
+
     document.body.addEventListener(
         Const.events.sortOutOfTriageRequested,
         () => {
+            if (sortingSelection) {
+                return
+            }
+
             const selectedAssets = Alpine.store(Const.state.selectedAssets)
 
             if (!selectedAssets.isEmpty) {
-                app.assetActions.sortAssets({
-                    assetIds: selectedAssets.toArray(),
-                })
+                sortingSelection = true
+                app.assetActions
+                    .sortAssets({ assetIds: selectedAssets.toArray() })
+                    .finally(() => {
+                        sortingSelection = false
+                    })
                 return
             }
 

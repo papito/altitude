@@ -1245,12 +1245,19 @@ lettered in `--success-color`; the style guide's Feedback section shows it in th
   zero (the grid's last cell has left) or the search has a description: a likeness ranking is never moved as a whole,
   so a Describe search's results leave by selection alone.
 - A click announces `Const.events.sortOutOfTriageRequested` (the component's `request`), which
-  `js/listeners/triage.js` handles. The later clicks of a double click are dropped: the first has moved the selection,
-  and the button under the pointer by then offers the whole results, whose confirmation they would ask for.
+  `js/listeners/triage.js` handles. The selection's sort can answer between two presses, and the button then offers the
+  whole results, whose confirmation a press meant for the selection would ask for. So the later clicks of a double
+  click are dropped (`event.detail > 1`), and a held key presses the button once: the component cancels each repeat of
+  its key down (`dropRepeat`, bound to `keydown`), since a key's click counts no clicks and `request` cannot tell a
+  repeat from a press.
 - With a selection the listener calls `assetActions.sortAssets` (**Nav refresh**): the selection is sorted on the
-  click, with no confirmation and no way back. With no selection it requests the Sort dialog (**Sort dialog**), which
-  counts everything the search matches, loaded in the grid or not and past the total's cap, and sorts it once
-  confirmed.
+  click, with no confirmation and no way back. Until that request settles, answered or failed, the listener ignores the
+  button (`sortingSelection`), so a second press (two clicks further apart than a double click, a fresh key press)
+  neither sends the same IDs again, which would wait for the first sort's rows and answer that it sorted none, nor asks
+  for the whole results' confirmation. A failed sort leaves the button working, the selection still in place. With no
+  selection it requests the Sort dialog (**Sort dialog**), which counts everything the search matches, loaded in the
+  grid or not and past the total's cap, and sorts it once confirmed. That request needs no guard: a second one, from a
+  second press before the dialog opens, supersedes the first (**Modals**), so one dialog opens.
 - The row is a centered, wrapping flex row (`static/css/includes/search_results.css`). The buttons keep their width
   (`flex: none`) and the summary or the notice takes what they leave, up to its own width (`flex: 1 1 0` under
   `max-width: max-content`), wrapping its text. So the row looks as it did wherever everything fits on one line, and

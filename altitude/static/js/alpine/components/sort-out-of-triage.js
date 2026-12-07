@@ -39,10 +39,11 @@ export function sortOutOfTriage() {
         },
 
         /**
-         * Announces a click for `js/listeners/triage.js`. The later clicks of a double click are
-         * dropped: the first has moved the selection, so they would land on a button that by then
-         * offers the whole results, and ask for their confirmation. A key press on the button counts
-         * no clicks and goes through.
+         * Announces a click for `js/listeners/triage.js`, which does nothing while a selection's
+         * sort is out. The later clicks of a double click are dropped here, since the sort can
+         * answer between them: the first has then moved the selection, so they would land on a
+         * button that by then offers the whole results, and ask for their confirmation. A key press
+         * on the button counts no clicks and goes through.
          */
         request(event) {
             if (event.detail > 1) {
@@ -50,6 +51,17 @@ export function sortOutOfTriage() {
             }
 
             this.$dispatch(Const.events.sortOutOfTriageRequested)
+        },
+
+        /**
+         * A held key presses the button once: each repeat of its key down is cancelled, so a held
+         * Enter clicks nothing more, for the same reason as a double click's later clicks are
+         * dropped. Every key press counts no clicks, so `request` cannot tell a repeat by itself.
+         */
+        dropRepeat(event) {
+            if (event.repeat) {
+                event.preventDefault()
+            }
         },
     }
 }

@@ -2,6 +2,9 @@ package altitude.core.controller
 
 import altitude.test.TestContext
 import java.net.HttpCookie
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe, startWith }
 
@@ -15,6 +18,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.util.PeopleMatch
 import altitude.core.util.TriageSubset
 
 /**
@@ -639,6 +643,105 @@ import altitude.core.util.TriageSubset
         sortedBy(submit) shouldBe 1
         submit.text() shouldBe ""
         stillTriaged(matched, excluded, elsewhere) shouldBe Set(excluded.persistedId, elsewhere.persistedId)
+    }
+  }
+
+  test("Each filter of a whole search goes through the sort dialog's hidden fields into its submit, under the request's name") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with a triaged asset for each filter a search of Triage takes, each matched by that filter
+     * alone: one named "lighthouse.jpg", one in the folder "Trips", one with a Face of Alice, one in an album, one in the
+     * Location "Beach", one with a Face of Bob, two with a capture date (in 2021 and in 1999), two imported in 2091 and in 1999
+     * (the rest are imported today), one with coordinates inside a map area that the Location's pin is outside of, and one with a
+     * Face of an unnamed person. Also a triaged asset no filter matches. The dialog is asked for one filter at a time: the Search
+     * text, the folder, Alice, the album, the Location, Bob and Carol (who is in no asset) with the people matched by any, each
+     * of the four dates, the map area, and the subset of Unknown people.
+     *
+     * Assertions:
+     *
+     * Each dialog counts one asset, and its hidden fields are exactly the parameters it was asked with, under the names the
+     * request spelled them with. Their submit sorts that one asset, and every asset not yet sorted stays in triage.
+     *
+     * Edge cases:
+     *
+     * The people match narrows only beside several people: without it Bob and Carol together match no asset, so a submit that
+     * dropped it would sort none. The asset no filter matches is still in triage at the end, so a submit that dropped any other
+     * filter would have sorted more than one.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val album = testApp.service.album.add("Holiday")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+        val alice = testApp.service.person.addPerson(Person(name = Some("Alice")))
+        val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
+        val carol = testApp.service.person.addPerson(Person(name = Some("Carol")))
+        val unknown = testApp.service.person.addPerson(Person())
+
+        val inAlbum = triaged()
+        testApp.service.album.addAssets(album.persistedId, Set(inAlbum.persistedId))
+        val inBeach = triaged()
+        testApp.service.location.addAssets(beach.persistedId, Set(inBeach.persistedId))
+        val inArea = triaged()
+        testContext.setAssetCoordinates(inArea.persistedId, 45, 45)
+        def takenOn(day: String): Asset = {
+          val asset = triaged()
+          testContext.setAssetDates(asset.persistedId, Some(LocalDate.parse(day).atTime(12, 0)), OffsetDateTime.now())
+          asset
+        }
+        def importedOn(day: String): Asset = {
+          val asset = triaged()
+          testContext.setAssetDates(asset.persistedId, None, LocalDate.parse(day).atTime(12, 0).atOffset(ZoneOffset.UTC))
+          asset
+        }
+
+        val byFilter = List(
+          Map("q" -> "lighthouse") -> triagedNamed("lighthouse.jpg"),
+          Map("folderId" -> trips.persistedId) -> triagedIn(trips),
+          Map("personId" -> alice.persistedId) -> triagedWithFaceOf(alice),
+          Map("albumId" -> album.persistedId) -> inAlbum,
+          Map("locationId" -> beach.persistedId) -> inBeach,
+          Map(
+            "personId" -> s"${bob.persistedId},${carol.persistedId}",
+            "peopleMatch" -> PeopleMatch.Any.apiValue) -> triagedWithFaceOf(bob),
+          Map("takenFrom" -> "2021-01-01") -> takenOn("2021-06-15"),
+          Map("takenTo" -> "2000-01-01") -> takenOn("1999-06-15"),
+          Map("importedFrom" -> "2090-01-01") -> importedOn("2091-06-15"),
+          Map("importedTo" -> "2000-01-01") -> importedOn("1999-06-15"),
+          Map("bbox" -> "40,40,50,50") -> inArea,
+          Map("subset" -> TriageSubset.UnknownPeople.apiValue) -> triagedWithFaceOf(unknown)
+        )
+        val unmatched = triaged()
+        val assets = byFilter.map(_._2) :+ unmatched
+
+        byFilter.flatMap(_._1.keySet).toSet shouldBe Set(
+          "q",
+          "folderId",
+          "personId",
+          "albumId",
+          "locationId",
+          "peopleMatch",
+          "takenFrom",
+          "takenTo",
+          "importedFrom",
+          "importedTo",
+          "bbox",
+          "subset")
+
+        for (((filters, _), index) <- byFilter.zipWithIndex) withClue(s"$filters: ") {
+          val dialog = sortDialog(host, filters)
+          dialog.statusCode shouldBe 200
+          plain(dialog.text()) should startWith("1 asset leaves Triage.")
+          val fields = hiddenFieldsOf(dialog.text())
+          fields shouldBe filters
+
+          sortedBy(submitSort(host, fields.map((name, value) => name -> ujson.Str(value)))) shouldBe 1
+          stillTriaged(assets*) shouldBe assets.drop(index + 1).map(_.persistedId).toSet
+        }
     }
   }
 
