@@ -442,43 +442,48 @@ _Avoid_: Display options, Grid options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
-album, Person or Location. It shows the triaged assets beside them, and its
-explorer the Triaged folders and Triaged Locations, until "Show triaged
-items" is turned off in the ⚙ View popover, a choice each browser remembers.
+album, Person or Location. It shows the triaged assets beside them, its
+explorer lists the Triaged folders and Triaged Locations, and the counts of
+its folders and People take the triaged assets in, until "Show triaged items"
+is turned off in the ⚙ View popover, a choice each browser remembers.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
 The view of imported assets not yet sorted. A triaged asset moved into a
 folder stays in Triage; only sorting takes it out, with the button that ends
 the row above its results: the selection, or with none everything the results
-hold. The explorer there
-manages folders, Locations and People, the Triaged folders and Triaged
-Locations among them, and searches each among the triaged assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
-there, search the triaged assets alone.
+hold. The explorer there manages folders, Locations and People, the Triaged
+folders and Triaged Locations among them, and searches each among the triaged
+assets alone; one with none in Triage shows the Triage empty state. The quick
+search typed there, and an Advanced search opened there, search the triaged
+assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Sort**:
 To take a triaged asset out of Triage into the sorted Library, for good:
 nothing puts it back. One in no folder lands in the root folder. The button
 reads "Move 12 selected out of Triage" while there is a selection, which it
-sorts on the click, and otherwise "Move all 120 out of Triage": everything the
-search matches, shown in the grid or not, once a dialog that says how many has
-been confirmed. A Describe search's results are sorted as a selection only.
+sorts on the click, and otherwise "Move all 120 out of Triage" ("Move 1 out of
+Triage" for one, "Move all 10000+ out of Triage" past the total's cap):
+everything the search matches, shown in the grid or not, once a dialog that
+says how many has been confirmed. A Describe search's results are sorted as a
+selection only. It is not the results' Sort, the Choice menu that orders them.
 _Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
 folder and sorts nothing.
 
 **Triaged folder**:
 A folder created in Triage that has never held a sorted asset or a folder of
-Browse, itself or in a folder below it. Browse lists it only while "Show
-triaged items" is on; once it holds either it is a folder like any other, for
-good. So it is once adopted: a folder added in Browse under its name, beside
-it, adds nothing and takes it into Browse, with every folder above it.
+Browse, itself or in a folder below it. Triage lists it, and Browse only while
+"Show triaged items" is on, its icon in Triage's accent; once it holds either
+it is a folder like any other, for good. So it is once adopted: a folder added
+in Browse under its name, beside it, adds nothing and takes it into Browse,
+with every folder above it.
 _Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
 
 **Triaged Location**:
 A Location created in Triage that has never held a sorted asset, or a Category
-created in Triage that has held Triaged Locations alone. Browse lists it as it
-lists a Triaged folder, and adopts it as it adopts one: a Location added in
+created in Triage that has held Triaged Locations alone. It is listed and
+marked as a Triaged folder is, and adopted as one is: a Location added in
 Browse under a Triaged Location's name, or a Category under a triaged
 Category's, takes it into Browse, a Location with its own pin and its
 Category. Text that names a Category that is one says "Triaged Category".
@@ -498,9 +503,9 @@ are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
 in a new tab. The button that sorts follows it in the same row, and with no
-selection offers what the narrowed results hold. Narrowed
-results that find nothing on the grid show the Triage empty state instead,
-with no row and no button, as they do once everything they held is sorted.
+selection offers what the narrowed results hold. Narrowed results that find
+nothing on the grid show the Triage empty state instead, with no row and no
+button, as they do on the next search once everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Triage empty state**:
