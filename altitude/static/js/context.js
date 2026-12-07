@@ -68,6 +68,24 @@ export const context = {
     },
 
     /**
+     * Calls `onChange` whenever `triagedVals()` answers otherwise than it did: in Browse, as "Show
+     * triaged items" flips or a search brings or drops a triage filter of its own; never in Triage,
+     * whose view a page keeps. The watch lasts as long as the page, and is set once the page has
+     * seeded its search, which changes the answer too.
+     */
+    onTriagedValsChange: function (onChange) {
+        Alpine.watch(
+            () => this.triagedVals().triaged ?? null,
+            (now, before) => {
+                // Alpine calls back whenever what the answer read changes, the same answer included
+                if (now !== before) {
+                    onChange()
+                }
+            },
+        )
+    },
+
+    /**
      * The folder being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */

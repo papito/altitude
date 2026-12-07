@@ -1,17 +1,21 @@
 /**
- * JSON-driven folder tree. The tree endpoint returns every folder, so expansion and context menus
- * need no request; a rebuild restores expansion, the viewed folder scope and focus.
+ * JSON-driven folder tree. The tree endpoint returns every folder listed, so expansion and context
+ * menus need no request; a rebuild restores expansion, the viewed folder scope and focus.
  *
- * A non-root row shows its folder's recursive asset count, excluding triaged and recycled assets;
- * the root shows none, since the nav carries the repository total. A branch's icon button expands
- * and collapses it; a leaf's is a search trigger, as the name is. Indentation is the `--depth`
- * custom property, from which the CSS sizes the `.trace` cell between the ⋯ button and the icon.
+ * The tree lists the Triaged folders, and its counts take in the triaged assets, only where
+ * triaged assets are in scope: in Triage, and in Browse with "Show triaged items" on. It is
+ * rendered again when that changes (`fragments/explorer.js`).
+ *
+ * A non-root row shows its folder's recursive asset count, never of recycled assets; the root shows
+ * none, since the nav carries the repository total. A branch's icon button expands and collapses
+ * it; a leaf's is a search trigger, as the name is. Indentation is the `--depth` custom property,
+ * from which the CSS sizes the `.trace` cell between the ⋯ button and the icon.
  */
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { Folder } from "../models/folder.js"
 import { http } from "../http/client.js"
-import { buildAssetCountEl, setAssetCount } from "./asset-count.js"
+import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
@@ -28,11 +32,14 @@ import { bindSearchTriggers } from "../search-results/search-triggers.js"
 // rendered
 let _reloadSeq = 0
 
+/** Fetches nothing while another explorer tab is active: the folders tab fetches its tree when shown */
 export async function reloadFolderTree(repoId) {
+    if (!document.getElementById("rootFolderList")) return
+
     const seq = ++_reloadSeq
 
     try {
-        const response = await http.get(`/api/folder/r/${repoId}/tree`)
+        const response = await _fetchTree(repoId)
         if (seq !== _reloadSeq) return
 
         _renderTree(response.data, repoId)
@@ -50,21 +57,25 @@ let _countsSeq = 0
 
 /**
  * Patches each row's asset count in place, leaving expansion, focus and open menus alone, and
- * stands down if a full reload started meanwhile. Restoring assets can un-recycle their folders,
- * so a folder the DOM lacks means a full render.
+ * stands down if a full reload started meanwhile. A tree that differs in more than its counts is
+ * rendered in full: restoring assets can un-recycle their folders, and a Triaged folder that comes
+ * to hold a sorted asset (a sort, a move) enters Browse with the folders above it.
  */
 export async function refreshFolderCounts(repoId) {
     const seq = ++_countsSeq
     const reloadSeqAtStart = _reloadSeq
 
     try {
-        const response = await http.get(`/api/folder/r/${repoId}/tree`)
+        const response = await _fetchTree(repoId)
         if (seq !== _countsSeq || reloadSeqAtStart !== _reloadSeq) return
 
         // Another explorer tab is active: the next render of the folders tab fetches fresh counts
         if (!document.getElementById("rootFolderList")) return
 
-        if (!_patchAssetCounts(response.data)) {
+        if (
+            shapeOf(response.data) !== _renderedShape ||
+            !_patchAssetCounts(response.data)
+        ) {
             _renderTree(response.data, repoId)
         }
     } catch (error) {
@@ -75,9 +86,24 @@ export async function refreshFolderCounts(repoId) {
     }
 }
 
+/**
+ * The reloads and the count refreshes ask alike, so a refresh never patches counts of another
+ * scope into the rows. `triaged=true` only where triaged assets are in scope, never a null.
+ */
+function _fetchTree(repoId) {
+    return http.get(`/api/folder/r/${repoId}/tree`, {
+        params: context.triagedVals(),
+    })
+}
+
+// What the rendered tree was rendered from, counts aside (`shapeOf`)
+let _renderedShape = null
+
 function _renderTree(treeData, repoId) {
     const container = document.getElementById("rootFolderList")
     if (!container) return
+
+    _renderedShape = shapeOf(treeData)
 
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
     // dialog returns focus to a menu control as its operation completes)
@@ -109,8 +135,8 @@ function _renderTree(treeData, repoId) {
 }
 
 /**
- * Returns false as soon as a folder has no row. Rows missing from the JSON are left alone: folder
- * operations always reload the whole tree.
+ * Returns false as soon as a folder has no row, as when the tab was opened again and its first
+ * render is still to come
  */
 function _patchAssetCounts(folder) {
     if (!folder.isRoot) {

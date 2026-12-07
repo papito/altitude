@@ -47,7 +47,8 @@ export function registerTriageListeners(app) {
      * The sort dialog's submit succeeded. The same search runs again, since what it matched has left
      * Triage: the results now hold what arrived meanwhile, or nothing, and narrowed results then show
      * the Triage empty state. The number reported is the server's, which can differ from the one the
-     * dialog showed. Every count a sort changes reloads, as after a selection's sort.
+     * dialog showed. Every count a sort changes reloads, as after a selection's sort, and so do the
+     * folder tree and the Location list in full where the sort took a Triaged one into Browse.
      */
     document.body.addEventListener(Const.events.triageSorted, (event) => {
         reportSorted(event.detail.sorted)

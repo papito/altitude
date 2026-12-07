@@ -442,9 +442,9 @@ _Avoid_: Display options, Grid options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
-album, Person or Location. It shows the triaged assets beside them until
-"Show triaged items" is turned off in the ⚙ View popover, a choice each
-browser remembers.
+album, Person or Location. It shows the triaged assets beside them, and its
+explorer the Triaged folders and Triaged Locations, until "Show triaged
+items" is turned off in the ⚙ View popover, a choice each browser remembers.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
@@ -452,8 +452,8 @@ The view of imported assets not yet sorted. A triaged asset moved into a
 folder stays in Triage; only sorting takes it out, with the button that ends
 the row above its results: the selection, or with none everything the results
 hold. The explorer there
-manages folders, Locations and People, and searches each among the triaged
-assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
+manages folders, Locations and People, the Triaged folders and Triaged
+Locations among them, and searches each among the triaged assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 

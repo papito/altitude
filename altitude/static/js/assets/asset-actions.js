@@ -63,7 +63,9 @@ export function createAssetActions({
     // After every successful mutation. Album and Location counts too: recycling drops an asset from
     // its albums and Locations. A sort out of Triage moves an asset from Triage's counts to the
     // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
-    // Sequence cleared, the Sequences to curate
+    // Sequence cleared, the Sequences to curate. A sort, a move or an add to a Location can also
+    // take a Triaged folder or Location into Browse: the folder tree and the Location list then
+    // render in full from the answer their count refresh fetched
     function refreshCounts() {
         reloadNav()
         reloadFolderCounts()

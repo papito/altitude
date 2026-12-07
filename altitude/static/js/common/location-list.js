@@ -6,13 +6,17 @@
  * are search triggers and its row a drop zone. Locations are pointers only: nothing here moves or
  * changes an asset.
  *
+ * The list holds the Triaged Locations and the triaged Categories only where triaged assets are in
+ * scope: in Triage, and in Browse with "Show triaged items" on. It is rendered again when that
+ * changes (`fragments/explorer.js`).
+ *
  * Expansion survives every rebuild within the page and is not persisted across page loads.
  */
 import { closeOpenContextMenu } from "../alpine/components/context-menu.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
-import { buildAssetCountEl, setAssetCount } from "./asset-count.js"
+import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
@@ -32,11 +36,14 @@ const CATEGORY_KIND = "category"
 // never rendered
 let _reloadSeq = 0
 
+/** Fetches nothing while another explorer tab is active: the Locations tab fetches its list when shown */
 export async function reloadLocationList(repoId) {
+    if (!document.getElementById("locationList")) return
+
     const seq = ++_reloadSeq
 
     try {
-        const response = await http.get(`/api/location/r/${repoId}/list`)
+        const response = await _fetchList(repoId)
         if (seq !== _reloadSeq) return
 
         _render(response.data, repoId)
@@ -53,9 +60,10 @@ export async function reloadLocationList(repoId) {
 let _countsSeq = 0
 
 /**
- * Patches each Location row's count in place, leaving expansion, focus and open menus alone; a
- * Location the DOM lacks means a full render. Fetches nothing while another explorer tab is active,
- * and stands down if a full reload started meanwhile.
+ * Patches each Location row's count in place, leaving expansion, focus and open menus alone. A list
+ * that differs in more than its counts is rendered in full: a Triaged Location that comes to hold a
+ * sorted asset (a sort, an add) enters Browse with its Category. Fetches nothing while another
+ * explorer tab is active, and stands down if a full reload started meanwhile.
  */
 export async function refreshLocationCounts(repoId) {
     if (!document.getElementById("locationList")) return
@@ -64,13 +72,16 @@ export async function refreshLocationCounts(repoId) {
     const reloadSeqAtStart = _reloadSeq
 
     try {
-        const response = await http.get(`/api/location/r/${repoId}/list`)
+        const response = await _fetchList(repoId)
         if (seq !== _countsSeq || reloadSeqAtStart !== _reloadSeq) return
 
         const container = document.getElementById("locationList")
         if (!container) return
 
-        if (!_patchAssetCounts(response.data)) {
+        if (
+            shapeOf(response.data) !== _renderedShape ||
+            !_patchAssetCounts(response.data)
+        ) {
             _render(response.data, repoId)
         }
     } catch (error) {
@@ -120,9 +131,24 @@ export function focusAddLocationControlIfFocusLost() {
 
 // ─── rendering ──────────────────────────────────────────────────────────────
 
+/**
+ * The reloads and the count refreshes ask alike, so a refresh never patches counts of another
+ * scope into the rows. `triaged=true` only where triaged assets are in scope, never a null.
+ */
+function _fetchList(repoId) {
+    return http.get(`/api/location/r/${repoId}/list`, {
+        params: context.triagedVals(),
+    })
+}
+
+// What the rendered list was rendered from, counts aside (`shapeOf`)
+let _renderedShape = null
+
 function _render(locations, repoId) {
     const container = document.getElementById("locationList")
     if (!container) return
+
+    _renderedShape = shapeOf(locations)
 
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
     // dialog returns focus to a menu control as its operation completes)
@@ -216,8 +242,8 @@ function _showAddControl(isEmpty) {
 }
 
 /**
- * Returns false as soon as a Location has no row. Rows missing from the JSON are left alone:
- * Location operations always reload the whole list.
+ * Returns false as soon as a Location has no row, as when the tab was opened again and its first
+ * render is still to come
  */
 function _patchAssetCounts(locations) {
     return locations

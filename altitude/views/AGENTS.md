@@ -200,7 +200,7 @@ each at an alpha in relative color syntax, so it holds in either theme:
 - The nav's Triage entry stays `--success-color`, and its Trash entry `--warning-color`.
 
 **The explorer in Triage** — In Triage the explorer still manages what it lists, but a search finds only triaged assets
-(the glossary's **Triage**). Its tabs differ from Browse's in five ways, none of them in the tabs' markup or renderers:
+(the glossary's **Triage**). Its tabs differ from Browse's in six ways, none of them in the tabs' markup or renderers:
 
 - A search trigger naming a folder (its name, a leaf's icon, a Results title crumb), a Person or a Location searches
   Triage scoped to it, and one with no triaged asset (a folder's own or its subfolders') shows the empty state
@@ -216,6 +216,9 @@ each at an alpha in relative color syntax, so it holds in either theme:
 - What is added there is triaged: a folder is a Triaged folder, a Location or a Category a Triaged Location (the
   glossary's terms). The add dialogs carry the page's view to the server, which decides (**Explorer action dialogs**);
   the renderers send it in every view, and no control differs.
+- The folder tree and the Location list hold the Triaged folders and Triaged Locations whatever "Show triaged items"
+  says, as the People tab lists everyone: `context.triagedVals()` answers `triaged=true` in Triage (**Folder asset
+  counts**, **Locations**).
 
 ## JS Directory ↔ Template Mapping
 
@@ -691,7 +694,7 @@ choice menus included:
   `#searchControl .controls > div:not(.toggle-group)` in `includes/search_results.css` targets direct children only.
 
 **Folder tree expansion and viewed scope** — `js/common/folder-tree.js` renders the tree from one JSON fetch that holds
-every folder, so expansion sends no request; `js/models/folder.js` is the single owner of expansion state. A **branch**
+every folder it lists (**Folder asset counts** says which), so expansion sends no request; `js/models/folder.js` is the single owner of expansion state. A **branch**
 is a non-root folder with child folders, and only branches carry expansion state. Root is always expanded, has no
 gestures, and its name and icon do nothing in Triage. In a non-root row the name and the icon have separate jobs:
 
@@ -721,10 +724,13 @@ mid-interaction, so a caller handles `null`. The renderer reads the tree JSON's 
 stable, so a rebuild restores focus and re-anchors an open dialog, and a dialog returns focus to its trigger.
 `reloadFolderTree(repoId)`:
 
+- Fetches nothing while another explorer tab is shown: the folders tab fetches its tree when it opens.
 - Drops a superseded response, and snapshots the expanded folder IDs and the focused control only immediately before
   replacing the DOM, so a gesture made, or focus a dialog returned, during the fetch is not undone.
 - Re-expands a surviving branch only under an expanded parent, so a folder moved beneath a collapsed parent comes back
-  collapsed. It reapplies the latest viewed scope independently of the snapshot.
+  collapsed. A folder the new tree leaves out (deleted, or a Triaged folder once "Show triaged items" is off) loses its
+  expansion: listed again, it is collapsed. It reapplies the latest viewed scope independently of the snapshot, so a viewed
+  folder left out is marked again once it is back.
 - Calls `htmx.process(container)`; Alpine's mutation observer initializes the new subtree. Never also call
   `Alpine.initTree`: it initializes every component a second time and duplicates their listeners.
 
@@ -749,13 +755,27 @@ folder removes it without selecting the parent.
 `NYC (47)`. It counts the folder's own assets plus those of every folder beneath it, never a recycled one: what clicking
 the folder finds in Browse. The tree JSON's `triaged` decides whether triaged assets count, with the People list's
 meaning: without it the count is of sorted assets (Browse with "Show triaged items" off), with `triaged=true` of the
-triaged ones too. The explorer's fetches send no `triaged` yet (**Explorer action dialogs**), so its counts are of
-sorted assets in every view. A zero is an empty cell, never `(0)`. The root row shows no count (the nav carries the
+triaged ones too. The tree's fetches send it as the People list's do (`context.triagedVals()`): in Triage and with
+the switch on, so a count is what clicking the folder finds in Browse with the switch where it is, and the tree holds
+the Triaged folders exactly then. A zero is an empty cell, never `(0)`. The root row shows no count (the nav carries the
 repository total), though the tree JSON reports `numOfAssets` for it. The count is not a search trigger, and Triage hides it
 (**The explorer in Triage**). `FolderService.getTree` computes the counts on every fetch; nothing is stored.
-`refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**) and patches
-each `#folder-count-{id}` in place, keeping expansion, focus and open menus; it falls back to a full render when the
-response holds a folder the DOM lacks, as after a restore un-recycles one.
+`refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**), with the
+same `triaged` as the reload, and patches each `#folder-count-{id}` in place, keeping expansion, focus and open menus.
+It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
+(`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, or a flag cleared,
+as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it. So a sort
+needs no reload of its own, and every other mutation patches counts alone.
+
+The tree follows the switch: `js/fragments/explorer.js` watches `context.triagedVals()` (`onTriagedValsChange`, set
+once the first of the folders and Locations tabs is shown) and reloads the tree and the Location list when its answer
+changes, as the People tab reloads on the store's `triaged`. Only the tab shown fetches; the other fetches when it
+opens. The answer changes in Browse alone: a page keeps its view, and a view change is a page load, whose tabs fetch
+with the new view's answer. It follows the store, so the lists also reload when a search brings a triage filter of its
+own (an advanced search's "Search in" pick) and when a later search drops that one, or a URL's, for the remembered
+choice (**A pick lasts one search**).
+A viewed folder the tree leaves out loses its highlight and keeps its results, as one deleted does: the results title
+of a Triaged folder stays over no results (Browse refuses no folder).
 
 **Albums** — The Albums tab (`views/htmx/albums.scala.html`) is a flat list rendered by `js/common/album-list.js` from
 the JSON list endpoint: one `.album` row (`#album-{id}`) per album, menu | icon | name | `.asset-count`. Icon and name
@@ -783,7 +803,7 @@ asset or the batch mover.
 **Locations** — The Locations tab (`views/htmx/locations.scala.html`) is rendered by `js/common/location-list.js` from
 the JSON list endpoint, in path order (**Locations** in `altitude/AGENTS.md`). It works like **Albums** (pointers only,
 drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery by
-`focusAddLocationControlIfFocusLost`), with one level of nesting:
+`focusAddLocationControlIfFocusLost`), with one level of nesting and the triaged rows:
 
 - A category node (`.location.category`, `#location-{id}`) holds its row and its Locations' `.child` rows, indented by a
   `.trace` cell like a folder. A category holds no assets: no count, no drop target, no search trigger, never green.
@@ -806,6 +826,12 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
   dialogs**); a move into a collapsed category leaves it collapsed, as moving a folder under a collapsed parent does.
 - Deleting a Location the search names drops it from the search (`replaceId("locationId", id, null)`) and searches
   again, keeping the other filters. Deleting a category leaves its Locations at the top level.
+- The list holds the Triaged Locations and the triaged Categories where triaged assets are in scope: the reload and the
+  count refresh both send `context.triagedVals()`, and the list reloads when its answer changes, as the folder tree does
+  (**Folder asset counts**). A Location's count is of all its members either way. `reloadLocationList` fetches nothing
+  while another tab is shown. `refreshLocationCounts` renders in full when the answer differs in more than its counts,
+  as when a sort or an add of a sorted asset takes a Triaged Location into Browse with its Category. A viewed Location
+  the list leaves out loses its highlight and gets it back once listed again; a category left out comes back collapsed.
 
 **Location pin editor** — A Location's pin is placed on a map, never typed. The Add location form nests a
 `data-app-fragment="location-editor"` root, and `js/fragments/location-editor.js` builds a Leaflet map in it.
@@ -988,8 +1014,8 @@ Rename's input).
   `triaged` field back (`includes/triaged_field`), which a validation replacement keeps. The switch flips after a
   trigger is built, so a trigger's `hx-vals` cannot hold it: `buildModalTriggerCtrl` and a context menu action take
   `liveVals`, a function read as htmx configures the request (`htmx:config:request`), and Add to location passes the
-  values to `htmx.ajax`. The explorer's own folder tree and Location list fetches do not send `triaged` yet, so
-  neither lists a Triaged folder or Triaged Location in any view.
+  values to `htmx.ajax`. The explorer's own folder tree and Location list fetches send it too, so both list them
+  exactly where these dialogs offer them (**Folder asset counts**, **Locations**).
 - An add in Browse under a name a Triaged folder, or a Triaged Location of the same kind, holds adds nothing: that row
   enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads
   and shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and
@@ -2481,8 +2507,10 @@ popover open, and `insertBefore` elsewhere, which closes it; so the Import page'
 `refreshCounts` in `js/assets/asset-actions.js` runs after every asset mutation and makes every count reload: the nav;
 `app.reloadFolderCounts()` (**Folder asset counts**); `app.reloadAlbumCounts()` and
 `app.reloadLocationCounts()` (the same for their lists, fetching nothing while another explorer tab is active); the
-Sequences to curate (`Const.state.sequencesToCurate`, **Curation**); and `peopleChanged`. Folder operations (add,
-rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
+Sequences to curate (`Const.state.sequencesToCurate`, **Curation**); and `peopleChanged`. The folder and Location count
+refreshes render their list in full when more than counts changed, as when a sort, a move or an add to a Location takes
+a Triaged folder or Location into Browse, so no mutation reloads a list of its own for that (**Folder asset counts**).
+Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
 
 `js/assets/asset-actions.js` owns the move, recycle, sort, purge, restore and membership flows, and `js/dragdrop/` the
 interact.js bindings; listeners reach them through `app.assetActions` / `app.searchDetailCoordinator`, and `FrontendApp`
@@ -2706,7 +2734,7 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 
 | File | Purpose |
 |---|---|
-| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's and the Location dialogs'), and the grid's metadata fields (**Metadata field visibility**) |
+| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's, the explorer's folder tree's and Location list's, and the Location dialogs'; `onTriagedValsChange` calls back when its answer changes), and the grid's metadata fields (**Metadata field visibility**) |
 | `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the tooltip, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |
@@ -2775,8 +2803,8 @@ it is remembered as always.
   `triaged=true` (a 403): its store is seeded none, reads nothing remembered, and keeps a `triaged=false` from its URL.
 - A search that leaves the Trash for Browse is sent without the filter, which Browse then seeds; a panel search sent to
   Browse from Triage carries its pick.
-- The People tab and the panel's form request read it, so their counts follow it (**People tab**,
-  **Advanced search panel**).
+- The People tab, the explorer's folder tree and Location list, and the panel's form request read it, so their rows and
+  counts follow it (**People tab**, **Folder asset counts**, **Locations**, **Advanced search panel**).
 
 **Refused combinations and hand-edited URLs.** The store settles what the server would refuse, so no stored state
 produces a 400.
