@@ -468,20 +468,20 @@ _Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
 folder and sorts nothing.
 
 **Triaged folder**:
-A folder created in Triage that has never held a sorted asset, itself or in a
-folder below it. Browse lists it only while "Show triaged items" is on; once it
-holds a sorted asset it is a folder like any other, for good. So it is once
-adopted: a folder added in Browse under its name, beside it, adds nothing and
-takes it into Browse, with every folder above it.
+A folder created in Triage that has never held a sorted asset or a folder of
+Browse, itself or in a folder below it. Browse lists it only while "Show
+triaged items" is on; once it holds either it is a folder like any other, for
+good. So it is once adopted: a folder added in Browse under its name, beside
+it, adds nothing and takes it into Browse, with every folder above it.
 _Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
 
 **Triaged Location**:
-A Location, or a Category, created in Triage that has never held a sorted
-asset, a Category through its Locations. Browse lists it as it lists a Triaged
-folder, and adopts it as it adopts one: a Location added in Browse under a
-Triaged Location's name, or a Category under a triaged Category's, takes it
-into Browse, a Location with its own pin and its Category. Text that names a
-Category that is one says "Triaged Category".
+A Location created in Triage that has never held a sorted asset, or a Category
+created in Triage that has held Triaged Locations alone. Browse lists it as it
+lists a Triaged folder, and adopts it as it adopts one: a Location added in
+Browse under a Triaged Location's name, or a Category under a triaged
+Category's, takes it into Browse, a Location with its own pin and its
+Category. Text that names a Category that is one says "Triaged Category".
 _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 
 **Triage summary**:

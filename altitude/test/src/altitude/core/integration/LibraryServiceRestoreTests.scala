@@ -66,6 +66,45 @@ import altitude.core.util.Query
     List(parent, folder).map(f => testApp.service.folder.getById(f.persistedId).isRecycled) shouldBe List(false, false)
   }
 
+  test("A restore brings a Triaged folder back triaged, and a folder that entered Browse back a folder of Browse") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: Trips holding Beach, and Work holding Drafts. A triaged asset is moved into Beach, and another into Drafts
+     * and then sorted, which takes Drafts and Work into Browse. Trips and Work are deleted, which recycles the four folders and
+     * both assets; both assets are then restored.
+     *
+     * Assertions:
+     *
+     * All four folders are out of the Trash with the flag they had: Trips and Beach still triaged, holding the asset that is
+     * still triaged, and Drafts and Work folders of Browse, holding the sorted asset. So a restore puts no sorted asset in a
+     * Triaged folder.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    val work = folders.add("Work", fromTriage = true)
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+    val List(triaged, sorted) = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    library.moveAssetsToFolder(Set(triaged.persistedId), beach.persistedId)
+    library.moveAssetsToFolder(Set(sorted.persistedId), drafts.persistedId)
+    library.sortAssets(Set(sorted.persistedId))
+    library.deleteFolderById(trips.persistedId)
+    library.deleteFolderById(work.persistedId)
+
+    library.restoreRecycledAssets(Set(triaged.persistedId, sorted.persistedId))
+
+    val restored = List(trips, beach, work, drafts).map(folder => folders.getById(folder.persistedId))
+    restored.map(_.isRecycled) shouldBe List.fill(4)(false)
+    restored.map(_.isTriaged) shouldBe List(true, true, false, false)
+    val inBeach = testApp.service.asset.getById(triaged.persistedId)
+    (inBeach.folderId, inBeach.isTriaged, inBeach.isRecycled) shouldBe (beach.persistedId, true, false)
+    val inDrafts = testApp.service.asset.getById(sorted.persistedId)
+    (inDrafts.folderId, inDrafts.isTriaged, inDrafts.isRecycled) shouldBe (drafts.persistedId, false, false)
+  }
+
   test("A move into a folder in the Trash is refused and moves nothing") {
 
     /**

@@ -1238,6 +1238,49 @@ import altitude.core.util.Query
     testApp.service.imports.getById(skipping.persistedId).imported shouldBe 2
   }
 
+  test("A file sorted on arrival takes the Triaged folders it lands in and under into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: Trips holding 2024, and under 2024 the folders Beach, Notes and Docs. An Import into 2024 of three files:
+     * an image at the top, an image under Beach, and under Docs a made-up media type.
+     *
+     * Assertions:
+     *
+     * The two images land sorted, in 2024 and in Beach, and 2024, Beach and Trips above them are no longer triaged, so no sorted
+     * asset is in a Triaged folder or below one.
+     *
+     * Edge cases:
+     *
+     * Notes, which no file names, stays triaged, and so does Docs, whose only file is unsupported: a folder enters Browse with an
+     * asset sorted into it or below it, not with a file that names it.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    folders.add("Notes", year.id, fromTriage = true)
+    folders.add("Docs", year.id, fromTriage = true)
+
+    val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = year.id)
+    val (top, topFile) = asFileAt(opened, "top.jpg")
+    val (sea, seaFile) = asFileAt(opened, "Beach/sea.jpg")
+    val (document, documentFile) = {
+      val (staged, file) = asFileAt(opened, "Docs/readme.pdf")
+      (staged.copy(asset = staged.asset.copy(assetType = AssetType("bad", "type", "mime"))), file)
+    }
+
+    val context = PipelineContext(testContext.repository, Some(testContext.user))
+    runPipeline(List(top, sea, document).map((_, context))*)
+
+    List(topFile, seaFile).map(assetOf).map(asset => (asset.folderId, asset.isTriaged)) shouldBe List(
+      (year.persistedId, false),
+      (beach.persistedId, false))
+    storedFile(documentFile).outcome shouldBe ImportOutcome.Unsupported
+    folders.getAll.filter(_.isTriaged).map(_.name).toSet shouldBe Set("Notes", "Docs")
+  }
+
   test("An upload whose destination is recycled meanwhile fails its remaining files") {
 
     /**

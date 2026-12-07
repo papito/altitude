@@ -37,6 +37,12 @@ import altitude.core.models.Repository
   private def isTriaged(location: Location): Boolean =
     (testApp.service.location.getById(location.persistedId): Location).isTriaged
 
+  /** The names of the context repository's Triaged Locations, Categories among them */
+  private def triaged: Set[String] = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
+
+  /** A triaged asset in no folder, with no file */
+  private def triagedAsset(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+
   test("Names are trimmed and cannot be empty, for Locations and categories") {
 
     /**
@@ -307,8 +313,6 @@ import altitude.core.models.Repository
     val foreign = locations.addLocation("Foreign", 1.0, 2.0, fromTriage = true)
     switchContextRepo(firstRepo)
 
-    def triaged: Set[String] = locations.getAll.filter(_.isTriaged).map(_.name).toSet
-
     val entering = Set(rome.persistedId, lyon.persistedId)
     locations.enterBrowse(entering) shouldBe 3
 
@@ -325,6 +329,296 @@ import altitude.core.models.Repository
 
     switchContextRepo(secondRepo)
     isTriaged(foreign) shouldBe true
+  }
+
+  test("A Location added in Browse into a triaged Category takes the Category into Browse") {
+
+    /**
+     * Setup:
+     *
+     * The Categories Italy and Spain, added in Triage. Rome is added in Triage under Italy, and then Milan in Browse under Italy.
+     *
+     * Assertions:
+     *
+     * Milan is a Location of Browse and Italy is no longer triaged, so no Location of Browse is in a triaged Category.
+     *
+     * Edge cases:
+     *
+     * The add made in Triage took nothing into Browse: Italy, Spain and Rome were all still triaged after it. Rome, another
+     * Location of Italy, and Spain stay triaged.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    locations.addCategory("Spain", fromTriage = true)
+
+    locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId), fromTriage = true)
+    triaged shouldBe Set("Italy", "Spain", "Rome")
+
+    val milan = locations.addLocation("Milan", 45.46, 9.19, Some(italy.persistedId))
+
+    milan.isTriaged shouldBe false
+    triaged shouldBe Set("Spain", "Rome")
+  }
+
+  test("A Location of Browse moved into a triaged Category takes the Category into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: the Categories Italy and Spain and the top-level Location Rome. Added in Browse: the top-level Location
+     * Paris. Rome is moved into Italy, then Paris into Italy, and then Rome into Spain.
+     *
+     * Assertions:
+     *
+     * Paris' move takes Italy into Browse: Italy is no longer triaged, and Paris is in it.
+     *
+     * Edge cases:
+     *
+     * A Triaged Location moved stays triaged and takes no Category into Browse: Italy was still triaged with Rome in it, and
+     * Spain is with Rome moved there. Rome is still triaged throughout.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val spain = locations.addCategory("Spain", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
+    val parisLocation = addLocation("Paris")
+
+    locations.moveToCategory(rome.persistedId, Some(italy.persistedId))
+    triaged shouldBe Set("Italy", "Spain", "Rome")
+
+    val moved = locations.moveToCategory(parisLocation.persistedId, Some(italy.persistedId))
+
+    (moved.categoryId, moved.isTriaged) shouldBe (Some(italy.persistedId), false)
+    (locations.getById(parisLocation.persistedId): Location).categoryId shouldBe Some(italy.persistedId)
+    triaged shouldBe Set("Spain", "Rome")
+
+    locations.moveToCategory(rome.persistedId, Some(spain.persistedId)).isTriaged shouldBe true
+    triaged shouldBe Set("Spain", "Rome")
+  }
+
+  test("A sorted asset added to a Triaged Location takes it and its Category into Browse") {
+
+    /**
+     * Setup:
+     *
+     * The Category Italy holding Rome and Milan, all added in Triage; a triaged asset, a sorted asset, and a sorted asset in the
+     * Trash. Rome is given the triaged asset, then the asset in the Trash with an ID no asset has, and then the triaged and the
+     * sorted asset together.
+     *
+     * Assertions:
+     *
+     * The last add counts the sorted asset alone and takes Rome and Italy into Browse: neither is triaged after it.
+     *
+     * Edge cases:
+     *
+     * Triaged assets alone leave the flag: Rome and Italy were still triaged with the triaged asset in Rome. An asset in the
+     * Trash is not added, so a sorted one there takes nothing into Browse. Milan, which holds nothing, stays triaged.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId), fromTriage = true)
+    locations.addLocation("Milan", 45.46, 9.19, Some(italy.persistedId), fromTriage = true)
+    val inTriage = triagedAsset()
+    val sorted = testContext.insertAsset()
+    val inTrash = testContext.insertAsset()
+    testApp.service.library.recycleAssets(Set(inTrash.persistedId))
+
+    locations.addAssets(rome.persistedId, Set(inTriage.persistedId)) shouldBe 1
+    triaged shouldBe Set("Italy", "Rome", "Milan")
+
+    locations.addAssets(rome.persistedId, Set(inTrash.persistedId, java.util.UUID.randomUUID.toString)) shouldBe 0
+    triaged shouldBe Set("Italy", "Rome", "Milan")
+
+    locations.addAssets(rome.persistedId, Set(inTriage.persistedId, sorted.persistedId)) shouldBe 1
+
+    triaged shouldBe Set("Milan")
+    locations.getAssetIds(rome.persistedId) shouldBe Set(inTriage.persistedId, sorted.persistedId)
+  }
+
+  test("A Triaged Location moved into a triaged Category while it enters Browse takes the Category with it") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: the Categories Italy and Spain and the top-level Locations Rome and Madrid. Rome's move into Italy holds
+     * its transaction open until Rome's entry into Browse waits for it; then Madrid's entry into Browse holds its transaction
+     * open until Madrid's move into Spain waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * Either way round the Category enters Browse with its Location: Rome, Italy, Madrid and Spain are no longer triaged, and
+     * each Location is in its Category.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL an entry that waited for the move's row reads the Location's Category after it has the row, where the read it
+     * began with still saw the Location at the top level; and a move that waited for the entry's row reads the Location's flag
+     * after its own write, where the read it began with still saw it triaged.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val spain = locations.addCategory("Spain", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
+    val madrid = locations.addLocation("Madrid", 40.4, -3.7, fromTriage = true)
+
+    contend(
+      first = locations.moveToCategory(rome.persistedId, Some(italy.persistedId)): Unit,
+      second = locations.enterBrowse(Set(rome.persistedId)): Unit)
+    contend(
+      first = locations.enterBrowse(Set(madrid.persistedId)): Unit,
+      second = locations.moveToCategory(madrid.persistedId, Some(spain.persistedId)): Unit)
+
+    triaged shouldBe Set.empty
+    (locations.getById(rome.persistedId): Location).categoryId shouldBe Some(italy.persistedId)
+    (locations.getById(madrid.persistedId): Location).categoryId shouldBe Some(spain.persistedId)
+  }
+
+  test("An asset added to a Triaged Location while it is sorted takes the Location into Browse") {
+
+    /**
+     * Setup:
+     *
+     * The Triaged Locations Rome and Oslo and two triaged assets. A sort of the first asset holds its transaction open until an
+     * add of it to Rome waits for it; then an add of the second asset to Oslo holds its transaction open until a sort of that
+     * asset waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * Either way round both assets are sorted, each in its Location, and Rome and Oslo are no longer triaged.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL the add reads whether its assets are sorted only once it holds their rows, which the sort holds until it
+     * commits; and the sort reads its assets' Locations only once it holds their rows, which the add holds until it commits.
+     * Neither sees the other's uncommitted write.
+     */
+    val locations = testApp.service.location
+    val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
+    val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
+    val (first, second) = (triagedAsset(), triagedAsset())
+
+    contend(
+      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
+      second = locations.addAssets(rome.persistedId, Set(first.persistedId)): Unit)
+    contend(
+      first = locations.addAssets(oslo.persistedId, Set(second.persistedId)): Unit,
+      second = testApp.service.library.sortAssets(Set(second.persistedId)): Unit)
+
+    for (asset <- List(first, second)) testApp.service.asset.getById(asset.persistedId).isTriaged shouldBe false
+    locations.getAssetIds(rome.persistedId) shouldBe Set(first.persistedId)
+    locations.getAssetIds(oslo.persistedId) shouldBe Set(second.persistedId)
+    triaged shouldBe Set.empty
+  }
+
+  /** A Triaged Location stored under the ID, at the top level or in the Category */
+  private def triagedLocation(id: String, name: String, categoryId: Option[String] = None): Location =
+    testApp.service.location.add(
+      Location(
+        id = Some(id),
+        name = name,
+        kind = LocationKind.Location,
+        categoryId = categoryId,
+        latitude = Some(paris._1),
+        longitude = Some(paris._2),
+        isTriaged = true))
+
+  /** The transaction's row lock on the Location, for a holder of `whileHolding` */
+  private def lockRow(location: Location): Unit =
+    query("SELECT id FROM location WHERE id = ? FOR UPDATE", location.persistedId): Unit
+
+  test("A Category deleted while its Triaged Location enters Browse does not deadlock with the entry") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, the triaged Category Italy holding the Triaged Location Rome, Italy's ID the lower of the two. A third
+     * transaction holds Rome's row; then a delete of Italy starts, then Rome's entry into Browse, each waiting; then the row is
+     * let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails: Italy is gone, and Rome is at the top level and no longer triaged.
+     *
+     * Edge cases:
+     *
+     * An entry that locked its rows in ID order alone would hold Italy while it waits for Rome, which the delete then holds while
+     * it waits for Italy: a deadlock PostgreSQL ends by failing one of them. Both take a Category's Locations before the
+     * Category.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val locations = testApp.service.location
+    val List(lowerId, higherId) = List.fill(2)(java.util.UUID.randomUUID.toString).sorted
+    val italy = locations.add(Location(id = Some(lowerId), name = "Italy", kind = LocationKind.Category, isTriaged = true))
+    val rome = triagedLocation(higherId, "Rome", italy.id)
+
+    whileHolding(lockRow(rome))(
+      () => locations.deleteById(italy.persistedId): Unit,
+      () => locations.enterBrowse(Set(rome.persistedId)): Unit)
+
+    intercept[NotFoundException](locations.getById(italy.persistedId))
+    val entered: Location = locations.getById(rome.persistedId)
+    (entered.categoryId, entered.isTriaged) shouldBe (None, false)
+  }
+
+  test("A Category deleted while two of its Triaged Locations enter Browse does not deadlock with the entry") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a triaged Category holding three Triaged Locations, stored so that a sequential scan reads Rome, then Milan,
+     * then Bari, with Bari's ID the lowest and Milan's the highest. A third transaction holds Milan's row; then a delete of the
+     * Category starts, reading its Locations by a sequential scan, then the entry of Rome and Bari into Browse, each waiting;
+     * then the row is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails: the Category is gone, all three Locations are at the top level, and Rome and Bari are no longer triaged.
+     *
+     * Edge cases:
+     *
+     * A delete that moved its Locations in the order it read them would hold Rome while it waits for Milan and then for Bari,
+     * which the entry, locking in ID order, holds while it waits for Rome: a deadlock PostgreSQL ends by failing one of them.
+     * Milan, which the entry does not name, stays triaged.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val locations = testApp.service.location
+    def physicalOrder(ids: List[String]): List[String] = testApp.txManager.asReadOnly {
+      query(
+        "SELECT id FROM location WHERE id = ANY(?) ORDER BY ctid",
+        altitude.core.RequestContext.getConn.createArrayOf("varchar", ids.toArray[AnyRef])).map(_("id").toString.trim)
+    }
+    // Stored in the order Rome, Milan, Bari: a table that reuses the space of deleted rows may not keep it, so another Category
+    // is tried until one does
+    val (category, rome, milan, bari) = Iterator
+      .from(1)
+      .map {
+        n =>
+          val List(lowest, middle, highest) = List.fill(3)(java.util.UUID.randomUUID.toString).sorted
+          val category = locations.addCategory(s"Italy $n", fromTriage = true)
+          val rome = triagedLocation(middle, s"Rome $n", category.id)
+          val milan = triagedLocation(highest, s"Milan $n", category.id)
+          val bari = triagedLocation(lowest, s"Bari $n", category.id)
+          (category, rome, milan, bari)
+      }
+      .take(20)
+      .find(
+        (_, rome, milan, bari) =>
+          physicalOrder(List(rome, milan, bari).map(_.persistedId)) == List(rome, milan, bari).map(_.persistedId))
+      .getOrElse(fail("No three Locations stored in the order they were added"))
+
+    whileHolding(lockRow(milan))(
+      () => {
+        List("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan").foreach(
+          setting => update(s"SET LOCAL $setting = off"))
+        locations.deleteById(category.persistedId): Unit
+      },
+      () => locations.enterBrowse(Set(rome.persistedId, bari.persistedId)): Unit
+    )
+
+    intercept[NotFoundException](locations.getById(category.persistedId))
+    val stored = List(rome, milan, bari).map(location => locations.getById(location.persistedId): Location)
+    stored.map(_.categoryId) shouldBe List(None, None, None)
+    stored.map(_.isTriaged) shouldBe List(false, true, false)
   }
 
   test(

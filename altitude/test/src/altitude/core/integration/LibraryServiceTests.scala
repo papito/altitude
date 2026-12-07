@@ -176,6 +176,111 @@ import altitude.core.util.Util
     testApp.service.asset.getById(inFolder.persistedId).folderId shouldBe folder.persistedId
   }
 
+  /** The names of the context repository's Triaged folders */
+  private def triagedFolders: Set[String] = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name).toSet
+
+  /** The names of the context repository's Triaged Locations, Categories among them */
+  private def triagedLocations: Set[String] = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
+
+  test(
+    "Sorting takes the folders and the Locations of the sorted assets into Browse, with the folders above and the Categories") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: the folder Trips holding 2024 and Notes, the Category Italy holding the Locations Rome and Milan, and the
+     * top-level Location Oslo. Three triaged assets: the first moved into 2024 and added to Rome, the second moved into Notes and
+     * added to Milan and Oslo, the third in no folder and no Location. The first and the third are sorted as a selection, and
+     * then the search of Triage narrowed to Notes is sorted.
+     *
+     * Assertions:
+     *
+     * The selection's sort takes 2024 and Trips above it, and Rome and its Category Italy, into Browse: none is triaged after it.
+     * The search's sort takes Notes, Milan and Oslo into Browse, so nothing is triaged in the end.
+     *
+     * Edge cases:
+     *
+     * Moving triaged assets into the folders and adding them to the Locations took nothing into Browse: every folder and Location
+     * was still triaged before the first sort. Notes, Milan and Oslo, which held only the asset left in Triage, were still
+     * triaged after it. The asset in no folder lands in the root folder, which is not triaged.
+     */
+    val folders = testApp.service.folder
+    val locations = testApp.service.location
+    val library = testApp.service.library
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val notes = folders.add("Notes", trips.id, fromTriage = true)
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId), fromTriage = true)
+    val milan = locations.addLocation("Milan", 45.46, 9.19, Some(italy.persistedId), fromTriage = true)
+    val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
+    val List(first, second, third) = List.fill(3)(triagedAsset())
+    library.moveAssetsToFolder(Set(first.persistedId), year.persistedId)
+    library.moveAssetsToFolder(Set(second.persistedId), notes.persistedId)
+    locations.addAssets(rome.persistedId, Set(first.persistedId))
+    locations.addAssets(milan.persistedId, Set(second.persistedId))
+    locations.addAssets(oslo.persistedId, Set(second.persistedId))
+    triagedFolders shouldBe Set("Trips", "2024", "Notes")
+    triagedLocations shouldBe Set("Italy", "Rome", "Milan", "Oslo")
+
+    library.sortAssets(Set(first.persistedId, third.persistedId)) shouldBe 2
+
+    triagedFolders shouldBe Set("Notes")
+    triagedLocations shouldBe Set("Milan", "Oslo")
+    testApp.service.asset.getById(third.persistedId).folderId shouldBe testContext.repository.rootFolderId
+    folders.getById(testContext.repository.rootFolderId).isTriaged shouldBe false
+
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = Set(notes.persistedId))) shouldBe 1
+
+    triagedFolders shouldBe Set.empty
+    triagedLocations shouldBe Set.empty
+  }
+
+  test("A move of a sorted asset into a Triaged folder takes the folder and those above it into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: the folder Trips holding 2024, and the folder Hills. Two triaged assets, one of them in the Trash, and two
+     * sorted assets, one of them in the Trash. The triaged asset in the Trash and the live one are moved into 2024, then the
+     * sorted asset in the Trash into Hills, and then the live sorted asset into 2024.
+     *
+     * Assertions:
+     *
+     * The sorted asset out of the Trash takes Hills into Browse, and the live sorted asset takes 2024 and Trips above it: no
+     * folder is triaged in the end, and each asset is in the folder it was moved into.
+     *
+     * Edge cases:
+     *
+     * A move of triaged assets alone leaves the flag: Trips, 2024 and Hills were still triaged with both triaged assets in 2024,
+     * the one from the Trash restored and still triaged. Trips and 2024 were still triaged after the move into Hills.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val hills = folders.add("Hills", fromTriage = true)
+    val (triaged, triagedInTrash) = (triagedAsset(), triagedAsset())
+    val (sorted, sortedInTrash) = (testContext.insertAsset(), testContext.insertAsset())
+    library.recycleAssets(Set(triagedInTrash.persistedId, sortedInTrash.persistedId))
+
+    library.moveAssetsToFolder(Set(triaged.persistedId, triagedInTrash.persistedId), year.persistedId)
+
+    triagedFolders shouldBe Set("Trips", "2024", "Hills")
+    val restored = testApp.service.asset.getById(triagedInTrash.persistedId)
+    (restored.isRecycled, restored.isTriaged, restored.folderId) shouldBe (false, true, year.persistedId)
+
+    library.moveAssetsToFolder(Set(sortedInTrash.persistedId), hills.persistedId)
+
+    triagedFolders shouldBe Set("Trips", "2024")
+    testApp.service.asset.getById(sortedInTrash.persistedId).folderId shouldBe hills.persistedId
+
+    library.moveAssetsToFolder(Set(sorted.persistedId), year.persistedId)
+
+    triagedFolders shouldBe Set.empty
+    testApp.service.asset.getById(sorted.persistedId).folderId shouldBe year.persistedId
+  }
+
   test("A sort skips an asset in the Trash, a sorted asset and an ID that is no asset of the Library") {
 
     /**

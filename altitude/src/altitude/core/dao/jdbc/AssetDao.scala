@@ -402,6 +402,20 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))): Unit
 
+  override def anySorted(assetIds: Set[String]): Boolean =
+    if assetIds.isEmpty then return false
+
+    val sql = s"""
+      SELECT 1 AS found
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND ${FieldConst.Asset.IS_TRIAGED} = FALSE
+       LIMIT 1
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).nonEmpty
+
   override def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset] =
     if assetIds.isEmpty && sequenceIds.isEmpty then return List.empty[Asset]
 

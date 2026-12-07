@@ -41,6 +41,8 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *     every folder above it, nothing is added, and the answer says so (`adopted`).
    *   - Any other live one is a duplicate, as a Triaged folder is for an add in Triage, which lists it ([[nameTaken]]).
    *
+   * A folder added in Browse under a Triaged folder takes that folder, and every folder above it, into Browse.
+   *
    * It takes the tree's turn first ([[lockTree]]), so a delete of the parent at the same time either has recycled it by the read
    * or recycles the new folder with it. It then waits its turn on the name (`FolderDao.lockName`) behind an import creating that
    * folder, and is then refused as a duplicate instead of failing the import's file. An add, a [[rename]] and a [[move]] each
@@ -49,9 +51,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   def addOrAdopt(name: String, parentId: Option[String] = None, fromTriage: Boolean = false): Added[Folder] =
     txManager.withTransaction {
       dao.lockTree()
-      val _parentId = parentId
-        .map(id => requireLive(getById(id), C.Msg.Err.PARENT_FOLDER_IN_TRASH).persistedId)
-        .getOrElse(RequestContext.getRepository.rootFolderId)
+      // None is the root folder, which is never triaged
+      val parent = parentId.map(id => requireLive(getById(id), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
+      val _parentId = parent.map(_.persistedId).getOrElse(RequestContext.getRepository.rootFolderId)
       val wanted = named(name, _parentId, isTriaged = fromTriage)
       dao.lockName(_parentId, wanted.nameKey)
       dao.getChild(_parentId, wanted.nameKey) match
@@ -65,14 +67,22 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
             s"Adopting Triaged folder [${existing.persistedId}] \"${existing.name}\": a folder of its name was added in Browse")
           Added(inBrowse(existing), adopted = true)
         case Some(existing) => throw nameTaken(existing)
-        case None => Added(app.service.folder.add(wanted))
+        case None =>
+          val added = app.service.folder.add(wanted)
+          if !fromTriage then parent.foreach(inBrowse)
+          Added(added)
     }
 
   /**
    * Takes the folders, and every folder above each, into Browse: those that are Triaged folders stop being so, for good, and the
    * rest are left as they are; how many it wrote. The folders above enter with them so that a folder of Browse is never under a
-   * Triaged folder. The caller holds the tree's turn ([[lockTree]]), as every writer of a folder does, so the folders are written
-   * by one transaction at a time.
+   * Triaged folder.
+   *
+   * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
+   * of a sorted asset (`LibraryService.sortAssets`, `sortMatching`, `moveAssetsToFolder`), an import sorted on arrival
+   * ([[ensurePath]]), [[move]] and [[addOrAdopt]]. The caller holds the tree's turn ([[lockTree]]), as every writer of a folder
+   * does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row when no
+   * folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0
@@ -83,10 +93,15 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       entered
     }
 
-  /** The folder once it and every folder above it are in Browse ([[enterBrowse]]) */
+  /**
+   * The folder once it and every folder above it are in Browse ([[enterBrowse]]). A folder that is not triaged is under no
+   * Triaged folder, so nothing is written for it; the caller holds the tree's turn, so the folder is as it was read.
+   */
   private def inBrowse(folder: Folder): Folder =
-    enterBrowse(Set(folder.persistedId))
-    folder.copy(isTriaged = false)
+    if !folder.isTriaged then folder
+    else
+      enterBrowse(Set(folder.persistedId)): Unit
+      folder.copy(isTriaged = false)
 
   /**
    * The refusal of a name a live folder holds. When the holder is a Triaged folder the message says so, since Browse may not list
@@ -103,14 +118,24 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     dao.getChild(parentId, nameKey).filter(_.persistedId != takerId).foreach(holder => throw nameTaken(holder))
 
   /**
-   * The folder at the end of the path `names` under `parentId` (the parent itself for none). Each folder is found by its name
-   * key: a live one is reused, a recycled one restored alone (as restoring an asset restores the folders above it), a missing one
-   * added. Creators take turns on a name, so of two imports missing a folder the second finds the first's. A refused name or an
-   * unknown parent rolls the whole path back.
+   * The folder at the end of the path `names` under `parentId` (the parent itself for none), which an import sorts a file into.
+   * Each folder is found by its name key: a live one is reused, a recycled one restored alone (as restoring an asset restores the
+   * folders above it), a missing one added. Creators take turns on a name, so of two imports missing a folder the second finds
+   * the first's. A refused name or an unknown parent rolls the whole path back.
+   *
+   * The folder is in Browse when this returns, with every folder above it ([[enterBrowse]]): a Triaged folder the path starts at,
+   * reuses or restores stops being one, as it comes to hold a sorted asset or a folder added here, which is a folder of Browse.
+   * The caller holds the tree's turn ([[lockTree]]).
    */
   def ensurePath(parentId: String, names: Seq[String]): Folder =
     txManager.withTransaction {
-      names.foldLeft(getById(parentId))(ensureChild)
+      val path = names.scanLeft(getById(parentId))(ensureChild)
+      val folder = path.last
+      // A folder of Browse is under no Triaged folder, so with none on the path there is none above it either
+      if path.exists(_.isTriaged) then
+        enterBrowse(Set(folder.persistedId)): Unit
+        folder.copy(isTriaged = false)
+      else folder
     }
 
   /**
@@ -316,7 +341,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * below it. It takes the tree's turn ([[lockTree]]) before any read, so of two moves at once the second checks its ancestors
    * against what the first committed, and no two moves commit a cycle; a delete of the destination at the same time is seen done
    * or recycles the moved folder with it. A live folder of its name in the destination is a duplicate, which says so when that
-   * folder is a Triaged folder ([[nameTaken]]).
+   * folder is a Triaged folder ([[nameTaken]]). A folder of Browse moved under a Triaged folder takes it, and every folder above
+   * it, into Browse ([[enterBrowse]]); a Triaged folder, which holds nothing of Browse, stays triaged wherever it is moved and
+   * leaves the destination as it is.
    */
   def move(folderBeingMovedId: String, destFolderId: String): (Folder, Folder) =
     if isRootFolder(folderBeingMovedId) then throw IllegalOperationException("Cannot move the root folder")
@@ -351,7 +378,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       )
       updateById(folderBeingMovedId, data)
 
-      Tuple2(folderBeingMoved, destFolder)
+      Tuple2(folderBeingMoved, if folderBeingMoved.isTriaged then destFolder else inBrowse(destFolder))
     }
 
   /**

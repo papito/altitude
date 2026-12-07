@@ -492,6 +492,68 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(second) shouldEqual secondBefore
   }
 
+  test("Another repository's Triaged folders and Locations never enter Browse") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories. The second holds, all added in Triage, the folder Trips with Beach under it and a Category with a
+     * Location in it, and a triaged asset in Beach and in that Location. The first holds a folder, a Location and a sorted asset
+     * of its own.
+     *
+     * Assertions:
+     *
+     * From the first repository nothing takes the second repository's folders, Location or Category into Browse. Entering Browse
+     * by their IDs writes nothing, through the services and through the DAO statements, which read none of them as triaged. A
+     * sort naming their asset sorts nothing. Moving the first repository's sorted asset into their folder, adding it to their
+     * Location, adding a folder under their folder, moving a Location into their Category, adding a Location into it and ensuring
+     * a path under their folder are `NotFoundException`, and moving the first repository's folder under theirs is refused as a
+     * move into a folder that does not exist (`ValidationException`). Every row of both repositories is as it was: all four of
+     * the second repository's rows are still triaged.
+     */
+    val first = testContext.repository
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val trips = testApp.service.folder.add("Trips", fromTriage = true)
+    val beach = testApp.service.folder.add("Beach", trips.id, fromTriage = true)
+    val category = testApp.service.location.addCategory("Italy", fromTriage = true)
+    val location = testApp.service.location.addLocation("Rome", 41.9, 12.5, Some(category.persistedId), fromTriage = true)
+    val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(second), isTriaged = true))
+    testApp.service.library.moveAssetsToFolder(Set(theirs.persistedId), beach.persistedId)
+    testApp.service.location.addAssets(location.persistedId, Set(theirs.persistedId))
+    switchContextRepo(first)
+    val myFolder = testApp.service.folder.add("mine")
+    val myLocation = testApp.service.location.addLocation("mine", 48.8566, 2.3522)
+    val mySorted = testContext.insertAsset(testContext.makeAsset(repository = Some(first)))
+    val firstBefore = testContext.rowsOf(first)
+    val secondBefore = testContext.rowsOf(second)
+    val theirFolders = Set(trips.persistedId, beach.persistedId)
+    val theirLocations = Set(location.persistedId, category.persistedId)
+
+    testApp.service.folder.enterBrowse(theirFolders) shouldBe 0
+    testApp.service.location.enterBrowse(theirLocations) shouldBe 0
+    testApp.txManager.withTransaction {
+      testApp.DAO.folder.clearTriaged(theirFolders) shouldBe 0
+      testApp.DAO.location.anyTriaged(theirLocations) shouldBe false
+      for (kind <- LocationKind.values) testApp.DAO.location.clearTriaged(theirLocations, kind) shouldBe 0
+    }
+    testApp.service.library.sortAssets(Set(theirs.persistedId)) shouldBe 0
+
+    intercept[NotFoundException](testApp.service.library.moveAssetsToFolder(Set(mySorted.persistedId), beach.persistedId))
+    intercept[NotFoundException](testApp.service.location.addAssets(location.persistedId, Set(mySorted.persistedId)))
+    intercept[NotFoundException](testApp.service.folder.add("under theirs", beach.id))
+    intercept[NotFoundException](testApp.service.location.moveToCategory(myLocation.persistedId, Some(category.persistedId)))
+    intercept[NotFoundException](testApp.service.location.addLocation("into theirs", 1.0, 2.0, Some(category.persistedId)))
+    intercept[NotFoundException](testApp.service.folder.ensurePath(beach.persistedId, Seq("Dunes")))
+    intercept[ValidationException](testApp.service.folder.move(myFolder.persistedId, beach.persistedId))
+
+    testContext.rowsOf(first) shouldEqual firstBefore
+    testContext.rowsOf(second) shouldEqual secondBefore
+    switchContextRepo(second)
+    testApp.service.folder.getAll.filter(_.isTriaged).map(_.persistedId).toSet shouldBe theirFolders
+    testApp.service.location.getAll.filter(_.isTriaged).map(_.persistedId).toSet shouldBe theirLocations
+  }
+
   test("Another repository's folder is neither renamed, moved, moved into nor deleted, and its tree is not read") {
 
     /**

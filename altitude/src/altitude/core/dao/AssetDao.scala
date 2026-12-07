@@ -74,6 +74,12 @@ trait AssetDao extends BaseDao[Asset]:
   def shareLockLive(assetIds: Set[String]): Unit
 
   /**
+   * Whether any of the assets is out of the trash and sorted, read with no lock: an add to a Location reads it once it holds the
+   * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
+   */
+  def anySorted(assetIds: Set[String]): Boolean
+
+  /**
    * Locks the asset's row while it is marked for purging (`FOR UPDATE` on PostgreSQL); whether it is there. The purge's delete
    * takes it before the people of its Faces, as a library operation locks its assets before their people: an account write may
    * hold the row, rewriting the importer records or the owner of the account's assets, marked ones included.
