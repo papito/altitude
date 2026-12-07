@@ -255,17 +255,16 @@
   color: var(--theme-neutral-4);
 }
 
-/* Quick view's specimen at its modal width, with square stand-ins for the Previews */
-.sg-quick-view {
-  width: var(--quick-view-width);
-  max-width: 100%;
+/* The empty state's specimen in columns laid out as the results grid's */
+.sg-empty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-2) * 2));
+  justify-content: center;
 }
 
-.sg-quick-view .sg-preview {
-  display: block;
-  aspect-ratio: 1;
-  border-radius: var(--radius);
-  background: var(--theme-secondary);
+/* Its headline takes the message's faint color, not a usage note's */
+.sg-empty-grid p {
+  color: inherit;
 }
 
 /* A Bundle's row takes the width of Curation's rail */

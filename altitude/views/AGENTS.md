@@ -72,10 +72,11 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 - Type:
   - A font size is a step of `core.css`'s type scale (`--font-size-xs`, `-small`, `-base`, `-medium`, `-large`, `-xl`,
     `-display`, in rem), never a px or em literal, `smaller` or a parent-relative size. `--font-size-base` is the
-    body's; a control that does not inherit it (a button, a menu action) writes it.
+    body's; a control that does not inherit it (a button, a menu action) writes it. One size stands above the scale,
+    `--font-size-empty-state`, the Triage empty state's headline, which no other text takes.
   - Weight: `--font-weight-bold`, `--font-weight-semibold` (buttons) or `--font-weight-medium`; `normal` resets one.
     Tracking: `--letter-spacing-wide`, `--letter-spacing-medium` (the brand) or `--letter-spacing-band` (the view band).
-    Wrapping text's leading: `--line-height-text`.
+    Wrapping text's leading: `--line-height-text`; a large headline's: `--line-height-tight`.
   - Font: `--font`, set by `body`, or the monospace `--font-nav`, written only by the brand (nav and login page), the
     nav's entries and quick search field, and text that reads as an identifier (a path, a username, an account type, an
     Edit panel number field).
@@ -141,8 +142,7 @@ HTMX partials (`views/htmx/`):
   client-side once the tab has settled; rows and their actions are in `js/common/folder-tree.js`, `album-list.js` and
   `location-list.js`. `htmx/people`'s `peopleTab` component loads each pane's list itself. See
   **Folder tree expansion and viewed scope**, **Albums**, **Locations** and **People tab**; Curation's partials are
-  under **Curation**, the Triage explorer's under **Scope dialog and Quick view**, and every
-  template under **Key Files**.
+  under **Curation**, and every template under **Key Files**.
 - The styles the explorer's menus and rows share (`.menu-ctrl`, `.context-menu`, `.asset-count`) live in `core.css`.
 
 **Advanced search panel fragments** — `SearchPanelController` renders the panel's form and its comboboxes' options
@@ -196,11 +196,10 @@ each at an alpha in relative color syntax, so it holds in either theme:
 **The explorer in Triage** — In Triage the explorer still manages what it lists, but a search finds only triaged assets
 (the glossary's **Triage**). Its tabs differ from Browse's in four ways, none of them in the tabs' markup or renderers:
 
-- `routeOf` (`js/search-results/search-triggers.js`) routes a search trigger naming a folder (its name, a leaf's icon, a
-  Results title crumb), a Person or a Location to the scope route, which searches Triage scoped to it when it has
-  triaged assets (a folder's own or its subfolders') and opens its scope dialog otherwise; the root folder does nothing
-  (the rule: **Triggers** under **Search
-  parameters**; the dialog: **Scope dialog and Quick view**). What never searched acts as in Browse: a branch's expand
+- A search trigger naming a folder (its name, a leaf's icon, a Results title crumb), a Person or a Location searches
+  Triage scoped to it, and one with no triaged asset (a folder's own or its subfolders') shows the empty state
+  (**Results title**); the root folder does nothing (`routeOf` in `js/search-results/search-triggers.js`, the rule:
+  **Triggers** under **Search parameters**). What never searched acts as in Browse: a branch's expand
   control, a Category's row, the ⋯ menus, the add buttons, a Person's rename pencil, every drag and drop. A Person
   dropped on another merges and searches only if the results show one of the two (**Event Flow**).
 - No count is displayed: one rule of `pages/index.css` hides `.asset-count` in the explorer and a People cell's
@@ -460,8 +459,6 @@ interact.js drag end / ondrop
   arrive as a 200 with no header, so `js/listeners/people.js` parses it and dispatches `personNameEdited` only when it
   holds no editor. The rename dialog (**People tab**) needs none: it is a dialog operation declaring
   `PERSON_NAME_EDITED_EVENT`, whose refusals are validation replacements.
-- The Triage scope route is the one modal open a 204 answers: an open of nothing, whose `onNoContent` runs the
-  trigger's search (**Modals**, **Scope dialog and Quick view**).
 - A name another live person holds re-renders the editor or the dialog's form with `conflictingPerson`: the error row
   (`includes/person_name_taken`) offers `Merge into X…`, dispatching `confirmPersonMerge` with `keepDirection: true`, so
   the renamed person merges into the holder, whose ID survives. The button is Alpine's, so the row needs an `x-data`
@@ -524,12 +521,10 @@ element. `modal.js` owns:
 - Focus on close: the fragment's `data-app-dialog-return-focus` selector, else the control focused when the open was
   requested. When the open takes that control away, `openerOf` substitutes the one that stands for it: a menu action's
   visible ⋯ trigger, or, for a control inside the open popover dialog that the new dialog replaces, the control that
-  popover would have returned to (Quick view opened from a Triage scope dialog returns to the explorer's trigger).
+  popover would have returned to.
 - Identity: each displayed open has an `openId`, and asynchronous work checks `isModalOpenActive(openId)` before
   touching the modal. The latest open request (any htmx request targeting a host) is tracked, and a slower response
-  for an earlier open is cancelled before it swaps. An open answered 204 opens nothing: `settleModalOpenRequest` drops
-  it and calls `onNoContent`, which `js/listeners/dialogs.js` uses to let a search trigger search instead (**Scope
-  dialog and Quick view**).
+  for an earlier open is cancelled before it swaps.
 - One dialog fragment: a host keeps its last fragment after it closes, so opening the general modal or the popover
   dialog empties the other once it has faded out; two dialogs never share a field ID (a `<label for>`, an autofocus
   selector). A validation replacement empties nothing and keeps the original return-focus control. Curation's
@@ -557,7 +552,7 @@ one-active-host rule.
 - CSS anchor positioning places it (`#popoverDialog` in `core.css`); no JS measures. A popover request names its
   trigger's ID in `data-app-dialog-anchor`, the trigger carries `anchor-name: --<its id>`, and `openModal` sets the
   host's `position-anchor` to `--<that id>`. `js/common/context-menu-markup.js` sets the anchor name on the triggers it
-  builds; server-rendered triggers set it inline (**People tab**, **Scope dialog and Quick view**). Trigger IDs are
+  builds; server-rendered triggers set it inline (**People tab**). Trigger IDs are
   stable, so a list rebuild re-anchors an open popover with no observer.
 - `openModal` also passes the trigger as `showPopover({ source })`, so Tab out of the popover continues from the
   trigger. That implicit anchor references one element, which a rebuild leaves behind, so the named
@@ -583,7 +578,7 @@ the server knows arrives as JSON in the `App-Success-Detail` header (`BaseContro
 `Const.http.successDetailHeader` is the client's copy of `Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared
 detail. Single-field actions and small confirmations tied to a control (folder, album, Location
 and category actions, People rename, password and delete dialogs) are popover dialogs; dialogs that need room (Add
-location's map, Add to album, merge, Quick view, the user and Watch folder forms) are modal. View settings is the one
+location's map, Add to album, merge, the user and Watch folder forms) are modal. View settings is the one
 **inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search
 panel**).
 
@@ -688,15 +683,13 @@ gestures, and its name and icon do nothing in Triage. In a non-root row the name
   so the click its release produces on the name never searches.
 - The icon sits in a native `button.expand-ctrl` (`#expand-folder-children-{id}`). A branch's button only toggles. A
   leaf keeps a plain `fa-folder` icon even when it holds assets, and its button is a search trigger like the name.
-- The name and a leaf's button anchor the scope dialog their click opens in Triage (`_anchorDialogsTo`, the **Modals**
-  anchor convention).
 
 | Target and starting state | Single-click | Double-click |
 |---|---|---|
 | Collapsed branch icon (`fa-folder-plus`) | Reveal direct children only | Expand all levels in this branch |
 | Partly or fully expanded branch icon (`fa-folder-minus`) | Close the branch and reset descendants | Close the branch and reset descendants |
-| Folder name | Navigate to the folder (in Triage: the scope route, nothing for the root) | No expansion action |
-| Plain root or leaf icon (`fa-folder`) | Navigate to the folder (in Triage: the scope route, nothing for the root) | No expansion action |
+| Folder name | Navigate to the folder (in Triage: nothing for the root) | No expansion action |
+| Plain root or leaf icon (`fa-folder`) | Navigate to the folder (in Triage: nothing for the root) | No expansion action |
 
 Enter and Space are single-click activations. `collapse()` also collapses every descendant branch (the
 **reset invariant**: a reopened branch shows one level, and hidden descendant expansion never lingers), and moves focus
@@ -780,8 +773,7 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
 - Categories start collapsed. Expansion survives every rebuild (snapshotted immediately before it) but not a page load.
   Collapsing moves focus that was inside to the category's button. Expanded categories get the folder tree's
   **group** spacing.
-- A Location's icon and name are search triggers, each the anchor of the scope dialog its click may open in Triage
-  (**The explorer in Triage**).
+- A Location's icon and name are search triggers (**The explorer in Triage**).
 - The viewed Location is `searchParams.viewedLocationId()`, the store's `locationId` when it holds exactly one ID, so an
   advanced search of several marks no row. Only its own icon turns green, never its category's.
 - Add to location works like Add to album without creating. Its options read `Category › Location`, so the success
@@ -826,9 +818,7 @@ switches over an empty `.list` host. Nothing of the tab is server state.
   as is: the `null` it holds for a Guest and outside Browse would go out as `triaged=null`, a 400.
 - In `htmx/people_list` a cell is found by `data-person-id` and has no id, since a person may be in both panes. Its
   number is `ListedPerson.visibleCount`; a person with nothing to find is left off (**People** in `docs/faces.md`).
-- The face link and the name link are both search triggers, and both name the name link
-  (`#personLink-<pane>-<personId>`) in `data-app-dialog-anchor`, so the scope dialog a click opens in Triage sits under
-  the name whichever was clicked.
+- The face link and the name link are both search triggers.
 - The rename pencil (Edit metadata's) is a sibling after the name link, not inside it, so it is no search trigger.
   `people.css` shows it on hover and on `.cell:has(:focus-visible)`, not `:focus-within`, so focus a click left in a
   cell shows no second pencil.
@@ -868,7 +858,7 @@ crowded-pin panel, whose results always have one, holds no second host. The host
 the first results and every later search that renders it keeps it, so a sort, a grouping or a change of layout is no
 extra request; a search that renders no host drops it, and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
 the Results title's × brings the whole of Triage back. The fragment's wording and counts are the server's
-(**Triage summary, scope dialogs and Quick view** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
+(**Triage summary and empty Triage results** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
 (`data-app-search-subset`). Its `aria-label` names what it shows, since its text is a bare number, and it opens under its
 own Results title (**Results title**). The paragraph is deliberately not a live region: the snackbar has already
 reported each change it counts, and a region would read the whole sentence again on every reload.
@@ -878,20 +868,6 @@ shown. It
 runs on `peopleChanged`, every `FrontendApp.reloadNav()` and `reloadLocationCounts()`, and `locationDeleted`. One change
 asks several times in one task, so the asks join one request after a microtask. The request is issued from the host, so
 htmx's default `hx-sync` queue orders the reloads and a response never lands after a newer one.
-
-**Scope dialog and Quick view** — In Triage, a trigger that names a folder, a Person or a Location asks the Triage scope
-route instead of searching (`requestScopeDialog` in `js/search-results/search-triggers.js`; which triggers, and the root
-folder's exception: **Triggers** under **Search parameters**). The request is an ordinary open of the popover host,
-anchored to the trigger's `data-app-dialog-anchor` or `data-unanchored` when the trigger names none (a Results title
-crumb, **Modals**). An open that the user replaced or dismissed in the meantime shows no dialog and runs no search. A
-204 means the folder, Person or Location has triaged assets, and `js/listeners/dialogs.js` runs the trigger's own search
-(`runTriggerSearch`). Anything else is `htmx/triage_scope_dialog`. Its Close needs the bare `x-data`, because the
-popover host has no Alpine scope.
-
-Quick view (`htmx/quick_view_modal`) loads into `#modalContent`, so the general modal takes the popover's place, and
-closing it returns focus to the explorer trigger (`openerOf`, **Modals**). It is read-only by its markup: no `.cell`,
-`.drag-drop`, `data-asset-id` or search trigger, so selection, drag, Asset detail and search never bind to it. Its images
-use the browser's `loading="lazy"`, because `js/search-results/lazy-images.js` watches only the results grid.
 
 **Map view** — `layout` (`grid` | `map`) is a search parameter (**Search parameters**), set by `#layoutToggle`. A search
 with a description is laid out only on the grid, so its toggle has no Map segment. In map layout the server disables
@@ -1104,8 +1080,8 @@ results behind the panel already answer for.
 In Triage, `#triageRow` follows the toolbar. For the whole of Triage it holds the Triage summary (**Triage summary**)
 and, for a Curate Permission holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation
 on the whole queue (`.curate.lit`, **Style guide**), labelled by the `sequencesToCurate` store. Narrowed results
-(`isNarrowed`: a title, a person, a folder, a Location, Search text, a subset, filters, or a map area, `#bboxScope`) hold
-neither, since the summary would count and the button offer every Sequence beside results that are not all of Triage;
+(`isNarrowed`, which `SearchResultsController` passes: a title, a person, a folder, a Location, Search text, a subset,
+filters, or a map area, `#bboxScope`) hold neither, since the summary would count and the button offer every Sequence beside results that are not all of Triage;
 a sort, a grouping and the map layout narrow nothing. Their row holds the Triage-only notice (`#triageOnlyNotice`, a
 `.notice.warning.triage-only-notice` laid out as the summary is): "Only showing Triage results." and "Show all results (in new tab)", a link opening the
 same search in Browse with the triaged assets shown, in a new tab. Its `href` is bound to the search params store's
@@ -1113,6 +1089,18 @@ same search in Browse with the triaged assets shown, in a new tab. Its `href` is
 a URL's filter wins without being remembered (**Search parameters**), and no grouping, since Sequence groups only Triage's frames. The
 row is outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; the button stays hidden until the
 count arrives and while it is zero.
+
+Narrowed Triage results that find nothing on the grid, flat or grouped, render no `#triageRow` at all: `#assets` holds
+the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`). The map keeps its row
+and notice, since its empty map is the answer. Its message is the icon the Results title shows for what narrows the
+results (`scopeIcon`: `fa-folder`, `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker
+for No Location, and so on), "No triaged assets", and, when `foundInBrowse` (the server's look at the same search in
+Browse, **Triage summary and empty Triage results** in `altitude/AGENTS.md`), the notice's own "Show all results (in new
+tab)" link (`showAllResultsLink`, shared by both). It spans the grid's columns and lays out two rows of ghost cells on
+them (`grid-template-columns: subgrid`), so the outlines stand where cells would, at `--cell-box` with the cells'
+margin; the rows past two collapse to nothing and a radial mask fades the rest out from the message, which sits
+centered over them, a cell's height under the toolbar. The cells are `aria-hidden` markup, `ghostCellCount` of them, enough for the widest grid. The empty
+state comes with a search; a grid emptied by moving its last cell out keeps showing nothing until the next one.
 
 **Batch ops** — What the selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is
@@ -2433,12 +2421,14 @@ The other colors:
 Borders and shadows:
 
 - A border token holds a width and a style (`--border-hairline`, `--border-heavy` with its width `--border-heavy-width`,
-  `--border-double`, `--border-band`, `--border-dashed`); the rule writes the color after it, by convention:
+  `--border-double`, `--border-band`, `--border-dashed`, `--border-hairline-dashed`); the rule writes the color after it,
+  by convention:
   `--theme-neutral-3` around a cell, a menu, a quiet control and on a modal's heavy edge; at 0.3 between a context menu's
   actions; at 0.45 around a button (a semantic or accent button's edge is its own color); at 0.25 around a field
   (`--theme-accent` focused, `--error-color` in error); `--popover-border-color` around a floating surface;
   `--theme-primary-text` at 0.4 around a chip; `--panel-border-color` around or inside a chrome panel;
-  `--theme-secondary` on a list's double trace.
+  `--theme-secondary` on a list's double trace; `--theme-neutral-3` at 0.28 on a ghost cell's dashed hairline (the
+  Triage empty state).
 - The shadow tokens: `--drop-shadow` (a modal, a panel, a pin, the checkmark), `--float-shadow` (a floating surface),
   `--field-focus-shadow`, `--crop-dim-shadow` (dims the stage outside the crop), `--text-shadow` (transparent on the light
   side), `--box-shadow` (the light line under a panel's edge), and for buttons `--sheen-shadow` (every button's top
@@ -2490,12 +2480,12 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
   color are flagged, since they should be one token.
 - **Hand-written, keep in sync:** the specimens. **A new or changed shared primitive in `core.css` or `tabs.css` (a
   class meant for reuse) adds or updates its specimen in `style_guide.scala.html` in the same change.** A feature's own
-  conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, Quick view,
-  the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
+  conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
+  Triage empty state, the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
   classes, bare elements under `body.style-guide`) only lays the page out, from the `:root` variables. A specimen of a
   scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
-    by (`#editPanel`, `#people` with `--face-box` set, `#quickView`, `.search-panel`), with no `x-data`,
+    by (`#editPanel`, `#people` with `--face-box` set, `#triageEmpty`, `.search-panel`), with no `x-data`,
     `data-app-fragment`, `drag-drop` or `dropzone` class or search trigger, so nothing binds.
   - A real include is bound to the `styleGuide` component or to nothing: the Edit panel's Histogram draws a sample with
     the real `channelPaths`; the advanced search panel's real form has its submit stopped by the wrapper; the Results
@@ -2724,11 +2714,9 @@ The hydrator is the single owner of where a trigger's click goes in the current 
 in markup and holds for every trigger:
 
 - **Trash** has no explorer: a trigger carrying `folderId` silently does nothing.
-- **Triage** finds only triaged assets: a trigger naming a folder, Person or Location asks the Triage scope route
-  instead (`requestScopeDialog`), except the root folder, which does nothing (`isRootFolder`). A folder (its own or
-  its subfolders'), Person or Location with triaged assets is a 204 and then searches (`runTriggerSearch`, from
-  `js/listeners/dialogs.js`); one without them gets its dialog (**Scope dialog and Quick view**). An empty value
-  searches, so the Results title's × still clears a scope there.
+- **Triage** finds only triaged assets: a trigger naming the root folder does nothing (`isRootFolder`), since every
+  triaged asset is there. Any other searches, and a folder, Person or Location without triaged assets gets the empty
+  state (**Results title**). An empty value searches, so the Results title's × still clears a scope there.
 - Everything else searches.
 
 `runSearch` called directly is not routed, so the caller decides, as the `personMerged` listener does by searching only

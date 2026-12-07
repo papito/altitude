@@ -8,22 +8,18 @@ import { runSearch } from "./search.js"
  * event fires, contributing its `data-app-search-<param>` literals (an empty one clears the
  * parameter); the `searchParams` store supplies the rest, so markup never spells out a whole search.
  *
- * `routeOf` is the one rule on where a trigger's event goes in the current view:
+ * `routeOf` is the one rule on whether a trigger's event searches in the current view:
  * - In the Trash, which has no explorer, a trigger carrying a folder does nothing.
- * - In Triage, a trigger naming a folder, a Person or a Location asks the Triage scope route instead.
- *   One with triaged assets (a folder's own or its subfolders') is a 204 and then searches; one
- *   without them gets the dialog. The root folder does nothing. An empty value names nothing and
- *   searches, so a scope can still be cleared.
+ * - In Triage, the root folder does nothing: it is the whole repository, not a place in triage.
+ *   Any other folder, a Person or a Location searches Triage scoped to it, and results that find
+ *   nothing say so on the grid.
  * - Everything else searches.
  */
 const PREFIX = "appSearch"
 const EVENT_KEY = "appSearch"
 const BOUND_KEY = "appSearchBound"
 
-// The parameters whose value names what the explorer lists: a folder, a Person or a Location
-const EXPLORER_SCOPE_PARAMS = ["folderId", "personId", "locationId"]
-
-// Where a trigger's event goes (`routeOf`), besides the scope dialog
+// Where a trigger's event goes (`routeOf`)
 const Route = {
     search: "search",
     nothing: "nothing",
@@ -50,29 +46,15 @@ export function bindSearchTriggers(root) {
             event.preventDefault()
 
             const params = searchParamsOf(triggerEl)
-            const route = routeOf(params)
 
-            if (route === Route.search) {
+            if (routeOf(params) === Route.search) {
                 runSearch({ params })
                 return
             }
 
             event.stopPropagation()
-
-            if (route !== Route.nothing) {
-                requestScopeDialog(triggerEl, route.scope)
-            }
         })
     })
-}
-
-/** Runs the search `triggerEl` declares, as its event would outside Triage: what a 204 from the scope route asks for */
-export function runTriggerSearch(triggerEl) {
-    if (!triggerEl?.dataset[EVENT_KEY]) {
-        return
-    }
-
-    runSearch({ params: searchParamsOf(triggerEl) })
 }
 
 function triggerElements(root) {
@@ -96,7 +78,7 @@ function searchParamsOf(triggerEl) {
     return literalsOf(triggerEl, PREFIX, RESERVED_KEYS)
 }
 
-/** `Route.search`, `Route.nothing`, or `{ scope }`, the one explorer scope to ask the Triage scope route about */
+/** `Route.search` or `Route.nothing` */
 function routeOf(params) {
     const currentView = Alpine.store(Const.state.currentView)
 
@@ -104,19 +86,11 @@ function routeOf(params) {
         return "folderId" in params ? Route.nothing : Route.search
     }
 
-    const scopeParam = EXPLORER_SCOPE_PARAMS.find((param) => params[param])
-
-    if (!currentView.isTriageView() || !scopeParam) {
-        return Route.search
-    }
-
-    const id = params[scopeParam]
-
-    if (scopeParam === "folderId" && isRootFolder(id)) {
+    if (currentView.isTriageView() && params.folderId && isRootFolder(params.folderId)) {
         return Route.nothing
     }
 
-    return { scope: { [scopeParam]: id } }
+    return Route.search
 }
 
 /** The Results title has no crumb for the root folder, so the tree's root row is the one trigger naming it */
@@ -124,17 +98,4 @@ function isRootFolder(folderId) {
     return (
         document.getElementById(`folder-${folderId}`)?.dataset.isRoot === "true"
     )
-}
-
-/**
- * Asks the Triage scope route about `scope`, issued from `triggerEl` so the dialog opens against its
- * anchor and an open the user replaced or dismissed meanwhile neither shows nor searches.
- */
-function requestScopeDialog(triggerEl, scope) {
-    htmx.ajax("GET", `/htmx/triage/r/${window.ctx.getRepoId()}/dialogs/scope`, {
-        source: triggerEl,
-        target: "#popoverContent",
-        swap: "innerHTML",
-        values: scope,
-    })
 }

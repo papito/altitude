@@ -62,10 +62,76 @@
   color: var(--warning-color);
 }
 
-/* "Show all results (in new tab)" in the text's own color, as the summary's links */
-.triage-only-notice a {
+/* "Show all results (in new tab)" in the text's own color, as the summary's links, in the notice and the empty state */
+.triage-only-notice a,
+#triageEmpty .all-results a {
   color: inherit;
   font-weight: var(--font-weight-semibold);
+}
+
+/* Empty narrowed Triage results: a row across the grid's columns, as a subgrid, so the ghost cells sit where cells would.
+   The message is laid over them, centered on their two rows, which puts it a cell's height down, in the upper third */
+#triageEmpty {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+/* Two rows of ghost cells, those past them clipped, fading out from the message */
+#triageEmpty .ghost-cells {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-rows: 0;
+  overflow: clip;
+  mask-image: radial-gradient(closest-side, var(--shadow-color) 30%, transparent);
+}
+
+/* A cell's box and margin, outlined only */
+#triageEmpty .ghost-cells div {
+  width: var(--cell-box);
+  height: var(--cell-box);
+  margin: var(--space-2);
+  border: var(--border-hairline-dashed) hsl(from var(--theme-neutral-3) h s l / 0.28);
+  border-radius: var(--radius);
+}
+
+/* The icon and the headline faint, in the empty state's size, with no text shadow, which would make them stand out; the
+   link's line below them at the body's */
+#triageEmpty .message {
+  grid-area: 1 / 1 / 2 / -1;
+  place-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  padding-inline: var(--space-6);
+  text-align: center;
+  font-size: var(--font-size-empty-state);
+  color: hsl(from var(--theme-neutral-3) h s l / 0.35);
+  text-shadow: none;
+}
+
+#triageEmpty .message .fas {
+  font-size: 1.4em;
+}
+
+#triageEmpty .message p {
+  margin: 0;
+}
+
+#triageEmpty .headline {
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  line-height: var(--line-height-tight);
+  text-wrap: balance;
+}
+
+#triageEmpty .all-results {
+  font-size: var(--font-size-base);
+  color: var(--theme-neutral-3);
 }
 
 #curateSequences {

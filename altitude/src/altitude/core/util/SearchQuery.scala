@@ -78,7 +78,7 @@ class SearchQuery(
     // How far a first page's total counts: one past it means more. Like the two limits below, tuning carried here so a test can
     // reach it, and not part of the cursor's fingerprint.
     val totalCap: Int = Const.Search.TOTAL_CAP,
-    // Off for a caller that counts the matches exactly itself (Quick view), so they are not counted twice; not in the fingerprint
+    // Off for a caller that needs no count (the empty Triage results' look into Browse); not in the fingerprint
     val countsTotal: Boolean = true,
     // How many hits a group of the Search text may have and still be answered from them (SearchService.resolveText)
     val textProbeLimit: Int = Const.Search.TEXT_PROBE_LIMIT,

@@ -124,9 +124,10 @@
           <p>One font stack, <code>--font</code>, and the nav's monospace one, <code>--font-nav</code> (the brand and the
              entries), and a scale of sizes in rem, <code>--font-size-xs</code> to
              <code>--font-size-display</code>, with <code>--font-size-base</code> on <code>body</code>: a font size is a
-             step of the scale, never a literal. A weight is <code>--font-weight-bold</code> or
+             step of the scale, never a literal. One size stands above it, <code>--font-size-empty-state</code>, the
+             faint headline of empty Triage results. A weight is <code>--font-weight-bold</code> or
              <code>--font-weight-medium</code>, spaced-out text takes <code>--letter-spacing-wide</code> (the brand the
-             narrower <code>--letter-spacing-medium</code>, Triage's view band the wider <code>--letter-spacing-band</code>) and text that wraps <code>--line-height-text</code>. A glyph's own size and leading (the spinner, the merge arrow, a
+             narrower <code>--letter-spacing-medium</code>, Triage's view band the wider <code>--letter-spacing-band</code>) and text that wraps <code>--line-height-text</code>, a large headline the closer <code>--line-height-tight</code>. A glyph's own size and leading (the spinner, the merge arrow, a
              category's badge) stay in its rule. The Sizes row shows the steps on the real components. The tester
              previews any font this browser has installed.</p>
           <div class="sg-halves">
@@ -200,7 +201,8 @@
              a modal dialog in <code>--theme-neutral-3</code>, and draws the focus ring in
              <code>--theme-primary</code>; <code>--border-double</code> is a list's trace, in
              <code>--theme-secondary</code>; <code>--border-dashed</code> edges a drop zone and the box of a list
-             with nothing in it, in <code>--dashed-border-color</code>. A button is lit from
+             with nothing in it, in <code>--dashed-border-color</code>; <code>--border-hairline-dashed</code> outlines a
+             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28. A button is lit from
              above by <code>--sheen-shadow</code> and sits on <code>--soft-shadow</code>, which it trades for
              <code>--lift-shadow</code> on hover (a small button rests on the sheen alone and takes the soft shadow on
              hover); the pressed segment of a toggle group sits on <code>--soft-shadow</code>. A floating surface is
@@ -888,26 +890,6 @@
              tooltip; the script that takes the pick re-checks the options and swaps the glyph.</p>
           @* js/style-guide.js builds both controls here, with the functions the explorer lists build theirs with *@
           <div class="sg-row" id="styleGuideMenuSpecimens"></div>
-          <p>Quick view (<code>#quickView</code>, <code>htmx/quick_view_modal</code>), opened from a folder's scope dialog in
-             Triage, takes that popover's place in the general modal, widened to <code>--quick-view-width</code> for it alone.
-             It is a look at a folder and nothing more: the folder's path as plain crumbs, which no pointer brightens, the
-             Previews of its first 100 assets in an <code>auto-fill</code> grid of <code>--quick-view-preview-size</code>
-             squares, each fitted whole and rounded with <code>--radius</code>, which scrolls on its own past
-             <code>--quick-view-previews-max-height</code>, and, past 100, a footer in <code>--theme-neutral-3</code> saying
-             how many there are, with a small action button opening the folder in Browse in a new tab. No selection, drag or
-             Asset detail binds to a Preview. The specimen is its content without the modal, a stand-in for each Preview.</p>
-          @* Quick view's content, hand-written to htmx/quick_view_modal's markup inside its ID, which the rules of
-             static/css/htmx/quick_view_modal.css are scoped by; no data-app-fragment, so nothing opens it *@
-          <div id="quickView" class="sg-quick-view">
-            <header class="crumbs"><span class="crumb">Trips</span><i class="fas fa-chevron-right sep" aria-hidden="true"></i><span class="leaf">Iceland</span></header>
-            <ul class="previews">
-              @for(_ <- 1 to 8) {<li><span class="sg-preview"></span></li>}
-            </ul>
-            <footer>
-              <span>Showing 100 of 1,204</span>
-              <a class="action-button small" href="#menus-dialogs">Show in new tab</a>
-            </footer>
-          </div>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and
@@ -1008,7 +990,17 @@
              count above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
              region, since it reloads after every change it counts. Narrowed Triage results hold the Triage-only notice
              (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
-             the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.</p>
+             the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.
+             Narrowed Triage results that find nothing on the grid have neither: the grid holds the empty state
+             (<code>#triageEmpty</code>, <code>includes/search_results</code>), a status. Its message is faint: the icon of
+             what the results title names, at 1.4 times the headline, then "No triaged assets" in
+             <code>--font-size-empty-state</code>, semibold, uppercase in <code>--letter-spacing-wide</code>, balanced over
+             lines of <code>--line-height-tight</code>, both <code>--theme-neutral-3</code> at 0.35. When Browse, triaged
+             items shown, finds what Triage does not, the notice's link follows in <code>--font-size-base</code> and plain
+             <code>--theme-neutral-3</code>. Under it, two rows of ghost cells take the grid's own columns (a subgrid) at
+             a cell's size, each outlined in <code>--border-hairline-dashed</code>, <code>--theme-neutral-3</code> at 0.28,
+             and <code>--radius</code>, fading out from the message under a radial mask; the message sits centered on
+             them. The specimen's cells are the Preview box, a little smaller than the grid's.</p>
           @* The Triage summary as htmx/triage_summary renders it, at about the width it has beside Curate All; its links are
              no search triggers here *@
           <div class="sg-triage-summary">
@@ -1023,6 +1015,18 @@
               <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
               <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
             </p>
+          </div>
+          @* The empty state as includes/search_results renders it for a folder Browse finds assets in, in a grid laid out
+             as #assets is, its cells the Preview box the server sets there; its link goes nowhere here *@
+          <div class="sg-empty-grid" style="--cell-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
+            <div id="triageEmpty" role="status">
+              <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to 24) {<div></div>}</div>
+              <div class="message">
+                <i class="fas fa-folder" aria-hidden="true"></i>
+                <p class="headline">No triaged assets</p>
+                <p class="all-results"><a href="#feedback">Show all results (in new tab)</a></p>
+              </div>
+            </div>
           </div>
           <div id="serverError">#serverError: something went wrong on the server.</div>
           <div class="sg-row">

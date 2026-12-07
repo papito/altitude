@@ -128,9 +128,6 @@ object Const:
     // reads up to one past this many matches, is not measured either.
     val DESCRIBE_EXACT_LIMIT = 75000
 
-    // Quick view shows a folder's first this many assets, newest import first
-    val QUICK_VIEW_SIZE = 100
-
     // The most options an advanced search combobox is offered for the text typed so far
     val MAX_FILTER_OPTIONS = 50
 
@@ -411,7 +408,7 @@ object Const:
       val MERGED = "%s merged into %s"
 
   // Dialog titles. The add dialogs have none (their one field's placeholder says what they do), nor does the view-settings
-  // dialog. Triage's scope dialog is titled by the folder, Person or Location it describes.
+  // dialog.
   object UI:
     val RENAME_FOLDER_DIALOG_TITLE = "Rename folder"
     val DELETE_FOLDER_DIALOG_TITLE = "Delete folder"
@@ -432,7 +429,6 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    val QUICK_VIEW_DIALOG_TITLE = "Quick view"
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"

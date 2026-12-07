@@ -259,7 +259,6 @@ function _buildFolderControls(folder, repoId) {
     controlsEl.setAttribute(Const.attributes.folderId, folder.id)
 
     const nameEl = _buildFolderNameEl(folder, folder.name)
-    _anchorDialogsTo(nameEl)
     const iconCtrlEl = _buildFolderIconCtrl(folder)
 
     const menuCtrlEl = _buildMenuCtrl(folder, repoId, folder.name)
@@ -309,7 +308,6 @@ function _buildFolderIconCtrl(folder) {
     } else {
         ctrlEl.setAttribute("aria-label", `Open folder ${folder.name}`)
         _makeSearchTrigger(ctrlEl, folder.id)
-        _anchorDialogsTo(ctrlEl)
     }
 
     return ctrlEl
@@ -387,15 +385,6 @@ function _buildFolderNameEl(folder, label) {
 function _makeSearchTrigger(el, folderId) {
     el.setAttribute("data-app-search", "click")
     el.setAttribute("data-app-search-folder-id", folderId)
-}
-
-/**
- * Makes `el` the anchor of the popover dialog its click requests in Triage. The ID is stable, so a
- * rebuild re-anchors an open dialog.
- */
-function _anchorDialogsTo(el) {
-    el.style.anchorName = `--${el.id}`
-    el.dataset.appDialogAnchor = el.id
 }
 
 /**

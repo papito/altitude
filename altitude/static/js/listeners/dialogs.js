@@ -9,7 +9,6 @@ import {
     settleDialogOperation,
     trackDialogOperationRequest,
 } from "../fragments/dialog-operations.js"
-import { runTriggerSearch } from "../search-results/search-triggers.js"
 
 /**
  * htmx lifecycle wiring for requests that open a modal and for operations submitted from a dialog.
@@ -40,9 +39,6 @@ export function registerDialogListeners(app) {
                 // Asset detail's URL exists on the main page alone
                 app.detailUrl?.openFailed()
             },
-            // The Triage scope route's answer for a Person or a Location with triaged assets: the
-            // trigger searches instead
-            onNoContent: (ctx) => runTriggerSearch(ctx.sourceElement),
         })
 
         if (handledAsOpen) {

@@ -8,9 +8,8 @@
 
 @* One pane's list of the People tab. A person may be in both panes, so a cell is found by `data-person-id` and the name
    link's and the pencil's IDs carry the pane. The `.count` is the visible count, what opening the person from the repository
-   view finds, never `numOfFaces`; it is not displayed in Triage, so it is no part of the link's name there. Both links anchor
-   Triage's scope dialog to the name link, so it sits under the tile's name. The rename pencil, Edit metadata's, sits outside
-   the name link so it is no search trigger. *@
+   view finds, never `numOfFaces`; it is not displayed in Triage, so it is no part of the link's name there. The rename
+   pencil, Edit metadata's, sits outside the name link so it is no search trigger. *@
 
 @if(listed.leftOffByTriage) {
 <p class="empty">Everyone here is only in triaged items. Turn on Show triaged items to see them.</p>
@@ -19,14 +18,12 @@
 } else {
 <div class="grid">
     @for(ListedPerson(person, visibleCount) <- listed.people) {
-    @defining(s"personLink-$pane-${person.persistedId}") { linkId =>
     <div class="cell drag-drop dropzone"
          data-person-id="@{person.persistedId}">
         <div class="image">
             <a href="#"
                data-app-search="click"
-               data-app-search-person-id="@{person.persistedId}"
-               data-app-dialog-anchor="@{linkId}">
+               data-app-search-person-id="@{person.persistedId}">
             @person.coverFaceId match {
             case Some(cover) => {<img src="/content/r/@{RequestContext.getRepository.persistedId}/@{Const.DataStore.FACE}/@{cover}">}
             case None => {<span class="no-cover"><i class="fas fa-user" aria-hidden="true"></i></span>}
@@ -39,14 +36,11 @@
         <div class="name">
             <span>
                 <a href="#"
-                   id="@{linkId}"
-                   style="anchor-name: --@{linkId}"
                    @if(!person.isNamed) {
                    class="unknown"
                    }
                    data-app-search="click"
-                   data-app-search-person-id="@{person.persistedId}"
-                   data-app-dialog-anchor="@{linkId}">
+                   data-app-search-person-id="@{person.persistedId}">
                     @{person.name.getOrElse("")}<span class="count"> (@{visibleCount})</span>@if(person.isHidden) {<span class="visually-hidden">, hidden</span>}
                 </a>
                 @if(RequestContext.holds(Permission.EditMetadata)) {
@@ -67,7 +61,6 @@
             </span>
         </div>
     </div>
-    }
     }
 </div>
 }

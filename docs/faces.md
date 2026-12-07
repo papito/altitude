@@ -240,14 +240,13 @@ triaged items. Turn on Show triaged items to see them." in place of "No one in t
 `num_of_faces`, so the switch moves no one between buckets, and the Discard link, `Person.isMatched`, the merge modal's
 "instances" and the merge direction read `num_of_faces` as well, since a merge moves every Face.
 
-In Triage the tab asks for `triaged=true` on every load, whatever the switch: it lists every Person of its buckets, those
-found only in triaged assets included. The numbers are rendered and not displayed there, since they read confusingly
-against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name asks the Triage scope
-route first (`GET /htmx/triage/r/:repoId/dialogs/scope?personId=`, `TriageController`): a person with a Face on a
-triaged asset outside the trash is a 204, and the click searches Triage scoped to them; any other live person gets a
-popover dialog under the cell's name, "This person has no assets assigned in Triage", with "Show person in new tab",
-Browse scoped to them in a new tab, and Close (**The explorer in Triage** and **Scope dialog and Quick view** in
-`views/AGENTS.md`). The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
+In Triage the tab asks for `triaged=true` on every load, whatever the switch: it lists every Person of its buckets,
+those found only in triaged assets included. The numbers are rendered and not displayed there, since they read
+confusingly against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name searches
+Triage scoped to them; a person with no Face on a triaged asset outside the trash finds nothing, and the grid says "No
+triaged assets" under `fa-user`, with "Show all results (in new tab)", Browse scoped to them, when they have assets
+there (the glossary's **Triage empty state**; **The explorer in Triage** and **Results title** in `views/AGENTS.md`).
+The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
 
 A merge reloads the tab and confirms in the snackbar, and runs no search of its own, in Browse and Triage alike: results
 that are neither person's stay as they are, results scoped to the source, who is gone, become the destination's in the

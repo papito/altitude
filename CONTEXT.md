@@ -450,7 +450,7 @@ _Avoid_: Browse mode, Repository view in user-facing text.
 The view of imported assets not yet sorted. A triaged asset moved into a
 folder stays in Triage; only sorting takes it out. The explorer there
 manages folders, Locations and People, and searches each among the triaged
-assets alone; one with none in Triage is only described. The quick search typed there, and an Advanced search opened
+assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
@@ -466,13 +466,15 @@ The warning above Triage's results, in the Triage summary's place while they
 are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
-in a new tab.
+in a new tab. Narrowed results that find nothing on the grid show the Triage
+empty state instead.
 _Avoid_: Banner, Filter warning.
 
-**Quick view**:
-A wide dialog, opened from Triage on a folder with no triaged asset, showing
-the folder's first 100 sorted assets, to look at only, under the folder's path.
-_Avoid_: Preview (a single asset's still), Peek, Folder preview.
+**Triage empty state**:
+What Triage's grid shows when narrowed results find nothing: "No triaged
+assets", faint, under the icon of what the results title names, with the
+Triage-only notice's link when that search in Browse finds something.
+_Avoid_: Popup, Placeholder, No results message.
 
 **Sequence**:
 Still images in triage, all of one owner's, that the import found shot as one

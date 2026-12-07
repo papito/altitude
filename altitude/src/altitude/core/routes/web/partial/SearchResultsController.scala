@@ -151,6 +151,14 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             locationOf(scope.locationIds.headOption))
         catch case ex: NotFoundException => return textError(ex.getMessage, 404)
 
+    // Narrowed results show less than the whole view: anything the results title names, or a map area
+    val isNarrowed = filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined ||
+      scope.subset.isDefined || scope.text.isDefined || scope.bbox.isDefined
+
+    // Empty narrowed Triage results on the grid say so, and offer Browse when it finds what Triage does not
+    def foundInBrowseWhenEmpty(total: Int): Boolean =
+      view == Const.Search.View.TRIAGE && isNarrowed && total == 0 && foundInBrowse(params)
+
     val browserUrl = browserViewUrl(
       params,
       effectiveSort,
@@ -188,7 +196,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           locationId = locationId,
           bbox = bbox,
           layout = layout,
-          text = scope.text
+          text = scope.text,
+          isNarrowed = isNarrowed
         ),
         "HX-Replace-Url" -> browserUrl
       )
@@ -249,7 +258,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           albumId = albumId,
           locationId = locationId,
           bbox = bbox,
-          text = scope.text
+          text = scope.text,
+          isNarrowed = isNarrowed,
+          foundInBrowse = foundInBrowseWhenEmpty(results.total.getOrElse(0))
         ),
         ("HX-Replace-Url", browserUrl)
       )
@@ -292,7 +303,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         albumId = albumId,
         locationId = locationId,
         bbox = bbox,
-        text = scope.text
+        text = scope.text,
+        isNarrowed = isNarrowed,
+        foundInBrowse = foundInBrowseWhenEmpty(results.total.getOrElse(0))
       ),
       ("HX-Replace-Url", browserUrl)
     )
@@ -349,6 +362,27 @@ class SearchResultsController(using logger: Logger) extends BaseController:
 
   private def timedOut: Response[String] =
     textError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
+
+  /**
+   * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"
+   * opens. It is asked of empty Triage results alone, so what it finds is all outside Triage. A description ranks still images
+   * alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts as
+   * finding some, since the link it offers costs nothing.
+   */
+  private def foundInBrowse(params: SearchRequestParser.Params): Boolean =
+    // Browse takes every parameter Triage does, so the parse that Triage's search passed passes here too
+    val scope = SearchRequestParser.parse(params.copy(view = Const.Search.View.DEFAULT, triaged = Some(true))) match
+      case Right(scope) => scope
+      case Left(message) => throw IllegalStateException(message)
+
+    val found =
+      try
+        scope.description match
+          case Some(description) => App.altitude.service.search.describe(description, scope.query(rpp = 1).withoutTotal).nonEmpty
+          case None => App.altitude.service.library.cappedCount(scope.query()) > 0
+      catch case _: QueryTimeoutException => true
+    logger.debug(s"Empty Triage results: Browse finds ${if found then "some" else "none"}")
+    found
 
   /**
    * A filtered search is titled by its filters rather than one scope. The root folder is the whole repository, so it is no folder

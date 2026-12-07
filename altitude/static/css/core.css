@@ -24,6 +24,8 @@
     --border-double: 2px double;
     --border-band: 3px solid;
     --border-dashed: var(--border-heavy-width) dashed;
+    /* A ghost cell's edge, where a cell would be */
+    --border-hairline-dashed: 1px dashed;
     --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
     --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
     /* The hairline between two nav cells */
@@ -145,9 +147,6 @@
     --curation-strip-max-height: 16rem;
     --curation-kept-name-max-width: 20rem;
     --curation-loupe-max-size: 20rem;
-    --quick-view-width: 60rem;
-    --quick-view-preview-size: 8rem;
-    --quick-view-previews-max-height: 32rem;
     --users-page-max-width: 75rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
@@ -209,6 +208,8 @@
     --font-size-large: 1.3rem;
     --font-size-xl: 1.5rem;
     --font-size-display: 1.75rem;
+    /* Above the scale: the faint headline of an empty grid */
+    --font-size-empty-state: 1.95rem;
     --font-weight-bold: 700;
     --font-weight-semibold: 600;
     --font-weight-medium: 500;
@@ -216,6 +217,8 @@
     --letter-spacing-wide: 0.1em;
     --letter-spacing-band: 0.4em;
     --line-height-text: 1.4;
+    /* A large headline's leading when it wraps */
+    --line-height-tight: 1.1;
 }
 
 @property --viewport-gap {

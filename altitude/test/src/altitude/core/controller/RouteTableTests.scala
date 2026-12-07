@@ -639,13 +639,6 @@ import scala.annotation.tailrec
         }
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
-    probed(GET, "/htmx/triage/r/:repoId/dialogs/scope") {
-      fx =>
-        List("folderId" -> fx.folder, "personId" -> fx.person, "locationId" -> fx.location)
-          .map(filter => Probe(404, query = Map(filter)))
-    }.forMembers,
-    probed(GET, "/htmx/triage/r/:repoId/modals/quick-view")(
-      fx => List(Probe(404, query = Map("folderId" -> fx.folder)))).forMembers,
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),

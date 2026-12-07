@@ -486,7 +486,6 @@ function _buildLocationRow(location, repoId, isChild) {
 
 function _buildIconEl(location, glyphClass) {
     const iconEl = document.createElement("i")
-    iconEl.id = `locationIcon-${location.id}`
     iconEl.className = `fas ${glyphClass} location-icon`
     return iconEl
 }
@@ -501,15 +500,11 @@ function _buildNameEl(location) {
 
 /**
  * Opening a Location is a search: the element declares its one parameter and
- * `search-results/search-triggers.js` combines it with the current search. The element also
- * anchors the scope dialog its click may open in Triage; its ID is stable, so a rebuild re-anchors
- * an open dialog.
+ * `search-results/search-triggers.js` combines it with the current search.
  */
 function _makeSearchTrigger(el, locationId) {
     el.setAttribute("data-app-search", "click")
     el.setAttribute("data-app-search-location-id", locationId)
-    el.style.anchorName = `--${el.id}`
-    el.dataset.appDialogAnchor = el.id
 }
 
 /**
