@@ -454,6 +454,26 @@ assets alone; one with none in Triage shows the Triage empty state. The quick se
 there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
+**Sort**:
+To take a triaged asset out of Triage into the sorted Library, for good:
+nothing puts it back. One in no folder lands in the root folder. The button
+reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" while
+there is a selection.
+_Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
+folder and sorts nothing.
+
+**Triaged folder**:
+A folder created in Triage that has never held a sorted asset, itself or in a
+folder below it. Browse lists it only while "Show triaged items" is on; once it
+holds a sorted asset it is a folder like any other, for good.
+_Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
+
+**Triaged Location**:
+A Location, or a Category, created in Triage that has never held a sorted
+asset, a Category through its Locations. Browse lists it as it lists a Triaged
+folder.
+_Avoid_: Triage-only Location, Staged Location, Hidden Location.
+
 **Triage summary**:
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage, how many of them have an Unknown person, and
