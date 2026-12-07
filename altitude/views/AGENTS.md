@@ -767,7 +767,7 @@ the Location dialogs' selects has none either.
 **Folder asset counts** — Every non-root row shows its folder's recursive asset count in an `.asset-count` cell
 (`#folder-count-{id}`, `js/common/asset-count.js`, shared with the albums and the Locations) directly after the name:
 `NYC (47)`. It counts the folder's own assets plus those of every folder beneath it, never a recycled one: what clicking
-the folder finds in Browse. The tree JSON's `triaged` decides whether triaged assets count, with the People list's
+the folder finds in Browse. The tree request's `triaged` decides whether triaged assets count, with the People list's
 meaning: without it the count is of sorted assets (Browse with "Show triaged items" off), with `triaged=true` of the
 triaged ones too. The tree's fetches send it as the People list's do (`context.triagedVals()`): in Triage and with
 the switch on, so a count is what clicking the folder finds in Browse with the switch where it is, and the tree holds
