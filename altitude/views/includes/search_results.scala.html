@@ -190,7 +190,8 @@
   </div>
 </div>
 
-@* Triage's row, outside the toolbar so it scrolls away with the grid. For the whole of Triage it holds the Triage summary
+@* Triage's row, after the toolbar and outside it: it sticks under the toolbar while the grid scrolls, at an offset
+   js/search-results/sticky-offsets.js keeps. For the whole of Triage it holds the Triage summary
    and Curate All, centered together. Both are about the whole of Triage, so narrowed results hold the Triage-only notice
    in their place: the summary would count, and Curate All offer, what the results do not show. Narrowed results that
    find nothing on the grid have no row: the empty state says what the notice would, and offers its link when it leads

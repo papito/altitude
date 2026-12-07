@@ -183,14 +183,18 @@ each at an alpha in relative color syntax, so it holds in either theme:
 
 - The results pane (`#content:is(.triage, .trashbin)`, `core.css`) is diagonal stripes of `--view-tint` and
   `--view-stripe`, painted by the scroll container so they stay put while the results scroll. Bars that stick inside the
-  pane (results title, toolbar, group headers, the map's surfaces) paint `--view-tint` alone over `--theme-neutral-2`.
+  pane (results title, toolbar, Triage's row, group headers, the map's surfaces) paint `--view-tint` alone over
+  `--theme-neutral-2`.
 - Triage tints its explorer flat (`pages/index.css`).
 - The **view band** (`main::after`, `pages/index.css`) names the view down the left edge of the results. It sits in the
   `content` grid area, so it follows the results on every Dock side, and its top is anchored to the toolbar
   (`#searchControl`'s `--results-toolbar`), so it follows a results title and a wrapping toolbar with no script. Its
   text has an empty alternative (`"Triage" / ""`), since the nav already names the view. The striped pane pads its left
   by `--view-band-width` so nothing scrolls under the band, and the results title and toolbar take the same negative
-  margin to span above it. It has no `z-index`: Asset detail, Curation and the dialogs paint over it.
+  margin to span above it. Triage's row takes none: it sticks inside the padding, beside the band, which starts at the
+  toolbar's bottom. The band's borders make it wider than the gutter, so its edge lies over the row's left edge: its
+  `z-index` is the row's (1) and it is later in the tree, so it paints over the row, and under the results title, the
+  toolbar, Asset detail, Curation and the dialogs.
 - The nav's Triage entry stays `--success-color`, and its Trash entry `--warning-color`.
 
 **The explorer in Triage** — In Triage the explorer still manages what it lists, but a search finds only triaged assets
@@ -1084,11 +1088,24 @@ The way back is the `.clear-scope` ×: a search trigger with an empty `personId`
 clearing every place, the panel's filters, the map area and the Search text, keeping view, sort, grouping and layout. An
 empty value names nothing, so `routeOf` (`search-triggers.js`) searches it in Triage too, back to all of Triage.
 
-The block and the toolbar (`#searchControl`) both stick at the top of `#content` (`z-index: 2`, above the group headers),
-the toolbar under the title. Their heights vary (the path wraps, the name editor swaps in, the toolbar wraps), so
-`js/search-results/sticky-offsets.js` writes them through one `ResizeObserver`: `--results-title-height` (the toolbar's
-`top`, 0 without a title) and `--results-sticky-height` (both together, the group headers' `top`). Both paint the pane's
-background (`--view-tint` over `--theme-neutral-2`) and use padding, not margin, so the grid never shows through.
+The block, the toolbar (`#searchControl`) and, in Triage, Triage's row (`#triageRow`, below) stick at the top of
+`#content`, one under the other: the block and the toolbar at `z-index: 2`, the row at 1, so it is under the toolbar and
+above the grid, whose group headers keep their own `z-index` inside `#assets`, an isolation root. Their heights vary (the
+path wraps, the name editor swaps in, the toolbar wraps, the row's text wraps and its summary and Curate All arrive after
+it), so `js/search-results/sticky-offsets.js` writes them on the fragment through one `ResizeObserver`. The results
+hydrator binds it again for every main fragment, which is when a row comes or goes:
+
+- `--results-title-height`: the title's height, the toolbar's `top`, 0 without a title
+- `--results-toolbar-bottom`: the title and the toolbar together, the row's `top`
+- `--results-sticky-height`: all that sticks, the group headers' `top`. With no row (Browse, the trash, the Triage empty
+  state) it is the toolbar's bottom. The row's height counts rounded down, since its lines of text give it a fraction of
+  a pixel: a header then reaches under the row, which paints over it, and never stands clear of it with the grid showing
+  between them.
+
+All three paint the pane's background (`--view-tint` over `--theme-neutral-2`) and use padding, not margin, so the grid
+never shows through. The row's line still stops at its side padding: the row's own top border is transparent, keeping the
+line's height, and `#triageRow::before` draws the line over it between the paddings. In map layout nothing scrolls, so
+the row sits where it did.
 
 The toolbar is the lead (the total, then **Batch ops**), the controls (a search with a description has no Map segment and
 offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, `htmx/trashbin_header`); the layout is in
@@ -1106,8 +1123,8 @@ a sort, a grouping and the map layout narrow nothing. Their row holds the Triage
 same search in Browse with the triaged assets shown, in a new tab. Its `href` is bound to the search params store's
 `allResultsQueryString()`, so it names every filter the search holds, its sort and its layout, with `triaged=true`, which
 a URL's filter wins without being remembered (**Search parameters**), and no grouping, since Sequence groups only Triage's frames. The
-row is outside `#searchControl`, so it scrolls away and the sticky offsets ignore it; the button stays hidden until the
-count arrives and while it is zero.
+row is outside `#searchControl` and sticks under it (above), so what it holds stays in reach while the grid scrolls; the
+button stays hidden until the count arrives and while it is zero.
 
 Narrowed Triage results that find nothing on the grid, flat or grouped, render no `#triageRow` at all: `#assets` holds
 the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`). The map keeps its row

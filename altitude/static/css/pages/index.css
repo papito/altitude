@@ -125,7 +125,8 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 /* The view band: the view's name down the left edge of the results, from the toolbar's bottom to the pane's. Placed in
    the results' grid area (main is its containing block), over the gutter the striped pane leaves, so it stays put while
    the results scroll; its top is anchored to the toolbar wherever that sits. The empty alternative text keeps it from
-   being announced */
+   being announced. Its borders make it wider than the gutter, so its edge lies over the left edge of Triage's row,
+   which sticks beside it: it takes the row's z-index and, later in the tree, paints over the row */
 :where(body.index) main:has(> #content:is(.triage, .trashbin)) {
   position: relative;
 }
@@ -142,6 +143,7 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 
 :where(body.index) main:has(> #content:is(.triage, .trashbin))::after {
   position: absolute;
+  z-index: 1;
   grid-area: content;
   inset: anchor(--results-toolbar bottom, 0) auto 0 0;
   width: var(--view-band-width);

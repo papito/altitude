@@ -37,16 +37,31 @@
   justify-content: flex-end;
 }
 
-/* Triage's row after the toolbar: the toolbar's bottom padding is the space above its line, which stops at the side
-   padding. The summary and Curate All, or the Triage-only notice, sit on its center, the summary and Curate All the
-   scale's largest step apart; the summary wraps and Curate All keeps its own width */
+/* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
+   js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
+   toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
+   through. The summary and Curate All, or the Triage-only notice, sit on its center, the summary and Curate All the
+   scale's largest step apart; the summary wraps and Curate All keeps its own width. The transparent top border keeps
+   the height of the row's line */
 #triageRow {
+  position: sticky;
+  top: var(--results-toolbar-bottom, 0);
+  z-index: 1;
   display: flex;
   justify-content: center;
   align-items: center;
   gap: var(--space-9);
-  margin-inline: var(--space-8);
-  padding-block: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+  border-top: var(--border-hairline) transparent;
+  background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
+}
+
+/* The row's line, laid over its top border and stopping at the side padding, where the background goes on to the pane's
+   edges. The toolbar's bottom padding is the space above it */
+#triageRow::before {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-8) 100%;
   border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
@@ -302,9 +317,9 @@
   grid-column: 1 / -1;
 }
 
-/* A group header spans the row and sticks below the results title and the toolbar. Every header sticks at the same
-   offset, so the next one paints over the previous as it arrives, which reads as a replacement only because the
-   background is opaque */
+/* A group header spans a row of the grid and sticks below the results title, the toolbar and, in Triage, Triage's row.
+   Every header sticks at the same offset, so the next one paints over the previous as it arrives, which reads as a
+   replacement only because the background is opaque */
 #assets .result-group {
   grid-column: 1 / -1;
   position: sticky;
@@ -320,7 +335,8 @@
 }
 
 /* The gap between groups hangs off the header rather than the cells above it, so the first group starts flush against
-   the controls, and a group continued onto the next page, which repeats no header, gains no gap in its middle */
+   what sticks above it, and a group continued onto the next page, which repeats no header, gains no gap in its
+   middle */
 #assets .result-group:not(:first-child) {
   margin-top: var(--space-7);
 }
