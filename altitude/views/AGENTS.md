@@ -376,6 +376,8 @@ Domain event chains:
 
 - `assetMoved` / `assetTrashed` (`js/listeners/assets.js`) escalate to `batchAssetsMoved` / `batchAssetsRecycled` when
   the asset is among the selected ones. A recycle bin purge announces `trashPurged`, which refreshes the counts.
+- `sortOutOfTriageRequested` is a click on Triage's "Move … out of Triage" button; `js/listeners/triage.js` sorts the
+  selection, if there is one (**Results title**).
 - `peopleChanged` means a person's count or bucket may have changed. A merge, a hide, a show, a discard, a rename,
   every Detail panel Face correction and every asset mutation through `refreshCounts()` (`js/assets/asset-actions.js`)
   announce it, since a person's number follows their assets. Its listeners read no detail: the People tab reloads its
@@ -858,7 +860,8 @@ by `html[data-dock-side]`, and a pane is an `auto 1fr` grid with both minimums r
 **Triage summary** — `#triageSummary`, first in `#triageRow` under the results toolbar (`includes/search_results`,
 **Results title**), hosts the Triage summary. The server renders the row in Triage alone, and the host only for the
 whole of Triage (`isNarrowed`, **Results title**): it counts the whole of Triage, which narrowed results do not show, so
-their row holds the Triage-only notice instead (**Results title**), as it holds no Curate All. A map area narrows, so the
+their row holds the Triage-only notice instead (**Results title**), as it holds no Curate All. Either row ends with the
+button that moves assets out of Triage (**Results title**). A map area narrows, so the
 crowded-pin panel, whose results always have one, holds no second host. The host is `hx-preserve`: it loads once with
 the first results and every later search that renders it keeps it, so a sort, a grouping or a change of layout is no
 extra request; a search that renders no host drops it, and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
@@ -878,7 +881,8 @@ htmx's default `hx-sync` queue orders the reloads and a response never lands aft
 of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
 `altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served by
 `GET /htmx/triage/r/:repoId/dialogs/sort` to a holder of Organize, with the search's parameters as the search request
-sends them. Nothing in the client requests it yet.
+sends them. Nothing in the client requests it yet: Triage's button (**Results title**) so far sorts a selection alone,
+which takes no dialog.
 
 - It says how many assets leave Triage and that nothing puts them back ("120 assets leave Triage. Nothing puts them
   back."). The action is a success button, "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
@@ -1013,7 +1017,8 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   as a last cell is), always to what is then the grid's last element (`cursorHeirOf` in `cells.js`): a cell, or the
   header of a group whose loaded cells all left while it has more beyond them, so the next page lands under that
   header. A dropped page hands it so, and so does a removed cell (`removeAssetsFromGrid`, the one place an asset's cells
-  leave on a user action: a recycle, a move, a restore, Curation's recycling; `keepingCursor`, `cursorHolderOf`). `loadNextPage` finds a
+  leave on a user action: a recycle, a sort out of Triage, a move, a restore, Curation's recycling; `keepingCursor`,
+  `cursorHolderOf`). `loadNextPage` finds a
   header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
   none, its reload bringing its own; a grid left empty with pages still to load is searched again. An element
   removed while the page after it is in flight holds the cursor too: the page lands after it, so with it gone the
@@ -1091,8 +1096,9 @@ empty value names nothing, so `routeOf` (`search-triggers.js`) searches it in Tr
 The block, the toolbar (`#searchControl`) and, in Triage, Triage's row (`#triageRow`, below) stick at the top of
 `#content`, one under the other: the block and the toolbar at `z-index: 2`, the row at 1, so it is under the toolbar and
 above the grid, whose group headers keep their own `z-index` inside `#assets`, an isolation root. Their heights vary (the
-path wraps, the name editor swaps in, the toolbar wraps, the row's text wraps and its summary and Curate All arrive after
-it), so `js/search-results/sticky-offsets.js` writes them on the fragment through one `ResizeObserver`. The results
+path wraps, the name editor swaps in, the toolbar wraps, the row's text wraps, the row itself wraps in a narrow pane, and
+its summary and buttons arrive after it and come and go), so `js/search-results/sticky-offsets.js` writes them on the
+fragment through one `ResizeObserver`. The results
 hydrator binds it again for every main fragment, which is when a row comes or goes:
 
 - `--results-title-height`: the title's height, the toolbar's `top`, 0 without a title
@@ -1111,7 +1117,9 @@ The toolbar is the lead (the total, then **Batch ops**), the controls (a search 
 offers "Similarity" first, **Context menus**) and the trail (the trash's Purge, `htmx/trashbin_header`); the layout is in
 `static/css/includes/search_results.css`. The crowded-pin panel hides the title, the toolbar
 and `#triageRow` (`static/css/htmx/map_view.css`): its map area would make the row the Triage-only notice, which the
-results behind the panel already answer for.
+results behind the panel already answer for. The server cannot tell the panel's request from a grid's with a map area,
+so the hidden row holds a second `#sortOutOfTriage`, as it holds a second notice; nothing looks the button up by its ID
+(its click is its own component's), and a selection made in the panel is moved by the button of the row behind it.
 
 In Triage, `#triageRow` follows the toolbar. For the whole of Triage it holds the Triage summary (**Triage summary**)
 and, for a Curate Permission holder, `#curateSequences`, centered together `--space-9` apart. The button opens Curation
@@ -1123,8 +1131,31 @@ a sort, a grouping and the map layout narrow nothing. Their row holds the Triage
 same search in Browse with the triaged assets shown, in a new tab. Its `href` is bound to the search params store's
 `allResultsQueryString()`, so it names every filter the search holds, its sort and its layout, with `triaged=true`, which
 a URL's filter wins without being remembered (**Search parameters**), and no grouping, since Sequence groups only Triage's frames. The
-row is outside `#searchControl` and sticks under it (above), so what it holds stays in reach while the grid scrolls; the
-button stays hidden until the count arrives and while it is zero.
+row is outside `#searchControl` and sticks under it (above), so what it holds stays in reach while the grid scrolls;
+Curate All stays hidden until the count arrives and while it is zero.
+
+Either row, the whole of Triage's or narrowed results', ends with `#sortOutOfTriage`, the button that sorts (the
+glossary's **Sort**; in the UI always "Move … out of Triage"): a small success action button, rendered for a holder of
+Organize and only over results that hold something (`total > 0`), so not in the row of an empty Triage, nor in a map's
+row over a search that matches nothing.
+
+- Its label and visibility are the `sortOutOfTriage` component's (`js/alpine/components/sort-out-of-triage.js`), read
+  off the `selectedAssets`, `resultsTotal` and `searchParams` stores. With a selection: "Move 12 selected out of
+  Triage". With none: "Move all 120 out of Triage", "Move all 10000+ out of Triage" for a capped total and "Move 1 out
+  of Triage" for one, the Sort dialog's wording (**Sort dialog**). With no selection it is hidden while the total is
+  zero (the grid's last cell has left) or the search has a description: a likeness ranking is never moved as a whole,
+  so a Describe search's results leave by selection alone.
+- A click announces `Const.events.sortOutOfTriageRequested` (the component's `request`), which
+  `js/listeners/triage.js` handles. The later clicks of a double click are dropped: the first has moved the selection,
+  and the button under the pointer by then offers the whole results.
+- With a selection the listener calls `assetActions.sortAssets` (**Nav refresh**): the selection is sorted on the
+  click, with no confirmation and no way back. With no selection a click does nothing yet: the whole results' path,
+  through the Sort dialog, is not wired.
+- The row is a centered, wrapping flex row (`static/css/includes/search_results.css`). The buttons keep their width
+  (`flex: none`) and the summary or the notice takes what they leave, up to its own width (`flex: 1 1 0` under
+  `max-width: max-content`), wrapping its text. So the row looks as it did wherever everything fits on one line, and
+  only a pane too narrow for the text at its narrowest beside the buttons puts the last of them on a line of its own,
+  the toolbar's `--space-6` between the lines.
 
 Narrowed Triage results that find nothing on the grid, flat or grouped, render no `#triageRow` at all: `#assets` holds
 the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`). The map keeps its row
@@ -1142,7 +1173,9 @@ state comes with a search; a grid emptied by moving its last cell out keeps show
 album, Remove from album while an album is shown, Add to location, Remove from location while one Location is
 (`searchParams.viewedLocationId()`, none for a search of several), Curate Selected for two assets or more, and Deselect
 all; in the trash, Purge, Restore and Deselect all. Each button shows only where the account holds its Permission in the
-page's view (the template comment; **Controls follow Permissions**). The count shows once, before Deselect all.
+page's view (the template comment; **Controls follow Permissions**). The count shows once, before Deselect all. Moving
+the selection out of Triage is not among them: it is the button of Triage's row (**Results title**), which words itself
+by the selection.
 
 The include renders twice, in the toolbar's lead and in the footer. The footer copy sits below its twin by CSS anchor
 positioning alone (`static/css/includes/batch_ops.css`: the toolbar copy is `anchor-name: --batch-ops`, the footer copy is
@@ -2346,6 +2379,8 @@ Where each control follows (each template's comment carries the detail):
   Recycle by `recyclesIn(view)`; Restore by `restores`, since the Trash holds assets recycled from a folder and from
   Triage alike and the server checks each; Curate Selected for a Curate Permission, and outside Triage for Recycle too,
   since the frames not picked are recycled; Purge and Purge recycle bin (`htmx/trashbin_header`) for Purge.
+- Triage's row (`includes/search_results`): the button that moves assets out of Triage for Organize, as its sort routes
+  are; Curate All for a Curate Permission (below).
 - Explorer (`js/common/folder-tree.js`, `album-list.js`, `location-list.js`): the ⋯ menus' actions and the add buttons
   for Organize, but a folder's Search here, every account's (**Context menus**). A menu with no action left is
   `buildNoMenuCell` (`js/common/context-menu-markup.js`), so the row keeps its grid columns; without Organize each tab
@@ -2392,11 +2427,17 @@ popover open, and `insertBefore` elsewhere, which closes it; so the Import page'
 Sequences to curate (`Const.state.sequencesToCurate`, **Curation**); and `peopleChanged`. Folder operations (add,
 rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
 
-`js/assets/asset-actions.js` owns the move, recycle, purge, restore and membership flows, and `js/dragdrop/` the
+`js/assets/asset-actions.js` owns the move, recycle, sort, purge, restore and membership flows, and `js/dragdrop/` the
 interact.js bindings; listeners reach them through `app.assetActions` / `app.searchDetailCoordinator`, and `FrontendApp`
-is the composition root that wires them. A restore answers `{restored, duplicates}`: an asset whose content was imported
-again after it was recycled stays in the Trash, so only the `restored` cells leave the grid and the snackbar warns about
-the rest. A move answers the same, since it takes an asset out of the Trash too: every cell but the `duplicates`' is
+is the composition root that wires them. A recycle and a sort out of Triage end the same way (`assetsLeftView`): the
+cells leave the grid, which lowers the total, the selection is cleared if it was what left, and every count reloads.
+A sort (`sortAssets`, `PUT /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the
+snackbar reports ("Moved 12 assets out of Triage", "Moved 1 asset out of Triage"). It can be fewer than were asked,
+since an asset recycled or sorted meanwhile is left out; none of the asked ones is in Triage any longer, so every
+cell leaves all the same. A refusal is an error in the snackbar and nothing leaves. A restore answers
+`{restored, duplicates}`: an asset whose content was imported again after it was recycled stays in the Trash, so only
+the `restored` cells leave the grid and the snackbar warns about the rest. A move answers the same, since it takes an
+asset out of the Trash too: every cell but the `duplicates`' is
 moved (and leaves the grid in the Trash, or in a folder's results, Browse's or Triage's, the destination is outside
 of), the duplicates stay
 selected while the moved ones are deselected, and `reportLeftInTrash` words both snackbars.

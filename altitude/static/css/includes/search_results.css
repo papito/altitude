@@ -40,17 +40,19 @@
 /* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
    js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
    toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
-   through. The summary and Curate All, or the Triage-only notice, sit on its center, the summary and Curate All the
-   scale's largest step apart; the summary wraps and Curate All keeps its own width. The transparent top border keeps
-   the height of the row's line */
+   through. What it holds sits on its center, the scale's largest step apart: the summary and Curate All, or the
+   Triage-only notice, then the button that moves assets out of Triage. The summary and the notice wrap their text and
+   the buttons keep their own width; a pane too narrow for them side by side wraps the row, the toolbar's gap between
+   its lines. The transparent top border keeps the height of the row's line */
 #triageRow {
   position: sticky;
   top: var(--results-toolbar-bottom, 0);
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: var(--space-9);
+  gap: var(--space-6) var(--space-9);
   padding: var(--space-6) var(--space-8);
   border-top: var(--border-hairline) transparent;
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
@@ -63,6 +65,14 @@
   position: absolute;
   inset: auto var(--space-8) 100%;
   border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+/* The row's text takes what its line's buttons leave, up to its own width, so the row stays centered. Its basis is
+   zero, so the row wraps only once the text at its narrowest no longer fits beside the buttons */
+#triageSummary,
+#triageOnlyNotice {
+  flex: 1 1 0;
+  max-width: max-content;
 }
 
 /* The Triage-only notice, laid out as the Triage summary is: its icon in the warning color, its text wrapping beside it.
@@ -149,8 +159,12 @@
   color: var(--theme-neutral-3);
 }
 
-#curateSequences {
+#curateSequences,
+#sortOutOfTriage {
   flex: none;
+}
+
+#curateSequences {
   padding-inline: var(--space-9);
 }
 

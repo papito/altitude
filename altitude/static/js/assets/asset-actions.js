@@ -41,6 +41,13 @@ function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
     )
 }
 
+/** The server's count of the assets it took out of Triage: those among the asked ones it still found there */
+function reportSorted(sorted) {
+    showSuccessSnackBar(
+        `Moved ${sorted === 1 ? "1 asset" : `${sorted} assets`} out of Triage`,
+    )
+}
+
 export function createAssetActions({
     context,
     reloadNav,
@@ -51,7 +58,9 @@ export function createAssetActions({
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
     // After every successful mutation. Album and Location counts too: recycling drops an asset from
-    // its albums and Locations
+    // its albums and Locations. A sort out of Triage moves an asset from Triage's counts to the
+    // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
+    // Sequence cleared, the Sequences to curate
     function refreshCounts() {
         reloadNav()
         reloadFolderCounts()
@@ -146,6 +155,21 @@ export function createAssetActions({
     }
 
     /**
+     * What follows once assets have left the view the grid shows (a recycle, a sort out of Triage):
+     * their cells leave the grid, the selection is cleared if it was what left, and every count
+     * reloads
+     */
+    function assetsLeftView(assetIds) {
+        removeAssetsFromGrid(assetIds)
+
+        if (shouldResetSelectedAssets(assetIds)) {
+            selectedAssets().reset()
+        }
+
+        refreshCounts()
+    }
+
+    /**
      * A move out of the trash answers as a restore does (`{restored, duplicates}`): an asset whose
      * content was imported again after it was recycled stays in the trash, so its cell stays too,
      * and stays selected
@@ -210,16 +234,33 @@ export function createAssetActions({
             } moved to the trash bin`
             showSuccessSnackBar(successMessage)
 
-            removeAssetsFromGrid(assetIds)
-
-            if (shouldResetSelectedAssets(assetIds)) {
-                selectedAssets().reset()
-            }
-
-            refreshCounts()
+            assetsLeftView(assetIds)
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets to trash: ${getHttpErrorMessage(error)}`,
+            )
+        }
+    }
+
+    /**
+     * Takes assets out of Triage for good. The server leaves out an asset that is no longer a live
+     * triaged one (recycled or sorted meanwhile) and answers how many it sorted, which the message
+     * reports; none of the asked ones is in Triage after it, so every cell leaves the grid.
+     */
+    async function sortAssets({ assetIds }) {
+        const payload = { assetIds }
+
+        try {
+            const response = await http.put(
+                `/api/asset/r/${context.getRepoId()}/sort`,
+                payload,
+            )
+            reportSorted(response.data.sorted)
+
+            assetsLeftView(assetIds)
+        } catch (error) {
+            showErrorSnackBar(
+                `Error moving assets out of Triage: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -414,6 +455,7 @@ export function createAssetActions({
         removeAssetsFromGrid,
         moveAssets,
         recycleAssets,
+        sortAssets,
         purgeAssets,
         restoreAssets,
         addAssetsToAlbum,

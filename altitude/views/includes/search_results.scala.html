@@ -198,7 +198,10 @@
    anywhere. The summary is `hx-preserve`, so it loads once and every later search that keeps it keeps it; a search that
    drops it drops it, and the next that renders it loads it again.
    Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. It waits for the count
-   and goes at zero. It is a Curate Permission's, as is every way into Curation. *@
+   and goes at zero. It is a Curate Permission's, as is every way into Curation.
+   The row ends, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
+   rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
+   total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on. *@
 @if(view == Const.Search.View.TRIAGE && !isEmptyTriage) {
 <div id="triageRow">
   @if(isNarrowed) {
@@ -222,6 +225,16 @@
           x-show="$store.sequencesToCurate.hasAny"
           @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
   }
+  }
+  @if(RequestContext.holds(Permission.Organize) && total > 0) {
+  <button id="sortOutOfTriage"
+          type="button"
+          class="action-button small success"
+          style="display: none"
+          x-data="sortOutOfTriage"
+          x-show="isOffered"
+          x-text="label"
+          @@click="request($event)"></button>
   }
 </div>
 }

@@ -449,7 +449,8 @@ _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
 The view of imported assets not yet sorted. A triaged asset moved into a
-folder stays in Triage; only sorting takes it out. The explorer there
+folder stays in Triage; only sorting takes it out, with the button that ends
+the row above its results. The explorer there
 manages folders, Locations and People, and searches each among the triaged
 assets alone; one with none in Triage shows the Triage empty state. The quick search typed there, and an Advanced search opened
 there, search the triaged assets alone.
@@ -479,7 +480,7 @@ _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage, how many of them have an Unknown person, and
 how many are in no Location; each of the last two counts above zero shows
-those assets.
+those assets. It is first in the row that ends with the button that sorts.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -487,8 +488,9 @@ The warning above Triage's results, in the Triage summary's place while they
 are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
-in a new tab. Narrowed results that find nothing on the grid show the Triage
-empty state instead.
+in a new tab. The button that sorts follows it in the same row. Narrowed
+results that find nothing on the grid show the Triage empty state instead,
+with no row and no button.
 _Avoid_: Banner, Filter warning.
 
 **Triage empty state**:

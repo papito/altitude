@@ -14,12 +14,13 @@ import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.Repository
 import altitude.core.util.TriageSubset
 
 /**
  * Triage's own routes (the Triage summary, and the sort of everything a Triage search matches: its confirmation dialog and the
- * dialog's submit), and what Triage's results show around the grid: the summary's host, the Triage-only notice, and the empty
- * state of narrowed results that find nothing
+ * dialog's submit), and what Triage's results show around the grid: the summary's host, the Triage-only notice, the button that
+ * moves assets out of Triage, and the empty state of narrowed results that find nothing
  */
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
 
@@ -30,15 +31,28 @@ import altitude.core.util.TriageSubset
       check = false
     )
 
-  /** A first page of Triage's results, unless `params` names another view */
-  private def results(host: String, params: Map[String, String]): String =
+  /** A first page of Triage's results, unless `params` names another view, as the logged-in user or the session of `cookies` */
+  private def results(host: String, params: Map[String, String], cookies: Map[String, HttpCookie] = testContext.cookies): String =
     requests
       .get(
         s"$host/htmx/search/r/${testContext.repository.persistedId}",
         params = Map("view" -> "triage") ++ params,
-        cookies = testContext.cookies
+        cookies = cookies
       )
       .text()
+
+  /** The session of a new account of `accountType` holding `permissions` in `library` */
+  private def session(
+      host: String,
+      library: Repository,
+      accountType: AccountType,
+      permissions: Permissions): Map[String, HttpCookie] = {
+    val account = testContext.persistUser(Some(testContext.makeUser().copy(accountType = accountType)))
+    testContext.grant(account, library, permissions)
+    cookiesOf(host, account)
+  }
+
+  private val allButOrganize = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask)
 
   /** The text a reader sees: the markup dropped and the white space collapsed */
   private def plain(html: String): String =
@@ -59,6 +73,18 @@ import altitude.core.util.TriageSubset
   private def emptyStateOf(page: String): String = {
     page should include(emptyStateStart)
     page.substring(page.indexOf(emptyStateStart))
+  }
+
+  private val sortButton = "sortOutOfTriage"
+
+  /**
+   * What Triage's row holds before the button that moves assets out of Triage, which must be the row's last element: the row's
+   * closing tag follows the button's
+   */
+  private def rowBeforeSortButton(page: String): String = {
+    val row = s"""(?s)<div id="triageRow">(.*?)<button id="$sortButton"[^>]*>.*?</button>\\s*</div>""".r.findFirstMatchIn(page)
+    withClue("No row ending with the button: ")(row.isDefined shouldBe true)
+    row.get.group(1)
   }
 
   private def triagedWithFaceOf(person: Person): Asset = {
@@ -420,6 +446,87 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("Triage's row ends with the button that moves assets out of Triage, for a holder of Organize alone") {
+
+    /**
+     * Setup:
+     *
+     * A Library with the folder "Trips", holding a triaged asset, and the folder "Empty", and four accounts logged in to it: a
+     * User holding Organize alone, a User holding every Permission, a User holding every Permission but Organize, and a Guest.
+     *
+     * Assertions:
+     *
+     * For the User holding Organize alone, the whole of Triage's results, on the grid and on the map, and the results narrowed to
+     * Trips each hold the button, a small success action button, as the last thing in Triage's row: after the summary's host, or
+     * after the Triage-only notice. For the User holding every Permission it follows Curate All. The User without Organize is
+     * shown the same rows with no button. The Guest is refused Triage, and Browse shows them none.
+     *
+     * Edge cases:
+     *
+     * The button is rendered only over results that hold something: Triage narrowed to Empty has none, neither on the grid, where
+     * the empty state stands in for the row, nor on the map, whose row keeps the notice; and once the asset is sorted the whole
+     * of Triage keeps its row and the summary's host with no button. Browse showing the triaged asset holds none, and neither
+     * does the Trash.
+     */
+    val library = testContext.persistRepository()
+
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val empty = testApp.service.folder.add("Empty")
+        val asset = triagedIn(trips)
+
+        val organizer = session(host, library, AccountType.User, Permissions.of(Permission.Organize))
+        val holderOfAll = session(host, library, AccountType.User, Permissions.all)
+        val withoutOrganize = session(host, library, AccountType.User, allButOrganize)
+        val guest = session(host, library, AccountType.Guest, Permissions.none)
+
+        val whole = List(Map.empty[String, String], Map("layout" -> "map"))
+        val inTrips = Map("folderId" -> trips.persistedId)
+
+        for (params <- whole) withClue(params) {
+          val page = results(host, params, organizer)
+          rowBeforeSortButton(page) should include("""id="triageSummary"""")
+          page should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
+
+          rowBeforeSortButton(results(host, params, holderOfAll)) should include("""id="curateSequences"""")
+        }
+        rowBeforeSortButton(results(host, inTrips, organizer)) should include("""id="triageOnlyNotice"""")
+
+        for (params <- whole :+ inTrips) withClue(params) {
+          val page = results(host, params, withoutOrganize)
+          page should include("""id="triageRow"""")
+          (page should not).include(sortButton)
+        }
+
+        val refused = requests.get(
+          s"$host/htmx/search/r/${library.persistedId}",
+          params = Map("view" -> "triage"),
+          cookies = guest,
+          check = false)
+        refused.statusCode shouldBe 403
+        (results(host, Map("view" -> "repository"), guest) should not).include(sortButton)
+
+        val inEmpty = Map("folderId" -> empty.persistedId)
+        val emptyGrid = results(host, inEmpty, organizer)
+        emptyGrid should include(emptyStateStart)
+        (emptyGrid should not).include(sortButton)
+        val emptyMap = results(host, inEmpty + ("layout" -> "map"), organizer)
+        emptyMap should include("""id="triageOnlyNotice"""")
+        (emptyMap should not).include(sortButton)
+
+        val inBrowse = results(host, Map("view" -> "repository", "triaged" -> "true"), organizer)
+        inBrowse should include(s"""id="asset-${asset.persistedId}"""")
+        (inBrowse should not).include(sortButton)
+        (results(host, Map("view" -> "trashbin"), organizer) should not).include(sortButton)
+
+        testApp.service.library.sortAssets(Set(asset.persistedId)) shouldBe 1
+        val nothingLeft = results(host, Map.empty, organizer)
+        nothingLeft should include("""id="triageSummary"""")
+        (nothingLeft should not).include(sortButton)
+    }
+  }
+
   test("The sort dialog says how many assets its search takes out of Triage, and that nothing puts them back") {
 
     /**
@@ -670,11 +777,6 @@ import altitude.core.util.TriageSubset
 
     withServer(App) {
       host =>
-        def session(accountType: AccountType, permissions: Permissions): Map[String, HttpCookie] = {
-          val account = testContext.persistUser(Some(testContext.makeUser().copy(accountType = accountType)))
-          testContext.grant(account, library, permissions)
-          cookiesOf(host, account)
-        }
         def sortSelection(cookies: Map[String, HttpCookie]) =
           requests.put(
             s"$host/api/asset/r/$repoId/sort",
@@ -684,10 +786,10 @@ import altitude.core.util.TriageSubset
             check = false
           )
 
-        val allButOrganize = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask)
         val refused = List(
-          "a User without Organize" -> session(AccountType.User, allButOrganize),
-          "a Guest" -> session(AccountType.Guest, Permissions.none))
+          "a User without Organize" -> session(host, library, AccountType.User, allButOrganize),
+          "a Guest" -> session(host, library, AccountType.Guest, Permissions.none)
+        )
         for ((who, cookies) <- refused) withClue(s"$who: ") {
           val selection = sortSelection(cookies)
           selection.statusCode shouldBe 403
@@ -699,7 +801,7 @@ import altitude.core.util.TriageSubset
           stillTriaged(asset) shouldBe Set(asset.persistedId)
         }
 
-        val organizer = session(AccountType.User, Permissions.of(Permission.Organize))
+        val organizer = session(host, library, AccountType.User, Permissions.of(Permission.Organize))
         plain(sortDialog(host, cookies = organizer).text()) should startWith("1 asset leaves Triage.")
         val sorted = sortSelection(organizer)
         sorted.statusCode shouldBe 200

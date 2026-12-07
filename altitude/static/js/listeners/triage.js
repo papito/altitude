@@ -1,14 +1,29 @@
+import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 
 /**
- * The Triage summary, in Triage's row under the results toolbar, loads once and is reloaded after
- * any change it counts. `peopleChanged` covers asset mutations, Person changes and Face corrections, any of which can make a
- * Person Unknown or named or take an asset out of triage.
+ * Triage's row under the results toolbar. The Triage summary loads once and is reloaded after any
+ * change it counts: `peopleChanged` covers asset mutations, Person changes and Face corrections,
+ * any of which can make a Person Unknown or named or take an asset out of triage. The row's button
+ * moves a selection out of Triage on the click, with no confirmation.
  */
 export function registerTriageListeners(app) {
     document.body.addEventListener(Const.events.peopleChanged, () => {
         app.reloadTriageSummary()
     })
+
+    document.body.addEventListener(
+        Const.events.sortOutOfTriageRequested,
+        () => {
+            const selectedAssets = Alpine.store(Const.state.selectedAssets)
+
+            if (!selectedAssets.isEmpty) {
+                app.assetActions.sortAssets({
+                    assetIds: selectedAssets.toArray(),
+                })
+            }
+        },
+    )
 }
 
 // Whether a reload is already asked for in the running task
