@@ -90,6 +90,22 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     ids
 
   /**
+   * Whether an add dialog was opened in Triage, by the view the explorer requested it with (`Api.Field.Search.VIEW`): Triage's
+   * name alone. Any other value, and none, is Browse, so a missing or unknown view never marks what is added as triaged.
+   */
+  def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
+
+  /** [[openedInTriage]] of an add dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
+  def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
+
+  /**
+   * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
+   * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
+   */
+  def addedDetail(adopted: Boolean, name: String): ujson.Obj =
+    ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)
+
+  /**
    * A JSON body's array of IDs under `field`, every one a UUID, since each reaches a statement. A missing field, one that is no
    * array, an entry that is no string or no UUID is a [[ValidationException]] naming the field, a 400 under [[answeringJson]].
    */

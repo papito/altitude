@@ -253,6 +253,221 @@ import altitude.core.Const
     }
   }
 
+  test("The add Location and add Category dialogs carry the view they were opened in, Browse's for any view but Triage") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and each of the two add dialogs requested with each view.
+     *
+     * Assertions:
+     *
+     * Requested with Triage's view, the form's hidden view field is Triage's. A blank name submitted with that field answers
+     * either form with the field still Triage's.
+     *
+     * Edge cases:
+     *
+     * Requested with Browse's view, the Trash's, an unknown view or none, the field is Browse's.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val view = Api.Field.Search.VIEW
+        def dialog(path: String, opened: Option[String]): String = {
+          val response = requests.get(
+            s"$host/htmx/location/r/$repoId/dialogs/$path",
+            params = opened.map(view -> _).toMap,
+            cookies = testContext.cookies,
+            check = false)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+        def post(path: String, json: ujson.Obj) = requests.post(
+          s"$host/htmx/location/r/$repoId/$path",
+          headers = jsonHeaders,
+          data = json.toString,
+          cookies = testContext.cookies,
+          check = false)
+
+        for (path <- List("add-location", "add-category")) withClue(s"[$path]: ") {
+          dialog(path, Some(Const.Search.View.TRIAGE)) should include(viewField(Const.Search.View.TRIAGE))
+          for (opened <- List(Some(Const.Search.View.DEFAULT), Some(Const.Search.View.TRASHBIN), Some("bogus"), None))
+            withClue(s"[$opened]: ") {
+              dialog(path, opened) should include(viewField(Const.Search.View.DEFAULT))
+            }
+        }
+
+        val blank = ujson.Obj("name" -> " ", "latitude" -> "1", "longitude" -> "2", view -> Const.Search.View.TRIAGE)
+        for ((path, form) <- List("add" -> "addLocation", "add-category" -> "addCategory")) withClue(s"[$path]: ") {
+          val refused = post(path, blank)
+          validation(refused, form)
+          refused.text() should include(viewField(Const.Search.View.TRIAGE))
+        }
+    }
+  }
+
+  test("A Location and a Category added from Triage's dialogs are triaged, and those added from any other view are not") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. A Location and a Category are added with the form's view field set to Triage's, to Browse's,
+     * to the Trash's, to an unknown view, and left out.
+     *
+     * Assertions:
+     *
+     * Each add succeeds with a success detail that says nothing was adopted and names the row as stored, trimmed. Only the
+     * Location and the Category added with Triage's view are triaged.
+     *
+     * Edge cases:
+     *
+     * Those added with Browse's view are not triaged although the body also says that triaged items are shown: the switch plays
+     * no part.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        def post(path: String, json: ujson.Obj) = requests.post(
+          s"$host/htmx/location/r/$repoId/$path",
+          headers = jsonHeaders,
+          data = json.toString,
+          cookies = testContext.cookies,
+          check = false)
+        val views: List[(String, List[(String, ujson.Value)])] = List(
+          "Triage" -> List(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE),
+          "Browse" -> List(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT, Api.Field.Search.TRIAGED -> "true"),
+          "Trash" -> List(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN),
+          "Unknown" -> List(Api.Field.Search.VIEW -> "bogus"),
+          "Missing" -> Nil
+        )
+
+        for ((label, fields) <- views) withClue(s"[$label]: ") {
+          val location = ujson.Obj("name" -> s" $label place ", "latitude" -> "1.5", "longitude" -> "2.5")
+          val category = ujson.Obj("name" -> s" $label category ")
+          fields.foreach {
+            (field, value) =>
+              location(field) = value
+              category(field) = value
+          }
+          for ((path, json, name) <- List(("add", location, s"$label place"), ("add-category", category, s"$label category"))) {
+            val response = post(path, json)
+            response.statusCode shouldBe 200
+            response.text() shouldBe ""
+            successDetail(response)(Api.Field.ADOPTED).bool shouldBe false
+            successDetail(response)(Api.Field.ADDED_NAME).str shouldBe name
+          }
+        }
+
+        val triaged = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
+        triaged shouldBe Set("Triage place", "Triage category")
+        testApp.service.location.getAll.size shouldBe 10
+    }
+  }
+
+  test("Adding in Browse the name of a Triaged Location or Category succeeds, saying it was adopted") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with, added in Triage, the Category Italy, the Location Rome under it pinned at 41.9, 12.5,
+     * the Categories Spain and Nordics and the Location Oslo, and, added in Browse, the Location Paris. ROME is added with
+     * Browse's view at another pin and at the top level, and SPAIN as a Category with Browse's view.
+     *
+     * Assertions:
+     *
+     * Both adds succeed like any other, and each success detail says the row was adopted and names it as stored. Rome's also
+     * names Italy, the Category it is in, for the list to expand. Rome keeps its pin and its Category, and neither it, Italy nor
+     * Spain is triaged any more. No row was added.
+     *
+     * Edge cases:
+     *
+     * A name a triaged row holds is still refused where nothing adopts it, each time in words that name the Triaged Location or
+     * the Triaged Category: a Category added in Browse under Oslo's name, a Location added in Triage under it, and Paris renamed
+     * to it answer their forms with the error, as does a Location added in Browse under Nordics' name. Oslo and Nordics stay
+     * triaged. Spain's name, once Spain is adopted, is refused with no word of Triage.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy", fromTriage = true)
+        val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId), fromTriage = true)
+        val spain = locations.addCategory("Spain", fromTriage = true)
+        val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
+        val nordics = locations.addCategory("Nordics", fromTriage = true)
+        val parisLocation = locations.addLocation("Paris", 48.85, 2.35)
+        val before = locations.getAll.size
+        val view = Api.Field.Search.VIEW
+        def send(method: requests.Requester, path: String, json: ujson.Obj) = method(
+          s"$host/htmx/location/r/$repoId/$path",
+          headers = jsonHeaders,
+          data = json.toString,
+          cookies = testContext.cookies,
+          check = false)
+        def place(name: String, opened: String) =
+          ujson.Obj("name" -> name, "latitude" -> "1.5", "longitude" -> "2.5", "categoryId" -> "", view -> opened)
+
+        val adoptedLocation = send(requests.post, "add", place("ROME", Const.Search.View.DEFAULT))
+
+        adoptedLocation.statusCode shouldBe 200
+        adoptedLocation.text() shouldBe ""
+        successDetail(adoptedLocation)(Api.Field.ADOPTED).bool shouldBe true
+        successDetail(adoptedLocation)(Api.Field.ADDED_NAME).str shouldBe "Rome"
+        successDetail(adoptedLocation)(Api.Field.Location.CATEGORY_ID).str shouldBe italy.persistedId
+        val stored = locations.getById(rome.persistedId)
+        stored.latitude shouldBe Some(41.9)
+        stored.longitude shouldBe Some(12.5)
+        stored.categoryId shouldBe Some(italy.persistedId)
+        stored.isTriaged shouldBe false
+        locations.getById(italy.persistedId).isTriaged shouldBe false
+
+        val adoptedCategory =
+          send(requests.post, "add-category", ujson.Obj("name" -> "SPAIN", view -> Const.Search.View.DEFAULT))
+
+        adoptedCategory.statusCode shouldBe 200
+        adoptedCategory.text() shouldBe ""
+        successDetail(adoptedCategory)(Api.Field.ADOPTED).bool shouldBe true
+        successDetail(adoptedCategory)(Api.Field.ADDED_NAME).str shouldBe "Spain"
+        locations.getById(spain.persistedId).isTriaged shouldBe false
+        locations.getAll.size shouldBe before
+
+        val otherKind = send(requests.post, "add-category", ujson.Obj("name" -> "oslo", view -> Const.Search.View.DEFAULT))
+        val inTriage = send(requests.post, "add", place("OSLO", Const.Search.View.TRIAGE))
+        val renamed = send(requests.put, "rename", ujson.Obj("id" -> parisLocation.persistedId, "name" -> "oslo"))
+        for ((response, form) <- List(otherKind -> "addCategory", inTriage -> "addLocation", renamed -> "renameLocation"))
+          withClue(s"[$form]: ") {
+            validation(response, form)
+            response.text() should include(Const.Msg.Err.LOCATION_NAME_TRIAGED)
+          }
+
+        val overCategory = send(requests.post, "add", place("nordics", Const.Search.View.DEFAULT))
+        validation(overCategory, "addLocation")
+        overCategory.text() should include(Const.Msg.Err.CATEGORY_NAME_TRIAGED)
+
+        val overAdopted = send(requests.post, "add", place("spain", Const.Search.View.DEFAULT))
+        validation(overAdopted, "addLocation")
+        (overAdopted.text() should not).include("Triaged")
+
+        locations.getById(oslo.persistedId).isTriaged shouldBe true
+        locations.getById(nordics.persistedId).isTriaged shouldBe true
+        locations.getById(parisLocation.persistedId).name shouldBe "Paris"
+        locations.getAll.size shouldBe before
+    }
+  }
+
+  /** The hidden field an add dialog carries its view in */
+  private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
+
+  /** The JSON a dialog operation's success adds to its declared detail */
+  private def successDetail(response: requests.Response): ujson.Value =
+    ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
+
   test("Missing or malformed action IDs are 400s, and foreign Location dialogs and mutations are 404s") {
 
     /**

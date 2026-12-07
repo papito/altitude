@@ -198,7 +198,7 @@ each at an alpha in relative color syntax, so it holds in either theme:
 - The nav's Triage entry stays `--success-color`, and its Trash entry `--warning-color`.
 
 **The explorer in Triage** — In Triage the explorer still manages what it lists, but a search finds only triaged assets
-(the glossary's **Triage**). Its tabs differ from Browse's in four ways, none of them in the tabs' markup or renderers:
+(the glossary's **Triage**). Its tabs differ from Browse's in five ways, none of them in the tabs' markup or renderers:
 
 - A search trigger naming a folder (its name, a leaf's icon, a Results title crumb), a Person or a Location searches
   Triage scoped to it, and one with no triaged asset (a folder's own or its subfolders') shows the empty state
@@ -211,6 +211,9 @@ each at an alpha in relative color syntax, so it holds in either theme:
 - Everything keeps its Browse cursor except the root folder's name and icon, which do nothing: `pages/index.css` sets
   `cursor: default` over `folders.css`'s pointer.
 - The **Triage summary** is not the explorer's: it sits in Triage's row under the results toolbar (**Triage summary**).
+- What is added there is triaged: a folder is a Triaged folder, a Location or a Category a Triaged Location (the
+  glossary's terms). The add dialogs carry the page's view to the server, which decides (**Explorer action dialogs**);
+  the renderers send it in every view, and no control differs.
 
 ## JS Directory ↔ Template Mapping
 
@@ -794,8 +797,8 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
   dialogs are popovers. Delete returns focus to `#addLocationBtn`, because the row goes away.
 - Every dialog event reloads the list; `locationDeleted` also reloads the Triage summary, since the Location's assets
   may now be in no Location. After an add the listener expands the category the new Location went into
-  (`expandLocationCategory`, from the success detail's `categoryId`); a move into a collapsed category leaves it
-  collapsed, as moving a folder under a collapsed parent does.
+  (`expandLocationCategory`, from the success detail's `categoryId`, an adopted Location's own: **Explorer action
+  dialogs**); a move into a collapsed category leaves it collapsed, as moving a folder under a collapsed parent does.
 - Deleting a Location the search names drops it from the search (`replaceId("locationId", id, null)`) and searches
   again, keeping the other filters. Deleting a category leaves its Locations at the top level.
 
@@ -969,6 +972,19 @@ Rename's input).
   control and leaves the popover where it is. Dismissal follows the popover's rules (**Modals**).
 - A folder's Delete (`htmx/delete_folder_dialog`) warns when Watch folders sort files into the folder or one below it.
   They pause until the folder is restored or an Admin gives them another destination (**Import page**).
+- The three Add dialogs (folder, Location, category) know the view they were opened in. Their triggers send the page's
+  view with the dialog request (`context.viewVals()`, among the trigger's `hx-vals`; nothing on a page with no view),
+  and the form carries it back as a hidden `view` field (`includes/view_field`), which a validation replacement keeps.
+  Only Triage's view makes what is added triaged; the server reads any other value, or none, as Browse (**Triaged
+  folders and Locations** in `altitude/AGENTS.md`).
+- An add in Browse under a name a Triaged folder, or a Triaged Location of the same kind, holds adds nothing: that row
+  enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads
+  and shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and
+  the `folderAdded`, `locationAdded` and `categoryAdded` listeners say an adoption in the snackbar: `Triaged folder
+  "Trips" already existed and is now in Browse`, the same for `Triaged Category`, and for `Triaged Location` followed by
+  `It kept its pin and Category.` or `It kept its pin and stays at the top level.`, since the pin and the Category the
+  form asked for were dropped. The refusals that name a Triaged holder (an add in Triage, a rename, another kind's
+  name) are the server's words in the form's name error, and a folder move's 409 in the warning snackbar.
 
 **New library dialog** — `htmx/new_library_dialog` is the Library menu's "New library…" action, for an Admin or an
 account with the Create Libraries flag, opened in the popover host below the nav's Browse trigger. It is a one-field
@@ -2674,7 +2690,7 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 
 | File | Purpose |
 |---|---|
-| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), and the grid's metadata fields (**Metadata field visibility**) |
+| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed folder, album and Location (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), and the grid's metadata fields (**Metadata field visibility**) |
 | `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the tooltip, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |

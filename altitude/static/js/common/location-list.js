@@ -161,6 +161,9 @@ function _ensureAddControls(repoId) {
     // Without Organize both hosts stay empty
     if (!context.holds(Const.permission.organize)) return
 
+    // The add dialogs carry the view to their adds: what is added in Triage is a Triaged Location
+    const vals = context.viewVals()
+
     actionsEl.appendChild(
         buildModalTriggerCtrl({
             triggerId: "addLocationBtn",
@@ -168,6 +171,7 @@ function _ensureAddControls(repoId) {
             buttonClass: "action-button small",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
+            vals,
             host: ModalHost.general,
         }),
     )
@@ -177,6 +181,7 @@ function _ensureAddControls(repoId) {
             label: "Add category",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-category`,
+            vals,
             buttonClass: "action-button small",
         }),
     )
@@ -189,6 +194,7 @@ function _ensureAddControls(repoId) {
             buttonClass: "action-button primary",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
+            vals,
             host: ModalHost.general,
         }),
     )

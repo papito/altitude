@@ -1,7 +1,7 @@
 @import altitude.core.Api
 @import altitude.core.RequestContext
 
-@(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
+@(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false)
 
 @* A validation response replaces this form, keeping its values and errors. *@
 <form action="#"
@@ -32,5 +32,6 @@
         @if(fieldErrors.contains(Api.Field.Location.NAME)) {
             <div class="error">@{ fieldErrors(Api.Field.Location.NAME) }</div>
         }
+        @includes.html.view_field(fromTriage)
     </div>
 </form>

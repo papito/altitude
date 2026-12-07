@@ -22,12 +22,13 @@ import altitude.core.routes.decorators.requirePermission
 class FolderActionController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/folder"
 
+  /** The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged folder */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-folder")
-  def showAddFolderDialog(repoId: String, parentId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.add_folder_dialog(parentId = parentId)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+  def showAddFolderDialog(repoId: String, parentId: String, view: Option[String] = None)(using
+      request: Request): Response[String] =
+    htmlResponse(htmx.html.add_folder_dialog(parentId = parentId, fromTriage = openedInTriage(view)))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -65,7 +66,11 @@ class FolderActionController(using logger: Logger) extends BaseController:
     val payload = "<!doctype html>" + htmx.html.folders()
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
-  /** A parent that is no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409 */
+  /**
+   * A parent that is no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409.
+   * The folder is a Triaged folder when the form's view is Triage's. In any other view a name a Triaged folder holds there adds
+   * nothing and takes that folder into Browse, which the success detail says (`addedDetail`).
+   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(f"/$prefix/r/:repoId/add")
@@ -85,12 +90,14 @@ class FolderActionController(using logger: Logger) extends BaseController:
     )
 
     val jsonIn: ujson.Obj = dataScrubber.scrub(unscrubbedJson.get)
+    val fromTriage = submittedInTriage(jsonIn)
 
     def responseWithValidationErrors(errors: Map[String, String], parentId: String): Response[String] =
       val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
         fieldErrors = errors,
         formJson = jsonIn,
-        parentId = parentId
+        parentId = parentId,
+        fromTriage = fromTriage
       )
       dialogFormValidationResponse(payload)
 
@@ -102,21 +109,23 @@ class FolderActionController(using logger: Logger) extends BaseController:
     val folderName = jsonIn(Api.Field.Folder.NAME).str
     val parentId = jsonIn(Api.Field.Folder.PARENT_ID).str
 
-    try App.altitude.service.folder.add(folderName, parentId = Some(parentId))
-    catch
-      // The name rule applied to the normalized name (`Validators.validName`)
-      case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap, parentId = parentId)
-      case ex: DuplicateException =>
-        val message = ex.message.getOrElse("Folder name already exists at this level")
-        return responseWithValidationErrors(Map(Api.Field.Folder.NAME -> message), parentId = parentId)
-      case _: NotFoundException =>
-        logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is no folder of the repository")
-        return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_NOT_FOUND), parentId)
-      case refused: IllegalOperationException if refused.msg == C.Msg.Err.PARENT_FOLDER_IN_TRASH =>
-        logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is in the Trash")
-        return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_IN_TRASH), parentId)
+    val added =
+      try App.altitude.service.folder.addOrAdopt(folderName, parentId = Some(parentId), fromTriage = fromTriage)
+      catch
+        // The name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap, parentId = parentId)
+        // A Triaged folder of the name refuses an add made in Triage in words of its own
+        case ex: DuplicateException =>
+          val message = ex.message.getOrElse("Folder name already exists at this level")
+          return responseWithValidationErrors(Map(Api.Field.Folder.NAME -> message), parentId = parentId)
+        case _: NotFoundException =>
+          logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is no folder of the repository")
+          return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_NOT_FOUND), parentId)
+        case refused: IllegalOperationException if refused.msg == C.Msg.Err.PARENT_FOLDER_IN_TRASH =>
+          logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is in the Trash")
+          return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_IN_TRASH), parentId)
 
-    cask.Response("", 200, Seq(("Content-Type", "text/html")))
+    dialogSuccessResponse(addedDetail(added.adopted, added.row.name))
 
   /** The root folder is a 409 */
   @requireLogin()

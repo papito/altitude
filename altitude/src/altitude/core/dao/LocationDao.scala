@@ -27,3 +27,9 @@ trait LocationDao extends MembershipDao[Location]:
 
   /** Returns how many moved */
   def moveChildrenToRoot(categoryId: String): Int
+
+  /**
+   * Clears the triaged flag of the Locations and of their Categories, writing only those that still carry it, locked in ID order;
+   * how many it wrote. A Category named by its own ID is written alone, not its Locations.
+   */
+  def clearTriaged(locationIds: Set[String]): Int

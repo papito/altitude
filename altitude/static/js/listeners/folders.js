@@ -62,6 +62,13 @@ export function registerFolderListeners(app) {
 
         // Expand the parent so the newly added folder is visible; `expand()` ignores root
         Folder.find(event.detail.parentId)?.expand()
+
+        // In Browse, a name a Triaged folder holds adds nothing: that folder enters Browse instead
+        if (event.detail.adopted) {
+            showSuccessSnackBar(
+                `Triaged folder "${event.detail.name}" already existed and is now in Browse`,
+            )
+        }
     })
 
     document.body.addEventListener(

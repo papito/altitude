@@ -139,7 +139,7 @@ function _ensureAddControl(rootFolder, repoId) {
             label: "Add folder",
             iconClass: "fas fa-plus",
             url: `/htmx/folder/r/${repoId}/dialogs/add-folder`,
-            vals: { parentId: rootFolder.id },
+            vals: { parentId: rootFolder.id, ...context.viewVals() },
             buttonClass: "action-button small",
         }),
     )
@@ -438,7 +438,8 @@ function _folderActions(folder) {
         {
             label: "Add folder",
             dialog: "add-folder",
-            vals: { parentId: folder.id },
+            // The dialog carries the view to its add: a folder added in Triage is a Triaged folder
+            vals: { parentId: folder.id, ...context.viewVals() },
         },
     ]
 

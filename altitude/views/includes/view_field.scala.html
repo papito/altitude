@@ -1,0 +1,7 @@
+@import altitude.core.Api
+@import altitude.core.Const
+
+@* The view an add dialog was opened in, as the hidden field its submit carries back: what is added in Triage is a Triaged
+   folder or a Triaged Location. Any view but Triage is written as Browse's. *@
+@(fromTriage: Boolean)
+<input type="hidden" name="@{ Api.Field.Search.VIEW }" value="@{ if (fromTriage) Const.Search.View.TRIAGE else Const.Search.View.DEFAULT }">

@@ -45,6 +45,16 @@ export const context = {
     },
 
     /**
+     * The page's view as a request value, `{ view }`, for an add dialog, whose form carries it back: what
+     * is added in Triage is a Triaged folder or a Triaged Location. Empty on a page with no view,
+     * since a null would go out as `view=null`.
+     */
+    viewVals: function () {
+        const view = Alpine.store(Const.state.currentView)?.view
+        return view ? { view } : {}
+    },
+
+    /**
      * The folder being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */

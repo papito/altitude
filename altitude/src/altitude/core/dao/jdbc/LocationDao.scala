@@ -180,6 +180,31 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       .map(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])
       .toSet
 
+  override def clearTriaged(locationIds: Set[String]): Int =
+    // The rows are locked in ID order by the subquery before the update writes them: the update's own scan would lock them in
+    // its scan's order, and two writers of the same Locations and Categories in different orders can deadlock
+    val sql = s"""
+      UPDATE $tableName
+         SET ${FieldConst.Location.IS_TRIAGED} = ?
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} IN (
+               SELECT ${FieldConst.ID}
+                 FROM $tableName
+                WHERE ${FieldConst.REPO_ID} = ?
+                  AND ${FieldConst.Location.IS_TRIAGED} = ?
+                  AND (${FieldConst.ID} $inIdSet
+                       OR ${FieldConst.ID} IN (
+                            SELECT ${FieldConst.Location.CATEGORY_ID}
+                              FROM $tableName
+                             WHERE ${FieldConst.REPO_ID} = ?
+                               AND ${FieldConst.ID} $inIdSet))
+                ORDER BY ${FieldConst.ID} $forNoKeyUpdate)
+    """
+
+    val repositoryId = RequestContext.getRepository.persistedId
+    val ids = idSet(locationIds)
+    updateByBySql(sql, List(nativeBool(false), repositoryId, repositoryId, nativeBool(true), ids, repositoryId, ids))
+
   override def moveChildrenToRoot(categoryId: String): Int =
     val children = new Query().add(FieldConst.Location.CATEGORY_ID -> categoryId)
     updateByQuery(children, Map(FieldConst.Location.CATEGORY_ID -> None))

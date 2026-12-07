@@ -137,6 +137,34 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
   override def lockTree(): Unit = advisoryLock(s"folder-tree:${RequestContext.getRepository.persistedId}")
 
+  override def clearTriaged(folderIds: Set[String]): Int =
+    // The climb is a `UNION`, which keeps a folder once however often it is reached, so it ends at the root, its own parent, and
+    // at a folder a cycle stored in the tree comes back to
+    val sql = s"""
+      WITH RECURSIVE entering AS (
+        SELECT ${FieldConst.ID}, ${FieldConst.Folder.PARENT_ID}
+          FROM $tableName
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${FieldConst.ID} $inIdSet
+
+        UNION
+
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+          JOIN entering e
+            ON f.${FieldConst.ID} = e.${FieldConst.Folder.PARENT_ID}
+         WHERE f.${FieldConst.REPO_ID} = ?
+      )
+      UPDATE $tableName
+         SET ${FieldConst.Folder.IS_TRIAGED} = ?
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Folder.IS_TRIAGED} = ?
+         AND ${FieldConst.ID} IN (SELECT ${FieldConst.ID} FROM entering)
+    """
+
+    val repositoryId = RequestContext.getRepository.persistedId
+    updateByBySql(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
+
   /** Every live folder below `parentId`, never the root; does not return the child counts */
   def getChildrenRecursive(parentId: String): List[Folder] =
     val sql = s"""

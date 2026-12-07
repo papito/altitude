@@ -1,7 +1,7 @@
 @import altitude.core.Api
 @import altitude.core.RequestContext
 
-@(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String)
+@(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String, fromTriage: Boolean = false)
 
 @* A validation response replaces this form, keeping its values and errors. *@
 <form action="#"
@@ -35,6 +35,7 @@
         }
 
         <input type="hidden" name="@{ Api.Field.Folder.PARENT_ID }" value="@{ parentId }">
+        @includes.html.view_field(fromTriage)
         @* A parent that is no folder of the repository cannot be fixed in the form, so its error shows under the name *@
         @if(fieldErrors.contains(Api.Field.Folder.PARENT_ID)) {
             <div class="error">@{ fieldErrors(Api.Field.Folder.PARENT_ID) }</div>

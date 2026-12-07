@@ -25,12 +25,33 @@ export function registerLocationListeners(app) {
             expandLocationCategory(event.detail?.categoryId)
             // The first Location hides the empty-state button that opened the dialog
             focusAddLocationControlIfFocusLost()
+
+            // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
+            // instead, where it was, so the pin and the Category the form asked for are dropped
+            if (event.detail?.adopted) {
+                const kept = event.detail.categoryId
+                    ? "It kept its pin and Category."
+                    : "It kept its pin and stays at the top level."
+                showSuccessSnackBar(
+                    `Triaged Location "${event.detail.name}" already existed and is now in Browse. ${kept}`,
+                )
+            }
         },
     )
 
-    document.body.addEventListener(Const.events.categoryAdded, async () => {
-        await reloadLocationList(repoId())
-    })
+    document.body.addEventListener(
+        Const.events.categoryAdded,
+        async (event) => {
+            await reloadLocationList(repoId())
+
+            // As a Location's add: a triaged Category of the name enters Browse instead
+            if (event.detail?.adopted) {
+                showSuccessSnackBar(
+                    `Triaged Category "${event.detail.name}" already existed and is now in Browse`,
+                )
+            }
+        },
+    )
 
     document.body.addEventListener(Const.events.locationRenamed, async () => {
         await reloadLocationList(repoId())
