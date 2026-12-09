@@ -1228,7 +1228,8 @@ a sort, a grouping and the map layout narrow nothing. Their row holds the Triage
 `.notice.warning.triage-only-notice` laid out as the summary is): "Only showing Triage results." and "Show all results (in new tab)", a link opening the
 same search in Browse with the triaged assets shown, in a new tab. Its `href` is bound to the search params store's
 `allResultsQueryString()`, so it names every filter the search holds, its sort and its layout, with `triaged=true`, which
-a URL's filter wins without being remembered (**Search parameters**), and no grouping, since Sequence groups only Triage's frames. The
+the new tab keeps as its own triage filter wherever it goes, while the browser's choice stays as it was (**Search
+parameters**), and no grouping, since Sequence groups only Triage's frames. The
 row is outside `#searchControl` and sticks under it (above), so what it holds stays in reach while the grid scrolls;
 Curate All stays hidden until the count arrives and while it is zero.
 
@@ -2317,7 +2318,7 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   coalesces a fast close and reopen. The request carries the filters in force (`searchParams.filters()`; none without a
   store), so the server names the chips, the quick search input's text as `q`, and the `view` and `triaged` of the
   search the panel will run (`pickOfPanelSearch`): in Triage the Triage view; in Browse the repository view with the
-  triage filter in force; anywhere else the repository view with the choice remembered in the browser
+  triage filter in force; anywhere else the repository view with the remembered choice, the tab's or the browser's
   (`rememberedTriaged`), for a member alone (`context.seesTriaged()`), since a Guest is refused the filter. A folder's
   Search here is Triage's from Triage, as any opening there is.
 
@@ -2820,7 +2821,7 @@ text, newest import without).
   `viewedPersonId()` and `viewedLocationId()` are none when a search names several.
 
 **A pick lasts one search.** `replaceFilters` writes nothing to `localStorage`, so a pick of Library or All, like a
-`triaged` named by the URL, belongs to its search. A change that looks elsewhere (a name in `CLEARS`), or removing a
+`triaged` named by the URL of any page but the tab's first, belongs to its search. A change that looks elsewhere (a name in `CLEARS`), or removing a
 Filtered search's last filter, restores the remembered choice (`withRememberedTriaged`); sort, grouping, layout, `rpp`
 and paging keep the pick. The "Show triaged items" switch reads the store, so it shows the search's value, and turning
 it is remembered as always.
@@ -2830,8 +2831,17 @@ it is remembered as always.
 
 - With no `triaged` the server leaves triaged assets out, while the switch is on until turned off. So a member's store
   always holds `true` or `false` in the repository view, and every request and the bookmarkable URL say which.
-- Seeding takes it from the URL when that names a valid value, else from `localStorage` (`rememberedTriaged()`, `true`
-  when nothing valid is kept). `merge` writes it only when the change names `triaged`, which only the switch does.
+- Seeding takes it from the URL when that names a valid value, else from the tab's own choice, else from
+  `localStorage` (`rememberedTriaged()`, `true` when nothing valid is kept). `merge` writes it only when the change
+  names `triaged`, which only the switch does.
+- **The tab's own choice.** A tab whose first page's URL names a valid filter in Browse keeps it for the tab in
+  `sessionStorage` (`Const.sessionStore.showTriaged`, written by `seedFromLocation` through `adoptTabTriaged`), ahead
+  of the browser's: Triage's "Show all results (in new tab)" and the Detail panel's People search open Browse with
+  `triaged=true`, and the tab keeps showing triaged items through every place, view and reload, while other tabs and
+  the saved switch are untouched. A first page naming none, or naming it in another view, marks the tab as following
+  the browser (`browser`); a later page's URL (a reload, a pick sent to Browse from Triage) lasts its search alone.
+  Flipping the switch in the tab is the browser's choice, and the tab follows the browser from then on. A link opens
+  its tab with an empty `sessionStorage`, as `noopener` (implied by `target="_blank"`) leaves nothing copied.
 - `seesTriaged` (`context.seesTriaged()`, passed by `index.scala.html`) is false for a Guest, who is refused
   `triaged=true` (a 403): its store is seeded none, reads nothing remembered, and keeps a `triaged=false` from its URL.
 - A search that leaves the Trash for Browse is sent without the filter, which Browse then seeds; a panel search sent to
@@ -2888,7 +2898,8 @@ Triage groups by Sequence again. There is no page number, grouped or not: the gr
 **What is remembered.** Every parameter lives in the store and the bookmarkable URL. Only the layout
 (`Const.localStore.resultsLayout`) and the triage filter (`Const.localStore.showTriaged`) are also remembered in
 `localStorage`: `merge` writes a change, and seeding takes the URL first and `localStorage` second, so a map user opens
-on the map. Grouping is not remembered.
+on the map; the triage filter consults the tab's own choice before `localStorage` (**The triage filter**). Grouping is
+not remembered.
 
 **The URL.** The browser URL is authoritative once, at page load: `index.scala.html` seeds the store from
 `window.location.search`, so a bookmarked or shared search opens. After that the store is the source of truth, and

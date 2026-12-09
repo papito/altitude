@@ -445,7 +445,10 @@ The view of the sorted library, where the explorer finds assets by folder,
 album, Person or Location. It shows the triaged assets beside them, its
 explorer lists the Triaged folders and Triaged Locations, and the counts of
 its folders and People take the triaged assets in, until "Show triaged items"
-is turned off in the ⚙ View popover, a choice each browser remembers.
+is turned off in the ⚙ View popover, a choice each browser remembers. A tab
+opened on Browse with triaged items shown, as the Triage-only notice's link
+opens it, keeps showing them, whatever the browser remembers, until the
+switch is turned in it.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
@@ -502,7 +505,7 @@ The warning above Triage's results, in the Triage summary's place while they
 are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
-in a new tab. The button that sorts precedes it in the same row, and with no
+in a new tab, which keeps showing them without changing the remembered choice. The button that sorts precedes it in the same row, and with no
 selection offers what the narrowed results hold. Narrowed results that find
 nothing on the grid show the Triage empty state instead, with no row and no
 button, as they do on the next search once everything they held is sorted.

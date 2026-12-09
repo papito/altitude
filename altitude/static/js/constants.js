@@ -304,7 +304,8 @@ export const Const = {
         // The results layout last chosen (`grid` / `map`), seeded into the search parameters on load
         resultsLayout: "resultsLayout",
         // Whether Browse shows triaged items, "true" or "false", as last flipped; seeded into the search parameters on
-        // load for an account that sees them, and shown when nothing is kept
+        // load for an account that sees them, and shown when nothing is kept. A tab whose first URL named the filter
+        // keeps that one instead (`sessionStore.showTriaged`)
         showTriaged: "showTriaged",
         // The theme last chosen (`light` / `dark`); the boot script of `includes/header_common` names the same key in
         // its `data-key`
@@ -330,6 +331,9 @@ export const Const = {
     sessionStore: {
         // The map view last looked at per search scope
         mapViews: "mapViews",
+        // The tab's own triage filter, "true" or "false", from the URL of its first page (Triage's "Show all results"
+        // tab); "browser" once the tab follows `localStore.showTriaged`. Absent until the tab's first page is seeded
+        showTriaged: "showTriaged",
     },
 
     search: {

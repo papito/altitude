@@ -155,8 +155,8 @@ function pageView() {
 
 /**
  * The view and triage filter the panel opens on: Triage's from Triage, a folder's Search here
- * included. Off Browse, the triage filter is the one remembered in this browser, as Browse will be
- * seeded with it.
+ * included. Off Browse, the triage filter is the one remembered (the tab's, else this browser's), as
+ * Browse will be seeded with it.
  */
 function pickOfPanelSearch() {
     const view = pageView()
