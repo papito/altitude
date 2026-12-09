@@ -94,9 +94,12 @@ export function createAssetActions({
      * it lands, `dropRepeatedCells` in `infinite-scroll.js`). Each cell leaves its group's header count, but the footer
      * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
      * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
-     * searched again.
+     * searched again. So are results whose last match left: what the server renders for a search
+     * that finds nothing (narrowed Triage's empty state among it) replaces a title, a toolbar and a
+     * Triage row that speak of assets no longer there.
      */
     function removeAssetsFromGrid(assetIds) {
+        const resultsTotal = Alpine.store(Const.state.resultsTotal)
         let removedCount = 0
 
         const removeCells = () => {
@@ -120,10 +123,17 @@ export function createAssetActions({
 
         if (removedCount > 0) {
             selectedAssets().noteGridChange()
-            Alpine.store(Const.state.resultsTotal).decrement(removedCount)
+            resultsTotal.decrement(removedCount)
         }
 
-        if (!continues) {
+        // A capped total never reaches zero here: emptying more than the cap takes a whole-search
+        // sort, which searches again itself
+        const isEmptied =
+            removedCount > 0 &&
+            !resultsTotal.isCapped &&
+            resultsTotal.count === 0
+
+        if (!continues || isEmptied) {
             runSearch()
         }
     }

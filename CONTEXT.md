@@ -508,7 +508,7 @@ triaged assets, with a link to the same search in Browse, triaged items shown,
 in a new tab, which keeps showing them without changing the remembered choice. The button that sorts precedes it in the same row, and with no
 selection offers what the narrowed results hold. Narrowed results that find
 nothing on the grid show the Triage empty state instead, with no row and no
-button, as they do on the next search once everything they held is sorted.
+button, as they do as soon as everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Triage empty state**:

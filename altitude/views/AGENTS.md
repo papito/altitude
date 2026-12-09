@@ -1117,7 +1117,10 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   leave on a user action: a recycle, a sort out of Triage, a move, a restore, Curation's recycling; `keepingCursor`,
   `cursorHolderOf`). `loadNextPage` finds a
   header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
-  none, its reload bringing its own; a grid left empty with pages still to load is searched again. An element
+  none, its reload bringing its own; a grid left empty with pages still to load is searched again, and so are results
+  whose last match left (an uncapped `resultsTotal` brought to zero), so the server renders what a search that finds
+  nothing shows, narrowed Triage's empty state among it, in place of a title, toolbar and Triage row about assets no
+  longer there. An element
   removed while the page after it is in flight holds the cursor too: the page lands after it, so with it gone the
   page is lost, and the cursor that page was asked with goes to the grid's last element once the request settles
   (`continueWhenSettled`), unless a cursor or a request is in the grid by then. The loading element is the grid's
@@ -1266,7 +1269,8 @@ lettered in `--success-color`; the style guide's Feedback section shows it in th
   the toolbar's `--space-6` between the lines.
 
 Narrowed Triage results that find nothing on the grid, flat or grouped, render no `#triageRow` at all: `#assets` holds
-the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`). The map keeps its row
+the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`), on the first search and
+once a selection's sort or any other removal takes their last cell (`removeAssetsFromGrid` searches again). The map keeps its row
 and notice, since its empty map is the answer. Its message is the icon the Results title shows for what narrows the
 results (`scopeIcon`: `fa-folder`, `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker
 for No Location, and so on), "No triaged assets here", and, when `foundInBrowse` (the server's look at the same search in
