@@ -915,10 +915,10 @@ The lists scroll only through a height chain across files: `#explorerViews` (`st
 `auto 1fr` grid at full height, `#explorerPanelContent` scrolls every tab, `#people` is a full-height flex column or row
 by `html[data-dock-side]`, and a pane is an `auto 1fr` grid with both minimums reset whose `.list` scrolls.
 
-**Triage summary** — `#triageSummary`, first in `#triageRow` under the results toolbar (`includes/search_results`,
+**Triage summary** — `#triageSummary`, in `#triageRow` under the results toolbar (`includes/search_results`,
 **Results title**), hosts the Triage summary. The server renders the row in Triage alone, and the host only for the
 whole of Triage (`isNarrowed`, **Results title**): it counts the whole of Triage, which narrowed results do not show, so
-their row holds the Triage-only notice instead (**Results title**), as it holds no Curate All. Either row ends with the
+their row holds the Triage-only notice instead (**Results title**), as it holds no Curate All. Either row starts with the
 button that moves assets out of Triage (**Results title**). A map area narrows, so the
 crowded-pin panel, whose results always have one, holds no second host. The host is `hx-preserve`: it loads once with
 the first results and every later search that renders it keeps it, so a sort, a grouping or a change of layout is no
@@ -1232,7 +1232,7 @@ a URL's filter wins without being remembered (**Search parameters**), and no gro
 row is outside `#searchControl` and sticks under it (above), so what it holds stays in reach while the grid scrolls;
 Curate All stays hidden until the count arrives and while it is zero.
 
-Either row, the whole of Triage's or narrowed results', ends with `#sortOutOfTriage`, the button that sorts (the
+Either row, the whole of Triage's or narrowed results', starts with `#sortOutOfTriage`, the button that sorts (the
 glossary's **Sort**; in the UI always "Move … out of Triage"): a small success action button, rendered for a holder of
 Organize and only over results that hold something (`total > 0`), so not in the row of an empty Triage, nor in a map's
 row over a search that matches nothing. `.small`'s fill overrides the success tint, so it is the page surface edged and
@@ -1268,7 +1268,7 @@ Narrowed Triage results that find nothing on the grid, flat or grouped, render n
 the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`). The map keeps its row
 and notice, since its empty map is the answer. Its message is the icon the Results title shows for what narrows the
 results (`scopeIcon`: `fa-folder`, `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker
-for No Location, and so on), "No triaged assets", and, when `foundInBrowse` (the server's look at the same search in
+for No Location, and so on), "No triaged assets here", and, when `foundInBrowse` (the server's look at the same search in
 Browse, **Triage summary and empty Triage results** in `altitude/AGENTS.md`), the notice's own "Show all results (in new
 tab)" link (`showAllResultsLink`, shared by both). It spans the grid's columns and lays out two rows of ghost cells on
 them (`grid-template-columns: subgrid`), so the outlines stand where cells would, at `--cell-box` with the cells'

@@ -199,12 +199,23 @@
    drops it drops it, and the next that renders it loads it again.
    Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. It waits for the count
    and goes at zero. It is a Curate Permission's, as is every way into Curation.
-   The row ends, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
+   The row starts, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
    rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
    total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
    held key presses it once. *@
 @if(view == Const.Search.View.TRIAGE && !isEmptyTriage) {
 <div id="triageRow">
+  @if(RequestContext.holds(Permission.Organize) && total > 0) {
+  <button id="sortOutOfTriage"
+          type="button"
+          class="action-button small success"
+          style="display: none"
+          x-data="sortOutOfTriage"
+          x-show="isOffered"
+          x-text="label"
+          @@keydown="dropRepeat($event)"
+          @@click="request($event)"></button>
+  }
   @if(isNarrowed) {
   <p id="triageOnlyNotice" class="notice warning triage-only-notice">
     <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
@@ -227,17 +238,6 @@
           @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
   }
   }
-  @if(RequestContext.holds(Permission.Organize) && total > 0) {
-  <button id="sortOutOfTriage"
-          type="button"
-          class="action-button small success"
-          style="display: none"
-          x-data="sortOutOfTriage"
-          x-show="isOffered"
-          x-text="label"
-          @@keydown="dropRepeat($event)"
-          @@click="request($event)"></button>
-  }
 </div>
 }
 
@@ -246,14 +246,14 @@
 } else {
   <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
     @grid
-    @* Empty narrowed Triage results: "No triaged assets" under the icon of what the title names, over ghost cells laid in
+    @* Empty narrowed Triage results: "No triaged assets here" under the icon of what the title names, over ghost cells laid in
        the grid's own columns. A status, so a screen reader announces that the search found nothing *@
     @if(isEmptyTriage) {
     <div id="triageEmpty" role="status">
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">
         <i class="fas @scopeIcon" aria-hidden="true"></i>
-        <p class="headline">No triaged assets</p>
+        <p class="headline">No triaged assets here</p>
         @if(foundInBrowse) {
         <p class="all-results">@showAllResultsLink</p>
         }

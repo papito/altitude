@@ -40,8 +40,8 @@
 /* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
    js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
    toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
-   through. What it holds sits on its center, the scale's largest step apart: the summary and Curate All, or the
-   Triage-only notice, then the button that moves assets out of Triage. The summary and the notice wrap their text and
+   through. What it holds sits on its center, the scale's largest step apart: the button that moves assets out of
+   Triage, then the summary and Curate All, or the Triage-only notice. The summary and the notice wrap their text and
    the buttons keep their own width; a pane too narrow for them side by side wraps the row, the toolbar's gap between
    its lines. The transparent top border keeps the height of the row's line */
 #triageRow {
@@ -123,8 +123,10 @@
 }
 
 /* The icon and the headline faint, in the empty state's size, with no text shadow, which would make them stand out; the
-   link's line below them at the body's */
+   link's line below them at the body's. The ghost cells' mask paints them as a layer above what is not positioned, where
+   they would take the link's pointer, so the message is positioned and, later in the tree, paints and is hit above them */
 #triageEmpty .message {
+  position: relative;
   grid-area: 1 / 1 / 2 / -1;
   place-self: center;
   display: flex;

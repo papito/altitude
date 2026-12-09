@@ -992,7 +992,7 @@
              (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
              the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.
              Triage's row (<code>#triageRow</code>), under a hairline of <code>--theme-neutral-3</code> at 0.3, centers what
-             it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it ends with the button that
+             it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it starts with the button that
              moves assets out of Triage (<code>#sortOutOfTriage</code>), a small success button. The small size's fill,
              <code>--theme-neutral-2</code>, overrides the success tint, so it is the page surface edged and lettered in
              <code>--success-color</code>. It reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" with a
@@ -1000,7 +1000,7 @@
              on the page surface, over narrowed results.
              Narrowed Triage results that find nothing on the grid have no row: the grid holds the empty state
              (<code>#triageEmpty</code>, <code>includes/search_results</code>), a status. Its message is faint: the icon of
-             what the results title names, at 1.4 times the headline, then "No triaged assets" in
+             what the results title names, at 1.4 times the headline, then "No triaged assets here" in
              <code>--font-size-empty-state</code>, semibold, uppercase in <code>--letter-spacing-wide</code>, balanced over
              lines of <code>--line-height-tight</code>, both <code>--theme-neutral-3</code> at 0.35. When Browse, triaged
              items shown, finds what Triage does not, the notice's link follows in <code>--font-size-base</code> and plain
@@ -1016,16 +1016,16 @@
               <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. All have a Location.</span>
             </p>
           </div>
-          @* Triage's row over narrowed results as includes/search_results renders it: the Triage-only notice, its link going
-             nowhere here, and the sort button with a static label in place of its `sortOutOfTriage` component, so nothing
-             binds to it *@
+          @* Triage's row over narrowed results as includes/search_results renders it: the sort button, with a static label in
+             place of its `sortOutOfTriage` component so nothing binds to it, then the Triage-only notice, its link going
+             nowhere here *@
           <div class="sg-triage-row">
             <div id="triageRow">
+              <button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>
               <p id="triageOnlyNotice" class="notice warning triage-only-notice">
                 <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
                 <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
               </p>
-              <button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>
             </div>
           </div>
           @* The empty state as includes/search_results renders it for a folder Browse finds assets in, in a grid laid out
@@ -1035,7 +1035,7 @@
               <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to 24) {<div></div>}</div>
               <div class="message">
                 <i class="fas fa-folder" aria-hidden="true"></i>
-                <p class="headline">No triaged assets</p>
+                <p class="headline">No triaged assets here</p>
                 <p class="all-results"><a href="#feedback">Show all results (in new tab)</a></p>
               </div>
             </div>

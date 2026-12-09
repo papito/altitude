@@ -82,13 +82,22 @@ import altitude.core.util.TriageSubset
   private val sortButton = "sortOutOfTriage"
 
   /**
-   * What Triage's row holds before the button that moves assets out of Triage, which must be the row's last element: the row's
-   * closing tag follows the button's
+   * What Triage's row holds after the button that moves assets out of Triage, which must be the row's first element: the button's
+   * opening tag follows the row's, and what follows the button runs to the row's own closing tag
    */
-  private def rowBeforeSortButton(page: String): String = {
-    val row = s"""(?s)<div id="triageRow">(.*?)<button id="$sortButton"[^>]*>.*?</button>\\s*</div>""".r.findFirstMatchIn(page)
-    withClue("No row ending with the button: ")(row.isDefined shouldBe true)
-    row.get.group(1)
+  private def rowAfterSortButton(page: String): String = {
+    val start = """(?s)<div id="triageRow">\s*<button id="""" + sortButton + """"[^>]*>.*?</button>"""
+    val opening = start.r.findFirstMatchIn(page)
+    withClue("No row starting with the button: ")(opening.isDefined shouldBe true)
+    // The row's closing tag is the one that balances its opening, past the divs it holds
+    val tags = """<div\b|</div>""".r.findAllMatchIn(page.substring(opening.get.end))
+    val (_, close) = tags.foldLeft((1, Option.empty[Int])) {
+      case ((depth, found @ Some(_)), _) => (depth, found)
+      case ((depth, None), tag) if tag.matched == "</div>" && depth == 1 => (0, Some(tag.start))
+      case ((depth, None), tag) => (if (tag.matched == "</div>") depth - 1 else depth + 1, None)
+    }
+    withClue("No end to the row: ")(close.isDefined shouldBe true)
+    page.substring(opening.get.end).substring(0, close.get)
   }
 
   private def triagedWithFaceOf(person: Person): Asset = {
@@ -406,7 +415,7 @@ import altitude.core.util.TriageSubset
             val emptyState = emptyStateOf(page)
             emptyState should include("""role="status"""")
             emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) shouldBe "No triaged assets Show all results (in new tab)"
+            plain(emptyState) shouldBe "No triaged assets here Show all results (in new tab)"
             linkText(emptyState, """target="_blank"""") shouldBe Some("Show all results (in new tab)")
             (page should not).include("triageRow")
             (page should not).include("triageOnlyNotice")
@@ -422,7 +431,7 @@ import altitude.core.util.TriageSubset
           withClue(params) {
             val emptyState = emptyStateOf(results(host, params))
             emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) should startWith("No triaged assets")
+            plain(emptyState) should startWith("No triaged assets here")
           }
 
         val withoutBrowse = List(
@@ -434,7 +443,7 @@ import altitude.core.util.TriageSubset
         for (params <- withoutBrowse)
           withClue(params) {
             val emptyState = emptyStateOf(results(host, params))
-            plain(emptyState) shouldBe "No triaged assets"
+            plain(emptyState) shouldBe "No triaged assets here"
             (emptyState should not).include("<a ")
           }
 
@@ -450,7 +459,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row ends with the button that moves assets out of Triage, for a holder of Organize alone") {
+  test("Triage's row starts with the button that moves assets out of Triage, for a holder of Organize alone") {
 
     /**
      * Setup:
@@ -461,9 +470,9 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * For the User holding Organize alone, the whole of Triage's results, on the grid and on the map, and the results narrowed to
-     * Trips each hold the button, a small success action button, as the last thing in Triage's row: after the summary's host, or
-     * after the Triage-only notice. For the User holding every Permission it follows Curate All. The User without Organize is
-     * shown the same rows with no button. The Guest is refused Triage, and Browse shows them none.
+     * Trips each hold the button, a small success action button, as the first thing in Triage's row: before the summary's host,
+     * or before the Triage-only notice. For the User holding every Permission it precedes Curate All too. The User without
+     * Organize is shown the same rows with no button. The Guest is refused Triage, and Browse shows them none.
      *
      * Edge cases:
      *
@@ -490,12 +499,12 @@ import altitude.core.util.TriageSubset
 
         for (params <- whole) withClue(params) {
           val page = results(host, params, organizer)
-          rowBeforeSortButton(page) should include("""id="triageSummary"""")
+          rowAfterSortButton(page) should include("""id="triageSummary"""")
           page should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
 
-          rowBeforeSortButton(results(host, params, holderOfAll)) should include("""id="curateSequences"""")
+          rowAfterSortButton(results(host, params, holderOfAll)) should include("""id="curateSequences"""")
         }
-        rowBeforeSortButton(results(host, inTrips, organizer)) should include("""id="triageOnlyNotice"""")
+        rowAfterSortButton(results(host, inTrips, organizer)) should include("""id="triageOnlyNotice"""")
 
         for (params <- whole :+ inTrips) withClue(params) {
           val page = results(host, params, withoutOrganize)
