@@ -9,6 +9,8 @@
     --theme-primary-text: light-dark(#4057c2, #a4bbfe);
     --theme-on-primary: light-dark(#f7f8fa, #12161f);
     --theme-secondary: light-dark(#dfe1e6, #484b52);
+    /* Unknown people's TODO badge, and Triage's stripes under every badge: a change measures the badges' lightness steps
+       again (includes/search_results.css) */
     --theme-accent: light-dark(#1e7777, #3bcfce);
     --theme-on-accent: light-dark(#f5f9f8, #0a1919);
     --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa);
@@ -167,6 +169,8 @@
     --permission-column-width: 4.4rem;
 
     --success-color: light-dark(#297612, #87d575);
+    /* The warning, error and info colors are TODO badges' too (No Location, No Date Taken, No folder): a change measures
+       their lightness steps again (includes/search_results.css) */
     --warning-color: light-dark(#976212, #ebb16b);
     --error-color: light-dark(#be2229, #f88a81);
     --info-color: light-dark(#0e6a9b, #69c1fb);

@@ -67,8 +67,9 @@ export function createAssetActions({
     // take a Triaged folder or Location into Browse: the folder tree and the Location list then
     // render in full from the answer their count refresh fetched. `assetIds`, the assets the
     // mutation touched where it names them, are the TODO rows read again with the summary; with
-    // none given every loaded cell's is, and an empty list reads none (a search that renders every
-    // cell anew runs beside it). `peopleChanged` carries them for the same reason
+    // none given every loaded cell's is, and `NONE` reads none, for a caller that runs a search
+    // beside it, which renders every cell anew (`app.reloadTriage`). `peopleChanged` carries them
+    // for the same reason
     function refreshCounts({ assetIds } = {}) {
         reloadNav({ assetIds })
         reloadFolderCounts()

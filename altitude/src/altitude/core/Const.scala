@@ -67,8 +67,8 @@ object Const:
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
     // The longest a Curation write (resolve, recycle, reopen) takes from its start, its waits for the database and its commit
     // included, before it gives up, saving nothing (`TransactionManager.withTransactionWithin`): under the modal's request timeout
-    // (`REQUEST_TIMEOUT_MS` in `curation-writes.js`, 60 s), so the client hears the refusal and never gives up on a write that then
-    // commits
+    // (`Const.http.requestTimeoutMs` in `static/js/constants.js`, 60 s), so the client hears the refusal and never gives up on a
+    // write that then commits
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:
@@ -142,8 +142,11 @@ object Const:
       val TRASHBIN = "trashbin"
 
   object Triage:
-    // The most assets one request for TODO rows names: as many as the largest page holds, so the cells of a page are one request.
-    // The IDs are bound as one parameter, so the cap bounds the answer rather than the statement
+    // The most assets one request for TODO rows names, so one answer holds no more rows than the largest page holds cells. A page
+    // reads its own to-dos inside the server; the route reads them again after a change, of the cells it touched or of every
+    // cell the grid holds, which can be more than a page (the page window folds pages past 600 cells, `MAX_LOADED_CELLS` in
+    // static/js/search-results/page-window.js), so the client sends them in batches of this size. The IDs are bound as one
+    // parameter, so the cap bounds the answer rather than the statement
     val MAX_TODO_ASSETS: Int = Search.MAX_RPP
 
   // The Import history and an expanded Import's files: how many each shows at first and adds per step, the most each shows,

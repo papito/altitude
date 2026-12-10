@@ -60,7 +60,10 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
   def textError(message: String, status: Int): Response[String] =
     cask.Response(message, status, Seq(("Content-Type", "text/plain")))
 
-  /** A read past the read time limit (`QueryTimeoutException`): a plain-text 503 saying what took too long */
+  /**
+   * A read past the read time limit (`QueryTimeoutException`): a plain-text 503 saying what took too long, which the client shows
+   * as written (`reportFailure`, static/js/common/request-failure.js)
+   */
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
 
   /** The shape the client reads to report duplicates, wherever assets leave the trash */

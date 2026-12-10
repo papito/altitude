@@ -1197,8 +1197,9 @@
              name is the color itself with its HSL lightness moved, which keeps its hue and stays in sRGB: darker by
              <code>--todo-step-light</code> in the light theme and lighter by <code>--todo-step-dark</code> in the dark one,
              since the plain color reads 3.0 to 3.6:1 over the strip on Triage's striped pane. Each step is the least, in
-             whole points, that takes its name to 4.5:1 in its theme: 7 light and 13 dark for most, No folder 6 light,
-             Unknown people 20 dark, No Date Taken 8 light and 12 dark. An asset with no
+             whole points, that keeps its name at 4.6:1 or more in its theme, a margin over 4.5:1; each to-do's rule in
+             <code>includes/search_results.css</code> declares its two, and a change to a to-do's color or to what lies
+             under the badge measures them again. An asset with no
              to-do has no row, and with no other field shown no strip, as the third cell. The "Triage To-dos" switch of View
              settings, offered only in Triage and on until turned off, shows the rows; Browse and the Trash never render one.
              In the app the strip sits over Triage's stripes; the specimen is on the page surface.</p>

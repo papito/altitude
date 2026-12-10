@@ -4,8 +4,9 @@
    chosen: a TODO row's badge (includes/todo_row) shows the to-do plain, and a Triage subset's Results title and empty state
    (includes/search_results) pass `slashed` for what the subset's assets lack. Font Awesome 5 Free has no slashed folder or
    marker, so `slashed` lays its slash glyph over the plain one (includes/results_title.css); the other two glyphs show a lack
-   already. Nor has it a person with a question mark, so the incognito user stands for a person with no name. The template's
-   line breaks surround the classes, so a caller takes them trimmed (`.body.trim`). *@
+   already. Nor has it a person with a question mark, so the incognito user stands for a person with no name. A template and
+   not Scala, so the style guide's scan counts these icons; read only through `TriageSubset.glyph`, which leaves out the line
+   breaks written around the classes. *@
 @(todo: TriageSubset, slashed: Boolean = false)
 
 @classes = @{

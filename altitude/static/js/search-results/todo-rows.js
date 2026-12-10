@@ -1,6 +1,5 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
-import { REQUEST_TIMEOUT_MS } from "../alpine/components/curation-writes.js"
 import { reportFailure } from "../common/request-failure.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
@@ -34,8 +33,8 @@ const todoRefresh = createTodoRefresh({
 
 /**
  * Reads the TODO rows of `assetIds` (any iterable) again; with none given, those of every loaded
- * cell, and with an empty list, none. A change asks after its own write has answered, so the read
- * sees it; one that touched no loaded cell asks for nothing.
+ * cell, and with `NONE`, or an empty list, none (`todo-refresh.js`). A change asks after its own
+ * write has answered, so the read sees it; one that touched no loaded cell asks for nothing.
  */
 export function reloadTriageTodos(assetIds) {
     todoRefresh.ask(assetIds)
@@ -43,16 +42,18 @@ export function reloadTriageTodos(assetIds) {
 
 /**
  * One request for the rows of up to `Const.triage.maxTodoAssets` assets: an entry per asset, its row
- * or nothing. It gives up after `REQUEST_TIMEOUT_MS`, as Curation's requests do, so one that never
- * answers fails and the reads after it go on (the server answers a read past its own time limit
- * with a 503 long before). The answer is parsed apart from the page, never swapped in: its entries
- * are templates, which the parser puts in the head when they come before any content of the body.
+ * or nothing. It gives up after `Const.http.requestTimeoutMs` (60 s), so one that never answers fails
+ * and the reads after it go on. The server's own limit is PostgreSQL's read statement timeout, a
+ * Setting (30 s by default), past which it answers a 503 that says so; under a longer one, or on
+ * SQLite, which has none, the client's time can run out first, and the read is then logged as
+ * getting no answer. The answer is parsed apart from the page, never swapped in: its entries are
+ * templates, which the parser puts in the head when they come before any content of the body.
  */
 async function readTodoRows(assetIds) {
     const response = await http.post(
         `/htmx/triage/r/${context.getRepoId()}/todos`,
         { assetIds },
-        { responseType: "text", timeout: REQUEST_TIMEOUT_MS },
+        { responseType: "text", timeout: Const.http.requestTimeoutMs },
     )
     const answerDoc = new DOMParser().parseFromString(
         response.data,

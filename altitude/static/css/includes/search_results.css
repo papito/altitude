@@ -323,32 +323,33 @@
   background-color: hsl(from var(--todo-color) h s l / 0.18);
 }
 
-/* The steps, in whole points of HSL lightness: the least that take the name to 4.5:1 over the darker and the lighter
-   stripe, measured in each theme. These are those of most to-dos; a to-do that needs another declares its own below */
-#assets .todo-badge {
-  --todo-step-light: 7;
-  --todo-step-dark: 13;
-}
-
-/* Each Triage to-do's color, scoped to its badges, with any step of its own */
+/* Each Triage to-do's color, scoped to its badges, and the two steps its name takes, in whole points of HSL lightness:
+   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1. They are measured against
+   the fill composited over the strip (--theme-secondary at 40%) on each of Triage's stripes (--theme-accent at 0.14 and
+   0.11 over --theme-neutral-2), so a change to any of those colors or the to-do's own is measured again. The steps are
+   written here alone */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
   --todo-step-light: 6;
+  --todo-step-dark: 14;
 }
 
 #assets .todo-badge[data-triage-todo="noLocation"] {
   --todo-color: var(--warning-color);
+  --todo-step-light: 8;
+  --todo-step-dark: 14;
 }
 
 #assets .todo-badge[data-triage-todo="unknownPeople"] {
   --todo-color: var(--theme-accent);
-  --todo-step-dark: 20;
+  --todo-step-light: 7;
+  --todo-step-dark: 23;
 }
 
 #assets .todo-badge[data-triage-todo="noDateTaken"] {
   --todo-color: var(--error-color);
   --todo-step-light: 8;
-  --todo-step-dark: 12;
+  --todo-step-dark: 13;
 }
 
 #assets .cell .metadata div {

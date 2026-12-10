@@ -372,12 +372,18 @@ export const Const = {
     triage: {
         // The most assets one request for TODO rows names (`Const.Triage.MAX_TODO_ASSETS`), as many as the largest page
         // holds; a refresh of more is sent in batches
-        maxTodoAssets: 500,
+        get maxTodoAssets() {
+            return Const.search.maxRpp
+        },
     },
 
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
+        // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
+        // count, the TODO rows. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on it
+        // for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
+        requestTimeoutMs: 60_000,
     },
 
     people: {

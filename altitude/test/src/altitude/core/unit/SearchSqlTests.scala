@@ -754,7 +754,7 @@ import altitude.core.util.TriageSubset
      * to-dos' order, adding the subset's bit when the subset's own filter holds (the folder or the root folder's,
      * `location_asset`, an unnamed person's Face, the capture time). It then counts the matches of each mask, grouped by it, with
      * no ordering or limit. The people filter is correlated with the match: its own Faces in its Library, each Face's person
-     * tested by its ID.
+     * tested by its ID and its Library, so a plan that reads the people apart from the match reads the Library's alone.
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
@@ -772,6 +772,7 @@ import altitude.core.util.TriageSubset
         sql.contains("(face1.asset_id = asset0.id) AND (face1.repository_id = ?)") shouldBe true
         sql.contains("EXISTS (SELECT person2.id AS res FROM person person2 WHERE ") shouldBe true
         sql.contains("(person2.id = face1.person_id)") shouldBe true
+        sql.contains("(person2.repository_id = ?)") shouldBe true
         sql.contains(" IN (SELECT face1.") shouldBe false
         sql.contains("CASE WHEN (asset0.original_created_at IS NULL) THEN ") shouldBe true
         sql.contains("COUNT(1)") shouldBe true

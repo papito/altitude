@@ -263,7 +263,8 @@ A named person on the same asset does not keep it out; an asset whose Faces are 
 discarded people, or that has none, is not counted. The number searches those assets (`subset=unknownPeople`,
 `SearchQueries.unknownPeopleFilter`; the server takes the subset in any view) under the Results title "Unknown people".
 Naming, hiding, discarding and merging a person, a Face correction and every asset mutation announce `peopleChanged`,
-which reloads the summary (`js/listeners/triage.js`).
+which reloads the summary and the TODO rows, whose Unknown people badges follow the same rule (`js/listeners/triage.js`):
+the rows of the assets a mutation names, or every loaded cell's after a Person or Face change.
 
 While assets are being imported the number and a search can differ, as a search skips those assets and `num_of_faces` holds
 their Faces. With triaged items shown, the number runs ahead of the search by those assets until they complete. With them

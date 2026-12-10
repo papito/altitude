@@ -14,7 +14,7 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { readShownFields, writeShownFields, TRIAGE_TODOS_FIELD } = await import(
     "../../altitude/static/js/search-results/metadata-fields.js"
 )
-const { ALL, batchesOf, createTodoRefresh } = await import(
+const { ALL, NONE, batchesOf, createTodoRefresh } = await import(
     "../../altitude/static/js/search-results/todo-refresh.js"
 )
 
@@ -187,22 +187,37 @@ test("A failed read is reported and the asks go on", async () => {
     assert.deepEqual(reads.at(-1).assetIds, ["a"])
 })
 
-test("An empty list asks for nothing, beside an ask for every loaded cell too", async () => {
+for (const [name, none] of [
+    ["NONE", NONE],
+    ["An empty list", []],
+]) {
+    test(`${name} asks for nothing, beside an ask for every loaded cell too`, async () => {
+        const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
+
+        todoRefresh.ask(none)
+        await settled()
+        assert.equal(reads.length, 0, "it is no ask for every cell")
+
+        todoRefresh.ask()
+        todoRefresh.ask(none)
+        await settled()
+        assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b"]])
+
+        todoRefresh.ask(none)
+        reads[0].resolve()
+        await settled()
+        assert.equal(reads.length, 1, "made while a read is out, it adds no read after it")
+    })
+}
+
+test("NONE keeps the assets asked for in the same task", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
 
-    todoRefresh.ask([])
+    todoRefresh.ask(["a"])
+    todoRefresh.ask(NONE)
     await settled()
-    assert.equal(reads.length, 0, "an empty list is no ask for every cell")
 
-    todoRefresh.ask()
-    todoRefresh.ask([])
-    await settled()
-    assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b"]])
-
-    todoRefresh.ask([])
-    reads[0].resolve()
-    await settled()
-    assert.equal(reads.length, 1, "an empty list made while a read is out adds no read after it")
+    assert.deepEqual(reads.map((read) => read.assetIds), [["a"]])
 })
 
 test("A read that gets no answer, as one whose time ran out, lets the asks made meanwhile go out", async () => {

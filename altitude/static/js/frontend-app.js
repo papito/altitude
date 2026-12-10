@@ -132,8 +132,9 @@ export class FrontendApp {
     /**
      * Reloads the Triage summary and reads the TODO rows again, which every change it counts can
      * change too: of the assets in `assetIds` where the change names those it touched (an empty list
-     * naming none), or with none given of every loaded cell. Each does nothing where it has nothing
-     * to show (`listeners/triage.js`, `search-results/todo-rows.js`).
+     * naming none), none for `NONE` (a change whose search renders every cell anew), or with none
+     * given of every loaded cell (`search-results/todo-refresh.js`). Each does nothing where it has
+     * nothing to show (`listeners/triage.js`, `search-results/todo-rows.js`).
      */
     reloadTriage({ assetIds } = {}) {
         reloadTriageSummary()

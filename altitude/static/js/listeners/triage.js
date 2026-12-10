@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { reportSorted } from "../assets/asset-actions.js"
 import { runSearch } from "../search-results/search.js"
+import { NONE } from "../search-results/todo-refresh.js"
 
 /**
  * Triage's row under the results toolbar. The Triage summary loads once and is reloaded after any
@@ -65,13 +66,13 @@ export function registerTriageListeners(app) {
      * the empty state. The number reported is the server's, which can differ from the one the
      * dialog showed. Every count a sort changes reloads, as after a selection's sort, and so do the
      * folder tree and the Location list in full where the sort took a Triaged one into Browse. No
-     * TODO row is read again (an empty list): the search renders every cell anew, and the cells
-     * still on screen until it lands are the outgoing grid's.
+     * TODO row is read again (`NONE`): the search renders every cell anew, and the cells still on
+     * screen until it lands are the outgoing grid's.
      */
     document.body.addEventListener(Const.events.triageSorted, (event) => {
         reportSorted(event.detail.sorted)
         runSearch()
-        app.assetActions.refreshCounts({ assetIds: [] })
+        app.assetActions.refreshCounts({ assetIds: NONE })
     })
 }
 

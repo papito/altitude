@@ -1,17 +1,18 @@
 @import altitude.core.util.TriageSubset
 
 @* An asset's TODO row: the "TODO:" label, then a badge per Triage to-do it has, in the to-dos' order, from
-   `LibraryService.triageTodos`; nothing for an asset with none. It opens a cell's metadata in Triage (htmx/result_cell), and
-   the TODO rows' route answers it for an asset (htmx/triage_todos), so a row fetched later is the row the grid rendered.
-   `triageTodos` is its metadata field, which `show-triageTodos` on #assets shows as it shows the others. A badge names its
-   to-do by `data-triage-todo`, the to-do's API value, and shows its glyph (includes/todo_glyph) plain and its name. *@
+   `LibraryService.triageTodos`; no row for an asset with none, only the template's line breaks. It opens a cell's metadata
+   in Triage (htmx/result_cell), and the TODO rows' route answers it for an asset (htmx/triage_todos), so a row fetched
+   later is the row the grid rendered. `triageTodos` is its metadata field, which `show-triageTodos` on #assets shows as it
+   shows the others. A badge names its to-do by `data-triage-todo`, the to-do's API value, and shows its glyph
+   (`TriageSubset.glyph`) plain and its name. *@
 @(todos: Seq[TriageSubset])
 
 @if(todos.nonEmpty) {
 <div class="triageTodos">
     <span>TODO:</span>
     @for(todo <- todos) {
-    <span class="todo-badge" data-triage-todo="@{todo.apiValue}"><i class="fas @{includes.html.todo_glyph(todo).body.trim}" aria-hidden="true"></i> @{todo.label}</span>
+    <span class="todo-badge" data-triage-todo="@{todo.apiValue}"><i class="fas @{todo.glyph()}" aria-hidden="true"></i> @{todo.label}</span>
     }
 </div>
 }

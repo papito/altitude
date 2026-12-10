@@ -1579,8 +1579,10 @@ object SearchQueries:
    * uncorrelated `IN` over the Unknown people's Faces would be read whole, every Library's, wherever no planner turns it into a
    * join: in a select list, as the mask of Triage to-dos is ([[todoMask]]). The person is a test nested in the Face's, not a
    * join, so SQLite reads the Face first: joined, it read every live person for each asset. In a WHERE clause both engines run
-   * the test as a semi-join, still by the asset, and over a large triage PostgreSQL may hash the Library's Faces once instead,
-   * its cost-based choice for a correlated test.
+   * the test as a semi-join, still by the asset, and over a large triage PostgreSQL may hash the Library's Faces and their people
+   * once instead, its cost-based choice for a correlated test, in a select list too. The person is tested by the Library as the
+   * Face is, so that read takes the Library's Unknown people alone, from the index that leads with the Library (`person_03`),
+   * rather than every Library's.
    */
   private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*
@@ -1592,8 +1594,8 @@ object SearchQueries:
           PersonRow.select
             .filter {
               person =>
-                (person.id `=` face.personId) && (person.isNamed `=` false) && (person.isHidden `=` false) &&
-                (person.isDeleted `=` false) && (person.isBadMatch `=` false)
+                (person.id `=` face.personId) && (person.repositoryId `=` repositoryId) && (person.isNamed `=` false) &&
+                (person.isHidden `=` false) && (person.isDeleted `=` false) && (person.isBadMatch `=` false)
             }
             .map(_.id)
             .nonEmpty

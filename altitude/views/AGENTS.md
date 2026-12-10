@@ -284,8 +284,8 @@ templates it serves, and the contracts a directory listing does not show.
   in (`viewAfterUndo`), DOM-free and tested under Node (`scripts/test-js/curation-stage.test.mjs`), so it stays free of
   DOM access; so is `curation-input.js`, how Curation names a key press (`curationKeyOf`) and which later clicks of a
   double click on a write it drops (`createRepeatedClickGuard`), tested by `scripts/test-js/curation-input.test.mjs`;
-  `curation-writes.js`, the requests' timeout and which failed write may have been saved (`isOutcomeUnknown`,
-  `scripts/test-js/curation-writes.test.mjs`); and `curation-read-ahead.js`, the next set read ahead
+  `curation-writes.js`, which failed write may have been saved (`isOutcomeUnknown`), given the requests' timeout
+  (`Const.http.requestTimeoutMs`), tested by `scripts/test-js/curation-writes.test.mjs`; and `curation-read-ahead.js`, the next set read ahead
   (`createReadAhead`, `scripts/test-js/curation-read-ahead.test.mjs`).
 - `upload-form-page.js`, `settings-page.js`, `users-page.js` — the page modules of `pipeline.scala.html`,
   `settings.scala.html` and `users.scala.html`, pages with the nav outside the main app. Each calls `startNavPage()`
@@ -383,8 +383,9 @@ Two event layers, both on `document.body`. There is no router keyed on request U
 2. **HTMX lifecycle events**: `js/listeners/htmx-requests.js` applies one rule to every request: a 401 goes to the
    login (**Requests and a refused session**); 400 and above goes to the snackbar (`reportRequestFailure`, which
    applies `reportFailure`, the rule the TODO rows' axios requests share,
-   `js/common/request-failure.js`) with its path and status, except a plain-text 403 or 409 (`BaseController.answering`),
-   which shows its text, a 409 as a warning; a validation replacement (a 200 with `HX-Retarget: this`) is swapped in and
+   `js/common/request-failure.js`) with its path and status, except a plain-text 403 or 409 (`BaseController.answering`)
+   or 503 (`BaseController.timedOut`, a read past the time limit), which shows its text, a 409 as a warning (a 503 with
+   no text, a stopping server's, names its path and status); a validation replacement (a 200 with `HX-Retarget: this`) is swapped in and
    announces nothing; any other success dispatches the declared success event and selects a `role="tab"` source; every
    swap hydrates the `data-app-fragment` roots it inserted. Modal opens and dialog operations are skipped there and
    settled by `js/listeners/dialogs.js` on `document`, so a failure is reported once.
@@ -448,7 +449,9 @@ Domain event chains:
   server answers an htmx request with no login with a 401 plus `HX-Redirect` (`decorators.requireLogin`), never a
   redirect, which htmx's fetch would follow and swap in.
 - A refusal the server words reaches the user as its words: an htmx plain-text 403 or 409 as **Event Flow** says
-  (modal opens too), an axios JSON `{"error": ...}` through `getHttpErrorMessage`.
+  (modal opens too), as does the TODO rows' axios plain-text one, which goes through the same `reportFailure`, and any
+  other axios JSON `{"error": ...}` through `getHttpErrorMessage`. A read past the time limit, a plain-text 503, is
+  shown as its words by the same rule.
 - Global config is the `htmx-config` meta in `views/includes/header_common.scala.html`. `noSwap` holds 204, 304, 4xx
   and 5xx: error bodies are never swapped, listeners report them.
 - The Import page's status feed is `hx-ws:connect` to `/import/r/:repoId/status`, with no `hx-target`: each message is
@@ -471,8 +474,9 @@ Domain event chains:
   panel**); the Watch
   folder dialog's deletion notice (`watchFolderForm`: an htmx request inside a dialog is a dialog operation, whose
   success closes it; **Import page**); the TODO rows (`js/search-results/todo-rows.js`: one answer is parsed apart and spread
-  over every cell of each asset it names, so it has no target; **TODO row**). Those are the only Alpine components that
-  read through axios; `peopleTab` loads its panes with `htmx.ajax` (**People tab**).
+  over every cell of each asset it names, so it has no target; **TODO row**). Some of those readers are Alpine
+  components and some plain modules, as `todo-rows.js` and the Detail panel's are; `peopleTab`, an Alpine component,
+  loads its panes with `htmx.ajax` (**People tab**).
 
 ### Full action flow (drag-and-drop example)
 
@@ -975,7 +979,8 @@ cells has its row.
 - A badge names its to-do in `data-triage-todo`, the to-do's API value (`TriageSubset.apiValue`, `Const.search.subsets`),
   which a scoped color can key on. Its glyph comes before its name, `aria-hidden`: `fa-folder`, `fa-map-marker-alt`,
   `fa-user-secret`, `fa-calendar-times`, each plain, where the subsets' Results titles slash the folder and the marker.
-  `includes/todo_glyph` is the one map from a to-do to its glyph, for both (its `slashed`).
+  `TriageSubset.glyph` is the one map from a to-do to its glyph, for both (its `slashed`), read from
+  `includes/todo_glyph`, a template so that the style guide's scan counts the icons.
 - The row carries no `data-asset-id`, which belongs to the thumbnail boxes (**DOM Addressing Convention**): a script
   reaches an asset's rows through its cells (`cellsOf` in `js/search-results/cells.js`), at `.metadata > .triageTodos`.
 - `POST /htmx/triage/r/:repoId/todos` answers the rows anew from the same partial (`htmx/triage_todos`): a JSON body
@@ -1000,10 +1005,11 @@ The styles are `static/css/includes/search_results.css`'s (the style guide's Bad
   `light-dark()` darkens it by `--todo-step-light` in the light theme and lightens it by `--todo-step-dark` in the dark
   one, since the plain colors read 3.0 to 3.6:1 over the strip on Triage's striped pane. HSL keeps the color's hue and
   saturation and never leaves sRGB, so no step is clipped into another hue.
-- The steps are whole points of HSL lightness, each the least that takes its name to 4.5:1 in its theme, measured
-  against the fill composited over the strip on the darker and on the lighter stripe. `#assets .todo-badge` declares
-  the ones most to-dos take, 7 light and 13 dark, and a to-do's rule its own where it differs: No folder 6 light,
-  Unknown people 20 dark, No Date Taken 8 light and 12 dark. A new to-do or a changed color is measured again.
+- The steps are whole points of HSL lightness, each the least that keeps its name at 4.6:1 or more in its theme, a
+  margin over AA's 4.5:1 larger than the browser's rounding of the blended colors moves a ratio (about 0.04), measured
+  against the fill composited over the strip on the darker and on the lighter stripe. Each to-do's rule declares its two beside its color, and the values live
+  there alone. A new to-do, or a change to a to-do's color, `--theme-secondary`, `--theme-neutral-2` or the stripes, is
+  measured again: the four colors' tokens in `core.css` say so beside them.
 - A strip opens for the row only where there is one (`:has(> .triageTodos)`), so a cell with no to-do and no other
   field shown has none; any other field shown opens every strip.
 - Triage hides a cell's "NO DATE" marker beside its "TRIAGE" one: the row's No Date Taken says it.
@@ -1025,10 +1031,11 @@ assetIds })` reloads the one and reads the other again, through `reloadTriageTod
   recycle or sort of a selection, a restore, a purge, an add to a Location (a drop, the selection's, the Add to
   location dialog's) and a removal from one. An ask that names no assets is for every loaded cell's: a Person or Face
   change, a folder delete (`reloadNav()`), a Location delete (`locationDeleted`), a change Curation announces
-  (`curationChanged`: a reopened set can bring a frame back) and a Trash purge. An empty list asks for none: a change
-  that searches again beside its count refresh passes one (`refreshCounts({ assetIds: [] })`: the sort of a whole
-  search, a Curation write settled after the close, a close that searches again), since the new grid's rows are
-  rendered fresh and the cells on screen until it lands are the outgoing grid's.
+  (`curationChanged`: a reopened set can bring a frame back) and a Trash purge. `NONE` (`todo-refresh.js`) asks for
+  none: a change that searches again beside its count refresh passes it (`refreshCounts({ assetIds: NONE })`: the sort
+  of a whole search, a Curation write settled after the close, a close that searches again), since the new grid's rows
+  are rendered fresh and the cells on screen until it lands are the outgoing grid's. It is a symbol and not an empty
+  list, so no caller turns "none" into "every cell" by leaving it out; an empty list asks for none too.
 - Only assets with a cell in the grid are asked for (`loadedAssetIds` and `thumbnailsOf`, `search-results/cells.js`):
   a recycled, sorted or removed asset, whose cells left, is not, and an ask left with none sends nothing. Each answer is
   spread over every cell of its asset (`cellsOf`): a Location grouping's cells of one asset all change. A row's height
@@ -1045,14 +1052,15 @@ assetIds })` reloads the one and reads the other again, through `reloadTriageTod
   (`search-results/todo-refresh.js`). The join goes out in batches of at most `Const.triage.maxTodoAssets`
   (`Const.Triage.MAX_TODO_ASSETS`), one request at a time; an ask made while one is out waits and joins the next, so
   the answers land in the order asked and an older one never overwrites a newer. A request gives up after
-  `REQUEST_TIMEOUT_MS` (`curation-writes.js`, 60 s, as Curation's do), so one that never answers cannot hold up the
-  reads after it.
+  `Const.http.requestTimeoutMs` (60 s, `constants.js`, as Curation's do), so one that never answers cannot hold up the
+  reads after it. The server's own limit is PostgreSQL's read statement timeout (`db.postgres.read_statement_timeout`,
+  30 s by default), past which it answers a 503; under a longer one, or on SQLite, which has none, the client's time can
+  run out first.
 - A failure is reported by the rule every htmx request's failure is (`reportFailure`, `js/common/request-failure.js`;
-  **Event Flow**): a plain-text 403 as its text, a plain-text 409 as a warning, any other failure as an error that
-  names the request and its status (a read past the server's time limit, a 503, among them: the server's words,
-  "Reading the TODO rows took too long", are not shown, as no htmx 503's are), nothing for a 401. A request that got no
-  answer, one whose time ran out included, is logged to the console alone, as htmx leaves one unreported. The batches
-  after a failed one still go out.
+  **Event Flow**): a plain-text 403 or 503 as its text (a read past the server's time limit is a 503 that says
+  "Reading the TODO rows took too long"), a plain-text 409 as a warning, any other failure as an error that names the
+  request and its status, nothing for a 401. A request that got no answer, one whose time ran out included, is logged
+  to the console alone, as htmx leaves one unreported. The batches after a failed one still go out.
 
 **Sort dialog** — `htmx/sort_triage_dialog` (`#sortTriage`, `static/css/htmx/sort_triage_dialog.css`) confirms the sort
 of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
@@ -1288,7 +1296,7 @@ the store's scope rules keep these exclusive except for the advanced search pane
   wraps instead of truncating. Built from `FolderService.getAncestors` plus the folder; the root folder renders no block
 - an **album** (subtitle "Created *day*"), a **Location** (subtitle its category, if any)
 - a **Triage subset**, titled by its to-do's name (`TriageSubset.label`) under its to-do's glyph, slashed
-  (`includes/todo_glyph`, which the TODO row's badges share plain): "No folder"
+  (`TriageSubset.glyph(slashed = true)`, which the TODO row's badges share plain): "No folder"
   (`fa-folder slashed`), "No Location" (`fa-map-marker-alt slashed`), "Unknown people" (`fa-user-secret`: Font Awesome 5
   Free has no person with a question mark) or "No Date Taken" (`fa-calendar-times`). The free set has no slashed folder or
   marker, so `.slashed::after` lays `fa-slash`'s glyph over the plain one, in the title and the empty state alike
@@ -1929,8 +1937,8 @@ every click of a quick run, so three quick clicks on Next move three rows.
     Space, H, Q and the Loupe's keys still act on the set on show, which the action's outcome then replaces or keeps. A
     failed write goes to the snackbar and leaves the set on show, since nothing was saved. Every action is saved as it
     happens, so closing loses only the undo entry.
-  - Every request of Curation, reads and writes, gives up after `REQUEST_TIMEOUT_MS` (60 s, `curation-writes.js`;
-    `http/client.js` sets no timeout of its own), so none can leave Curation busy for good: the count's read
+  - Every request of Curation, reads and writes, gives up after `Const.http.requestTimeoutMs` (60 s, `constants.js`,
+    which the TODO rows' requests take too; `http/client.js` sets no timeout of its own), so none can leave Curation busy for good: the count's read
     (`sequencesToCurate.refresh`) and the shell's load too, whose `htmx.ajax` takes no timeout of its own, so
     `loadCurationShell` sets the request's on `htmx:config:request`. The server gives each write
     up first, `Const.Curation.WRITE_LIMIT` (45 s) after it starts, its waits for the database included, saving nothing and answering 409
@@ -2670,7 +2678,7 @@ Where each control follows (each template's comment carries the detail):
 (`app.reloadNav()` from a listener). It loads `/htmx/nav/r/<repoId>?current=<view>` into `nav`, the view read from the
 search parameter store, since nothing marks the current entry client-side, and reloads the Triage summary and the
 TODO rows (`reloadTriage`, **Triage summary**): the rows of the assets named in `{ assetIds }`, of every loaded cell
-with none named, and of none for an empty list (**TODO row**); `reloadLocationCounts({ assetIds })` does the same. A folder delete recycles its whole subtree, so the `folderDeleted`
+with none named, and of none for `NONE` (or an empty list; **TODO row**); `reloadLocationCounts({ assetIds })` does the same. A folder delete recycles its whole subtree, so the `folderDeleted`
 listener (`js/listeners/folders.js`) reloads the nav before awaiting the folder-tree refresh.
 
 A reload must keep three `hx-preserve` elements: the quick search form (its listeners and the text being typed), the
@@ -2686,8 +2694,8 @@ popover open, and `insertBefore` elsewhere, which closes it; so the Import page'
 `app.reloadLocationCounts()` (the same for their lists, fetching nothing while another explorer tab is active); the
 Sequences to curate (`Const.state.sequencesToCurate`, **Curation**); and `peopleChanged`. A caller that knows the
 assets it changed passes them (`refreshCounts({ assetIds })`), and they go to the nav's and the Location counts' reloads
-and in `peopleChanged`'s detail, so only their TODO rows are read again; one that searches again beside it passes an
-empty list, so none are (**TODO row**). The folder and Location count
+and in `peopleChanged`'s detail, so only their TODO rows are read again; one that searches again beside it passes
+`NONE` (`search-results/todo-refresh.js`), so none are (**TODO row**). The folder and Location count
 refreshes render their list in full when more than counts changed, as when a sort, a move or an add to a Location takes
 a Triaged folder or Location into Browse, so no mutation reloads a list of its own for that (**Folder asset counts**).
 Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
@@ -2790,6 +2798,9 @@ Colors derived in a rule:
 - A hovered button lightens its fill with one rule for every variant,
   `oklch(from var(--button-fill) calc(l + 0.04) c h)`: each variant declares `--button-fill` and `background` reads it.
 - The filter chip and a chosen name's chip in the advanced search panel share `--chip-fill`, declared by one rule.
+- A TODO badge's name is its to-do's color with its HSL lightness stepped,
+  `light-dark(hsl(from var(--todo-color) h s calc(l - var(--todo-step-light))), hsl(from … calc(l + var(--todo-step-dark))))`,
+  each to-do's rule declaring its steps, and its fill the color at 0.18 (**TODO row**).
 - The Edit panel's slider tracks are `:root` gradient tokens (`--edit-track-*`): each end shows what it does to the
   picture, `--theme-neutral-3` at 0; the component sets `--edit-slider-track` on a slider to one.
 - Literals stay only in the SVG data URI of `htmx/view_image_detail_modal.css`, since a data URI cannot read a token;

@@ -1934,6 +1934,32 @@ import altitude.core.util.*
     facesReadByAsset(subsetPlan)
   }
 
+  test("Over a large triage, the Triage summary and the Unknown people subset read the people of their own Library alone", Slow) {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset with a Face of an Unknown person, seeded into 5,000 copies with their Faces, a large triage set, beside
+     * 25,000 such Faces in another Library, whose people then outnumber this Library's as a large Library's would. The statement
+     * that counts the triage view and each of its Triage subsets, and a page and the capped count of the Unknown people subset of
+     * Triage.
+     *
+     * Assertions:
+     *
+     * Each reads a person by their key or by the Library, never every Library's people: however the plan tests the Faces, by the
+     * asset or once for the whole triage (PostgreSQL hashes them over a large one), it never reads the person table whole.
+     */
+    val repositoryId = RequestContext.getRepository.persistedId
+    val seed = unknownFacesSeed(isTriaged = true, theirCopies = 25000)
+    val summary = SearchQueries.todoCounts(searchDialect, new SearchQuery(params = triageView), repositoryId)
+    val subset = new SearchQuery(params = triageView, subset = Some(TriageSubset.UnknownPeople), rpp = 50, searchSort = byImport)
+    val count = SearchQueries.cappedCount(searchDialect, subset, repositoryId)
+
+    val plans = atScale(seed())(List(planOf(summary), planOf(flatPage(subset)), planOf(count)))
+
+    plans.foreach(peopleReadByKeyOrLibrary)
+  }
+
   test("An asset's faces, Search document and metadata parameters are found by the index that leads with the asset") {
 
     /**
@@ -3036,12 +3062,12 @@ import altitude.core.util.*
   private val byImport = List(SearchSort(FieldConst.CREATED_AT, SortDirection.DESC))
 
   /**
-   * An asset with a Face of an Unknown person, triaged or sorted, in this Library and in a new one, and the seed that copies each
-   * 5,000 times with its Face, for [[atScale]]: 5,000 assets with an Unknown person's Face, a large triage set or a library
-   * outside triage, beside as many such Faces in another Library. The context is this Library's again when it returns, which then
-   * holds two.
+   * An asset with a Face of an Unknown person, triaged or sorted, in this Library and in a new one, and the seed that copies this
+   * Library's 5,000 times and the other's `theirCopies` times, each with its Face, for [[atScale]]: 5,000 assets with an Unknown
+   * person's Face, a large triage set or a library outside triage, beside as many such Faces in another Library, or more. The
+   * context is this Library's again when it returns, which then holds two.
    */
-  private def unknownFacesSeed(isTriaged: Boolean): () => Unit = {
+  private def unknownFacesSeed(isTriaged: Boolean, theirCopies: Int = 5000): () => Unit = {
     val template = testContext.persistAsset(isTriaged = isTriaged)
     val face = addFace(testApp.service.person.addPerson(Person()), template)
     val home = RequestContext.getRepository
@@ -3054,7 +3080,7 @@ import altitude.core.util.*
     () => {
       seedCopies(template.persistedId, copies = 5000, folders = 500)
       seedFaces(face.persistedId)
-      seedCopies(theirTemplate.persistedId, copies = 5000, folders = 50, prefix = "o")
+      seedCopies(theirTemplate.persistedId, copies = theirCopies, folders = 50, prefix = "o")
       seedFaces(theirFace.persistedId, prefix = "o")
     }
   }
@@ -3069,16 +3095,33 @@ import altitude.core.util.*
       if (isPostgres)
         (
           """Index Only Scan using face_01 on face \w+[^\n]*\n\s*Index Cond: \(\(asset_id = asset0(_\d+)?\.id\) AND \(repository_id = """.r,
-          """Index Scan using \w+ on person \w+[^\n]*\n\s*Index Cond: \(id = face\w*\.person_id\)""".r)
+          """Index Scan using \w+ on person \w+[^\n]*\n\s*Index Cond: \(+id = face\w*\.person_id\)""".r)
       else
         (
           """SEARCH \w+ (EXISTS )?USING COVERING INDEX face_04 \(asset_id=\? AND repository_id=\?""".r,
-          """SEARCH person\d+ (EXISTS )?USING INDEX sqlite_autoindex_person_\d \(id=\?\)""".r)
+          """SEARCH person\d+ (EXISTS )?USING INDEX sqlite_autoindex_person_\d \(id=\?( AND repository_id=\?)?\)""".r)
     byAsset.findFirstIn(plan).isDefined shouldBe true
     personByKey.findFirstIn(plan).isDefined shouldBe true
     (plan shouldNot include("face_02"))
-    for (table <- List("face", "person")) (plan shouldNot include(if (isPostgres) s"Seq Scan on $table" else s"SCAN $table"))
-    (plan shouldNot include("person_03"))
+    (plan shouldNot include(if (isPostgres) "Seq Scan on face" else "SCAN face"))
+    peopleReadByKeyOrLibrary(plan)
+  }
+
+  /**
+   * Every read of the person table in the plan is by a person's key or by the Library: the condition of its index (PostgreSQL's
+   * `Index Cond` or, for a bitmap read, `Recheck Cond`; SQLite's `SEARCH`) starts with the person's ID or with the
+   * `repository_id` an index such as `person_03` leads with. So no plan reads another Library's people, as a pass over the table
+   * or an index of every Library would.
+   */
+  private def peopleReadByKeyOrLibrary(plan: String): Unit = withClue(plan) {
+    val (read, scoped) =
+      if (isPostgres)
+        (""" on person\b""".r, """ on person\b[^\n]*\n\s*(Index|Recheck) Cond: \(+(id|repository_id) = """.r)
+      else
+        (
+          """(SEARCH|SCAN) person\d*\b""".r,
+          """SEARCH person\d* (EXISTS )?USING (COVERING )?INDEX \w+ \((id|repository_id)=\?""".r)
+    read.findAllIn(plan).size shouldBe scoped.findAllIn(plan).size
   }
 
   /** A flat page's statement, for its query plan */
