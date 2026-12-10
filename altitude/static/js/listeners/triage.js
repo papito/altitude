@@ -5,14 +5,18 @@ import { runSearch } from "../search-results/search.js"
 
 /**
  * Triage's row under the results toolbar. The Triage summary loads once and is reloaded after any
- * change it counts: `peopleChanged` covers asset mutations, Person changes and Face corrections,
- * any of which can make a Person Unknown or named or take an asset out of triage. The row's button
- * moves a selection out of Triage on the click, with no confirmation; with no selection it moves
- * everything the search matches, which the sort dialog confirms first.
+ * change it counts, with the TODO rows of the cells (`app.reloadTriage`): `peopleChanged` covers
+ * asset mutations, Person changes and Face corrections, any of which can make a Person Unknown or
+ * named or take an asset out of triage. The row's button moves a selection out of Triage on the
+ * click, with no confirmation; with no selection it moves everything the search matches, which the
+ * sort dialog confirms first.
  */
 export function registerTriageListeners(app) {
-    document.body.addEventListener(Const.events.peopleChanged, () => {
-        app.reloadTriageSummary()
+    // An asset mutation names the assets it touched (`refreshCounts`), whose rows alone can change.
+    // A change of a Person or of a Face's Person names none: it can make any asset's people Unknown
+    // or named, so every loaded cell's row is read again
+    document.body.addEventListener(Const.events.peopleChanged, (event) => {
+        app.reloadTriage({ assetIds: event.detail?.assetIds })
     })
 
     // Whether a selection's sort is out. Until it settles, failed or not, the button does nothing: a
@@ -60,12 +64,14 @@ export function registerTriageListeners(app) {
      * Triage: the results now hold what arrived meanwhile, or nothing, and narrowed results then show
      * the empty state. The number reported is the server's, which can differ from the one the
      * dialog showed. Every count a sort changes reloads, as after a selection's sort, and so do the
-     * folder tree and the Location list in full where the sort took a Triaged one into Browse.
+     * folder tree and the Location list in full where the sort took a Triaged one into Browse. No
+     * TODO row is read again (an empty list): the search renders every cell anew, and the cells
+     * still on screen until it lands are the outgoing grid's.
      */
     document.body.addEventListener(Const.events.triageSorted, (event) => {
         reportSorted(event.detail.sorted)
         runSearch()
-        app.assetActions.refreshCounts()
+        app.assetActions.refreshCounts({ assetIds: [] })
     })
 }
 

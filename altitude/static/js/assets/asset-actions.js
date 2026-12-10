@@ -65,14 +65,21 @@ export function createAssetActions({
     // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
     // Sequence cleared, the Sequences to curate. A sort, a move or an add to a Location can also
     // take a Triaged folder or Location into Browse: the folder tree and the Location list then
-    // render in full from the answer their count refresh fetched
-    function refreshCounts() {
-        reloadNav()
+    // render in full from the answer their count refresh fetched. `assetIds`, the assets the
+    // mutation touched where it names them, are the TODO rows read again with the summary; with
+    // none given every loaded cell's is, and an empty list reads none (a search that renders every
+    // cell anew runs beside it). `peopleChanged` carries them for the same reason
+    function refreshCounts({ assetIds } = {}) {
+        reloadNav({ assetIds })
         reloadFolderCounts()
         reloadAlbumCounts()
-        reloadLocationCounts()
+        reloadLocationCounts({ assetIds })
         Alpine.store(Const.state.sequencesToCurate).refresh()
-        document.body.dispatchEvent(new CustomEvent(Const.events.peopleChanged))
+        document.body.dispatchEvent(
+            new CustomEvent(Const.events.peopleChanged, {
+                detail: { assetIds },
+            }),
+        )
     }
 
     // An asset can have several cells (a Location grouping shows it under each of its Locations)
@@ -181,7 +188,7 @@ export function createAssetActions({
             selectedAssets().reset()
         }
 
-        refreshCounts()
+        refreshCounts({ assetIds })
     }
 
     /**
@@ -225,7 +232,8 @@ export function createAssetActions({
                 selectedAssets().reset()
             }
 
-            refreshCounts()
+            // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
+            refreshCounts({ assetIds: moved })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets: ${getHttpErrorMessage(error)}`,
@@ -295,7 +303,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(assetIds)
             selectedAssets().reset()
-            refreshCounts()
+            refreshCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error purging assets: ${getHttpErrorMessage(error)}`,
@@ -319,7 +327,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(response.data.restored)
             selectedAssets().reset()
-            refreshCounts()
+            refreshCounts({ assetIds: response.data.restored })
         } catch (error) {
             showErrorSnackBar(
                 `Error restoring assets: ${getHttpErrorMessage(error)}`,
@@ -434,7 +442,8 @@ export function createAssetActions({
                 selectedAssets().reset()
             }
 
-            reloadLocationCounts()
+            // Their cells stay, in a Triage subset too: an asset in its first Location loses No Location
+            reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to location: ${getHttpErrorMessage(error)}`,
@@ -457,7 +466,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(assetIds)
             selectedAssets().reset()
-            reloadLocationCounts()
+            reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from location: ${getHttpErrorMessage(error)}`,

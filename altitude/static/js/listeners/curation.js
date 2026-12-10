@@ -189,11 +189,13 @@ export function registerCurationListeners(app) {
 
     /**
      * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
-     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped.
+     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped. No
+     * TODO row is read again (an empty list): the search renders every cell anew, and the cells still on screen until it lands
+     * are the outgoing grid's.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
         runSearch()
-        app.assetActions.refreshCounts()
+        app.assetActions.refreshCounts({ assetIds: [] })
     })
 
     /**
@@ -219,7 +221,8 @@ export function registerCurationListeners(app) {
         let searching = null
         if (searchesAgain) {
             searching = runSearch()
-            app.assetActions.refreshCounts()
+            // The search renders every cell anew, so no TODO row is read again (an empty list)
+            app.assetActions.refreshCounts({ assetIds: [] })
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||

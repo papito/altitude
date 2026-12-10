@@ -285,7 +285,10 @@
   mask-repeat: no-repeat;
 }
 
-#assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata {
+/* A field shown opens every cell's strip, but for the TODO row's, which opens only the strips holding a row: an asset with
+   no Triage to-do has none, and its strip would be left empty */
+#assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata,
+#assets.show-triageTodos .cell .metadata:has(> .triageTodos) {
   display: grid;
 }
 
@@ -296,6 +299,56 @@
 #assets.show-duration .metadata > .duration,
 #assets.show-fileSize .metadata > .fileSize {
   display: block;
+}
+
+/* The TODO row (includes/todo_row), first in a Triage cell's strip: the "TODO:" label, a metadata label as the others
+   are, then a badge per Triage to-do. A flex row that wraps its badges, where every other row is one ellipsized line;
+   each badge keeps its name on one line (the rows' nowrap) */
+#assets.show-triageTodos .metadata > .triageTodos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A Triage to-do's badge: its color at 18% behind its name in the color itself, darker in the light theme and lighter in
+   the dark one by its HSL lightness steps, since the plain color reads 3.0 to 3.6:1 over the tint, the strip and
+   Triage's stripes. HSL keeps the color's hue and stays in sRGB, so no step clips it. A static badge, not a chip: a
+   badge's radius, and none of the labels' tracking */
+#assets .cell .metadata .todo-badge {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-small);
+  letter-spacing: normal;
+  color: light-dark(hsl(from var(--todo-color) h s calc(l - var(--todo-step-light))), hsl(from var(--todo-color) h s calc(l + var(--todo-step-dark))));
+  background-color: hsl(from var(--todo-color) h s l / 0.18);
+}
+
+/* The steps, in whole points of HSL lightness: the least that take the name to 4.5:1 over the darker and the lighter
+   stripe, measured in each theme. These are those of most to-dos; a to-do that needs another declares its own below */
+#assets .todo-badge {
+  --todo-step-light: 7;
+  --todo-step-dark: 13;
+}
+
+/* Each Triage to-do's color, scoped to its badges, with any step of its own */
+#assets .todo-badge[data-triage-todo="noFolder"] {
+  --todo-color: var(--info-color);
+  --todo-step-light: 6;
+}
+
+#assets .todo-badge[data-triage-todo="noLocation"] {
+  --todo-color: var(--warning-color);
+}
+
+#assets .todo-badge[data-triage-todo="unknownPeople"] {
+  --todo-color: var(--theme-accent);
+  --todo-step-dark: 20;
+}
+
+#assets .todo-badge[data-triage-todo="noDateTaken"] {
+  --todo-color: var(--error-color);
+  --todo-step-light: 8;
+  --todo-step-dark: 12;
 }
 
 #assets .cell .metadata div {
@@ -439,8 +492,9 @@
   background-color: var(--warning-background-color);
 }
 
-/* Every asset in the Triage view is triaged, so the marker says nothing there */
-#content.triage #assets .cell .drag-drop .triage-marker {
+/* Every asset in the Triage view is triaged, so the "TRIAGE" marker says nothing there, and the TODO row's No Date Taken
+   says what "NO DATE" would */
+#content.triage #assets .cell .drag-drop :is(.triage-marker, .no-date-marker) {
   display: none;
 }
 

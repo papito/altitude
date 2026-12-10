@@ -218,6 +218,14 @@
   background: var(--theme-secondary);
 }
 
+/* A stand-in for a thumbnail in the grid cell specimens, as wide as the Preview box */
+#assets .sg-thumbnail {
+  display: block;
+  width: var(--preview-box);
+  aspect-ratio: 4 / 3;
+  background: var(--theme-secondary);
+}
+
 /* The combobox's listbox specimen is no popover: it sits in the flow under its field, at the field's width */
 .sg-face-listbox {
   margin-top: var(--space-2);

@@ -1,5 +1,9 @@
 import { Alpine } from "./lib/alpine.esm.min.js"
 import { Const } from "./constants.js"
+import {
+    readShownFields,
+    writeShownFields,
+} from "./search-results/metadata-fields.js"
 
 /**
  * The context of the current page: the repository being browsed and the user's grid settings. The
@@ -103,29 +107,13 @@ export const context = {
     },
 
     /**
-     * Seeds the grid's metadata fields from localStorage, kept as a JSON array of field names; an
-     * older comma-separated value still loads
+     * Seeds the grid's metadata fields from localStorage: the fields shown, and the TODO row's unless
+     * it was turned off (`search-results/metadata-fields.js`)
      */
     loadMetadataFieldViewSettingsFromStore: function () {
-        const saved = localStorage.getItem(Const.localStore.gridMetadataFields)
-        if (!saved) {
-            return
-        }
-
-        let fieldNames
-        try {
-            fieldNames = JSON.parse(saved)
-        } catch {
-            fieldNames = saved.split(",")
-        }
-
-        if (!Array.isArray(fieldNames)) {
-            return
-        }
-
         const fields = this.getGridMetadataFields()
         fields.clear()
-        fieldNames.filter(Boolean).forEach((name) => fields.add(name))
+        readShownFields(localStorage).forEach((name) => fields.add(name))
     },
 
     /** The reactive set of field names shown under every grid cell */
@@ -144,9 +132,6 @@ export const context = {
     },
 
     persistGridMetadataFields: function () {
-        localStorage.setItem(
-            Const.localStore.gridMetadataFields,
-            JSON.stringify(Array.from(this.getGridMetadataFields())),
-        )
+        writeShownFields(localStorage, this.getGridMetadataFields())
     },
 }

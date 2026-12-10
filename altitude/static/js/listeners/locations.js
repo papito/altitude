@@ -68,8 +68,10 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets may now be in no Location, one of the Triage summary's counts
-            app.reloadTriageSummary()
+            // Its assets may now be in no Location, one of the Triage summary's counts and a TODO
+            // row's badge; which assets were in it is not known here, so every loaded cell's row is
+            // read again
+            app.reloadTriage()
 
             await reloadLocationList(repoId())
             // Deleting the last row hides the top button the dialog returned focus to
@@ -144,13 +146,16 @@ export function registerLocationListeners(app) {
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
-            // `added` is the server's count; without it, the selection the dialog submitted
+            // The selection the dialog submitted, read before it is cleared
+            const assetIds = selectedAssets().toArray()
+
+            // `added` is the server's count; without it, the selection's size
             app.assetActions.reportAddedToLocation({
                 ...event.detail,
-                added: event.detail.added ?? selectedAssets().size,
+                added: event.detail.added ?? assetIds.length,
             })
             selectedAssets().reset()
-            app.reloadLocationCounts()
+            app.reloadLocationCounts({ assetIds })
         },
     )
 }

@@ -297,7 +297,10 @@ export const Const = {
     },
 
     localStore: {
+        // The grid's metadata fields shown, a JSON array of names; never the TODO row's, which is on until turned off
         gridMetadataFields: "gridMetadataFields",
+        // "true" once the "Triage To-dos" switch is turned off; absent while it is on, as it is with nothing kept
+        hideTriageTodos: "hideTriageTodos",
         // The explorer's Dock side, once picked, and its share of each axis; `explorer-dock-boot.js` names the same key
         // in its `data-key`
         explorerDock: "explorerDock",
@@ -364,6 +367,12 @@ export const Const = {
         maxIds: 10,
         // The longest Describe search description (`Const.Search.MAX_DESCRIPTION_LENGTH`), counted trimmed
         maxDescriptionLength: 300,
+    },
+
+    triage: {
+        // The most assets one request for TODO rows names (`Const.Triage.MAX_TODO_ASSETS`), as many as the largest page
+        // holds; a refresh of more is sent in batches
+        maxTodoAssets: 500,
     },
 
     http: {
