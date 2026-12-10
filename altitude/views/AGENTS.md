@@ -73,7 +73,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   - A font size is a step of `core.css`'s type scale (`--font-size-xs`, `-small`, `-base`, `-medium`, `-large`, `-xl`,
     `-display`, in rem), never a px or em literal, `smaller` or a parent-relative size. `--font-size-base` is the
     body's; a control that does not inherit it (a button, a menu action) writes it. One size stands above the scale,
-    `--font-size-empty-state`, the Triage empty state's headline, which no other text takes.
+    `--font-size-empty-state`, the empty state's headline, which no other text takes.
   - Weight: `--font-weight-bold`, `--font-weight-semibold` (buttons) or `--font-weight-medium`; `normal` resets one.
     Tracking: `--letter-spacing-wide`, `--letter-spacing-medium` (the brand) or `--letter-spacing-band` (the view band).
     Wrapping text's leading: `--line-height-text`; a large headline's: `--line-height-tight`.
@@ -967,7 +967,7 @@ sends them. Triage's button (**Results title**) asks for it when there is no sel
   nothing changed, so the place, the filters, the sort, the grouping and the layout stay) and reloads every count
   (`refreshCounts`, **Nav refresh**). No cell is taken off the grid: the sort was of the search, not of the cells
   loaded, and the search run again shows what is left, which is what arrived in between or nothing. Narrowed results
-  that hold nothing then show the Triage empty state, whose link now finds the moved assets in Browse (**Results
+  that hold nothing then show the empty state, whose link now finds the moved assets in Browse (**Results
   title**); the whole of Triage keeps its row, the summary reloaded, without the button. On the map the search run
   again keeps a map area, so an open crowded-pin panel opens again over it.
 - A refused or failed submit is the snackbar's, the dialog staying open to be submitted again (**Modals**).
@@ -1119,7 +1119,7 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   header holding it right after the cell it is given, so the detail modal steps on. A page spacer left last needs
   none, its reload bringing its own; a grid left empty with pages still to load is searched again, and so are results
   whose last match left (an uncapped `resultsTotal` brought to zero), so the server renders what a search that finds
-  nothing shows, narrowed Triage's empty state among it, in place of a title, toolbar and Triage row about assets no
+  nothing shows, the empty state among it, in place of a title, toolbar and Triage row about assets no
   longer there. An element
   removed while the page after it is in flight holds the cursor too: the page lands after it, so with it gone the
   page is lost, and the cursor that page was asked with goes to the grid's last element once the request settles
@@ -1268,14 +1268,27 @@ lettered in `--success-color`; the style guide's Feedback section shows it in th
   only a pane too narrow for the text at its narrowest beside the buttons puts the last of them on a line of its own,
   the toolbar's `--space-6` between the lines.
 
-Narrowed Triage results that find nothing on the grid, flat or grouped, render no `#triageRow` at all: `#assets` holds
-the empty state instead (`#triageEmpty`, the glossary's **Triage empty state**, `role="status"`), on the first search and
-once a selection's sort or any other removal takes their last cell (`removeAssetsFromGrid` searches again). The map keeps its row
-and notice, since its empty map is the answer. Its message is the icon the Results title shows for what narrows the
-results (`scopeIcon`: `fa-folder`, `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker
-for No Location, and so on), "No triaged assets here", and, when `foundInBrowse` (the server's look at the same search in
-Browse, **Triage summary and empty Triage results** in `altitude/AGENTS.md`), the notice's own "Show all results (in new
-tab)" link (`showAllResultsLink`, shared by both). It spans the grid's columns and lays out two rows of ghost cells on
+Results that find nothing on the grid, flat or grouped, show the empty state in `#assets` (`#emptyResults`, the
+glossary's **Empty state**, `role="status"`; `isEmpty`), on the first search and once a selection's sort, a recycle or
+any other removal takes their last cell (`removeAssetsFromGrid` searches again): narrowed Triage results, which then
+render no `#triageRow` at all, and Browse and the Trash, narrowed or whole. The whole of Triage keeps its row, whose
+summary says it is empty, and the map keeps its row and notice, since its empty map is the answer. Its message is an
+icon, a headline and at most one link:
+
+- The icon (`emptyIcon`) is the one the Results title shows for what narrows the results (`scopeIcon`: `fa-folder`,
+  `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker for No Location, and so on), or
+  with nothing narrowing them the view's own: `fa-database` for Browse, as the Library menu's Browse entry shows it,
+  and `fa-trash` for the Trash, as the nav does.
+- The headline (`emptyHeadline`): "No triaged assets here" in Triage, "No assets here" in Browse, and "Trash is empty",
+  or "No recycled assets here" when narrowed, in the Trash.
+- The link, in `.more-results`, follows only when `foundWithTriaged` (the server's look at the same search in Browse
+  with the triaged items shown, **Triage summary and empty Triage results** in `altitude/AGENTS.md`): in Triage the
+  notice's own "Show all results (in new tab)" (`showAllResultsLink`, shared by both); in Browse that hides the triaged
+  items, "Show triaged items" (`showTriagedLink`), a search trigger with `triaged=true` that shows them in place, as
+  the ⚙ View popover's switch does, the browser remembering it as it remembers the switch. A Guest, who never sees
+  triaged items, and the Trash are offered no link.
+
+It spans the grid's columns and lays out two rows of ghost cells on
 them (`grid-template-columns: subgrid`), so the outlines stand where cells would, at `--cell-box` with the cells'
 margin; the rows past two collapse to nothing and a radial mask fades the rest out from the message, which sits
 centered over them, a cell's height under the toolbar. The cells are `aria-hidden` markup, `ghostCellCount` of them, enough for the widest grid. The empty
@@ -2625,7 +2638,7 @@ Borders and shadows:
   (`--theme-accent` focused, `--error-color` in error); `--popover-border-color` around a floating surface;
   `--theme-primary-text` at 0.4 around a chip; `--panel-border-color` around or inside a chrome panel;
   `--theme-secondary` on a list's double trace; `--theme-neutral-3` at 0.28 on a ghost cell's dashed hairline (the
-  Triage empty state).
+  empty state).
 - The shadow tokens: `--drop-shadow` (a modal, a panel, a pin, the checkmark), `--float-shadow` (a floating surface),
   `--field-focus-shadow`, `--crop-dim-shadow` (dims the stage outside the crop), `--text-shadow` (transparent on the light
   side), `--box-shadow` (the light line under a panel's edge), and for buttons `--sheen-shadow` (every button's top
@@ -2678,12 +2691,12 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
 - **Hand-written, keep in sync:** the specimens. **A new or changed shared primitive in `core.css` or `tabs.css` (a
   class meant for reuse) adds or updates its specimen in `style_guide.scala.html` in the same change.** A feature's own
   conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
-  explorer lists' viewed and triaged rows, Triage's row, the Triage empty state, the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
+  explorer lists' viewed and triaged rows, Triage's row, the empty state, the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
   classes, bare elements under `body.style-guide`) only lays the page out, from the `:root` variables. A specimen of a
   scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
     by (`#editPanel`, `#people` with `--face-box` set, `#rootFolderList`, `#locationList`, `#triageRow`,
-    `#triageEmpty`, `.search-panel`), with no `x-data`, `data-app-fragment`, `drag-drop` or `dropzone` class or search
+    `#emptyResults`, `.search-panel`), with no `x-data`, `data-app-fragment`, `drag-drop` or `dropzone` class or search
     trigger, so nothing binds. The explorer lists' rows carry no element ID, since the list modules find rows by ID.
   - Triage's row is the narrowed results' form (the Triage-only notice, not the `#triageSummary` host, which
     `reloadTriageSummary` would load into), and `#sortOutOfTriage` has a static label in place of its `sortOutOfTriage`

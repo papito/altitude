@@ -87,23 +87,24 @@
   color: var(--warning-color);
 }
 
-/* "Show all results (in new tab)" in the text's own color, as the summary's links, in the notice and the empty state */
+/* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
+   and Triage's empty state, "Show triaged items" in Browse's */
 .triage-only-notice a,
-#triageEmpty .all-results a {
+#emptyResults .more-results a {
   color: inherit;
   font-weight: var(--font-weight-semibold);
 }
 
-/* Empty narrowed Triage results: a row across the grid's columns, as a subgrid, so the ghost cells sit where cells would.
+/* Results that find nothing: a row across the grid's columns, as a subgrid, so the ghost cells sit where cells would.
    The message is laid over them, centered on their two rows, which puts it a cell's height down, in the upper third */
-#triageEmpty {
+#emptyResults {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
 }
 
 /* Two rows of ghost cells, those past them clipped, fading out from the message */
-#triageEmpty .ghost-cells {
+#emptyResults .ghost-cells {
   grid-area: 1 / 1 / 2 / -1;
   display: grid;
   grid-template-columns: subgrid;
@@ -114,7 +115,7 @@
 }
 
 /* A cell's box and margin, outlined only */
-#triageEmpty .ghost-cells div {
+#emptyResults .ghost-cells div {
   width: var(--cell-box);
   height: var(--cell-box);
   margin: var(--space-2);
@@ -125,7 +126,7 @@
 /* The icon and the headline faint, in the empty state's size, with no text shadow, which would make them stand out; the
    link's line below them at the body's. The ghost cells' mask paints them as a layer above what is not positioned, where
    they would take the link's pointer, so the message is positioned and, later in the tree, paints and is hit above them */
-#triageEmpty .message {
+#emptyResults .message {
   position: relative;
   grid-area: 1 / 1 / 2 / -1;
   place-self: center;
@@ -140,15 +141,15 @@
   text-shadow: none;
 }
 
-#triageEmpty .message .fas {
+#emptyResults .message .fas {
   font-size: 1.4em;
 }
 
-#triageEmpty .message p {
+#emptyResults .message p {
   margin: 0;
 }
 
-#triageEmpty .headline {
+#emptyResults .headline {
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
@@ -156,7 +157,7 @@
   text-wrap: balance;
 }
 
-#triageEmpty .all-results {
+#emptyResults .more-results {
   font-size: var(--font-size-base);
   color: var(--theme-neutral-3);
 }

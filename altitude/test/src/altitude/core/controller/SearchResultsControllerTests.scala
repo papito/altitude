@@ -19,10 +19,12 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
+import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
@@ -1535,6 +1537,98 @@ import altitude.core.util.Util
         val triageTextPage = htmlSearch(host, repoId, triageText).text()
         triageTextPage should include("""<span class="query">beach</span>""")
         triageTextPage should include("""<div class="subtitle">in Triage</div>""")
+    }
+  }
+
+  test("Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and a
+     * Guest of the same repository.
+     *
+     * Assertions:
+     *
+     * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
+     * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
+     * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
+     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's icon.
+     *
+     * Edge cases:
+     *
+     * With triaged items shown, Trips holds its cell and no empty state, and Empty offers no link, as they are shown already. The
+     * map shows no empty state. The Guest, who never sees triaged items, is shown Browse's empty state with no link. The whole
+     * Trash, holding an asset, shows none.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val owner = testContext.user
+        val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+        testContext.grant(guest, testContext.repository, Permissions.none)
+        val trips = testApp.service.folder.add("Trips")
+        val empty = testApp.service.folder.add("Empty")
+        val triaged = testContext.insertAsset(testContext.makeAsset(folder = Some(trips), user = Some(owner), isTriaged = true))
+
+        val emptyStateStart = """<div id="emptyResults""""
+        def emptyStateOf(page: String): String = {
+          page should include(emptyStateStart)
+          // The results title comes before it, so an icon found from here on is the empty state's
+          page.substring(page.indexOf(emptyStateStart))
+        }
+        def plain(html: String): String = html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim
+        def icon(name: String): String = s"""<i class="fas $name" aria-hidden="true"></i>"""
+        val showTriaged = """<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>"""
+        val triagedShown = Map(Api.Field.Search.TRIAGED -> "true")
+        val byDate = Map(Api.Field.Search.GROUP_BY -> "dateTaken", Api.Field.Search.GROUP_DIRECTION -> "desc")
+        val inTrash = Map(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
+
+        val withTriaged = List(Map(Api.Field.Search.FOLDER_ID -> trips.persistedId) -> "fa-folder", Map.empty -> "fa-database")
+        for ((params, scopeIcon) <- withTriaged; grouping <- List(Map.empty, byDate))
+          withClue(params ++ grouping) {
+            val emptyState = emptyStateOf(htmlSearch(host, repoId, params ++ grouping).text())
+            emptyState should include("""role="status"""")
+            emptyState should include(icon(scopeIcon))
+            plain(emptyState) shouldBe "No assets here Show triaged items"
+            emptyState should include(showTriaged)
+          }
+
+        val tripsShown = htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> trips.persistedId) ++ triagedShown).text()
+        tripsShown should include(cell(triaged))
+        (tripsShown should not).include("emptyResults")
+
+        for (params <- List(Map.empty, triagedShown))
+          withClue(params) {
+            val emptyState = emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
+            emptyState should include(icon("fa-folder"))
+            plain(emptyState) shouldBe "No assets here"
+          }
+
+        val onTheMap = Map(Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.Search.LAYOUT -> "map")
+        (htmlSearch(host, repoId, onTheMap).text() should not).include("emptyResults")
+
+        val asGuest = requests
+          .get(s"$host/htmx/search/r/$repoId", cookies = cookiesOf(host, guest), headers = Map("Accept-Encoding" -> "identity"))
+          .text()
+        plain(emptyStateOf(asGuest)) shouldBe "No assets here"
+
+        val emptyTrash = emptyStateOf(htmlSearch(host, repoId, inTrash).text())
+        emptyTrash should include("""role="status"""")
+        emptyTrash should include(icon("fa-trash"))
+        plain(emptyTrash) shouldBe "Trash is empty"
+
+        val old = testApp.service.folder.add("Old")
+        testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
+
+        val emptyInTrash = emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
+        emptyInTrash should include(icon("fa-folder"))
+        plain(emptyInTrash) shouldBe "No recycled assets here"
+
+        (htmlSearch(host, repoId, inTrash).text() should not).include("emptyResults")
     }
   }
 

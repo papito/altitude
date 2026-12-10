@@ -36,15 +36,15 @@
   font-size: var(--font-size-xl);
 }
 
-/* A kind's icon struck through (No Location), here and over Triage's empty results: Font Awesome 5 Free has no slashed
+/* A kind's icon struck through (No Location), here and over empty results: Font Awesome 5 Free has no slashed
    marker, so its slash glyph (fa-slash) is centered over the marker */
 .results-title .kind-icon.slashed,
-#triageEmpty .slashed {
+#emptyResults .slashed {
   position: relative;
 }
 
 .results-title .kind-icon.slashed::after,
-#triageEmpty .slashed::after {
+#emptyResults .slashed::after {
   content: "\f715";
   position: absolute;
   top: 0;

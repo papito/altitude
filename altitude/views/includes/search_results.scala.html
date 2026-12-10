@@ -23,15 +23,15 @@
    its default order, and no Map, so it offers nothing the server refuses beside a description.
    `isNarrowed` is the server's: the results show less than the whole view, since the results title names something or a
    map area (`#bboxScope`) bounds them. Triage's hold the Triage-only notice in place of the Triage summary, or, empty on
-   the grid, the empty state (`isEmptyTriage`). `foundInBrowse` says whether Browse, triaged items shown, finds what empty
-   Triage results do not, so the empty state offers it. *@
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundInBrowse: Boolean = false)
+   the grid, the empty state (`isEmpty`), which Browse and the Trash show too. `foundWithTriaged` says whether Browse,
+   triaged items shown, finds what empty results do not, so the empty state offers it. *@
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
-@* Narrowed Triage results that find nothing: the grid says so in place of Triage's row. The map shows its own emptiness,
-   so its results keep the row *@
-@isEmptyTriage = @{ view == Const.Search.View.TRIAGE && isNarrowed && total == 0 && layout != Const.Search.Layout.MAP }
+@* Results that find nothing: the grid says so, in Triage in place of its row. The whole of Triage keeps its row, whose
+   summary says it is empty. The map shows its own emptiness, so its results keep the row *@
+@isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
 
 @* The icon of what the results title names, shown by the title and by the empty state. A person's title shows their
    avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's *@
@@ -47,6 +47,22 @@
   else "fa-map"
 }
 
+@* The empty state's icon: what narrows the results, or with nothing narrowing them the view's own, as the nav and the
+   Library menu show it *@
+@emptyIcon = @{
+  if (isNarrowed) scopeIcon
+  else if (view == Const.Search.View.TRASHBIN) "fa-trash"
+  else "fa-database"
+}
+
+@emptyHeadline = @{
+  view match {
+    case Const.Search.View.TRIAGE => "No triaged assets here"
+    case Const.Search.View.TRASHBIN => if (isNarrowed) "No recycled assets here" else "Trash is empty"
+    case _ => "No assets here"
+  }
+}
+
 @* Ghost cells are drawn behind the empty state: enough to fill its rows on the widest screen, the rest clipped *@
 @ghostCellCount = @{ 48 }
 
@@ -56,6 +72,10 @@
          :href="'/r/@{RequestContext.getRepository.persistedId}?' + $store.searchParams.allResultsQueryString()"
          target="_blank"
          rel="noopener">Show all results (in new tab)</a>}
+
+@* Browse's search with the triaged assets shown, in place: the ⚙ View popover's "Show triaged items" turned on, which the
+   browser remembers as it remembers the switch *@
+@showTriagedLink = {<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>}
 
 @* The effective scope of these results, as the server resolved it; the folder tree and the album list highlight the
    viewed one from it. A continuation of the grid sends the layout and grouping it was rendered with: the crowded-pin
@@ -203,7 +223,7 @@
    rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
    total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
    held key presses it once. *@
-@if(view == Const.Search.View.TRIAGE && !isEmptyTriage) {
+@if(view == Const.Search.View.TRIAGE && !isEmpty) {
 <div id="triageRow">
   @if(RequestContext.holds(Permission.Organize) && total > 0) {
   <button id="sortOutOfTriage"
@@ -246,16 +266,17 @@
 } else {
   <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
     @grid
-    @* Empty narrowed Triage results: "No triaged assets here" under the icon of what the title names, over ghost cells laid in
-       the grid's own columns. A status, so a screen reader announces that the search found nothing *@
-    @if(isEmptyTriage) {
-    <div id="triageEmpty" role="status">
+    @* Empty results: the headline under the icon of what the title names, or the view's, over ghost cells laid in the grid's
+       own columns, then, when the same search with the triaged assets shown finds something, Triage's way to Browse or
+       Browse's way to its triaged items. A status, so a screen reader announces that the search found nothing *@
+    @if(isEmpty) {
+    <div id="emptyResults" role="status">
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">
-        <i class="fas @scopeIcon" aria-hidden="true"></i>
-        <p class="headline">No triaged assets here</p>
-        @if(foundInBrowse) {
-        <p class="all-results">@showAllResultsLink</p>
+        <i class="fas @emptyIcon" aria-hidden="true"></i>
+        <p class="headline">@emptyHeadline</p>
+        @if(foundWithTriaged) {
+        <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink} else {@showTriagedLink}</p>
         }
       </div>
     </div>

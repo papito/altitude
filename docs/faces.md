@@ -245,7 +245,7 @@ those found only in triaged assets included. The numbers are rendered and not di
 confusingly against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name searches
 Triage scoped to them; a person with no Face on a triaged asset outside the trash finds nothing, and the grid says "No
 triaged assets" under `fa-user`, with "Show all results (in new tab)", Browse scoped to them, when they have assets
-there (the glossary's **Triage empty state**; **The explorer in Triage** and **Results title** in `views/AGENTS.md`).
+there (the glossary's **Empty state**; **The explorer in Triage** and **Results title** in `views/AGENTS.md`).
 The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
 
 A merge reloads the tab and confirms in the snackbar, and runs no search of its own, in Browse and Triage alike: results

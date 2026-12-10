@@ -20,6 +20,7 @@ import altitude.core.models.Person
 import altitude.core.models.SearchFilters
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.decorators.maySeeView
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.GroupBy
@@ -155,9 +156,15 @@ class SearchResultsController(using logger: Logger) extends BaseController:
     val isNarrowed = filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined ||
       scope.subset.isDefined || scope.text.isDefined || scope.bbox.isDefined
 
-    // Empty narrowed Triage results on the grid say so, and offer Browse when it finds what Triage does not
-    def foundInBrowseWhenEmpty(total: Int): Boolean =
-      view == Const.Search.View.TRIAGE && isNarrowed && total == 0 && foundInBrowse(params)
+    // Results that find nothing on the grid say so (the empty state), and offer the same search with the triaged assets shown
+    // when it finds something: narrowed Triage results, Browse in a new tab; Browse that hides them, to show them in place. A
+    // Guest never sees them, so is offered nothing
+    def foundWithTriagedWhenEmpty(total: Int): Boolean =
+      val offers = view match
+        case Const.Search.View.TRIAGE => isNarrowed
+        case Const.Search.View.DEFAULT => !triaged.contains(true) && maySeeView(view, triaged = Some(true))
+        case _ => false
+      offers && total == 0 && foundWithTriaged(params)
 
     val browserUrl = browserViewUrl(
       params,
@@ -260,7 +267,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           bbox = bbox,
           text = scope.text,
           isNarrowed = isNarrowed,
-          foundInBrowse = foundInBrowseWhenEmpty(results.total.getOrElse(0))
+          foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
         ),
         ("HX-Replace-Url", browserUrl)
       )
@@ -305,7 +312,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         bbox = bbox,
         text = scope.text,
         isNarrowed = isNarrowed,
-        foundInBrowse = foundInBrowseWhenEmpty(results.total.getOrElse(0))
+        foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
       ),
       ("HX-Replace-Url", browserUrl)
     )
@@ -365,12 +372,14 @@ class SearchResultsController(using logger: Logger) extends BaseController:
 
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"
-   * opens. It is asked of empty Triage results alone, so what it finds is all outside Triage. A description ranks still images
-   * alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts as
-   * finding some, since the link it offers costs nothing.
+   * opens and Browse's "Show triaged items" shows in place. It is asked of empty results alone: of Triage's, so what it finds is
+   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks still
+   * images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts
+   * as finding some, since the link it offers costs nothing.
    */
-  private def foundInBrowse(params: SearchRequestParser.Params): Boolean =
-    // Browse takes every parameter Triage does, so the parse that Triage's search passed passes here too
+  private def foundWithTriaged(params: SearchRequestParser.Params): Boolean =
+    // Browse takes every parameter Triage does, and the triage filter changes nothing a parse checks, so the parse that the empty
+    // search passed passes here too
     val scope = SearchRequestParser.parse(params.copy(view = Const.Search.View.DEFAULT, triaged = Some(true))) match
       case Right(scope) => scope
       case Left(message) => throw IllegalStateException(message)
@@ -381,7 +390,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case Some(description) => App.altitude.service.search.describe(description, scope.query(rpp = 1).withoutTotal).nonEmpty
           case None => App.altitude.service.library.cappedCount(scope.query()) > 0
       catch case _: QueryTimeoutException => true
-    logger.debug(s"Empty Triage results: Browse finds ${if found then "some" else "none"}")
+    logger.debug(s"Empty ${params.view} results: Browse with the triaged assets shown finds ${if found then "some" else "none"}")
     found
 
   /**

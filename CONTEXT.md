@@ -457,7 +457,7 @@ folder stays in Triage; only sorting takes it out, with the button that ends
 the row above its results: the selection, or with none everything the results
 hold. The explorer there manages folders, Locations and People, the Triaged
 folders and Triaged Locations among them, and searches each among the triaged
-assets alone; one with none in Triage shows the Triage empty state. The quick
+assets alone; one with none in Triage shows the Empty state. The quick
 search typed there, and an Advanced search opened there, search the triaged
 assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
@@ -507,15 +507,19 @@ the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
 in a new tab, which keeps showing them without changing the remembered choice. The button that sorts precedes it in the same row, and with no
 selection offers what the narrowed results hold. Narrowed results that find
-nothing on the grid show the Triage empty state instead, with no row and no
+nothing on the grid show the Empty state instead, with no row and no
 button, as they do as soon as everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
-**Triage empty state**:
-What Triage's grid shows when narrowed results find nothing: "No triaged
-assets here", faint, under the icon of what the results title names, with the
-Triage-only notice's link when that search in Browse finds something.
-_Avoid_: Popup, Placeholder, No results message.
+**Empty state**:
+What the grid shows when results find nothing, faint, under the icon of what
+the results title names, or of the view when nothing is named: "No triaged
+assets here" for narrowed Triage results, with the Triage-only notice's link
+when that search in Browse finds something; "No assets here" in Browse, with
+"Show triaged items" when they are hidden and would be found; "Trash is
+empty", or "No recycled assets here" when narrowed, in the Trash. The whole of
+Triage shows its Triage summary instead.
+_Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
 **Sequence**:
 Still images in triage, all of one owner's, that the import found shot as one

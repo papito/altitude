@@ -95,7 +95,7 @@ export function createAssetActions({
      * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
      * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
      * searched again. So are results whose last match left: what the server renders for a search
-     * that finds nothing (narrowed Triage's empty state among it) replaces a title, a toolbar and a
+     * that finds nothing (the empty state among it) replaces a title, a toolbar and a
      * Triage row that speak of assets no longer there.
      */
     function removeAssetsFromGrid(assetIds) {

@@ -68,7 +68,7 @@ import altitude.core.util.TriageSubset
       .findFirstMatchIn(html)
       .map(_.group(1).trim)
 
-  private val emptyStateStart = """<div id="triageEmpty""""
+  private val emptyStateStart = """<div id="emptyResults""""
 
   /**
    * The page from the empty state on. The results title comes before it, so an icon found here is the empty state's, not the
@@ -340,7 +340,7 @@ import altitude.core.util.TriageSubset
             page should include("Show all results (in new tab)")
             page should include("""target="_blank"""")
             (page should not).include("triageSummary")
-            (page should not).include("triageEmpty")
+            (page should not).include("emptyResults")
           }
 
         for (params <- List(Map("view" -> "repository"), Map("view" -> "trashbin")))
@@ -383,7 +383,7 @@ import altitude.core.util.TriageSubset
      *
      * Empty, Nobody, Park and Old show the empty state with no link, since Browse finds nothing there either; Old's recycled
      * asset is not found. Trips on the map keeps the Triage-only notice and shows no empty state. Empty in the repository view
-     * shows none, and neither does the whole of Triage.
+     * shows Browse's, and the whole of Triage shows none.
      */
     testContext.persistRepository()
     login()
@@ -449,13 +449,14 @@ import altitude.core.util.TriageSubset
 
         val onTheMap = results(host, Map("folderId" -> trips.persistedId, "layout" -> "map"))
         onTheMap should include("""id="triageOnlyNotice"""")
-        (onTheMap should not).include("triageEmpty")
+        (onTheMap should not).include("emptyResults")
 
-        (results(host, Map("view" -> "repository", "folderId" -> empty.persistedId)) should not).include("triageEmpty")
+        val inBrowse = emptyStateOf(results(host, Map("view" -> "repository", "folderId" -> empty.persistedId)))
+        plain(inBrowse) shouldBe "No assets here"
 
         val whole = results(host, Map.empty)
         whole should include("""id="triageSummary"""")
-        (whole should not).include("triageEmpty")
+        (whole should not).include("emptyResults")
     }
   }
 
