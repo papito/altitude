@@ -33,27 +33,16 @@
    summary says it is empty. The map shows its own emptiness, so its results keep the row *@
 @isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
 
-@* A Triage subset's icon. Font Awesome 5 Free has no slashed folder or marker, so `slashed` lays its slash glyph over the
-   plain one (includes/results_title.css), and no person with a question mark, so the incognito user stands for a person
-   with no name *@
-@subsetIcon(subset: TriageSubset) = @{
-  subset match {
-    case TriageSubset.NoFolder => "fa-folder slashed"
-    case TriageSubset.NoLocation => "fa-map-marker-alt slashed"
-    case TriageSubset.UnknownPeople => "fa-user-secret"
-    case TriageSubset.NoDateTaken => "fa-calendar-times"
-  }
-}
-
 @* The icon of what the results title names, shown by the title and by the empty state. A person's title shows their
-   avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's *@
+   avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's. A Triage subset
+   takes its to-do's glyph, slashed for what its assets lack (includes/todo_glyph) *@
 @scopeIcon = @{
   if (filters.isDefined) "fa-sliders-h"
   else if (person != null) "fa-user"
   else if (folderPath.nonEmpty) "fa-folder"
   else if (album.isDefined) "fa-images"
   else if (location.isDefined) "fa-map-marker-alt"
-  else if (subset.isDefined) subsetIcon(subset.get)
+  else if (subset.isDefined) includes.html.todo_glyph(subset.get, slashed = true).body.trim
   else if (text.isDefined) "fa-search"
   else "fa-map"
 }

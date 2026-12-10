@@ -13,6 +13,7 @@ import altitude.core.NotFoundException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.SearchCursorException
+import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.Permission
@@ -30,6 +31,7 @@ import altitude.core.util.SearchGrouping
 import altitude.core.util.SearchGroupKey
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
+import altitude.core.util.TriageSubset
 
 class SearchResultsController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/search"
@@ -45,6 +47,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
    *
    * Pages are continued by the `after` cursor the last cell carries, never by page number. The map layout renders bounds and a
    * total without fetching rows. A first page's total counts up to `SearchQuery.totalCap`.
+   *
+   * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows.
    *
    * Results are HTML only: the detail modal walks the rendered grid, so a JSON request is refused.
    */
@@ -182,7 +186,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       val library = App.altitude.service.library
       val (total, bounds) =
         try (library.cappedCount(query), library.mapBounds(query))
-        catch case _: QueryTimeoutException => return timedOut
+        catch case _: QueryTimeoutException => return timedOut()
       val settings = App.altitude.settings.current
       return htmlResponse(
         includes.html.search_results(
@@ -233,7 +237,11 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             case None => App.altitude.service.library.searchGrouped(searchQuery)
         catch
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
-          case _: QueryTimeoutException => return timedOut
+          case _: QueryTimeoutException => return timedOut()
+
+      val todos =
+        try todosOf(view, results.assets)
+        catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
       val sequenceIds = results.groups.map(_.key).collect { case SearchGroupKey.Sequence(Some(id), _) => id }.toSet
@@ -245,7 +253,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         // The continuation ran dry: results are live, and the images past the cursor may be gone by now
         if results.isEmpty then return noContentResponse
 
-        return htmlResponse(htmx.html.results_grid_grouped(results = results, isContinuousScroll = true, curatable = curatable))
+        return htmlResponse(
+          htmx.html.results_grid_grouped(results = results, isContinuousScroll = true, curatable = curatable, todos = todos))
 
       return htmlResponse(
         includes.html.search_results(
@@ -253,7 +262,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           totalCap = searchQuery.totalCap,
           sort = results.sort,
           grouping = Some(results.grouping),
-          grid = htmx.html.results_grid_grouped(results = results, curatable = curatable),
+          grid = htmx.html.results_grid_grouped(results = results, curatable = curatable, todos = todos),
           person = person,
           folderPath = folderPath,
           album = album,
@@ -283,13 +292,17 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case None => App.altitude.service.library.search(searchQuery)
       catch
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
-        case _: QueryTimeoutException => return timedOut
+        case _: QueryTimeoutException => return timedOut()
+
+    val todos =
+      try todosOf(view, results.records)
+      catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
       // The continuation ran dry: results are live, and the images past the cursor may be gone by now
       if results.isEmpty then return noContentResponse
 
-      return htmlResponse(htmx.html.results_grid(results = results, isContinuousScroll = true))
+      return htmlResponse(htmx.html.results_grid(results = results, isContinuousScroll = true, todos = todos))
 
     htmlResponse(
       includes.html.search_results(
@@ -298,7 +311,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         totalCap = searchQuery.totalCap,
         sort = searchSort,
         grouping = None,
-        grid = htmx.html.results_grid(isContinuousScroll = false, results = results),
+        grid = htmx.html.results_grid(isContinuousScroll = false, results = results, todos = todos),
         person = person,
         folderPath = folderPath,
         album = album,
@@ -367,8 +380,13 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       .filter(_ => Const.Search.SORT_FIELDS.contains(field))
       .map(direction => SearchSort(field = field, direction = direction))
 
-  private def timedOut: Response[String] =
-    textError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
+  /**
+   * The Triage to-dos of a page's assets by asset, for its cells' TODO rows: in one read in Triage, and none elsewhere or for a
+   * page with no asset. An asset under several groups is asked for once, and each of its cells gets the same row.
+   */
+  private def todosOf(view: String, assets: List[Asset]): Map[String, Seq[TriageSubset]] =
+    if view != Const.Search.View.TRIAGE || assets.isEmpty then Map.empty
+    else App.altitude.service.library.triageTodos(assets.map(_.persistedId).toSet)
 
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"

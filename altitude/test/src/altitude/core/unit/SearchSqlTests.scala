@@ -753,7 +753,8 @@ import altitude.core.util.TriageSubset
      * It reads the matching relation once, giving each match its mask of Triage to-dos: a `CASE` per Triage subset, in the
      * to-dos' order, adding the subset's bit when the subset's own filter holds (the folder or the root folder's,
      * `location_asset`, an unnamed person's Face, the capture time). It then counts the matches of each mask, grouped by it, with
-     * no ordering or limit.
+     * no ordering or limit. The people filter is correlated with the match: its own Faces in its Library, each Face's person
+     * tested by its ID.
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
@@ -767,12 +768,47 @@ import altitude.core.util.TriageSubset
         bits shouldBe bits.sorted
         sql.contains("(asset0.folder_id IS NULL) OR (asset0.folder_id IN (SELECT repository1.root_folder_id ") shouldBe true
         sql.contains("NOT EXISTS (SELECT location_asset1.asset_id ") shouldBe true
-        sql.contains("asset0.id IN (SELECT face1.asset_id ") shouldBe true
+        sql.contains("EXISTS (SELECT face1.asset_id AS res FROM face face1 WHERE ") shouldBe true
+        sql.contains("(face1.asset_id = asset0.id) AND (face1.repository_id = ?)") shouldBe true
+        sql.contains("EXISTS (SELECT person2.id AS res FROM person person2 WHERE ") shouldBe true
+        sql.contains("(person2.id = face1.person_id)") shouldBe true
+        sql.contains(" IN (SELECT face1.") shouldBe false
         sql.contains("CASE WHEN (asset0.original_created_at IS NULL) THEN ") shouldBe true
         sql.contains("COUNT(1)") shouldBe true
         sql.contains("GROUP BY") shouldBe true
         sql.contains("ORDER BY") shouldBe false
         sql.contains("LIMIT") shouldBe false
+      }
+    }
+  }
+
+  test("The TODO rows are read in one pass over the matching relation among the assets asked for, each with its mask") {
+
+    /**
+     * Setup:
+     *
+     * The triage view and three asset IDs, rendered as the statement that reads each of those assets' Triage to-dos.
+     *
+     * Assertions:
+     *
+     * It reads the matching relation once, narrowed to the IDs bound as one set, and selects each match's ID and its mask of
+     * Triage to-dos: the summary's `CASE` per Triage subset, in the to-dos' order. It counts, groups, orders and limits nothing.
+     */
+    for ((engine, dialect) <- engines) withClue(engine) {
+      val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+      val sql = SearchQueries.todoMasks(dialect, triage, "repo-1", Set("a1", "a2", "a3")).toString.replaceAll("\\s+", " ").trim
+
+      withClue(sql) {
+        sql should startWith("SELECT asset0.id AS res_0, (CASE WHEN ")
+        "FROM asset ".r.findAllIn(sql).size shouldBe 1
+        val inSet =
+          if (dialect == PostgresSearchDialect) "asset0.id = ANY(?)" else "asset0.id IN (SELECT value FROM json_each(?))"
+        sql.contains(inSet) shouldBe true
+        "CASE WHEN ".r.findAllIn(sql).size shouldBe TriageSubset.values.length
+        val bits = TriageSubset.values.toList.map(subset => sql.indexOf(s"THEN ${subset.bit} ELSE 0 END"))
+        bits.forall(_ > 0) shouldBe true
+        bits shouldBe bits.sorted
+        for (absent <- List("COUNT(", "GROUP BY", "ORDER BY", "LIMIT")) withClue(absent)(sql.contains(absent) shouldBe false)
       }
     }
   }

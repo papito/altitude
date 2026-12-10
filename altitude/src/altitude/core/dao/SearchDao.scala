@@ -14,6 +14,7 @@ import altitude.core.util.SearchName
 import altitude.core.util.SearchPage
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSource
+import altitude.core.util.TriageSubset
 
 trait SearchDao:
   /** One ordered page of a flat search, each asset with its position in the order */
@@ -44,6 +45,13 @@ trait SearchDao:
 
   /** Exact, as `count` is: the search's count and the count of each Triage subset of it, read in one pass over its matches */
   def triageSummary(query: SearchQuery): TriageSummary
+
+  /**
+   * The Triage to-dos of each of the given assets the query matches, in the to-dos' order, read in one statement by the filters
+   * `triageSummary` counts with: what the asset's Triage subsets' searches find it by. An asset the query matches with no to-do
+   * has none; an ID it does not match is absent. No asset is no read.
+   */
+  def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]]
 
   /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
   def matchingIds(query: SearchQuery): Set[String]

@@ -151,6 +151,20 @@ object SearchQueries:
     statement(engine, query, repositoryId, Nil, Db.render(counted, engine.dialect).withCompleteQuery(false))
 
   /**
+   * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
+   * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
+   * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
+   * one set, whatever their number.
+   */
+  def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
+    import engine.dialect.*
+
+    val masks = matching(engine, query, repositoryId)
+      .filter(asset => Columns.isInSet(asset.id, assetIds, engine.dialect))
+      .map(asset => (asset.id, todoMask(engine, asset, repositoryId)))
+    statement(engine, query, repositoryId, Nil, Db.render(masks, engine.dialect).withCompleteQuery(false))
+
+  /**
    * How many matches carry a SigLIP 2 embedding, capped as [[cappedCount]] is: whether a Describe search's candidates are few
    * enough to rank one by one
    */
@@ -1538,7 +1552,7 @@ object SearchQueries:
     subset match
       case TriageSubset.NoFolder => noFolderFilter(engine, asset, repositoryId)
       case TriageSubset.NoLocation => noLocationFilter(engine, asset.id)
-      case TriageSubset.UnknownPeople => unknownPeopleFilter(engine, asset)
+      case TriageSubset.UnknownPeople => unknownPeopleFilter(engine, asset, repositoryId)
       case TriageSubset.NoDateTaken => noDateTakenFilter(engine, asset)
 
   /**
@@ -1558,19 +1572,34 @@ object SearchQueries:
 
     asset.originalCreatedAt.isEmpty
 
-  /** Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match */
-  private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =
+  /**
+   * Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match. The test is
+   * correlated with the asset: it probes the asset's own Faces in the index that leads with the asset and the Library, and their
+   * people by primary key, so it costs what the assets tested number (a page, the TODO rows' assets, triage for the summary). An
+   * uncorrelated `IN` over the Unknown people's Faces would be read whole, every Library's, wherever no planner turns it into a
+   * join: in a select list, as the mask of Triage to-dos is ([[todoMask]]). The person is a test nested in the Face's, not a
+   * join, so SQLite reads the Face first: joined, it read every live person for each asset. In a WHERE clause both engines run
+   * the test as a semi-join, still by the asset, and over a large triage PostgreSQL may hash the Library's Faces once instead,
+   * its cost-based choice for a correlated test.
+   */
+  private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*
 
     FaceRow.select
-      .join(PersonRow)((face, person) => face.personId `=` person.id)
       .filter {
-        (_, person) =>
-          (person.isNamed `=` false) && (person.isHidden `=` false) && (person.isDeleted `=` false) &&
-          (person.isBadMatch `=` false)
+        face =>
+          (face.assetId `=` asset.id) && (face.repositoryId `=` repositoryId) &&
+          PersonRow.select
+            .filter {
+              person =>
+                (person.id `=` face.personId) && (person.isNamed `=` false) && (person.isHidden `=` false) &&
+                (person.isDeleted `=` false) && (person.isBadMatch `=` false)
+            }
+            .map(_.id)
+            .nonEmpty
       }
-      .map((face, _) => face.assetId)
-      .contains(asset.id)
+      .map(_.assetId)
+      .nonEmpty
 
   /** Assets no Location points at; a GPS position of their own does not count */
   private def noLocationFilter(engine: SearchDialect, id: Expr[String]): Expr[Boolean] =

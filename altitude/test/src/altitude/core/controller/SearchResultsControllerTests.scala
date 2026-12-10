@@ -2,17 +2,10 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import altitude.test.TestContext
-import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ empty, include, not, should, shouldBe }
-import org.slf4j.LoggerFactory
-
-import scala.jdk.CollectionConverters.*
 
 import altitude.core.Api
 import altitude.core.App
@@ -26,7 +19,6 @@ import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
 import altitude.core.models.Permissions
 import altitude.core.models.Person
-import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Settings
 import altitude.core.service.SearchService
@@ -648,19 +640,6 @@ import altitude.core.util.Util
 
   /** The assets of the page's cells, in the order of the grid */
   private def cellIds(html: String): List[String] = "id=\"asset-([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toList
-
-  /** The server's embedding of a description, which a Describe search's fixtures are placed around */
-  private def embeddingOf(description: String): SceneEmbedding = App.altitude.describeEmbedder.embed(description).get
-
-  /**
-   * An asset with no file whose SigLIP 2 Scene embedding is at `cosine` to the description's. The default Describe match
-   * threshold is a cosine of 0.066.
-   */
-  private def lookingLike(description: String, cosine: Double, seed: Int, isTriaged: Boolean = false): Asset =
-    testContext.insertAsset(
-      testContext
-        .makeAsset(isTriaged = isTriaged)
-        .copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(TestContext.atCosine(embeddingOf(description), cosine, seed)))))
 
   /**
    * Writes `copies` copies of the asset straight to the table, with "seeded-" IDs and checksums: more assets than a test could
@@ -1965,24 +1944,8 @@ import altitude.core.util.Util
   }
 
   /** How many times the names behind a search's IDs are read while the block runs, by `SearchService.filterNames`' DEBUG line */
-  private def filterNamesReadDuring(block: => Unit): Int = {
-    val logger = LoggerFactory.getLogger(classOf[SearchService]).asInstanceOf[Logger]
-    val appender = ListAppender[ILoggingEvent]()
-    val level = logger.getLevel
-    val additive = logger.isAdditive
-    appender.start()
-    logger.addAppender(appender)
-    logger.setLevel(Level.DEBUG)
-    // The lines go to this appender alone, not on to the console
-    logger.setAdditive(false)
-    try block
-    finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-      logger.setAdditive(additive)
-    }
-    appender.list.asScala.count(_.getFormattedMessage.startsWith("Search filters named"))
-  }
+  private def filterNamesReadDuring(block: => Unit): Int =
+    debugLinesDuring(classOf[SearchService], "Search filters named")(block)
 
   test("Several Locations match the assets in any of them") {
 

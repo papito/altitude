@@ -3,6 +3,7 @@
 @import altitude.core.models.Permission
 @import altitude.core.util.GroupedSearchResult
 @import altitude.core.util.SearchGroupKey
+@import altitude.core.util.TriageSubset
 @import altitude.core.util.Util
 @import altitude.core.FieldConst
 
@@ -15,8 +16,11 @@
    cancelled checkbox click after Alpine has run its effects. `data-count` is what the client decrements as cells leave.
 
    A Sequence's Curate button needs two frames Curation would show the account: with Curate own alone, `curatable` counts
-   its own (`CurationService.curatableFrameCounts`); None counts every account's. *@
-@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None)
+   its own (`CurationService.curatableFrameCounts`); None counts every account's.
+
+   In Triage, `todos` holds the page's Triage to-dos by asset, read at once for its TODO rows, so each of an asset's cells
+   has the same row; elsewhere it is empty. *@
+@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty)
 
 @* The position (group, cell) of the page's last cell, found once: a List's size is a walk of the list *@
 @defining(results.groups.lastOption.map(group => (results.groups.size - 1, group.assets.size - 1))) { lastCell =>
@@ -56,7 +60,8 @@
     },
     isContinuousScroll = isContinuousScroll,
     showNoDate = results.sort.field == FieldConst.Asset.ORIGINAL_CREATED_AT,
-    nextCursor = results.nextCursor.filter(_ => lastCell.contains((groupIdx, assetIdx))).map(_.encode))
+    nextCursor = results.nextCursor.filter(_ => lastCell.contains((groupIdx, assetIdx))).map(_.encode),
+    todos = todos.getOrElse(asset.persistedId, Nil))
 }
 }
 }

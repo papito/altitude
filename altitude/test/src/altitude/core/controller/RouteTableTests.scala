@@ -647,6 +647,15 @@ import scala.annotation.tailrec
         }
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
+    probed(POST, "/htmx/triage/r/:repoId/todos") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids((fx.asset :: fx.recycled :: fx.frames)*)),
+            why = "assets that are not the repository's are answered with nothing of theirs (placeholders: TriageControllerTests)"
+          ))
+    }.forMembers,
     probed(GET, "/htmx/triage/r/:repoId/dialogs/sort") {
       fx =>
         List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {

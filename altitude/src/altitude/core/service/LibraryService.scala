@@ -28,6 +28,7 @@ import altitude.core.util.SearchCursor
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchResult
 import altitude.core.util.Sha256
+import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 
 /** Operations on the library as a whole that span several services, above `AssetService` and its peers */
@@ -221,11 +222,27 @@ class LibraryService(val app: Altitude):
    */
   def triageSummary(): TriageSummary =
     txManager.asReadOnly {
-      val triage = app.service.search.withResolvedScope(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
-      val summary = app.service.search.triageSummary(triage)
+      val summary = app.service.search.triageSummary(triageView)
       logger.debug(s"Triage summary: $summary")
       summary
     }
+
+  /**
+   * The Triage to-dos of each of the assets that is in Triage (triaged, not recycled, of this Library), in the to-dos' order: the
+   * badges of their TODO rows. One statement over the Triage view, scoped as `triageSummary` is, tests each asset by the filters
+   * the summary counts with, so an asset's badges, the summary's counts and the Triage subsets' results always agree. An asset in
+   * Triage with no to-do has none; any other ID (a sorted asset, a recycled one, another Library's, an unknown one) is absent.
+   */
+  def triageTodos(assetIds: Set[String]): Map[String, Seq[TriageSubset]] =
+    txManager.asReadOnly {
+      val todos = app.service.search.triageTodos(triageView, assetIds)
+      logger.debug(
+        s"Triage to-dos of ${assetIds.size} assets: ${todos.size} in Triage, ${todos.count(_._2.nonEmpty)} with a to-do")
+      todos
+    }
+
+  /** The Triage view's search, its scope resolved as `count` resolves it, which the Triage summary and the TODO rows read */
+  private def triageView: SearchQuery = app.service.search.withResolvedScope(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
 
   /** How many assets a search matches up to the query's cap, scoped like `search`; one past the cap means more */
   def cappedCount(query: SearchQuery): Int =

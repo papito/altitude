@@ -2,12 +2,12 @@ package altitude.core.util
 
 /**
  * A Triage subset as a search scope (`subset`): the assets with one Triage to-do. The cases are the four to-dos in their order,
- * which every list of them follows (the Triage summary's counts and sentences), each with its name as shown wherever it is
- * (`label`, the subset's Results title). Only Triage offers a subset, but it narrows any view like a folder, Person, album or
- * Location does. `Const.search.subsets` in `static/js/constants.js` repeats the API values.
+ * which every list of them follows (the Triage summary's counts and sentences, a TODO row's badges), each with its name as shown
+ * wherever it is (`label`, the subset's Results title, a badge's text). Only Triage offers a subset, but it narrows any view like
+ * a folder, Person, album or Location does. `Const.search.subsets` in `static/js/constants.js` repeats the API values.
  *
- * The statement that reads the to-dos of many assets at once gives each a mask of them (`SearchQueries.todoMask`), with the
- * subset's `bit` set for each it is in; [[TriageSubset.ofMask]] reads one back.
+ * The statements that read the to-dos of many assets at once (the Triage summary's counts, the TODO rows' badges) give each a
+ * mask of them (`SearchQueries.todoMask`), with the subset's `bit` set for each it is in; [[TriageSubset.ofMask]] reads one back.
  */
 enum TriageSubset(val apiValue: String, val label: String):
   /** In no folder or in the root folder, which counts as none */

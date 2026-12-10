@@ -1,0 +1,19 @@
+@import altitude.core.util.TriageSubset
+
+@* A Triage to-do's glyph: its Font Awesome classes, to follow `fas` in a `class` attribute. The one place a to-do's glyph is
+   chosen: a TODO row's badge (includes/todo_row) shows the to-do plain, and a Triage subset's Results title and empty state
+   (includes/search_results) pass `slashed` for what the subset's assets lack. Font Awesome 5 Free has no slashed folder or
+   marker, so `slashed` lays its slash glyph over the plain one (includes/results_title.css); the other two glyphs show a lack
+   already. Nor has it a person with a question mark, so the incognito user stands for a person with no name. The template's
+   line breaks surround the classes, so a caller takes them trimmed (`.body.trim`). *@
+@(todo: TriageSubset, slashed: Boolean = false)
+
+@classes = @{
+  todo match {
+    case TriageSubset.NoFolder => if (slashed) "fa-folder slashed" else "fa-folder"
+    case TriageSubset.NoLocation => if (slashed) "fa-map-marker-alt slashed" else "fa-map-marker-alt"
+    case TriageSubset.UnknownPeople => "fa-user-secret"
+    case TriageSubset.NoDateTaken => "fa-calendar-times"
+  }
+}
+@classes

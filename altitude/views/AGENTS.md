@@ -351,7 +351,7 @@ Traps:
 - `data-asset-id` belongs to the grid's thumbnail boxes: lookups by it find every cell of an asset
   (`js/search-results/cells.js`, see **Group headers**). Anything else that names an asset uses its own attribute, so
   those lookups never match it: a Curation frame in the rail carries `data-frame-id` (the grid sits beneath Curation),
-  and the Detail panel's fragment and its People section carry `data-app-asset-id`.
+  and the Detail panel's fragment, its People section and the TODO rows' answer (**TODO row**) carry `data-app-asset-id`.
 - Near-twins stay distinct for the same reason: `data-rail-sequence-id` (a row of Curation's Sequence rail) against
   `data-app-sequence-id` (a group header's Curate), and `data-app-detail-dock-side` against `data-app-dock-side`, since
   both docks listen on the body.
@@ -944,6 +944,38 @@ runs on `peopleChanged`, every `FrontendApp.reloadNav()` and `reloadLocationCoun
 asks several times in one task, so the asks join one request after a microtask. The request is issued from the host, so
 htmx's default `hx-sync` queue orders the reloads and a response never lands after a newer one.
 
+**TODO row** — In Triage each grid cell's `.metadata` opens with the asset's TODO row (`includes/todo_row`): its Triage
+to-dos (`CONTEXT.md`) as badges, in their order. An asset with none has no row, and Browse and the Trash never render one,
+even for a triaged asset (**TODO rows** in `altitude/AGENTS.md`). Every grid of the Triage view has the rows: flat and
+grouped, appended pages, a Describe search's and the map's crowded-pin panel; under a Location grouping each of an asset's
+cells has its row.
+
+```html
+<div class="triageTodos">
+    <span>TODO:</span>
+    <span class="todo-badge" data-triage-todo="noFolder"><i class="fas fa-folder" aria-hidden="true"></i> No folder</span>
+    <span class="todo-badge" data-triage-todo="noDateTaken"><i class="fas fa-calendar-times" aria-hidden="true"></i> No Date Taken</span>
+</div>
+```
+
+- The row is a metadata field like the others: a `div` whose class is its field's name, so `show-triageTodos` on
+  `#assets` is what shows it (**Metadata field visibility**), with a plain `<span>` label as theirs. It has no `title`:
+  its badges name the to-dos. No rule in `search_results.css` shows it yet, so it stays hidden like any field not shown.
+- A badge names its to-do in `data-triage-todo`, the to-do's API value (`TriageSubset.apiValue`, `Const.search.subsets`),
+  which a scoped color can key on. Its glyph comes before its name, `aria-hidden`: `fa-folder`, `fa-map-marker-alt`,
+  `fa-user-secret`, `fa-calendar-times`, each plain, where the subsets' Results titles slash the folder and the marker.
+  `includes/todo_glyph` is the one map from a to-do to its glyph, for both (its `slashed`).
+- The row carries no `data-asset-id`, which belongs to the thumbnail boxes (**DOM Addressing Convention**): a script
+  reaches an asset's rows through its cells (`cellsOf` in `js/search-results/cells.js`), at `.metadata > .triageTodos`.
+- `POST /htmx/triage/r/:repoId/todos` answers the rows anew from the same partial (`htmx/triage_todos`): a JSON body
+  `{"assetIds": [...]}` of at most 500 IDs (`Const.Triage.MAX_TODO_ASSETS`) is answered a
+  `<template data-app-asset-id="<id>">` per asset, sorted by ID, holding its row, or empty for an asset with no row. The
+  answer is parsed apart from the document, where the templates' content is inert; an empty entry means the asset's
+  cells have no row. Parsed as a document (`DOMParser`; the answer opens with `<!doctype html>`, `htmlResponse`), the
+  top-level templates land in its `<head>`, where the HTML parser puts a `<template>` met before any content of the body:
+  query the parsed document for them, never its `body`. A read past the time limit is a plain-text 503 that says the TODO rows took too
+  long (`Const.Msg.Err.TODOS_TIMED_OUT`).
+
 **Sort dialog** — `htmx/sort_triage_dialog` (`#sortTriage`, `static/css/htmx/sort_triage_dialog.css`) confirms the sort
 of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
 `altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served by
@@ -1173,7 +1205,8 @@ the store's scope rules keep these exclusive except for the advanced search pane
   folder (routed in Triage and the trash like any trigger, **Search parameters**), then the folder as `.leaf`. The path
   wraps instead of truncating. Built from `FolderService.getAncestors` plus the folder; the root folder renders no block
 - an **album** (subtitle "Created *day*"), a **Location** (subtitle its category, if any)
-- a **Triage subset**, titled by its to-do's name (`TriageSubset.label`) under its icon (`subsetIcon`): "No folder"
+- a **Triage subset**, titled by its to-do's name (`TriageSubset.label`) under its to-do's glyph, slashed
+  (`includes/todo_glyph`, which the TODO row's badges share plain): "No folder"
   (`fa-folder slashed`), "No Location" (`fa-map-marker-alt slashed`), "Unknown people" (`fa-user-secret`: Font Awesome 5
   Free has no person with a question mark) or "No Date Taken" (`fa-calendar-times`). The free set has no slashed folder or
   marker, so `.slashed::after` lays `fa-slash`'s glyph over the plain one, in the title and the empty state alike

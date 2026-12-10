@@ -48,6 +48,7 @@ import altitude.core.util.SearchText
 import altitude.core.util.SearchWords
 import altitude.core.util.SortKey
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 import altitude.core.util.WeakerMatches
 
@@ -562,6 +563,19 @@ class SearchService(val app: Altitude):
     }
     logger.trace(s"Counted the Triage subsets of ${summary.total} matching assets in ${System.currentTimeMillis - started}ms")
     summary
+
+  /**
+   * The Triage to-dos of each of the given assets the search matches, in one read: the Triage subsets of the search each of them
+   * is in ([[SearchDao.triageTodos]])
+   */
+  def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]] =
+    val started = System.currentTimeMillis
+    val todos = txManager.asReadOnly {
+      searchDao.triageTodos(query, assetIds)
+    }
+    logger.trace(
+      s"Read the Triage to-dos of ${todos.size} of ${assetIds.size} matching assets in ${System.currentTimeMillis - started}ms")
+    todos
 
   def countByFolder(withTriaged: Boolean): Map[String, Int] =
     txManager.asReadOnly {

@@ -187,6 +187,15 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted the Triage subsets of ${summary.total} records in ${masks.size} sets of to-dos")
     summary
 
+  override def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]] =
+    import dialect.*
+
+    if assetIds.isEmpty || matchesNothing(query) then return Map.empty
+    val statement = SearchQueries.todoMasks(searchDialect, query, RequestContext.getRepository.persistedId, assetIds)
+    val masks = Db.read(dialect)(_.runSql[(String, Int)](statement))
+    logger.trace(s"Read the Triage to-dos of ${masks.size} of ${assetIds.size} records")
+    masks.map((id, mask) => id -> TriageSubset.ofMask(mask)).toMap
+
   override def matchingIds(query: SearchQuery): Set[String] =
     import dialect.*
 

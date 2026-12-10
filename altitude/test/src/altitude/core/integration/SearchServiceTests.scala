@@ -726,6 +726,79 @@ import altitude.core.util.*
     summary.todos shouldBe TriageSubset.values.toList.map(_ -> 0)
   }
 
+  test("The TODO rows read each asset's Triage to-dos in their order, in one statement, for the assets in triage alone") {
+
+    /**
+     * Setup:
+     *
+     * The folder "Trips", the Location "Beach", an unnamed and a named person. Triaged assets: one with all four Triage to-dos
+     * (no folder, no Location, a Face of the unnamed person, no Date Taken); one with none (in Trips and in Beach, with a Date
+     * Taken and a Face of the named person); one with each to-do alone, otherwise as the one with none; and one with none moved
+     * onto the root folder. Outside triage: a sorted asset in the root folder and a recycled triaged asset, each with every
+     * to-do, and a triaged asset of another Library in no folder, no Location and with no Date Taken.
+     *
+     * Assertions:
+     *
+     * One read statement gives each asset in triage its to-dos, in the to-dos' order: all four, none, or the one it has. The
+     * assets with each to-do are those its Triage subset's search finds, so a badge never disagrees with the subset its count
+     * opens.
+     *
+     * Edge cases:
+     *
+     * The root folder counts as no folder. The sorted asset, the recycled one, the other Library's and an unknown ID yield
+     * nothing, and no asset at all is no read.
+     */
+    val unknown = testApp.service.person.addPerson(Person())
+    val named = addPerson("Alice")
+    val trips = testApp.service.folder.add("Trips")
+    val beach = testApp.service.location.addLocation("Beach", 1, 2)
+
+    // In Trips and in Beach, with a Date Taken and a Face of the named person, but for the to-dos it is given
+    def triagedWith(todos: TriageSubset*): Asset = {
+      val asset = triaged(
+        folder = Option.unless(todos.contains(TriageSubset.NoFolder))(trips),
+        originalCreatedAt = if (todos.contains(TriageSubset.NoDateTaken)) None else TestContext.DATE_TAKEN,
+        faces = List(if (todos.contains(TriageSubset.UnknownPeople)) unknown else named)
+      )
+      if (!todos.contains(TriageSubset.NoLocation)) testApp.service.location.addAssets(beach.persistedId, Set(asset.persistedId))
+      asset
+    }
+
+    val allFour = triagedWith(TriageSubset.values*)
+    val nothingToDo = triagedWith()
+    val alone = TriageSubset.values.toList.map(todo => todo -> triagedWith(todo))
+    val atRoot = triagedWith()
+    testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+    val sorted = testContext.insertAsset()
+    addFace(unknown, sorted)
+    val recycled = triagedWith(TriageSubset.values*)
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+    val home = RequestContext.getRepository
+    val otherLibrary = testContext.persistRepository()
+    switchContextRepo(otherLibrary)
+    val foreign = testContext.insertAsset(testContext.makeAsset(repository = Some(otherLibrary), isTriaged = true))
+    switchContextRepo(home)
+
+    val inTriage = List(allFour, nothingToDo, atRoot) ++ alone.map(_._2)
+    val asked = (inTriage ++ List(sorted, recycled, foreign)).map(_.persistedId).toSet + java.util.UUID.randomUUID.toString
+
+    val before = RequestContext.readQueryCount.value
+    val todos = testApp.service.library.triageTodos(asked)
+    RequestContext.readQueryCount.value - before shouldBe 1
+
+    todos shouldBe Map(
+      allFour.persistedId -> TriageSubset.values.toList,
+      nothingToDo.persistedId -> Nil,
+      atRoot.persistedId -> List(TriageSubset.NoFolder)) ++ alone.map((todo, asset) => asset.persistedId -> List(todo))
+    for (todo <- TriageSubset.values) withClue(s"$todo: ") {
+      todos.collect { case (id, its) if its.contains(todo) => id }.toSet shouldBe subsetMatches(triageView, todo)
+    }
+
+    val beforeNone = RequestContext.readQueryCount.value
+    testApp.service.library.triageTodos(Set.empty) shouldBe Map.empty
+    RequestContext.readQueryCount.value shouldBe beforeNone
+  }
+
   /** A triaged asset in the folder, with the Date Taken and with a Face of each of the people given; none of them by default */
   private def triaged(
       folder: Option[Folder] = None,
@@ -1799,6 +1872,66 @@ import altitude.core.util.*
       if (isPostgres) "Index Only Scan using asset_triage_date_taken on asset"
       else "USING COVERING INDEX asset_triage_date_taken"
     withClue(plan)(plan should include(indexAlone))
+  }
+
+  test("The TODO rows read the assets asked for by their ID and each one's Faces by the asset, never a pass over triage", Slow) {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset with a Face of an Unknown person, seeded into 5,000 copies with their Faces, a large triage set, beside as
+     * many in another Library; and three other triaged assets. The statement that reads the three's Triage to-dos.
+     *
+     * Assertions:
+     *
+     * It seeks the three in an index that leads with the asset's ID, their Faces in the index that leads with the asset and the
+     * Library, and each Face's person by its key, so its cost follows the assets asked for: it reads neither the indexes of the
+     * triaged assets, nor the asset, face or person table whole, nor the Faces of every Unknown person.
+     */
+    val asked = List.fill(3)(testContext.persistAsset(isTriaged = true).persistedId).toSet
+    val repositoryId = RequestContext.getRepository.persistedId
+    val seed = unknownFacesSeed(isTriaged = true)
+    val todos = SearchQueries.todoMasks(searchDialect, new SearchQuery(params = triageView), repositoryId, asked)
+
+    val plan = atScale(seed())(planOf(todos))
+
+    val byId =
+      if (isPostgres) """Index (Only )?Scan using \w+ on asset asset0\b[^\n]*\n\s*Index Cond: \(id = ANY""".r
+      else """SEARCH asset0 USING (COVERING )?INDEX \w+ \(id=\?""".r
+    withClue(plan) {
+      byId.findFirstIn(plan).isDefined shouldBe true
+      (plan shouldNot include("asset_triage_"))
+      (plan shouldNot include(if (isPostgres) "Seq Scan on asset " else "SCAN asset0"))
+    }
+    facesReadByAsset(plan)
+  }
+
+  test("The Triage summary and the Unknown people subset test each asset by its own Faces, never every Unknown person's", Slow) {
+
+    /**
+     * Setup:
+     *
+     * Three triaged assets with a Face of an Unknown person, a small triage set, in a library whose sorted asset with such a Face
+     * is seeded into 5,000 copies with their Faces, beside as many in another Library. The statement that counts the triage view
+     * and each of its Triage subsets, and a page of the Unknown people subset of Triage.
+     *
+     * Assertions:
+     *
+     * Each reads the Faces of the triaged assets it tests from the index that leads with the asset and the Library, and each
+     * Face's person by its key: never every Unknown person's Faces, of this Library or the other, nor the face or person table
+     * whole.
+     */
+    val unknown = testApp.service.person.addPerson(Person())
+    for (_ <- 1 to 3) addFace(unknown, testContext.persistAsset(isTriaged = true))
+    val repositoryId = RequestContext.getRepository.persistedId
+    val seed = unknownFacesSeed(isTriaged = false)
+    val summary = SearchQueries.todoCounts(searchDialect, new SearchQuery(params = triageView), repositoryId)
+    val subset = new SearchQuery(params = triageView, subset = Some(TriageSubset.UnknownPeople), rpp = 50, searchSort = byImport)
+
+    val (summaryPlan, subsetPlan) = atScale(seed())((planOf(summary), planOf(flatPage(subset))))
+
+    facesReadByAsset(summaryPlan)
+    facesReadByAsset(subsetPlan)
   }
 
   test("An asset's faces, Search document and metadata parameters are found by the index that leads with the asset") {
@@ -2901,6 +3034,52 @@ import altitude.core.util.*
   /** The default view and sort of the grid */
   private val browsingView = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
   private val byImport = List(SearchSort(FieldConst.CREATED_AT, SortDirection.DESC))
+
+  /**
+   * An asset with a Face of an Unknown person, triaged or sorted, in this Library and in a new one, and the seed that copies each
+   * 5,000 times with its Face, for [[atScale]]: 5,000 assets with an Unknown person's Face, a large triage set or a library
+   * outside triage, beside as many such Faces in another Library. The context is this Library's again when it returns, which then
+   * holds two.
+   */
+  private def unknownFacesSeed(isTriaged: Boolean): () => Unit = {
+    val template = testContext.persistAsset(isTriaged = isTriaged)
+    val face = addFace(testApp.service.person.addPerson(Person()), template)
+    val home = RequestContext.getRepository
+    val other = testContext.persistRepository()
+    switchContextRepo(other)
+    val theirTemplate = testContext.persistAsset(repository = Some(other), isTriaged = isTriaged)
+    val theirFace = addFace(testApp.service.person.addPerson(Person()), theirTemplate)
+    switchContextRepo(home)
+
+    () => {
+      seedCopies(template.persistedId, copies = 5000, folders = 500)
+      seedFaces(face.persistedId)
+      seedCopies(theirTemplate.persistedId, copies = 5000, folders = 50, prefix = "o")
+      seedFaces(theirFace.persistedId, prefix = "o")
+    }
+  }
+
+  /**
+   * The plan reads the Faces of an asset it tests from the index that leads with the asset and the Library, and each Face's
+   * person by key: never a person's Faces, every Unknown person, nor a whole table. What the Unknown people filter costs follows
+   * the assets it tests.
+   */
+  private def facesReadByAsset(plan: String): Unit = withClue(plan) {
+    val (byAsset, personByKey) =
+      if (isPostgres)
+        (
+          """Index Only Scan using face_01 on face \w+[^\n]*\n\s*Index Cond: \(\(asset_id = asset0(_\d+)?\.id\) AND \(repository_id = """.r,
+          """Index Scan using \w+ on person \w+[^\n]*\n\s*Index Cond: \(id = face\w*\.person_id\)""".r)
+      else
+        (
+          """SEARCH \w+ (EXISTS )?USING COVERING INDEX face_04 \(asset_id=\? AND repository_id=\?""".r,
+          """SEARCH person\d+ (EXISTS )?USING INDEX sqlite_autoindex_person_\d \(id=\?\)""".r)
+    byAsset.findFirstIn(plan).isDefined shouldBe true
+    personByKey.findFirstIn(plan).isDefined shouldBe true
+    (plan shouldNot include("face_02"))
+    for (table <- List("face", "person")) (plan shouldNot include(if (isPostgres) s"Seq Scan on $table" else s"SCAN $table"))
+    (plan shouldNot include("person_03"))
+  }
 
   /** A flat page's statement, for its query plan */
   private def flatPage(query: SearchQuery): SqlStr =

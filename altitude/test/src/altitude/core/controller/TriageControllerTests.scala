@@ -19,13 +19,15 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.service.LibraryService
 import altitude.core.util.PeopleMatch
 import altitude.core.util.TriageSubset
 
 /**
- * Triage's own routes (the Triage summary, and the sort of everything a Triage search matches: its confirmation dialog and the
- * dialog's submit), and what Triage's results show around the grid: the summary's host, the Triage-only notice, the button that
- * moves assets out of Triage, and the empty state of narrowed results that find nothing
+ * Triage's own routes (the Triage summary, the TODO rows on demand, and the sort of everything a Triage search matches: its
+ * confirmation dialog and the dialog's submit), what Triage's results show around the grid (the summary's host, the Triage-only
+ * notice, the button that moves assets out of Triage, and the empty state of narrowed results that find nothing), and the TODO
+ * row in each of their cells
  */
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
 
@@ -173,6 +175,426 @@ import altitude.core.util.TriageSubset
       .findFirstMatchIn(html)
       .filter(_.group(1).contains("""data-app-search="click""""))
       .map(link => link.group(2).trim -> """aria-label="([^"]*)"""".r.findFirstMatchIn(link.group(1)).fold("")(_.group(1)))
+
+  /** The cursor the page's last cell carries, when more results follow */
+  private def cursorOf(page: String): Option[String] =
+    "data-app-search-after=\"([^\"]+)\"".r.findFirstMatchIn(page).map(_.group(1))
+
+  /**
+   * A first page of results of `params` and each continuation after it, walked by cursor to the last, as the logged-in user. The
+   * continuations hold one page of cells each, with no results around them.
+   */
+  private def pagesOf(host: String, params: Map[String, String]): List[String] = {
+    val first = results(host, params)
+    first :: List.unfold(cursorOf(first)) {
+      _.map {
+        after =>
+          val page = results(host, params ++ Map("isContinuousScroll" -> "true", "after" -> after))
+          page -> cursorOf(page)
+      }
+    }
+  }
+
+  /**
+   * The asset's cells in the pages, in their order, each from its `id` to the next cell's or its page's end. An asset has a cell
+   * under each of its Locations in a grid grouped by Location (`asset-<id>-in-<locationId>`), and one otherwise.
+   */
+  private def cellsOf(pages: List[String], asset: Asset): List[String] =
+    for {
+      page <- pages
+      start <- s"""<div id="asset-${asset.persistedId}["-]""".r.findAllMatchIn(page).map(_.start).toList
+    } yield {
+      val next = page.indexOf("""<div id="asset-""", start + 1)
+      page.substring(start, if (next < 0) page.length else next)
+    }
+
+  /** A TODO row's badge, as (its to-do's API value, its glyph, its text) */
+  private type Badge = (String, String, String)
+
+  private val todoBadge =
+    """<span class="todo-badge" data-triage-todo="([^"]*)"><i class="fas ([^"]*)" aria-hidden="true"></i>\s*([^<]*)</span>""".r
+
+  /**
+   * The TODO row that opens `html`, a route's entry, or that opens the metadata in it, a cell: its badges, after its "TODO:"
+   * label. None when the markup holds no TODO row; a row anywhere else, with any attribute but its class, or holding more, fails.
+   */
+  private def todoRowOf(html: String): Option[List[Badge]] =
+    if (!html.contains("triageTodos") && !html.contains("todo-badge")) None
+    else {
+      val row = """(?s)^(?:.*?<div class="metadata">)?\s*<div class="triageTodos">\s*(.*?)\s*</div>""".r.findFirstMatchIn(html)
+      withClue(s"No TODO row where one goes, in: $html\n")(row.isDefined shouldBe true)
+      val content = row.get.group(1)
+      content should startWith("<span>TODO:</span>")
+      withClue(s"A TODO row holds its label and its badges alone: $content\n") {
+        todoBadge.replaceAllIn(content.stripPrefix("<span>TODO:</span>"), "").trim shouldBe ""
+      }
+      Some(todoBadge.findAllMatchIn(content).map(badge => (badge.group(1), badge.group(2), badge.group(3).trim)).toList)
+    }
+
+  /** The badges' plain glyphs: a badge is the to-do itself, where a subset's title shows what it lacks */
+  private val glyphs = Map(
+    TriageSubset.NoFolder -> "fa-folder",
+    TriageSubset.NoLocation -> "fa-map-marker-alt",
+    TriageSubset.UnknownPeople -> "fa-user-secret",
+    TriageSubset.NoDateTaken -> "fa-calendar-times"
+  )
+
+  /** The TODO row of the to-dos, as [[todoRowOf]] reads it */
+  private def rowOf(todos: TriageSubset*): Option[List[Badge]] =
+    Some(todos.toList.map(todo => (todo.apiValue, glyphs(todo), todo.label)))
+
+  /** How many times the TODO rows' to-dos are read while the block runs, by `LibraryService.triageTodos`' DEBUG line */
+  private def todoReadsDuring(block: => Unit): Int =
+    debugLinesDuring(classOf[LibraryService], "Triage to-dos of")(block)
+
+  test("Each cell of Triage's results opens its metadata with a TODO row badging its Triage to-dos in their order") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips", the Location "Beach", an unnamed person and four triaged assets: one
+     * with every Triage to-do (in no folder, no Location, a Face of the unnamed person, no Date Taken), one in Beach with no Date
+     * Taken moved onto the root folder, one in Trips and Beach with a Date Taken and a Face of the unnamed person, and one in
+     * Trips and Beach with a Date Taken. Triage's results one to a page, walked by cursor to the last.
+     *
+     * Assertions:
+     *
+     * Each asset's cell opens its metadata with its TODO row: "TODO:", then a badge per Triage to-do in their order, each naming
+     * its to-do by its API value, with its glyph and its name; the row has no title. The asset with no to-do has no TODO row.
+     * Each page reads the to-dos once, whatever its cells.
+     *
+     * Edge cases:
+     *
+     * The first page and each continuation render the rows alike. The root folder counts as no folder.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val unknown = testApp.service.person.addPerson(Person())
+        val trips = testApp.service.folder.add("Trips")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+
+        val allFour = triagedWithFaceOf(unknown)
+        val atRoot = triaged()
+        testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+        val unknownFace = triagedWithFaceOf(unknown, Some(trips), TestContext.DATE_TAKEN)
+        val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
+        val located = Set(atRoot, unknownFace, nothingToDo).map(_.persistedId)
+        testApp.service.location.addAssets(beach.persistedId, located)
+
+        var pages: List[String] = Nil
+        todoReadsDuring { pages = pagesOf(host, Map("rpp" -> "1")) } shouldBe 4
+        pages.size shouldBe 4
+
+        val expected = List(
+          allFour -> rowOf(TriageSubset.values*),
+          atRoot -> rowOf(TriageSubset.NoFolder, TriageSubset.NoDateTaken),
+          unknownFace -> rowOf(TriageSubset.UnknownPeople),
+          nothingToDo -> None
+        )
+        for ((asset, row) <- expected) withClue(s"${asset.fileName}: ") {
+          val cells = cellsOf(pages, asset)
+          cells.size shouldBe 1
+          todoRowOf(cells.head) shouldBe row
+        }
+    }
+  }
+
+  test("A grouped grid of Triage gives each cell of an asset its TODO row, on every page") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips", the Locations "Beach" and "Lake", an unnamed person and three
+     * triaged assets: one in Beach and in Lake with no folder and no Date Taken, one with every Triage to-do, and one in Trips
+     * and Beach with a Date Taken. Triage's results grouped by Location one cell to a page, walked by cursor to the last, and
+     * grouped by Date Taken on one page.
+     *
+     * Assertions:
+     *
+     * Grouped by Location, the asset in two Locations has a cell under each, both with its TODO row: No folder, then No Date
+     * Taken. The asset with every to-do has its four badges, and the one with none no row. Each page reads the to-dos once.
+     * Grouped by Date Taken, each asset has its one cell with the same row.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val unknown = testApp.service.person.addPerson(Person())
+        val trips = testApp.service.folder.add("Trips")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+        val lake = testApp.service.location.addLocation("Lake", 3, 4)
+
+        val inTwo = triaged()
+        val allFour = triagedWithFaceOf(unknown)
+        val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
+        testApp.service.location.addAssets(beach.persistedId, Set(inTwo.persistedId, nothingToDo.persistedId))
+        testApp.service.location.addAssets(lake.persistedId, Set(inTwo.persistedId))
+
+        val expected = List(
+          inTwo -> rowOf(TriageSubset.NoFolder, TriageSubset.NoDateTaken),
+          allFour -> rowOf(TriageSubset.values*),
+          nothingToDo -> None
+        )
+
+        var byLocation: List[String] = Nil
+        todoReadsDuring { byLocation = pagesOf(host, Map("groupBy" -> "location", "rpp" -> "1")) } shouldBe 4
+        byLocation.size shouldBe 4
+        for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
+          val cells = cellsOf(byLocation, asset)
+          cells.size shouldBe (if (asset == inTwo) 2 else 1)
+          cells.map(todoRowOf).distinct shouldBe List(row)
+        }
+
+        val byDateTaken = results(host, Map("groupBy" -> "dateTaken"))
+        for ((asset, row) <- expected) withClue(s"By Date Taken, ${asset.fileName}: ") {
+          cellsOf(List(byDateTaken), asset).map(todoRowOf) shouldBe List(row)
+        }
+    }
+  }
+
+  test("A Describe search of Triage shows each cell's TODO row, flat and grouped") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips", the Location "Beach" and two triaged still images that look like "a
+     * cactus", with no Date Taken: one in no folder and no Location, one moved into Trips and added to Beach. Triage's results of
+     * the description, flat and grouped by Date Taken.
+     *
+     * Assertions:
+     *
+     * Each image's cell has its TODO row: No folder, No Location and No Date Taken for the first, No Date Taken alone for the
+     * second.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val description = "a cactus"
+        val trips = testApp.service.folder.add("Trips")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+        val unsorted = lookingLike(description, 0.8, seed = 1, isTriaged = true)
+        val placed = lookingLike(description, 0.5, seed = 2, isTriaged = true)
+        testApp.service.library.moveAssetsToFolder(Set(placed.persistedId), trips.persistedId)
+        testApp.service.location.addAssets(beach.persistedId, Set(placed.persistedId))
+
+        for (params <- List(Map("describe" -> description), Map("describe" -> description, "groupBy" -> "dateTaken")))
+          withClue(s"$params: ") {
+            val page = results(host, params)
+            cellsOf(List(page), unsorted).map(todoRowOf) shouldBe
+              List(rowOf(TriageSubset.NoFolder, TriageSubset.NoLocation, TriageSubset.NoDateTaken))
+            cellsOf(List(page), placed).map(todoRowOf) shouldBe List(rowOf(TriageSubset.NoDateTaken))
+          }
+    }
+  }
+
+  test("Browse and the Trash show no TODO row, even for a triaged asset with Show triaged items on") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an unnamed person and two triaged assets with every Triage to-do, one of them recycled.
+     * Browse's results with the triaged items shown, flat and grouped by Date Taken, and the Trash's.
+     *
+     * Assertions:
+     *
+     * Browse shows the triaged asset's cell, and the Trash the recycled one's, with no TODO row and no badge. Neither reads the
+     * to-dos.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val unknown = testApp.service.person.addPerson(Person())
+        val inTriage = triagedWithFaceOf(unknown)
+        val recycled = triagedWithFaceOf(unknown)
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+        val views = List(
+          (Map("view" -> Const.Search.View.DEFAULT, "triaged" -> "true"), inTriage),
+          (Map("view" -> Const.Search.View.DEFAULT, "triaged" -> "true", "groupBy" -> "dateTaken"), inTriage),
+          (Map("view" -> Const.Search.View.TRASHBIN), recycled)
+        )
+        for ((params, asset) <- views) withClue(s"$params: ") {
+          var page = ""
+          todoReadsDuring { page = results(host, params) } shouldBe 0
+          cellsOf(List(page), asset).size shouldBe 1
+          (page should not).include("triageTodos")
+          (page should not).include("todo-badge")
+        }
+    }
+  }
+
+  /** A request for TODO rows with `body`, sent as `contentType`, by the session of `cookies` */
+  private def postTodos(
+      host: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies,
+      contentType: String = "application/json") =
+    requests.post(
+      s"$host/htmx/triage/r/$repoId/todos",
+      headers = Map("Content-Type" -> contentType),
+      data = body,
+      cookies = cookies,
+      check = false
+    )
+
+  /** The TODO rows of the assets, as the client asks for them: their IDs in one JSON array */
+  private def todosOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
+    postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
+
+  private val todoEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
+
+  /** An answer's entries in its order, each its asset's ID and what it holds; the answer holds nothing else */
+  private def entriesOf(answer: requests.Response): List[(String, String)] = {
+    answer.statusCode shouldBe 200
+    answer.headers("content-type").head should include("text/html")
+    val text = answer.text()
+    withClue(s"Only entries in: $text\n")(todoEntry.replaceAllIn(text, "").replace("<!doctype html>", "").trim shouldBe "")
+    todoEntry.findAllMatchIn(text).map(entry => entry.group(1) -> entry.group(2)).toList
+  }
+
+  /** The markup of the TODO row in `html`, from its opening tag to its closing one */
+  private def todoMarkupOf(html: String): String = {
+    val row = """(?s)<div class="triageTodos".*?</div>""".r.findFirstIn(html)
+    withClue(s"No TODO row in: $html\n")(row.isDefined shouldBe true)
+    row.get
+  }
+
+  test("The TODO rows on demand answer each asset asked for with its row as the grid has it, or with an empty placeholder") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips", the Location "Beach", an unnamed person and three triaged assets:
+     * one with every Triage to-do, one in Trips and Beach with no Date Taken, and one in Trips and Beach with a Date Taken. A
+     * sorted asset with the unnamed person's Face in the root folder, a recycled triaged asset with every to-do, and a triaged
+     * asset of another Library. Their TODO rows asked for at once, with an unknown ID and one of the IDs twice.
+     *
+     * Assertions:
+     *
+     * The answer, read in one call, holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the
+     * order of the IDs, and nothing else. The entry of an asset with to-dos holds its TODO row, the very markup its cell in
+     * Triage's results has. The entry of any other is an empty placeholder: no TODO row and nothing else.
+     *
+     * Edge cases:
+     *
+     * The asset in triage with no to-do, the sorted asset, the recycled one, the other Library's and the unknown ID each have a
+     * placeholder. An empty list of IDs is answered with no entry.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val unknown = testApp.service.person.addPerson(Person())
+        val trips = testApp.service.folder.add("Trips")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+
+        val allFour = triagedWithFaceOf(unknown)
+        val undated = triaged(Some(trips))
+        val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
+        testApp.service.location.addAssets(beach.persistedId, Set(undated.persistedId, nothingToDo.persistedId))
+        val sorted = testContext.insertAsset()
+        testContext.addTestFace(unknown, sorted, TestContext.unitVector(1))
+        val recycled = triagedWithFaceOf(unknown)
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+        val grid = results(host, Map.empty)
+
+        val mine = testContext.repository
+        val otherLibrary = testContext.persistRepository()
+        testApp.service.repository.switchContextToRepository(otherLibrary)
+        val foreign = testContext.insertAsset(testContext.makeAsset(repository = Some(otherLibrary), isTriaged = true))
+        testApp.service.repository.switchContextToRepository(mine)
+        val unknownId = java.util.UUID.randomUUID.toString
+
+        val placeholders = List(nothingToDo, sorted, recycled, foreign).map(_.persistedId) :+ unknownId
+        val asked = List(allFour, undated).map(_.persistedId) ++ placeholders
+        var answer: requests.Response = null
+        todoReadsDuring { answer = todosOf(host, asked :+ allFour.persistedId) } shouldBe 1
+        val entries = entriesOf(answer)
+        entries.map(_._1) shouldBe asked.sorted
+
+        val held = entries.toMap
+        for ((asset, row) <- List(allFour -> rowOf(TriageSubset.values*), undated -> rowOf(TriageSubset.NoDateTaken)))
+          withClue(s"${asset.fileName}: ") {
+            todoRowOf(held(asset.persistedId)) shouldBe row
+            held(asset.persistedId).trim shouldBe todoMarkupOf(cellsOf(List(grid), asset).head)
+          }
+        for (id <- placeholders) withClue(s"$id: ")(held(id) shouldBe "")
+
+        entriesOf(todosOf(host, Nil)) shouldBe Nil
+    }
+  }
+
+  test("The TODO rows on demand take at most 500 assets, as a JSON array of UUIDs, and refuse anything else with a 400") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. Requests for the TODO rows of 500 unknown IDs and of 501, and requests that are not an array
+     * of UUIDs under `assetIds`.
+     *
+     * Assertions:
+     *
+     * The 500 are answered an entry each. The 501 are refused with a 400 in plain text saying at most 500 are taken. A request
+     * with no `assetIds`, one whose `assetIds` is no array, one with an entry that is no UUID, a body that is no JSON, and a form
+     * are each refused with a 400 in plain text.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val ids = List.fill(Const.Triage.MAX_TODO_ASSETS + 1)(java.util.UUID.randomUUID.toString)
+        Const.Triage.MAX_TODO_ASSETS shouldBe 500
+
+        entriesOf(todosOf(host, ids.tail)).size shouldBe 500
+
+        val tooMany = todosOf(host, ids)
+        tooMany.statusCode shouldBe 400
+        tooMany.headers("content-type").head should include("text/plain")
+        tooMany.text() should include("at most 500")
+
+        val refused = List(
+          "no assetIds" -> postTodos(host, "{}"),
+          "assetIds no array" -> postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> todosOf(host, List(ids.head, "not-a-uuid")),
+          "no JSON" -> postTodos(host, "assetIds=" + ids.head),
+          "a form" -> postTodos(host, "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+        )
+        for ((what, response) <- refused) withClue(s"$what: ") {
+          response.statusCode shouldBe 400
+          response.headers("content-type").head should include("text/plain")
+        }
+    }
+  }
+
+  test("The TODO rows on demand are a member's: a Guest is refused, and a User holding no Permission answered") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a triaged asset with every Triage to-do, and two accounts logged in to it: a Guest and a User holding no
+     * Permission.
+     *
+     * Assertions:
+     *
+     * The Guest is answered 403 in plain text. The User is answered the asset's TODO row, with its four badges.
+     */
+    val library = testContext.persistRepository()
+    val asset = triagedWithFaceOf(testApp.service.person.addPerson(Person()))
+
+    withServer(App) {
+      host =>
+        val guest = todosOf(host, List(asset.persistedId), session(host, library, AccountType.Guest, Permissions.none))
+        guest.statusCode shouldBe 403
+        guest.headers("content-type").head should include("text/plain")
+
+        val member = todosOf(host, List(asset.persistedId), session(host, library, AccountType.User, Permissions.none))
+        entriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(asset.persistedId -> rowOf(TriageSubset.values*))
+    }
+  }
 
   test("The Triage summary counts the items in triage and those with each Triage to-do, each count opening its Triage subset") {
 

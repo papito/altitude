@@ -141,6 +141,11 @@ object Const:
       val TRIAGE = "triage"
       val TRASHBIN = "trashbin"
 
+  object Triage:
+    // The most assets one request for TODO rows names: as many as the largest page holds, so the cells of a page are one request.
+    // The IDs are bound as one parameter, so the cap bounds the answer rather than the statement
+    val MAX_TODO_ASSETS: Int = Search.MAX_RPP
+
   // The Import history and an expanded Import's files: how many each shows at first and adds per step, the most each shows,
   // and the IDs of an Import's elements, which the status feed and the page's script address
   object ImportHistory:
@@ -334,6 +339,8 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
+      // The TODO rows read on demand, which refresh cells after a change rather than answer a search
+      val TODOS_TIMED_OUT = "Reading the TODO rows took too long"
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Unknown N names are reserved"
