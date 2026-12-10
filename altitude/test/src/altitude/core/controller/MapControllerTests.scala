@@ -190,7 +190,7 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * A subset that is not one of the two is a JSON 400 on both routes.
+     * A subset that is no Triage subset's value is a JSON 400 on both routes.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

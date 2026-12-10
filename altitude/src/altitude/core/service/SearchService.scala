@@ -22,6 +22,7 @@ import altitude.core.models.NamedPath
 import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
 import altitude.core.models.Settings
+import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
@@ -552,6 +553,15 @@ class SearchService(val app: Altitude):
     }
     logger.trace(s"Counted $count matching assets in ${System.currentTimeMillis - started}ms")
     count
+
+  /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
+  def triageSummary(query: SearchQuery): TriageSummary =
+    val started = System.currentTimeMillis
+    val summary = txManager.asReadOnly {
+      searchDao.triageSummary(query)
+    }
+    logger.trace(s"Counted the Triage subsets of ${summary.total} matching assets in ${System.currentTimeMillis - started}ms")
+    summary
 
   def countByFolder(withTriaged: Boolean): Map[String, Int] =
     txManager.asReadOnly {

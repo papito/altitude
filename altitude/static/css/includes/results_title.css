@@ -36,8 +36,8 @@
   font-size: var(--font-size-xl);
 }
 
-/* A kind's icon struck through (No Location), here and over empty results: Font Awesome 5 Free has no slashed
-   marker, so its slash glyph (fa-slash) is centered over the marker */
+/* A kind's icon struck through (No folder, No Location), here and over empty results: Font Awesome 5 Free has no
+   slashed folder or marker, so its slash glyph (fa-slash) is centered over the plain glyph */
 .results-title .kind-icon.slashed,
 #emptyResults .slashed {
   position: relative;

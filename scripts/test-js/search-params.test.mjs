@@ -1,6 +1,6 @@
 /**
- * The search parameters' rules for a description, and for the map area in what the results count
- * (`altitude/static/js/stores/search-params.js`).
+ * The search parameters' rules for a description, for the map area in what the results count, and for
+ * the Triage subsets (`altitude/static/js/stores/search-params.js`).
  * The store's module is loaded as the browser runs it: `constants.js` publishes itself on `window`,
  * and the store reads remembered choices from `localStorage`, so a stand-in for each is in place
  * before the module is loaded. Run by `make test-js`.
@@ -345,4 +345,24 @@ test("what acts on everything the results count asks without the map area on the
     // With no area the two are one search
     store.merge({ bbox: null, layout: "map" })
     assert.equal(store.countedQueryString(), store.toQueryString())
+})
+
+test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {
+    const triage = seedSearchParams("?view=triage")
+    const subsets = ["noFolder", "noLocation", "unknownPeople", "noDateTaken"]
+
+    for (const subset of subsets) {
+        // A count of the Triage summary is a trigger naming its subset
+        const opened = applySearchParamChanges(triage, { subset })
+        const query = serializeSearchParams(opened)
+
+        assert.deepEqual(sent(query), { view: "triage", subset }, subset)
+        assert.equal(seedSearchParams(`?${query}`).subset, subset, subset)
+        // The Results title's × is a trigger with an empty Person, which clears every place
+        const back = applySearchParamChanges(opened, { personId: "" })
+        assert.equal(back.subset, null, subset)
+    }
+
+    const unknown = seedSearchParams("?view=triage&subset=everything")
+    assert.equal(unknown.subset, null)
 })

@@ -3,6 +3,7 @@ package altitude.core.controller
 import altitude.test.TestContext
 import java.net.HttpCookie
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import org.scalatest.DoNotDiscover
@@ -100,18 +101,21 @@ import altitude.core.util.TriageSubset
     page.substring(opening.get.end).substring(0, close.get)
   }
 
-  private def triagedWithFaceOf(person: Person): Asset = {
-    val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+  /** A triaged asset in the folder and with the Date Taken given; in no folder and with no Date Taken by default */
+  private def triaged(folder: Option[Folder] = None, originalCreatedAt: Option[LocalDateTime] = None): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = true, originalCreatedAt = originalCreatedAt))
+
+  /** A triaged asset, as [[triaged]] makes it, with a Face of the person */
+  private def triagedWithFaceOf(
+      person: Person,
+      folder: Option[Folder] = None,
+      originalCreatedAt: Option[LocalDateTime] = None): Asset = {
+    val asset = triaged(folder, originalCreatedAt)
     testContext.addTestFace(person, asset, TestContext.unitVector(1))
     asset
   }
 
-  private def triaged(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-
   private def inFolder(folder: Folder): Asset = testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
-
-  private def triagedIn(folder: Folder): Asset =
-    testContext.insertAsset(testContext.makeAsset(folder = Some(folder), isTriaged = true))
 
   private def triagedNamed(filename: String, folder: Option[Folder] = None): Asset =
     testContext.insertAsset(testContext.makeAsset(folder = folder, filename = filename, isTriaged = true))
@@ -161,37 +165,52 @@ import altitude.core.util.TriageSubset
   private def stillTriaged(assets: Asset*): Set[String] =
     assets.map(_.persistedId).filter(id => (testApp.service.asset.getById(id): Asset).isTriaged).toSet
 
-  private val unknownPeopleSubset = s"""data-app-search-subset="${TriageSubset.UnknownPeople.apiValue}""""
-  private val noLocationSubset = s"""data-app-search-subset="${TriageSubset.NoLocation.apiValue}""""
   private val allOfTriage = """data-app-search-person-id="""""
 
-  test("The Triage summary counts the items in triage, those with Unknown people and those in no Location") {
+  /** The text and the accessible name of the search trigger that opens `subset`, when there is one */
+  private def subsetLink(html: String, subset: TriageSubset): Option[(String, String)] =
+    s"""<a\\b([^>]*data-app-search-subset="${subset.apiValue}"[^>]*)>([^<]*)</a>""".r
+      .findFirstMatchIn(html)
+      .filter(_.group(1).contains("""data-app-search="click""""))
+      .map(link => link.group(2).trim -> """aria-label="([^"]*)"""".r.findFirstMatchIn(link.group(1)).fold("")(_.group(1)))
+
+  test("The Triage summary counts the items in triage and those with each Triage to-do, each count opening its Triage subset") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with three triaged assets: one with a Face of an unnamed person, one with such a Face in a
-     * Location, and one with neither. Also a sorted asset with such a Face, and a recycled triaged one.
+     * A logged-in user's repository with the folder "Trips", the Location "Beach" and six triaged assets. Two have a Face of an
+     * unnamed person, no folder and no Date Taken, and one of them is in Beach. Of the four with no Face, one has no folder, no
+     * Location and no Date Taken; one moved onto the root folder and one in no folder have a Date Taken and no Location; one in
+     * Trips and in Beach has a Date Taken. Also a sorted asset with the unnamed person's Face, in the root folder with no Date
+     * Taken, and a recycled triaged one with that Face.
      *
      * Assertions:
      *
-     * The summary counts 3 items in triage, 2 with unknown people and 2 in no Location. The total is plain text; each subset
-     * count is a search trigger for its Triage subset, with an accessible name saying what it shows.
+     * The summary counts 6 items in triage, then, in the to-dos' order, 5 with no folder, 4 with no Location, 2 with unknown
+     * people and 3 with no Date Taken. The total is plain text; each other count is a search trigger for its Triage subset, with
+     * an accessible name saying what it shows.
      *
      * Edge cases:
      *
-     * The sorted asset and the recycled triaged one are counted nowhere.
+     * The root folder counts as no folder. The sorted asset and the recycled triaged one are counted nowhere.
      */
     testContext.persistRepository()
     login()
     withServer(App) {
       host =>
         val unknown = testApp.service.person.addPerson(Person())
-        triagedWithFaceOf(unknown)
-        val inBeach = triagedWithFaceOf(unknown)
+        val trips = testApp.service.folder.add("Trips")
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
-        testApp.service.location.addAssets(beach.persistedId, Set(inBeach.persistedId))
+
+        triagedWithFaceOf(unknown)
+        val unknownInBeach = triagedWithFaceOf(unknown)
         triaged()
+        val atRoot = triaged(originalCreatedAt = TestContext.DATE_TAKEN)
+        testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+        triaged(originalCreatedAt = TestContext.DATE_TAKEN)
+        val inTripsAndBeach = triaged(Some(trips), TestContext.DATE_TAKEN)
+        testApp.service.location.addAssets(beach.persistedId, Set(unknownInBeach.persistedId, inTripsAndBeach.persistedId))
         val sorted = testContext.insertAsset()
         testContext.addTestFace(unknown, sorted, TestContext.unitVector(1))
         testApp.service.library.recycleAssets(Set(triagedWithFaceOf(unknown).persistedId))
@@ -199,19 +218,15 @@ import altitude.core.util.TriageSubset
         val response = summary(host)
         response.statusCode shouldBe 200
         val page = response.text()
-        plain(page) shouldBe "There are 3 items in triage. 2 have unknown people. 2 have no Locations."
+        plain(page) shouldBe
+          "There are 6 items in triage. 5 have no folder. 4 have no Locations. 2 have unknown people. 3 have no Date Taken."
         page should include("""class="notice triage-summary"""")
         (page should not).include(allOfTriage)
-        page.split("<a ").length shouldBe 3
-        linkText(page, unknownPeopleSubset) shouldBe Some("2")
-        linkText(page, noLocationSubset) shouldBe Some("2")
-        page.split("<a ").drop(1).foreach {
-          link =>
-            link should include("""data-app-search="click"""")
-            link should include("aria-label=")
-        }
-        page should include("""aria-label="Show the 2 items in triage with unknown people"""")
-        page should include("""aria-label="Show the 2 items in triage with no Location"""")
+        page.split("<a ").length shouldBe 5
+        subsetLink(page, TriageSubset.NoFolder) shouldBe Some("5" -> "Show the 5 items in triage with no folder")
+        subsetLink(page, TriageSubset.NoLocation) shouldBe Some("4" -> "Show the 4 items in triage with no Location")
+        subsetLink(page, TriageSubset.UnknownPeople) shouldBe Some("2" -> "Show the 2 items in triage with unknown people")
+        subsetLink(page, TriageSubset.NoDateTaken) shouldBe Some("3" -> "Show the 3 items in triage with no Date Taken")
     }
   }
 
@@ -220,11 +235,13 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A logged-in user's repository with one triaged asset, with a Face of an unnamed person and in no Location.
+     * A logged-in user's repository with one triaged asset, with a Face of an unnamed person, in no folder, in no Location and
+     * with no Date Taken.
      *
      * Assertions:
      *
-     * The summary is in the singular, the total plain text and each subset count a search trigger.
+     * The summary is in the singular, the total plain text and each of the four to-dos' counts a search trigger for its Triage
+     * subset, named for the one item it shows.
      */
     testContext.persistRepository()
     login()
@@ -233,12 +250,13 @@ import altitude.core.util.TriageSubset
         triagedWithFaceOf(testApp.service.person.addPerson(Person()))
 
         val page = summary(host).text()
-        plain(page) shouldBe "There is 1 item in triage. 1 has unknown people. 1 has no Location."
+        plain(page) shouldBe
+          "There is 1 item in triage. 1 has no folder. 1 has no Location. 1 has unknown people. 1 has no Date Taken."
         (page should not).include(allOfTriage)
-        linkText(page, unknownPeopleSubset) shouldBe Some("1")
-        linkText(page, noLocationSubset) shouldBe Some("1")
-        page should include("""aria-label="Show the 1 item in triage with unknown people"""")
-        page should include("""aria-label="Show the 1 item in triage with no Location"""")
+        subsetLink(page, TriageSubset.NoFolder) shouldBe Some("1" -> "Show the 1 item in triage with no folder")
+        subsetLink(page, TriageSubset.NoLocation) shouldBe Some("1" -> "Show the 1 item in triage with no Location")
+        subsetLink(page, TriageSubset.UnknownPeople) shouldBe Some("1" -> "Show the 1 item in triage with unknown people")
+        subsetLink(page, TriageSubset.NoDateTaken) shouldBe Some("1" -> "Show the 1 item in triage with no Date Taken")
     }
   }
 
@@ -247,23 +265,27 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A logged-in user's repository with two triaged assets, each with a Face of a named person, both in the Location "Beach".
+     * A logged-in user's repository with two triaged assets, each with a Face of a named person and a Date Taken, both in the
+     * folder "Trips" and in the Location "Beach".
      *
      * Assertions:
      *
-     * The summary says none have unknown people and all have a Location, with no link.
+     * The summary says all are in a folder, all have a Location, none have unknown people and all have a Date Taken, with no
+     * link.
      */
     testContext.persistRepository()
     login()
     withServer(App) {
       host =>
         val named = testApp.service.person.addPerson(Person(name = Some("Alice")))
+        val trips = testApp.service.folder.add("Trips")
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
-        testApp.service.location
-          .addAssets(beach.persistedId, Set(triagedWithFaceOf(named).persistedId, triagedWithFaceOf(named).persistedId))
+        val nothingToDo = List.fill(2)(triagedWithFaceOf(named, Some(trips), TestContext.DATE_TAKEN))
+        testApp.service.location.addAssets(beach.persistedId, nothingToDo.map(_.persistedId).toSet)
 
         val page = summary(host).text()
-        plain(page) shouldBe "There are 2 items in triage. None have unknown people. All have a Location."
+        plain(page) shouldBe
+          "There are 2 items in triage. All are in a folder. All have a Location. None have unknown people. All have a Date Taken."
         (page should not).include("<a ")
     }
   }
@@ -302,9 +324,10 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed to the asset by
-     * the Person, by the folder or by either subset, and on the map narrowed by Search text, by a date range or by a map area,
-     * hold the row with the Triage-only notice and its "Show all results (in new tab)" link opening in a new tab, and no
-     * summary's host, as they hold no Curate All. None of them shows the empty state.
+     * the Person, by the folder or by the No Location, Unknown people or No Date Taken subset, and on the map narrowed by the No
+     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its "Show all
+     * results (in new tab)" link opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the
+     * empty state.
      *
      * Edge cases:
      *
@@ -325,8 +348,10 @@ import altitude.core.util.TriageSubset
         val narrowed = List(
           Map("personId" -> person.persistedId),
           Map("folderId" -> folder.persistedId),
-          Map("subset" -> TriageSubset.UnknownPeople.apiValue),
           Map("subset" -> TriageSubset.NoLocation.apiValue),
+          Map("subset" -> TriageSubset.UnknownPeople.apiValue),
+          Map("subset" -> TriageSubset.NoDateTaken.apiValue),
+          Map("subset" -> TriageSubset.NoFolder.apiValue) ++ onTheMap,
           Map("q" -> "beach") ++ onTheMap,
           Map("takenFrom" -> "2999-01-01") ++ onTheMap,
           Map("bbox" -> "0,0,10,10") ++ onTheMap
@@ -488,7 +513,7 @@ import altitude.core.util.TriageSubset
       host =>
         val trips = testApp.service.folder.add("Trips")
         val empty = testApp.service.folder.add("Empty")
-        val asset = triagedIn(trips)
+        val asset = triaged(Some(trips))
 
         val organizer = session(host, library, AccountType.User, Permissions.of(Permission.Organize))
         val holderOfAll = session(host, library, AccountType.User, Permissions.all)
@@ -568,11 +593,11 @@ import altitude.core.util.TriageSubset
       host =>
         val trips = testApp.service.folder.add("Trips")
         val empty = testApp.service.folder.add("Empty")
-        triagedIn(trips)
+        triaged(Some(trips))
         triagedNamed("harbor.jpg", Some(trips))
         triaged()
         inFolder(trips)
-        testApp.service.library.recycleAssets(Set(triagedIn(trips).persistedId))
+        testApp.service.library.recycleAssets(Set(triaged(Some(trips)).persistedId))
 
         val whole = sortDialog(host)
         whole.statusCode shouldBe 200
@@ -711,7 +736,7 @@ import altitude.core.util.TriageSubset
 
         val byFilter = List(
           Map("q" -> "lighthouse") -> triagedNamed("lighthouse.jpg"),
-          Map("folderId" -> trips.persistedId) -> triagedIn(trips),
+          Map("folderId" -> trips.persistedId) -> triaged(Some(trips)),
           Map("personId" -> alice.persistedId) -> triagedWithFaceOf(alice),
           Map("albumId" -> album.persistedId) -> inAlbum,
           Map("locationId" -> beach.persistedId) -> inBeach,

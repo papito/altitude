@@ -268,7 +268,8 @@ CREATE INDEX asset_search_created ON asset (repository_id, is_recycled, is_pipel
   INCLUDE (id, is_triaged, original_created_at);
 -- The triage view: only triaged assets, by Date Imported and by capture day, so a small triage set in a large library is read
 -- without passing over the library. Neither carries the other date: only the triage view reads them, where a date range tests
--- a triage set, not the library.
+-- a triage set, not the library. The capture-day one also carries the folder, so the Triage summary reads it alone, not the
+-- table: the ID the Location and people to-dos test, the folder No folder tests and the capture time No Date Taken tests.
 CREATE INDEX asset_triage_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at) INCLUDE (id)
   WHERE is_triaged;
 CREATE INDEX asset_triage_date_taken ON asset (

@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
+import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -566,6 +567,75 @@ import altitude.core.util.*
     bounds.map(_.count) shouldBe Some(1)
   }
 
+  test("The No folder subset matches the assets in no folder or in the root folder, in Triage and Browse") {
+
+    /**
+     * Setup:
+     *
+     * The folder "Trips" under the root. Triaged assets: one in no folder, one moved onto the root folder, one in Trips, and one
+     * in no folder recycled. Sorted assets: one in the root folder and one in Trips.
+     *
+     * Assertions:
+     *
+     * The subset matches the triaged assets in no folder and in the root folder in the triage view, and the sorted asset in the
+     * root folder in the repository view, by the flat page, the Location-grouped page, the exact count and the capped count
+     * alike.
+     *
+     * Edge cases:
+     *
+     * The root folder counts as no folder, while a folder below it does; the recycled asset is in neither view's subset.
+     */
+    val trips = testApp.service.folder.add("Trips")
+    val nowhere = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    val atRoot = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(trips), isTriaged = true))
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(isTriaged = true)).persistedId))
+    val sortedAtRoot = testContext.insertAsset()
+    testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+
+    withClue("triage: ")(subsetMatches(triageView, TriageSubset.NoFolder) shouldBe Set(nowhere.persistedId, atRoot.persistedId))
+    withClue("browse: ")(subsetMatches(browsingView, TriageSubset.NoFolder) shouldBe Set(sortedAtRoot.persistedId))
+  }
+
+  test("The No Date Taken subset matches the assets with no Date Taken, in Triage and Browse") {
+
+    /**
+     * Setup:
+     *
+     * Triaged assets: one with no Date Taken, one with a Date Taken, and one with none recycled. Sorted assets: one with no Date
+     * Taken and one with a Date Taken.
+     *
+     * Assertions:
+     *
+     * The subset matches the triaged asset with no Date Taken in the triage view and the sorted one in the repository view, by
+     * the flat page, the Location-grouped page, the exact count and the capped count alike. Grouped by Date Taken, it is the one
+     * "No date" group.
+     *
+     * Edge cases:
+     *
+     * The recycled asset is in neither view's subset.
+     */
+    val undated = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true, originalCreatedAt = TestContext.DATE_TAKEN))
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(isTriaged = true)).persistedId))
+    val sortedUndated = testContext.insertAsset()
+    testContext.insertAsset(testContext.makeAsset(originalCreatedAt = TestContext.DATE_TAKEN))
+
+    withClue("triage: ")(subsetMatches(triageView, TriageSubset.NoDateTaken) shouldBe Set(undated.persistedId))
+    withClue("browse: ")(subsetMatches(browsingView, TriageSubset.NoDateTaken) shouldBe Set(sortedUndated.persistedId))
+
+    val byDay = searchGrouped(
+      new SearchQuery(
+        params = triageView,
+        subset = Some(TriageSubset.NoDateTaken),
+        rpp = PAGE_SIZE,
+        searchSort = byImport,
+        grouping = Some(SearchGrouping(GroupBy.DateTaken, SortDirection.DESC))
+      ))
+    byDay.groups.map(_.key) shouldBe List(SearchGroupKey.Day(None))
+  }
+
   /** The IDs a subset matches by the flat page, once the Location-grouped page and both counts agree with it */
   private def subsetMatches(view: Map[String, Any], subset: TriageSubset): Set[String] = {
     val query = new SearchQuery(params = view, subset = Some(subset), rpp = PAGE_SIZE)
@@ -586,17 +656,21 @@ import altitude.core.util.*
   /** The triage view's flags, as `SearchRequestParser` sets them (`SearchQuery.TRIAGE_VIEW`) */
   private val triageView = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)
 
-  test("The Triage summary counts the assets in triage, those with Unknown people and those in no Location") {
+  test("The Triage summary counts the assets in triage and those with each Triage to-do, in one statement") {
 
     /**
      * Setup:
      *
-     * Four triaged assets: an unnamed person's Face, that Face in a Location, a named person's Face in that Location, and no
-     * Face. A sorted asset and a recycled triaged one, each with the unnamed person's Face.
+     * The folder "Trips" and the Location "Beach". Four triaged assets: an unnamed person's Face in no folder with no Date Taken;
+     * that Face in Beach, moved onto the root folder, with a Date Taken; a named person's Face in Beach and in Trips, with a Date
+     * Taken; and no Face, in no folder, with no Date Taken. A sorted asset in the root folder with no Date Taken, and a recycled
+     * triaged one in no folder with no Date Taken, each with the unnamed person's Face.
      *
      * Assertions:
      *
-     * The summary counts the four triaged assets, two of them with an Unknown person and two in no Location.
+     * The summary is one read statement. It counts the four triaged assets: three in no folder (the root folder counting as
+     * none), two in no Location, two with an Unknown person and two with no Date Taken, listed in the to-dos' order. The total
+     * and each count are those of the search the summary's text or link opens.
      *
      * Edge cases:
      *
@@ -604,23 +678,63 @@ import altitude.core.util.*
      */
     val unknown = testApp.service.person.addPerson(Person())
     val named = addPerson("Alice")
+    val trips = testApp.service.folder.add("Trips")
 
-    def triagedWithFacesOf(people: Person*): Asset = {
-      val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-      people.foreach(addFace(_, asset))
-      asset
-    }
-
-    triagedWithFacesOf(unknown)
-    val unknownInBeach = triagedWithFacesOf(unknown)
-    val namedInBeach = triagedWithFacesOf(named)
-    triagedWithFacesOf()
+    triaged(faces = List(unknown))
+    val unknownInBeach = triaged(originalCreatedAt = TestContext.DATE_TAKEN, faces = List(unknown))
+    testApp.service.library.moveAssetsToFolder(Set(unknownInBeach.persistedId), testContext.repository.rootFolderId)
+    val namedInBeach = triaged(folder = Some(trips), originalCreatedAt = TestContext.DATE_TAKEN, faces = List(named))
+    triaged()
     addFace(unknown, testContext.insertAsset())
-    testApp.service.library.recycleAssets(Set(triagedWithFacesOf(unknown).persistedId))
+    testApp.service.library.recycleAssets(Set(triaged(faces = List(unknown)).persistedId))
     val beach = testApp.service.location.addLocation("Beach", 1, 2)
     testApp.service.location.addAssets(beach.persistedId, Set(unknownInBeach.persistedId, namedInBeach.persistedId))
 
-    testApp.service.library.triageSummary() shouldBe TriageSummary(total = 4, unknownPeople = 2, noLocation = 2)
+    val before = RequestContext.readQueryCount.value
+    val summary = testApp.service.library.triageSummary()
+    RequestContext.readQueryCount.value - before shouldBe 1
+
+    summary shouldBe TriageSummary(
+      total = 4,
+      counts = Map(
+        TriageSubset.NoFolder -> 3,
+        TriageSubset.NoLocation -> 2,
+        TriageSubset.UnknownPeople -> 2,
+        TriageSubset.NoDateTaken -> 2))
+    summary.todos.map(_._1) shouldBe TriageSubset.values.toList
+    summary.total shouldBe count(new SearchQuery(params = triageView))
+    for (subset <- TriageSubset.values) withClue(s"$subset: ") {
+      summary.counts(subset) shouldBe count(new SearchQuery(params = triageView, subset = Some(subset)))
+    }
+  }
+
+  test("The Triage summary of an empty triage counts nothing for every Triage to-do") {
+
+    /**
+     * Setup:
+     *
+     * A sorted asset with no folder of its own and no Date Taken, and nothing in triage.
+     *
+     * Assertions:
+     *
+     * The summary counts no item in triage, and none for each to-do, in the to-dos' order.
+     */
+    testContext.insertAsset()
+
+    val summary = testApp.service.library.triageSummary()
+    summary shouldBe TriageSummary(total = 0, counts = TriageSubset.values.map(_ -> 0).toMap)
+    summary.todos shouldBe TriageSubset.values.toList.map(_ -> 0)
+  }
+
+  /** A triaged asset in the folder, with the Date Taken and with a Face of each of the people given; none of them by default */
+  private def triaged(
+      folder: Option[Folder] = None,
+      originalCreatedAt: Option[LocalDateTime] = None,
+      faces: Seq[Person] = Nil): Asset = {
+    val asset =
+      testContext.insertAsset(testContext.makeAsset(isTriaged = true, folder = folder, originalCreatedAt = originalCreatedAt))
+    faces.foreach(addFace(_, asset))
+    asset
   }
 
   test("Pagination") {
@@ -1658,6 +1772,33 @@ import altitude.core.util.*
     withClue(pagePlan)(pagePlan should include("asset_triage_created"))
     withClue(countPlan)(countPlan should include("asset_triage_"))
     withClue(groupedPlan)(groupedPlan should include("asset_triage_date_taken"))
+  }
+
+  test("The Triage summary reads the triaged assets from the index of the triaged assets by capture day alone", Slow) {
+
+    /**
+     * Setup:
+     *
+     * A sorted asset seeded into 5,000 copies and three triaged assets: a small triage set in a large library. The statement that
+     * counts the triage view and each of its Triage subsets.
+     *
+     * Assertions:
+     *
+     * It reads the asset table from `asset_triage_date_taken` alone, never the library, and from the index without the table: the
+     * index carries the ID the Location and people filters test, the folder No folder tests and the capture time No Date Taken
+     * tests.
+     */
+    val template = testContext.persistAsset()
+    for (_ <- 1 to 3) testContext.persistAsset(isTriaged = true)
+    val repositoryId = RequestContext.getRepository.persistedId
+    val summary = SearchQueries.todoCounts(searchDialect, new SearchQuery(params = triageView), repositoryId)
+
+    val plan = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500))(indexOnlyPlanOf(summary, "asset"))
+
+    val indexAlone =
+      if (isPostgres) "Index Only Scan using asset_triage_date_taken on asset"
+      else "USING COVERING INDEX asset_triage_date_taken"
+    withClue(plan)(plan should include(indexAlone))
   }
 
   test("An asset's faces, Search document and metadata parameters are found by the index that leads with the asset") {

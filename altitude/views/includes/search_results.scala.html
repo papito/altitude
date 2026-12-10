@@ -33,6 +33,18 @@
    summary says it is empty. The map shows its own emptiness, so its results keep the row *@
 @isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
 
+@* A Triage subset's icon. Font Awesome 5 Free has no slashed folder or marker, so `slashed` lays its slash glyph over the
+   plain one (includes/results_title.css), and no person with a question mark, so the incognito user stands for a person
+   with no name *@
+@subsetIcon(subset: TriageSubset) = @{
+  subset match {
+    case TriageSubset.NoFolder => "fa-folder slashed"
+    case TriageSubset.NoLocation => "fa-map-marker-alt slashed"
+    case TriageSubset.UnknownPeople => "fa-user-secret"
+    case TriageSubset.NoDateTaken => "fa-calendar-times"
+  }
+}
+
 @* The icon of what the results title names, shown by the title and by the empty state. A person's title shows their
    avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's *@
 @scopeIcon = @{
@@ -41,8 +53,7 @@
   else if (folderPath.nonEmpty) "fa-folder"
   else if (album.isDefined) "fa-images"
   else if (location.isDefined) "fa-map-marker-alt"
-  else if (subset.contains(TriageSubset.UnknownPeople)) "fa-user-secret"
-  else if (subset.contains(TriageSubset.NoLocation)) "fa-map-marker-alt slashed"
+  else if (subset.isDefined) subsetIcon(subset.get)
   else if (text.isDefined) "fa-search"
   else "fa-map"
 }
@@ -115,14 +126,10 @@
 @includes.html.results_title(scopeIcon, subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
 <span class="name">@{location.get.name}</span>
 }
-} else if (subset.contains(TriageSubset.UnknownPeople)) {
-@* Font Awesome 5 Free has no person with a question mark: the incognito user stands for a person with no name *@
+} else if (subset.isDefined) {
+@* A Triage subset is titled by its to-do's name *@
 @includes.html.results_title(scopeIcon) {
-<span class="name">Unknown people</span>
-}
-} else if (subset.contains(TriageSubset.NoLocation)) {
-@includes.html.results_title(scopeIcon) {
-<span class="name">No Location</span>
+<span class="name">@{subset.get.label}</span>
 }
 } else if (text.isDefined) {
 @includes.html.results_title(scopeIcon, subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {

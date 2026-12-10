@@ -929,9 +929,13 @@ crowded-pin panel, whose results always have one, holds no second host. The host
 the first results and every later search that renders it keeps it, so a sort, a grouping or a change of layout is no
 extra request; a search that renders no host drops it, and the next that renders one loads it again, so a count followed into its Triage subset takes the summary away until
 the Results title's × brings the whole of Triage back. The fragment's wording and counts are the server's
-(**Triage summary and empty Triage results** in `altitude/AGENTS.md`). Each count above zero, other than the total, is a search trigger for its Triage subset
-(`data-app-search-subset`). Its `aria-label` names what it shows, since its text is a bare number, and it opens under its
-own Results title (**Results title**). The paragraph is deliberately not a live region: the snackbar has already
+(**Triage summary and empty Triage results** in `altitude/AGENTS.md`): the total ("There are 108 items in triage.", "There
+is 1 item…", or "There are no items in triage." alone), then a sentence for each Triage to-do in their order ("40 have no
+folder.", "108 have no Locations.", "13 have unknown people.", "3 have no Date Taken."), singular at one ("1 has no
+folder.") and with no number at zero ("All are in a folder.", "All have a Location.", "None have unknown people.", "All
+have a Date Taken."). Each count above zero, other than the total, is a search trigger for its Triage subset
+(`data-app-search-subset`). Its `aria-label` names what it shows ("Show the 40 items in triage with no folder"), since
+its text is a bare number, and it opens under its own Results title (**Results title**). The paragraph is deliberately not a live region: the snackbar has already
 reported each change it counts, and a region would read the whole sentence again on every reload.
 
 Every reload goes through `app.reloadTriageSummary()` (`js/listeners/triage.js`), which does nothing while no host is
@@ -1169,9 +1173,10 @@ the store's scope rules keep these exclusive except for the advanced search pane
   folder (routed in Triage and the trash like any trigger, **Search parameters**), then the folder as `.leaf`. The path
   wraps instead of truncating. Built from `FolderService.getAncestors` plus the folder; the root folder renders no block
 - an **album** (subtitle "Created *day*"), a **Location** (subtitle its category, if any)
-- a **Triage subset**: "Unknown people" (`fa-user-secret`: Font Awesome 5 Free has no person with a question mark) or "No
-  Location" (`fa-map-marker-alt slashed`: no slashed marker in the free set, so `.kind-icon.slashed::after` lays
-  `fa-slash`'s glyph over it)
+- a **Triage subset**, titled by its to-do's name (`TriageSubset.label`) under its icon (`subsetIcon`): "No folder"
+  (`fa-folder slashed`), "No Location" (`fa-map-marker-alt slashed`), "Unknown people" (`fa-user-secret`: Font Awesome 5
+  Free has no person with a question mark) or "No Date Taken" (`fa-calendar-times`). The free set has no slashed folder or
+  marker, so `.slashed::after` lays `fa-slash`'s glyph over the plain one, in the title and the empty state alike
 - the **Search text**, subtitle "in this library", or "in Triage" in the Triage view
 - a **filtered search** (glossary; `SearchResultsController.isFiltered`, the root folder counting as no folder) as "Search
   results" over `includes/search_filter_chips`: the panel's chips (**Advanced search panel**) in its field order, then
@@ -1281,7 +1286,8 @@ summary says it is empty, and the map keeps its row and notice, since its empty 
 icon, a headline and at most one link:
 
 - The icon (`emptyIcon`) is the one the Results title shows for what narrows the results (`scopeIcon`: `fa-folder`,
-  `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed marker for No Location, and so on), or
+  `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed folder and marker for No folder and No
+  Location, and so on), or
   with nothing narrowing them the view's own: `fa-database` for Browse, as the Library menu's Browse entry shows it,
   and `fa-trash` for the Trash, as the nav does.
 - The headline (`emptyHeadline`): "No triaged assets here" in Triage, "No assets here" in Browse, and "Trash is empty",

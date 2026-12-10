@@ -237,10 +237,11 @@
           <p>The results title (<code>.results-title</code>, <code>includes/results_title</code>) opens scoped results: the
              kind's icon, the title in <code>--font-size-display</code> and <code>--theme-primary-text</code>, the × back to
              the whole result set, and a subtitle, set off by a hairline below in <code>--panel-border-color</code>. A folder's title is its path, the ancestors dimmed links.
-             A Triage subset, the assets one of the Triage summary's counts shows, is titled by its name with no subtitle: "Unknown people" under
-             <code>fa-user-secret</code>, and "No Location" under the marker struck through, <code>.kind-icon.slashed</code>
-             laying Font Awesome's own slash glyph over <code>fa-map-marker-alt</code>, since the free set has no slashed
-             marker. A filtered search, which the advanced search panel combines, is titled "Search results" under the
+             A Triage subset, the assets one of the Triage summary's counts shows, is titled by its Triage to-do's name with no subtitle:
+             "No folder" and "No Location" under the folder and the marker struck through, <code>.kind-icon.slashed</code>
+             laying Font Awesome's own slash glyph over <code>fa-folder</code> or <code>fa-map-marker-alt</code>, since the
+             free set has neither slashed, "Unknown people" under <code>fa-user-secret</code>, and "No Date Taken" under
+             <code>fa-calendar-times</code>. A filtered search, which the advanced search panel combines, is titled "Search results" under the
              panel's sliders icon, over a wrapping row of its filters (<code>includes/search_filter_chips</code>): the
              chips of a chosen filter that the panel's fields hold, each led by its kind's icon, dimmed, or a Person's
              cover Face, a description first, as "Describe:" and its words in curly quotes under <code>fa-magic</code>,
@@ -263,6 +264,15 @@
                 <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
               </div>
               <div class="subtitle">A subtitle: an album's creation day, a Location's category</div>
+            </div>
+          </div>
+          <div class="results-title">
+            <div class="text">
+              <div class="title">
+                <i class="fas fa-folder slashed kind-icon" aria-hidden="true"></i>
+                <span class="name">No folder</span>
+                <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
+              </div>
             </div>
           </div>
           <div class="results-title">
@@ -986,8 +996,8 @@
              rounded block in the <code>--info-background-color</code> fill, or in the warning fill with
              <code>.warning</code>. The Triage summary (<code>.notice.triage-summary</code>, <code>htmx/triage_summary</code>)
              in Triage's row under the results toolbar is one, with <code>fa-info-circle</code> in <code>--info-color</code> before its
-             sentences, which wrap beside it; Curation's notices are under Badges &amp; states. The total is plain text; each other
-             count above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
+             sentences, which wrap beside it; Curation's notices are under Badges &amp; states. The total is plain text, then
+             comes a sentence for each Triage to-do in their order; each of their counts above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
              region, since it reloads after every change it counts. Narrowed Triage results hold the Triage-only notice
              (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
              the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.
@@ -1017,7 +1027,7 @@
           <div class="sg-triage-summary">
             <p class="notice triage-summary">
               <i class="fas fa-info-circle" aria-hidden="true"></i>
-              <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. All have a Location.</span>
+              <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 412 items in triage with no folder">412</a> have no folder. All have a Location. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. <a href="#feedback" aria-label="Show the 3 items in triage with no Date Taken">3</a> have no Date Taken.</span>
             </p>
           </div>
           @* Triage's row over narrowed results as includes/search_results renders it: the sort button, with a static label in

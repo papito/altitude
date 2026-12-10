@@ -36,6 +36,7 @@ import altitude.core.util.SearchRow
 import altitude.core.util.SearchSource
 import altitude.core.util.SearchWords
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 import altitude.core.util.WeakerMatches
 
 object SearchDao:
@@ -167,6 +168,24 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     val count = Db.read(dialect)(_.runSql[Int](statement)).head
     logger.trace(s"Counted $count records, capped at ${query.totalCap}")
     count
+
+  override def triageSummary(query: SearchQuery): TriageSummary =
+    import dialect.*
+
+    val masks =
+      if matchesNothing(query) then Nil
+      else
+        val statement = SearchQueries.todoCounts(searchDialect, query, RequestContext.getRepository.persistedId)
+        Db.read(dialect)(_.runSql[(Int, Int)](statement))
+    // Each row is a set of to-dos and how many matches have exactly it: a subset counts the rows that hold its own
+    val summary = TriageSummary(
+      total = masks.map(_._2).sum,
+      counts = TriageSubset.values.map {
+        subset => subset -> masks.collect { case (mask, count) if TriageSubset.ofMask(mask).contains(subset) => count }.sum
+      }.toMap
+    )
+    logger.trace(s"Counted the Triage subsets of ${summary.total} records in ${masks.size} sets of to-dos")
+    summary
 
   override def matchingIds(query: SearchQuery): Set[String] =
     import dialect.*

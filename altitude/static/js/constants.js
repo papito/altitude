@@ -341,10 +341,12 @@ export const Const = {
             grid: "grid",
             map: "map",
         },
-        // The Triage summary's subsets (`TriageSubset.apiValue`), sent as the `subset` parameter
+        // The Triage subsets (`TriageSubset.apiValue`), one per Triage to-do in their order, sent as the `subset` parameter
         subsets: {
-            unknownPeople: "unknownPeople",
+            noFolder: "noFolder",
             noLocation: "noLocation",
+            unknownPeople: "unknownPeople",
+            noDateTaken: "noDateTaken",
         },
         // How several people of one search combine (`PeopleMatch.apiValue`), sent as `peopleMatch`; the server defaults
         // to all

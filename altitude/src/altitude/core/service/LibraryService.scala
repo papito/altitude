@@ -28,7 +28,6 @@ import altitude.core.util.SearchCursor
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchResult
 import altitude.core.util.Sha256
-import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 
 /** Operations on the library as a whole that span several services, above `AssetService` and its peers */
@@ -216,15 +215,14 @@ class LibraryService(val app: Altitude):
       app.service.search.count(app.service.search.withResolvedScope(query))
     }
 
-  /** The exact counts of the Triage view and its two Triage subsets, read in one snapshot */
+  /**
+   * The exact counts of the Triage view and each of its Triage subsets, scoped like `count` and read in one statement, so each is
+   * what `count` gives for the Triage view under that subset
+   */
   def triageSummary(): TriageSummary =
     txManager.asReadOnly {
-      def triage(subset: Option[TriageSubset]) = count(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, subset = subset))
-
-      val summary = TriageSummary(
-        total = triage(None),
-        unknownPeople = triage(Some(TriageSubset.UnknownPeople)),
-        noLocation = triage(Some(TriageSubset.NoLocation)))
+      val triage = app.service.search.withResolvedScope(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
+      val summary = app.service.search.triageSummary(triage)
       logger.debug(s"Triage summary: $summary")
       summary
     }

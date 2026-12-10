@@ -39,6 +39,7 @@ import altitude.core.util.SearchText
 import altitude.core.util.SortDirection
 import altitude.core.util.SortKey
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 
 /**
  * The SQL a search renders to.
@@ -737,6 +738,42 @@ import altitude.core.util.SortValue
       }
       exact.contains("LIMIT") shouldBe false
       capped.endsWith("LIMIT 3) AS m") shouldBe true
+    }
+  }
+
+  test("The Triage summary is one pass over the matching relation, counted by the Triage to-dos each match has") {
+
+    /**
+     * Setup:
+     *
+     * The triage view, rendered as the statement that counts it and each of its Triage subsets.
+     *
+     * Assertions:
+     *
+     * It reads the matching relation once, giving each match its mask of Triage to-dos: a `CASE` per Triage subset, in the
+     * to-dos' order, adding the subset's bit when the subset's own filter holds (the folder or the root folder's,
+     * `location_asset`, an unnamed person's Face, the capture time). It then counts the matches of each mask, grouped by it, with
+     * no ordering or limit.
+     */
+    for ((engine, dialect) <- engines) withClue(engine) {
+      val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+      val sql = SearchQueries.todoCounts(dialect, triage, "repo-1").toString.replaceAll("\\s+", " ").trim
+
+      withClue(sql) {
+        "FROM asset ".r.findAllIn(sql).size shouldBe 1
+        "CASE WHEN ".r.findAllIn(sql).size shouldBe TriageSubset.values.length
+        val bits = TriageSubset.values.toList.map(subset => sql.indexOf(s"THEN ${subset.bit} ELSE 0 END"))
+        bits.forall(_ > 0) shouldBe true
+        bits shouldBe bits.sorted
+        sql.contains("(asset0.folder_id IS NULL) OR (asset0.folder_id IN (SELECT repository1.root_folder_id ") shouldBe true
+        sql.contains("NOT EXISTS (SELECT location_asset1.asset_id ") shouldBe true
+        sql.contains("asset0.id IN (SELECT face1.asset_id ") shouldBe true
+        sql.contains("CASE WHEN (asset0.original_created_at IS NULL) THEN ") shouldBe true
+        sql.contains("COUNT(1)") shouldBe true
+        sql.contains("GROUP BY") shouldBe true
+        sql.contains("ORDER BY") shouldBe false
+        sql.contains("LIMIT") shouldBe false
+      }
     }
   }
 

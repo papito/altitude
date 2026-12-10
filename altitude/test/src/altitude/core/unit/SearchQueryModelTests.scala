@@ -16,6 +16,7 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 
 @DoNotDiscover class SearchQueryModelTests extends funsuite.AnyFunSuite {
 
@@ -353,5 +354,26 @@ import altitude.core.util.SortValue
           intercept[IllegalArgumentException](BoundingBox.parse(text))
         }
     }
+  }
+
+  test("A mask of Triage to-dos holds a bit per Triage subset and reads back its subsets in the to-dos' order") {
+
+    /**
+     * Setup:
+     *
+     * The four Triage subsets' bits, and masks made of none, some and all of them.
+     *
+     * Assertions:
+     *
+     * Each subset has its own bit, by its place among the to-dos. A mask reads back the subsets whose bits it holds, in the
+     * to-dos' order whatever order its bits were added in: none for 0 and all four for every bit.
+     */
+    TriageSubset.values.toList.map(_.bit) shouldBe List(1, 2, 4, 8)
+    TriageSubset.ofMask(0) shouldBe Nil
+    TriageSubset.ofMask(TriageSubset.NoDateTaken.bit | TriageSubset.NoFolder.bit) shouldBe
+      List(TriageSubset.NoFolder, TriageSubset.NoDateTaken)
+    TriageSubset.ofMask(TriageSubset.UnknownPeople.bit | TriageSubset.NoLocation.bit) shouldBe
+      List(TriageSubset.NoLocation, TriageSubset.UnknownPeople)
+    TriageSubset.ofMask(15) shouldBe TriageSubset.values.toList
   }
 }

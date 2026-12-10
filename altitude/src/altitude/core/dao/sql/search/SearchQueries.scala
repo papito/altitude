@@ -29,6 +29,7 @@ import altitude.core.dao.sql.tables.LocationAssetRow
 import altitude.core.dao.sql.tables.LocationRow
 import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
+import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
@@ -84,8 +85,7 @@ object SearchQueries:
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
-      .filterIf(query.subset.contains(TriageSubset.UnknownPeople))(asset => unknownPeopleFilter(engine, asset))
-      .filterIf(query.subset.contains(TriageSubset.NoLocation))(asset => noLocationFilter(engine, asset.id))
+      .filterIf(query.subset.isDefined)(asset => subsetFilter(engine, asset, repositoryId, query.subset.get))
       .filterIf(query.bbox.isDefined)(asset => bboxFilter(engine, asset, query, repositoryId, query.bbox.get))
       .filterIf(query.described.isDefined)(
         asset => Expr[Boolean](implicit ctx => sql"${asset.id} IN (SELECT id FROM ${SqlStr.raw(DescribedRow.tableName)})"))
@@ -137,6 +137,18 @@ object SearchQueries:
   /** The ID of every match, uncapped and in no order: the rows [[count]] counts */
   def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
+
+  /**
+   * How many matches have each set of Triage to-dos: a row per mask of them that some match has ([[todoMask]]), and how many
+   * matches have it. One pass over the matches counts the search and each of its Triage subsets, by the very filters that search
+   * under each subset, so no count can disagree with its subset's search ([[TriageSubset.ofMask]] reads a mask back).
+   */
+  def todoCounts(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    import engine.dialect.*
+
+    val masks = matching(engine, query, repositoryId).map(asset => todoMask(engine, asset, repositoryId)).subquery
+    val counted = masks.groupBy(mask => mask)(_.size)
+    statement(engine, query, repositoryId, Nil, Db.render(counted, engine.dialect).withCompleteQuery(false))
 
   /**
    * How many matches carry a SigLIP 2 embedding, capped as [[cappedCount]] is: whether a Describe search's candidates are few
@@ -1502,6 +1514,49 @@ object SearchQueries:
       .filter(link => Columns.isInSet(link.locationId, locationIds, engine.dialect))
       .map(_.assetId)
       .contains(asset.id)
+
+  /**
+   * The Triage to-dos a match has, as a mask: the sum of the bits (`TriageSubset.bit`) of the Triage subsets whose filters it
+   * meets, each tested once, by the filter that searches the subset ([[subsetFilter]])
+   */
+  private def todoMask(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Int] =
+    Expr[Int] {
+      implicit ctx =>
+        val terms = TriageSubset.values.toList.map {
+          subset =>
+            sql"CASE WHEN ${subsetFilter(engine, asset, repositoryId, subset)} THEN ${SqlStr.raw(subset.bit.toString)} ELSE 0 END"
+        }
+        sql"(" + SqlStr.join(terms, SqlStr.raw(" + ")) + sql")"
+    }
+
+  /** Assets with the Triage to-do of a Triage subset: each subset's one filter */
+  private def subsetFilter(
+      engine: SearchDialect,
+      asset: AssetRow[Expr],
+      repositoryId: String,
+      subset: TriageSubset): Expr[Boolean] =
+    subset match
+      case TriageSubset.NoFolder => noFolderFilter(engine, asset, repositoryId)
+      case TriageSubset.NoLocation => noLocationFilter(engine, asset.id)
+      case TriageSubset.UnknownPeople => unknownPeopleFilter(engine, asset)
+      case TriageSubset.NoDateTaken => noDateTakenFilter(engine, asset)
+
+  /**
+   * Assets in no folder (a triaged one not moved into one) or in the root folder, which counts as none: a move onto the tree's
+   * root puts a triaged asset there, and a sort every asset in no folder. The root folder's ID is read from the repository's row
+   * by the statement, once, as the subquery depends on nothing of the asset.
+   */
+  private def noFolderFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
+    import engine.dialect.*
+
+    val rootFolder = RepositoryRow.select.filter(repository => repository.id `=` repositoryId).map(_.rootFolderId)
+    asset.folderId.isEmpty || rootFolder.contains(asset.folderId.get)
+
+  /** Assets with no Date Taken: no capture time was found when their metadata was extracted */
+  private def noDateTakenFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =
+    import engine.dialect.*
+
+    asset.originalCreatedAt.isEmpty
 
   /** Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match */
   private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =

@@ -4,6 +4,7 @@ import altitude.core.models.Asset
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapLocation
+import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.util.BoundingBox
 import altitude.core.util.DescribeRanking
@@ -40,6 +41,9 @@ trait SearchDao:
 
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int
+
+  /** Exact, as `count` is: the search's count and the count of each Triage subset of it, read in one pass over its matches */
+  def triageSummary(query: SearchQuery): TriageSummary
 
   /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
   def matchingIds(query: SearchQuery): Set[String]

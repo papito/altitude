@@ -1718,6 +1718,72 @@ import altitude.core.util.Util
     }
   }
 
+  test("The No folder and No Date Taken subsets narrow the results under their own titles") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" and three triaged assets: one in no folder with no Date Taken, one
+     * moved onto the root folder with a Date Taken, and one in Trips with a Date Taken. A sorted asset in Trips with a Date
+     * Taken.
+     *
+     * Assertions:
+     *
+     * In Triage, ungrouped and grouped by day, `subset=noFolder` renders the assets in no folder and in the root folder under the
+     * Results title "No folder", its icon the folder struck through, and `subset=noDateTaken` the asset with no Date Taken alone
+     * under "No Date Taken", its icon the calendar's cross; each title has the way back, and the replaced URL keeps the subset.
+     *
+     * Edge cases:
+     *
+     * In Browse, where the sorted asset has a folder and a Date Taken, each subset finds nothing, and the empty state shows the
+     * subset's icon.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val nowhere = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        val atRoot = testContext.insertAsset(testContext.makeAsset(isTriaged = true, originalCreatedAt = TestContext.DATE_TAKEN))
+        testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+        val inTrips =
+          testContext.insertAsset(
+            testContext.makeAsset(isTriaged = true, folder = Some(trips), originalCreatedAt = TestContext.DATE_TAKEN))
+        testContext.insertAsset(testContext.makeAsset(folder = Some(trips), originalCreatedAt = TestContext.DATE_TAKEN))
+        val triage = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
+
+        val subsets = List(
+          (TriageSubset.NoFolder, "No folder", "fa-folder slashed", List(nowhere, atRoot), List(inTrips)),
+          (TriageSubset.NoDateTaken, "No Date Taken", "fa-calendar-times", List(nowhere), List(atRoot, inTrips))
+        )
+        for (
+          (subset, title, icon, found, left) <- subsets;
+          shape <- List(Map.empty[String, String], Map("groupBy" -> "dateTaken"))
+        ) withClue(s"$subset $shape: ") {
+          val response = htmlSearch(host, repoId, triage ++ shape + (Api.Field.Search.SUBSET -> subset.apiValue))
+          response.statusCode shouldBe 200
+          val page = response.text()
+          found.foreach(asset => page should include(cell(asset)))
+          left.foreach(asset => (page should not).include(cell(asset)))
+          page should include("""class="results-title"""")
+          page should include(s"""<i class="fas $icon kind-icon" aria-hidden="true"></i>""")
+          page should include(s"""<span class="name">$title</span>""")
+          page should include("""data-app-search-person-id=""""")
+          java.net.URLDecoder.decode(response.headers("hx-replace-url").head, "UTF-8") should include(
+            s"subset=${subset.apiValue}")
+        }
+
+        for ((subset, _, icon, _, _) <- subsets) withClue(s"$subset in Browse: ") {
+          val page = htmlSearch(host, repoId, Map(Api.Field.Search.SUBSET -> subset.apiValue)).text()
+          page should include("""<div id="emptyResults"""")
+          val emptyState = page.substring(page.indexOf("""<div id="emptyResults""""))
+          emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
+        }
+    }
+  }
+
   test("A search scoped to an unknown or another repository's Person, folder, album or Location is a 404") {
 
     /**
