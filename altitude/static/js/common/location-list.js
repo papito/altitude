@@ -9,7 +9,8 @@
  * The list holds the Triaged Locations and the triaged Categories only where triaged assets are in
  * scope: in Triage, and in Browse with "Show triaged items" on. It is rendered again when that
  * changes (`fragments/explorer.js`). A triaged row is marked (`triaged-row.js`): its icon takes
- * Triage's accent, unless it is the viewed Location, whose green wins.
+ * Triage's accent, unless it is the viewed Location, whose green wins, and in Browse its name is
+ * followed by "(triage)".
  *
  * Expansion survives every rebuild within the page and is not persisted across page loads.
  */

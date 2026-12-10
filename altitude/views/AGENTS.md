@@ -189,7 +189,7 @@ each at an alpha in relative color syntax, so it holds in either theme:
   `--theme-neutral-2`.
 - Triage tints its explorer flat (`pages/index.css`).
 - A Triaged folder's or Triaged Location's icon in the explorer takes the accent, in Triage and in Browse alike (**Folder
-  tree expansion and viewed scope**, **Locations**).
+  tree expansion and viewed scope**, **Locations**). Browse also follows its name with a muted "(triage)".
 - The **view band** (`main::after`, `pages/index.css`) names the view down the left edge of the results. It sits in the
   `content` grid area, so it follows the results on every Dock side, and its top is anchored to the toolbar
   (`#searchControl`'s `--results-toolbar`), so it follows a results title and a wrapping toolbar with no script. Its
@@ -760,7 +760,11 @@ node from the tree JSON's `isTriaged`, and one `folders.css` rule colors the ico
 child's. The root is never triaged. The viewed scope's green wins on a row that is both, a Triaged folder in the viewed
 subtree: the marker's rule is as specific as the viewed scope's and comes before it. Color alone says nothing to a screen
 reader, so the row also ends with ", Triaged folder" in `.visually-hidden` text, after the count and outside the name,
-whose text the dialogs and snackbars read. A drop target's fill keeps the icon's color, the marker's as the green's. The
+whose text the dialogs and snackbars read. Browse, which lists the triaged rows beside the sorted ones, also follows the
+name with " (triage)", muted like the count: `Iceland (triage) (12)`. It is generated text, one `pages/index.css` rule
+over both lists' names (`main:has(> #content.repository)`), so the name element's text stays the name, and its
+alternative is empty (`" (triage)" / ""`), since the hidden term already says it to a screen reader. Triage shows
+none: the icon's accent is its marker there. A drop target's fill keeps the icon's color, the marker's as the green's. The
 marker is the explorer's alone: the advanced search panel's options list paths with no icon, and a native `<option>` of
 the Location dialogs' selects has none either.
 
@@ -832,7 +836,8 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
   advanced search of several marks no row. Only its own icon turns green, never its category's.
 - A Triaged Location's row and a triaged Category's take the folder tree's marker (**Folder tree expansion and viewed
   scope**): `data-is-triaged` from the list JSON's `isTriaged`, Triage's accent on the row's own icon (a Category's
-  marker never reaches its Locations), and ", Triaged Location" or ", Triaged Category" in hidden text. Its
+  marker never reaches its Locations), ", Triaged Location" or ", Triaged Category" in hidden text, and in Browse the
+  " (triage)" after the name. Its
   `locations.css` rule is less specific than the viewed Location's and comes before it, so a viewed Triaged Location is
   green.
 - Add to location works like Add to album without creating. Its options read `Category › Location`, so the success

@@ -477,10 +477,11 @@ folder and sorts nothing.
 **Triaged folder**:
 A folder created in Triage that has never held a sorted asset or a folder of
 Browse, itself or in a folder below it. Triage lists it, and Browse only while
-"Show triaged items" is on, its icon in Triage's accent; once it holds either
-it is a folder like any other, for good. So it is once adopted: a folder added
-in Browse under its name, beside it, adds nothing and takes it into Browse,
-with every folder above it.
+"Show triaged items" is on, its icon in Triage's accent and, in Browse, its
+name followed by "(triage)"; once it holds either it is a folder like any
+other, for good. So it is once adopted: a folder added in Browse under its
+name, beside it, adds nothing and takes it into Browse, with every folder
+above it.
 _Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
 
 **Triaged Location**:
@@ -492,12 +493,32 @@ Category's, takes it into Browse, a Location with its own pin and its
 Category. Text that names a Category that is one says "Triaged Category".
 _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 
+**Triage to-do**:
+One of four things a triaged asset lacks before it is sorted: a folder (the
+root folder counts as none), a Location, a name for each of its people (it
+has an Unknown person), or a Date Taken. Each is named "No folder", "No
+Location", "Unknown people" or "No Date Taken", in that order, wherever it is
+shown.
+_Avoid_: Issue, Problem, Warning, Missing metadata.
+
+**Triage subset**:
+The triaged assets with one Triage to-do, opened from its count in the Triage
+summary and titled by the to-do's name.
+_Avoid_: Filter, Bucket.
+
+**TODO row**:
+The first row of a Triage cell's metadata, labelled "TODO:", holding a badge
+for each of the asset's Triage to-dos; an asset with none has no row. The
+"Triage To-dos" switch of View settings, on until turned off and offered only
+in Triage, shows it.
+_Avoid_: Warnings, Issues row, Status.
+
 **Triage summary**:
 The sentence above Triage's results, while they are all of Triage, stating
-how many assets are in triage, how many of them have an Unknown person, and
-how many are in no Location; each of the last two counts above zero shows
-those assets. It follows the button that sorts in the row they share, which
-with no selection offers all of Triage.
+how many assets are in triage and, for each Triage to-do in its order, how
+many of them have it; each of those counts above zero shows its Triage
+subset. It follows the button that sorts in the row they share, which with no
+selection offers all of Triage.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:

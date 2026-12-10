@@ -180,6 +180,18 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   cursor: default;
 }
 
+/* Browse lists the triaged rows beside the sorted ones, so it follows their names with "(triage)", muted like the
+   count: "Holiday (triage) (12)". Triage marks them by the icon's accent alone. Generated text, so the name element's
+   text, which the dialogs and snackbars read, stays the name; its alternative is empty, since the row already ends
+   with the glossary's term for screen readers (`js/common/triaged-row.js`). The child combinator keeps a marker to its
+   own row's name, never a folder's or a Category's below it */
+:where(body.index) main:has(> #content.repository) [data-is-triaged] > .controls :is(.folder-name, .location-name)::after {
+  content: " (triage)" / "";
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
 /* With no orientation class of its own, the divider runs across the Dock side's axis */
 #explorerDivider {
   grid-area: gutter;
