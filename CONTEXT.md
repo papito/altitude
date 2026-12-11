@@ -507,8 +507,8 @@ summary and titled by the to-do's name.
 _Avoid_: Filter, Bucket.
 
 **TODO row**:
-The first row of a Triage cell's metadata, labelled "TODO:", holding a badge
-for each of the asset's Triage to-dos; an asset with none has no row. The
+The first row of a Triage cell's metadata, with no label, holding a badge for
+each of the asset's Triage to-dos; an asset with none has no row. The
 "Triage To-dos" switch of View settings, on until turned off and offered only
 in Triage, shows it.
 _Avoid_: Warnings, Issues row, Status.

@@ -1186,14 +1186,14 @@
             </div>
           </div>
           <p>In Triage a cell's metadata strip opens with its TODO row (<code>.triageTodos</code>, <code>includes/todo_row</code>):
-             "TODO:", a label like the strip's others, in <code>--theme-neutral-3</code> and <code>--letter-spacing-wide</code>,
-             then a badge per Triage to-do the asset has, in their order, <code>--space-2</code> apart in a row that wraps. A
-             badge (<code>.todo-badge</code>) is the to-do's glyph, plain and em-sized, then its name as written, in
-             <code>--font-size-small</code> at the normal weight, padded <code>--space-1</code> by <code>--space-3</code>. It is
-             a static badge, not a chip: it takes a badge's <code>--radius-small</code>, never the chip's pill, and none of the
-             labels' tracking. Each to-do has its color, which its badge's rule declares as <code>--todo-color</code>: No
-             folder <code>--info-color</code>, No Location <code>--warning-color</code>, Unknown people
-             <code>--theme-accent</code>, No Date Taken <code>--error-color</code>. The color at 0.18 fills the badge, and the
+             a badge per Triage to-do the asset has, in their order, with no label before them, <code>--space-2</code> apart
+             in a row that wraps, from the left edge the other fields' labels start at. A badge (<code>.todo-badge</code>) is
+             the to-do's glyph, plain and em-sized, then its name as written, in <code>--font-size-small</code> at the normal
+             weight, padded <code>--space-1</code> by <code>--space-3</code>. It is a static badge, not a chip: it takes a
+             badge's <code>--radius-small</code>, never the chip's pill, and none of the labels' tracking. Each to-do has its
+             color, which its badge's rule declares as <code>--todo-color</code>: No folder <code>--info-color</code>,
+             No Location <code>--warning-color</code>, Unknown people <code>--theme-accent</code>,
+             No Date Taken <code>--error-color</code>. The color at 0.18 fills the badge, and the
              name is the color itself with its HSL lightness moved, which keeps its hue and stays in sRGB: darker by
              <code>--todo-step-light</code> in the light theme and lighter by <code>--todo-step-dark</code> in the dark one,
              since the plain color reads 3.0 to 3.6:1 over the strip on Triage's striped pane. Each step is the least, in

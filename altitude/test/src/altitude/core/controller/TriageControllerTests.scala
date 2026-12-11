@@ -215,8 +215,8 @@ import altitude.core.util.TriageSubset
     """<span class="todo-badge" data-triage-todo="([^"]*)"><i class="fas ([^"]*)" aria-hidden="true"></i>\s*([^<]*)</span>""".r
 
   /**
-   * The TODO row that opens `html`, a route's entry, or that opens the metadata in it, a cell: its badges, after its "TODO:"
-   * label. None when the markup holds no TODO row; a row anywhere else, with any attribute but its class, or holding more, fails.
+   * The TODO row that opens `html`, a route's entry, or that opens the metadata in it, a cell: its badges. None when the markup
+   * holds no TODO row; a row anywhere else, with any attribute but its class, or holding more than badges, a label too, fails.
    */
   private def todoRowOf(html: String): Option[List[Badge]] =
     if (!html.contains("triageTodos") && !html.contains("todo-badge")) None
@@ -224,9 +224,8 @@ import altitude.core.util.TriageSubset
       val row = """(?s)^(?:.*?<div class="metadata">)?\s*<div class="triageTodos">\s*(.*?)\s*</div>""".r.findFirstMatchIn(html)
       withClue(s"No TODO row where one goes, in: $html\n")(row.isDefined shouldBe true)
       val content = row.get.group(1)
-      content should startWith("<span>TODO:</span>")
-      withClue(s"A TODO row holds its label and its badges alone: $content\n") {
-        todoBadge.replaceAllIn(content.stripPrefix("<span>TODO:</span>"), "").trim shouldBe ""
+      withClue(s"A TODO row holds its badges alone: $content\n") {
+        todoBadge.replaceAllIn(content, "").trim shouldBe ""
       }
       Some(todoBadge.findAllMatchIn(content).map(badge => (badge.group(1), badge.group(2), badge.group(3).trim)).toList)
     }
@@ -259,8 +258,8 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Each asset's cell opens its metadata with its TODO row: "TODO:", then a badge per Triage to-do in their order, each naming
-     * its to-do by its API value, with its glyph and its name; the row has no title. The asset with no to-do has no TODO row.
+     * Each asset's cell opens its metadata with its TODO row: a badge per Triage to-do in their order, each naming its to-do by
+     * its API value, with its glyph and its name; the row has no label and no title. The asset with no to-do has no TODO row.
      * Each page reads the to-dos once, whatever its cells.
      *
      * Edge cases:

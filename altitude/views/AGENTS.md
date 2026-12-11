@@ -967,15 +967,14 @@ cells has its row.
 
 ```html
 <div class="triageTodos">
-    <span>TODO:</span>
     <span class="todo-badge" data-triage-todo="noFolder"><i class="fas fa-folder" aria-hidden="true"></i> No folder</span>
     <span class="todo-badge" data-triage-todo="noDateTaken"><i class="fas fa-calendar-times" aria-hidden="true"></i> No Date Taken</span>
 </div>
 ```
 
 - The row is a metadata field like the others: a `div` whose class is its field's name, so `show-triageTodos` on
-  `#assets` is what shows it (**Metadata field visibility**), with a plain `<span>` label as theirs. It has no `title`:
-  its badges name the to-dos.
+  `#assets` is what shows it (**Metadata field visibility**). Unlike them it has no label and no `title`: its badges name
+  the to-dos.
 - A badge names its to-do in `data-triage-todo`, the to-do's API value (`TriageSubset.apiValue`, `Const.search.subsets`),
   which a scoped color can key on. Its glyph comes before its name, `aria-hidden`: `fa-folder`, `fa-map-marker-alt`,
   `fa-user-secret`, `fa-calendar-times`, each plain, where the subsets' Results titles slash the folder and the marker.
@@ -994,8 +993,8 @@ cells has its row.
 
 The styles are `static/css/includes/search_results.css`'s (the style guide's Badges & states holds the row's specimen):
 
-- The row is a flex row that wraps, its items centered and `--space-2` apart, where every other row is one ellipsized
-  line; a badge keeps its name on one line (the rows' `nowrap`). "TODO:" is the strip's label, as the others are.
+- The row is a flex row that wraps, its badges `--space-2` apart from the left edge the other rows' labels start at,
+  where every other row is one ellipsized line; a badge keeps its name on one line (the rows' `nowrap`).
 - A badge (`.todo-badge`) is a static badge, not a chip: `--radius-small`, never the pill, and `letter-spacing: normal`,
   which resets the labels' tracking it would inherit. It is padded `--space-1` by `--space-3`, in the strip's
   `--font-size-small` at the normal weight, its name as written; the glyph takes the badge's font size.

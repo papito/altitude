@@ -301,13 +301,12 @@
   display: block;
 }
 
-/* The TODO row (includes/todo_row), first in a Triage cell's strip: the "TODO:" label, a metadata label as the others
-   are, then a badge per Triage to-do. A flex row that wraps its badges, where every other row is one ellipsized line;
-   each badge keeps its name on one line (the rows' nowrap) */
+/* The TODO row (includes/todo_row), first in a Triage cell's strip: a badge per Triage to-do, with no label, from the
+   left edge the other rows' labels start at. A flex row that wraps its badges, where every other row is one ellipsized
+   line; each badge keeps its name on one line (the rows' nowrap) */
 #assets.show-triageTodos .metadata > .triageTodos {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-2);
 }
 
