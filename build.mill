@@ -662,7 +662,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       mvn"com.lihaoyi::utest::0.8.4",
       mvn"com.lihaoyi::requests::0.9.0",
       mvn"org.scalatest::scalatest:3.2.19",
-      mvn"org.mockito:mockito-core:5.14.2",
+      mvn"org.mockito:mockito-core:5.25.0",
       // For the architecture tests
       mvn"org.scalameta::scalameta:4.17.4"
     )

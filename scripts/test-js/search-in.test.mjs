@@ -2,21 +2,28 @@
  * The search parameters' rules for the advanced search panel's "Search in" row
  * (`altitude/static/js/stores/search-params.js`): a pick of Library, Triage or All is the search's
  * view and triage filter, lasts for the search it was made for, and is never remembered. The
- * module loads behind the same stand-ins as in `search-params.test.mjs`. Run by `make test-js`.
+ * module loads behind the same stand-ins as in `triage-filter.test.mjs`. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 
 const remembered = new Map()
+/** The tab's `sessionStorage`: cleared, it is a new tab */
+const tab = new Map()
 
 globalThis.window = globalThis
-Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-        getItem: (key) => remembered.get(key) ?? null,
-        setItem: (key, value) => remembered.set(key, String(value)),
-    },
-})
+for (const [name, kept] of [
+    ["localStorage", remembered],
+    ["sessionStorage", tab],
+]) {
+    Object.defineProperty(globalThis, name, {
+        configurable: true,
+        value: {
+            getItem: (key) => kept.get(key) ?? null,
+            setItem: (key, value) => kept.set(key, String(value)),
+        },
+    })
+}
 
 const {
     applySearchFilters,
@@ -46,7 +53,10 @@ const memberStore = (search = "") => {
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
-beforeEach(() => remembered.clear())
+beforeEach(() => {
+    remembered.clear()
+    tab.clear()
+})
 
 test("a pick is the search's view and triage filter: Library, All, or Triage, which holds no filter", () => {
     const browsing = seedMember("")
@@ -170,8 +180,10 @@ test("a chip removed from a filtered search keeps its view and its pick, and the
     assert.equal(inTriage.toQueryString(), "view=triage")
 })
 
-test("a URL's triage filter is its search's: a place puts the remembered choice back", () => {
+test("a later page's URL's triage filter is its search's: a place puts the remembered choice back", () => {
     remembered.set(KEY, "true")
+    // The tab's first page, which names no filter, so the tab follows the browser's choice
+    memberStore()
     const store = memberStore("?q=beach&triaged=false")
     assert.equal(store.triaged, "false")
 

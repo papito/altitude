@@ -259,6 +259,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.shareLockLive(assetIds)
     }
 
+  /** Whether any of the assets is out of the trash and sorted (`AssetDao.anySorted`) */
+  def anySorted(assetIds: Set[String]): Boolean =
+    txManager.asReadOnly {
+      dao.anySorted(assetIds)
+    }
+
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
       dao.getAssetsToRecycle(assetIds)
@@ -267,6 +273,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def getAssetsToMove(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
       dao.getAssetsToMove(assetIds)
+    }
+
+  def getAssetsToSort(assetIds: Set[String]): List[Asset] =
+    txManager.withTransaction {
+      dao.getAssetsToSort(assetIds)
     }
 
   def getAssetsToRestore(assetIds: Set[String]): List[Asset] =

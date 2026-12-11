@@ -31,8 +31,25 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private val numeric = List(fields.LATITUDE, fields.LONGITUDE)
   private val optionalFields = List(fields.CATEGORY_ID)
 
-  private def categories: List[Location] = App.altitude.service.location.getAll.filter(_.kind == LocationKind.Category)
-  private def locations: List[Location] = App.altitude.service.location.getAll.filter(_.kind == LocationKind.Location)
+  /** The Categories a dialog offers, the triaged ones among them only for a dialog that offers those ([[offersTriaged]]) */
+  private def categories(showTriaged: Boolean): List[Location] =
+    App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Category)
+
+  /** As [[categories]], the Locations a dialog offers */
+  private def locations(showTriaged: Boolean): List[Location] =
+    App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Location)
+
+  /**
+   * Whether a dialog offers the triaged Categories and Triaged Locations: when it is opened where triaged assets are in scope, in
+   * Triage (`view`) or with the triaged items shown (`triaged=true`). Every dialog here takes Organize, which a Guest never
+   * holds, so no Guest is refused the pair.
+   */
+  private def offersTriaged(view: Option[String], triaged: Option[Boolean]): Boolean =
+    openedInTriage(view) || triaged.contains(true)
+
+  /** [[offersTriaged]] of a dialog's submit, which carries both back in hidden fields (`includes/triaged_field`) */
+  private def submittedOfferingTriaged(json: ujson.Obj): Boolean =
+    submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   private def isCategory(location: Location): Boolean = location.kind == LocationKind.Category
   private def renameTitle(location: Location): String =
@@ -44,15 +61,23 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @cask.get(f"/$prefix/r/:repoId/tab")
   def tab(repoId: String)(using request: Request): Response[String] = htmlResponse(htmx.html.locations())
 
+  /**
+   * The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged Location. The
+   * triaged Categories are among those offered when it is opened in Triage or with `triaged=true` ([[offersTriaged]]).
+   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-location")
-  def addLocationDialog(repoId: String)(using request: Request): Response[String] = htmlResponse(addForm())
+  def addLocationDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
+      request: Request): Response[String] =
+    htmlResponse(addForm(fromTriage = openedInTriage(view), showTriaged = offersTriaged(view, triaged)))
 
+  /** As [[addLocationDialog]]: the form carries the view it was requested with */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-category")
-  def addCategoryDialog(repoId: String)(using request: Request): Response[String] = htmlResponse(htmx.html.add_category_dialog())
+  def addCategoryDialog(repoId: String, view: Option[String] = None)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.add_category_dialog(fromTriage = openedInTriage(view)))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -73,50 +98,71 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/move-location")
-  def moveDialog(repoId: String, id: String)(using request: Request): Response[String] =
+  def moveDialog(repoId: String, id: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
+      request: Request): Response[String] =
     withLocation(id) {
       location =>
+        val showTriaged = offersTriaged(view, triaged)
         htmlResponse(
           htmx.html.move_location_dialog(
             location,
-            categories,
+            categories(showTriaged),
             Const.UI.MOVE_LOCATION_DIALOG_TITLE,
-            formJson = ujson.Obj(fields.CATEGORY_ID -> location.categoryId.getOrElse(""))))
+            formJson = ujson.Obj(fields.CATEGORY_ID -> location.categoryId.getOrElse("")),
+            offersTriaged = showTriaged
+          ))
     }
 
+  /** Offers the Triaged Locations with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]) */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-to-location")
-  def addToLocationDialog(repoId: String)(using request: Request): Response[String] =
-    htmlResponse(htmx.html.add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations))
+  def addToLocationDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
+      request: Request): Response[String] =
+    val showTriaged = offersTriaged(view, triaged)
+    htmlResponse(
+      htmx.html
+        .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), offersTriaged = showTriaged))
 
+  /**
+   * The Location is a Triaged Location when the form's view is Triage's. In any other view a name a Triaged Location holds adds
+   * nothing and takes that Location into Browse with its own pin and Category, which the success detail says (`addedDetail`).
+   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(f"/$prefix/r/:repoId/add")
   def add(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
-    respond(errors => addForm(errors, json), fields.CATEGORY_ID) {
+    val fromTriage = submittedInTriage(json)
+    respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), fields.CATEGORY_ID) {
       normalize(json)
       validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
-      val location = App.altitude.service.location.addLocation(
+      val added = App.altitude.service.location.addOrAdoptLocation(
         json(fields.NAME).str,
         json(fields.LATITUDE).str.toDouble,
         json(fields.LONGITUDE).str.toDouble,
-        optional(json, fields.CATEGORY_ID)
+        optional(json, fields.CATEGORY_ID),
+        fromTriage
       )
-      // The client expands the category the Location went into (null at the top level)
-      dialogSuccessResponse(ujson.Obj(fields.CATEGORY_ID -> location.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))))
+      // The client expands the category the Location is in (null at the top level): an adopted Location's own
+      val categoryId = added.row.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
+      val detail = addedDetail(added.adopted, added.row.name)
+      detail(fields.CATEGORY_ID) = categoryId
+      dialogSuccessResponse(detail)
     }
 
+  /** As [[add]], for a Category: triaged when added in Triage, and in any other view a triaged one of the name is adopted */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(f"/$prefix/r/:repoId/add-category")
   def addCategory(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
-    submit(errors => htmx.html.add_category_dialog(errors, json), fields.NAME) {
+    val fromTriage = submittedInTriage(json)
+    respond(errors => htmx.html.add_category_dialog(errors, json, fromTriage), fields.NAME) {
       normalize(json)
       validate(json, required = List(fields.NAME))
-      App.altitude.service.location.addCategory(json(fields.NAME).str)
+      val added = App.altitude.service.location.addOrAdoptCategory(json(fields.NAME).str, fromTriage)
+      dialogSuccessResponse(addedDetail(added.adopted, added.row.name))
     }
 
   @requireLogin()
@@ -140,9 +186,18 @@ class LocationActionController(using logger: Logger) extends BaseController:
     val json = scrubber.scrub(unscrubbedJson.get)
     withLocation(optional(json, Api.Field.ID).getOrElse("")) {
       location =>
+        val showTriaged = submittedOfferingTriaged(json)
         submit(
-          errors => htmx.html.move_location_dialog(location, categories, Const.UI.MOVE_LOCATION_DIALOG_TITLE, errors, json),
-          fields.CATEGORY_ID) {
+          errors =>
+            htmx.html.move_location_dialog(
+              location,
+              categories(showTriaged),
+              Const.UI.MOVE_LOCATION_DIALOG_TITLE,
+              errors,
+              json,
+              showTriaged),
+          fields.CATEGORY_ID
+        ) {
           normalize(json)
           validate(json, required = Nil, uuid = List(fields.CATEGORY_ID))
           App.altitude.service.location.moveToCategory(location.persistedId, optional(json, fields.CATEGORY_ID))
@@ -154,9 +209,13 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/assets")
   def addAssets(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
+    val showTriaged = submittedOfferingTriaged(json)
     respond(
-      errors => htmx.html.add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations, errors, json),
-      fields.LOCATION_ID) {
+      errors =>
+        htmx.html
+          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), errors, json, showTriaged),
+      fields.LOCATION_ID
+    ) {
       normalize(json)
       validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
       val ids = selectionIds(json)
@@ -184,16 +243,22 @@ class LocationActionController(using logger: Logger) extends BaseController:
       case _: ValidationException => textError("Invalid Location id", 400)
       case ex: NotFoundException => textError(ex.getMessage, 404)
 
-  private def addForm(errors: Map[String, String] = Map.empty, json: ujson.Obj = ujson.Obj()): Html =
+  private def addForm(
+      errors: Map[String, String] = Map.empty,
+      json: ujson.Obj = ujson.Obj(),
+      fromTriage: Boolean = false,
+      showTriaged: Boolean = false): Html =
     val settings = App.altitude.settings.current
     htmx.html.add_location_dialog(
       Const.UI.ADD_LOCATION_DIALOG_TITLE,
-      categories,
+      categories(showTriaged),
       settings.mapTileUrl,
       settings.mapTileAttribution,
       settings.mapGeocoderEnabled,
       errors,
-      json
+      json,
+      fromTriage,
+      showTriaged
     )
 
   /** Every refusal is a field error; only a success completes the dialog */

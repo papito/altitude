@@ -407,6 +407,58 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
+  test("Triage's narrowed results do not hold the button that opens Curation on the queue") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with one Person and one folder.
+     *
+     * Assertions:
+     *
+     * Triage's results narrowed by Search text, by the Person, by a folder, by a subset, by a date range or by a map area do not
+     * hold the Curate button, which would open the whole queue beside results that are not all of Triage.
+     *
+     * Edge cases:
+     *
+     * A sort, a grouping and the map layout narrow nothing: Triage's results under each still hold the button.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val person: Person = testApp.service.person.addPerson(Person())
+        val folder = testApp.service.folder.add("Trips")
+
+        def triage(params: Map[String, String]) =
+          requests
+            .get(s"$host/htmx/search/r/$repoId", params = params + ("view" -> "triage"), cookies = testContext.cookies)
+            .text()
+
+        val narrowed = List(
+          Map("q" -> "beach"),
+          Map("personId" -> person.persistedId),
+          Map("folderId" -> folder.persistedId),
+          Map("subset" -> "unknownPeople"),
+          Map("subset" -> "noLocation"),
+          Map("takenFrom" -> "2024-01-01"),
+          Map("bbox" -> "0,0,10,10"),
+          Map("bbox" -> "0,0,10,10", "layout" -> "map")
+        )
+        for (params <- narrowed)
+          withClue(params) {
+            (triage(params) should not).include("curateSequences")
+          }
+
+        val whole = List(Map("sort" -> "filename0"), Map("groupBy" -> "sequence"), Map("layout" -> "map"))
+        for (params <- whole)
+          withClue(params) {
+            triage(params) should include("""id="curateSequences"""")
+          }
+    }
+  }
+
   test("The batch ops' Curate is in both copies of the non-trash template, from two images, and carries the cap") {
 
     /**

@@ -8,6 +8,7 @@
 @import altitude.core.models.Stats
 @import altitude.core.util.DateRange
 @import altitude.core.util.PeopleMatch
+@import altitude.core.util.TriageSubset
 @import java.time.LocalDate
 
 @* The style guide (dev only). `scanJson` is the source scan (StyleGuideScan), which the `styleGuide` Alpine component
@@ -124,9 +125,10 @@
           <p>One font stack, <code>--font</code>, and the nav's monospace one, <code>--font-nav</code> (the brand and the
              entries), and a scale of sizes in rem, <code>--font-size-xs</code> to
              <code>--font-size-display</code>, with <code>--font-size-base</code> on <code>body</code>: a font size is a
-             step of the scale, never a literal. A weight is <code>--font-weight-bold</code> or
+             step of the scale, never a literal. One size stands above it, <code>--font-size-empty-state</code>, the
+             faint headline of empty results. A weight is <code>--font-weight-bold</code> or
              <code>--font-weight-medium</code>, spaced-out text takes <code>--letter-spacing-wide</code> (the brand the
-             narrower <code>--letter-spacing-medium</code>, Triage's view band the wider <code>--letter-spacing-band</code>) and text that wraps <code>--line-height-text</code>. A glyph's own size and leading (the spinner, the merge arrow, a
+             narrower <code>--letter-spacing-medium</code>, Triage's view band the wider <code>--letter-spacing-band</code>) and text that wraps <code>--line-height-text</code>, a large headline the closer <code>--line-height-tight</code>. A glyph's own size and leading (the spinner, the merge arrow, a
              category's badge) stay in its rule. The Sizes row shows the steps on the real components. The tester
              previews any font this browser has installed.</p>
           <div class="sg-halves">
@@ -200,7 +202,8 @@
              a modal dialog in <code>--theme-neutral-3</code>, and draws the focus ring in
              <code>--theme-primary</code>; <code>--border-double</code> is a list's trace, in
              <code>--theme-secondary</code>; <code>--border-dashed</code> edges a drop zone and the box of a list
-             with nothing in it, in <code>--dashed-border-color</code>. A button is lit from
+             with nothing in it, in <code>--dashed-border-color</code>; <code>--border-hairline-dashed</code> outlines a
+             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28. A button is lit from
              above by <code>--sheen-shadow</code> and sits on <code>--soft-shadow</code>, which it trades for
              <code>--lift-shadow</code> on hover (a small button rests on the sheen alone and takes the soft shadow on
              hover); the pressed segment of a toggle group sits on <code>--soft-shadow</code>. A floating surface is
@@ -235,10 +238,11 @@
           <p>The results title (<code>.results-title</code>, <code>includes/results_title</code>) opens scoped results: the
              kind's icon, the title in <code>--font-size-display</code> and <code>--theme-primary-text</code>, the × back to
              the whole result set, and a subtitle, set off by a hairline below in <code>--panel-border-color</code>. A folder's title is its path, the ancestors dimmed links.
-             A Triage subset, the assets one of the Triage summary's counts shows, is titled by its name with no subtitle: "Unknown people" under
-             <code>fa-user-secret</code>, and "No Location" under the marker struck through, <code>.kind-icon.slashed</code>
-             laying Font Awesome's own slash glyph over <code>fa-map-marker-alt</code>, since the free set has no slashed
-             marker. A filtered search, which the advanced search panel combines, is titled "Search results" under the
+             A Triage subset, the assets one of the Triage summary's counts shows, is titled by its Triage to-do's name with no subtitle:
+             "No folder" and "No Location" under the folder and the marker struck through, <code>.kind-icon.slashed</code>
+             laying Font Awesome's own slash glyph over <code>fa-folder</code> or <code>fa-map-marker-alt</code>, since the
+             free set has neither slashed, "Unknown people" under <code>fa-user-secret</code>, and "No Date Taken" under
+             <code>fa-calendar-times</code>. A filtered search, which the advanced search panel combines, is titled "Search results" under the
              panel's sliders icon, over a wrapping row of its filters (<code>includes/search_filter_chips</code>): the
              chips of a chosen filter that the panel's fields hold, each led by its kind's icon, dimmed, or a Person's
              cover Face, a description first, as "Describe:" and its words in curly quotes under <code>fa-magic</code>,
@@ -261,6 +265,15 @@
                 <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
               </div>
               <div class="subtitle">A subtitle: an album's creation day, a Location's category</div>
+            </div>
+          </div>
+          <div class="results-title">
+            <div class="text">
+              <div class="title">
+                <i class="fas fa-folder slashed kind-icon" aria-hidden="true"></i>
+                <span class="name">No folder</span>
+                <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
+              </div>
             </div>
           </div>
           <div class="results-title">
@@ -629,8 +642,9 @@
              always at the small size. A selection's Curate is a veil of <code>--theme-primary</code> at 0.32, its text
              and icon <code>--theme-neutral-1</code> in the dark theme and <code>--theme-primary-text</code> in the light one. <code>.lit</code>, Triage's button for the whole queue,
              is the solid primary lit from the top, a vertical gradient from the primary at +6 lightness to the primary, in <code>--theme-neutral-1</code>,
-             in a centered row of its own under the toolbar, below a hairline of <code>--theme-neutral-3</code> at 0.3,
-             with <code>--space-6</code> above and below the line and below the button.</p>
+             in Triage's row under the toolbar, centered with the Triage summary <code>--space-9</code> before it, below a
+             hairline of <code>--theme-neutral-3</code> at 0.3, with <code>--space-6</code> above and below the line and
+             below the button.</p>
           <div class="sg-row">
             <button type="button" class="action-button primary">.primary</button>
             <button type="button" class="action-button">.action-button</button>
@@ -887,26 +901,6 @@
              tooltip; the script that takes the pick re-checks the options and swaps the glyph.</p>
           @* js/style-guide.js builds both controls here, with the functions the explorer lists build theirs with *@
           <div class="sg-row" id="styleGuideMenuSpecimens"></div>
-          <p>Quick view (<code>#quickView</code>, <code>htmx/quick_view_modal</code>), opened from a folder's scope dialog in
-             Triage, takes that popover's place in the general modal, widened to <code>--quick-view-width</code> for it alone.
-             It is a look at a folder and nothing more: the folder's path as plain crumbs, which no pointer brightens, the
-             Previews of its first 100 assets in an <code>auto-fill</code> grid of <code>--quick-view-preview-size</code>
-             squares, each fitted whole and rounded with <code>--radius</code>, which scrolls on its own past
-             <code>--quick-view-previews-max-height</code>, and, past 100, a footer in <code>--theme-neutral-3</code> saying
-             how many there are, with a small action button opening the folder in Browse in a new tab. No selection, drag or
-             Asset detail binds to a Preview. The specimen is its content without the modal, a stand-in for each Preview.</p>
-          @* Quick view's content, hand-written to htmx/quick_view_modal's markup inside its ID, which the rules of
-             static/css/htmx/quick_view_modal.css are scoped by; no data-app-fragment, so nothing opens it *@
-          <div id="quickView" class="sg-quick-view">
-            <header class="crumbs"><span class="crumb">Trips</span><i class="fas fa-chevron-right sep" aria-hidden="true"></i><span class="leaf">Iceland</span></header>
-            <ul class="previews">
-              @for(_ <- 1 to 8) {<li><span class="sg-preview"></span></li>}
-            </ul>
-            <footer>
-              <span>Showing 100 of 1,204</span>
-              <a class="action-button small" href="#menus-dialogs">Show in new tab</a>
-            </footer>
-          </div>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and
@@ -1002,17 +996,64 @@
           <p>What a view holds, rather than the outcome of an action, is said in a notice (<code>.notice</code>), a
              rounded block in the <code>--info-background-color</code> fill, or in the warning fill with
              <code>.warning</code>. The Triage summary (<code>.notice.triage-summary</code>, <code>htmx/triage_summary</code>)
-             above the Triage explorer's tabs is one, with <code>fa-info-circle</code> in <code>--info-color</code> before its
-             sentences, which wrap beside it; Curation's notices are under Badges &amp; states. The total is plain text; each other
-             count above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
-             region, since it reloads after every change it counts.</p>
-          @* The Triage summary as htmx/triage_summary renders it, at about an explorer's width; its links are no search
-             triggers here *@
+             in Triage's row under the results toolbar is one, with <code>fa-info-circle</code> in <code>--info-color</code> before its
+             sentences, which wrap beside it; Curation's notices are under Badges &amp; states. The total is plain text, then
+             comes a sentence for each Triage to-do in their order; each of their counts above zero is a link, semibold in the text's own color, that searches what it counts, and a zero is plain text. It is no live
+             region, since it reloads after every change it counts. Narrowed Triage results hold the Triage-only notice
+             (<code>.notice.warning.triage-only-notice</code>, <code>includes/search_results</code>) in the summary's place, laid out the same way in
+             the warning fill, with <code>fa-exclamation-triangle</code> in <code>--warning-color</code>; its link opens Browse in a new tab.
+             Triage's row (<code>#triageRow</code>), under a hairline of <code>--theme-neutral-3</code> at 0.3, centers what
+             it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it starts with the button that
+             moves assets out of Triage (<code>#sortOutOfTriage</code>), a small success button. The small size's fill,
+             <code>--theme-neutral-2</code>, overrides the success tint, so it is the page surface edged and lettered in
+             <code>--success-color</code>. It reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" with a
+             selection. In the app the row sticks under the toolbar and paints Triage's tint; the specimen stays in place,
+             on the page surface, over narrowed results.
+             Narrowed Triage results that find nothing on the grid have no row: the grid holds the empty state
+             (<code>#emptyResults</code>, <code>includes/search_results</code>), a status, which Browse and the Trash show
+             too whenever they find nothing on the grid. Its message is faint: the icon of what the results title names (or
+             with nothing named the view's, <code>fa-database</code> for Browse, <code>fa-trash</code> for the Trash), at 1.4
+             times the headline, then "No triaged assets here", "No assets here", or "Trash is empty" ("No recycled assets
+             here" when narrowed) in <code>--font-size-empty-state</code>, semibold, uppercase in
+             <code>--letter-spacing-wide</code>, balanced over lines of <code>--line-height-tight</code>, both
+             <code>--theme-neutral-3</code> at 0.35. When the same search with the triaged items shown finds something, a
+             link follows (<code>.more-results</code>) in <code>--font-size-base</code> and plain
+             <code>--theme-neutral-3</code>: in Triage the notice's, in Browse that hides them "Show triaged items". Under
+             it, two rows of ghost cells take the grid's own columns (a subgrid) at
+             a cell's size, each outlined in <code>--border-hairline-dashed</code>, <code>--theme-neutral-3</code> at 0.28,
+             and <code>--radius</code>, fading out from the message under a radial mask; the message sits centered on
+             them. The specimen's cells are the Preview box, a little smaller than the grid's.</p>
+          @* The Triage summary as htmx/triage_summary renders it, at about the width it has beside Curate All; its links are
+             no search triggers here *@
           <div class="sg-triage-summary">
             <p class="notice triage-summary">
               <i class="fas fa-info-circle" aria-hidden="true"></i>
-              <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. All have a Location.</span>
+              <span>There are 1,204 items in triage. <a href="#feedback" aria-label="Show the 412 items in triage with no folder">412</a> have no folder. All have a Location. <a href="#feedback" aria-label="Show the 37 items in triage with unknown people">37</a> have unknown people. <a href="#feedback" aria-label="Show the 3 items in triage with no Date Taken">3</a> have no Date Taken.</span>
             </p>
+          </div>
+          @* Triage's row over narrowed results as includes/search_results renders it: the sort button, with a static label in
+             place of its `sortOutOfTriage` component so nothing binds to it, then the Triage-only notice, its link going
+             nowhere here *@
+          <div class="sg-triage-row">
+            <div id="triageRow">
+              <button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>
+              <p id="triageOnlyNotice" class="notice warning triage-only-notice">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                <span>Only showing Triage results. <a href="#feedback">Show all results (in new tab)</a></span>
+              </p>
+            </div>
+          </div>
+          @* The empty state as includes/search_results renders it for a folder of Triage's that Browse finds assets in, in a
+             grid laid out as #assets is, its cells the Preview box the server sets there; its link goes nowhere here *@
+          <div class="sg-empty-grid" style="--cell-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
+            <div id="emptyResults" role="status">
+              <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to 24) {<div></div>}</div>
+              <div class="message">
+                <i class="fas fa-folder" aria-hidden="true"></i>
+                <p class="headline">No triaged assets here</p>
+                <p class="more-results"><a href="#feedback">Show all results (in new tab)</a></p>
+              </div>
+            </div>
           </div>
           <div id="serverError">#serverError: something went wrong on the server.</div>
           <div class="sg-row">
@@ -1038,6 +1079,146 @@
             <span class="drop-target">.drop-target</span>
             <div class="sg-badge-host"><span class="drag-count-badge">3</span></div>
             <span>.drag-count-badge</span>
+          </div>
+          <p>An explorer list's row (<code>htmx/folders.css</code>, <code>htmx/locations.css</code>) marks two states on its
+             icon. <code>--success-color</code> marks the viewed scope: the folder whose results are shown and every folder
+             below it, or the viewed Location alone, never its Category. <code>--theme-accent</code>, Triage's own,
+             marks a Triaged folder, a Triaged Location and a Triaged Category on its own row (<code>data-is-triaged</code>),
+             wherever the list holds one: in Triage, and in Browse with "Show triaged items" on. Color alone says nothing
+             to a screen reader, so the row ends with the term in <code>.visually-hidden</code> text after its count
+             (", Triaged folder"). Browse also follows the name with " (triage)" in <code>--theme-neutral-3</code> at the
+             count's size, generated by a <code>pages/index.css</code> rule scoped to Browse, so these rows, outside it, show
+             none. On a row that is both, green wins: Iceland, a Triaged folder under the viewed Trips,
+             and Lisbon, the viewed Location. Options in a combobox or a select carry no icon and no marker.</p>
+          @* The folder tree and the Location list as js/common/folder-tree.js and location-list.js render them, inside the
+             IDs their rules are scoped by, with no IDs of their own, no drag-drop or dropzone class and no search trigger, so
+             nothing binds to them and the menus open nothing *@
+          <div class="sg-row sg-explorer-lists">
+            <div id="rootFolderList" class="folder-list">
+              <div class="folder root" data-is-root="true" data-expanded="true">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Root">⋯</button></div>
+                  <i class="fas fa-folder folder-icon"></i>
+                  <span class="folder-name">/</span>
+                </div>
+                <div class="children">
+                  <div class="folder" data-expanded="true" data-viewed-scope="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Trips">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Trips</span>
+                      <span class="asset-count">(48)</span>
+                    </div>
+                    <div class="children">
+                      <div class="folder" data-is-triaged="true" style="--depth: 2">
+                        <div class="controls">
+                          <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Iceland">⋯</button></div>
+                          <span class="trace"></span>
+                          <button type="button" class="expand-ctrl" aria-label="Open folder Iceland"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                          <span class="folder-name">Iceland</span>
+                          <span class="asset-count">(12)</span>
+                          <span class="visually-hidden">, Triaged folder</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-triaged="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Inbox">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Inbox"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Inbox</span>
+                      <span class="asset-count">(7)</span>
+                      <span class="visually-hidden">, Triaged folder</span>
+                    </div>
+                  </div>
+                  <div class="folder" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Archive">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Archive"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Archive</span>
+                      <span class="asset-count">(130)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="locationList" class="location-list">
+              <div class="location category" data-expanded="true" data-is-triaged="true">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for category Portugal">⋯</button></div>
+                  <button type="button" class="expand-ctrl" aria-label="Locations in Portugal" aria-expanded="true" title="Hide locations"><i class="fas fa-layer-group location-icon" aria-hidden="true"></i><span class="location-name">Portugal</span></button>
+                  <span class="visually-hidden">, Triaged Category</span>
+                </div>
+                <div class="children">
+                  <div class="location child" data-is-triaged="true" data-viewed-scope="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Lisbon">⋯</button></div>
+                      <span class="trace"></span>
+                      <i class="fas fa-map-marker-alt location-icon"></i>
+                      <span class="location-name">Lisbon</span>
+                      <span class="asset-count">(9)</span>
+                      <span class="visually-hidden">, Triaged Location</span>
+                    </div>
+                  </div>
+                  <div class="location child" data-is-triaged="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Sintra">⋯</button></div>
+                      <span class="trace"></span>
+                      <i class="fas fa-map-marker-alt location-icon"></i>
+                      <span class="location-name">Sintra</span>
+                      <span class="asset-count">(3)</span>
+                      <span class="visually-hidden">, Triaged Location</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="location top-level">
+                <div class="controls">
+                  <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for location Home">⋯</button></div>
+                  <i class="fas fa-map-marker-alt location-icon"></i>
+                  <span class="location-name">Home</span>
+                  <span class="asset-count">(85)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p>In Triage a cell's metadata strip opens with its TODO row (<code>.triageTodos</code>, <code>includes/todo_row</code>):
+             a badge per Triage to-do the asset has, in their order, with no label before them, <code>--space-2</code> apart
+             in a row that wraps, from the left edge the other fields' labels start at. A badge (<code>.todo-badge</code>) is
+             the to-do's glyph, plain and em-sized, then its name as written, in <code>--font-size-small</code> at the normal
+             weight, padded <code>--space-1</code> by <code>--space-3</code>. It is a static badge, not a chip: it takes a
+             badge's <code>--radius-small</code>, never the chip's pill, and none of the labels' tracking. Each to-do has its
+             color, which its badge's rule declares as <code>--todo-color</code>: No folder <code>--info-color</code>,
+             No Location <code>--warning-color</code>, Unknown people <code>--theme-accent</code>,
+             No Date Taken <code>--error-color</code>. The color at 0.18 fills the badge, and the
+             name is the color itself with its HSL lightness moved, which keeps its hue and stays in sRGB: darker by
+             <code>--todo-step-light</code> in the light theme and lighter by <code>--todo-step-dark</code> in the dark one,
+             since the plain color reads 3.0 to 3.6:1 over the strip on Triage's striped pane. Each step is the least, in
+             whole points, that keeps its name at 4.6:1 or more in its theme, a margin over 4.5:1; each to-do's rule in
+             <code>includes/search_results.css</code> declares its two, and a change to a to-do's color or to what lies
+             under the badge measures them again. An asset with no
+             to-do has no row, and with no other field shown no strip, as the third cell. The "Triage To-dos" switch of View
+             settings, offered only in Triage and on until turned off, shows the rows; Browse and the Trash never render one.
+             In the app the strip sits over Triage's stripes; the specimen is on the page surface.</p>
+          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip, inside #assets with
+             the Preview box the server sets there and the row's field shown. A stand-in takes the thumbnail's place, and the
+             cells carry no drag-drop box or asset ID, so nothing binds to them *@
+          <div id="assets" class="show-triageTodos" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
+            <div class="cell">
+              <span class="sg-thumbnail"></span>
+              <div class="metadata">@includes.html.todo_row(TriageSubset.values.toSeq)</div>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail"></span>
+              <div class="metadata">@includes.html.todo_row(Seq(TriageSubset.NoFolder, TriageSubset.NoLocation))</div>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail"></span>
+              <div class="metadata">@includes.html.todo_row(Nil)</div>
+            </div>
           </div>
           <p>Curation's rail says what is wrong with a set's frames. A notice (<code>.notice</code>, Feedback) is what the set
              says of itself: that it is too close to call, or, in the warning fill, a problem of every frame. A Bundle's row

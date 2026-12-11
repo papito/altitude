@@ -8,11 +8,11 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.OptionValues
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
-
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.SqlExplainer.Frame
+import altitude.test.TestFocus
 
-@DoNotDiscover class SqlExplainerTests extends AnyFunSuite with OptionValues {
+@DoNotDiscover class SqlExplainerTests extends AnyFunSuite with OptionValues with TestFocus {
 
   test("Statements that differ in whitespace, placeholder count of a list or numeric literals have one shape") {
 

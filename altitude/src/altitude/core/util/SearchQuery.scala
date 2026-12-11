@@ -78,7 +78,7 @@ class SearchQuery(
     // How far a first page's total counts: one past it means more. Like the two limits below, tuning carried here so a test can
     // reach it, and not part of the cursor's fingerprint.
     val totalCap: Int = Const.Search.TOTAL_CAP,
-    // Off for a caller that counts the matches exactly itself (Quick view), so they are not counted twice; not in the fingerprint
+    // Off for a caller that needs no count (the empty Triage results' look into Browse); not in the fingerprint
     val countsTotal: Boolean = true,
     // How many hits a group of the Search text may have and still be answered from them (SearchService.resolveText)
     val textProbeLimit: Int = Const.Search.TEXT_PROBE_LIMIT,
@@ -115,6 +115,9 @@ class SearchQuery(
 
   /** A first page does, unless the search was asked for without one (`withoutTotal`) */
   def isTotalCounted: Boolean = cursor.isEmpty && countsTotal
+
+  /** Whether the search is of the Triage view: it carries the view's flags, whatever else narrows it */
+  def isTriageView: Boolean = SearchQuery.TRIAGE_VIEW.forall((flag, value) => params.get(flag).contains(value))
 
   val isGrouped: Boolean = grouping.isDefined
   val isSorted: Boolean = searchSort.nonEmpty
@@ -189,3 +192,10 @@ class SearchQuery(
 object SearchQuery:
   /** The Triage view's flags: the triaged assets outside the trash, since an asset recycled from triage keeps its triage flag */
   val TRIAGE_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)
+
+  /**
+   * The repository view's flags, Browse's: the assets outside the trash, the triaged ones among them only `withTriaged`, as a
+   * request's `triaged=true` asks
+   */
+  def repositoryView(withTriaged: Boolean): Map[String, Any] =
+    Map(FieldConst.Asset.IS_RECYCLED -> false) ++ Option.unless(withTriaged)(FieldConst.Asset.IS_TRIAGED -> false)

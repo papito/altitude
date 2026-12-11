@@ -211,7 +211,7 @@ further down the purge (`DeletePersonFilesFlow`): its row, files and Faces stay,
 queue again, so the cover's key (below) never drops a cover without a repick. An import the pipeline drops, or one a crash
 cut off (pruned at startup), is undone (`LibraryService.discardImport`): a cover on one of its faces moves off it as on
 purge, the assets it added to the counts are given back, its faces and their files go, and a person it started, left with
-no face, is deleted. Moving a live asset between folders or out of triage does not touch the counts.
+no face, is deleted. Moving a live asset into a folder, or sorting it out of triage, does not touch the counts.
 
 A person with no cover, no Face of theirs being left to be one, shows a placeholder in its place (`.no-cover`, `fa-user`)
 in the People tab, the results title and the merge modal. `person.cover_face_id` references `face (id)` with
@@ -240,14 +240,13 @@ triaged items. Turn on Show triaged items to see them." in place of "No one in t
 `num_of_faces`, so the switch moves no one between buckets, and the Discard link, `Person.isMatched`, the merge modal's
 "instances" and the merge direction read `num_of_faces` as well, since a merge moves every Face.
 
-In Triage the tab asks for `triaged=true` on every load, whatever the switch: it lists every Person of its buckets, those
-found only in triaged assets included. The numbers are rendered and not displayed there, since they read confusingly
-against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name asks the Triage scope
-route first (`GET /htmx/triage/r/:repoId/dialogs/scope?personId=`, `TriageController`): a person with a Face on a
-triaged asset outside the trash is a 204, and the click searches Triage scoped to them; any other live person gets a
-popover dialog under the cell's name, "This person has no assets assigned in Triage", with "Show person in new tab",
-Browse scoped to them in a new tab, and Close (**The explorer in Triage** and **Scope dialog and Quick view** in
-`views/AGENTS.md`). The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
+In Triage the tab asks for `triaged=true` on every load, whatever the switch: it lists every Person of its buckets,
+those found only in triaged assets included. The numbers are rendered and not displayed there, since they read
+confusingly against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name searches
+Triage scoped to them; a person with no Face on a triaged asset outside the trash finds nothing, and the grid says "No
+triaged assets" under `fa-user`, with "Show all results (in new tab)", Browse scoped to them, when they have assets
+there (the glossary's **Empty state**; **The explorer in Triage** and **Results title** in `views/AGENTS.md`).
+The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
 
 A merge reloads the tab and confirms in the snackbar, and runs no search of its own, in Browse and Triage alike: results
 that are neither person's stay as they are, results scoped to the source, who is gone, become the destination's in the
@@ -257,14 +256,15 @@ closing Asset detail, and only when the results are scoped to one of the two peo
 become the destination's then, and results scoped to the destination are read again, while every other result stays as it
 is (**Detail panel** in `views/AGENTS.md`).
 
-The Triage summary above the Triage explorer's tabs counts, among other things, the assets in triage that have an
+The Triage summary above Triage's results counts, among other things, the assets in triage that have an
 **Unknown person** (the glossary's term): a triaged asset outside the trash with a Face of a Person who has no name and is
 neither hidden, merged away nor discarded as a bad match, whatever their bucket, so an Unmatched person or a Matched one.
 A named person on the same asset does not keep it out; an asset whose Faces are all of named, hidden, merged-away or
 discarded people, or that has none, is not counted. The number searches those assets (`subset=unknownPeople`,
 `SearchQueries.unknownPeopleFilter`; the server takes the subset in any view) under the Results title "Unknown people".
 Naming, hiding, discarding and merging a person, a Face correction and every asset mutation announce `peopleChanged`,
-which reloads the summary (`js/listeners/triage.js`).
+which reloads the summary and the TODO rows, whose Unknown people badges follow the same rule (`js/listeners/triage.js`):
+the rows of the assets a mutation names, or every loaded cell's after a Person or Face change.
 
 While assets are being imported the number and a search can differ, as a search skips those assets and `num_of_faces` holds
 their Faces. With triaged items shown, the number runs ahead of the search by those assets until they complete. With them

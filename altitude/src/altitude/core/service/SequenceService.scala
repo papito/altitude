@@ -31,7 +31,7 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
    *
    * It takes its turn among the writers of Sequences (`AssetDao.lockSequences`) before reading, so a resolve is either settled in
    * what it reads or waits and sees this asset. The candidates are read unlocked and the matches re-read locked ([[locked]]), so
-   * one a concurrent move sorts is left out and a Sequence is never stamped on the asset alone.
+   * one a concurrent sort takes out of triage is left out and a Sequence is never stamped on the asset alone.
    */
   def assign(asset: Asset): Asset =
     txManager.withTransaction {
@@ -59,11 +59,11 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
 
   /**
    * The matches as their rows stand once locked. The candidates' read takes no row locks, so on PostgreSQL it can return one a
-   * concurrent move is sorting; the re-read waits for such a move, keeping those still in triage with the Sequence they carry
-   * now. When they are in several Sequences, which then merge, the re-read also locks every member the merge repoints, in the
-   * same pass: the rows this writes are locked in one pass in ID order, as a library operation (a recycle, a move, a restore, a
-   * purge) locks the rows it writes, so neither waits on the other in a cycle. The asset itself was locked by its completion,
-   * before any other transaction can see it.
+   * concurrent sort is taking out of triage; the re-read waits for such a sort, keeping those still in triage with the Sequence
+   * they carry now. When they are in several Sequences, which then merge, the re-read also locks every member the merge repoints,
+   * in the same pass: the rows this writes are locked in one pass in ID order, as a library operation (a recycle, a move, a sort,
+   * a restore, a purge) locks the rows it writes, so neither waits on the other in a cycle. The asset itself was locked by its
+   * completion, before any other transaction can see it.
    */
   private def locked(matches: List[Asset]): List[Asset] =
     val matchIds = matches.map(_.persistedId).toSet

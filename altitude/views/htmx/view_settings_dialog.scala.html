@@ -1,10 +1,11 @@
 @import altitude.core.RequestContext
 
 @* The ⚙ View panel's content. Each switch applies at once and there is no submit, so the panel is dismissed like any
-   context menu. The left column shows or hides the grid's metadata classes the switches are named after. The right
-   column's "Show triaged items" is the repository view's `triaged` search parameter, so flipping it runs a search; the
-   ⚙ View host is `hx-preserve`d, so the panel stays open over the new results. A button is a labelable element, so the
-   label's click flips its switch with no script. *@
+   context menu. The left column shows or hides the grid's metadata classes the switches are named after. Its first,
+   "Triage To-dos", shows the TODO row, which Triage's cells alone have, so it is offered in Triage alone; it is on until
+   turned off (search-results/metadata-fields.js). The right column's "Show triaged items" is the repository view's
+   `triaged` search parameter, so flipping it runs a search; the ⚙ View host is `hx-preserve`d, so the panel stays open
+   over the new results. A button is a labelable element, so the label's click flips its switch with no script. *@
 
 @switch(id: String, label: String, checked: String, flip: String) = {
   <div>
@@ -26,6 +27,7 @@
       x-data="viewSettings"
       data-app-fragment="inline-dialog">
   <div class="metadata">
+    <div x-show="hasTodosOption()">@metadataSwitch("triageTodos", "Triage To-dos")</div>
     @metadataSwitch("fileName", "File Name")
     @metadataSwitch("originalCreatedAt", "Date/Time Created")
     @metadataSwitch("importedAt", "Date/Time Imported")

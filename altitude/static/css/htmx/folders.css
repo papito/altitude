@@ -88,6 +88,13 @@
     cursor: pointer;
 }
 
+/* Triage's accent marks a Triaged folder, on its own row's icon: the marker sits on its node, and the child combinator
+   keeps the folders below it to their own marker. Before the viewed scope's rule and as specific, so the viewed scope's
+   green wins on a row that is both */
+#rootFolderList [data-is-triaged] > .controls .folder-icon {
+    color: var(--theme-accent);
+}
+
 /* Green marks the viewed scope: the folder whose results are displayed and its descendants, since the
    results include the subtree. The marker sits on the viewed folder's node alone, so this rule covers
    its subtree and never an icon in a menu or dialog. Root is never marked */

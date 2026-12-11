@@ -36,6 +36,7 @@ import altitude.core.util.SearchRow
 import altitude.core.util.SearchSource
 import altitude.core.util.SearchWords
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 import altitude.core.util.WeakerMatches
 
 object SearchDao:
@@ -151,9 +152,10 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count records")
     count
 
-  override def countByFolder(): Map[String, Int] =
+  override def countByFolder(withTriaged: Boolean): Map[String, Int] =
 
-    val counts = Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId)))
+    val counts =
+      Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId, withTriaged)))
     logger.trace(s"Counted the assets of ${counts.length} folders")
     // The assets in no folder (NULL: triaged ones) are no folder's
     counts.collect { case (Some(folderId), count) => folderId -> count }.toMap
@@ -166,6 +168,42 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     val count = Db.read(dialect)(_.runSql[Int](statement)).head
     logger.trace(s"Counted $count records, capped at ${query.totalCap}")
     count
+
+  override def triageSummary(query: SearchQuery): TriageSummary =
+    import dialect.*
+
+    val masks =
+      if matchesNothing(query) then Nil
+      else
+        val statement = SearchQueries.todoCounts(searchDialect, query, RequestContext.getRepository.persistedId)
+        Db.read(dialect)(_.runSql[(Int, Int)](statement))
+    // Each row is a set of to-dos and how many matches have exactly it: a subset counts the rows that hold its own
+    val summary = TriageSummary(
+      total = masks.map(_._2).sum,
+      counts = TriageSubset.values.map {
+        subset => subset -> masks.collect { case (mask, count) if TriageSubset.ofMask(mask).contains(subset) => count }.sum
+      }.toMap
+    )
+    logger.trace(s"Counted the Triage subsets of ${summary.total} records in ${masks.size} sets of to-dos")
+    summary
+
+  override def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]] =
+    import dialect.*
+
+    if assetIds.isEmpty || matchesNothing(query) then return Map.empty
+    val statement = SearchQueries.todoMasks(searchDialect, query, RequestContext.getRepository.persistedId, assetIds)
+    val masks = Db.read(dialect)(_.runSql[(String, Int)](statement))
+    logger.trace(s"Read the Triage to-dos of ${masks.size} of ${assetIds.size} records")
+    masks.map((id, mask) => id -> TriageSubset.ofMask(mask)).toMap
+
+  override def matchingIds(query: SearchQuery): Set[String] =
+    import dialect.*
+
+    if matchesNothing(query) then return Set.empty
+    val statement = SearchQueries.allIds(searchDialect, query, RequestContext.getRepository.persistedId)
+    val ids = Db.read(dialect)(_.runSql[String](statement)).toSet
+    logger.trace(s"Read the IDs of ${ids.size} matching records")
+    ids
 
   override def searchGrouped(query: SearchQuery): GroupedSearchPage =
     import dialect.*
@@ -251,23 +289,24 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     lazy val (categoryRows, locationRows) =
       val locations = LocationRow.select
         .filter(location => location.repositoryId `=` repositoryId)
-        .map(location => (location.id, location.name, location.kind, location.categoryId))
-      Db.read(dialect)(_.run(locations)).partition((_, _, kind, _) => kind == LocationKind.Category.dbValue)
+        .map(location => (location.id, location.name, location.kind, location.categoryId, location.isTriaged))
+      Db.read(dialect)(_.run(locations)).partition((_, _, kind, _, _) => kind == LocationKind.Category.dbValue)
 
     def candidates(source: SearchSource): Seq[SearchName] = source match
       case SearchSource.Person =>
         val people = SearchQueries.searchablePeople(searchDialect, repositoryId)
         Db.read(dialect)(_.run(people)).map((id, name) => SearchName(id, name))
-      case SearchSource.Location => locationRows.map((id, name, _, categoryId) => SearchName(id, name, categoryId))
-      case SearchSource.Category => categoryRows.map((id, name, _, _) => SearchName(id, name))
+      case SearchSource.Location =>
+        locationRows.map((id, name, _, categoryId, isTriaged) => SearchName(id, name, categoryId, isTriaged))
+      case SearchSource.Category => categoryRows.map((id, name, _, _, isTriaged) => SearchName(id, name, isTriaged = isTriaged))
       case SearchSource.Folder =>
         val folders = FolderRow.select
           .filter {
             folder =>
               (folder.repositoryId `=` repositoryId) && (folder.isRecycled `=` false) && (folder.id <> repository.rootFolderId)
           }
-          .map(folder => (folder.id, folder.name, folder.parentId))
-        Db.read(dialect)(_.run(folders)).map((id, name, parentId) => SearchName(id, name, Some(parentId)))
+          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged))
+        Db.read(dialect)(_.run(folders)).map((id, name, parentId, isTriaged) => SearchName(id, name, Some(parentId), isTriaged))
       case SearchSource.Album =>
         val albums = AlbumRow.select.filter(album => album.repositoryId `=` repositoryId).map(album => (album.id, album.name))
         Db.read(dialect)(_.run(albums)).map((id, name) => SearchName(id, name))

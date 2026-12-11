@@ -13,6 +13,7 @@ import altitude.core.NotFoundException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.SearchCursorException
+import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.Permission
@@ -20,6 +21,7 @@ import altitude.core.models.Person
 import altitude.core.models.SearchFilters
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.decorators.maySeeView
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.GroupBy
@@ -29,6 +31,7 @@ import altitude.core.util.SearchGrouping
 import altitude.core.util.SearchGroupKey
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
+import altitude.core.util.TriageSubset
 
 class SearchResultsController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/search"
@@ -44,6 +47,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
    *
    * Pages are continued by the `after` cursor the last cell carries, never by page number. The map layout renders bounds and a
    * total without fetching rows. A first page's total counts up to `SearchQuery.totalCap`.
+   *
+   * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows.
    *
    * Results are HTML only: the detail modal walks the rendered grid, so a JSON request is refused.
    */
@@ -151,6 +156,20 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             locationOf(scope.locationIds.headOption))
         catch case ex: NotFoundException => return textError(ex.getMessage, 404)
 
+    // Narrowed results show less than the whole view: anything the results title names, or a map area
+    val isNarrowed = filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined ||
+      scope.subset.isDefined || scope.text.isDefined || scope.bbox.isDefined
+
+    // Results that find nothing on the grid say so (the empty state), and offer the same search with the triaged assets shown
+    // when it finds something: narrowed Triage results, Browse in a new tab; Browse that hides them, to show them in place. A
+    // Guest never sees them, so is offered nothing
+    def foundWithTriagedWhenEmpty(total: Int): Boolean =
+      val offers = view match
+        case Const.Search.View.TRIAGE => isNarrowed
+        case Const.Search.View.DEFAULT => !triaged.contains(true) && maySeeView(view, triaged = Some(true))
+        case _ => false
+      offers && total == 0 && foundWithTriaged(params)
+
     val browserUrl = browserViewUrl(
       params,
       effectiveSort,
@@ -167,7 +186,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       val library = App.altitude.service.library
       val (total, bounds) =
         try (library.cappedCount(query), library.mapBounds(query))
-        catch case _: QueryTimeoutException => return timedOut
+        catch case _: QueryTimeoutException => return timedOut()
       val settings = App.altitude.settings.current
       return htmlResponse(
         includes.html.search_results(
@@ -188,7 +207,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           locationId = locationId,
           bbox = bbox,
           layout = layout,
-          text = scope.text
+          text = scope.text,
+          isNarrowed = isNarrowed
         ),
         "HX-Replace-Url" -> browserUrl
       )
@@ -217,7 +237,11 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             case None => App.altitude.service.library.searchGrouped(searchQuery)
         catch
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
-          case _: QueryTimeoutException => return timedOut
+          case _: QueryTimeoutException => return timedOut()
+
+      val todos =
+        try todosOf(view, results.assets)
+        catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
       val sequenceIds = results.groups.map(_.key).collect { case SearchGroupKey.Sequence(Some(id), _) => id }.toSet
@@ -229,7 +253,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         // The continuation ran dry: results are live, and the images past the cursor may be gone by now
         if results.isEmpty then return noContentResponse
 
-        return htmlResponse(htmx.html.results_grid_grouped(results = results, isContinuousScroll = true, curatable = curatable))
+        return htmlResponse(
+          htmx.html.results_grid_grouped(results = results, isContinuousScroll = true, curatable = curatable, todos = todos))
 
       return htmlResponse(
         includes.html.search_results(
@@ -237,7 +262,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           totalCap = searchQuery.totalCap,
           sort = results.sort,
           grouping = Some(results.grouping),
-          grid = htmx.html.results_grid_grouped(results = results, curatable = curatable),
+          grid = htmx.html.results_grid_grouped(results = results, curatable = curatable, todos = todos),
           person = person,
           folderPath = folderPath,
           album = album,
@@ -249,7 +274,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           albumId = albumId,
           locationId = locationId,
           bbox = bbox,
-          text = scope.text
+          text = scope.text,
+          isNarrowed = isNarrowed,
+          foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
         ),
         ("HX-Replace-Url", browserUrl)
       )
@@ -265,13 +292,17 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case None => App.altitude.service.library.search(searchQuery)
       catch
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
-        case _: QueryTimeoutException => return timedOut
+        case _: QueryTimeoutException => return timedOut()
+
+    val todos =
+      try todosOf(view, results.records)
+      catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
       // The continuation ran dry: results are live, and the images past the cursor may be gone by now
       if results.isEmpty then return noContentResponse
 
-      return htmlResponse(htmx.html.results_grid(results = results, isContinuousScroll = true))
+      return htmlResponse(htmx.html.results_grid(results = results, isContinuousScroll = true, todos = todos))
 
     htmlResponse(
       includes.html.search_results(
@@ -280,7 +311,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         totalCap = searchQuery.totalCap,
         sort = searchSort,
         grouping = None,
-        grid = htmx.html.results_grid(isContinuousScroll = false, results = results),
+        grid = htmx.html.results_grid(isContinuousScroll = false, results = results, todos = todos),
         person = person,
         folderPath = folderPath,
         album = album,
@@ -292,7 +323,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         albumId = albumId,
         locationId = locationId,
         bbox = bbox,
-        text = scope.text
+        text = scope.text,
+        isNarrowed = isNarrowed,
+        foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
       ),
       ("HX-Replace-Url", browserUrl)
     )
@@ -347,8 +380,36 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       .filter(_ => Const.Search.SORT_FIELDS.contains(field))
       .map(direction => SearchSort(field = field, direction = direction))
 
-  private def timedOut: Response[String] =
-    textError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
+  /**
+   * The Triage to-dos of a page's assets by asset, for its cells' TODO rows: in one read in Triage, and none elsewhere or for a
+   * page with no asset. An asset under several groups is asked for once, and each of its cells gets the same row.
+   */
+  private def todosOf(view: String, assets: List[Asset]): Map[String, Seq[TriageSubset]] =
+    if view != Const.Search.View.TRIAGE || assets.isEmpty then Map.empty
+    else App.altitude.service.library.triageTodos(assets.map(_.persistedId).toSet)
+
+  /**
+   * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"
+   * opens and Browse's "Show triaged items" shows in place. It is asked of empty results alone: of Triage's, so what it finds is
+   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks still
+   * images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts
+   * as finding some, since the link it offers costs nothing.
+   */
+  private def foundWithTriaged(params: SearchRequestParser.Params): Boolean =
+    // Browse takes every parameter Triage does, and the triage filter changes nothing a parse checks, so the parse that the empty
+    // search passed passes here too
+    val scope = SearchRequestParser.parse(params.copy(view = Const.Search.View.DEFAULT, triaged = Some(true))) match
+      case Right(scope) => scope
+      case Left(message) => throw IllegalStateException(message)
+
+    val found =
+      try
+        scope.description match
+          case Some(description) => App.altitude.service.search.describe(description, scope.query(rpp = 1).withoutTotal).nonEmpty
+          case None => App.altitude.service.library.cappedCount(scope.query()) > 0
+      catch case _: QueryTimeoutException => true
+    logger.debug(s"Empty ${params.view} results: Browse with the triaged assets shown finds ${if found then "some" else "none"}")
+    found
 
   /**
    * A filtered search is titled by its filters rather than one scope. The root folder is the whole repository, so it is no folder

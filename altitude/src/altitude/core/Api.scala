@@ -50,6 +50,10 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
+    // An add dialog's success detail (`BaseController.addedDetail`): whether the add took a Triaged folder or Triaged Location
+    // of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
+    val ADOPTED = "adopted"
+    val ADDED_NAME = "name"
 
     val ID = "id"
     val DATA = "data"
@@ -106,6 +110,8 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
+      // How many assets a sort took out of Triage, in the sort route's answer and the sort dialog's success detail
+      val SORTED = "sorted"
 
     object Curation:
       val KEEP_IDS = "keepIds"

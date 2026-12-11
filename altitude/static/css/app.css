@@ -37,11 +37,10 @@
 @import "htmx/merge_people_modal.css";
 @import "htmx/choose_person_cover_face_modal.css";
 @import "htmx/triage_summary.css";
-@import "htmx/triage_scope_dialog.css";
+@import "htmx/sort_triage_dialog.css";
 @import "htmx/new_library_dialog.css";
 @import "htmx/own_password_dialog.css";
 @import "htmx/account_info_dialog.css";
-@import "htmx/quick_view_modal.css";
 @import "htmx/search_panel.css";
 @import "htmx/import_history.css";
 @import "htmx/import_files.css";

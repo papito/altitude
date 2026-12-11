@@ -2,28 +2,23 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import altitude.test.TestContext
-import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ empty, include, not, should, shouldBe }
-import org.slf4j.LoggerFactory
-
-import scala.jdk.CollectionConverters.*
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.EditRecipe
+import altitude.core.models.Folder
+import altitude.core.models.Permissions
 import altitude.core.models.Person
-import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Settings
 import altitude.core.service.SearchService
@@ -646,19 +641,6 @@ import altitude.core.util.Util
   /** The assets of the page's cells, in the order of the grid */
   private def cellIds(html: String): List[String] = "id=\"asset-([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toList
 
-  /** The server's embedding of a description, which a Describe search's fixtures are placed around */
-  private def embeddingOf(description: String): SceneEmbedding = App.altitude.describeEmbedder.embed(description).get
-
-  /**
-   * An asset with no file whose SigLIP 2 Scene embedding is at `cosine` to the description's. The default Describe match
-   * threshold is a cosine of 0.066.
-   */
-  private def lookingLike(description: String, cosine: Double, seed: Int, isTriaged: Boolean = false): Asset =
-    testContext.insertAsset(
-      testContext
-        .makeAsset(isTriaged = isTriaged)
-        .copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(TestContext.atCosine(embeddingOf(description), cosine, seed)))))
-
   /**
    * Writes `copies` copies of the asset straight to the table, with "seeded-" IDs and checksums: more assets than a test could
    * import. Returns their removal, since every test shares the bundle's database.
@@ -1184,6 +1166,59 @@ import altitude.core.util.Util
     }
   }
 
+  test("The Triage view scoped to a folder shows the triaged assets of its subtree under the folder's path") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Trips and its subfolder Italy: a triaged asset moved into each, a sorted
+     * asset in Trips, a recycled triaged asset in Trips, and a triaged asset in no folder.
+     *
+     * Assertions:
+     *
+     * The Triage view scoped to Trips renders the two triaged assets of Trips and Italy and totals 2, titled by the folder as the
+     * leaf, and carries the folder as the results' scope. Scoped to Italy it renders Italy's alone, with Trips as a crumb.
+     *
+     * Edge cases:
+     *
+     * The sorted, the recycled and the unfoldered triaged assets are left out.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val italy = testApp.service.folder.add("Italy", parentId = trips.id)
+        def triagedIn(folder: Option[Folder]) =
+          testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = true))
+        val inTrips = triagedIn(Some(trips))
+        val inItaly = triagedIn(Some(italy))
+        val sorted = testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+        val recycled = triagedIn(Some(trips))
+        testApp.service.library.recycleAssets(Set(recycled.persistedId))
+        val unfoldered = triagedIn(None)
+
+        def triage(folder: Folder) =
+          htmlSearch(host, repoId, Map(Api.Field.Search.VIEW -> "triage", Api.Field.Search.FOLDER_ID -> folder.persistedId))
+
+        val tripsResponse = triage(trips)
+        tripsResponse.statusCode shouldBe 200
+        val tripsPage = tripsResponse.text()
+        cellIds(tripsPage).toSet shouldBe Set(inTrips.persistedId, inItaly.persistedId)
+        for (other <- List(sorted, recycled, unfoldered)) (tripsPage should not).include(cell(other))
+        tripsPage should include("""data-results-total="2"""")
+        tripsPage should include("""<span class="leaf">Trips</span>""")
+        tripsPage should include(s"""data-results-folder-id="${trips.persistedId}"""")
+
+        val italyPage = triage(italy).text()
+        cellIds(italyPage) shouldBe List(inItaly.persistedId)
+        italyPage should include(s"""data-app-search-folder-id="${trips.persistedId}"""")
+        italyPage should include("""<span class="leaf">Italy</span>""")
+    }
+  }
+
   test("Grouped requests require authentication and a repository the user can see") {
 
     /**
@@ -1484,6 +1519,98 @@ import altitude.core.util.Util
     }
   }
 
+  test("Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and a
+     * Guest of the same repository.
+     *
+     * Assertions:
+     *
+     * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
+     * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
+     * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
+     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's icon.
+     *
+     * Edge cases:
+     *
+     * With triaged items shown, Trips holds its cell and no empty state, and Empty offers no link, as they are shown already. The
+     * map shows no empty state. The Guest, who never sees triaged items, is shown Browse's empty state with no link. The whole
+     * Trash, holding an asset, shows none.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val owner = testContext.user
+        val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+        testContext.grant(guest, testContext.repository, Permissions.none)
+        val trips = testApp.service.folder.add("Trips")
+        val empty = testApp.service.folder.add("Empty")
+        val triaged = testContext.insertAsset(testContext.makeAsset(folder = Some(trips), user = Some(owner), isTriaged = true))
+
+        val emptyStateStart = """<div id="emptyResults""""
+        def emptyStateOf(page: String): String = {
+          page should include(emptyStateStart)
+          // The results title comes before it, so an icon found from here on is the empty state's
+          page.substring(page.indexOf(emptyStateStart))
+        }
+        def plain(html: String): String = html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim
+        def icon(name: String): String = s"""<i class="fas $name" aria-hidden="true"></i>"""
+        val showTriaged = """<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>"""
+        val triagedShown = Map(Api.Field.Search.TRIAGED -> "true")
+        val byDate = Map(Api.Field.Search.GROUP_BY -> "dateTaken", Api.Field.Search.GROUP_DIRECTION -> "desc")
+        val inTrash = Map(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
+
+        val withTriaged = List(Map(Api.Field.Search.FOLDER_ID -> trips.persistedId) -> "fa-folder", Map.empty -> "fa-database")
+        for ((params, scopeIcon) <- withTriaged; grouping <- List(Map.empty, byDate))
+          withClue(params ++ grouping) {
+            val emptyState = emptyStateOf(htmlSearch(host, repoId, params ++ grouping).text())
+            emptyState should include("""role="status"""")
+            emptyState should include(icon(scopeIcon))
+            plain(emptyState) shouldBe "No assets here Show triaged items"
+            emptyState should include(showTriaged)
+          }
+
+        val tripsShown = htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> trips.persistedId) ++ triagedShown).text()
+        tripsShown should include(cell(triaged))
+        (tripsShown should not).include("emptyResults")
+
+        for (params <- List(Map.empty, triagedShown))
+          withClue(params) {
+            val emptyState = emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
+            emptyState should include(icon("fa-folder"))
+            plain(emptyState) shouldBe "No assets here"
+          }
+
+        val onTheMap = Map(Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.Search.LAYOUT -> "map")
+        (htmlSearch(host, repoId, onTheMap).text() should not).include("emptyResults")
+
+        val asGuest = requests
+          .get(s"$host/htmx/search/r/$repoId", cookies = cookiesOf(host, guest), headers = Map("Accept-Encoding" -> "identity"))
+          .text()
+        plain(emptyStateOf(asGuest)) shouldBe "No assets here"
+
+        val emptyTrash = emptyStateOf(htmlSearch(host, repoId, inTrash).text())
+        emptyTrash should include("""role="status"""")
+        emptyTrash should include(icon("fa-trash"))
+        plain(emptyTrash) shouldBe "Trash is empty"
+
+        val old = testApp.service.folder.add("Old")
+        testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
+
+        val emptyInTrash = emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
+        emptyInTrash should include(icon("fa-folder"))
+        plain(emptyInTrash) shouldBe "No recycled assets here"
+
+        (htmlSearch(host, repoId, inTrash).text() should not).include("emptyResults")
+    }
+  }
+
   test("A subset narrows the results in Triage and Browse, titles them and stays in the replaced URL") {
 
     /**
@@ -1566,6 +1693,72 @@ import altitude.core.util.Util
           val response = htmlSearch(host, repoId, triage ++ shape + (Api.Field.Search.SUBSET -> subset))
           response.statusCode shouldBe 400
           response.headers("content-type").head should include("text/plain")
+        }
+    }
+  }
+
+  test("The No folder and No Date Taken subsets narrow the results under their own titles") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" and three triaged assets: one in no folder with no Date Taken, one
+     * moved onto the root folder with a Date Taken, and one in Trips with a Date Taken. A sorted asset in Trips with a Date
+     * Taken.
+     *
+     * Assertions:
+     *
+     * In Triage, ungrouped and grouped by day, `subset=noFolder` renders the assets in no folder and in the root folder under the
+     * Results title "No folder", its icon the folder struck through, and `subset=noDateTaken` the asset with no Date Taken alone
+     * under "No Date Taken", its icon the calendar's cross; each title has the way back, and the replaced URL keeps the subset.
+     *
+     * Edge cases:
+     *
+     * In Browse, where the sorted asset has a folder and a Date Taken, each subset finds nothing, and the empty state shows the
+     * subset's icon.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val nowhere = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        val atRoot = testContext.insertAsset(testContext.makeAsset(isTriaged = true, originalCreatedAt = TestContext.DATE_TAKEN))
+        testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+        val inTrips =
+          testContext.insertAsset(
+            testContext.makeAsset(isTriaged = true, folder = Some(trips), originalCreatedAt = TestContext.DATE_TAKEN))
+        testContext.insertAsset(testContext.makeAsset(folder = Some(trips), originalCreatedAt = TestContext.DATE_TAKEN))
+        val triage = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
+
+        val subsets = List(
+          (TriageSubset.NoFolder, "No folder", "fa-folder slashed", List(nowhere, atRoot), List(inTrips)),
+          (TriageSubset.NoDateTaken, "No Date Taken", "fa-calendar-times", List(nowhere), List(atRoot, inTrips))
+        )
+        for (
+          (subset, title, icon, found, left) <- subsets;
+          shape <- List(Map.empty[String, String], Map("groupBy" -> "dateTaken"))
+        ) withClue(s"$subset $shape: ") {
+          val response = htmlSearch(host, repoId, triage ++ shape + (Api.Field.Search.SUBSET -> subset.apiValue))
+          response.statusCode shouldBe 200
+          val page = response.text()
+          found.foreach(asset => page should include(cell(asset)))
+          left.foreach(asset => (page should not).include(cell(asset)))
+          page should include("""class="results-title"""")
+          page should include(s"""<i class="fas $icon kind-icon" aria-hidden="true"></i>""")
+          page should include(s"""<span class="name">$title</span>""")
+          page should include("""data-app-search-person-id=""""")
+          java.net.URLDecoder.decode(response.headers("hx-replace-url").head, "UTF-8") should include(
+            s"subset=${subset.apiValue}")
+        }
+
+        for ((subset, _, icon, _, _) <- subsets) withClue(s"$subset in Browse: ") {
+          val page = htmlSearch(host, repoId, Map(Api.Field.Search.SUBSET -> subset.apiValue)).text()
+          page should include("""<div id="emptyResults"""")
+          val emptyState = page.substring(page.indexOf("""<div id="emptyResults""""))
+          emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
         }
     }
   }
@@ -1751,24 +1944,8 @@ import altitude.core.util.Util
   }
 
   /** How many times the names behind a search's IDs are read while the block runs, by `SearchService.filterNames`' DEBUG line */
-  private def filterNamesReadDuring(block: => Unit): Int = {
-    val logger = LoggerFactory.getLogger(classOf[SearchService]).asInstanceOf[Logger]
-    val appender = ListAppender[ILoggingEvent]()
-    val level = logger.getLevel
-    val additive = logger.isAdditive
-    appender.start()
-    logger.addAppender(appender)
-    logger.setLevel(Level.DEBUG)
-    // The lines go to this appender alone, not on to the console
-    logger.setAdditive(false)
-    try block
-    finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-      logger.setAdditive(additive)
-    }
-    appender.list.asScala.count(_.getFormattedMessage.startsWith("Search filters named"))
-  }
+  private def filterNamesReadDuring(block: => Unit): Int =
+    debugLinesDuring(classOf[SearchService], "Search filters named")(block)
 
   test("Several Locations match the assets in any of them") {
 

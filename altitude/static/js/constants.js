@@ -109,6 +109,11 @@ export const Const = {
         // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, a selection with
         // `detail.assetIds`
         curateRequested: "CURATE_REQUESTED_EVENT",
+        // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
+        // everything the search matches
+        sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
+        // The confirmed sort of everything a search of Triage matched; `detail.sorted` is the number the server sorted
+        triageSorted: "TRIAGE_SORTED_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
         // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and
@@ -125,6 +130,9 @@ export const Const = {
     attributes: {
         expanded: "data-expanded",
         viewedScope: "data-viewed-scope",
+        // On a folder tree node or a Location list node of a Triaged folder or a Triaged Location, Categories included:
+        // its list's stylesheet colors the row's icon with Triage's accent
+        isTriaged: "data-is-triaged",
         // On a stage pane's lens: the Loupe's level ("200%"), which its stylesheet shows
         loupeLevel: "data-level",
         isRoot: "data-is-root",
@@ -289,14 +297,18 @@ export const Const = {
     },
 
     localStore: {
+        // The grid's metadata fields shown, a JSON array of names; never the TODO row's, which is on until turned off
         gridMetadataFields: "gridMetadataFields",
+        // "true" once the "Triage To-dos" switch is turned off; absent while it is on, as it is with nothing kept
+        hideTriageTodos: "hideTriageTodos",
         // The explorer's Dock side, once picked, and its share of each axis; `explorer-dock-boot.js` names the same key
         // in its `data-key`
         explorerDock: "explorerDock",
         // The results layout last chosen (`grid` / `map`), seeded into the search parameters on load
         resultsLayout: "resultsLayout",
         // Whether Browse shows triaged items, "true" or "false", as last flipped; seeded into the search parameters on
-        // load for an account that sees them, and shown when nothing is kept
+        // load for an account that sees them, and shown when nothing is kept. A tab whose first URL named the filter
+        // keeps that one instead (`sessionStore.showTriaged`)
         showTriaged: "showTriaged",
         // The theme last chosen (`light` / `dark`); the boot script of `includes/header_common` names the same key in
         // its `data-key`
@@ -322,6 +334,9 @@ export const Const = {
     sessionStore: {
         // The map view last looked at per search scope
         mapViews: "mapViews",
+        // The tab's own triage filter, "true" or "false", from the URL of its first page (Triage's "Show all results"
+        // tab); "browser" once the tab follows `localStore.showTriaged`. Absent until the tab's first page is seeded
+        showTriaged: "showTriaged",
     },
 
     search: {
@@ -329,10 +344,12 @@ export const Const = {
             grid: "grid",
             map: "map",
         },
-        // The Triage summary's subsets (`TriageSubset.apiValue`), sent as the `subset` parameter
+        // The Triage subsets (`TriageSubset.apiValue`), one per Triage to-do in their order, sent as the `subset` parameter
         subsets: {
-            unknownPeople: "unknownPeople",
+            noFolder: "noFolder",
             noLocation: "noLocation",
+            unknownPeople: "unknownPeople",
+            noDateTaken: "noDateTaken",
         },
         // How several people of one search combine (`PeopleMatch.apiValue`), sent as `peopleMatch`; the server defaults
         // to all
@@ -352,9 +369,21 @@ export const Const = {
         maxDescriptionLength: 300,
     },
 
+    triage: {
+        // The most assets one request for TODO rows names (`Const.Triage.MAX_TODO_ASSETS`), as many as the largest page
+        // holds; a refresh of more is sent in batches
+        get maxTodoAssets() {
+            return Const.search.maxRpp
+        },
+    },
+
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
+        // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
+        // count, the TODO rows. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on it
+        // for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
+        requestTimeoutMs: 60_000,
     },
 
     people: {

@@ -30,6 +30,19 @@ class AssetController(using logger: Logger) extends BaseController:
       restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId))
     }
 
+  // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the
+  // Library is left out, so the answer says how many were sorted
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.put(f"/$prefix/r/:repoId/sort")
+  def sortAssets(repoId: String)(using request: Request): Response[String] =
+    answeringJson {
+      val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+      logger.trace(s"Sorting assets ${assetIdSet.mkString(", ")} out of Triage")
+
+      jsonResponse(ujson.Obj(Api.Field.Asset.SORTED -> App.altitude.service.library.sortAssets(assetIdSet)))
+    }
+
   @requireLogin()
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.delete(f"/$prefix/r/:repoId/move")

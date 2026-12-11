@@ -67,8 +67,8 @@ object Const:
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
     // The longest a Curation write (resolve, recycle, reopen) takes from its start, its waits for the database and its commit
     // included, before it gives up, saving nothing (`TransactionManager.withTransactionWithin`): under the modal's request timeout
-    // (`REQUEST_TIMEOUT_MS` in `curation-writes.js`, 60 s), so the client hears the refusal and never gives up on a write that then
-    // commits
+    // (`Const.http.requestTimeoutMs` in `static/js/constants.js`, 60 s), so the client hears the refusal and never gives up on a
+    // write that then commits
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:
@@ -128,9 +128,6 @@ object Const:
     // reads up to one past this many matches, is not measured either.
     val DESCRIBE_EXACT_LIMIT = 75000
 
-    // Quick view shows a folder's first this many assets, newest import first
-    val QUICK_VIEW_SIZE = 100
-
     // The most options an advanced search combobox is offered for the text typed so far
     val MAX_FILTER_OPTIONS = 50
 
@@ -143,6 +140,14 @@ object Const:
       val DEFAULT = "repository"
       val TRIAGE = "triage"
       val TRASHBIN = "trashbin"
+
+  object Triage:
+    // The most assets one request for TODO rows names, so one answer holds no more rows than the largest page holds cells. A page
+    // reads its own to-dos inside the server; the route reads them again after a change, of the cells it touched or of every
+    // cell the grid holds, which can be more than a page (the page window folds pages past 600 cells, `MAX_LOADED_CELLS` in
+    // static/js/search-results/page-window.js), so the client sends them in batches of this size. The IDs are bound as one
+    // parameter, so the cap bounds the answer rather than the statement
+    val MAX_TODO_ASSETS: Int = Search.MAX_RPP
 
   // The Import history and an expanded Import's files: how many each shows at first and adds per step, the most each shows,
   // and the IDs of an Import's elements, which the status feed and the page's script address
@@ -307,6 +312,10 @@ object Const:
       val CONTENT_IMPORTED_MEANWHILE =
         "An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again"
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
+      // A sort of everything a search matches, asked of a search outside the Triage view
+      val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
+      // A sort of everything a Describe search matches: a likeness ranking is sorted by selection alone
+      val SORT_DESCRIBED = "The results of a description are moved out of Triage only as a selection"
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
@@ -333,6 +342,8 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
+      // The TODO rows read on demand, which refresh cells after a change rather than answer a search
+      val TODOS_TIMED_OUT = "Reading the TODO rows took too long"
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Unknown N names are reserved"
@@ -399,6 +410,10 @@ object Const:
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"
       // A folder added under a parent in the Trash, from a dialog opened before the delete
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
+      // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
+      val FOLDER_NAME_TRIAGED = "A Triaged folder already has this name at this level"
+      val LOCATION_NAME_TRIAGED = "A Triaged Location already has this name"
+      val CATEGORY_NAME_TRIAGED = "A Triaged Category already has this name"
 
     // What a Face correction did, for the snackbar
     object FaceCorrection:
@@ -411,7 +426,7 @@ object Const:
       val MERGED = "%s merged into %s"
 
   // Dialog titles. The add dialogs have none (their one field's placeholder says what they do), nor does the view-settings
-  // dialog. Triage's scope dialog is titled by the folder, Person or Location it describes.
+  // dialog.
   object UI:
     val RENAME_FOLDER_DIALOG_TITLE = "Rename folder"
     val DELETE_FOLDER_DIALOG_TITLE = "Delete folder"
@@ -432,7 +447,8 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    val QUICK_VIEW_DIALOG_TITLE = "Quick view"
+    // The confirmation of a sort of everything a search of Triage matches
+    val SORT_TRIAGE_DIALOG_TITLE = "Move out of Triage"
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"

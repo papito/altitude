@@ -1,5 +1,9 @@
 import { Alpine } from "./lib/alpine.esm.min.js"
 import { Const } from "./constants.js"
+import {
+    readShownFields,
+    writeShownFields,
+} from "./search-results/metadata-fields.js"
 
 /**
  * The context of the current page: the repository being browsed and the user's grid settings. The
@@ -45,6 +49,47 @@ export const context = {
     },
 
     /**
+     * The page's view as a request value, `{ view }`, for an add dialog, whose form carries it back: what
+     * is added in Triage is a Triaged folder or a Triaged Location. Empty on a page with no view,
+     * since a null would go out as `view=null`.
+     */
+    viewVals: function () {
+        const view = Alpine.store(Const.state.currentView)?.view
+        return view ? { view } : {}
+    },
+
+    /**
+     * Whether a list of folders or Locations holds the triaged ones, as a request value:
+     * `{ triaged: "true" }` in Triage and with "Show triaged items" on, where triaged assets are in
+     * scope, and empty otherwise. The server takes `triaged` as true or not at all: a null would go
+     * out as `triaged=null`, which it refuses.
+     */
+    triagedVals: function () {
+        const showsTriaged =
+            Alpine.store(Const.state.currentView)?.isTriageView() ||
+            Alpine.store(Const.state.searchParams)?.showsTriaged()
+        return showsTriaged ? { triaged: "true" } : {}
+    },
+
+    /**
+     * Calls `onChange` whenever `triagedVals()` answers otherwise than it did: in Browse, as "Show
+     * triaged items" flips or a search brings or drops a triage filter of its own; never in Triage,
+     * whose view a page keeps. The watch lasts as long as the page, and is set once the page has
+     * seeded its search, which changes the answer too.
+     */
+    onTriagedValsChange: function (onChange) {
+        Alpine.watch(
+            () => this.triagedVals().triaged ?? null,
+            (now, before) => {
+                // Alpine calls back whenever what the answer read changes, the same answer included
+                if (now !== before) {
+                    onChange()
+                }
+            },
+        )
+    },
+
+    /**
      * The folder being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */
@@ -62,29 +107,13 @@ export const context = {
     },
 
     /**
-     * Seeds the grid's metadata fields from localStorage, kept as a JSON array of field names; an
-     * older comma-separated value still loads
+     * Seeds the grid's metadata fields from localStorage: the fields shown, and the TODO row's unless
+     * it was turned off (`search-results/metadata-fields.js`)
      */
     loadMetadataFieldViewSettingsFromStore: function () {
-        const saved = localStorage.getItem(Const.localStore.gridMetadataFields)
-        if (!saved) {
-            return
-        }
-
-        let fieldNames
-        try {
-            fieldNames = JSON.parse(saved)
-        } catch {
-            fieldNames = saved.split(",")
-        }
-
-        if (!Array.isArray(fieldNames)) {
-            return
-        }
-
         const fields = this.getGridMetadataFields()
         fields.clear()
-        fieldNames.filter(Boolean).forEach((name) => fields.add(name))
+        readShownFields(localStorage).forEach((name) => fields.add(name))
     },
 
     /** The reactive set of field names shown under every grid cell */
@@ -103,9 +132,6 @@ export const context = {
     },
 
     persistGridMetadataFields: function () {
-        localStorage.setItem(
-            Const.localStore.gridMetadataFields,
-            JSON.stringify(Array.from(this.getGridMetadataFields())),
-        )
+        writeShownFields(localStorage, this.getGridMetadataFields())
     },
 }

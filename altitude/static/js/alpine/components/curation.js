@@ -4,7 +4,7 @@ import { attachLoupe } from "../../common/loupe.js"
 import { createRepeatedClickGuard, curationKeyOf } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import { stageOf, viewAfterUndo } from "./curation-stage.js"
-import { isOutcomeUnknown, REQUEST_TIMEOUT_MS } from "./curation-writes.js"
+import { isOutcomeUnknown } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
@@ -102,7 +102,7 @@ function framesText(count) {
 async function readQueueRows() {
     const response = await http.get(repoPath("htmx/curation", "/queue"), {
         responseType: "text",
-        timeout: REQUEST_TIMEOUT_MS,
+        timeout: Const.http.requestTimeoutMs,
     })
     return response.data
 }
@@ -114,7 +114,7 @@ async function readSequenceSet(sequenceId, signal = undefined) {
             "htmx/curation",
             `/sequence/${encodeURIComponent(sequenceId)}`,
         ),
-        { responseType: "text", signal, timeout: REQUEST_TIMEOUT_MS },
+        { responseType: "text", signal, timeout: Const.http.requestTimeoutMs },
     )
     return response.status === 204 ? null : response.data
 }
@@ -123,7 +123,7 @@ async function readSelectionSet(assetIds) {
     const response = await http.post(
         repoPath("htmx/curation", "/selection"),
         { assetIds: assetIds.join(",") },
-        { responseType: "text", timeout: REQUEST_TIMEOUT_MS },
+        { responseType: "text", timeout: Const.http.requestTimeoutMs },
     )
     return response.data
 }
@@ -1669,7 +1669,7 @@ export function curation() {
 
         /**
          * Runs one action at a time, and none while a move reads. A failed write is reported and leaves the
-         * set on show, nothing saved. A write that gave up (`REQUEST_TIMEOUT_MS`) may have been saved, so it
+         * set on show, nothing saved. A write that gave up (`Const.http.requestTimeoutMs`) may have been saved, so it
          * leaves no set on show, as a failed read does, and Try again reads the set again.
          */
         async exclusively(action) {
@@ -1712,7 +1712,7 @@ export function curation() {
             }, BUSY_SPINNER_DELAY_MS)
             try {
                 return await http.post(repoPath("api/curation", path), body, {
-                    timeout: REQUEST_TIMEOUT_MS,
+                    timeout: Const.http.requestTimeoutMs,
                 })
             } catch (error) {
                 if (isOutcomeUnknown(error)) {

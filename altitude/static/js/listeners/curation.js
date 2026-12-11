@@ -1,6 +1,5 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { requestCuration } from "../alpine/components/curation.js"
-import { REQUEST_TIMEOUT_MS } from "../alpine/components/curation-writes.js"
 import { isModalActiveOrOpening } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
@@ -8,6 +7,7 @@ import { context } from "../context.js"
 import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { runSearch } from "../search-results/search.js"
+import { NONE } from "../search-results/todo-refresh.js"
 
 const CURATE_PARAM = "curate"
 
@@ -101,14 +101,14 @@ async function resumeAssetDetail(app, { assetId, cellEl }, searching) {
 
 /**
  * Loads Curation's shell. `htmx.ajax` takes no timeout of its own, so the request's is set as htmx
- * configures it: the load gives up after `REQUEST_TIMEOUT_MS`, as every request of Curation does.
+ * configures it: the load gives up after `Const.http.requestTimeoutMs`, as every request of Curation does.
  */
 function loadCurationShell(app) {
     const hostEl = document.getElementById("curationModalContent")
     const timingOut = (event) => {
         if (event.target === hostEl) {
             hostEl.removeEventListener("htmx:config:request", timingOut)
-            event.detail.ctx.request.timeout = REQUEST_TIMEOUT_MS
+            event.detail.ctx.request.timeout = Const.http.requestTimeoutMs
         }
     }
     hostEl.addEventListener("htmx:config:request", timingOut)
@@ -189,11 +189,13 @@ export function registerCurationListeners(app) {
 
     /**
      * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
-     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped.
+     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped. No
+     * TODO row is read again (`NONE`): the search renders every cell anew, and the cells still on screen until it lands are the
+     * outgoing grid's.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
         runSearch()
-        app.assetActions.refreshCounts()
+        app.assetActions.refreshCounts({ assetIds: NONE })
     })
 
     /**
@@ -219,7 +221,8 @@ export function registerCurationListeners(app) {
         let searching = null
         if (searchesAgain) {
             searching = runSearch()
-            app.assetActions.refreshCounts()
+            // The search renders every cell anew, so no TODO row is read again
+            app.assetActions.refreshCounts({ assetIds: NONE })
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||

@@ -7,28 +7,38 @@ import {
 import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar, showWarningSnackBar } from "./snackbar.js"
 
-/**
- * A plain-text 409 or 403 is a refusal the server words for the user (`BaseController.answering`)
- * and is shown as its text, a conflict as a warning. A 401 is not reported: the window is already
- * on its way to the login.
- */
+/** A failed htmx request, reported as `reportFailure` says */
 export function reportRequestFailure(event) {
-    const status = getResponseStatus(event)
+    reportFailure({
+        status: getResponseStatus(event),
+        contentType: getResponseHeader(event, "Content-Type"),
+        text: getResponseText(event),
+        path: getRequestPath(event),
+    })
+}
+
+/**
+ * The one rule for a failed answer, whichever client sent the request (htmx, or axios for the TODO
+ * rows). A plain-text 403, 409 or 503 is worded by the server for the user and is shown as its text:
+ * a 403 or 409 is a refusal (`BaseController.answering`), a conflict shown as a warning, and a 503 a
+ * read past the time limit (`BaseController.timedOut`, "The search took too long"). Any other
+ * failure, a 503 with no text among them (a stopping server's), names the request's path and its
+ * status. A 401 is not reported: the window is already on its way to the login.
+ */
+export function reportFailure({ status, contentType, text, path }) {
     if (isUnauthorized(status)) {
         return
     }
-    const reason = getResponseText(event)?.trim()
-    const plainText = (
-        getResponseHeader(event, "Content-Type") ?? ""
-    ).startsWith("text/plain")
+    const reason = typeof text === "string" ? text.trim() : ""
+    const plainText = String(contentType ?? "")
+        .toLowerCase()
+        .startsWith("text/plain")
 
     if (plainText && reason && status === 409) {
         showWarningSnackBar(reason)
-    } else if (plainText && reason && status === 403) {
+    } else if (plainText && reason && (status === 403 || status === 503)) {
         showErrorSnackBar(reason)
     } else {
-        showErrorSnackBar(
-            `Error for request to ${getRequestPath(event)}. HTTP ${status}`,
-        )
+        showErrorSnackBar(`Error for request to ${path}. HTTP ${status}`)
     }
 }

@@ -41,6 +41,16 @@ function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
     )
 }
 
+/**
+ * The server's count of the assets it took out of Triage: those it still found there, among a
+ * selection's or among everything a search matched as it was confirmed
+ */
+export function reportSorted(sorted) {
+    showSuccessSnackBar(
+        `Moved ${sorted === 1 ? "1 asset" : `${sorted} assets`} out of Triage`,
+    )
+}
+
 export function createAssetActions({
     context,
     reloadNav,
@@ -51,30 +61,33 @@ export function createAssetActions({
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
     // After every successful mutation. Album and Location counts too: recycling drops an asset from
-    // its albums and Locations
-    function refreshCounts() {
-        reloadNav()
+    // its albums and Locations. A sort out of Triage moves an asset from Triage's counts to the
+    // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
+    // Sequence cleared, the Sequences to curate. A sort, a move or an add to a Location can also
+    // take a Triaged folder or Location into Browse: the folder tree and the Location list then
+    // render in full from the answer their count refresh fetched. `assetIds`, the assets the
+    // mutation touched where it names them, are the TODO rows read again with the summary; with
+    // none given every loaded cell's is, and `NONE` reads none, for a caller that runs a search
+    // beside it, which renders every cell anew (`app.reloadTriage`). `peopleChanged` carries them
+    // for the same reason
+    function refreshCounts({ assetIds } = {}) {
+        reloadNav({ assetIds })
         reloadFolderCounts()
         reloadAlbumCounts()
-        reloadLocationCounts()
+        reloadLocationCounts({ assetIds })
         Alpine.store(Const.state.sequencesToCurate).refresh()
-        document.body.dispatchEvent(new CustomEvent(Const.events.peopleChanged))
+        document.body.dispatchEvent(
+            new CustomEvent(Const.events.peopleChanged, {
+                detail: { assetIds },
+            }),
+        )
     }
 
     // An asset can have several cells (a Location grouping shows it under each of its Locations)
-    function removeTriageStyling(assetIds) {
-        for (const assetId of assetIds) {
-            for (const cellEl of cellsOf(assetId)) {
-                delete cellEl.dataset.isTriaged
-                cellEl.querySelector(".triage-marker")?.remove()
-            }
-        }
-    }
-
     /*
-     * While a move is in flight the triage marker stays hidden (`.move-pending` in
-     * search_results.css), so a successful move never repaints it between the drop and
-     * `removeTriageStyling()` deleting it.
+     * While a move is in flight the cell's markers stay hidden (`.move-pending` in
+     * search_results.css), so a cell that a successful move takes off the grid never repaints them
+     * between the drop and its removal.
      */
     function setMovePending(assetIds, isPending) {
         for (const assetId of assetIds) {
@@ -89,9 +102,12 @@ export function createAssetActions({
      * it lands, `dropRepeatedCells` in `infinite-scroll.js`). Each cell leaves its group's header count, but the footer
      * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
      * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
-     * searched again.
+     * searched again. So are results whose last match left: what the server renders for a search
+     * that finds nothing (the empty state among it) replaces a title, a toolbar and a
+     * Triage row that speak of assets no longer there.
      */
     function removeAssetsFromGrid(assetIds) {
+        const resultsTotal = Alpine.store(Const.state.resultsTotal)
         let removedCount = 0
 
         const removeCells = () => {
@@ -115,18 +131,26 @@ export function createAssetActions({
 
         if (removedCount > 0) {
             selectedAssets().noteGridChange()
-            Alpine.store(Const.state.resultsTotal).decrement(removedCount)
+            resultsTotal.decrement(removedCount)
         }
 
-        if (!continues) {
+        // A capped total never reaches zero here: emptying more than the cap takes a whole-search
+        // sort, which searches again itself
+        const isEmptied =
+            removedCount > 0 &&
+            !resultsTotal.isCapped &&
+            resultsTotal.count === 0
+
+        if (!continues || isEmptied) {
             runSearch()
         }
     }
 
     function shouldRemoveFromGrid(destinationFolderId) {
-        // A move takes an asset out of Triage and out of the Trash alike
+        // A move takes an asset out of the Trash. A triaged asset stays in Triage, so in the Triage
+        // view, as in Browse, its cell leaves only a viewed folder the destination is outside of
         const currentView = Alpine.store(Const.state.currentView)
-        if (currentView.isTriageView() || currentView.isTrashBinView()) {
+        if (currentView.isTrashBinView()) {
             return true
         }
 
@@ -151,6 +175,21 @@ export function createAssetActions({
             assetIds.length > 1 ||
             (assetIds.length === 1 && selectedAssets().contains(assetIds[0]))
         )
+    }
+
+    /**
+     * What follows once assets have left the view the grid shows (a recycle, a sort out of Triage):
+     * their cells leave the grid, the selection is cleared if it was what left, and every count
+     * reloads
+     */
+    function assetsLeftView(assetIds) {
+        removeAssetsFromGrid(assetIds)
+
+        if (shouldResetSelectedAssets(assetIds)) {
+            selectedAssets().reset()
+        }
+
+        refreshCounts({ assetIds })
     }
 
     /**
@@ -183,8 +222,6 @@ export function createAssetActions({
                 notDone: "not moved",
             })
 
-            removeTriageStyling(moved)
-
             if (shouldRemoveFromGrid(folderId)) {
                 removeAssetsFromGrid(moved)
             }
@@ -196,7 +233,8 @@ export function createAssetActions({
                 selectedAssets().reset()
             }
 
-            refreshCounts()
+            // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
+            refreshCounts({ assetIds: moved })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets: ${getHttpErrorMessage(error)}`,
@@ -220,16 +258,33 @@ export function createAssetActions({
             } moved to the trash bin`
             showSuccessSnackBar(successMessage)
 
-            removeAssetsFromGrid(assetIds)
-
-            if (shouldResetSelectedAssets(assetIds)) {
-                selectedAssets().reset()
-            }
-
-            refreshCounts()
+            assetsLeftView(assetIds)
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets to trash: ${getHttpErrorMessage(error)}`,
+            )
+        }
+    }
+
+    /**
+     * Takes assets out of Triage for good. The server leaves out an asset that is no longer a live
+     * triaged one (recycled or sorted meanwhile) and answers how many it sorted, which the message
+     * reports; none of the asked ones is in Triage after it, so every cell leaves the grid.
+     */
+    async function sortAssets({ assetIds }) {
+        const payload = { assetIds }
+
+        try {
+            const response = await http.put(
+                `/api/asset/r/${context.getRepoId()}/sort`,
+                payload,
+            )
+            reportSorted(response.data.sorted)
+
+            assetsLeftView(assetIds)
+        } catch (error) {
+            showErrorSnackBar(
+                `Error moving assets out of Triage: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -249,7 +304,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(assetIds)
             selectedAssets().reset()
-            refreshCounts()
+            refreshCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error purging assets: ${getHttpErrorMessage(error)}`,
@@ -273,7 +328,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(response.data.restored)
             selectedAssets().reset()
-            refreshCounts()
+            refreshCounts({ assetIds: response.data.restored })
         } catch (error) {
             showErrorSnackBar(
                 `Error restoring assets: ${getHttpErrorMessage(error)}`,
@@ -388,7 +443,8 @@ export function createAssetActions({
                 selectedAssets().reset()
             }
 
-            reloadLocationCounts()
+            // Their cells stay, in a Triage subset too: an asset in its first Location loses No Location
+            reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to location: ${getHttpErrorMessage(error)}`,
@@ -411,7 +467,7 @@ export function createAssetActions({
 
             removeAssetsFromGrid(assetIds)
             selectedAssets().reset()
-            reloadLocationCounts()
+            reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from location: ${getHttpErrorMessage(error)}`,
@@ -424,6 +480,7 @@ export function createAssetActions({
         removeAssetsFromGrid,
         moveAssets,
         recycleAssets,
+        sortAssets,
         purgeAssets,
         restoreAssets,
         addAssetsToAlbum,

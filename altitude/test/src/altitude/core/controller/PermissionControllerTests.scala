@@ -88,8 +88,9 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * For the Guest, the Triage and Trash views and `triaged=true` are 403s on the main page, the search results and the map (in
-     * JSON there), and `triaged=true` also on the People list and the advanced search panel's form and People options, which
-     * refuse the Triage view too. The same requests for Browse answer 200.
+     * JSON there), and `triaged=true` also on the People list, on the folder tree and the Location list (in JSON, as the map's)
+     * and on the advanced search panel's form and its Folder, People and Locations options, which refuse the Triage view too. The
+     * same requests for Browse answer 200.
      *
      * Edge cases:
      *
@@ -129,12 +130,20 @@ import altitude.core.models.Permissions
         withClue("the People list of triaged assets: ") {
           get(s"$host/htmx/people/r/$guestLibrary/list", Map("triaged" -> "true"), guestCookies).statusCode shouldBe 403
         }
-        for (route <- List("options/people", "panel")) withClue(s"the advanced search panel's $route with triaged assets: ") {
-          val url = s"$host/htmx/search/r/$guestLibrary/$route"
-          get(url, Map("triaged" -> "true"), guestCookies).statusCode shouldBe 403
-          get(url, Map(view -> altitude.core.Const.Search.View.TRIAGE), guestCookies).statusCode shouldBe 403
-          get(url, Map.empty, guestCookies).statusCode shouldBe 200
-        }
+        for (list <- List("folder/r/%s/tree", "location/r/%s/list").map(_.format(guestLibrary)))
+          withClue(s"[$list] of triaged assets: ") {
+            val refusal = get(s"$host/api/$list", Map("triaged" -> "true"), guestCookies)
+            refusal.statusCode shouldBe 403
+            ujson.read(refusal.text())("error").str shouldBe C.Msg.Err.FORBIDDEN_GUEST
+            get(s"$host/api/$list", Map.empty, guestCookies).statusCode shouldBe 200
+          }
+        for (route <- List("options/folders", "options/people", "options/locations", "panel"))
+          withClue(s"the advanced search panel's $route with triaged assets: ") {
+            val url = s"$host/htmx/search/r/$guestLibrary/$route"
+            get(url, Map("triaged" -> "true"), guestCookies).statusCode shouldBe 403
+            get(url, Map(view -> altitude.core.Const.Search.View.TRIAGE), guestCookies).statusCode shouldBe 403
+            get(url, Map.empty, guestCookies).statusCode shouldBe 200
+          }
         withClue("the Guest's advanced search panel: ") {
           val panel = get(s"$host/htmx/search/r/$guestLibrary/panel", Map.empty, guestCookies).text()
           panel should include("<form")

@@ -328,7 +328,7 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("Moving an asset recycled from triage into a folder takes it out of the recycled stats, not the triage ones") {
+  test("Moving an asset recycled from triage into a folder takes it out of the recycled stats, back into the triage ones") {
 
     /**
      * Setup:
@@ -337,8 +337,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Recycling moved it from the triage stats to the recycled ones, so the move counts it as sorted and the triage stats stay at
-     * zero.
+     * The asset is out of the Trash, in the folder and still triaged. Recycling moved it from the triage stats to the recycled
+     * ones, so the move counts it in triage again, and the sorted stats stay at zero.
      */
     val asset = testContext.persistAsset(isTriaged = true)
     val folder: Folder = testApp.service.folder.add("folder1")
@@ -346,13 +346,15 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(Set(asset.persistedId))
     testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId)
 
+    val moved = testApp.service.asset.getById(asset.persistedId)
+    (moved.folderId, moved.isTriaged, moved.isRecycled) shouldBe (folder.persistedId, true, false)
     val stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_BYTES) shouldBe 0
+    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
+    stats.getStatValue(Stats.TRIAGE_BYTES) shouldBe asset.sizeBytes
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_BYTES) shouldBe asset.sizeBytes
+    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
+    stats.getStatValue(Stats.SORTED_BYTES) shouldBe 0
   }
 
   test("Moving an asset marked for purging into a folder changes no stat and no row") {

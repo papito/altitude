@@ -224,9 +224,204 @@ import altitude.core.models.Repository
         }
 
         testApp.service.folder.getById(folder.persistedId).name shouldBe "to-rename"
-        testApp.service.folder.getTree.children.map(_.name) shouldBe List("to-rename")
+        testApp.service.folder.getTree().children.map(_.name) shouldBe List("to-rename")
     }
   }
+
+  test("The add folder dialog carries the view it was opened in as a hidden field, Browse's for any view but Triage") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the add folder dialog requested for the root folder with each view.
+     *
+     * Assertions:
+     *
+     * Requested with Triage's view, the form's hidden view field is Triage's. A blank name submitted with that field answers the
+     * form with the field still Triage's.
+     *
+     * Edge cases:
+     *
+     * Requested with Browse's view, the Trash's, an unknown view or none, the field is Browse's.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        def dialog(view: Option[String]): String = {
+          val params = Map("parentId" -> repo.rootFolderId) ++ view.map(Api.Field.Search.VIEW -> _)
+          val response = folderRoute(requests.get, host, repoId, "dialogs/add-folder", params)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        dialog(Some(Const.Search.View.TRIAGE)) should include(viewField(Const.Search.View.TRIAGE))
+
+        for (view <- List(Some(Const.Search.View.DEFAULT), Some(Const.Search.View.TRASHBIN), Some("bogus"), None))
+          withClue(s"[$view]: ") {
+            dialog(view) should include(viewField(Const.Search.View.DEFAULT))
+          }
+
+        val refused = folderRoute(
+          requests.post,
+          host,
+          repoId,
+          "add",
+          body = Some(
+            ujson.Obj(
+              Api.Field.Folder.NAME -> "",
+              Api.Field.Folder.PARENT_ID -> repo.rootFolderId,
+              Api.Field.Search.VIEW -> Const.Search.View.TRIAGE))
+        )
+
+        refused.headers("hx-retarget") shouldBe Seq("this")
+        refused.text() should include(viewField(Const.Search.View.TRIAGE))
+    }
+  }
+
+  test("A folder added from Triage's dialog is a Triaged folder, and one added from any other view is not") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. Folders are added under the root with the form's view field set to Triage's, to Browse's, to
+     * the Trash's, to an unknown view, to a value that is no text, and left out.
+     *
+     * Assertions:
+     *
+     * Each add succeeds with a success detail that says nothing was adopted and names the folder as stored, trimmed. Only the
+     * folder added with Triage's view is a Triaged folder.
+     *
+     * Edge cases:
+     *
+     * A folder added with Browse's view is not triaged although the body also says that triaged items are shown: the switch plays
+     * no part.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        def add(name: String, extra: (String, ujson.Value)*): requests.Response = {
+          val body = ujson.Obj(Api.Field.Folder.NAME -> s" $name ", Api.Field.Folder.PARENT_ID -> repo.rootFolderId)
+          extra.foreach((field, value) => body(field) = value)
+          folderRoute(requests.post, host, repoId, "add", body = Some(body))
+        }
+        val view = Api.Field.Search.VIEW
+
+        val answers = List(
+          "Triage" -> add("Triage", view -> Const.Search.View.TRIAGE),
+          "Browse" -> add("Browse", view -> Const.Search.View.DEFAULT, Api.Field.Search.TRIAGED -> "true"),
+          "Trash" -> add("Trash", view -> Const.Search.View.TRASHBIN),
+          "Unknown" -> add("Unknown", view -> "bogus"),
+          "No text" -> add("No text", view -> true),
+          "Missing" -> add("Missing")
+        )
+
+        for ((name, response) <- answers) withClue(s"[$name]: ") {
+          response.statusCode shouldBe 200
+          response.text() shouldBe ""
+          val detail = successDetail(response)
+          detail(Api.Field.ADOPTED).bool shouldBe false
+          detail(Api.Field.ADDED_NAME).str shouldBe name
+        }
+
+        val triaged = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name)
+        triaged shouldBe List("Triage")
+        testApp.service.folder.getTree(showTriaged = true).children.map(_.name) shouldBe answers.map(_._1).sorted
+    }
+  }
+
+  test("Adding in Browse the name of a Triaged folder succeeds, saying the folder was adopted") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folders Trips and Drafts added in Triage and Work added in Browse. TRIPS is added
+     * under the root with Browse's view.
+     *
+     * Assertions:
+     *
+     * The add succeeds like any other, and its success detail says the folder was adopted and names it as stored, Trips. Trips is
+     * no longer a Triaged folder, and no folder was added.
+     *
+     * Edge cases:
+     *
+     * A name a Triaged folder holds is still refused where nothing adopts it, each time in words that name the Triaged folder:
+     * adding Drafts' name with Triage's view and renaming Work to it answer their forms with the error, and moving a folder named
+     * Drafts beside it is a 409 with the same words. Drafts stays triaged.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips", fromTriage = true)
+        val drafts = folders.add("Drafts", fromTriage = true)
+        val work = folders.add("Work")
+        val nested = folders.add("Drafts", work.id)
+        val before = folders.getAll.size
+        def add(name: String, view: String): requests.Response = folderRoute(
+          requests.post,
+          host,
+          repoId,
+          "add",
+          body = Some(
+            ujson
+              .Obj(Api.Field.Folder.NAME -> name, Api.Field.Folder.PARENT_ID -> repo.rootFolderId, Api.Field.Search.VIEW -> view))
+        )
+
+        val adopted = add("TRIPS", Const.Search.View.DEFAULT)
+
+        adopted.statusCode shouldBe 200
+        adopted.text() shouldBe ""
+        adopted.headers.get("hx-retarget") shouldBe None
+        successDetail(adopted)(Api.Field.ADOPTED).bool shouldBe true
+        successDetail(adopted)(Api.Field.ADDED_NAME).str shouldBe "Trips"
+        folders.getById(trips.persistedId).isTriaged shouldBe false
+        folders.getAll.size shouldBe before
+
+        val addedInTriage = add("drafts", Const.Search.View.TRIAGE)
+        val renamed = folderRoute(
+          requests.put,
+          host,
+          repoId,
+          "rename",
+          body = Some(ujson.Obj(Api.Field.Folder.NAME -> "drafts", Api.Field.ID -> work.persistedId)))
+        for ((response, formId) <- List(addedInTriage -> "addFolder", renamed -> "renameFolder")) withClue(s"[$formId]: ") {
+          response.statusCode shouldBe 200
+          response.headers("hx-retarget") shouldBe Seq("this")
+          response.text() should include(s"""id="$formId"""")
+          response.text() should include(Const.Msg.Err.FOLDER_NAME_TRIAGED)
+        }
+
+        val moved = folderRoute(
+          requests.put,
+          host,
+          repoId,
+          "move",
+          Map(Api.Field.Folder.MOVED_FOLDER_ID -> nested.persistedId, Api.Field.Folder.NEW_PARENT_ID -> repo.rootFolderId))
+        moved.statusCode shouldBe 409
+        moved.text() shouldBe Const.Msg.Err.FOLDER_NAME_TRIAGED
+
+        folders.getById(drafts.persistedId).isTriaged shouldBe true
+        folders.getById(work.persistedId).name shouldBe "Work"
+        folders.getById(nested.persistedId).parentId shouldBe work.persistedId
+        folders.getAll.size shouldBe before
+    }
+  }
+
+  /** The hidden field an add dialog carries its view in */
+  private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
+
+  /** The JSON a dialog operation's success adds to its declared detail */
+  private def successDetail(response: requests.Response): ujson.Value =
+    ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
 
   /** A request of a folder route, with a JSON body when given */
   private def folderRoute(

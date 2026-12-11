@@ -1,3 +1,4 @@
+@import altitude.core.util.TriageSubset
 @import altitude.core.util.Util
 @import altitude.core.RequestContext
 @import altitude.core.models.Asset
@@ -6,8 +7,9 @@
    js/search-results/infinite-scroll.js. `alt-has-no-date` keeps its name: the controller tests assert on it. The `id` is
    `asset-<id>` unless the grid holds the asset more than once (`asset-<id>-in-<locationId>` under a Location grouping), so
    the client finds an asset's cells by `data-asset-id`. A first page's cell sets `src` as well as `data-src`, so the first
-   viewport paints before any script runs. *@
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null)
+   viewport paints before any script runs. In Triage the metadata opens with the asset's TODO row (`todos`, its Triage
+   to-dos, none elsewhere). *@
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil)
 
 @defining(Util.previewUrl(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
@@ -47,6 +49,8 @@
     </div>
 
     <div class="metadata">
+        @includes.html.todo_row(todos)
+
         <div class="fileName" title="@{ asset.fileName }">
             <span>File:</span> @{ asset.fileName }
         </div>

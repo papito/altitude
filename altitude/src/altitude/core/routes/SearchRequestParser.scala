@@ -21,8 +21,8 @@ import altitude.core.util.SearchText
 import altitude.core.util.TriageSubset
 
 /**
- * Reads a search scope the same way for the grid, the map's cells and bounds and the Triage counts; each caller owns its
- * presentation and paging.
+ * Reads a search scope the same way for the grid, the map's cells and bounds and the sort of a whole Triage search; each caller
+ * owns its presentation and paging.
  *
  * `q` is Search text only when it has a usable term: text that parses to nothing (blank, a lone `-`, a dangling `OR`) is no text,
  * for the filter and the default sort alike. The repository view holds the sorted assets and `triaged=true` adds the triaged
@@ -109,15 +109,12 @@ object SearchRequestParser:
     if view == Const.Search.View.TRIAGE && triaged.contains(false) then
       return Left(s"The ${Const.Search.View.TRIAGE} view holds only triaged assets")
 
-    val viewParams: Map[String, Any] = view match
+    val params: Map[String, Any] = view match
       case Const.Search.View.TRIAGE => SearchQuery.TRIAGE_VIEW
-      case Const.Search.View.TRASHBIN => Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false)
-      case _ => Map(FieldConst.Asset.IS_RECYCLED -> false)
-    val triageParam = view match
-      case Const.Search.View.TRIAGE => None
-      case Const.Search.View.TRASHBIN => triaged.map(FieldConst.Asset.IS_TRIAGED -> _)
-      case _ => Option.unless(triaged.contains(true))(FieldConst.Asset.IS_TRIAGED -> false)
-    val params = viewParams ++ triageParam
+      case Const.Search.View.TRASHBIN =>
+        Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false) ++
+          triaged.map(FieldConst.Asset.IS_TRIAGED -> _)
+      case _ => SearchQuery.repositoryView(withTriaged = triaged.contains(true))
 
     val description = request.describe.map(descriptionOf(request, _)) match
       case Some(Left(message)) => return Left(message)

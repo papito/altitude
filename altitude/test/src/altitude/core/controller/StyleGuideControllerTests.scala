@@ -161,6 +161,40 @@ object DevApp extends cask.Main:
     }
   }
 
+  test("The style guide shows the triaged marker on folder and Location rows, and Triage's row with its sort button") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The page holds a folder tree and a Location list specimen inside the IDs their rules are scoped by, with a Triaged folder,
+     * a Triaged Location and a Triaged Category marked by `data-is-triaged`, each naming itself in hidden text. It holds Triage's
+     * row (`#triageRow`) ending with the button that moves assets out of Triage (`#sortOutOfTriage`), a small success action
+     * button with a static label and no Alpine component, so nothing binds to it.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+
+        page should include("""<div id="rootFolderList" class="folder-list">""")
+        page should include("""<div id="locationList" class="location-list">""")
+        page should include("""data-is-triaged="true"""")
+        for (term <- List("Triaged folder", "Triaged Location", "Triaged Category")) {
+          page should include(s"""<span class="visually-hidden">, $term</span>""")
+        }
+        page should include("""<div id="triageRow">""")
+        page should include(
+          """<button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>""")
+    }
+  }
+
   test("The sample dialog renders, and submitting it validates the name without persisting anything") {
 
     /**

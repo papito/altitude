@@ -12,7 +12,8 @@ object Location:
 /**
  * A row of the `location` table: a category (a named container one level deep, with no pin and no assets) or a Location (a pin,
  * optionally under a category). Both kinds share one name pool per repository. An asset can be in any number of Locations.
- * `numOfAssets` and `categoryName` are computed on read and never stored.
+ * `isTriaged` says whether the row, of either kind, is a Triaged Location (`CONTEXT.md`). `numOfAssets` and `categoryName` are
+ * computed on read and never stored.
  */
 case class Location(
     id: Option[String] = None,
@@ -21,6 +22,7 @@ case class Location(
     categoryId: Option[String] = None,
     latitude: Option[Double] = None,
     longitude: Option[Double] = None,
+    isTriaged: Boolean = false,
     numOfAssets: Int = 0,
     categoryName: Option[String] = None)
   extends BaseModel

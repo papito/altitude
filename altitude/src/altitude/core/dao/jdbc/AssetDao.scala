@@ -326,6 +326,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToMove(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = None)
 
+  override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
+    lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
+
   override def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(true))
 
@@ -398,6 +401,20 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          $forKeyShare
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))): Unit
+
+  override def anySorted(assetIds: Set[String]): Boolean =
+    if assetIds.isEmpty then return false
+
+    val sql = s"""
+      SELECT 1 AS found
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND ${FieldConst.Asset.IS_TRIAGED} = FALSE
+       LIMIT 1
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).nonEmpty
 
   override def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset] =
     if assetIds.isEmpty && sequenceIds.isEmpty then return List.empty[Asset]
@@ -711,7 +728,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def setSequence(assetIds: Set[String], sequenceId: String): Int =
     if assetIds.isEmpty then return 0
 
-    // Only a row still in triage takes a Sequence: a candidate a move sorted meanwhile is left as it is
+    // Only a row still in triage takes a Sequence: a candidate sorted out of triage meanwhile is left as it is
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.SEQUENCE_ID} = ?

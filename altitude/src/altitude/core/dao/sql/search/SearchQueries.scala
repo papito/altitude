@@ -29,6 +29,7 @@ import altitude.core.dao.sql.tables.LocationAssetRow
 import altitude.core.dao.sql.tables.LocationRow
 import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
+import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
@@ -84,8 +85,7 @@ object SearchQueries:
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
-      .filterIf(query.subset.contains(TriageSubset.UnknownPeople))(asset => unknownPeopleFilter(engine, asset))
-      .filterIf(query.subset.contains(TriageSubset.NoLocation))(asset => noLocationFilter(engine, asset.id))
+      .filterIf(query.subset.isDefined)(asset => subsetFilter(engine, asset, repositoryId, query.subset.get))
       .filterIf(query.bbox.isDefined)(asset => bboxFilter(engine, asset, query, repositoryId, query.bbox.get))
       .filterIf(query.described.isDefined)(
         asset => Expr[Boolean](implicit ctx => sql"${asset.id} IN (SELECT id FROM ${SqlStr.raw(DescribedRow.tableName)})"))
@@ -103,16 +103,18 @@ object SearchQueries:
       .map(person => (person.id, person.name))
 
   /**
-   * How many assets each folder holds itself: the default view's matches grouped by folder, so a count is what clicking the
-   * folder shows. It reads the capture-day index alone, which carries the folder.
+   * How many assets each folder holds itself: the repository view's matches grouped by folder, the triaged assets among them only
+   * `withTriaged`, so a count is what clicking the folder shows in Browse with "Show triaged items" in that position. It reads
+   * the capture-day index alone, which carries the folder and the triage flag.
    */
   def folderCounts(
       engine: SearchDialect,
-      repositoryId: String): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
+      repositoryId: String,
+      withTriaged: Boolean): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
     import engine.dialect.*
 
-    val defaultView = new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> false))
-    matching(engine, defaultView, repositoryId).groupBy(_.folderId)(_.size)
+    val repositoryView = new SearchQuery(params = SearchQuery.repositoryView(withTriaged))
+    matching(engine, repositoryView, repositoryId).groupBy(_.folderId)(_.size)
 
   /** The exact count of every match, uncapped */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
@@ -131,6 +133,36 @@ object SearchQueries:
       repositoryId,
       Nil,
       sql"SELECT count(*) FROM (${cappedIds(engine, matching(engine, query, repositoryId), query.totalCap)}) AS m")
+
+  /** The ID of every match, uncapped and in no order: the rows [[count]] counts */
+  def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
+
+  /**
+   * How many matches have each set of Triage to-dos: a row per mask of them that some match has ([[todoMask]]), and how many
+   * matches have it. One pass over the matches counts the search and each of its Triage subsets, by the very filters that search
+   * under each subset, so no count can disagree with its subset's search ([[TriageSubset.ofMask]] reads a mask back).
+   */
+  def todoCounts(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    import engine.dialect.*
+
+    val masks = matching(engine, query, repositoryId).map(asset => todoMask(engine, asset, repositoryId)).subquery
+    val counted = masks.groupBy(mask => mask)(_.size)
+    statement(engine, query, repositoryId, Nil, Db.render(counted, engine.dialect).withCompleteQuery(false))
+
+  /**
+   * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
+   * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
+   * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
+   * one set, whatever their number.
+   */
+  def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
+    import engine.dialect.*
+
+    val masks = matching(engine, query, repositoryId)
+      .filter(asset => Columns.isInSet(asset.id, assetIds, engine.dialect))
+      .map(asset => (asset.id, todoMask(engine, asset, repositoryId)))
+    statement(engine, query, repositoryId, Nil, Db.render(masks, engine.dialect).withCompleteQuery(false))
 
   /**
    * How many matches carry a SigLIP 2 embedding, capped as [[cappedCount]] is: whether a Describe search's candidates are few
@@ -529,7 +561,7 @@ object SearchQueries:
    * Groups are ordered by the Sequence's first capture, oldest first, then its ID, then the sort, then the asset ID. That first
    * capture is over every frame carrying the Sequence, the trash's included, whatever the search matches of it, so a recycle or a
    * restore never moves a group between pages: a moved group would repeat frames already shown or skip a group not yet shown. It
-   * still moves when the frames carrying it change: a move out of triage of its earliest frames (which clears their Sequence), a
+   * still moves when the frames carrying it change: a sort out of triage of its earliest frames (which clears their Sequence), a
    * Curation Undo putting an earlier Pick back, a merge at import (an earlier Sequence's frames join) and a purge, which deletes
    * rows. Then a group already shown can come again after the cursor; the grid drops a cell it already shows as a page lands
    * (`dropRepeatedCells` in `infinite-scroll.js`). The header names the Sequence by it. `sequence_frames` ([[SequenceFrameRow]])
@@ -559,7 +591,7 @@ object SearchQueries:
 
     /**
      * Rows strictly after the anchor: its own Sequence's rows after it by sort, or a later group. A Sequence is told by its ID
-     * before its first capture, which a move out of triage, an Undo or a merge can move: the anchor's Sequence's frames already
+     * before its first capture, which a sort out of triage, an Undo or a merge can move: the anchor's Sequence's frames already
      * shown must not count as a later group, and those still to come must not be lost. A recycle or a restore moves no first
      * capture, so neither repeats nor skips a Sequence.
      */
@@ -1497,19 +1529,79 @@ object SearchQueries:
       .map(_.assetId)
       .contains(asset.id)
 
-  /** Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match */
-  private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =
+  /**
+   * The Triage to-dos a match has, as a mask: the sum of the bits (`TriageSubset.bit`) of the Triage subsets whose filters it
+   * meets, each tested once, by the filter that searches the subset ([[subsetFilter]])
+   */
+  private def todoMask(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Int] =
+    Expr[Int] {
+      implicit ctx =>
+        val terms = TriageSubset.values.toList.map {
+          subset =>
+            sql"CASE WHEN ${subsetFilter(engine, asset, repositoryId, subset)} THEN ${SqlStr.raw(subset.bit.toString)} ELSE 0 END"
+        }
+        sql"(" + SqlStr.join(terms, SqlStr.raw(" + ")) + sql")"
+    }
+
+  /** Assets with the Triage to-do of a Triage subset: each subset's one filter */
+  private def subsetFilter(
+      engine: SearchDialect,
+      asset: AssetRow[Expr],
+      repositoryId: String,
+      subset: TriageSubset): Expr[Boolean] =
+    subset match
+      case TriageSubset.NoFolder => noFolderFilter(engine, asset, repositoryId)
+      case TriageSubset.NoLocation => noLocationFilter(engine, asset.id)
+      case TriageSubset.UnknownPeople => unknownPeopleFilter(engine, asset, repositoryId)
+      case TriageSubset.NoDateTaken => noDateTakenFilter(engine, asset)
+
+  /**
+   * Assets in no folder (a triaged one not moved into one) or in the root folder, which counts as none: a move onto the tree's
+   * root puts a triaged asset there, and a sort every asset in no folder. The root folder's ID is read from the repository's row
+   * by the statement, once, as the subquery depends on nothing of the asset.
+   */
+  private def noFolderFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
+    import engine.dialect.*
+
+    val rootFolder = RepositoryRow.select.filter(repository => repository.id `=` repositoryId).map(_.rootFolderId)
+    asset.folderId.isEmpty || rootFolder.contains(asset.folderId.get)
+
+  /** Assets with no Date Taken: no capture time was found when their metadata was extracted */
+  private def noDateTakenFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =
+    import engine.dialect.*
+
+    asset.originalCreatedAt.isEmpty
+
+  /**
+   * Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match. The test is
+   * correlated with the asset: it probes the asset's own Faces in the index that leads with the asset and the Library, and their
+   * people by primary key, so it costs what the assets tested number (a page, the TODO rows' assets, triage for the summary). An
+   * uncorrelated `IN` over the Unknown people's Faces would be read whole, every Library's, wherever no planner turns it into a
+   * join: in a select list, as the mask of Triage to-dos is ([[todoMask]]). The person is a test nested in the Face's, not a
+   * join, so SQLite reads the Face first: joined, it read every live person for each asset. In a WHERE clause both engines run
+   * the test as a semi-join, still by the asset, and over a large triage PostgreSQL may hash the Library's Faces and their people
+   * once instead, its cost-based choice for a correlated test, in a select list too. The person is tested by the Library as the
+   * Face is, so that read takes the Library's Unknown people alone, from the index that leads with the Library (`person_03`),
+   * rather than every Library's.
+   */
+  private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*
 
     FaceRow.select
-      .join(PersonRow)((face, person) => face.personId `=` person.id)
       .filter {
-        (_, person) =>
-          (person.isNamed `=` false) && (person.isHidden `=` false) && (person.isDeleted `=` false) &&
-          (person.isBadMatch `=` false)
+        face =>
+          (face.assetId `=` asset.id) && (face.repositoryId `=` repositoryId) &&
+          PersonRow.select
+            .filter {
+              person =>
+                (person.id `=` face.personId) && (person.repositoryId `=` repositoryId) && (person.isNamed `=` false) &&
+                (person.isHidden `=` false) && (person.isDeleted `=` false) && (person.isBadMatch `=` false)
+            }
+            .map(_.id)
+            .nonEmpty
       }
-      .map((face, _) => face.assetId)
-      .contains(asset.id)
+      .map(_.assetId)
+      .nonEmpty
 
   /** Assets no Location points at; a GPS position of their own does not count */
   private def noLocationFilter(engine: SearchDialect, id: Expr[String]): Expr[Boolean] =

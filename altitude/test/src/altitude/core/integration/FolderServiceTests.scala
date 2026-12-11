@@ -66,6 +66,9 @@ import altitude.core.util.NameKey
     val folder1_2: Folder = testApp.service.folder.add(name = "folder1_2", parentId = folder1.id)
   }
 
+  /** The names of the context repository's Triaged folders, live or recycled */
+  private def triaged: Set[String] = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name).toSet
+
   test("Invalid folder names should fail") {
 
     /**
@@ -107,6 +110,432 @@ import altitude.core.util.NameKey
 
     val folder2: Folder = testApp.service.folder.add(" Folder one \n")
     folder2.name shouldEqual "Folder one"
+  }
+
+  test("A folder is stored with its triaged flag, off unless the folder carries it") {
+
+    /**
+     * Setup:
+     *
+     * A folder added by name, and under it a folder added as a model that carries the triaged flag.
+     *
+     * Assertions:
+     *
+     * The first is read back not triaged and the second triaged, each by its ID and in the list of every folder, so the two reads
+     * of a folder row agree.
+     *
+     * Edge cases:
+     *
+     * The repository's root folder is not triaged.
+     */
+    val folders = testApp.service.folder
+    val plain: Folder = folders.add("Plain")
+    val triaged: Folder = folders.add(Folder(name = "Triaged", parentId = plain.persistedId, isTriaged = true))
+
+    val listed = folders.getAll.map(folder => folder.persistedId -> folder.isTriaged).toMap
+
+    plain.isTriaged shouldBe false
+    folders.getById(plain.persistedId).isTriaged shouldBe false
+    listed(plain.persistedId) shouldBe false
+    listed(testContext.repository.rootFolderId) shouldBe false
+
+    triaged.isTriaged shouldBe true
+    folders.getById(triaged.persistedId).isTriaged shouldBe true
+    listed(triaged.persistedId) shouldBe true
+  }
+
+  test("A folder added in Triage is a Triaged folder, and one added in Browse is not") {
+
+    /**
+     * Setup:
+     *
+     * Trips added in Triage with Beach added in Triage under it, Work added in Browse with Drafts added in Triage under it, and
+     * Archive added with no word of where it is added from.
+     *
+     * Assertions:
+     *
+     * Trips, Beach and Drafts are answered and stored triaged; Work and Archive are not, so an add that says nothing is Browse's.
+     *
+     * Edge cases:
+     *
+     * A Triaged folder under a folder of Browse leaves that folder as it is: Work stays out of Triage's alone.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    val work = folders.add("Work", fromTriage = false)
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+    val archive = folders.add("Archive")
+
+    for (folder <- List(trips, beach, drafts)) withClue(s"${folder.name}: ") {
+      folder.isTriaged shouldBe true
+      folders.getById(folder.persistedId).isTriaged shouldBe true
+    }
+
+    for (folder <- List(work, archive)) withClue(s"${folder.name}: ") {
+      folder.isTriaged shouldBe false
+      folders.getById(folder.persistedId).isTriaged shouldBe false
+    }
+  }
+
+  test("A folder added in Browse under the name of a Triaged folder is that folder, in Browse with the folders above it") {
+
+    /**
+     * Setup:
+     *
+     * Trips, 2024 under it and Beach under 2024, all added in Triage, with a second Triaged folder, Notes, under Trips. BEACH is
+     * then added in Browse under 2024.
+     *
+     * Assertions:
+     *
+     * The add answers Beach itself as adopted, under its own name and no longer triaged, and adds no folder. 2024 and Trips are
+     * no longer triaged either, so nothing of Browse is under a Triaged folder.
+     *
+     * Edge cases:
+     *
+     * Notes, which is not above Beach, stays triaged. Adding the name in Browse once more is a plain duplicate, with no word of
+     * Triage.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val notes = folders.add("Notes", trips.id, fromTriage = true)
+    val before = folders.getAll.size
+
+    val added = folders.addOrAdopt("BEACH", year.id)
+
+    added.adopted shouldBe true
+    added.row.persistedId shouldBe beach.persistedId
+    added.row.name shouldBe "Beach"
+    added.row.isTriaged shouldBe false
+    folders.getAll.size shouldBe before
+    for (folder <- List(beach, year, trips)) withClue(s"${folder.name}: ") {
+      folders.getById(folder.persistedId).isTriaged shouldBe false
+    }
+    folders.getById(notes.persistedId).isTriaged shouldBe true
+
+    intercept[DuplicateException](folders.addOrAdopt("Beach", year.id)).message shouldBe None
+  }
+
+  test("A name a live folder holds is a duplicate in Triage, and in Browse unless the holder is a Triaged folder") {
+
+    /**
+     * Setup:
+     *
+     * Work, added in Browse, and Drafts, added in Triage, at the top level.
+     *
+     * Assertions:
+     *
+     * Adding either name in Triage, which lists both, is a duplicate, and so is adding Work's in Browse; the refusal for Drafts'
+     * name says a Triaged folder holds it, and the one for Work's says nothing of Triage. An add that is not adopted says so: a
+     * new folder in Browse is answered as not adopted.
+     *
+     * Edge cases:
+     *
+     * The names differ from the holders' by case. Drafts is still triaged after its name was refused in Triage, and no folder was
+     * added.
+     */
+    val folders = testApp.service.folder
+    folders.add("Work")
+    val drafts = folders.add("Drafts", fromTriage = true)
+
+    intercept[DuplicateException](folders.add("WORK", fromTriage = true)).message shouldBe None
+    intercept[DuplicateException](folders.add("WORK")).message shouldBe None
+    intercept[DuplicateException](folders.add("DRAFTS", fromTriage = true)).message shouldBe
+      Some(Const.Msg.Err.FOLDER_NAME_TRIAGED)
+
+    folders.getById(drafts.persistedId).isTriaged shouldBe true
+    folders.addOrAdopt("New").adopted shouldBe false
+    folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Drafts", "New", "Work")
+  }
+
+  test("A deleted folder added again by name keeps its triaged flag in Triage and enters Browse when added in Browse") {
+
+    /**
+     * Setup:
+     *
+     * Trips, added in Triage, holding Beach and Hills, both added in Triage and then deleted, and Work, added in Browse and then
+     * deleted. Beach is added again in Triage, Hills in Browse and Work in Triage.
+     *
+     * Assertions:
+     *
+     * Each add answers the deleted folder restored, none as adopted, since none was listed anywhere but the Trash. Beach is still
+     * a Triaged folder, and Trips with it. Hills is no longer triaged, and neither is Trips above it from then on.
+     *
+     * Edge cases:
+     *
+     * Work, a folder of Browse before its delete, is not triaged for being restored from Triage: the flag is only ever set on a
+     * new folder.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    val hills = folders.add("Hills", trips.id, fromTriage = true)
+    val work = folders.add("Work")
+    for (folder <- List(beach, hills, work)) testApp.service.library.deleteFolderById(folder.persistedId)
+
+    val beachAgain = folders.addOrAdopt("Beach", trips.id, fromTriage = true)
+
+    beachAgain.adopted shouldBe false
+    beachAgain.row.persistedId shouldBe beach.persistedId
+    beachAgain.row.isTriaged shouldBe true
+    folders.getById(beach.persistedId).isRecycled shouldBe false
+    folders.getById(beach.persistedId).isTriaged shouldBe true
+    folders.getById(trips.persistedId).isTriaged shouldBe true
+
+    val hillsAgain = folders.addOrAdopt("Hills", trips.id)
+
+    hillsAgain.adopted shouldBe false
+    hillsAgain.row.persistedId shouldBe hills.persistedId
+    hillsAgain.row.isTriaged shouldBe false
+    folders.getById(hills.persistedId).isRecycled shouldBe false
+    folders.getById(hills.persistedId).isTriaged shouldBe false
+    folders.getById(trips.persistedId).isTriaged shouldBe false
+    folders.getById(beach.persistedId).isTriaged shouldBe true
+
+    val workAgain = folders.addOrAdopt("Work", fromTriage = true)
+
+    workAgain.adopted shouldBe false
+    workAgain.row.persistedId shouldBe work.persistedId
+    workAgain.row.isTriaged shouldBe false
+    folders.getById(work.persistedId).isTriaged shouldBe false
+  }
+
+  test("A folder renamed or moved onto the name of a Triaged folder is refused, and the refusal says so") {
+
+    /**
+     * Setup:
+     *
+     * At the top level Work and Box, added in Browse, and Drafts, added in Triage; under Box a folder Work added in Triage.
+     *
+     * Assertions:
+     *
+     * Renaming the top-level Work to Drafts' name, and moving it into Box, where the Triaged folder Work holds its name, are
+     * duplicates whose message says a Triaged folder holds the name. Nothing is renamed, moved or adopted: both holders are still
+     * triaged.
+     *
+     * Edge cases:
+     *
+     * Renaming Work to Box's name, a folder of Browse, is a duplicate that says nothing of Triage. Drafts takes another case of
+     * its own name and stays triaged.
+     */
+    val folders = testApp.service.folder
+    val work = folders.add("Work")
+    val box = folders.add("Box")
+    val drafts = folders.add("Drafts", fromTriage = true)
+    val boxed = folders.add("Work", box.id, fromTriage = true)
+    val heldInTriage = Some(Const.Msg.Err.FOLDER_NAME_TRIAGED)
+
+    intercept[DuplicateException](folders.rename(work.persistedId, "drafts")).message shouldBe heldInTriage
+    intercept[DuplicateException](folders.move(work.persistedId, box.persistedId)).message shouldBe heldInTriage
+    intercept[DuplicateException](folders.rename(work.persistedId, "BOX")).message shouldBe None
+
+    folders.getById(work.persistedId).name shouldBe "Work"
+    folders.getById(work.persistedId).parentId shouldBe testContext.repository.rootFolderId
+    folders.getById(drafts.persistedId).isTriaged shouldBe true
+    folders.getById(boxed.persistedId).isTriaged shouldBe true
+
+    folders.rename(drafts.persistedId, "DRAFTS")
+    folders.getById(drafts.persistedId).name shouldBe "DRAFTS"
+    folders.getById(drafts.persistedId).isTriaged shouldBe true
+  }
+
+  test("Entering Browse clears the triaged flag of the folders and of every folder above them, writing only flagged ones") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: Trips holding 2024 holding Beach, Notes beside 2024, and Loose at the top level. Added in Browse: Work,
+     * holding Drafts added in Triage. A second repository holds a Triaged folder of its own. Beach and Drafts enter Browse.
+     *
+     * Assertions:
+     *
+     * Four folders are written and are no longer triaged: Beach, 2024 and Trips above it, and Drafts. Work, never triaged, is not
+     * counted. Notes and Loose, neither named nor above a named folder, stay triaged.
+     *
+     * Edge cases:
+     *
+     * Entering again writes nothing, as do no folders at all, an unknown ID and the other repository's folder, which stays
+     * triaged.
+     */
+    val folders = testApp.service.folder
+    val firstRepo: Repository = testContext.repository
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val notes = folders.add("Notes", trips.id, fromTriage = true)
+    val loose = folders.add("Loose", fromTriage = true)
+    val work = folders.add("Work")
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+
+    val secondRepo: Repository = testContext.persistRepository()
+    switchContextRepo(secondRepo)
+    val foreign = folders.add("Foreign", fromTriage = true)
+    switchContextRepo(firstRepo)
+
+    val entering = Set(beach.persistedId, drafts.persistedId)
+    folders.enterBrowse(entering) shouldBe 4
+
+    triaged shouldBe Set("Notes", "Loose")
+    folders.getById(work.persistedId).isTriaged shouldBe false
+
+    folders.enterBrowse(entering) shouldBe 0
+    folders.enterBrowse(Set.empty) shouldBe 0
+    folders.enterBrowse(Set(java.util.UUID.randomUUID.toString, foreign.persistedId)) shouldBe 0
+    triaged shouldBe Set("Notes", "Loose")
+
+    switchContextRepo(secondRepo)
+    folders.getById(foreign.persistedId).isTriaged shouldBe true
+  }
+
+  test("Entering Browse ends on a cycle stored in the tree") {
+
+    /**
+     * Setup:
+     *
+     * Alpha holding Beta, both added in Triage, with Alpha's parent then set to Beta in the database, so the two are each other's
+     * parent; Alpha's parent is put back afterwards, as the bundle's database outlives the test.
+     *
+     * Assertions:
+     *
+     * Beta enters Browse and the write ends: both folders are written once and are no longer triaged.
+     */
+    val folders = testApp.service.folder
+    val alpha = folders.add("Alpha", fromTriage = true)
+    val beta = folders.add("Beta", alpha.id, fromTriage = true)
+    def parentOfAlpha(parentId: String): Unit =
+      testApp.txManager.withTransaction(update("UPDATE folder SET parent_id = ? WHERE id = ?", parentId, alpha.persistedId))
+    parentOfAlpha(beta.persistedId)
+
+    try {
+      endingWrite(folders.enterBrowse(Set(beta.persistedId))) shouldBe 2
+      folders.getAll.filter(_.isTriaged) shouldBe Nil
+    } finally parentOfAlpha(alpha.parentId)
+  }
+
+  test("A folder added in Browse under a Triaged folder takes it and every folder above it into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024 and Notes, all added in Triage. Beach is added in Triage under 2024, and then Hills in Browse under
+     * 2024.
+     *
+     * Assertions:
+     *
+     * Hills is a folder of Browse, and 2024 and Trips above it are no longer triaged, so nothing of Browse is under a Triaged
+     * folder.
+     *
+     * Edge cases:
+     *
+     * The add made in Triage took nothing into Browse: Trips, 2024, Notes and Beach were all still triaged after it. Beach and
+     * Notes, which are not above Hills, stay triaged, and the root folder is never triaged.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    folders.add("Notes", trips.id, fromTriage = true)
+
+    folders.add("Beach", year.id, fromTriage = true)
+    triaged shouldBe Set("Trips", "2024", "Notes", "Beach")
+
+    val hills = folders.add("Hills", year.id)
+
+    hills.isTriaged shouldBe false
+    triaged shouldBe Set("Notes", "Beach")
+    folders.getById(testContext.repository.rootFolderId).isTriaged shouldBe false
+  }
+
+  test("A folder of Browse moved under a Triaged folder takes it and the folders above it into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, and Loose at the top level, all added in Triage; Archive and Work at the top level, added in Browse.
+     * Loose is moved into Archive and then into 2024. A second Loose is added in Browse at the top level and moved into 2024.
+     * Work is then moved into 2024.
+     *
+     * Assertions:
+     *
+     * Work's move takes 2024 and Trips into Browse: neither is triaged after it, and Work is under 2024.
+     *
+     * Edge cases:
+     *
+     * A Triaged folder moved stays triaged and takes nothing into Browse: after Loose's two moves Loose, 2024 and Trips are still
+     * triaged, and Archive, a folder of Browse, held a Triaged folder meanwhile. The second Loose's move is refused, as the
+     * Triaged folder Loose holds its name in 2024, and a refused move takes nothing into Browse either. Loose is still triaged
+     * under 2024 once 2024 is in Browse.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val loose = folders.add("Loose", fromTriage = true)
+    val archive = folders.add("Archive")
+    val work = folders.add("Work")
+
+    folders.move(loose.persistedId, archive.persistedId)
+    triaged shouldBe Set("Trips", "2024", "Loose")
+    folders.move(loose.persistedId, year.persistedId)
+    triaged shouldBe Set("Trips", "2024", "Loose")
+
+    val secondLoose = folders.add("Loose")
+    intercept[DuplicateException](folders.move(secondLoose.persistedId, year.persistedId)).message shouldBe
+      Some(Const.Msg.Err.FOLDER_NAME_TRIAGED)
+    triaged shouldBe Set("Trips", "2024", "Loose")
+
+    folders.move(work.persistedId, year.persistedId)
+
+    folders.getById(work.persistedId).parentId shouldBe year.persistedId
+    triaged shouldBe Set("Loose")
+    folders.getById(loose.persistedId).isTriaged shouldBe true
+    folders.getById(secondLoose.persistedId).isTriaged shouldBe false
+  }
+
+  test("Ensuring a path takes the folder it ends at and every folder above it into Browse") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: Trips holding 2024 and Notes, and 2024 holding Beach, which holds Dunes, and Hills, which is then deleted.
+     * The path 2024 / Hills / Ridge is ensured under Trips, then no names under Beach, and then a path with a name the folder
+     * rule refuses under Dunes.
+     *
+     * Assertions:
+     *
+     * The first path reuses 2024, restores Hills and adds Ridge, a folder of Browse: Hills, 2024 and Trips are no longer triaged.
+     * Ensuring no names under Beach answers Beach itself, which enters Browse, as an import sorts its file into it.
+     *
+     * Edge cases:
+     *
+     * Notes, Beach and Dunes, none of them on the first path, were still triaged after it, and Dunes, below Beach, stays triaged
+     * after the second. The refused path adds nothing and leaves Dunes triaged.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    folders.add("Notes", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val dunes = folders.add("Dunes", beach.id, fromTriage = true)
+    val hills = folders.add("Hills", year.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+
+    val ridge = folders.ensurePath(trips.persistedId, Seq("2024", "Hills", "Ridge"))
+
+    ridge.isTriaged shouldBe false
+    folders.getPath(ridge.persistedId).map(_.name) shouldBe List("Trips", "2024", "Hills", "Ridge")
+    folders.getById(hills.persistedId).isRecycled shouldBe false
+    triaged shouldBe Set("Notes", "Beach", "Dunes")
+
+    val ended = folders.ensurePath(beach.persistedId, Nil)
+
+    (ended.persistedId, ended.isTriaged) shouldBe (beach.persistedId, false)
+    triaged shouldBe Set("Notes", "Dunes")
+
+    val before = folders.getAll.size
+    intercept[ValidationException](folders.ensurePath(dunes.persistedId, Seq("Shells", "  ")))
+    folders.getAll.size shouldBe before
+    triaged shouldBe Set("Notes", "Dunes")
   }
 
   test("Deleting a folder should also recycle all children") {
@@ -552,7 +981,7 @@ import altitude.core.util.NameKey
   private def assetCounts(tree: Folder): Map[String, Int] =
     tree.children.flatMap(assetCounts).toMap + (tree.persistedId -> tree.numOfAssets)
 
-  private def treeCounts: Map[String, Int] = assetCounts(testApp.service.folder.getTree)
+  private def treeCounts: Map[String, Int] = assetCounts(testApp.service.folder.getTree())
 
   private def rootFolderId: String = RequestContext.getRepository.rootFolderId
 
@@ -571,7 +1000,7 @@ import altitude.core.util.NameKey
     val deleted: Folder = testApp.service.folder.add("deleted")
     testApp.service.library.deleteFolderById(deleted.persistedId)
 
-    val tree: Folder = testApp.service.folder.getTree
+    val tree: Folder = testApp.service.folder.getTree()
     tree.persistedId shouldEqual rootFolderId
     tree.children.map(_.name) shouldEqual List(f.folder1.name, f.folder2.name)
     tree.numOfChildren shouldEqual 2
@@ -582,6 +1011,143 @@ import altitude.core.util.NameKey
     folder1.children.last.numOfChildren shouldEqual 0
 
     assetCounts(tree).keySet shouldNot contain(deleted.persistedId)
+  }
+
+  test("The folder tree leaves out the Triaged folders, each with the folders below it, unless it is asked for them") {
+
+    /**
+     * Setup:
+     *
+     * Archive, a folder of Browse. Work, a folder of Browse, holding Plans, added in Browse, and Drafts, added in Triage. Solo, a
+     * folder of Browse whose one folder, Notes, was added in Triage. Trips, added in Triage, with Beach below it and Dunes below
+     * Beach, both added in Triage.
+     *
+     * Assertions:
+     *
+     * The tree asked for nothing lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
+     * subtree are left out, and each folder's number of children is of those listed. Asked for the triaged ones, the tree lists
+     * every folder, each node carrying its triaged flag, and each number of children is of them all.
+     *
+     * Edge cases:
+     *
+     * Solo, whose only folder is a Triaged folder, lists with no children at all. The root folder is listed either way.
+     */
+    val folders = testApp.service.folder
+    folders.add("Archive")
+    val work = folders.add("Work")
+    folders.add("Plans", work.id)
+    folders.add("Drafts", work.id, fromTriage = true)
+    val solo = folders.add("Solo")
+    folders.add("Notes", solo.id, fromTriage = true)
+    val trips = folders.add("Trips", fromTriage = true)
+    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    folders.add("Dunes", beach.id, fromTriage = true)
+
+    /** Each folder of the tree by its path, with its number of children and whether it is a Triaged folder */
+    def listed(node: Folder, path: String = ""): Map[String, (Int, Boolean)] =
+      node.children.flatMap(child => listed(child, s"$path/${child.name}")).toMap + (path -> (node.numOfChildren, node.isTriaged))
+
+    listed(folders.getTree()) shouldBe Map(
+      "" -> (3, false),
+      "/Archive" -> (0, false),
+      "/Solo" -> (0, false),
+      "/Work" -> (1, false),
+      "/Work/Plans" -> (0, false))
+    folders.getTree(showTriaged = false) shouldBe folders.getTree()
+
+    listed(folders.getTree(showTriaged = true)) shouldBe Map(
+      "" -> (4, false),
+      "/Archive" -> (0, false),
+      "/Solo" -> (1, false),
+      "/Solo/Notes" -> (0, true),
+      "/Trips" -> (1, true),
+      "/Trips/Beach" -> (1, true),
+      "/Trips/Beach/Dunes" -> (0, true),
+      "/Work" -> (2, false),
+      "/Work/Drafts" -> (0, true),
+      "/Work/Plans" -> (0, false)
+    )
+    folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Archive", "Solo", "Trips", "Work")
+  }
+
+  /** Inserts a triaged asset and moves it into `folder`, where it stays triaged */
+  private def triagedIn(folder: Folder): Asset = {
+    val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId): Unit
+    asset
+  }
+
+  test("A Triaged folder's assets count in the folders above it only in a tree asked for the triaged folders") {
+
+    /**
+     * Setup:
+     *
+     * Work, a folder of Browse, holding one sorted asset, with Drafts, added in Triage, below it; Trips, added in Triage. Two
+     * triaged assets moved into Drafts and one into Trips, which leaves all three triaged and both folders Triaged folders.
+     *
+     * Assertions:
+     *
+     * The tree asked for nothing lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds
+     * no sorted asset, so the folders it leaves out add nothing. Asked for the triaged folders, the tree counts every live asset:
+     * two in Drafts, one in Trips, three in Work and four in the root.
+     */
+    val folders = testApp.service.folder
+    val work = folders.add("Work")
+    val drafts = folders.add("Drafts", work.id, fromTriage = true)
+    val trips = folders.add("Trips", fromTriage = true)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(work)))
+    triagedIn(drafts)
+    triagedIn(drafts)
+    triagedIn(trips)
+    triaged shouldBe Set("Drafts", "Trips")
+
+    val hidden = folders.getTree()
+    hidden.children.map(_.name) shouldBe List("Work")
+    hidden.children.head.children shouldBe Nil
+    assetCounts(hidden) shouldBe Map(rootFolderId -> 1, work.persistedId -> 1)
+
+    assetCounts(folders.getTree(showTriaged = true)) shouldBe
+      Map(rootFolderId -> 4, work.persistedId -> 3, drafts.persistedId -> 2, trips.persistedId -> 1)
+  }
+
+  test("Folder counts leave the triaged assets out unless the tree is asked for them, and never count a recycled asset") {
+
+    /**
+     * Setup:
+     *
+     * The standard folder tree, every folder of Browse. In folder1_1 a sorted asset and a triaged one moved in; in folder1 a
+     * triaged asset moved in; in folder2_1 a sorted asset and a triaged one moved in, both then recycled; a triaged asset in no
+     * folder.
+     *
+     * Assertions:
+     *
+     * The tree asked for nothing counts the sorted assets alone, what Browse finds with the triaged items hidden: one in
+     * folder1_1, folder1 and the root. Asked for the triaged folders, it counts the triaged assets too, what Browse finds with
+     * them shown: two in folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder
+     * below it.
+     *
+     * Edge cases:
+     *
+     * The recycled assets, sorted and triaged, count nowhere either way. The triaged asset in no folder counts in no folder, not
+     * even the root.
+     */
+    val f = folderHierarchyFixture
+    testContext.persistAsset(folder = Some(f.folder1_1))
+    triagedIn(f.folder1_1)
+    triagedIn(f.folder1)
+    val recycledSorted = testContext.persistAsset(folder = Some(f.folder2_1))
+    val recycledTriaged = triagedIn(f.folder2_1)
+    testApp.service.library.recycleAssets(Set(recycledSorted.persistedId, recycledTriaged.persistedId))
+    testContext.persistAsset(isTriaged = true)
+
+    /** The counts of the folders that hold any of the assets, and of the root */
+    def countsOf(tree: Folder): List[Int] = {
+      val counts = assetCounts(tree)
+      List(f.folder1_1, f.folder1, f.folder2_1, f.folder2).map(folder => counts(folder.persistedId)) :+ counts(rootFolderId)
+    }
+
+    countsOf(testApp.service.folder.getTree()) shouldBe List(1, 1, 0, 0, 1)
+    countsOf(testApp.service.folder.getTree(showTriaged = true)) shouldBe List(2, 3, 0, 0, 3)
   }
 
   test("Folder tree asset counts roll up recursively") {
@@ -699,18 +1265,18 @@ import altitude.core.util.NameKey
     /**
      * Setup:
      *
-     * The standard folder tree, with a triaged asset moved into folder1.
+     * The standard folder tree, with a triaged asset in no folder that is moved into folder1 and sorted.
      *
      * Assertions:
      *
-     * The asset counts nowhere while triaged, then in folder1 and the root.
+     * The asset counts nowhere while triaged and in no folder, then in folder1 and the root.
      */
     val f = folderHierarchyFixture
     val asset: Asset = testContext.persistAsset(isTriaged = true)
 
     treeCounts(rootFolderId) shouldEqual 0
 
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), f.folder1.persistedId)
+    sortIntoFolder(Set(asset.persistedId), f.folder1.persistedId)
 
     val counts = treeCounts
     counts(f.folder1.persistedId) shouldEqual 1
@@ -825,23 +1391,26 @@ import altitude.core.util.NameKey
     /**
      * Setup:
      *
-     * The folder-count statement explained over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
+     * The folder-count statement, of the sorted assets alone and with the triaged ones, explained over an asset seeded into 5,000
+     * copies across 500 folders, rolled back afterwards.
      *
      * Assertions:
      *
-     * The plan reads `asset_search_date_taken`, which carries the folder, and never the table: an index-only scan on PostgreSQL,
-     * a covering index on SQLite.
+     * Each plan reads `asset_search_date_taken`, which carries the folder and the triage flag, and never the table: an index-only
+     * scan on PostgreSQL, a covering index on SQLite.
      */
     val folder: Folder = testApp.service.folder.add("Trips")
     val template = testContext.persistAsset(folder = Some(folder))
     val engine = searchDialect
-    val counts =
-      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId), engine.dialect)
+    def counts(withTriaged: Boolean) =
+      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, withTriaged), engine.dialect)
         .withCompleteQuery(false)
 
-    val plan = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500))(indexOnlyPlanOf(counts, "asset"))
+    val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500)) {
+      List(false, true).map(withTriaged => indexOnlyPlanOf(counts(withTriaged), "asset"))
+    }
 
-    withClue(plan) {
+    for (plan <- plans) withClue(plan) {
       if (isPostgres) plan should include("Index Only Scan using asset_search_date_taken")
       else plan should include("USING COVERING INDEX asset_search_date_taken")
     }
@@ -1186,7 +1755,7 @@ import altitude.core.util.NameKey
     folders.getById(trips.persistedId).isRecycled shouldBe false
     folders.getById(trips.persistedId).name shouldBe "TRIPS"
     folders.getById(beach.persistedId).isRecycled shouldBe true
-    folders.getTree.children.map(_.name) shouldBe List("TRIPS")
+    folders.getTree().children.map(_.name) shouldBe List("TRIPS")
 
     intercept[DuplicateException](folders.add("Trips"))
   }
@@ -1484,25 +2053,33 @@ import altitude.core.util.NameKey
     folders.getById(trips.persistedId).name shouldBe longKeyName(60) + "x" * 16 + " (2)"
   }
 
-  /** The live children of the folder, sorted by name, as the folder tree has them; none for a folder not in it */
+  /**
+   * The live children of the folder, Triaged folders among them, sorted by name, as the folder tree asked for every folder has
+   * them; none for a folder not in it
+   */
   private def childrenOf(folderId: String): List[Folder] = {
     def find(node: Folder): Option[Folder] =
       if (node.persistedId == folderId) Some(node) else node.children.view.flatMap(find).headOption
-    find(testApp.service.folder.getTree).map(_.children).getOrElse(Nil)
+    find(testApp.service.folder.getTree(showTriaged = true)).map(_.children).getOrElse(Nil)
   }
 
   /**
    * Runs `read` in a read transaction of its own, cancelling its statement after ten seconds, so a recursion that never ends
    * fails the test instead of hanging the suite
    */
-  private def ending[T](read: => T): T =
-    testApp.txManager.asReadOnly {
-      val conn = RequestContext.getConn
-      val cancel: Signaler = (_: Thread) =>
-        testApp.dataSourceType match {
-          case Const.DbEngineName.POSTGRES => conn.unwrap(classOf[org.postgresql.core.BaseConnection]).cancelQuery()
-          case _ => conn.unwrap(classOf[org.sqlite.SQLiteConnection]).getDatabase.interrupt()
-        }
-      failAfter(Span(10, Seconds))(read)(using cancel)
-    }
+  private def ending[T](read: => T): T = testApp.txManager.asReadOnly(cancelledAfterTenSeconds(read))
+
+  /** [[ending]] for a write, in a write transaction of its own */
+  private def endingWrite[T](write: => T): T = testApp.txManager.withTransaction(cancelledAfterTenSeconds(write))
+
+  /** Runs `statement` on the transaction's connection, cancelling it after ten seconds */
+  private def cancelledAfterTenSeconds[T](statement: => T): T = {
+    val conn = RequestContext.getConn
+    val cancel: Signaler = (_: Thread) =>
+      testApp.dataSourceType match {
+        case Const.DbEngineName.POSTGRES => conn.unwrap(classOf[org.postgresql.core.BaseConnection]).cancelQuery()
+        case _ => conn.unwrap(classOf[org.sqlite.SQLiteConnection]).getDatabase.interrupt()
+      }
+    failAfter(Span(10, Seconds))(statement)(using cancel)
+  }
 }

@@ -1,0 +1,36 @@
+@import altitude.core.Const
+@import altitude.core.RequestContext
+
+@* The confirmation of a sort of everything a search of Triage matches. `count` is how many assets the search matches now,
+   and `filters` are the search's filters by parameter name, which the submit sends back, so the server sorts what the
+   search matches by then. A sort has no way back, so the dialog names no field to focus: initial focus is on the close
+   control, and opening it cannot press the action. For the same reason a submit made while one is out is dropped
+   (`hx-sync`): htmx would otherwise queue it and send it once the first has answered, so a double click on the action
+   would sort a second time, taking what arrived in Triage in between. The bare x-data serves Cancel's Alpine handler. *@
+@(count: Int, filters: Seq[(String, String)])
+
+<form action="#"
+      id="sortTriage"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.SORT_TRIAGE_DIALOG_TITLE }"
+      data-app-success-event="TRIAGE_SORTED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-post="/htmx/triage/r/@{ RequestContext.getRepository.persistedId }/sort"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-json-enc>
+    @if(count == 0) {
+    <p>There is nothing to move out of Triage.</p>
+    } else {
+    @for((name, value) <- filters) {
+    <input type="hidden" name="@name" value="@value">
+    }
+    <p>@if(count == 1) {1 asset leaves Triage. Nothing puts it back.} else {@count assets leave Triage. Nothing puts them back.}</p>
+    <div class="actions">
+        <button type="submit" class="action-button success">@if(count == 1) {Move 1 out of Triage} else {Move all @count out of Triage}</button>
+        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    </div>
+    }
+</form>

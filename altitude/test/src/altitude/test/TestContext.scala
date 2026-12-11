@@ -50,6 +50,9 @@ import altitude.core.util.Util
 object TestContext {
   val ASSET_SIZE = 652084
 
+  /** A Date Taken, for an asset that has one: `makeAsset` gives an asset none */
+  val DATE_TAKEN: Option[LocalDateTime] = Some(LocalDateTime.parse("2024-06-15T12:00:00"))
+
   /**
    * Numbers the test JVM's fixture Libraries: a Library name is unique instance-wide (`repository_01`), and an integration
    * bundle's database keeps every test's Libraries

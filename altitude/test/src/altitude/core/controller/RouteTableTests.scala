@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.TestContext
+
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,7 +13,6 @@ import org.scalatest.matchers.should.Matchers.*
 import scala.jdk.CollectionConverters.*
 import scala.meta.*
 import scala.util.matching.Regex
-
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -31,6 +31,8 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
+
+import scala.annotation.tailrec
 
 /**
  * One table over every route of `App.allRoutes`: who may call it, and how it answers another repository's IDs. A new route fails
@@ -190,6 +192,10 @@ import altitude.core.routes.decorators.requirePermission
     }
   }
 
+  /**
+   * What every name in the other repository carries, and no answer may show. A word no page, script or message holds: the check
+   * is a plain substring match on the whole answer, so a common word such as "theirs" would fail it with nothing leaked.
+   */
   private val MARK = "Quxtheirs"
 
   // The part of a path that names its Library
@@ -318,6 +324,14 @@ import altitude.core.routes.decorators.requirePermission
             why = "assets that are not the repository's are left out, as when they are gone"
           )
         )
+    }.needs(Permission.Organize),
+    probed(PUT, "/api/asset/r/:repoId/sort") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids(fx.frames*)),
+            why = "sorting leaves out assets that are not the repository's"))
     }.needs(Permission.Organize),
     probed(DELETE, "/api/asset/r/:repoId/move") {
       fx =>
@@ -633,13 +647,35 @@ import altitude.core.routes.decorators.requirePermission
         }
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
-    probed(GET, "/htmx/triage/r/:repoId/dialogs/scope") {
+    probed(POST, "/htmx/triage/r/:repoId/todos") {
       fx =>
-        List("folderId" -> fx.folder, "personId" -> fx.person, "locationId" -> fx.location)
-          .map(filter => Probe(404, query = Map(filter)))
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids((fx.asset :: fx.recycled :: fx.frames)*)),
+            why = "assets that are not the repository's are answered with nothing of theirs (placeholders: TriageControllerTests)"
+          ))
     }.forMembers,
-    probed(GET, "/htmx/triage/r/:repoId/modals/quick-view")(
-      fx => List(Probe(404, query = Map("folderId" -> fx.folder)))).forMembers,
+    probed(GET, "/htmx/triage/r/:repoId/dialogs/sort") {
+      fx =>
+        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
+          filter =>
+            Probe(
+              200,
+              query = Map(filter),
+              why = "a scope the repository does not hold matches nothing, so the dialog counts no asset")
+        }
+    }.needs(Permission.Organize),
+    probed(POST, "/htmx/triage/r/:repoId/sort") {
+      fx =>
+        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
+          (name, id) =>
+            Probe(
+              200,
+              body = json(name -> id),
+              why = "a scope the repository does not hold matches nothing, so nothing is sorted")
+        }
+    }.needs(Permission.Organize),
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),
@@ -795,8 +831,11 @@ import altitude.core.routes.decorators.requirePermission
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /** The ID fields the route reads from its body: those its code names through `Api.Field` that are no parameter */
-    def bodyIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
+    /**
+     * The ID fields the route reads by name: those its code names through `Api.Field` that are no parameter. A route reads them
+     * from its body, a GET, which has none, from its query (`cask.QueryParams`)
+     */
+    def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
   private def endpoints: List[Endpoint] =
@@ -894,7 +933,7 @@ import altitude.core.routes.decorators.requirePermission
     )
   }
 
-  test("Every route is in the table, and every ID parameter and body ID field of a route is probed") {
+  test("Every route is in the table, and every ID parameter and ID field a route reads by name is probed") {
 
     /**
      * Setup:
@@ -905,8 +944,8 @@ import altitude.core.routes.decorators.requirePermission
      *
      * Every route is a row and every row a route. Each ID parameter of a route, in its path or query, is sent by a probe or the
      * row says why it names no row. Each ID field the route's code names through `Api.Field` and does not take as a parameter is
-     * sent in a probe's body, or the row says why it names no row or why the route ignores it. A row taking no entity ID has none
-     * of these. Every probe that expects other than a 404 says why.
+     * sent in a probe's body, or a GET's in its query, or the row says why it names no row or why the route ignores it. A row
+     * taking no entity ID has none of these. Every probe that expects other than a 404 says why.
      *
      * Edge cases:
      *
@@ -920,20 +959,23 @@ import altitude.core.routes.decorators.requirePermission
     withClue("Rows that are no route: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
 
     for (route <- routes; row <- rows.get(route.key)) withClue(s"[${route.method} ${route.path}]: ") {
-      row.ignored.keySet.diff(route.bodyIdFields) shouldBe empty
+      row.ignored.keySet.diff(route.namedIdFields) shouldBe empty
       row.ignored.values.filter(_.isEmpty) shouldBe empty
-      val bodyIdFields = route.bodyIdFields -- row.ignored.keySet
+      val namedIdFields = route.namedIdFields -- row.ignored.keySet
 
       row.ids match {
-        case Ids.NoEntity => (route.idParams ++ bodyIdFields) shouldBe empty
+        case Ids.NoEntity => (route.idParams ++ namedIdFields) shouldBe empty
         case Ids.NotEntity(params, reason) =>
-          (route.idParams ++ bodyIdFields) shouldBe params
+          (route.idParams ++ namedIdFields) shouldBe params
           reason should not be empty
         case Ids.Probed(probes) =>
           val built = probes(placeholders)
           built should not be empty
           route.idParams.diff(built.flatMap(probe => probe.path.keySet ++ probe.query.keySet).toSet) shouldBe empty
-          bodyIdFields.diff(built.flatMap(_.body.toList.flatMap(_.obj.keySet)).toSet) shouldBe empty
+          val sentByName =
+            built.flatMap(
+              probe => probe.body.toList.flatMap(_.obj.keySet) ++ (if (route.method == GET) probe.query.keySet else Nil))
+          namedIdFields.diff(sentByName.toSet) shouldBe empty
           built.filter(_.status != 404).filter(_.why.isEmpty) shouldBe empty
       }
     }
@@ -1180,8 +1222,9 @@ import altitude.core.routes.decorators.requirePermission
      * Edge cases:
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
-     * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, a folder
-     * move to a foreign parent (400), and pages that do not read the ID.
+     * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
+     * does in the sort of a whole search and its dialog, a folder move to a foreign parent (400), and pages that do not read the
+     * ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 
@@ -1281,21 +1324,28 @@ object RouteTableTests {
   /**
    * The ID-shaped `Api.Field` values the controller's method names, in its body and in every member of the controller,
    * `BaseController` or an object under `routes` that it reaches by name, transitively. A field aliasing part of `Api` (`private
-   * val fields = Api.Field.Curation`) is followed. Reading by name over-approximates, so a field the route names without acting
+   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name over-approximates, so a field the route names without acting
    * on it is one its row says it ignores.
    */
   def idFieldsOf(controller: String, method: String): Set[String] = {
     val members = routeMembers.filter(member => member.owner.forall(Set(controller, "BaseController").contains))
     val byName = members.groupBy(_.name)
-    val aliases: Map[String, List[String]] = members.flatMap {
-      case Member(name, _, field: Defn.Val) =>
-        selectPath(field.rhs).filter(path => path.headOption.contains("Api")).map(name -> _)
+    // Keyed by the owner too: controllers and their companion objects each name their own alias `fields`
+    val aliases: Map[(Option[String], String), List[String]] = members.flatMap {
+      case Member(name, owner, field: Defn.Val) =>
+        selectPath(field.rhs).filter(path => path.headOption.contains("Api")).map((owner, name) -> _)
       case _ => None
     }.toMap
 
-    def resolve(path: List[String]): Option[String] =
-      apiConstants.get(aliases.get(path.head).fold(path)(_ ++ path.tail))
+    // An alias is the one of the class or object the naming member is in, else the controller's, else `BaseController`'s or
+    // an object's. Any other order would let another owner's alias of the same name stand in, by the order the files are read
+    def resolve(owner: Option[String])(path: List[String]): Option[String] = {
+      val owners = List(owner, Some(controller), Some("BaseController"), None).distinct
+      val alias = owners.flatMap(from => aliases.get((from, path.head))).headOption
+      apiConstants.get(alias.fold(path)(_ ++ path.tail))
+    }
 
+    @tailrec
     def reached(pending: List[Member], seen: Set[Member]): Set[Member] = pending match {
       case Nil => seen
       case member :: rest if seen.contains(member) => reached(rest, seen)
@@ -1307,7 +1357,10 @@ object RouteTableTests {
     val start = members.filter(member => member.name == method && member.owner.contains(controller))
     require(start.nonEmpty, s"No method $method in $controller")
     reached(start, Set.empty)
-      .flatMap(_.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve) }.flatten)
+      .flatMap {
+        member =>
+          member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
+      }
       .filter(isIdName)
   }
 }

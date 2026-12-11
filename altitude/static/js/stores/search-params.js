@@ -41,12 +41,13 @@ const DEFAULTS = {
  *
  * The layout, the grouping and the sort survive all of them, but Relevance goes with the text and
  * Similarity with the description. The triage filter (`triaged`) survives them too, but belongs to
- * the repository view: a change of view clears it. Like the layout, it is remembered in this browser.
+ * the repository view: a change of view clears it. Like the layout, it is remembered in this browser,
+ * and a tab whose first URL named it keeps that one instead (`tabTriaged`).
  *
  * The advanced search panel combines them through `applySearchFilters`, around this table; looking
  * somewhere else clears its own parameters (`PANEL_FILTERS`) as well. Its "Search in" pick is a view
  * and a triage filter that last for its search alone: once that search is replaced, the triage filter
- * is the remembered choice again.
+ * is the remembered choice again (the tab's, while it holds one).
  *
  * A description (`describe`) searches what the other filters match, on the grid. It drops what the
  * server refuses beside it (an album, a Triage subset, the map area, the trash) and is sent without
@@ -130,9 +131,10 @@ const PARAM_NAMES = Object.keys(DEFAULTS)
  * Search parameters read out of a browser URL's query string; what the server would refuse is
  * ignored (`normalize`). A URL that says nothing of the layout gets the one last chosen in this
  * browser. For an account that sees triaged items, one that says nothing of the triage filter gets
- * the remembered choice (shown when none was made), so its repository view's requests always say
- * which; a Guest's is seeded none, without reading `localStorage`. A URL that names either wins but is
- * not remembered: only a change is (`merge`).
+ * the remembered choice (the tab's, else the browser's, shown when none was made), so its repository
+ * view's requests always say which; a Guest's is seeded none, without reading `localStorage`. A URL
+ * that names either wins but is not remembered in the browser: only a change is (`merge`). The tab's
+ * first page keeps its URL's filter for the tab (`adoptTabTriaged`, from the store's seeding).
  */
 export function seedSearchParams(search, { seesTriaged = false } = {}) {
     const urlParams = new URLSearchParams(search || "")
@@ -249,18 +251,59 @@ function rememberedLayout() {
 }
 
 /**
- * Shown until the "Show triaged items" switch is turned off: with no choice made, or anything else
- * under the key, Browse shows the triaged items too
+ * The triage filter a search falls back to: the tab's own (`tabTriaged`) while it holds one, else the
+ * browser's. Shown until the "Show triaged items" switch is turned off: with no choice made, or
+ * anything else under the key, Browse shows the triaged items too
  */
 export function rememberedTriaged() {
     const triaged = localStorage.getItem(Const.localStore.showTriaged)
 
-    return ALLOWED_VALUES.triaged.includes(triaged) ? triaged : TRIAGED.shown
+    return (
+        tabTriaged() ??
+        (ALLOWED_VALUES.triaged.includes(triaged) ? triaged : TRIAGED.shown)
+    )
+}
+
+/** What the tab holds once it follows the browser's choice rather than one of its own */
+const TAB_FOLLOWS_BROWSER = "browser"
+
+/**
+ * The tab's own triage filter, or none. A tab whose first page's URL names the filter in Browse
+ * keeps it as its own (`adoptTabTriaged`): Triage's "Show all results (in new tab)" and the Detail
+ * panel's People search open Browse with triaged items shown, and the tab goes on showing them
+ * wherever it goes, while the browser's choice stays as it was for every other tab. `sessionStorage`
+ * is the tab's own, through its reloads, and a tab a link opens starts with none.
+ */
+function tabTriaged() {
+    const triaged = sessionStorage.getItem(Const.sessionStore.showTriaged)
+
+    return ALLOWED_VALUES.triaged.includes(triaged) ? triaged : null
 }
 
 /**
- * The remembered triage filter in place of the one a search brought (the panel's pick, a URL's), which
- * lasts for its search alone. A search with none, a Guest's or another view's, gets none.
+ * On the tab's first page alone (nothing is kept yet), the filter its URL names becomes the tab's
+ * own; with none named, the tab follows the browser's. A later page's URL (a reload, a panel search
+ * sent to Browse from Triage) wins for its search alone, as before.
+ */
+function adoptTabTriaged(search, seeded) {
+    if (sessionStorage.getItem(Const.sessionStore.showTriaged) !== null) {
+        return
+    }
+
+    const named = normalize(
+        "triaged",
+        new URLSearchParams(search || "").get("triaged"),
+    )
+    // A filter named in another view is dropped from the seeded search, so it is no choice
+    const adopted =
+        named !== null && seeded.triaged === named ? named : TAB_FOLLOWS_BROWSER
+
+    sessionStorage.setItem(Const.sessionStore.showTriaged, adopted)
+}
+
+/**
+ * The remembered triage filter in place of the one a search brought (the panel's pick, a later page's
+ * URL), which lasts for its search alone. A search with none, a Guest's or another view's, gets none.
  */
 function withRememberedTriaged(params) {
     return params.triaged === null
@@ -392,18 +435,29 @@ export function createSearchParamsStore() {
     return {
         ...DEFAULTS,
 
-        /** The browser URL is authoritative exactly once, on page load; after that the store is */
+        /**
+         * The browser URL is authoritative exactly once, on page load; after that the store is. A
+         * member's tab takes its triage filter on its first page (`adoptTabTriaged`); a Guest's
+         * touches nothing kept.
+         */
         seedFromLocation(
             search = window.location.search,
             { seesTriaged = false } = {},
         ) {
-            Object.assign(this, seedSearchParams(search, { seesTriaged }))
+            const seeded = seedSearchParams(search, { seesTriaged })
+
+            if (seesTriaged) {
+                adoptTabTriaged(search, seeded)
+            }
+
+            Object.assign(this, seeded)
         },
 
         /**
          * A change of the layout or of the triage filter is remembered for the page loads to come; the
          * triage filter only when the change names it, since neither the none a change of view leaves
-         * nor the remembered one a change of place puts back is a choice.
+         * nor the remembered one a change of place puts back is a choice. Flipping the switch is the
+         * browser's choice, and the tab follows it from then on, giving up a filter of its own.
          */
         merge(changes) {
             const next = applySearchParamChanges(this.snapshot(), changes)
@@ -421,6 +475,10 @@ export function createSearchParamsStore() {
                 next.triaged !== null
             ) {
                 localStorage.setItem(Const.localStore.showTriaged, next.triaged)
+                sessionStorage.setItem(
+                    Const.sessionStore.showTriaged,
+                    TAB_FOLLOWS_BROWSER,
+                )
             }
 
             Object.assign(this, next)
@@ -494,6 +552,31 @@ export function createSearchParamsStore() {
 
         toQueryString(overrides = {}) {
             return serializeSearchParams(this.snapshot(), overrides)
+        },
+
+        /**
+         * This search as the results count it, for what acts on everything the total counts (the
+         * sort of a whole Triage search). On the map the map area narrows the crowded-pin panel
+         * alone, the results behind it counting the whole search, so it is left out there; on the
+         * grid it narrows the results and stays.
+         */
+        countedQueryString() {
+            return this.toQueryString(this.showsMap() ? { bbox: null } : {})
+        },
+
+        /**
+         * This search in Browse with its triaged assets shown, all of what narrowed Triage results
+         * are the triaged part of (Triage's "Show all results (in new tab)"). Its sort and layout go
+         * along; the grouping does not, since Sequence groups only Triage's frames. The tab it opens
+         * keeps showing the triaged items wherever it goes (`tabTriaged`).
+         */
+        allResultsQueryString() {
+            return this.toQueryString({
+                view: Const.views.repository,
+                triaged: TRIAGED.shown,
+                groupBy: null,
+                groupDirection: null,
+            })
         },
 
         /** Whether triaged items are shown: only `triaged=true` shows them, the server's rule as well */

@@ -1,11 +1,16 @@
 /**
- * Which failed Curation writes leave their outcome unknown (`altitude/static/js/alpine/components/curation-writes.js`). Run by
- * `make test-js`.
+ * Which failed Curation writes leave their outcome unknown (`altitude/static/js/alpine/components/curation-writes.js`), and
+ * that the requests' timeout (`Const.http.requestTimeoutMs`) outlasts the server's write limit. `constants.js` publishes itself
+ * on `window`, so a stand-in is in place before it is loaded. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { isOutcomeUnknown, REQUEST_TIMEOUT_MS } from "../../altitude/static/js/alpine/components/curation-writes.js"
+import { isOutcomeUnknown } from "../../altitude/static/js/alpine/components/curation-writes.js"
+
+globalThis.window = globalThis
+
+const { Const } = await import("../../altitude/static/js/constants.js")
 
 test("A write with no answer, or a gateway's, may have been saved; an answer of the server's saved nothing", () => {
     // axios: a timeout, a dropped or reset connection
@@ -20,5 +25,5 @@ test("A write with no answer, or a gateway's, may have been saved; an answer of 
 })
 
 test("The client waits longer than the server's write limit, 45 s", () => {
-    assert.ok(REQUEST_TIMEOUT_MS > 45_000)
+    assert.ok(Const.http.requestTimeoutMs > 45_000)
 })

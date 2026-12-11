@@ -4,12 +4,31 @@
 
 @(summary: TriageSummary)
 
-@* The Triage summary. A count above zero is a search trigger for its Triage subset, named by its aria-label since its text
-   is a bare number. The counts are LibraryService.triageSummary's. *@
+@* The Triage summary: the items in triage, then a sentence for each Triage to-do in their order (TriageSummary.todos). A
+   count above zero is a search trigger for its Triage subset, named by its aria-label since its text is a bare number. The
+   counts are LibraryService.triageSummary's. *@
 
 @count(n: Int) = @{ Util.count(n) }
 
-@searchLink(n: Int, label: String, subset: TriageSubset) = {<a href="#" data-app-search="click" data-app-search-subset="@{subset.apiValue}" aria-label="@label">@count(n)</a>}
+@items(n: Int) = @{ if (n == 1) "1 item" else s"${count(n)} items" }
+
+@* A to-do's sentence from its words: `none` alone at zero, else its count, linked, then `one` or `many`. `shows` ends the
+   link's name, as in "Show the 40 items in triage with no folder". *@
+@worded(subset: TriageSubset, n: Int, none: String, one: String, many: String, shows: String) = {@if(n == 0) {@none} else {<a href="#" data-app-search="click" data-app-search-subset="@{subset.apiValue}" aria-label="Show the @items(n) in triage @shows">@count(n)</a> @{if (n == 1) one else many}}}
+
+@* Each Triage to-do's words, by count; a new to-do is a case here *@
+@sentence(subset: TriageSubset, n: Int) = @{
+  subset match {
+    case TriageSubset.NoFolder =>
+      worded(subset, n, none = "All are in a folder.", one = "has no folder.", many = "have no folder.", shows = "with no folder")
+    case TriageSubset.NoLocation =>
+      worded(subset, n, none = "All have a Location.", one = "has no Location.", many = "have no Locations.", shows = "with no Location")
+    case TriageSubset.UnknownPeople =>
+      worded(subset, n, none = "None have unknown people.", one = "has unknown people.", many = "have unknown people.", shows = "with unknown people")
+    case TriageSubset.NoDateTaken =>
+      worded(subset, n, none = "All have a Date Taken.", one = "has no Date Taken.", many = "have no Date Taken.", shows = "with no Date Taken")
+  }
+}
 
 <p class="notice triage-summary">
     <i class="fas fa-info-circle" aria-hidden="true"></i>
@@ -17,20 +36,9 @@
     @if(summary.total == 0) {
         There are no items in triage.
     } else {
-        @if(summary.total == 1) {
-            There is 1 item in triage.
-        } else {
-            There are @count(summary.total) items in triage.
-        }
-        @summary.unknownPeople match {
-            case 0 => {None have unknown people.}
-            case 1 => {@searchLink(1, "Show the 1 item in triage with unknown people", TriageSubset.UnknownPeople) has unknown people.}
-            case n => {@searchLink(n, s"Show the ${count(n)} items in triage with unknown people", TriageSubset.UnknownPeople) have unknown people.}
-        }
-        @summary.noLocation match {
-            case 0 => {All have a Location.}
-            case 1 => {@searchLink(1, "Show the 1 item in triage with no Location", TriageSubset.NoLocation) has no Location.}
-            case n => {@searchLink(n, s"Show the ${count(n)} items in triage with no Location", TriageSubset.NoLocation) have no Locations.}
+        @{if (summary.total == 1) "There is" else "There are"} @items(summary.total) in triage.
+        @for((subset, n) <- summary.todos) {
+        @sentence(subset, n)
         }
     }
     </span>

@@ -62,16 +62,27 @@ trait SearchPlans { self: IntegrationTestCore =>
 
   /**
    * Adds `copies` copies of the asset, spread over `folders` new folders under the repository's root, each created a minute
-   * before the last. Each copy has its own `id`, `checksum`, `folder_id` and `created_at`.
+   * before the last. Each copy has its own `id`, `checksum`, `folder_id` and `created_at`. `prefix`, with no dash, leads the
+   * copies' and folders' IDs, so the seeds of two Libraries take IDs of their own.
    */
-  protected def seedCopies(templateId: String, copies: Int, folders: Int): Unit = {
+  protected def seedCopies(templateId: String, copies: Int, folders: Int, prefix: String = ""): Unit = {
+    require(!prefix.contains("-"), "A copy's ID has no dash")
     val (copyId, checksum, createdAt) =
       if (isPostgres)
-        ("lpad(g.n::text, 36, '0')", "lpad((1000000 + g.n)::text, 64, '0')", "created_at - g.n * interval '1 minute'")
-      else ("printf('%036d', g.n)", "printf('%064d', 1000000 + g.n)", "datetime(created_at, '-' || g.n || ' minutes')")
+        (
+          s"'$prefix' || lpad(g.n::text, ${36 - prefix.length}, '0')",
+          "lpad((1000000 + g.n)::text, 64, '0')",
+          "created_at - g.n * interval '1 minute'")
+      else
+        (
+          s"'$prefix' || printf('%0${36 - prefix.length}d', g.n)",
+          "printf('%064d', 1000000 + g.n)",
+          "datetime(created_at, '-' || g.n || ' minutes')")
     // Padded to 36 characters, as every ID is
     def folderId(n: String): String =
-      if (isPostgres) s"'seeded-folder-' || lpad(($n)::text, 22, '0')" else s"'seeded-folder-' || printf('%022d', $n)"
+      val width = 22 - prefix.length
+      if (isPostgres) s"'seeded-${prefix}folder-' || lpad(($n)::text, $width, '0')"
+      else s"'seeded-${prefix}folder-' || printf('%0${width}d', $n)"
 
     update(
       s"""WITH RECURSIVE g (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM g WHERE n < ${folders - 1})
@@ -99,14 +110,47 @@ trait SearchPlans { self: IntegrationTestCore =>
   }
 
   /**
-   * Deletes the context repository's rows [[seedCopies]] added (the copies, whose IDs have no dash, then the folders), for a test
-   * that commits its seed: the copies' and folders' IDs are the same in every test, so a row left behind fails a later seed.
+   * Adds a Face to each copy [[seedCopies]] added under `prefix` in the Face's repository: a copy of the Face, of a copy of its
+   * person, as clustering leaves many people with a few Faces each. A copied Face is not enrolled, so recognition's vector index
+   * takes none of them.
+   */
+  protected def seedFaces(templateFaceId: String, prefix: String = ""): Unit = {
+    // A copy's person and Face take the copy's ID with the first digit after the prefix replaced: 36 characters, unique across
+    // prefixes
+    def idOf(kind: String): String = s"'$prefix$kind' || substr(asset.id, ${prefix.length + 2})"
+    val copies =
+      "JOIN asset ON asset.repository_id = face.repository_id WHERE face.id = ? AND asset.id LIKE ? AND asset.id NOT LIKE '%-%'"
+
+    update(
+      s"""INSERT INTO person (id, repository_id, name, name_key, name_sort, num_of_faces, is_named, is_hidden, is_deleted,
+         |                    is_bad_match)
+         |SELECT ${idOf("p")}, person.repository_id, person.name || ' ' || asset.id, person.name_key || ' ' || asset.id,
+         |       person.name_sort, 1, person.is_named, person.is_hidden, person.is_deleted, person.is_bad_match
+         |  FROM face JOIN person ON person.id = face.person_id $copies""".stripMargin,
+      templateFaceId,
+      s"$prefix%"
+    )
+    update(
+      s"""INSERT INTO face (id, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, checksum,
+         |                  frame_time_ms, quality, is_enrolled, sharpness)
+         |SELECT ${idOf("f")}, face.repository_id, asset.id, ${idOf("p")}, face.x1, face.y1, face.width, face.height,
+         |       face.detection_score, face.features, face.checksum, face.frame_time_ms, face.quality, FALSE, face.sharpness
+         |  FROM face $copies""".stripMargin,
+      templateFaceId,
+      s"$prefix%"
+    )
+  }
+
+  /**
+   * Deletes the context repository's rows [[seedCopies]] added under any prefix (the copies, whose IDs have no dash, then the
+   * folders), for a test that commits its seed: the copies' and folders' IDs are the same in every test, so a row left behind
+   * fails a later seed. The people [[seedFaces]] adds stay, so only [[atScale]], which rolls back, seeds Faces.
    */
   protected def removeCopies(): Unit = {
     val repositoryId = RequestContext.getRepository.persistedId
     testApp.txManager.withTransaction {
       update("DELETE FROM asset WHERE repository_id = ? AND id NOT LIKE '%-%'", repositoryId)
-      update("DELETE FROM folder WHERE repository_id = ? AND id LIKE 'seeded-folder-%'", repositoryId)
+      update("DELETE FROM folder WHERE repository_id = ? AND id LIKE 'seeded-%'", repositoryId)
     }
   }
 

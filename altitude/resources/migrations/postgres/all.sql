@@ -168,6 +168,8 @@ CREATE TABLE folder (
   -- folder is recycled, never deleted on its own.
   parent_id CHAR(36) COLLATE "C" NOT NULL,
   is_recycled BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Whether it is a Triaged folder (CONTEXT.md)
+  is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, parent_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
@@ -266,7 +268,8 @@ CREATE INDEX asset_search_created ON asset (repository_id, is_recycled, is_pipel
   INCLUDE (id, is_triaged, original_created_at);
 -- The triage view: only triaged assets, by Date Imported and by capture day, so a small triage set in a large library is read
 -- without passing over the library. Neither carries the other date: only the triage view reads them, where a date range tests
--- a triage set, not the library.
+-- a triage set, not the library. The capture-day one also carries the folder, so the Triage summary reads it alone, not the
+-- table: the ID the Location and people to-dos test, the folder No folder tests and the capture time No Date Taken tests.
 CREATE INDEX asset_triage_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at) INCLUDE (id)
   WHERE is_triaged;
 CREATE INDEX asset_triage_date_taken ON asset (
@@ -452,6 +455,8 @@ CREATE TABLE location (
   name_sort BYTEA NOT NULL,
   latitude DOUBLE PRECISION,
   longitude DOUBLE PRECISION,
+  -- Whether it is a Triaged Location (CONTEXT.md), which either kind can be
+  is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (kind IN ('category', 'location')),
   CHECK (kind <> 'category' OR (category_id IS NULL AND latitude IS NULL AND longitude IS NULL)),
   CHECK (kind <> 'location' OR (latitude IS NOT NULL AND longitude IS NOT NULL)),

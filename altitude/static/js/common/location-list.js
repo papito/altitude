@@ -6,13 +6,19 @@
  * are search triggers and its row a drop zone. Locations are pointers only: nothing here moves or
  * changes an asset.
  *
+ * The list holds the Triaged Locations and the triaged Categories only where triaged assets are in
+ * scope: in Triage, and in Browse with "Show triaged items" on. It is rendered again when that
+ * changes (`fragments/explorer.js`). A triaged row is marked (`triaged-row.js`): its icon takes
+ * Triage's accent, unless it is the viewed Location, whose green wins, and in Browse its name is
+ * followed by "(triage)".
+ *
  * Expansion survives every rebuild within the page and is not persisted across page loads.
  */
 import { closeOpenContextMenu } from "../alpine/components/context-menu.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
-import { buildAssetCountEl, setAssetCount } from "./asset-count.js"
+import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
@@ -20,6 +26,7 @@ import {
 } from "./context-menu-markup.js"
 import { ModalHost } from "./modal.js"
 import { showErrorSnackBar } from "./snackbar.js"
+import { markTriagedRow } from "./triaged-row.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
 const SCOPE_MARKER = Const.attributes.viewedScope
@@ -32,11 +39,14 @@ const CATEGORY_KIND = "category"
 // never rendered
 let _reloadSeq = 0
 
+/** Fetches nothing while another explorer tab is active: the Locations tab fetches its list when shown */
 export async function reloadLocationList(repoId) {
+    if (!document.getElementById("locationList")) return
+
     const seq = ++_reloadSeq
 
     try {
-        const response = await http.get(`/api/location/r/${repoId}/list`)
+        const response = await _fetchList(repoId)
         if (seq !== _reloadSeq) return
 
         _render(response.data, repoId)
@@ -53,9 +63,10 @@ export async function reloadLocationList(repoId) {
 let _countsSeq = 0
 
 /**
- * Patches each Location row's count in place, leaving expansion, focus and open menus alone; a
- * Location the DOM lacks means a full render. Fetches nothing while another explorer tab is active,
- * and stands down if a full reload started meanwhile.
+ * Patches each Location row's count in place, leaving expansion, focus and open menus alone. A list
+ * that differs in more than its counts is rendered in full: a Triaged Location that comes to hold a
+ * sorted asset (a sort, an add) enters Browse with its Category. Fetches nothing while another
+ * explorer tab is active, and stands down if a full reload started meanwhile.
  */
 export async function refreshLocationCounts(repoId) {
     if (!document.getElementById("locationList")) return
@@ -64,13 +75,16 @@ export async function refreshLocationCounts(repoId) {
     const reloadSeqAtStart = _reloadSeq
 
     try {
-        const response = await http.get(`/api/location/r/${repoId}/list`)
+        const response = await _fetchList(repoId)
         if (seq !== _countsSeq || reloadSeqAtStart !== _reloadSeq) return
 
         const container = document.getElementById("locationList")
         if (!container) return
 
-        if (!_patchAssetCounts(response.data)) {
+        if (
+            shapeOf(response.data) !== _renderedShape ||
+            !_patchAssetCounts(response.data)
+        ) {
             _render(response.data, repoId)
         }
     } catch (error) {
@@ -120,9 +134,24 @@ export function focusAddLocationControlIfFocusLost() {
 
 // ─── rendering ──────────────────────────────────────────────────────────────
 
+/**
+ * The reloads and the count refreshes ask alike, so a refresh never patches counts of another
+ * scope into the rows. `triaged=true` only where triaged assets are in scope, never a null.
+ */
+function _fetchList(repoId) {
+    return http.get(`/api/location/r/${repoId}/list`, {
+        params: context.triagedVals(),
+    })
+}
+
+// What the rendered list was rendered from, counts aside (`shapeOf`)
+let _renderedShape = null
+
 function _render(locations, repoId) {
     const container = document.getElementById("locationList")
     if (!container) return
+
+    _renderedShape = shapeOf(locations)
 
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
     // dialog returns focus to a menu control as its operation completes)
@@ -161,6 +190,12 @@ function _ensureAddControls(repoId) {
     // Without Organize both hosts stay empty
     if (!context.holds(Const.permission.organize)) return
 
+    // The add dialogs carry the view to their adds: what is added in Triage is a Triaged Location
+    const vals = context.viewVals()
+    // "Add location" offers the triaged Categories where the list holds them, which the switch
+    // changes after the button is built
+    const liveVals = () => context.triagedVals()
+
     actionsEl.appendChild(
         buildModalTriggerCtrl({
             triggerId: "addLocationBtn",
@@ -168,6 +203,8 @@ function _ensureAddControls(repoId) {
             buttonClass: "action-button small",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
+            vals,
+            liveVals,
             host: ModalHost.general,
         }),
     )
@@ -177,6 +214,7 @@ function _ensureAddControls(repoId) {
             label: "Add category",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-category`,
+            vals,
             buttonClass: "action-button small",
         }),
     )
@@ -189,6 +227,8 @@ function _ensureAddControls(repoId) {
             buttonClass: "action-button primary",
             iconClass: "fas fa-plus",
             url: `/htmx/location/r/${repoId}/dialogs/add-location`,
+            vals,
+            liveVals,
             host: ModalHost.general,
         }),
     )
@@ -205,8 +245,8 @@ function _showAddControl(isEmpty) {
 }
 
 /**
- * Returns false as soon as a Location has no row. Rows missing from the JSON are left alone:
- * Location operations always reload the whole list.
+ * Returns false as soon as a Location has no row, as when the tab was opened again and its first
+ * render is still to come
  */
 function _patchAssetCounts(locations) {
     return locations
@@ -404,6 +444,9 @@ function _buildCategoryNode(category, children, repoId) {
         controlsEl.appendChild(nameEl)
     }
     nodeEl.appendChild(controlsEl)
+    if (category.isTriaged) {
+        markTriagedRow(nodeEl, controlsEl, "Triaged Category")
+    }
 
     if (children.length > 0) {
         const childrenEl = document.createElement("div")
@@ -481,12 +524,14 @@ function _buildLocationRow(location, repoId, isChild) {
     )
 
     rowEl.appendChild(controlsEl)
+    if (location.isTriaged) {
+        markTriagedRow(rowEl, controlsEl, "Triaged Location")
+    }
     return rowEl
 }
 
 function _buildIconEl(location, glyphClass) {
     const iconEl = document.createElement("i")
-    iconEl.id = `locationIcon-${location.id}`
     iconEl.className = `fas ${glyphClass} location-icon`
     return iconEl
 }
@@ -501,15 +546,11 @@ function _buildNameEl(location) {
 
 /**
  * Opening a Location is a search: the element declares its one parameter and
- * `search-results/search-triggers.js` combines it with the current search. The element also
- * anchors the scope dialog its click may open in Triage; its ID is stable, so a rebuild re-anchors
- * an open dialog.
+ * `search-results/search-triggers.js` combines it with the current search.
  */
 function _makeSearchTrigger(el, locationId) {
     el.setAttribute("data-app-search", "click")
     el.setAttribute("data-app-search-location-id", locationId)
-    el.style.anchorName = `--${el.id}`
-    el.dataset.appDialogAnchor = el.id
 }
 
 /**
@@ -527,7 +568,12 @@ function _buildMenuCtrl(location, repoId) {
         { label: "Delete", dialog: "delete-location" },
     ]
     if (!isCategory) {
-        actions.push({ label: "Move to category", dialog: "move-location" })
+        // Offers the triaged Categories where the list holds them
+        actions.push({
+            label: "Move to category",
+            dialog: "move-location",
+            liveVals: () => context.triagedVals(),
+        })
     }
 
     return buildContextMenuCtrl({
@@ -536,10 +582,11 @@ function _buildMenuCtrl(location, repoId) {
         ariaLabel: `Actions for ${isCategory ? "category" : "location"} ${location.name}`,
         entityAttr: Const.attributes.locationId,
         entityId: location.id,
-        actions: actions.map(({ label, dialog }) => ({
+        actions: actions.map(({ label, dialog, liveVals }) => ({
             label,
             url: `/htmx/location/r/${repoId}/dialogs/${dialog}`,
             vals: { id: location.id },
+            liveVals,
         })),
     })
 }

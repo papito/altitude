@@ -1,4 +1,3 @@
-import { Alpine } from "../../lib/alpine.esm.min.js"
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
 import Split from "../../lib/split.es.js"
@@ -124,19 +123,14 @@ export function peopleTab() {
                 return
             }
 
-            // Triage lists everyone, whatever the switch: its people may be in triaged items alone.
-            // Sent only when on: null would go out as `triaged=null`, which the server refuses
-            const showsTriaged =
-                Alpine.store(Const.state.currentView).isTriageView() ||
-                Alpine.store(Const.state.searchParams).showsTriaged()
-
             htmx.ajax("GET", `/htmx/people/r/${context.getRepoId()}/list`, {
                 target: listEl,
                 swap: "innerHTML",
                 values: {
                     pane,
                     buckets: this.bucketsOf(pane).join(","),
-                    ...(showsTriaged ? { triaged: "true" } : {}),
+                    // Triage lists everyone, whatever the switch: its people may be in triaged items alone
+                    ...context.triagedVals(),
                 },
             })
         },

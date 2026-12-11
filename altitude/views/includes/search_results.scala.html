@@ -20,10 +20,62 @@
    meaning more than the cap. `person`, `folderPath` (top-level first, empty for the root), `album`, `location` and
    `subset` are the scope the results title names, `text` its title when none is set, and `filters` a filtered search's,
    named in their place. A description makes a search a filtered one (`isDescribed`): the toolbar then offers Similarity,
-   its default order, and no Map, so it offers nothing the server refuses beside a description. *@
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None)
+   its default order, and no Map, so it offers nothing the server refuses beside a description.
+   `isNarrowed` is the server's: the results show less than the whole view, since the results title names something or a
+   map area (`#bboxScope`) bounds them. Triage's hold the Triage-only notice in place of the Triage summary, or, empty on
+   the grid, the empty state (`isEmpty`), which Browse and the Trash show too. `foundWithTriaged` says whether Browse,
+   triaged items shown, finds what empty results do not, so the empty state offers it. *@
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
+
+@* Results that find nothing: the grid says so, in Triage in place of its row. The whole of Triage keeps its row, whose
+   summary says it is empty. The map shows its own emptiness, so its results keep the row *@
+@isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
+
+@* The icon of what the results title names, shown by the title and by the empty state. A person's title shows their
+   avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's. A Triage subset
+   takes its to-do's glyph, slashed for what its assets lack (`TriageSubset.glyph`) *@
+@scopeIcon = @{
+  if (filters.isDefined) "fa-sliders-h"
+  else if (person != null) "fa-user"
+  else if (folderPath.nonEmpty) "fa-folder"
+  else if (album.isDefined) "fa-images"
+  else if (location.isDefined) "fa-map-marker-alt"
+  else if (subset.isDefined) subset.get.glyph(slashed = true)
+  else if (text.isDefined) "fa-search"
+  else "fa-map"
+}
+
+@* The empty state's icon: what narrows the results, or with nothing narrowing them the view's own, as the nav and the
+   Library menu show it *@
+@emptyIcon = @{
+  if (isNarrowed) scopeIcon
+  else if (view == Const.Search.View.TRASHBIN) "fa-trash"
+  else "fa-database"
+}
+
+@emptyHeadline = @{
+  view match {
+    case Const.Search.View.TRIAGE => "No triaged assets here"
+    case Const.Search.View.TRASHBIN => if (isNarrowed) "No recycled assets here" else "Trash is empty"
+    case _ => "No assets here"
+  }
+}
+
+@* Ghost cells are drawn behind the empty state: enough to fill its rows on the widest screen, the rest clipped *@
+@ghostCellCount = @{ 48 }
+
+@* This search in Browse with the triaged assets shown, in a new tab, as its label says, so it needs no hidden text for a
+   screen reader. Its href is the search params store's, so it names every filter of the search as the store holds it *@
+@showAllResultsLink = {<a x-data
+         :href="'/r/@{RequestContext.getRepository.persistedId}?' + $store.searchParams.allResultsQueryString()"
+         target="_blank"
+         rel="noopener">Show all results (in new tab)</a>}
+
+@* Browse's search with the triaged assets shown, in place: the ⚙ View popover's "Show triaged items" turned on, which the
+   browser remembers as it remembers the switch *@
+@showTriagedLink = {<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>}
 
 @* The effective scope of these results, as the server resolved it; the folder tree and the album list highlight the
    viewed one from it. A continuation of the grid sends the layout and grouping it was rendered with: the crowded-pin
@@ -46,34 +98,30 @@
 @* The results title: one block for every scope, which the search params' scope rules keep exclusive. A folder's title is
    the path's breadcrumb, each ancestor a search trigger for that folder. *@
 @if(filters.isDefined) {
-@includes.html.results_title("fa-sliders-h", filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE))) {
+@includes.html.results_title(scopeIcon, filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE))) {
 <span class="name">Search results</span>
 }
 } else if (person != null) {
 @htmx.html.person(person)
 } else if (folderPath.nonEmpty) {
-@includes.html.results_title("fa-folder") {
+@includes.html.results_title(scopeIcon) {
 <span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf">@{folderPath.last.name}</span></span>
 }
 } else if (album.isDefined) {
-@includes.html.results_title("fa-images", subtitle = album.get.createdAt.map(created => Html(s"Created ${includes.html.local_time(Util.instantOf(created), withTime = false)}"))) {
+@includes.html.results_title(scopeIcon, subtitle = album.get.createdAt.map(created => Html(s"Created ${includes.html.local_time(Util.instantOf(created), withTime = false)}"))) {
 <span class="name">@{album.get.name}</span>
 }
 } else if (location.isDefined) {
-@includes.html.results_title("fa-map-marker-alt", subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
+@includes.html.results_title(scopeIcon, subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
 <span class="name">@{location.get.name}</span>
 }
-} else if (subset.contains(TriageSubset.UnknownPeople)) {
-@* Font Awesome 5 Free has no person with a question mark: the incognito user stands for a person with no name *@
-@includes.html.results_title("fa-user-secret") {
-<span class="name">Unknown people</span>
-}
-} else if (subset.contains(TriageSubset.NoLocation)) {
-@includes.html.results_title("fa-map-marker-alt slashed") {
-<span class="name">No Location</span>
+} else if (subset.isDefined) {
+@* A Triage subset is titled by its to-do's name *@
+@includes.html.results_title(scopeIcon) {
+<span class="name">@{subset.get.label}</span>
 }
 } else if (text.isDefined) {
-@includes.html.results_title("fa-search", subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {
+@includes.html.results_title(scopeIcon, subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {
 <span class="query">@{text.get}</span>
 }
 }
@@ -158,15 +206,54 @@
   </div>
 </div>
 
-@* Triage's row, outside the toolbar so it scrolls away with the grid: Curation on the whole queue, whatever the search
-   shows, since only a frame in triage carries a Sequence. It waits for the count and goes at zero. It is a Curate
-   Permission's, as is every way into Curation *@
-@if(view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
-<div id="curateQueue" style="display: none" x-data x-show="$store.sequencesToCurate.hasAny">
+@* Triage's row, after the toolbar and outside it: it sticks under the toolbar while the grid scrolls, at an offset
+   js/search-results/sticky-offsets.js keeps. For the whole of Triage it holds the Triage summary
+   and Curate All, centered together. Both are about the whole of Triage, so narrowed results hold the Triage-only notice
+   in their place: the summary would count, and Curate All offer, what the results do not show. Narrowed results that
+   find nothing on the grid have no row: the empty state says what the notice would, and offers its link when it leads
+   anywhere. The summary is `hx-preserve`, so it loads once and every later search that keeps it keeps it; a search that
+   drops it drops it, and the next that renders it loads it again.
+   Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. It waits for the count
+   and goes at zero. It is a Curate Permission's, as is every way into Curation.
+   The row starts, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
+   rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
+   total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
+   held key presses it once. *@
+@if(view == Const.Search.View.TRIAGE && !isEmpty) {
+<div id="triageRow">
+  @if(RequestContext.holds(Permission.Organize) && total > 0) {
+  <button id="sortOutOfTriage"
+          type="button"
+          class="action-button small success"
+          style="display: none"
+          x-data="sortOutOfTriage"
+          x-show="isOffered"
+          x-text="label"
+          @@keydown="dropRepeat($event)"
+          @@click="request($event)"></button>
+  }
+  @if(isNarrowed) {
+  <p id="triageOnlyNotice" class="notice warning triage-only-notice">
+    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+    <span>Only showing Triage results. @showAllResultsLink</span>
+  </p>
+  } else {
+  <div id="triageSummary"
+       hx-preserve
+       hx-get="/htmx/triage/r/@{RequestContext.getRepository.persistedId}/summary"
+       hx-trigger="load"
+       hx-target="this"
+       hx-swap="innerHTML"></div>
+  @if(RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
   <button id="curateSequences"
           type="button"
           class="action-button small curate lit"
+          style="display: none"
+          x-data
+          x-show="$store.sequencesToCurate.hasAny"
           @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
+  }
+  }
 </div>
 }
 
@@ -175,6 +262,21 @@
 } else {
   <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
     @grid
+    @* Empty results: the headline under the icon of what the title names, or the view's, over ghost cells laid in the grid's
+       own columns, then, when the same search with the triaged assets shown finds something, Triage's way to Browse or
+       Browse's way to its triaged items. A status, so a screen reader announces that the search found nothing *@
+    @if(isEmpty) {
+    <div id="emptyResults" role="status">
+      <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
+      <div class="message">
+        <i class="fas @emptyIcon" aria-hidden="true"></i>
+        <p class="headline">@emptyHeadline</p>
+        @if(foundWithTriaged) {
+        <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink} else {@showTriagedLink}</p>
+        }
+      </div>
+    </div>
+    }
   </div>
 }
 </div>

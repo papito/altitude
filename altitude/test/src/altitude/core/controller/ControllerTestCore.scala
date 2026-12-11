@@ -1,6 +1,10 @@
 package altitude.core.controller
 
 import altitude.test.{ TestContext, TestFocus }
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.undertow.Undertow
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -11,17 +15,19 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
 import org.scalatest.matchers.should.Matchers.shouldBe
+import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.Using
 
 import altitude.core.{ Altitude, App, RequestContext }
 import altitude.core.Const as C
-import altitude.core.models.{ AccountType, Permissions, Repository, User }
+import altitude.core.models.{ AccountType, Asset, Permissions, Repository, SceneEmbedding, SceneEmbeddings, User }
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.Util
 
@@ -105,6 +111,41 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
     library
   }
+
+  /**
+   * How many lines starting with `prefix` the logger of `source` writes at DEBUG while the block runs, the server's requests
+   * included: what a test counts a service's calls by. Meanwhile its lines go to the count alone, not on to the console.
+   */
+  def debugLinesDuring(source: Class[?], prefix: String)(block: => Unit): Int = {
+    val logger = LoggerFactory.getLogger(source).asInstanceOf[Logger]
+    val appender = ListAppender[ILoggingEvent]()
+    val level = logger.getLevel
+    val additive = logger.isAdditive
+    appender.start()
+    logger.addAppender(appender)
+    logger.setLevel(Level.DEBUG)
+    logger.setAdditive(false)
+    try block
+    finally {
+      logger.detachAppender(appender)
+      logger.setLevel(level)
+      logger.setAdditive(additive)
+    }
+    appender.list.asScala.count(_.getFormattedMessage.startsWith(prefix))
+  }
+
+  /** The server's embedding of a description, which a Describe search's fixtures are placed around */
+  def embeddingOf(description: String): SceneEmbedding = App.altitude.describeEmbedder.embed(description).get
+
+  /**
+   * An asset with no file whose SigLIP 2 Scene embedding is at `cosine` to the description's. The default Describe match
+   * threshold is a cosine of 0.066.
+   */
+  def lookingLike(description: String, cosine: Double, seed: Int, isTriaged: Boolean = false): Asset =
+    testContext.insertAsset(
+      testContext
+        .makeAsset(isTriaged = isTriaged)
+        .copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(TestContext.atCosine(embeddingOf(description), cosine, seed)))))
 
   /** The account's last active Library, as stored */
   def lastActiveRepoIdOf(user: User): Option[String] =

@@ -375,6 +375,43 @@ object ImportControllerTests {
     }
   }
 
+  test("The Import page's destination folder fields are never offered a Triaged folder") {
+
+    /**
+     * Setup:
+     *
+     * A User holding Import and Organize in a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox,
+     * added in Triage, at the top level.
+     *
+     * Assertions:
+     *
+     * Each upload section's destination field names the folder options route and no form input to send with it. Asked as the
+     * field asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
+    val folders = testApp.service.folder
+    val scans = folders.add("Scans")
+    folders.add("Drafts", scans.id, fromTriage = true)
+    folders.add("Inbox", fromTriage = true)
+
+    withServer(App) {
+      host =>
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
+        val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
+        s"""data-options-url="$optionsUrl"""".r.findAllIn(page).size shouldBe 2
+        (page should not).include("data-options-params")
+
+        def offered(typed: String): List[String] = {
+          val options =
+            requests.get(s"$host$optionsUrl", params = Map(Api.Field.Search.QUERY_TEXT -> typed), cookies = testContext.cookies)
+          """data-option-label="([^"]*)"""".r.findAllMatchIn(options.text()).map(_.group(1)).toList
+        }
+        offered("") shouldBe List("Scans")
+        offered("drafts") shouldBe empty
+        offered("inbox") shouldBe empty
+    }
+  }
+
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(200, Millis)))(f)
 

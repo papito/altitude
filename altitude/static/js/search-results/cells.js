@@ -19,6 +19,14 @@ export function thumbnailsOf(assetId) {
     )
 }
 
+/** Every asset with a cell in the grid, once each, in grid order */
+export function loadedAssetIds() {
+    const thumbnailEls = document.querySelectorAll(
+        `#assets .cell > .drag-drop[${Const.attributes.assetId}]`,
+    )
+    return [...new Set(Array.from(thumbnailEls, (el) => el.dataset.assetId))]
+}
+
 export function assetIdOf(cellEl) {
     return (
         cellEl?.querySelector(`.drag-drop[${Const.attributes.assetId}]`)

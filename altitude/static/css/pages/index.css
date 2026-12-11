@@ -93,12 +93,6 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   border-bottom: 0;
 }
 
-/* Inset as the tab list is, so the summary's icon lines up with the first tab's */
-#triageSummary {
-  grid-column: 1 / -1;
-  margin: 0 var(--panel-padding) var(--space-4);
-}
-
 /* Centered on the tab row, inset as the tab list is */
 #dockSideMenuHost {
   align-self: center;
@@ -131,7 +125,8 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 /* The view band: the view's name down the left edge of the results, from the toolbar's bottom to the pane's. Placed in
    the results' grid area (main is its containing block), over the gutter the striped pane leaves, so it stays put while
    the results scroll; its top is anchored to the toolbar wherever that sits. The empty alternative text keeps it from
-   being announced */
+   being announced. Its borders make it wider than the gutter, so its edge lies over the left edge of Triage's row,
+   which sticks beside it: it takes the row's z-index and, later in the tree, paints over the row */
 :where(body.index) main:has(> #content:is(.triage, .trashbin)) {
   position: relative;
 }
@@ -148,6 +143,7 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 
 :where(body.index) main:has(> #content:is(.triage, .trashbin))::after {
   position: absolute;
+  z-index: 1;
   grid-area: content;
   inset: anchor(--results-toolbar bottom, 0) auto 0 0;
   width: var(--view-band-width);
@@ -182,6 +178,18 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
    pointer. Everything else that searches in Browse acts in Triage and keeps its pointer */
 :where(body.index) main:has(> #content.triage) #rootFolderList .folder.root > .controls > :is(.folder-name, .folder-icon) {
   cursor: default;
+}
+
+/* Browse lists the triaged rows beside the sorted ones, so it follows their names with "(triage)", muted like the
+   count: "Holiday (triage) (12)". Triage marks them by the icon's accent alone. Generated text, so the name element's
+   text, which the dialogs and snackbars read, stays the name; its alternative is empty, since the row already ends
+   with the glossary's term for screen readers (`js/common/triaged-row.js`). The child combinator keeps a marker to its
+   own row's name, never a folder's or a Category's below it */
+:where(body.index) main:has(> #content.repository) [data-is-triaged] > .controls :is(.folder-name, .location-name)::after {
+  content: " (triage)" / "";
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
 }
 
 /* With no orientation class of its own, the divider runs across the Dock side's axis */

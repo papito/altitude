@@ -37,14 +37,134 @@
   justify-content: flex-end;
 }
 
-/* Triage's Curate row after the toolbar: the toolbar's bottom padding is the space above its line, which stops at the side
-   padding */
-#curateQueue {
-  display: grid;
-  place-items: center;
-  margin-inline: var(--space-8);
-  padding-block: var(--space-6);
+/* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
+   js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
+   toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
+   through. What it holds sits on its center, the scale's largest step apart: the button that moves assets out of
+   Triage, then the summary and Curate All, or the Triage-only notice. The summary and the notice wrap their text and
+   the buttons keep their own width; a pane too narrow for them side by side wraps the row, the toolbar's gap between
+   its lines. The transparent top border keeps the height of the row's line */
+#triageRow {
+  position: sticky;
+  top: var(--results-toolbar-bottom, 0);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-6) var(--space-9);
+  padding: var(--space-6) var(--space-8);
+  border-top: var(--border-hairline) transparent;
+  background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
+}
+
+/* The row's line, laid over its top border and stopping at the side padding, where the background goes on to the pane's
+   edges. The toolbar's bottom padding is the space above it */
+#triageRow::before {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-8) 100%;
   border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+/* The row's text takes what its line's buttons leave, up to its own width, so the row stays centered. Its basis is
+   zero, so the row wraps only once the text at its narrowest no longer fits beside the buttons */
+#triageSummary,
+#triageOnlyNotice {
+  flex: 1 1 0;
+  max-width: max-content;
+}
+
+/* The Triage-only notice, laid out as the Triage summary is: its icon in the warning color, its text wrapping beside it.
+   A class, as the summary's is, so the style guide's specimen takes these rules */
+.triage-only-notice {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-4);
+}
+
+.triage-only-notice .fa-exclamation-triangle {
+  color: var(--warning-color);
+}
+
+/* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
+   and Triage's empty state, "Show triaged items" in Browse's */
+.triage-only-notice a,
+#emptyResults .more-results a {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Results that find nothing: a row across the grid's columns, as a subgrid, so the ghost cells sit where cells would.
+   The message is laid over them, centered on their two rows, which puts it a cell's height down, in the upper third */
+#emptyResults {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+/* Two rows of ghost cells, those past them clipped, fading out from the message */
+#emptyResults .ghost-cells {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-rows: 0;
+  overflow: clip;
+  mask-image: radial-gradient(closest-side, var(--shadow-color) 30%, transparent);
+}
+
+/* A cell's box and margin, outlined only */
+#emptyResults .ghost-cells div {
+  width: var(--cell-box);
+  height: var(--cell-box);
+  margin: var(--space-2);
+  border: var(--border-hairline-dashed) hsl(from var(--theme-neutral-3) h s l / 0.28);
+  border-radius: var(--radius);
+}
+
+/* The icon and the headline faint, in the empty state's size, with no text shadow, which would make them stand out; the
+   link's line below them at the body's. The ghost cells' mask paints them as a layer above what is not positioned, where
+   they would take the link's pointer, so the message is positioned and, later in the tree, paints and is hit above them */
+#emptyResults .message {
+  position: relative;
+  grid-area: 1 / 1 / 2 / -1;
+  place-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  padding-inline: var(--space-6);
+  text-align: center;
+  font-size: var(--font-size-empty-state);
+  color: hsl(from var(--theme-neutral-3) h s l / 0.35);
+  text-shadow: none;
+}
+
+#emptyResults .message .fas {
+  font-size: 1.4em;
+}
+
+#emptyResults .message p {
+  margin: 0;
+}
+
+#emptyResults .headline {
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  line-height: var(--line-height-tight);
+  text-wrap: balance;
+}
+
+#emptyResults .more-results {
+  font-size: var(--font-size-base);
+  color: var(--theme-neutral-3);
+}
+
+#curateSequences,
+#sortOutOfTriage {
+  flex: none;
 }
 
 #curateSequences {
@@ -165,7 +285,10 @@
   mask-repeat: no-repeat;
 }
 
-#assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata {
+/* A field shown opens every cell's strip, but for the TODO row's, which opens only the strips holding a row: an asset with
+   no Triage to-do has none, and its strip would be left empty */
+#assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata,
+#assets.show-triageTodos .cell .metadata:has(> .triageTodos) {
   display: grid;
 }
 
@@ -176,6 +299,56 @@
 #assets.show-duration .metadata > .duration,
 #assets.show-fileSize .metadata > .fileSize {
   display: block;
+}
+
+/* The TODO row (includes/todo_row), first in a Triage cell's strip: a badge per Triage to-do, with no label, from the
+   left edge the other rows' labels start at. A flex row that wraps its badges, where every other row is one ellipsized
+   line; each badge keeps its name on one line (the rows' nowrap) */
+#assets.show-triageTodos .metadata > .triageTodos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A Triage to-do's badge: its color at 18% behind its name in the color itself, darker in the light theme and lighter in
+   the dark one by its HSL lightness steps, since the plain color reads 3.0 to 3.6:1 over the tint, the strip and
+   Triage's stripes. HSL keeps the color's hue and stays in sRGB, so no step clips it. A static badge, not a chip: a
+   badge's radius, and none of the labels' tracking */
+#assets .cell .metadata .todo-badge {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-small);
+  letter-spacing: normal;
+  color: light-dark(hsl(from var(--todo-color) h s calc(l - var(--todo-step-light))), hsl(from var(--todo-color) h s calc(l + var(--todo-step-dark))));
+  background-color: hsl(from var(--todo-color) h s l / 0.18);
+}
+
+/* Each Triage to-do's color, scoped to its badges, and the two steps its name takes, in whole points of HSL lightness:
+   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1. They are measured against
+   the fill composited over the strip (--theme-secondary at 40%) on each of Triage's stripes (--theme-accent at 0.14 and
+   0.11 over --theme-neutral-2), so a change to any of those colors or the to-do's own is measured again. The steps are
+   written here alone */
+#assets .todo-badge[data-triage-todo="noFolder"] {
+  --todo-color: var(--info-color);
+  --todo-step-light: 6;
+  --todo-step-dark: 14;
+}
+
+#assets .todo-badge[data-triage-todo="noLocation"] {
+  --todo-color: var(--warning-color);
+  --todo-step-light: 8;
+  --todo-step-dark: 14;
+}
+
+#assets .todo-badge[data-triage-todo="unknownPeople"] {
+  --todo-color: var(--theme-accent);
+  --todo-step-light: 7;
+  --todo-step-dark: 23;
+}
+
+#assets .todo-badge[data-triage-todo="noDateTaken"] {
+  --todo-color: var(--error-color);
+  --todo-step-light: 8;
+  --todo-step-dark: 13;
 }
 
 #assets .cell .metadata div {
@@ -214,9 +387,9 @@
   grid-column: 1 / -1;
 }
 
-/* A group header spans the row and sticks below the results title and the toolbar. Every header sticks at the same
-   offset, so the next one paints over the previous as it arrives, which reads as a replacement only because the
-   background is opaque */
+/* A group header spans a row of the grid and sticks below the results title, the toolbar and, in Triage, Triage's row.
+   Every header sticks at the same offset, so the next one paints over the previous as it arrives, which reads as a
+   replacement only because the background is opaque */
 #assets .result-group {
   grid-column: 1 / -1;
   position: sticky;
@@ -232,7 +405,8 @@
 }
 
 /* The gap between groups hangs off the header rather than the cells above it, so the first group starts flush against
-   the controls, and a group continued onto the next page, which repeats no header, gains no gap in its middle */
+   what sticks above it, and a group continued onto the next page, which repeats no header, gains no gap in its
+   middle */
 #assets .result-group:not(:first-child) {
   margin-top: var(--space-7);
 }
@@ -318,8 +492,9 @@
   background-color: var(--warning-background-color);
 }
 
-/* Every asset in the Triage view is triaged, so the marker says nothing there */
-#content.triage #assets .cell .drag-drop .triage-marker {
+/* Every asset in the Triage view is triaged, so the "TRIAGE" marker says nothing there, and the TODO row's No Date Taken
+   says what "NO DATE" would */
+#content.triage #assets .cell .drag-drop :is(.triage-marker, .no-date-marker) {
   display: none;
 }
 

@@ -29,6 +29,11 @@ export function registerDialogKind(fragmentName, { createHandle }) {
 /**
  * `htmx:before:request` hook: captures an operation issued from a dialog fragment, or drops the
  * request when that fragment already has one pending. Returns whether it came from a dialog.
+ *
+ * A second request from the same element is not dropped here: htmx queues it behind the first (its
+ * default `hx-sync`) and issues it once the first has settled, when nothing is pending any longer,
+ * so it runs as an operation of its own. An element whose operation must not run twice declares
+ * `hx-sync="drop"`.
  */
 export function trackDialogOperationRequest(event) {
     const ctx = event.detail.ctx

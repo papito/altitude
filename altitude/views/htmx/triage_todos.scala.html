@@ -1,0 +1,13 @@
+@import altitude.core.util.TriageSubset
+
+@* The TODO rows' route's answer: an entry per asset asked for, sorted by ID, a `<template>` keyed by the asset's ID in
+   `data-app-asset-id`, that holds its TODO row (includes/todo_row), the very markup its cells have in Triage. The entry of an
+   asset with no row (no to-do, or not in Triage: sorted, recycled, another Library's or unknown) is empty, a placeholder that
+   holds nothing. An entry is keyed by the asset and not by a cell, since a grid grouped by Location holds an asset in a cell
+   per Location. The entries are templates, inert wherever the answer is parsed; the answer is read apart from the document,
+   never swapped into it. An asset with no to-do is never handed to includes/todo_row, which renders no row for it but still
+   writes its own line breaks: the placeholder holds nothing at all. *@
+@(assetIds: Seq[String], todos: Map[String, Seq[TriageSubset]])
+
+@for(assetId <- assetIds) {<template data-app-asset-id="@{assetId}">@for(its <- todos.get(assetId) if its.nonEmpty) {@includes.html.todo_row(its)}</template>
+}

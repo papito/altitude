@@ -62,6 +62,13 @@ export function registerFolderListeners(app) {
 
         // Expand the parent so the newly added folder is visible; `expand()` ignores root
         Folder.find(event.detail.parentId)?.expand()
+
+        // In Browse, a name a Triaged folder holds adds nothing: that folder enters Browse instead
+        if (event.detail.adopted) {
+            showSuccessSnackBar(
+                `Triaged folder "${event.detail.name}" already existed and is now in Browse`,
+            )
+        }
     })
 
     document.body.addEventListener(
@@ -72,7 +79,8 @@ export function registerFolderListeners(app) {
             const nameEl = document.getElementById(`folderName-${id}`)
             const name = nameEl?.innerText ?? id
 
-            // The subtree's assets were recycled, so the nav's counts change
+            // The subtree's assets were recycled, so the nav's counts change; which they were is not
+            // known here, so every loaded cell's TODO row is read again
             app.reloadNav()
             await reloadFolderTree(app.context.getRepoId())
             showSuccessSnackBar(`Folder "${name}" deleted`)

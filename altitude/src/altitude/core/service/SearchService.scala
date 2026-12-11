@@ -22,6 +22,7 @@ import altitude.core.models.NamedPath
 import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
 import altitude.core.models.Settings
+import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
@@ -47,6 +48,7 @@ import altitude.core.util.SearchText
 import altitude.core.util.SearchWords
 import altitude.core.util.SortKey
 import altitude.core.util.SortValue
+import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 import altitude.core.util.WeakerMatches
 
@@ -153,25 +155,39 @@ class SearchService(val app: Altitude):
       val allFolderIds = (folderId :: allFolders.map(_.persistedId)).toSet
       query.withFolderIds(allFolderIds)
 
-  /** The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one */
-  def folderOptions(typed: String): List[NamedPath] =
+  /**
+   * The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one, and a
+   * Triaged folder only when `showTriaged` asks for them ([[listed]]). A folder below a Triaged folder is one too, by the
+   * invariant, so leaving each out by its own flag leaves out every folder below it.
+   */
+  def folderOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
     txManager.asReadOnly {
       val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
+      // Over every folder: a Triaged folder's path can go through folders of Browse
       val path = folderPaths(folders)
-      offered(folders, typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
+      offered(listed(folders, showTriaged), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
     }
 
   /**
-   * The Locations offered for the typed text, by their own names, each with its Category's name before its own. Categories are
-   * not offered, and text naming one offers none of its Locations.
+   * The Locations offered for the typed text, by their own names, each with its Category's name before its own; a Triaged
+   * Location only when `showTriaged` asks for them ([[listed]]). Categories are not offered, and text naming one offers none of
+   * its Locations.
    */
-  def locationOptions(typed: String): List[NamedPath] =
+  def locationOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
     txManager.asReadOnly {
       val names = searchDao.searchNames(Set(SearchSource.Location, SearchSource.Category))
       val categories = names(SearchSource.Category).map(category => category.id -> category.name).toMap
-      offered(names(SearchSource.Location), typed)(location => List(location.name)).map(
+      offered(listed(names(SearchSource.Location), showTriaged), typed)(location => List(location.name)).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
+
+  /**
+   * The candidates a list of options offers a person: the Triaged folders and Triaged Locations among them only with
+   * `showTriaged`, which a caller sets only where triaged assets are in scope. A Search text resolves against them all
+   * ([[resolveText]]).
+   */
+  private def listed(names: Seq[SearchName], showTriaged: Boolean): Seq[SearchName] =
+    if showTriaged then names else names.filterNot(_.isTriaged)
 
   /**
    * The people offered for the typed text, by name: those a Search text resolves names against, each with the number of `counted`
@@ -539,9 +555,31 @@ class SearchService(val app: Altitude):
     logger.trace(s"Counted $count matching assets in ${System.currentTimeMillis - started}ms")
     count
 
-  def countByFolder(): Map[String, Int] =
+  /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
+  def triageSummary(query: SearchQuery): TriageSummary =
+    val started = System.currentTimeMillis
+    val summary = txManager.asReadOnly {
+      searchDao.triageSummary(query)
+    }
+    logger.trace(s"Counted the Triage subsets of ${summary.total} matching assets in ${System.currentTimeMillis - started}ms")
+    summary
+
+  /**
+   * The Triage to-dos of each of the given assets the search matches, in one read: the Triage subsets of the search each of them
+   * is in ([[SearchDao.triageTodos]])
+   */
+  def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]] =
+    val started = System.currentTimeMillis
+    val todos = txManager.asReadOnly {
+      searchDao.triageTodos(query, assetIds)
+    }
+    logger.trace(
+      s"Read the Triage to-dos of ${todos.size} of ${assetIds.size} matching assets in ${System.currentTimeMillis - started}ms")
+    todos
+
+  def countByFolder(withTriaged: Boolean): Map[String, Int] =
     txManager.asReadOnly {
-      searchDao.countByFolder()
+      searchDao.countByFolder(withTriaged)
     }
 
   def cappedCount(query: SearchQuery): Int =
@@ -551,6 +589,18 @@ class SearchService(val app: Altitude):
     }
     logger.trace(s"Counted $count matching assets, capped at ${query.totalCap}, in ${System.currentTimeMillis - started}ms")
     count
+
+  /**
+   * The ID of every asset the search matches, however many, for an operation on a whole search. The query's page, sort and
+   * grouping play no part.
+   */
+  def matchingIds(query: SearchQuery): Set[String] =
+    val started = System.currentTimeMillis
+    val ids = txManager.asReadOnly {
+      searchDao.matchingIds(query)
+    }
+    logger.trace(s"Read the IDs of ${ids.size} matching assets in ${System.currentTimeMillis - started}ms")
+    ids
 
   /** What the map draws for a viewport at a zoom: the cells over the plotted points in the box, and the Locations pinned in it */
   def mapCells(query: SearchQuery, bbox: BoundingBox, zoom: Int): MapCells =

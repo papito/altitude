@@ -114,27 +114,26 @@ import altitude.core.util.SequenceRule
     nineMinutesLater.sequenceId shouldBe after.sequenceId
   }
 
-  test("A candidate a concurrent move sorts is not stamped with a Sequence") {
+  test("A candidate a concurrent sort takes out of triage is not stamped with a Sequence") {
 
     /**
      * Setup:
      *
-     * Two frames of a burst imported unpaired under strict thresholds. Then, at the defaults, a move of the first out of triage
+     * Two frames of a burst imported unpaired under strict thresholds. Then, at the defaults, a sort of the first out of triage
      * held open in its own transaction while the second is assigned.
      *
      * Assertions:
      *
-     * The assignment waits on the locked candidate, and once the move commits the sorted frame is no candidate: neither frame is
+     * The assignment waits on the locked candidate, and once the sort commits the sorted frame is no candidate: neither frame is
      * in a Sequence, and the first is sorted.
      */
     val (first, second) = withStrictThresholds {
       (importFrame(frame(0)), importFrame(frame(4), taken = Some(takenAt(1))))
     }
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
-    val rootFolderId = RequestContext.getRepository.rootFolderId
 
     contend(
-      first = testApp.service.library.moveAssetsToFolder(Set(first.persistedId), rootFolderId),
+      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(stored(second)).sequenceId shouldBe None
     )
 
@@ -528,28 +527,27 @@ import altitude.core.util.SequenceRule
     stored(first).sequenceId shouldBe None
   }
 
-  test("A concurrent move of an undated candidate leaves it out of the Sequence") {
+  test("A concurrent sort of an undated candidate leaves it out of the Sequence") {
 
     /**
      * Setup:
      *
-     * Two undated burst frames imported unpaired under strict thresholds. Then, at the defaults, a move of the first out of
+     * Two undated burst frames imported unpaired under strict thresholds. Then, at the defaults, a sort of the first out of
      * triage held open in its own transaction while the second is assigned.
      *
      * Assertions:
      *
      * Neither frame ends in a Sequence, and the first is sorted. On PostgreSQL the unlocked undated read finds the first frame a
-     * match before the move commits, and the locked re-read waits on it and then leaves it out, so the second is not stamped
+     * match before the sort commits, and the locked re-read waits on it and then leaves it out, so the second is not stamped
      * alone. On SQLite the assignment waits for the one write connection and finds no candidate.
      */
     val (first, second) = withStrictThresholds {
       (importUndated(frame(0), 1), importUndated(frame(4), 2))
     }
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
-    val rootFolderId = RequestContext.getRepository.rootFolderId
 
     contend(
-      first = testApp.service.library.moveAssetsToFolder(Set(first.persistedId), rootFolderId),
+      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(second).sequenceId shouldBe None
     )
 
@@ -781,16 +779,16 @@ import altitude.core.util.SequenceRule
     stored(dated).sequenceId shouldBe None
   }
 
-  test("A move out of triage clears the moved frames' Sequence and leaves the frames that stay in it") {
+  test("Sorting out of triage clears the sorted frames' Sequence and leaves the frames that stay in it") {
 
     /**
      * Setup:
      *
-     * A burst of three frames in one Sequence, and a folder. One frame is moved to the folder, then the other two.
+     * A burst of three frames in one Sequence, and a folder. One frame is moved into the folder and sorted, then the other two.
      *
      * Assertions:
      *
-     * The moved frame is sorted with no Sequence, and the two in triage keep theirs. Once every frame has moved, no asset carries
+     * The first frame is sorted with no Sequence, and the two in triage keep theirs. Once every frame is sorted, no asset carries
      * the Sequence. A sorted frame moved again between folders stays without one.
      */
     val frames = List(
@@ -802,13 +800,13 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).sequenceId).distinct shouldBe List(sequenceId)
     val folder = testApp.service.folder.add("sorted")
 
-    testApp.service.library.moveAssetsToFolder(Set(frames.head.persistedId), folder.persistedId)
-    val moved = stored(frames.head)
-    moved.isTriaged shouldBe false
-    moved.sequenceId shouldBe None
+    sortIntoFolder(Set(frames.head.persistedId), folder.persistedId)
+    val sorted = stored(frames.head)
+    sorted.isTriaged shouldBe false
+    sorted.sequenceId shouldBe None
     frames.tail.map(stored(_).sequenceId).distinct shouldBe List(sequenceId)
 
-    testApp.service.library.moveAssetsToFolder(frames.tail.map(_.persistedId).toSet, folder.persistedId)
+    sortIntoFolder(frames.tail.map(_.persistedId).toSet, folder.persistedId)
     frames.map(stored(_).sequenceId).distinct shouldBe List(None)
     frames.map(stored(_).isTriaged).distinct shouldBe List(false)
     testApp.txManager.withTransaction(testApp.DAO.asset.countSequenceMembers(Set(sequenceId.get))) shouldBe Nil
@@ -823,12 +821,17 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * Two frames in one Sequence. One is recycled, then restored; then recycled again and moved out of the trash into a folder.
+     * Two frames in one Sequence. One is recycled, then restored; then recycled again, sorted while in the trash, moved out of
+     * the trash into a folder and sorted there.
      *
      * Assertions:
      *
-     * In the trash the frame keeps its triage flag and its Sequence, and restored it is back in both. Moved from the trash into a
-     * folder it leaves triage and the Sequence, while the other frame keeps it.
+     * In the trash the frame keeps its triage flag and its Sequence, and restored it is back in both. Moved out of the trash into
+     * a folder it is in both again, and sorted there it leaves triage and the Sequence, while the other frame keeps it.
+     *
+     * Edge cases:
+     *
+     * The sort of the frame in the trash sorts nothing: the frame stays there, triaged and in its Sequence.
      */
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
@@ -848,8 +851,16 @@ import altitude.core.util.SequenceRule
     restored.sequenceId shouldBe sequenceId
 
     testApp.service.library.recycleAssets(Set(first.persistedId))
+    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 0
+    val inTrash = stored(first)
+    (inTrash.isRecycled, inTrash.isTriaged, inTrash.sequenceId) shouldBe (true, true, sequenceId)
+
     val folder = testApp.service.folder.add("sorted")
     testApp.service.library.moveAssetsToFolder(Set(first.persistedId), folder.persistedId)
+    val moved = stored(first)
+    (moved.isRecycled, moved.isTriaged, moved.sequenceId) shouldBe (false, true, sequenceId)
+
+    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 1
     val sorted = stored(first)
     sorted.isRecycled shouldBe false
     sorted.isTriaged shouldBe false

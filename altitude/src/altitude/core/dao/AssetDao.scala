@@ -41,6 +41,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live and recycled assets among the IDs */
   def getAssetsToMove(assetIds: Set[String]): List[Asset]
 
+  /** The live triaged assets among the IDs */
+  def getAssetsToSort(assetIds: Set[String]): List[Asset]
+
   /** The recycled assets among the IDs */
   def getAssetsToRestore(assetIds: Set[String]): List[Asset]
 
@@ -69,6 +72,12 @@ trait AssetDao extends BaseDao[Asset]:
    * sees; or the add waits for the operation, and once that commits a recycled asset is no longer among the rows.
    */
   def shareLockLive(assetIds: Set[String]): Unit
+
+  /**
+   * Whether any of the assets is out of the trash and sorted, read with no lock: an add to a Location reads it once it holds the
+   * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
+   */
+  def anySorted(assetIds: Set[String]): Boolean
 
   /**
    * Locks the asset's row while it is marked for purging (`FOR UPDATE` on PostgreSQL); whether it is there. The purge's delete
@@ -134,8 +143,8 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * The completed, triaged, not purge-pending assets among the IDs or in the Sequences, in the trash or not, with their current
    * Sequence, locked in one pass in ID order, as a library operation locks the assets it changes. Re-reads a Sequence
-   * assignment's unlocked matches, with the members a merge of their Sequences repoints, before they are stamped, so one a move
-   * sorted meanwhile is left out.
+   * assignment's unlocked matches, with the members a merge of their Sequences repoints, before they are stamped, so one a sort
+   * took out of triage meanwhile is left out.
    */
   def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset]
 

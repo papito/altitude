@@ -4,6 +4,7 @@ import altitude.core.models.Asset
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapLocation
+import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.util.BoundingBox
 import altitude.core.util.DescribeRanking
@@ -13,6 +14,7 @@ import altitude.core.util.SearchName
 import altitude.core.util.SearchPage
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSource
+import altitude.core.util.TriageSubset
 
 trait SearchDao:
   /** One ordered page of a flat search, each asset with its position in the order */
@@ -41,8 +43,24 @@ trait SearchDao:
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int
 
-  /** Folder ID to how many assets of the default view it holds itself; a folder with none is absent */
-  def countByFolder(): Map[String, Int]
+  /** Exact, as `count` is: the search's count and the count of each Triage subset of it, read in one pass over its matches */
+  def triageSummary(query: SearchQuery): TriageSummary
+
+  /**
+   * The Triage to-dos of each of the given assets the query matches, in the to-dos' order, read in one statement by the filters
+   * `triageSummary` counts with: what the asset's Triage subsets' searches find it by. An asset the query matches with no to-do
+   * has none; an ID it does not match is absent. No asset is no read.
+   */
+  def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]]
+
+  /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
+  def matchingIds(query: SearchQuery): Set[String]
+
+  /**
+   * Folder ID to how many assets of the repository view it holds itself, its subfolders' left out: the sorted ones, and the
+   * triaged ones too only `withTriaged`, as Browse finds them with "Show triaged items" off or on. A folder with none is absent.
+   */
+  def countByFolder(withTriaged: Boolean): Map[String, Int]
 
   /** The plotted points in the box, aggregated into square cells of `cellDegrees` */
   def mapCells(query: SearchQuery, bbox: BoundingBox, cellDegrees: Double): List[MapCell]
@@ -55,7 +73,8 @@ trait SearchDao:
 
   /**
    * The ID and name of every candidate of each source asked for, keyed by source even when empty. People are the named, visible,
-   * live ones; folders leave out the recycled ones and the root. The Search document is no name source.
+   * live ones; folders leave out the recycled ones and the root. A Triaged folder and a Triaged Location are candidates like any
+   * other, each carrying its flag. The Search document is no name source.
    */
   def searchNames(sources: Set[SearchSource]): Map[SearchSource, Seq[SearchName]]
 

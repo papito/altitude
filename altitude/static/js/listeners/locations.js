@@ -25,12 +25,33 @@ export function registerLocationListeners(app) {
             expandLocationCategory(event.detail?.categoryId)
             // The first Location hides the empty-state button that opened the dialog
             focusAddLocationControlIfFocusLost()
+
+            // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
+            // instead, where it was, so the pin and the Category the form asked for are dropped
+            if (event.detail?.adopted) {
+                const kept = event.detail.categoryId
+                    ? "It kept its pin and Category."
+                    : "It kept its pin and stays at the top level."
+                showSuccessSnackBar(
+                    `Triaged Location "${event.detail.name}" already existed and is now in Browse. ${kept}`,
+                )
+            }
         },
     )
 
-    document.body.addEventListener(Const.events.categoryAdded, async () => {
-        await reloadLocationList(repoId())
-    })
+    document.body.addEventListener(
+        Const.events.categoryAdded,
+        async (event) => {
+            await reloadLocationList(repoId())
+
+            // As a Location's add: a triaged Category of the name enters Browse instead
+            if (event.detail?.adopted) {
+                showSuccessSnackBar(
+                    `Triaged Category "${event.detail.name}" already existed and is now in Browse`,
+                )
+            }
+        },
+    )
 
     document.body.addEventListener(Const.events.locationRenamed, async () => {
         await reloadLocationList(repoId())
@@ -47,8 +68,10 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets may now be in no Location, one of the Triage summary's counts
-            app.reloadTriageSummary()
+            // Its assets may now be in no Location, one of the Triage summary's counts and a TODO
+            // row's badge; which assets were in it is not known here, so every loaded cell's row is
+            // read again
+            app.reloadTriage()
 
             await reloadLocationList(repoId())
             // Deleting the last row hides the top button the dialog returned focus to
@@ -103,14 +126,19 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // The dialog's selection field is filled when it is hydrated (fragments/add-to-location.js)
+    // The dialog's selection field is filled when it is hydrated (fragments/add-to-location.js).
+    // It offers the Triaged Locations where triaged assets are in scope
     document.body.addEventListener(
         Const.events.batchAddToLocationRequested,
         () => {
             htmx.ajax(
                 "GET",
                 `/htmx/location/r/${repoId()}/dialogs/add-to-location`,
-                { swap: "innerHTML", target: "#modalContent" },
+                {
+                    swap: "innerHTML",
+                    target: "#modalContent",
+                    values: app.context.triagedVals(),
+                },
             )
         },
     )
@@ -118,13 +146,16 @@ export function registerLocationListeners(app) {
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
-            // `added` is the server's count; without it, the selection the dialog submitted
+            // The selection the dialog submitted, read before it is cleared
+            const assetIds = selectedAssets().toArray()
+
+            // `added` is the server's count; without it, the selection's size
             app.assetActions.reportAddedToLocation({
                 ...event.detail,
-                added: event.detail.added ?? selectedAssets().size,
+                added: event.detail.added ?? assetIds.length,
             })
             selectedAssets().reset()
-            app.reloadLocationCounts()
+            app.reloadLocationCounts({ assetIds })
         },
     )
 }

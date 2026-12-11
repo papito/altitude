@@ -250,8 +250,9 @@ CREATE INDEX asset_search_created ON asset (
 );
 -- The triage view: only triaged assets, by Date Imported and by capture day, so a small triage set in a large library is read
 -- without passing over the library. Neither carries the other date: only the triage view reads them, where a date range tests
--- a triage set, not the library. A statement that binds the flag as a number matches the predicate; one that binds it as text
--- does not.
+-- a triage set, not the library. The capture-day one also carries the folder, so the Triage summary reads it alone, not the
+-- table: the ID the Location and people to-dos test, the folder No folder tests and the capture time No Date Taken tests. A
+-- statement that binds the flag as a number matches the predicate; one that binds it as text does not.
 CREATE INDEX asset_triage_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at, id)
   WHERE is_triaged = TRUE;
 CREATE INDEX asset_triage_date_taken ON asset (
@@ -410,6 +411,8 @@ CREATE TABLE folder (
   -- folder is recycled, never deleted on its own.
   parent_id CHAR(36) NOT NULL,
   is_recycled TINYINT NOT NULL DEFAULT 0,
+  -- Whether it is a Triaged folder (CONTEXT.md)
+  is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
@@ -463,6 +466,8 @@ CREATE TABLE location (
   name_sort BLOB NOT NULL,
   latitude REAL,
   longitude REAL,
+  -- Whether it is a Triaged Location (CONTEXT.md), which either kind can be
+  is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   CHECK (kind IN ('category', 'location')),
   CHECK (kind <> 'category' OR (category_id IS NULL AND latitude IS NULL AND longitude IS NULL)),

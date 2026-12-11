@@ -22,3 +22,9 @@ trait FolderDao extends BaseDao[Folder]:
    * not: a delete only marks its folders, which nothing waits for, and could read the tree before the import commits to it.
    */
   def lockTree(): Unit
+
+  /**
+   * Clears the triaged flag of the folders and of every folder above them, writing only those that still carry it; how many it
+   * wrote
+   */
+  def clearTriaged(folderIds: Set[String]): Int

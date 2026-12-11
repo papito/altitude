@@ -49,10 +49,11 @@
   overflow-y: auto;
 }
 
-/* The panel's header names what it holds, so the loaded fragment's title, toolbar and Curate queue are hidden */
+/* The panel's header names what it holds, so the loaded fragment's title, toolbar and Triage row are hidden: in Triage its
+   map area makes the row the Triage-only notice, which the results behind the panel already answer for */
 #mapPanel .results-title,
 #mapPanel #searchControl,
-#mapPanel #curateQueue {
+#mapPanel #triageRow {
   display: none;
 }
 

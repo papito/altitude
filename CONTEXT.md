@@ -237,8 +237,7 @@ covers: Library, the sorted assets; Triage, the triaged ones; or All, both. It
 opens on what the view shows: in Browse on All while triaged items are shown
 and on Library while they are not, in Triage on Triage. A pick lasts for the
 search it is made for and is not remembered. The results of Triage are shown
-in Triage, and the others in Browse. While Triage is picked the panel has no
-folder filter, since a folder holds no triaged asset. A Guest, who sees no
+in Triage, and the others in Browse. A Guest, who sees no
 triaged asset, has no such row. Library is a label of this row alone: the
 term Library stays the whole of it, Triage and Trash included.
 _Avoid_: Scope, Search scope, Mode.
@@ -340,9 +339,10 @@ allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 
 **Organize**:
-The Permission to arrange a Library: sort assets out of Triage into folders,
-move sorted assets, manage folders, albums, Locations and Categories, and merge
-or hide People. An upload that skips Triage needs it as well as Import.
+The Permission to arrange a Library: move assets into folders (a triaged one
+stays in Triage), sort any account's triaged assets, manage folders, albums,
+Locations and Categories, and merge or hide People. An upload that skips
+Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
 **Setting**:
@@ -442,29 +442,105 @@ _Avoid_: Display options, Grid options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
-album, Person or Location. It shows the triaged assets beside them until
-"Show triaged items" is turned off in the ⚙ View popover, a choice each
-browser remembers.
+album, Person or Location. It shows the triaged assets beside them, its
+explorer lists the Triaged folders and Triaged Locations, and the counts of
+its folders and People take the triaged assets in, until "Show triaged items"
+is turned off in the ⚙ View popover, a choice each browser remembers. A tab
+opened on Browse with triaged items shown, as the Triage-only notice's link
+opens it, keeps showing them, whatever the browser remembers, until the
+switch is turned in it.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
-The view of imported assets not yet sorted into a folder. The explorer there
-manages folders, Locations and People, and searches People and Locations
-among the triaged assets alone; a folder holds no triaged asset, so it is
-only described. The quick search typed there, and an Advanced search opened
-there, search the triaged assets alone.
+The view of imported assets not yet sorted. A triaged asset moved into a
+folder stays in Triage; only sorting takes it out, with the button that ends
+the row above its results: the selection, or with none everything the results
+hold. The explorer there manages folders, Locations and People, the Triaged
+folders and Triaged Locations among them, and searches each among the triaged
+assets alone; one with none in Triage shows the Empty state. The quick
+search typed there, and an Advanced search opened there, search the triaged
+assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
+**Sort**:
+To take a triaged asset out of Triage into the sorted Library, for good:
+nothing puts it back. One in no folder lands in the root folder. The button
+reads "Move 12 selected out of Triage" while there is a selection, which it
+sorts on the click, and otherwise "Move all 120 out of Triage" ("Move 1 out of
+Triage" for one, "Move all 10000+ out of Triage" past the total's cap):
+everything the search matches, shown in the grid or not, once a dialog that
+says how many has been confirmed. A Describe search's results are sorted as a
+selection only. It is not the results' Sort, the Choice menu that orders them.
+_Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
+folder and sorts nothing.
+
+**Triaged folder**:
+A folder created in Triage that has never held a sorted asset or a folder of
+Browse, itself or in a folder below it. Triage lists it, and Browse only while
+"Show triaged items" is on, its icon in Triage's accent and, in Browse, its
+name followed by "(triage)"; once it holds either it is a folder like any
+other, for good. So it is once adopted: a folder added in Browse under its
+name, beside it, adds nothing and takes it into Browse, with every folder
+above it.
+_Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
+
+**Triaged Location**:
+A Location created in Triage that has never held a sorted asset, or a Category
+created in Triage that has held Triaged Locations alone. It is listed and
+marked as a Triaged folder is, and adopted as one is: a Location added in
+Browse under a Triaged Location's name, or a Category under a triaged
+Category's, takes it into Browse, a Location with its own pin and its
+Category. Text that names a Category that is one says "Triaged Category".
+_Avoid_: Triage-only Location, Staged Location, Hidden Location.
+
+**Triage to-do**:
+One of four things a triaged asset lacks before it is sorted: a folder (the
+root folder counts as none), a Location, a name for each of its people (it
+has an Unknown person), or a Date Taken. Each is named "No folder", "No
+Location", "Unknown people" or "No Date Taken", in that order, wherever it is
+shown.
+_Avoid_: Issue, Problem, Warning, Missing metadata.
+
+**Triage subset**:
+The triaged assets with one Triage to-do, opened from its count in the Triage
+summary and titled by the to-do's name.
+_Avoid_: Filter, Bucket.
+
+**TODO row**:
+The first row of a Triage cell's metadata, with no label, holding a badge for
+each of the asset's Triage to-dos; an asset with none has no row. The
+"Triage To-dos" switch of View settings, on until turned off and offered only
+in Triage, shows it.
+_Avoid_: Warnings, Issues row, Status.
+
 **Triage summary**:
-The sentence above the Triage explorer's tabs stating how many assets are in
-triage, how many of them have an Unknown person, and how many are in no
-Location; each of the last two counts above zero shows those assets.
+The sentence above Triage's results, while they are all of Triage, stating
+how many assets are in triage and, for each Triage to-do in its order, how
+many of them have it; each of those counts above zero shows its Triage
+subset. It follows the button that sorts in the row they share, which with no
+selection offers all of Triage.
 _Avoid_: Banner, Callout, Tally, Info message.
 
-**Quick view**:
-A wide dialog showing a folder's first 100 assets from Triage, to look at
-only, under the folder's path.
-_Avoid_: Preview (a single asset's still), Peek, Folder preview.
+**Triage-only notice**:
+The warning above Triage's results, in the Triage summary's place while they
+are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
+the advanced search's filters or a map area), saying they are only the
+triaged assets, with a link to the same search in Browse, triaged items shown,
+in a new tab, which keeps showing them without changing the remembered choice. The button that sorts precedes it in the same row, and with no
+selection offers what the narrowed results hold. Narrowed results that find
+nothing on the grid show the Empty state instead, with no row and no
+button, as they do as soon as everything they held is sorted.
+_Avoid_: Banner, Filter warning.
+
+**Empty state**:
+What the grid shows when results find nothing, faint, under the icon of what
+the results title names, or of the view when nothing is named: "No triaged
+assets here" for narrowed Triage results, with the Triage-only notice's link
+when that search in Browse finds something; "No assets here" in Browse, with
+"Show triaged items" when they are hidden and would be found; "Trash is
+empty", or "No recycled assets here" when narrowed, in the Trash. The whole of
+Triage shows its Triage summary instead.
+_Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
 **Sequence**:
 Still images in triage, all of one owner's, that the import found shot as one

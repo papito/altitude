@@ -16,8 +16,12 @@ object SearchSource:
   /** The repository's names, read and matched before a search runs */
   val names: Set[SearchSource] = values.toSet - Document
 
-/** A candidate of a name source: `parentId` is a folder's parent, or the Category of a Location that has one */
-case class SearchName(id: String, name: String, parentId: Option[String] = None)
+/**
+ * A candidate of a name source: `parentId` is a folder's parent, or the Category of a Location that has one, and `isTriaged` the
+ * flag of a Triaged folder or a Triaged Location, a Category's included. A Search text resolves against every candidate; only a
+ * list of options reads the flag.
+ */
+case class SearchName(id: String, name: String, parentId: Option[String] = None, isTriaged: Boolean = false)
 
 /**
  * For each name source with a match, the IDs the search filters that source's relation by: a Category gives its Locations' IDs,

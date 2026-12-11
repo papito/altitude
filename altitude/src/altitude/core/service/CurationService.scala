@@ -107,7 +107,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
    *
    * A selection names its assets, and its frames are recycled wherever they are now. A Sequence's set (`sequenceId`, the Sequence
    * it was read as) recycles only the frames still in that Sequence or a Pick's, which a merge may have moved them to: a frame
-   * moved out of triage meanwhile, or kept by another resolve, was taken out of the set by someone else, and stays.
+   * sorted out of triage meanwhile, or kept by another resolve, was taken out of the set by someone else, and stays.
    */
   def resolve(keepIds: Set[String], recycleIds: Set[String], sequenceId: Option[String]): CurationOutcome =
     requireOutcome(keepIds, recycleIds)

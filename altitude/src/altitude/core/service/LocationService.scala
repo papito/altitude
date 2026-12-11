@@ -2,12 +2,15 @@ package altitude.core.service
 
 import altitude.core.Altitude
 import altitude.core.Api
+import altitude.core.Const
+import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.Validators
 import altitude.core.dao.LocationDao
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
+import altitude.core.util.Query
 import altitude.core.util.Util
 
 /**
@@ -21,29 +24,132 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Location.NAME, Api.Constraints.MAX_LOCATION_NAME_LENGTH)
 
-  def addLocation(name: String, latitude: Double, longitude: Double, categoryId: Option[String] = None): Location =
+  /** [[addOrAdoptLocation]], for a caller that only needs the Location */
+  def addLocation(
+      name: String,
+      latitude: Double,
+      longitude: Double,
+      categoryId: Option[String] = None,
+      fromTriage: Boolean = false): Location =
+    addOrAdoptLocation(name, latitude, longitude, categoryId, fromTriage).row
+
+  /**
+   * Adds the Location: a Triaged Location when the add is made in Triage (`fromTriage`), a Location of Browse otherwise. An add
+   * in Browse under a name a Triaged Location holds adopts it ([[addOrAdopt]]): the pin and the Category asked for are dropped
+   * for its own. A Location added in Browse into a triaged Category takes the Category into Browse ([[enterBrowse]]).
+   */
+  def addOrAdoptLocation(
+      name: String,
+      latitude: Double,
+      longitude: Double,
+      categoryId: Option[String] = None,
+      fromTriage: Boolean = false): Added[Location] =
     txManager.withTransaction {
-      categoryId.foreach(requireCategory)
+      val category = categoryId.map(requireCategory)
       logger.debug(s"Adding location [$name] at [$latitude, $longitude]" + categoryId.fold("")(id => s" under [$id]"))
-      add(
+      val added = addOrAdopt(
         Location(
           name = validName(name.trim),
           kind = LocationKind.Location,
           categoryId = categoryId,
           latitude = Some(latitude),
-          longitude = Some(longitude)))
+          longitude = Some(longitude),
+          isTriaged = fromTriage))
+      // A new Location of Browse; an adopted one took its own Category with it
+      if !added.adopted && !fromTriage then category.foreach(categoryEntersBrowse)
+      added
     }
 
-  def addCategory(name: String): Location =
+  /** [[addOrAdoptCategory]], for a caller that only needs the Category */
+  def addCategory(name: String, fromTriage: Boolean = false): Location = addOrAdoptCategory(name, fromTriage).row
+
+  /**
+   * Adds the Category: triaged when the add is made in Triage (`fromTriage`). An add in Browse under a name a triaged Category
+   * holds adopts it ([[addOrAdopt]]).
+   */
+  def addOrAdoptCategory(name: String, fromTriage: Boolean = false): Added[Location] =
     txManager.withTransaction {
       logger.debug(s"Adding location category [$name]")
-      add(Location(name = validName(name.trim), kind = LocationKind.Category))
+      addOrAdopt(Location(name = validName(name.trim), kind = LocationKind.Category, isTriaged = fromTriage))
     }
 
+  /**
+   * Adds the row, unless a row holds its name. A row to add in Browse (one that is not triaged) adopts a triaged holder of its
+   * own kind, which Browse may not list: the holder enters Browse as it is stored, with its Category ([[enterBrowse]]), nothing
+   * is added, and the answer says so (`adopted`). Any other holder is a duplicate ([[nameTaken]]): one of the other kind, one
+   * that is not triaged, and a triaged one for an add in Triage, which lists it. The name is read before the insert, with no
+   * lock, so of two adds of one name at once the index `location_01` still refuses the second.
+   */
+  private def addOrAdopt(wanted: Location): Added[Location] =
+    holderOf(wanted.nameKey) match
+      case Some(holder) if holder.isTriaged && !wanted.isTriaged && holder.kind == wanted.kind =>
+        logger.info(s"Adopting Triaged Location [${holder.persistedId}] \"${holder.name}\": its name was added in Browse")
+        enterBrowse(Set(holder.persistedId))
+        Added(holder.copy(isTriaged = false), adopted = true)
+      case Some(holder) => throw nameTaken(holder)
+      case None => Added(add(wanted))
+
+  /** The Location or Category of the name key, if any: the two kinds share one pool of names */
+  private def holderOf(nameKey: String): Option[Location] =
+    dao.query(new Query().add(FieldConst.Location.NAME_KEY -> nameKey)).records.headOption
+
+  /**
+   * The refusal of a name a row holds. When the holder is triaged the message says so, by its kind, since Browse may not list it;
+   * otherwise the exception carries no message and its catcher words it.
+   */
+  private def nameTaken(holder: Location): DuplicateException =
+    DuplicateException(Option.when(holder.isTriaged) {
+      if holder.kind == LocationKind.Category then Const.Msg.Err.CATEGORY_NAME_TRIAGED
+      else Const.Msg.Err.LOCATION_NAME_TRIAGED
+    })
+
+  /**
+   * Takes the Locations, and the Category of each, into Browse: those that are triaged stop being so, for good, and the rest are
+   * left as they are; how many it wrote. A Location's Category enters with it so that a Location of Browse is never in a triaged
+   * Category. A Category named by its own ID enters alone, its Locations left as they are.
+   *
+   * It is called wherever a Triaged Location would otherwise come to hold a sorted asset, or a triaged Category a Location of
+   * Browse: a sort (`LibraryService.sortAssets`, `sortMatching`), [[addAssets]], [[moveToCategory]] and the adds. Most calls find
+   * nothing triaged, which one read that locks no row settles. Otherwise the Locations are written first and the Categories
+   * after, each kind locked in ID order (`LocationDao.clearTriaged`), which is the order every writer of several `location` rows
+   * takes them in (a Category's delete, a move into a Category), so no two wait on each other in a cycle. The Categories are read
+   * once the Locations are this transaction's: a Location moved into a Category while this waited for its row takes that
+   * Category, not the one it had when this began.
+   */
+  def enterBrowse(locationIds: Set[String]): Int =
+    if locationIds.isEmpty then return 0
+
+    txManager.withTransaction {
+      if !dao.anyTriaged(locationIds) then 0
+      else
+        val entered =
+          dao.clearTriaged(locationIds, LocationKind.Location) + dao.clearTriaged(locationIds, LocationKind.Category)
+        if entered > 0 then logger.info(s"$entered Triaged Location(s) and Categories entered Browse")
+        entered
+    }
+
+  /** Takes the Category into Browse when it is triaged, as it comes to hold a Location of Browse ([[enterBrowse]]) */
+  private def categoryEntersBrowse(category: Location): Unit =
+    // A row once read as not triaged stays so: the flag is only ever cleared
+    if category.isTriaged then enterBrowse(Set(category.persistedId)): Unit
+
+  /**
+   * Every Category and Location of the repository in path order, each Location with its Category's name and its asset count,
+   * triaged ones included: the read for a caller that needs them all. A list offered to a person is [[getListed]].
+   */
   def getAll: List[Location] =
     txManager.asReadOnly {
       dao.getAll
     }
+
+  /**
+   * The Categories and Locations a list offers a person, as [[getAll]] reads them. The Triaged Locations and the triaged
+   * Categories are left out unless `showTriaged` asks for them, which a caller does only where triaged assets are in scope. Each
+   * row is judged by its own flag: by the invariant a triaged Category holds Triaged Locations alone, so it goes with them, and a
+   * Category of Browse is listed without the Triaged Locations it holds.
+   */
+  def getListed(showTriaged: Boolean = false): List[Location] =
+    getAll.filter(location => showTriaged || !location.isTriaged)
 
   /** The Locations of the IDs with their category names, in no order; a category's or an unknown ID has no entry */
   def getLocationsByIds(ids: Set[String]): List[Location] =
@@ -59,25 +165,40 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       val location: Location = getById(id)
       // The copy validates the new name the same way a new row is validated
       val renamed = location.copy(name = validName(newName.trim))
+      // A rename adopts nothing: another row of the name refuses it, in words of its own when it is triaged
+      holderOf(renamed.nameKey).filter(_.persistedId != id).foreach(holder => throw nameTaken(holder))
 
       logger.debug(s"Renaming location [${location.name}] to [${renamed.name}]")
       updateById(id, Map(FieldConst.Location.NAME -> renamed.name, FieldConst.Location.NAME_KEY -> renamed.nameKey))
       renamed
     }
 
-  /** Moves a Location under a category, or to the top level with `None`. Categories stay where they are: one level only. */
+  /**
+   * Moves a Location under a category, or to the top level with `None`. Categories stay where they are: one level only. A
+   * Location of Browse takes a triaged Category it is moved into with it into Browse ([[enterBrowse]]); a Triaged Location leaves
+   * the Category as it is.
+   */
   def moveToCategory(id: String, categoryId: Option[String]): Location =
     txManager.withTransaction {
       val location: Location = getById(id)
       if location.kind != LocationKind.Location then throw IllegalOperationException(s"Only a Location can be moved: $id")
-      categoryId.foreach(requireCategory)
+      val category = categoryId.map(requireCategory)
 
       logger.debug(s"Moving location [${location.name}] to " + categoryId.fold("the top level")(id => s"category [$id]"))
       updateById(id, Map(FieldConst.Location.CATEGORY_ID -> categoryId))
-      location.copy(categoryId = categoryId)
+
+      // Read again only when the answer can matter. The row is this transaction's from the write on, and the write waited for
+      // any entry of the Location into Browse under way, which the first read could not see: that entry took the Category the
+      // Location had then, so this move takes the new one
+      val moved: Location = if location.isTriaged && category.exists(_.isTriaged) then getById(id) else location
+      if !moved.isTriaged then category.foreach(categoryEntersBrowse)
+      moved.copy(categoryId = categoryId)
     }
 
-  /** A hard delete of either kind. A category's Locations move to the top level first, in the same transaction. */
+  /**
+   * A hard delete of either kind. A category's Locations move to the top level first, in the same transaction, locked in ID order
+   * and before the Category, as [[enterBrowse]] takes them.
+   */
   override def deleteById(id: String): Int =
     txManager.withTransaction {
       val location: Location = getById(id)
@@ -90,9 +211,13 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       super.deleteById(id)
     }
 
+  /**
+   * Adds the live assets among the IDs to the Location; how many were new. A Triaged Location given a sorted asset enters Browse
+   * with its Category ([[enterBrowse]]); triaged assets alone leave it triaged.
+   */
   def addAssets(locationId: String, assetIds: Set[String]): Int =
     txManager.withTransaction {
-      requireLocation(locationId)
+      val location = requireLocation(locationId)
       if assetIds.isEmpty then 0
       else
         // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the
@@ -100,12 +225,17 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         app.service.asset.shareLockLive(assetIds)
         val added = dao.addAssets(locationId, assetIds)
         logger.debug(s"Added $added of ${assetIds.size} asset(s) to location [$locationId]")
+
+        // A Location read as not triaged stays so, and then nothing is read. Whether an asset is sorted is read under the share
+        // locks: a sort of one of them has committed by now, or waits for this add and then takes the Locations it finds the
+        // asset in. A sorted asset that was already a member took the Location into Browse when it joined or was sorted
+        if location.isTriaged && app.service.asset.anySorted(assetIds) then enterBrowse(Set(locationId)): Unit
         added
     }
 
   def removeAssets(locationId: String, assetIds: Set[String]): Int =
     txManager.withTransaction {
-      requireLocation(locationId)
+      requireLocation(locationId): Unit
       if assetIds.isEmpty then 0
       else
         val removed = dao.removeAssets(locationId, assetIds)
@@ -138,11 +268,14 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       dao.getLocationsOfAsset(assetId)
     }
 
-  /** A category is the only thing a Location can be put under */
-  private def requireCategory(id: String): Unit =
-    if (getById(id): Location).kind != LocationKind.Category then throw IllegalOperationException(s"Not a location category: $id")
+  /** The Category of the ID: a category is the only thing a Location can be put under */
+  private def requireCategory(id: String): Location =
+    val category: Location = getById(id)
+    if category.kind != LocationKind.Category then throw IllegalOperationException(s"Not a location category: $id")
+    category
 
-  /** Categories hold no assets */
-  private def requireLocation(id: String): Unit =
-    if (getById(id): Location).kind != LocationKind.Location then
-      throw IllegalOperationException(s"Not a location, cannot hold assets: $id")
+  /** The Location of the ID: categories hold no assets */
+  private def requireLocation(id: String): Location =
+    val location: Location = getById(id)
+    if location.kind != LocationKind.Location then throw IllegalOperationException(s"Not a location, cannot hold assets: $id")
+    location

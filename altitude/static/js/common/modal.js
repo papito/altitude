@@ -460,11 +460,10 @@ function openerOf(sourceEl) {
 }
 
 /**
- * `htmx:after:request` hook. Cancels the swap of a superseded open and reports failed ones. A 204,
- * which htmx does not swap, opens nothing, and `onNoContent` lets its source act instead. Returns
+ * `htmx:after:request` hook. Cancels the swap of a superseded open and reports failed ones. Returns
  * whether the event was a modal open request.
  */
-export function settleModalOpenRequest(event, { onFailure, onNoContent }) {
+export function settleModalOpenRequest(event, { onFailure }) {
     const host = getModalOpenRequestHost(event)
     if (!host) {
         return false
@@ -481,9 +480,6 @@ export function settleModalOpenRequest(event, { onFailure, onNoContent }) {
     if (ctx.response.status >= 400) {
         pendingOpen = null
         onFailure(ctx)
-    } else if (ctx.response.status === 204) {
-        pendingOpen = null
-        onNoContent(ctx)
     }
 
     return true

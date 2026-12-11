@@ -8,7 +8,7 @@ import org.scalatest.matchers.should.Matchers.{ be, should, shouldBe, shouldEqua
 
 import scala.util.Random
 
-import altitude.core.{ Altitude, Const, FieldConst, RequestContext, SearchCursorException }
+import altitude.core.{ Altitude, Const, FieldConst, SearchCursorException }
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.{ Asset, Person }
 import altitude.core.service.FaceDetectionService
@@ -23,8 +23,8 @@ import altitude.core.util.*
   // Every field a search may sort by, so a field added there is walked here too
   private val sortFields = Const.Search.SORT_FIELDS.toList.sorted
 
-  private def persistDated(taken: String, filename: String): Dated = {
-    val asset = testContext.persistAsset()
+  private def persistDated(taken: String, filename: String, isTriaged: Boolean = false): Dated = {
+    val asset = testContext.persistAsset(isTriaged = isTriaged)
     testApp.service.asset.rename(asset.persistedId, filename)
     val takenAt = LocalDateTime.parse(taken)
     // Imported an hour after capture, as a UTC instant
@@ -1062,9 +1062,9 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * A Sequence of frames at 10:00:00 and 10:00:40, and another of frames at 10:00:10 and 10:00:20, read three a page by capture
-     * time, so the first page ends inside the second Sequence. The first Sequence's 10:00:00 frame is then moved into a folder,
-     * which takes it out of triage and so out of the Sequence.
+     * A Sequence of triaged frames at 10:00:00 and 10:00:40, and another of frames at 10:00:10 and 10:00:20, read three a page by
+     * capture time, so the first page ends inside the second Sequence. The first Sequence's 10:00:00 frame is then sorted, which
+     * takes it out of triage and so out of the Sequence.
      *
      * Assertions:
      *
@@ -1075,14 +1075,16 @@ import altitude.core.util.*
      */
     val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
     val grouping = SearchGrouping(GroupBy.Sequence)
-    val moved = List(persistDated("2026-09-06T10:00:00", "a.jpg"), persistDated("2026-09-06T10:00:40", "b.jpg"))
+    val moved = List(
+      persistDated("2026-09-06T10:00:00", "a.jpg", isTriaged = true),
+      persistDated("2026-09-06T10:00:40", "b.jpg", isTriaged = true))
     val overtaken = List(persistDated("2026-09-06T10:00:10", "c.jpg"), persistDated("2026-09-06T10:00:20", "d.jpg"))
     val movedId = inSequence(moved)
     val overtakenId = inSequence(overtaken)
 
     val first = firstPage(grouping, sort, rpp = 3)
     ids(first) shouldEqual List(moved.head.id, moved(1).id, overtaken.head.id)
-    testApp.service.library.moveAssetsToFolder(Set(moved.head.id), RequestContext.getRepository.rootFolderId)
+    testApp.service.library.sortAssets(Set(moved.head.id)) shouldBe 1
 
     val second = continue(first.nextCursor.get, grouping, sort, rpp = 3)
     second.groups.map(_.key.cursorGroupId) shouldEqual List(Some(overtakenId), Some(movedId), None)

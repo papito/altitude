@@ -60,6 +60,12 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
   def textError(message: String, status: Int): Response[String] =
     cask.Response(message, status, Seq(("Content-Type", "text/plain")))
 
+  /**
+   * A read past the read time limit (`QueryTimeoutException`): a plain-text 503 saying what took too long, which the client shows
+   * as written (`reportFailure`, static/js/common/request-failure.js)
+   */
+  def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
+
   /** The shape the client reads to report duplicates, wherever assets leave the trash */
   def restoreResponse(result: RestoreResult): Response[String] =
     jsonResponse(
@@ -88,6 +94,22 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       errors.errors += Api.Field.ASSET_IDS -> C.Msg.Err.VALUE_REQUIRED
       errors.trigger()
     ids
+
+  /**
+   * Whether an add dialog was opened in Triage, by the view the explorer requested it with (`Api.Field.Search.VIEW`): Triage's
+   * name alone. Any other value, and none, is Browse, so a missing or unknown view never marks what is added as triaged.
+   */
+  def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
+
+  /** [[openedInTriage]] of an add dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
+  def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
+
+  /**
+   * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
+   * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
+   */
+  def addedDetail(adopted: Boolean, name: String): ujson.Obj =
+    ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)
 
   /**
    * A JSON body's array of IDs under `field`, every one a UUID, since each reaches a statement. A missing field, one that is no

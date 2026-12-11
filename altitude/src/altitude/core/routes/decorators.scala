@@ -403,7 +403,7 @@ object decorators:
       }
 
   /**
-   * For a view a Guest does not see that needs no Permission (the Triage partials): a Guest sees Browse alone. A view that does
+   * For a view a Guest does not see that needs no Permission (the Triage summary): a Guest sees Browse alone. A view that does
    * need one is `requirePermission`'s, which refuses a Guest too.
    */
   class requireMember extends cask.RawDecorator:

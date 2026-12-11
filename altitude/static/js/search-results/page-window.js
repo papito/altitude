@@ -94,6 +94,21 @@ export function pagesOf(assetsElement) {
     return windows.get(assetsElement)?.pages
 }
 
+/**
+ * Runs `change`, a change of cells' heights anywhere in the grid (a TODO row read again), keeping the
+ * cells on screen where they are however the rows above them re-wrap. A grid with no page window
+ * (none bound to it) is just changed.
+ */
+export function keepingGridViewport(assetsElement, change) {
+    const grid = windows.get(assetsElement)
+
+    if (grid) {
+        keepingViewport(grid, change)
+    } else {
+        change()
+    }
+}
+
 /** Folds the pages above the window, as an appended page does */
 export function foldPagesIfNeeded(assetsElement) {
     const grid = windows.get(assetsElement)
@@ -308,17 +323,30 @@ function cellBounds(page) {
     }
 }
 
-/** Keeps the cells on screen where they are across `change`, however the rows above them re-wrap */
+/**
+ * Keeps the cells on screen where they are across `change`, however the rows above them re-wrap. Its
+ * anchor is its own, so a change made while a page's swap is out leaves the swap's anchor alone
+ */
 function keepingViewport(grid, change) {
-    noteAnchor(grid)
+    const anchor = anchorOf(grid)
     change()
-    restoreAnchor(grid)
+    keepInPlace(grid, anchor)
 }
 
-/** Notes the viewport offset of the first cell on screen, or the first below it */
+/** Notes the anchor before a page's swap moves anything, for `restoreAnchor` once the page is in */
 function noteAnchor(grid) {
-    const paneTop = grid.scrollElement.getBoundingClientRect().top
+    grid.anchor = anchorOf(grid)
+}
+
+function restoreAnchor(grid) {
+    const { anchor } = grid
     grid.anchor = null
+    keepInPlace(grid, anchor)
+}
+
+/** The first cell on screen, or the first below it, with its viewport offset; null with none */
+function anchorOf(grid) {
+    const paneTop = grid.scrollElement.getBoundingClientRect().top
 
     for (const el of grid.assetsElement.children) {
         if (!isCell(el)) {
@@ -327,16 +355,14 @@ function noteAnchor(grid) {
 
         const { top, bottom } = el.getBoundingClientRect()
         if (bottom > paneTop) {
-            grid.anchor = { el, top }
-            return
+            return { el, top }
         }
     }
+    return null
 }
 
-function restoreAnchor(grid) {
-    const { anchor } = grid
-    grid.anchor = null
-
+/** Scrolls by however far the anchor moved, so it is back at its offset */
+function keepInPlace(grid, anchor) {
     if (!anchor?.el.isConnected) {
         return
     }

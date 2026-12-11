@@ -161,20 +161,21 @@ reads that carry the Scene embeddings. Then:
   earliest first capture, then the ID; undated Sequences have no first capture, and a merge is of one kind only, so
   among them the tie falls to the ID), the others' members repointed in one update.
 
-A frame a concurrent move is sorting meanwhile stays out on either path: the assignment re-reads its candidates locked,
+A frame a concurrent sort is taking out of triage meanwhile stays out on either path: the assignment re-reads its candidates locked,
 in one pass in ID order (`AssetDao.lockSequenceFrames`), and only those still in triage once locked go on, so a dated
-or an undated candidate the move sorts is dropped there and the asset is never stamped alone. `setSequence` writes only
+or an undated candidate the sort takes out is dropped there and the asset is never stamped alone. `setSequence` writes only
 rows still in triage besides.
 
 ### What changes membership
 
 | Operation | Effect |
 |---|---|
-| Move out of triage (also restore into a folder) | `sequence_id` goes NULL with the triage flag. A sorted asset never carries a Sequence. |
+| Move into a folder (also out of the trash) | None: a triaged asset stays in triage and keeps its Sequence. |
+| Sort out of triage (the live triaged assets alone) | `sequence_id` goes NULL with the triage flag. A sorted asset never carries a Sequence. A frame in the trash is not sorted, and keeps its Sequence until it is restored and sorted. |
 | Recycle from triage | Nothing. The frame keeps its flag and its Sequence, so the next frame of its burst imported later still joins it, and a restore brings the pair back together. |
 | Restore | Nothing. |
 | Curation resolve (also Keep all) | Each Pick's Sequence is decided on its own: when the set holds **all** of that Sequence's frames still out of the trash, the Picks leave it (`clearSequence`); otherwise they stay, to be compared later with the frames the set did not hold. Recycled frames keep it. |
-| Curation reopen (Undo) | The recycled frames come back, into their albums and Locations too, and the Picks go back into the Sequences resolve cleared, where a Pick is still a still image in triage with no Sequence and would not be alone in it. A Pick moved into a folder since stays sorted, and one a later frame paired with stays in their Sequence. |
+| Curation reopen (Undo) | The recycled frames come back, into their albums and Locations too, and the Picks go back into the Sequences resolve cleared, where a Pick is still a still image in triage with no Sequence and would not be alone in it. A Pick sorted since stays sorted, and one a later frame paired with stays in their Sequence. |
 | Purge, discard, repository delete | Nothing beyond the row's delete. |
 
 A cleared Pick stays a candidate of assignment, so a later frame of its burst forms a new Sequence with it.
@@ -275,7 +276,7 @@ Three writes, `resolve` and `reopen` each one transaction under the Sequence wri
 **`resolve(keepIds, recycleIds, sequenceId)`** keeps the Picks, recycles the others through
 `LibraryService.recycleAssets` (so the stats are counted as any recycle), and clears the Picks out of each Sequence the
 set held in full. It judges the set on its rows as they stand once locked. A Sequence's set (`sequenceId`, the Sequence
-it was read as) recycles only its frames still in that Sequence or a Pick's: a frame moved out of triage meanwhile, in
+it was read as) recycles only its frames still in that Sequence or a Pick's: a frame sorted out of triage meanwhile, in
 another tab or by another account, or kept by another resolve, stays where it is. A selection names its assets, which
 are recycled wherever they are. It refuses an empty `keepIds`, an overlap between the lists, more IDs than
 `MAX_SET_FRAMES` in all, and a Pick that is no live asset of the repository once locked (which would recycle the set
@@ -353,7 +354,7 @@ Every ID is validated as a UUID because each reaches a statement.
 The grid's Group choice menu gains **Sequence**, in the Triage view only, since only a frame in triage carries one.
 Groups are the Sequences by the first capture of every frame carrying them, the trash's included, with a trailing "No
 sequence" group, and the order is fixed (no direction). A recycle or a restore moves no group, so paging on repeats no
-frame and skips no Sequence. A move of a Sequence's earliest frames out of triage, an Undo putting an earlier Pick back,
+frame and skips no Sequence. A sort of a Sequence's earliest frames out of triage, an Undo putting an earlier Pick back,
 a merge at import and a purge do move one, and a group shown before the cursor can then come again on the next page;
 the grid drops a cell it already shows as a page lands, so no frame shows twice. Outside Triage the server treats
 `groupBy=sequence` as no grouping rather than a 400, and the search store keeps the choice, so returning to Triage
@@ -371,7 +372,7 @@ groups by Sequence again. The cursor continues a Sequence group by its ID alone,
   times in Apple's export names with no metadata at all, and by likeness alone for frames with no metadata under names
   that carry no time (the undated statement's plan naming `asset_triage_undated` and sorting nothing, the DAO read
   keeping the matches alone and counting the rows it scanned, a service built with a cap of one comparing the newest
-  frame only, a concurrent move of a candidate leaving both frames without a Sequence; the dated read scanning only the
+  frame only, a concurrent sort of a candidate leaving both frames without a Sequence; the dated read scanning only the
   frames at the size and on the camera), merges, membership through every operation, the queue (an undated Sequence after the
   dated ones), the window, each outcome and its Undo (memberships put back, a Pick paired since left where it is, an Undo
   no outcome answered refused), and a frame completing during a resolve (`contend`, red on
@@ -394,7 +395,7 @@ Four ways in, all opening the same modal:
 
 | Way in | Where | Opens on |
 |---|---|---|
-| **Curate all 3 sequences** | A centered row of its own under Triage's results toolbar. Hidden until the count is read, and gone at zero. | The whole queue, whatever the search shows. |
+| **Curate all 3 sequences** | A centered row of its own under Triage's results toolbar, only while the results are all of Triage: a search, a filter, a subset or a map area takes it away. Hidden until the count is read, and gone at zero. | The whole queue. |
 | **Curate** on a group header | Each Sequence's header when the grid is grouped by Sequence and the Sequence has two frames or more. | That one Sequence: all its frames still out of the trash, even under a search showing only some. |
 | **Curate Selected** in the batch ops | The selection's action bar (toolbar and footer copies) while two or more assets are selected. | The selection. Over 100 assets the snackbar says so and nothing opens; the server refuses it too, but only the client says why. |
 | The **Curation** row of the Detail panel | Asset detail of a frame whose Sequence has a set to open. A plain click opens Curation over Asset detail, which comes back when it closes; any other click opens its link in a new tab. | That frame's Sequence. |

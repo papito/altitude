@@ -16,6 +16,7 @@ import { createSearchDetailCoordinator } from "./search-results/detail-navigator
 import { createDetailUrl } from "./search-results/detail-url.js"
 import { bindSearchInput } from "./search-results/search-input.js"
 import { bindSearchPanel } from "./search-results/search-panel.js"
+import { reloadTriageTodos } from "./search-results/todo-rows.js"
 import { initializeFrontendStores } from "./stores/app-stores.js"
 import { createEditPanel } from "./edit/edit-panel.js"
 import { createEditStage } from "./edit/edit-stage.js"
@@ -97,7 +98,8 @@ export class FrontendApp {
         document.body.dispatchEvent(new CustomEvent(eventName, { detail }))
     }
 
-    reloadNav() {
+    /** `assetIds` as `reloadTriage` takes them */
+    reloadNav({ assetIds } = {}) {
         // `current` marks the shown view's entry again; the quick search form survives (`hx-preserve`)
         const view = Alpine.store(Const.state.searchParams).view
         htmx.ajax(
@@ -108,8 +110,8 @@ export class FrontendApp {
                 target: "nav",
             },
         )
-        // What changes the nav's counts can change the Triage summary's
-        this.reloadTriageSummary()
+        // What changes the nav's counts can change the Triage summary's, and so the TODO rows
+        this.reloadTriage({ assetIds })
     }
 
     reloadFolderCounts() {
@@ -120,13 +122,22 @@ export class FrontendApp {
         refreshAlbumCounts(this.context.getRepoId())
     }
 
-    reloadLocationCounts() {
+    /** `assetIds` as `reloadTriage` takes them */
+    reloadLocationCounts({ assetIds } = {}) {
         refreshLocationCounts(this.context.getRepoId())
         // A membership change can put a triaged asset in its first Location or take it out of its last
-        this.reloadTriageSummary()
+        this.reloadTriage({ assetIds })
     }
 
-    reloadTriageSummary() {
+    /**
+     * Reloads the Triage summary and reads the TODO rows again, which every change it counts can
+     * change too: of the assets in `assetIds` where the change names those it touched (an empty list
+     * naming none), none for `NONE` (a change whose search renders every cell anew), or with none
+     * given of every loaded cell (`search-results/todo-refresh.js`). Each does nothing where it has
+     * nothing to show (`listeners/triage.js`, `search-results/todo-rows.js`).
+     */
+    reloadTriage({ assetIds } = {}) {
         reloadTriageSummary()
+        reloadTriageTodos(assetIds)
     }
 }
