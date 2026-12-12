@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.radiosIn
+import altitude.test.Markup.shown
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ contain, include, not, should, shouldBe }
 
@@ -118,11 +119,13 @@ import altitude.core.util.BatchOp
      *
      * Each is the dialog's form of picked assets, whose hidden `assetIds` the page fills, submitting to the move's route. It
      * offers the root folder, Summer, Trips and Lisbon, none of them chosen. Opened with `triaged=true` or with Triage's view it
-     * offers Drafts too, in its place, and carries the hidden triaged field, which no other form does.
+     * offers Drafts too, in its place, and carries the hidden triaged field, which no other form does. Every form carries the
+     * view it was opened in as a hidden field.
      *
      * Edge cases:
      *
-     * Gone is never offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is a 400.
+     * Gone is never offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is a 400. The view carried is
+     * Browse's for any view but Triage's, and for none.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -141,23 +144,24 @@ import altitude.core.util.BatchOp
           folderRoute(requests.get, host, repoId, "dialogs/move-to-folder", params.toMap)
         val inBrowse = Api.Field.Search.VIEW -> Const.Search.View.DEFAULT
         val inTriage = Api.Field.Search.VIEW -> Const.Search.View.TRIAGE
-        val shown = Api.Field.Search.TRIAGED -> "true"
+        val withTriaged = Api.Field.Search.TRIAGED -> "true"
         val picked = Api.Field.ASSET_IDS -> ""
         val sorted = List(summer, trips, lisbon)
 
         for (
           (params, offered, fields) <- List(
-            (Nil, sorted, List(picked)),
-            (List(inBrowse), sorted, List(picked)),
-            (List(Api.Field.Search.TRIAGED -> "false"), sorted, List(picked)),
-            (List(shown), drafts :: sorted, List(picked, shown)),
-            (List(inBrowse, shown), drafts :: sorted, List(picked, shown)),
-            (List(inTriage), drafts :: sorted, List(picked, shown))
+            (Nil, sorted, List(picked, inBrowse)),
+            (List(inBrowse), sorted, List(picked, inBrowse)),
+            (List(Api.Field.Search.VIEW -> "bogus"), sorted, List(picked, inBrowse)),
+            (List(Api.Field.Search.TRIAGED -> "false"), sorted, List(picked, inBrowse)),
+            (List(withTriaged), drafts :: sorted, List(picked, inBrowse, withTriaged)),
+            (List(inBrowse, withTriaged), drafts :: sorted, List(picked, inBrowse, withTriaged)),
+            (List(inTriage), drafts :: sorted, List(picked, inTriage, withTriaged))
           )
         ) withClue(s"$params: ") {
           val response = dialog(params*)
           response.statusCode shouldBe 200
-          val form = response.text()
+          val form = shown(response.text())
           form should include("""id="moveToFolder"""")
           form should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
           form should include(s"""hx-post="${BatchOp.Move.submitUrl(repoId)}"""")

@@ -466,6 +466,42 @@ class LibraryService(val app: Altitude):
     onMatching("Move", query, description)(moveAssetsToFolder(_, destFolderId, query.isRecycled))
 
   /**
+   * [[moveAssetsToFolder]] into a folder added for the move under `parentId`, in one transaction: the folder and the move, or
+   * neither. The folder is added as `FolderService.addOrAdopt` adds one: in Triage (`fromTriage`) a Triaged folder; in Browse,
+   * under a name a Triaged folder holds there, that folder, adopted; and under a deleted folder's name that one, restored. A name
+   * or a parent the add refuses moves nothing. The folder is added even where there is nothing to move.
+   *
+   * Answers the add and the move. Both have the folder as it was before the assets were moved into it: one added in Triage that a
+   * sorted asset then took into Browse, as one sorted since it was picked does, is still marked as a Triaged folder.
+   */
+  def moveAssetsToNewFolder(
+      assetIds: Set[String],
+      name: String,
+      parentId: String,
+      fromTriage: Boolean,
+      isRecycled: Option[Boolean]): (Added[Folder], MoveResult) =
+    txManager.withTransaction {
+      // Takes the tree's turn and then the name's, before the move locks the assets' rows (**Lock order**)
+      val added = app.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
+      val result = moveAssetsToFolder(assetIds, added.row.persistedId, isRecycled)
+      // Worded for a folder adopted or restored too, which `FolderService` logs as such
+      logger.info(s"Moved ${result.moved.size} asset(s) to folder [${added.row.name}], added with the move")
+      (added, result)
+    }
+
+  /**
+   * [[moveAssetsToNewFolder]] of every asset a search matches as the move runs ([[onMatching]]), in the Trash or out of it as the
+   * search asked ([[moveMatching]]). The folder is made in Triage when the search is of the Triage view, and in Browse otherwise.
+   */
+  def moveMatchingToNewFolder(
+      query: SearchQuery,
+      description: Option[String],
+      name: String,
+      parentId: String): (Added[Folder], MoveResult) =
+    onMatching("Move to new folder", query, description)(
+      moveAssetsToNewFolder(_, name, parentId, fromTriage = query.isTriageView, isRecycled = query.isRecycled))
+
+  /**
    * Sorts the live triaged assets among the IDs out of Triage, for good, in one transaction, and answers how many it sorted. A
    * sorted asset never carries a Sequence, so the sort clears it, and is always in a folder, so one in none lands in the root
    * folder. An ID that is in the Trash, already sorted or no asset of the Library is left out, not refused: an asset in the Trash

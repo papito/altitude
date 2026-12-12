@@ -62,7 +62,8 @@ export function registerAssetListeners(app) {
     })
 
     // The dialog of picked assets has its selection field filled when it is hydrated
-    // (fragments/move-to-folder.js). It lists the Triaged folders where triaged assets are in scope
+    // (fragments/move-to-folder.js). It lists the Triaged folders where triaged assets are in scope, and a new folder
+    // made in it is one where it was opened in Triage
     document.body.addEventListener(
         Const.events.batchMoveToFolderRequested,
         () => {
@@ -71,7 +72,10 @@ export function registerAssetListeners(app) {
                 onPicked: () =>
                     requestPickedAssetsDialog(
                         `/htmx/folder/r/${app.context.getRepoId()}/dialogs/move-to-folder`,
-                        app.context.triagedVals(),
+                        {
+                            ...app.context.viewVals(),
+                            ...app.context.triagedVals(),
+                        },
                     ),
             })
         },
@@ -133,17 +137,36 @@ export function registerAssetListeners(app) {
     /**
      * The move the Move to folder dialog confirmed is done. Picked assets are followed up as after a drop, and everything a search
      * matched as after any op on it. The detail names no op, since the dialog is of no other.
+     *
+     * The path of a folder the move added ends at its parent, as the dialog had no ID for it. The one the server answers is put
+     * on it here, before anything reads it, so the path of any move ends in the folder the assets are in. The page announces that
+     * folder as the explorer's Add folder does, and last: the count refresh that follows a move stands down for the reload of the
+     * tree (`common/folder-tree.js`), which is then rendered once.
      */
     document.body.addEventListener(
         Const.events.assetsMovedToFolder,
         (event) => {
-            if (event.detail.assetIds) {
-                app.assetActions.assetsMoved(event.detail)
-                return
+            const { newFolder, ...moved } = event.detail
+            const parentId = moved.folderPath.at(-1)
+
+            if (newFolder) {
+                moved.folderPath = [...moved.folderPath, newFolder.id]
             }
 
-            reportBatchOp({ ...event.detail, op: Const.batchOps.move })
-            wholeResultsTaken(event.detail)
+            if (moved.assetIds) {
+                app.assetActions.assetsMoved(moved)
+            } else {
+                reportBatchOp({ ...moved, op: Const.batchOps.move })
+                wholeResultsTaken(moved)
+            }
+
+            if (newFolder) {
+                app.dispatch(Const.events.folderAdded, {
+                    parentId,
+                    name: moved.name,
+                    adopted: newFolder.adopted,
+                })
+            }
         },
     )
 

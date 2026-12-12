@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import java.sql.SQLException
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.shouldBe
@@ -13,10 +14,15 @@ import org.slf4j.LoggerFactory
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
+import altitude.core.Api
 import altitude.core.Const
+import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
+import altitude.core.ValidationException
 import altitude.core.models.*
+import altitude.core.service.Added
 import altitude.core.service.LibraryService
 import altitude.core.util.Described
 import altitude.core.util.DescribedPart
@@ -403,18 +409,473 @@ import altitude.core.util.Util
       }
   }
 
+  /** What a move of these assets into the folder answers when each of them moves and none was in the Trash */
+  private def movedInto(destination: Folder, assets: Asset*): MoveResult =
+    MoveResult(destination, moved = assets.map(_.persistedId).toSet, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+
+  private def assetsIn(folder: Folder): Set[String] = testApp.service.asset.getIdsInFolders(Set(folder.persistedId))
+
+  /**
+   * The two ways to move the asset from Browse to a new folder, each given the folder's name and its parent: the asset picked,
+   * and as what the whole of Browse matches, its triaged items shown
+   */
+  private def movesToNewFolder(asset: Asset): List[(String, (String, String) => (Added[Folder], MoveResult))] = {
+    val library = testApp.service.library
+    val browse = new SearchQuery(params = SearchQuery.repositoryView(withTriaged = true))
+    List(
+      "picked" ->
+        (library.moveAssetsToNewFolder(Set(asset.persistedId), _, _, fromTriage = false, isRecycled = Some(false))),
+      "a whole search" -> (library.moveMatchingToNewFolder(browse, None, _, _))
+    )
+  }
+
+  test("A move to a new folder makes the folder under the one named and moves the assets into it") {
+
+    /**
+     * Setup:
+     *
+     * The folders Trips and Work, with three sorted assets in Work. Two of them are moved from Browse to a new folder under
+     * Trips, its name Beach padded with spaces, with an ID there is no asset of among theirs.
+     *
+     * Assertions:
+     *
+     * The move answers a folder that was not adopted, named Beach, under Trips and not triaged, and the two assets as moved into
+     * it. The folder holds those two alone. The folder tree counts two assets in Beach and in Trips above it and one in Work, and
+     * the stats are as they were, the assets being sorted before the move and after it.
+     *
+     * Edge cases:
+     *
+     * The ID of no asset is left out, not refused.
+     */
+    val folders = testApp.service.folder
+    val List(trips, work) = List("Trips", "Work").map(folders.add(_))
+    val List(first, second, left) = List.fill(3)(testContext.insertAsset(testContext.makeAsset(folder = Some(work))))
+    val statsBefore = storedStats
+
+    val (added, moved) = testApp.service.library.moveAssetsToNewFolder(
+      Set(first.persistedId, second.persistedId, UUID.randomUUID.toString),
+      "  Beach ",
+      trips.persistedId,
+      fromTriage = false,
+      isRecycled = Some(false))
+
+    added.adopted shouldBe false
+    val beach = folders.getById(added.row.persistedId)
+    (beach.name, beach.parentId, beach.isTriaged) shouldBe ("Beach", trips.persistedId, false)
+    moved shouldBe movedInto(beach, first, second)
+    assetsIn(beach) shouldBe Set(first.persistedId, second.persistedId)
+    assetsIn(work) shouldBe Set(left.persistedId)
+
+    val tree = folders.getTree().children
+    tree.map(folder => folder.name -> folder.numOfAssets) shouldBe List("Trips" -> 2, "Work" -> 1)
+    tree.head.children.map(folder => folder.name -> folder.numOfAssets) shouldBe List("Beach" -> 2)
+    storedStats shouldBe statsBefore
+  }
+
+  test("A move to a new folder whose name or parent is refused moves nothing and makes no folder") {
+
+    /**
+     * Setup:
+     *
+     * The folder Work, a deleted folder and one sorted asset, with a folder in a second Library. The asset is moved to a new
+     * folder, picked and then over a whole search, each time refused: under Work's name in another case, under a blank name, one
+     * holding a NUL and one of 251 characters, and, with a good name, under the deleted folder, under an ID there is no folder of
+     * and under the second Library's folder.
+     *
+     * Assertions:
+     *
+     * The taken name is a `DuplicateException`. The blank one is a `ValidationException`, and so are the other two, which name
+     * the field. The parent in the Trash is an `IllegalOperationException` (`PARENT_FOLDER_IN_TRASH`), and the unknown parent and
+     * the second Library's are a `NotFoundException` alike. After all of them every row of both Libraries is as it was: no folder
+     * was made and the asset is where it was.
+     */
+    val folders = testApp.service.folder
+    val library = testContext.repository
+    val root = library.rootFolderId
+    val asset = testContext.insertAsset()
+    folders.add("Work")
+    val deleted = folders.add("Deleted")
+    testApp.service.library.deleteFolderById(deleted.persistedId)
+
+    val otherLibrary = testContext.persistRepository()
+    switchContextRepo(otherLibrary)
+    val foreign = folders.add("Foreign")
+    switchContextRepo(library)
+
+    def rows = List(library, otherLibrary).map(testContext.rowsOf)
+    val before = rows
+    val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
+
+    for ((form, move) <- movesToNewFolder(asset)) withClue(s"$form: ") {
+      intercept[DuplicateException](move("WORK", root)).message shouldBe None
+      intercept[ValidationException](move(" \t ", root))
+      refusesName(Api.Field.Folder.NAME, Const.Msg.Err.CONTROL_CHARACTERS)(move("Before\u0000after", root))
+      refusesName(Api.Field.Folder.NAME, Const.Msg.Err.VALUE_TOO_LONG.format(max))(move("a" * (max + 1), root))
+      intercept[IllegalOperationException](move("New", deleted.persistedId)).getMessage shouldBe
+        Const.Msg.Err.PARENT_FOLDER_IN_TRASH
+      intercept[NotFoundException](move("New", UUID.randomUUID.toString))
+      intercept[NotFoundException](move("New", foreign.persistedId))
+      rows shouldBe before
+    }
+  }
+
+  test("A move to a new folder that fails leaves no folder, and one it adopted or restored as it was") {
+
+    /**
+     * Setup:
+     *
+     * The Triaged folder Trips holding the Triaged folder Beach and a deleted folder, Hills, and one sorted asset, whose folder
+     * the database refuses to change. The asset is moved from Browse, picked and then over a whole search, to a new folder under
+     * Trips: a folder of a free name, then Beach, which the move adopts, and then Hills, which it restores.
+     *
+     * Assertions:
+     *
+     * Each move fails once its folder is there, and every row of the Library is as it was: there is no folder of the free name,
+     * Beach and Trips above it are still triaged, and Hills is still in the Trash.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    folders.add("Beach", trips.id, fromTriage = true)
+    val hills = folders.add("Hills", trips.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+    val asset = testContext.insertAsset()
+    val before = testContext.rowsOf(testContext.repository)
+    val allowMoving = refuse("UPDATE OF folder_id", "asset", asset.persistedId)
+
+    try
+      for ((form, move) <- movesToNewFolder(asset); name <- List("New", "Beach", "Hills")) withClue(s"$form, $name: ") {
+        intercept[SQLException](move(name, trips.persistedId))
+        testContext.rowsOf(testContext.repository) shouldBe before
+      }
+    finally allowMoving()
+  }
+
+  test("A move to a new folder made in Triage makes a Triaged folder, unless a sorted asset is moved into it") {
+
+    /**
+     * Setup:
+     *
+     * The Triaged folder Trips, two triaged assets and a sorted one. In Triage, the first asset is moved, picked, to a new folder
+     * Beach under Trips, and what a search of the rest of Triage matches, the second asset, to a new folder Hills there. Then the
+     * first asset is moved to a new folder Dunes there with the sorted asset, as picked assets are when one of them was sorted
+     * since.
+     *
+     * Assertions:
+     *
+     * Beach and Hills are Triaged folders, each holding its asset, which is still triaged, and Trips is still one. The sorted
+     * asset takes Dunes and Trips into Browse, and leaves Beach and Hills triaged.
+     *
+     * Edge cases:
+     *
+     * The answer has Dunes as it was before the move, triaged. The name of a Triaged folder is refused in Triage, in words that
+     * say what holds it, where an add in Browse adopts the folder: nothing is moved.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips", fromTriage = true)
+    val (first, second) = (triagedAsset(), triagedAsset())
+    val sorted = testContext.insertAsset()
+    def moveInTriage(name: String, assets: Asset*): (Added[Folder], MoveResult) =
+      library.moveAssetsToNewFolder(
+        assets.map(_.persistedId).toSet,
+        name,
+        trips.persistedId,
+        fromTriage = true,
+        isRecycled = Some(false))
+
+    val (beach, _) = moveInTriage("Beach", first)
+    val restOfTriage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW, exceptIds = Set(first.persistedId))
+    val (hills, _) = library.moveMatchingToNewFolder(restOfTriage, None, "Hills", trips.persistedId)
+
+    triagedFolders shouldBe Set("Trips", "Beach", "Hills")
+    assetsIn(beach.row) shouldBe Set(first.persistedId)
+    assetsIn(hills.row) shouldBe Set(second.persistedId)
+
+    intercept[DuplicateException](moveInTriage("beach", second)).message shouldBe Some(Const.Msg.Err.FOLDER_NAME_TRIAGED)
+    assetsIn(hills.row) shouldBe Set(second.persistedId)
+
+    val (dunes, moved) = moveInTriage("Dunes", first, sorted)
+
+    (dunes.row.isTriaged, moved.destination.isTriaged) shouldBe (true, true)
+    triagedFolders shouldBe Set("Beach", "Hills")
+    assetsIn(dunes.row) shouldBe Set(first.persistedId, sorted.persistedId)
+    stillTriaged(first, second) shouldBe Set(first.persistedId, second.persistedId)
+  }
+
+  test("A move to a new folder made in Browse adopts a Triaged folder of the name, and makes no Triaged folder") {
+
+    /**
+     * Setup:
+     *
+     * Added in Triage: Trips holding 2024, which holds Beach and Notes, with a triaged asset in Beach; and Italy holding Rome.
+     * Another triaged asset is moved from Browse, its triaged items shown: picked, to a new folder BEACH under 2024, then over a
+     * whole search to a new folder ROME under Italy, and then picked to a new folder Dunes under Notes.
+     *
+     * Assertions:
+     *
+     * The first two moves answer Beach and Rome themselves as adopted, each under its own name and no longer triaged, and Dunes
+     * as not adopted. The moved assets are in the folder the move answers, and with the one Beach held. Every folder is in Browse
+     * in the end, the folders above those three included, though only triaged assets were moved.
+     *
+     * Edge cases:
+     *
+     * Notes, beside Beach, is still triaged after Beach is adopted, until a folder of Browse is made in it. The assets stay
+     * triaged: a move sorts nothing.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val notes = folders.add("Notes", year.id, fromTriage = true)
+    val italy = folders.add("Italy", fromTriage = true)
+    val rome = folders.add("Rome", italy.id, fromTriage = true)
+    val (held, asset) = (triagedAsset(), triagedAsset())
+    library.moveAssetsToFolder(Set(held.persistedId), beach.persistedId)
+    val List((_, movePicked), (_, moveMatching)) = movesToNewFolder(asset): @unchecked
+
+    val (intoBeach, movedToBeach) = movePicked("BEACH", year.persistedId)
+
+    (intoBeach.adopted, intoBeach.row.persistedId, intoBeach.row.name) shouldBe (true, beach.persistedId, "Beach")
+    (intoBeach.row.isTriaged, movedToBeach.destination.isTriaged) shouldBe (false, false)
+    movedToBeach shouldBe movedInto(beach, asset)
+    assetsIn(beach) shouldBe Set(held.persistedId, asset.persistedId)
+    triagedFolders shouldBe Set("Notes", "Italy", "Rome")
+
+    val (intoRome, movedToRome) = moveMatching("ROME", italy.persistedId)
+
+    (intoRome.adopted, intoRome.row.persistedId, intoRome.row.name) shouldBe (true, rome.persistedId, "Rome")
+    movedToRome shouldBe movedInto(rome, held, asset)
+    assetsIn(rome) shouldBe Set(held.persistedId, asset.persistedId)
+    triagedFolders shouldBe Set("Notes")
+
+    val (intoDunes, _) = movePicked("Dunes", notes.persistedId)
+
+    (intoDunes.adopted, intoDunes.row.isTriaged) shouldBe (false, false)
+    assetsIn(intoDunes.row) shouldBe Set(asset.persistedId)
+    triagedFolders shouldBe Set.empty
+    stillTriaged(held, asset) shouldBe Set(held.persistedId, asset.persistedId)
+  }
+
+  test("A move to a new folder of a deleted folder's name restores that folder, its own assets staying in the Trash") {
+
+    /**
+     * Setup:
+     *
+     * The folders Trips and Work, each deleted with the one asset it holds, and a third asset. The third is moved from Browse,
+     * picked, to a new folder TRIPS, and then over a whole search to a new folder WORK.
+     *
+     * Assertions:
+     *
+     * Each move answers the deleted folder, which is out of the Trash under the name as given, and the third asset alone as moved
+     * into it. Neither counts as adopted.
+     *
+     * Edge cases:
+     *
+     * The assets deleted with the folders are still in the Trash, each in its folder.
+     */
+    val folders = testApp.service.folder
+    val root = testContext.repository.rootFolderId
+    val asset = testContext.insertAsset()
+    val deleted = List("Trips", "Work").map {
+      name =>
+        val folder = folders.add(name)
+        val inFolder = testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
+        testApp.service.library.deleteFolderById(folder.persistedId)
+        (folder, inFolder)
+    }
+
+    for (((folder, inFolder), (form, move)) <- deleted.zip(movesToNewFolder(asset))) withClue(s"$form: ") {
+      val (added, moved) = move(folder.name.toUpperCase, root)
+
+      (added.adopted, added.row.persistedId) shouldBe (false, folder.persistedId)
+      val restored = folders.getById(folder.persistedId)
+      (restored.name, restored.isRecycled) shouldBe (folder.name.toUpperCase, false)
+      moved shouldBe movedInto(restored, asset)
+      assetsIn(restored) shouldBe Set(inFolder.persistedId, asset.persistedId)
+      inTheTrash(assetsIn(restored)) shouldBe Set(inFolder.persistedId)
+    }
+  }
+
+  test("Picked assets moved to a new folder leave one recycled since in the Trash, and the folder is made all the same") {
+
+    /**
+     * Setup:
+     *
+     * Two sorted assets, the first recycled. Both are moved to a new folder, held to the assets out of the Trash, and then the
+     * recycled one alone to a second new folder.
+     *
+     * Assertions:
+     *
+     * The first move answers the live asset alone as moved, with nothing restored and no duplicate, and its folder holds that
+     * one. The second moves nothing and its folder is there, empty. The recycled asset is in the Trash in the end, in the folder
+     * it was in, and the stats are as they were.
+     */
+    val folders = testApp.service.folder
+    val root = testContext.repository.rootFolderId
+    val List(recycled, live) = List.fill(2)(testContext.insertAsset())
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+    val statsBefore = storedStats
+    def move(name: String, assets: Asset*): (Added[Folder], MoveResult) =
+      testApp.service.library
+        .moveAssetsToNewFolder(assets.map(_.persistedId).toSet, name, root, fromTriage = false, isRecycled = Some(false))
+
+    val (both, movedOfBoth) = move("both", recycled, live)
+    val (none, movedOfNone) = move("none", recycled)
+
+    movedOfBoth shouldBe movedInto(both.row, live)
+    assetsIn(both.row) shouldBe Set(live.persistedId)
+    movedOfNone shouldBe movedInto(none.row)
+    folders.getTree().children.map(folder => folder.name -> folder.numOfAssets) shouldBe List("both" -> 1, "none" -> 0)
+    val inTrash = testApp.service.asset.getById(recycled.persistedId)
+    (inTrash.isRecycled, inTrash.folderId) shouldBe (true, recycled.folderId)
+    storedStats shouldBe statsBefore
+  }
+
+  test("A move of a whole search to a new folder takes every asset it matches as it runs, and no other, into the folder") {
+
+    /**
+     * Setup:
+     *
+     * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it. A third comes to
+     * match it after it is counted, and then the search's assets are moved to a new folder.
+     *
+     * Assertions:
+     *
+     * The move answers the new folder and three assets moved, and the folder holds those three alone. The folder tree counts them
+     * there, and the stats count every asset sorted, as before the move.
+     *
+     * Edge cases:
+     *
+     * The move is refused beside a description, making no folder and writing nothing. The Exclusion, and the assets that each
+     * miss one filter, stay as they were (`NarrowedSearch.run`). The search matches nothing once its assets are moved: moved
+     * again to a second new folder, it moves nothing and makes the folder, empty.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val root = testContext.repository.rootFolderId
+    val search = new NarrowedSearch()
+
+    val (added, moved) = search.run(library.moveMatchingToNewFolder(_, _, "new", root))
+
+    added.adopted shouldBe false
+    moved shouldBe
+      MoveResult(added.row, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    assetsIn(added.row) shouldBe search.matches
+    testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe search.matches.size + search.left.size
+
+    library.count(search.query) shouldBe 0
+    val (empty, movedOfNone) = library.moveMatchingToNewFolder(search.query, None, "empty", root)
+
+    movedOfNone shouldBe movedInto(empty.row)
+    val counts = folders.getTree().children.map(folder => folder.name -> folder.numOfAssets).toMap
+    (counts("new"), counts("empty")) shouldBe (search.matches.size, 0)
+  }
+
+  test("A move of the whole of Browse to a new folder leaves in the Trash an asset recycled while it runs") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets. One is recycled by its ID in a transaction held open, which takes no turn on the folder tree.
+     * Meanwhile the whole of Browse is moved to a new folder: the move still matches both assets, and waits for the row of the
+     * one being recycled (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Once the recycle has committed, the move takes the other asset alone, with no duplicate, and the new folder holds that one.
+     * The recycled asset is in the Trash.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val root = testContext.repository.rootFolderId
+    val List(recycled, other) = List.fill(2)(testContext.insertAsset())
+
+    whileHolding(library.recycleAssets(Set(recycled.persistedId)): Unit) {
+      () =>
+        library.moveMatchingToNewFolder(new SearchQuery(params = BROWSE), None, "new", root)._2.counts shouldBe
+          BatchCounts(taken = 1, duplicates = 0): Unit
+    }
+
+    val List(made) = testApp.service.folder.getTree().children: @unchecked
+    assetsIn(made) shouldBe Set(other.persistedId)
+    inTheTrash(Set(recycled.persistedId, other.persistedId)) shouldBe Set(recycled.persistedId)
+  }
+
+  test("A move to a new folder waits for the tree's turn, holding no row, and reads its assets after it") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets. While a folder delete holds the tree's turn, both are moved to a new folder as picked assets,
+     * and the whole of Browse to another, each in a transaction of its own. While the two wait, one of the assets is recycled by
+     * its ID and a third comes to Browse (`whileTheTreeIsHeld`).
+     *
+     * Assertions:
+     *
+     * The recycle ends without waiting, so neither move holds the asset's row while it waits for its turn. Once each has the
+     * turn, the move of the picked assets takes the one still out of the Trash, and the move of the whole search that one and the
+     * one that came while it waited. Both folders are there.
+     */
+    val library = testApp.service.library
+    val root = testContext.repository.rootFolderId
+    val List(recycled, other) = List.fill(2)(testContext.insertAsset())
+    val picked = Set(recycled.persistedId, other.persistedId)
+
+    whileTheTreeIsHeld(recycled)(
+      () =>
+        library.moveAssetsToNewFolder(picked, "picked", root, fromTriage = false, isRecycled = Some(false))._2.counts shouldBe
+          BatchCounts(taken = 1, duplicates = 0): Unit,
+      () =>
+        library.moveMatchingToNewFolder(new SearchQuery(params = BROWSE), None, "matching", root)._2.counts shouldBe
+          BatchCounts(taken = 2, duplicates = 0): Unit
+    )
+
+    testApp.service.folder.getTree().children.map(_.name) shouldBe List("matching", "picked")
+  }
+
+  test("Of two moves at once to a new folder of one name the second is refused and moves nothing") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, each moved in a transaction of its own to a new folder Trips. The first move is held open until the second
+     * waits on it.
+     *
+     * Assertions:
+     *
+     * The second finds the folder the first made and is refused as a duplicate. There is one Trips, holding the first asset, and
+     * the second asset is in the folder it was in.
+     */
+    val root = testContext.repository.rootFolderId
+    val List(first, second) = List.fill(2)(testContext.insertAsset())
+    def move(asset: Asset): Unit =
+      testApp.service.library.moveAssetsToNewFolder(
+        Set(asset.persistedId),
+        "Trips",
+        root,
+        fromTriage = false,
+        isRecycled = Some(false)): Unit
+
+    contend(first = move(first), second = intercept[DuplicateException](move(second)): Unit)
+
+    val List(trips) = testApp.service.folder.getTree().children: @unchecked
+    assetsIn(trips) shouldBe Set(first.persistedId)
+    testApp.service.asset.getById(second.persistedId).folderId shouldBe second.folderId
+  }
+
   test("An operation on a whole search is logged with its name, its matches and its Exclusions") {
 
     /**
      * Setup:
      *
-     * Four triaged assets. Triage is sorted as a whole with two excluded, then Browse is moved into a folder and recycled, and
-     * then the Trash is purged with one excluded. The lines `LibraryService` logs at INFO are captured.
+     * Four triaged assets. Triage is sorted as a whole with two excluded, then Browse is moved into a folder, moved to a new
+     * folder and recycled, and then the Trash is purged with one excluded. The lines `LibraryService` logs at INFO are captured.
      *
      * Assertions:
      *
-     * Each operation logs one line: its name, how many assets the search matched and how many Exclusions it had. A purge, which
-     * can take fewer than match, logs besides how many it marked.
+     * Each operation logs one line: its name, how many assets the search matched and how many Exclusions it had. A move to a new
+     * folder logs the folder besides, and a purge, which can take fewer than match, how many it marked.
      *
      * Edge cases:
      *
@@ -436,6 +897,7 @@ import altitude.core.util.Util
     try {
       library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
+      library.moveMatchingToNewFolder(excluding(BROWSE), None, "Beach", folder.persistedId)._2.moved.size shouldBe 2
       library.recycleMatching(excluding(BROWSE), None) shouldBe 2
       val trash = excluding(TRASH, sorted)
       library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
@@ -450,6 +912,8 @@ import altitude.core.util.Util
     capture.list.asScala.map(_.getFormattedMessage).toList shouldBe List(
       "Sort over a whole search: 2 assets match, 2 excluded",
       "Move over a whole search: 2 assets match, 0 excluded",
+      "Move to new folder over a whole search: 2 assets match, 0 excluded",
+      "Moved 2 asset(s) to folder [Beach], added with the move",
       "Recycle over a whole search: 2 assets match, 0 excluded",
       "Purge over a whole search: 1 assets match, 1 excluded",
       "Marked 1 assets for purging",

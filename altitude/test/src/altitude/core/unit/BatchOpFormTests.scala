@@ -215,17 +215,18 @@ import altitude.core.util.Sha256
      *
      * A move's form of picked assets names its folder as its form of a search does, by the target, and an add's has a field with
      * the name of a filter, its album or its Location. A move's and the Location dialog's have the `triaged` they were opened
-     * with too. Each is taken in its own op's form alone: a `folderId` beside picked assets is a search's, a move's included.
-     * What narrows no search (the sort, the layout) is passed over, as the reader of a whole search passes over it. A form with
-     * no `assetIds` names none, with a search, with an op's own fields alone or with nothing, and is read as a search, which the
-     * last two are refused as.
+     * with too, and a move's the `view`, which a folder made with the move is of. Each is taken in its own op's form alone: a
+     * `folderId` beside picked assets is a search's, a move's included, and so is the `view` in any form but a move's. What
+     * narrows no search (the sort, the layout) is passed over, as the reader of a whole search passes over it. A form with no
+     * `assetIds` names none, with a search, with an op's own fields alone or with nothing, and is read as a search. The last two
+     * are refused as one, but for a move's own fields where their `view` is one of a search's.
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
       SearchRequestParser.Params().productElementNames.filterNot(_ == fields.LAYOUT).toList
     (ofSearch should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
     val ownFields = Map(
-      BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.TRIAGED),
+      BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED),
       BatchOp.Purge -> Set.empty[String],
       BatchOp.Restore -> Set.empty[String],
       BatchOp.AddToAlbum -> Set(Api.Field.Album.ALBUM_ID),
@@ -259,6 +260,8 @@ import altitude.core.util.Sha256
         intercept[ValidationException](BatchOpForm.wholeSearch(neither, op)).message should startWith(fields.VIEW)
       }
     }
+
+    whole(ofBrowse, Api.Field.TARGET_ID -> picked).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
   test("A whole search is refused in a view that holds no asset its op takes") {

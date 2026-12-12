@@ -36,12 +36,13 @@
     background: hsl(from var(--theme-neutral-3) h s l / 0.14);
 }
 
-/* The chosen folder, under the pointer too */
+/* What is chosen, under the pointer too */
 #moveToFolder .controls:has(:checked) {
     background: hsl(from var(--theme-accent) h s l / 0.18);
 }
 
-#moveToFolder .controls:has(:checked)::after {
+/* Not at the end of a new folder's row, where a check beside the × would read as a pair of buttons */
+#moveToFolder :not(.pending) > .controls:has(:checked)::after {
     content: "✓" / "";
     color: var(--theme-accent);
     font-size: var(--font-size-medium);
@@ -56,21 +57,25 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* A folder's name, up to the row's end. It is not the small caps label of a field, as a dialog's labels are, and a long one
-   is cut: the containment keeps it from widening the tree, and the least width from vanishing in a deep branch */
+/* A folder's name, or a new one's icon. It is not the small caps label of a field, as a dialog's labels are */
 #moveToFolder .controls label {
     position: relative;
     display: flex;
-    flex: 1;
     align-items: baseline;
     column-gap: var(--space-3);
-    min-width: calc(6 * var(--list-indent));
-    contain: inline-size;
     margin: 0;
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+}
+
+/* A folder's name, and the field of a new one's, go up to the row's end. A long name is cut: the containment keeps it from
+   widening the tree, and the least width from vanishing in a deep branch */
+#moveToFolder :is(label:has(.name), [type="text"]) {
+    flex: 1;
+    min-width: calc(6 * var(--list-indent));
+    contain: inline-size;
 }
 
 #moveToFolder .name {
@@ -90,6 +95,45 @@
     margin: 0;
     border-radius: var(--radius-small);
     cursor: pointer;
+}
+
+/* At the size of the names, its row little taller than theirs */
+#moveToFolder [type="text"] {
+    padding: 0 var(--space-3);
+    font-size: inherit;
+    line-height: inherit;
+}
+
+/* The tree has a field's background already. A second one over it would leave what is typed too little contrast in the light
+   theme, and the placeholder none */
+#moveToFolder [type="text"]:not(.error) {
+    background: none;
+}
+
+#moveToFolder [type="text"]::placeholder {
+    color: hsl(from var(--theme-neutral-4) h s l / 0.6);
+}
+
+#moveToFolder .remove {
+    padding: 0 var(--space-2);
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+/* Under the name that is refused, past the row's trace and icon. It can quote a long one */
+#moveToFolder .pending > .error {
+    contain: inline-size;
+    margin: 0 var(--space-3) 0
+        calc(
+            var(--space-3) + var(--depth) * var(--list-indent) +
+                var(--font-size-medium) + var(--list-control-gap)
+        );
+    overflow-wrap: anywhere;
+}
+
+#moveToFolder .new-folder {
+    justify-self: start;
 }
 
 /* The chosen folder stands out from the folders above it, and from what is said while none is chosen */

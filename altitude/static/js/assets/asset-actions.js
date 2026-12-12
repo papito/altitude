@@ -283,8 +283,8 @@ export function createAssetActions({
      * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
      * message, their cells off a grid they have left, the assets no longer picked, and every count
      * reloaded. `folderPath` holds the IDs of the folders from the root folder's down to the destination's,
-     * fixed as the folder was chosen. What the grid shows is read here alone: a move has no time limit, so
-     * other results can have landed since.
+     * fixed as the folder was chosen, but for the ID of one added with the move, which its answer gives. What
+     * the grid shows is read here alone: a move has no time limit, so other results can have landed since.
      *
      * To the dialog the server answers the number it moved, `taken`, which the message says. One recycled
      * since it was picked stays in the Trash and is not counted. The answer does not name it, so it is

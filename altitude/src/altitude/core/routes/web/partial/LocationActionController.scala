@@ -42,10 +42,6 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private def locations(showTriaged: Boolean): List[Location] =
     App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Location)
 
-  /** [[offersTriaged]] of a dialog's submit, which carries both back in hidden fields (`includes/triaged_field`) */
-  private def submittedOfferingTriaged(json: ujson.Obj): Boolean =
-    submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
-
   private def isCategory(location: Location): Boolean = location.kind == LocationKind.Category
   private def renameTitle(location: Location): String =
     if isCategory(location) then Const.UI.RENAME_CATEGORY_DIALOG_TITLE else Const.UI.RENAME_LOCATION_DIALOG_TITLE

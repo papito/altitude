@@ -3,10 +3,11 @@ package altitude.core.controller
 import altitude.test.Markup.divIn
 import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
+import altitude.test.Markup.shown
 import altitude.test.Markup.valuesOf
 import cask.router.Decorator
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, include, not, regex, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, have, include, not, regex, should, shouldBe, startWith }
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -260,13 +261,15 @@ object DevApp extends cask.Main:
      *
      * Assertions:
      *
-     * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it, the
-     * Triaged folder Inbox marked as one, and Lisbon chosen, which the Destination says by its path.
+     * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it and the
+     * Triaged folder Inbox marked as one. It is as a form answered again: first in Trips is the row of a new folder Lisbon, the
+     * one choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by
+     * its path. The New folder button submits nothing, and has an empty row to copy in a template of the dialog's own.
      *
      * Edge cases:
      *
-     * The dialog is no form and names no route, so its action submits nothing. Every ID of the page, the template's too, is there
-     * once.
+     * The form names no route and its submit is stopped, so its action sends nothing. Every ID of the page, the templates' too,
+     * is there once.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -277,17 +280,36 @@ object DevApp extends cask.Main:
         val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
 
         page should include("""<template id="styleGuideMoveToFolderDialog">""")
-        val dialog = divIn(page, """<div id="moveToFolder"""")
-        radiosIn(dialog) shouldBe List("root", "archive", "scans", "inbox", "trips", "iceland", "lisbon")
-        valuesOf(dialog, "aria-label") shouldBe List("Folders", "Subfolders of Archive", "Subfolders of Trips")
+        val form = """(?s)<form id="moveToFolder".*?</form>""".r.findFirstIn(page).get
+        val dialog = shown(form)
+        radiosIn(dialog) shouldBe List("root", "archive", "scans", "inbox", "trips", "trips", "iceland", "lisbon")
+        valuesOf(dialog, "aria-label") shouldBe
+          List(
+            "Folders",
+            "Subfolders of Archive",
+            "Subfolders of Trips",
+            "New folder",
+            "New folder name",
+            "Take the new folder away")
         valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
         dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
         dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
         dialog should include("""<div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">""")
-        dialog should include("""value="lisbon" checked>""")
-        plain(dialog) should include("Destination Trips / Lisbon")
+        plain(dialog) should include("Destination Trips / Lisbon New folder Cancel Move")
 
-        for (live <- List("<form", "hx-post", "data-app-success-event"))
+        val row = """<div class="folder pending""""
+        val refused = divIn(divIn(dialog, """<div class="folder" data-folder-id="trips""""), row)
+        " checked".r.findAllIn(dialog) should have size 1
+        refused should include("""value="trips" checked""")
+        refused should include("""<input type="text" name="name" value="Lisbon" class="error"""")
+        refused should include("""<div class="error">Folder name already exists at this level</div>""")
+        valuesOf(dialog, "data-app-dialog-autofocus-selector") shouldBe List(".pending [type=text]")
+
+        dialog should include("""<button type="button" class="action-button small new-folder"""")
+        divIn("(?s)<template>(.*?)</template>".r.findFirstMatchIn(form).get.group(1), row) should include("""value="" checked""")
+
+        dialog should include("x-on:submit.prevent=")
+        for (live <- List("hx-", "action=", "data-app-success-event"))
           withClue(s"[$live]: ")((dialog should not).include(live))
 
         val ids = valuesOf(page, "id")

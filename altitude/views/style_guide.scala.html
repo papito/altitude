@@ -1,3 +1,4 @@
+@import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.models.AccountType
@@ -981,21 +982,31 @@
              its name, the label of a radio that is not drawn. The row chosen is filled with <code>--theme-accent</code> at
              0.18 and ends with a check, its icon in the accent and its name semibold; a row under the pointer is filled with
              <code>--theme-neutral-3</code> at 0.14. The Destination says the chosen folder by its path, the folders above it
-             in <code>--theme-neutral-3</code>, and "Choose a folder" while there is none, when Move is disabled. The button
-             opens one that moves nothing.</p>
-          @* The real one's markup with no form around it and no field but the radios, so it has nothing to send and both buttons
-             close it. Its script is bound by its kind, so the branches and the choice are live *@
+             in <code>--theme-neutral-3</code>, and "Choose a folder" while there is none, when Move is disabled.</p>
+          <p>New folder, a small button with a plus on a line of its own, puts the row of a new folder first in the folder
+             chosen: an icon, the field of its name and an × that takes it away. It is one more choice of the tree and is
+             filled as one, but ends with the × alone, since a check beside it would read as a second button. The field has no
+             fill of its own, the well having a field's already, and its placeholder is <code>--theme-neutral-4</code> at 0.6.
+             The Destination ends with the new name, or says "Name the new folder" until there is one, when Move is disabled. A
+             name that is refused has the fill and the edge of a field in error, with the reason under it. The button opens one
+             that moves nothing, as it is after such a refusal.</p>
+          @* The real one's markup, as the server answers a form whose new folder has a name that is taken. It is a form, since the
+             rules of a field in error are a form's, but names no route, and a submit closes it as a move that is done does. Its
+             script is bound by its kind, so the branches, the choice and the New folder button are live. One template holds every
+             state: a second would have the same IDs *@
           <div class="sg-row">
             <button type="button" id="styleGuideMoveToFolderBtn" class="action-button"
                     data-app-open-dialog="#styleGuideMoveToFolderDialog">Move to folder dialog</button>
           </div>
           <template id="styleGuideMoveToFolderDialog">
-            <div id="moveToFolder"
-                 x-data
-                 data-app-fragment="modal"
-                 data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
-                 data-app-dialog-kind="move-to-folder"
-                 data-app-dialog-return-focus="#styleGuideMoveToFolderBtn">
+            <form id="moveToFolder"
+                  x-data
+                  x-on:submit.prevent="$store.modal.close()"
+                  data-app-fragment="modal"
+                  data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
+                  data-app-dialog-kind="move-to-folder"
+                  data-app-dialog-autofocus-selector=".pending [type=text]"
+                  data-app-dialog-return-focus="#styleGuideMoveToFolderBtn">
               <div class="tree" role="radiogroup" aria-label="Folders">
                 <div class="folder root" data-folder-id="root">
                   <div class="controls">
@@ -1032,6 +1043,15 @@
                         <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-controls="moveToFolder-children-trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
                         <label title="Trips"><input type="radio" name="targetId" value="trips"><span class="name">Trips</span></label>
                       </div>
+                      <div class="folder pending" style="--depth: 2">
+                        <div class="controls">
+                          <span class="trace"></span>
+                          <label><input type="radio" name="targetId" value="trips" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
+                          <input type="text" name="name" value="Lisbon" class="error" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
+                          <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+                        </div>
+                        <div class="error">Folder name already exists at this level</div>
+                      </div>
                       <div id="moveToFolder-children-trips" class="children">
                         <div class="folder" data-folder-id="iceland" style="--depth: 2">
                           <div class="controls">
@@ -1044,7 +1064,7 @@
                           <div class="controls">
                             <span class="trace"></span>
                             <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
-                            <label title="Lisbon"><input type="radio" name="targetId" value="lisbon" checked><span class="name">Lisbon</span></label>
+                            <label title="Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="name">Lisbon</span></label>
                           </div>
                         </div>
                       </div>
@@ -1052,15 +1072,26 @@
                   </div>
                 </div>
               </div>
+              <template>
+                <div class="folder pending" style="--depth: 1">
+                  <div class="controls">
+                    <span class="trace"></span>
+                    <label><input type="radio" name="targetId" value="" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
+                    <input type="text" name="name" value="" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
+                    <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+                  </div>
+                </div>
+              </template>
               <div>
                 <label for="moveToFolder-destination">Destination</label>
                 <output id="moveToFolder-destination">Trips / <strong>Lisbon</strong></output>
               </div>
+              <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
               <div class="actions">
                 <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-                <button type="submit" class="action-button primary" x-on:click="$store.modal.close()">Move</button>
+                <button type="submit" class="action-button primary">Move</button>
               </div>
-            </div>
+            </form>
           </template>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,

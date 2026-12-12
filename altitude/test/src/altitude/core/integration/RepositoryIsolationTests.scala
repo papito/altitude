@@ -534,10 +534,10 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * A move into the second repository's folder, and an add to or a removal from its album and its Location, are
-     * `NotFoundException` and change no row of the first. Into the first repository's own, and a new album, every operation takes
-     * its one asset, and the foreign Exclusion takes nothing out: the move, the adds and the removals, then a recycle, a restore,
-     * a second recycle and a purge. Every row of the second repository is as it was.
+     * A move into the second repository's folder, or to a new folder under it, and an add to or a removal from its album and its
+     * Location, are `NotFoundException` and change no row of the first. Into the first repository's own, a new folder and a new
+     * album, every operation takes its one asset, and the foreign Exclusion takes nothing out: the moves, the adds and the
+     * removals, then a recycle, a restore, a second recycle and a purge. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
     val secondBefore = testContext.rowsOf(repos.second)
@@ -552,6 +552,7 @@ import altitude.core.util.SearchQuery
 
     val firstBefore = testContext.rowsOf(repos.first)
     intercept[NotFoundException](library.moveMatching(browse, None, idOf(repos, "folder")))
+    intercept[NotFoundException](library.moveMatchingToNewFolder(browse, None, "new", idOf(repos, "folder")))
     intercept[NotFoundException](albums.addMatching(idOf(repos, "album"), browse, None))
     intercept[NotFoundException](albums.removeMatching(idOf(repos, "album"), browse, None))
     intercept[NotFoundException](locations.addMatching(idOf(repos, "location"), browse, None))
@@ -559,6 +560,7 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(repos.first) shouldEqual firstBefore
 
     library.moveMatching(browse, None, folder).counts shouldBe BatchCounts(taken = 1, duplicates = 0)
+    library.moveMatchingToNewFolder(browse, None, "new", folder)._2.moved.size shouldBe 1
     albums.addMatching(album, browse, None) shouldBe 1
     albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 1
     albums.removeMatching(album, browse, None) shouldBe 1

@@ -7,6 +7,7 @@ import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe
 import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
 
 @DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
@@ -319,14 +320,14 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 3
   }
 
-  test("A restore and a move of a whole search of the Trash leave a duplicate there and count it") {
+  test("A restore and the moves of a whole search of the Trash leave a duplicate there and count it") {
 
     /**
      * Setup:
      *
-     * Two searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content of
-     * one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
-     * restored, and the second's are moved into another folder.
+     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content
+     * of one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
+     * restored, the second's are moved into another folder, and the third's to a new one.
      *
      * Assertions:
      *
@@ -343,13 +344,20 @@ import altitude.core.util.Query
     restored.run(testApp.service.library.restoreMatching) shouldBe BatchCounts(taken = 3, duplicates = 1)
     inTheTrash(restored.matches) shouldBe Set(leftByRestore)
 
-    val moved = new NarrowedSearch(inTrash = true)
-    val leftByMove = moved.addDuplicate()
+    val library = testApp.service.library
     val destination: Folder = testApp.service.folder.add("destination")
-    moved.run(testApp.service.library.moveMatching(_, _, destination.persistedId)).counts shouldBe
-      BatchCounts(taken = 3, duplicates = 1)
-    inTheTrash(moved.matches) shouldBe Set(leftByMove)
-    testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe moved.matches - leftByMove
+    val moves: List[(String, (SearchQuery, Option[String]) => MoveResult)] = List(
+      "a folder" -> (library.moveMatching(_, _, destination.persistedId)),
+      "a new folder" -> (library.moveMatchingToNewFolder(_, _, "new", destination.persistedId)._2)
+    )
+    for ((to, move) <- moves) withClue(s"$to: ") {
+      val moved = new NarrowedSearch(inTrash = true)
+      val leftByMove = moved.addDuplicate()
+      val result = moved.run(move)
+      result.counts shouldBe BatchCounts(taken = 3, duplicates = 1)
+      inTheTrash(moved.matches) shouldBe Set(leftByMove)
+      testApp.service.asset.getIdsInFolders(Set(result.destination.persistedId)) shouldBe moved.matches - leftByMove
+    }
   }
 
   /** Two recycled copies of one content in a new folder, with no live copy: either may leave the Trash, not both */

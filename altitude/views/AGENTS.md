@@ -220,9 +220,10 @@ each at an alpha in relative color syntax, so it holds in either theme:
   `cursor: default` over `folders.css`'s pointer.
 - The **Triage summary** is not the explorer's: it sits in Triage's row under the results toolbar (**Triage summary**).
 - What is added there is triaged: a folder is a Triaged folder, a Location or a Category a Triaged Location (the
-  glossary's terms). The add dialogs carry the page's view to the server, which decides (**Explorer action dialogs**);
-  the renderers send it in every view, and no control differs. Its row then wears the triaged marker, the accent on its
-  icon, as it does in Browse (**Folder tree expansion and viewed scope**).
+  glossary's terms), also a folder made with a move. The add dialogs and the **Move to folder dialog** carry the page's
+  view to the server, which decides (**Explorer action dialogs**); the page sends it in every view, and no control
+  differs. Its row then wears the triaged marker, the accent on its icon, as it does in Browse (**Folder tree expansion
+  and viewed scope**).
 - The folder tree and the Location list hold the Triaged folders and Triaged Locations whatever "Show triaged items"
   says, as the People tab lists everyone: `context.triagedVals()` answers `triaged=true` in Triage (**Folder asset
   counts**, **Locations**).
@@ -242,8 +243,9 @@ templates it serves, and the contracts a directory listing does not show.
   (`fragments/index.js`). Its order matters: `location-editor` after `modal` (the map is sized once its host shows),
   `map-view` (`map/map-view.js`) after `search-results` (which disposes of the previous map). `dialog-operations.js`
   owns the operation lifecycle every dialog shares. `add-to-album.js`, `add-to-location.js` and `move-to-folder.js`
-  (**Move to folder dialog**) are the scripts of the dialogs a Batch op's target is chosen in, and `dialog-subject.js`
-  says what any Batch op's dialog is of.
+  (**Move to folder dialog**) are the scripts of the dialogs a Batch op's target is chosen in, `new-folder-row.js` is
+  the row a new folder is named in, in the last one's tree, and `dialog-subject.js` says what any Batch op's dialog is
+  of.
 - `listeners/` — `document.body` event registration, one module per domain (`listeners/index.js`). Two are generic:
   `htmx-requests.js` is the one rule for every htmx request's outcome (failures to the snackbar, declared success
   events, tab selection, fragment hydration), and `dialogs.js` is the `document`-level dialog wiring (open requests, a
@@ -254,8 +256,8 @@ templates it serves, and the contracts a directory listing does not show.
   starts (**Batch ops**). `batch-op.js` is tested under Node (`scripts/test-js/batch-op.test.mjs`) through the listeners
   that call it, on a stand-in for the page's body. Its dialog against a page that changes meanwhile has a suite of its
   own (`scripts/test-js/batch-op-dialog.test.mjs`), which runs the dialogs' lifecycle too, on stand-ins for the general
-  modal and the grid, and so covers what follows a confirmed op: its words, the Selection, the search, the cells and the
-  counts.
+  modal, the grid and the explorer's tree, and so covers what follows a confirmed op: its words, the Selection, the
+  search, the cells, the counts and the folder a move made.
 - `search-results/` — the search, the grid and Asset detail, one behaviour per module. `search.js` is the single entry
   point for every search request: a caller passes only what it knows and the `searchParams` store supplies the rest.
   `cells.js` is tested under Node on stand-ins for the grid's elements (`scripts/test-js/grid-cursor.test.mjs`), so its
@@ -428,6 +430,10 @@ Domain event chains:
   listener in `js/listeners/assets.js` ends every op, as that topic says. The dialogs a target is chosen in announce
   events of their own, over a whole search too: `assetsMovedToFolder` (**Move to folder dialog**), `assetsAddedToAlbum`
   (**Albums**) and `assetsAddedToLocation` (**Locations**).
+- `folderAdded` has two sources. The explorer's Add folder dialog declares it, and the listener of `assetsMovedToFolder`
+  dispatches it, last, after a move that made its own folder (**Move to folder dialog**). Either says the folder it was
+  added in (`parentId`), what it is called and whether it was adopted. Its listener (`js/listeners/folders.js`) reloads
+  the tree, expands it down to that parent (**Folder tree expansion and viewed scope**) and says an adoption.
 - `peopleChanged` means a person's count or bucket may have changed. A merge, a hide, a show, a discard, a rename,
   every Detail panel Face correction and every asset mutation through `refreshCounts()` (`js/assets/asset-actions.js`)
   announce it, since a person's number follows their assets. The People tab reloads its panes (**People tab**) and
@@ -894,13 +900,18 @@ stable, so a rebuild restores focus and re-anchors an open dialog, and a dialog 
 
 - Fetches nothing while another explorer tab is shown: the folders tab fetches its tree when it opens.
 - Drops a superseded response, and snapshots the expanded folder IDs and the focused control only immediately before
-  replacing the DOM, so a gesture made, or focus a dialog returned, during the fetch is not undone.
+  replacing the DOM, so a gesture made, or focus a dialog returned, during the fetch is not undone. A superseded reload
+  ends when the one that replaced it does, so what its caller does next to a row it does to the tree on show.
 - Re-expands a surviving branch only under an expanded parent, so a folder moved beneath a collapsed parent comes back
   collapsed. A folder the new tree leaves out (deleted, or a Triaged folder once "Show triaged items" is off) loses its
   expansion: listed again, it is collapsed. It reapplies the latest viewed scope independently of the snapshot, so a viewed
   folder left out is marked again once it is back.
 - Calls `htmx.process(container)`; Alpine's mutation observer initializes the new subtree. Never also call
   `Alpine.initTree`: it initializes every component a second time and duplicates their listeners.
+
+The listener of `folderAdded` brings a folder just added into view: after the reload it expands the folder's parent and
+every branch above that. The explorer's own Add folder opens from a row on show, but a move can make a folder under
+collapsed branches, since its dialog has a tree of its own.
 
 An expanded branch and its visible descendants form a **group**: the space between two visible rows is the row gap
 (`--list-row-gap`, shared with the albums and the Locations), or twice that where a group starts or ends, never more.
@@ -948,6 +959,7 @@ repository total), though the tree JSON reports `numOfAssets` for it. The count 
 (**The explorer in Triage**). `FolderService.getTree` computes the counts on every fetch; nothing is stored.
 `refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**), with the
 same `triaged` as the reload, and patches each `#folder-count-{id}` in place, keeping expansion, focus and open menus.
+It stands down where a reload of the tree starts before its answer is in, since that brings the counts too.
 It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
 (`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, or a flag cleared,
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it. So a sort
@@ -1392,15 +1404,16 @@ a filter of the search:
 |---|---|---|
 | Asked for with | `requestPickedAssetsDialog`, a GET of `/htmx/folder/r/:repoId/dialogs/move-to-folder` | `requestBatchOpDialog` with no target, the request of every Batch op's dialog (**Batch op confirmation**) |
 | Says of the assets | Nothing | How many move to the folder chosen, and that the Exclusions stay as they are (`includes/batch_assets`) |
-| Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
+| Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), the `view` it was opened in, and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
 | The action | "Move" | "Move all 1234", or "Move 1" for one |
 
 - After Select all it is the move's confirmation. Over nothing it says "There is nothing to move." and has no tree and
   no action, and the search runs again once it closes. Both forms follow the rules of the **Batch op confirmation**:
   each opens, and stays open, only while the page shows what it was asked for (`openWhileOnShow`); focus opens on the ×,
   so opening it chooses nothing; a submit made while one is out is dropped, the buttons disabled meanwhile; and a
-  refused one is the snackbar's, the dialog staying open with its choice. The same rules draw the look around it, and
-  the style guide opens a specimen that moves nothing.
+  refused one is the snackbar's, the dialog staying open with its choice, but for a refused new folder, which answers
+  the form again (below). The same rules draw the look around it, and the style guide opens a specimen that moves
+  nothing.
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
   find a row by its ID (`#folder-<id>`), which the same folder has on the same page, so no ID of the dialog is one of
   the explorer's. The root folder is "/", first and always open, and every branch starts closed, whatever the results
@@ -1410,28 +1423,57 @@ a filter of the search:
   around it. That makes the choice native: the form submits the one chosen, the arrow keys go from one name on show to
   the next, a screen reader hears one choice of many, and the highlight of the row is CSS off `:checked`, with no
   script. These labels reset the small caps of a dialog's (**Forms**).
-- **The keys reach every name on show**, whatever is chosen. Of the names Tab stops at the chosen one alone, and can pass
-  them all by while a closed branch hides it, but it stops at every branch's button. From a button, ↓ goes to its own name,
-  which follows it in the tree, and ↑ to the name on show above it. That is the script's, and it focuses the name without
-  choosing it. Space then chooses it, and from any name the arrow keys are the browser's, which choose the name they go to.
+- **The keys reach every choice on show**, whatever is chosen. Of the choices Tab stops at the chosen one alone, and can
+  pass them all by while a closed branch hides it, but it stops at every branch's button. From a button, ↓ goes to its
+  own name, which follows it in the tree, and ↑ to the choice on show above it, a name or the row of a new folder. That
+  is the script's, and it focuses the choice without making it. Space then chooses it, and from any choice the arrow
+  keys are the browser's, which choose the one they go to.
 - **A branch** opens one level by its icon, a button, and closes with every branch below it. There is no double-click.
   The subfolders of a closed one are `hidden`, which takes their radios and buttons out of the keys' reach. A folder
   stays chosen while a branch is closed over it.
-- **The Destination** states the chosen folder by its path, "Trips / 2024 / Lisbon", or "The root folder". While none is
-  chosen it reads "Choose a folder" and the action is disabled. It is there because the highlight can be scrolled out of
-  sight or closed into a branch: after Select all "Move all 1234" would then confirm a number and no place. The script
-  writes it as a folder is chosen, and the template the same markup where it renders one as chosen. It is an `output`, so
-  a screen reader hears it change.
-- **Triaged folders** are listed where the explorer lists them, in Triage and in Browse while triaged items are shown: for
-  picked assets the request carries `context.triagedVals()`, and over a search it is whether the search reaches a triaged
-  asset (`WholeSearch.reachesTriaged`). They wear the explorer's marker, with ", Triaged folder" for a screen reader and
-  " (triage)" after the name in Browse.
-- **Its success event** is its own, `ASSETS_MOVED_TO_FOLDER_EVENT` (`Const.events.assetsMovedToFolder`). The script writes
-  the detail as a folder is chosen: what the dialog is of, the picked `assetIds` or the `search` (`dialogSubject`), and
-  `folderPath`, the IDs of the folders from the root folder's down to the one chosen. It reads the path off the dialog's
-  own tree, since the explorer's is not rendered while another of its tabs is open. The submit's answer adds `taken` and
-  `duplicates`, as any op's does, and `name`, what the folder is called, which the root folder has none of.
-- What follows is the listener's, by what moved:
+- **A new folder** is made by the move, in one transaction: closing the dialog makes none, and nothing moves where it is
+  refused. Its row is the concern of `js/fragments/new-folder-row.js`.
+  - The New folder button puts the row first in the chosen folder, or in the root folder while none is chosen, opens
+    every branch down to it and puts the focus in its name. The row is a copy of the one the form's `<template>` holds,
+    which is no part of the form. It follows the row of its parent and is outside its subfolders, so a folder with none
+    can have it, and it stays on show while that folder's branch is closed.
+  - There is one row at most, since a move makes one folder at most. Pressed again, the button moves the row, with the
+    name typed so far, to the folder chosen by then.
+  - The row is one more choice of the tree, made as the row comes: its radio, under the icon, submits the parent's ID.
+    Another folder chosen leaves the row in place with its name, and no folder is then made. The name is a field of the
+    form only while its row is the choice (`submitNameIfChosen`): a form with that field asks for a new folder, in the
+    one it names as `targetId`. Typing in the name chooses the row again.
+  - The × takes the row away. Where the row was the choice its parent is then, and the focus goes to the parent's name.
+  - Enter in the name does nothing: it would press the action, which after Select all is the confirmation.
+  - A refused name answers the form again: the server renders the row with the name, trimmed, and the reason under
+    it, chosen, every branch down to it open and the focus in it. The focus brings the field into view in the tree and
+    not what is under it, so the script scrolls to the reason (`showRow`), as it does to a row just put there. Typing
+    takes the reason away, and so does moving the row to another folder.
+  - A parent that is gone by then, deleted since the tree was read, leaves no row to show: the reason is under the
+    Destination until something is chosen, no folder is chosen, the focus is on the tree's first name, and the name
+    typed is lost.
+- **The Destination** states what is chosen by its path, "Trips / 2024 / Lisbon", or "The root folder"; a new folder
+  ends the path of its parent. While nothing is chosen it reads "Choose a folder", and while a new folder's name is
+  empty or blank "Name the new folder": in both the action is disabled. htmx enables every button as a submit ends, so
+  the script sets the action again then, by the choice there is. The Destination is there because the highlight can be
+  scrolled out of sight or closed into a branch: after Select all "Move all 1234" would then confirm a number and no
+  place. The script writes it as the choice changes, and the template the same markup in a form answered again. It is an
+  `output`, so a screen reader hears it change.
+- **Triaged folders** are listed where the explorer lists them, in Triage and in Browse while triaged items are shown:
+  for picked assets the request carries `context.triagedVals()`, and over a search it is whether the search reaches a
+  triaged asset (`WholeSearch.reachesTriaged`). They wear the explorer's marker, with ", Triaged folder" for a screen
+  reader and " (triage)" after the name in Browse. A new folder made in Triage is one. For that the request for picked
+  assets carries `context.viewVals()` too, which the form sends back as its hidden `view`; over a search it is the
+  search's own.
+- **Its success event** is its own, `ASSETS_MOVED_TO_FOLDER_EVENT` (`Const.events.assetsMovedToFolder`). The script
+  writes the detail as the choice changes: what the dialog is of, the picked `assetIds` or the `search`
+  (`dialogSubject`), and `folderPath`, the IDs of the folders from the root folder's down to the one chosen. It reads
+  the path off the dialog's own tree, since the explorer's is not rendered while another of its tabs is open. The
+  submit's answer adds `taken` and `duplicates`, as any op's does, and `name`, what the folder is called, which the root
+  folder has none of. A new folder has no ID before the move, so its path ends at its parent. The answer gives the ID in
+  `newFolder`, beside whether a Triaged folder was `adopted`, and the event's listener (`js/listeners/assets.js`) puts
+  it at the end of the path before anything reads that: the path of any move ends in the folder the assets are in.
+- What follows is the listener's, by what moved, and then for a folder the move made:
   - Picked assets: `assetsMoved` (`js/assets/asset-actions.js`), the function that follows up a drop too (**Nav
     refresh**). It decides whether the cells leave the grid, not the dialog, which can close, and other results land,
     before the move is done: the dialog says where the assets went, and they leave results of a folder that is not on
@@ -1439,6 +1481,13 @@ a filter of the search:
     counted; the answer does not name it, so it is unpicked and its cell goes where theirs do.
   - Over a search: what follows any op on it, the move's words (`reportBatchOp`) and `wholeResultsTaken` (**Batch op
     confirmation**).
+  - A folder the move made is then announced as the explorer's Add folder announces one, by `folderAdded` (**Event
+    Flow**), so the tree lists it and opens down to it. It comes last because every move refreshes the folder counts
+    (`refreshCounts`): that refresh stands down for the reload of the tree the announcement starts, and the tree is
+    rendered once.
+  - There is one message, the move's, which names the folder. Only an adopted one has a second, once the tree has
+    reloaded: `Triaged folder "Trips" already existed and is now in Browse` (**Explorer action dialogs**). Both show
+    under another explorer tab too, where no tree is reloaded.
 
 **Sort dialog** — The sort of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a
 whole search** in `altitude/AGENTS.md`) is confirmed by the **Batch op confirmation**, whose words for it are below.
@@ -1515,7 +1564,8 @@ Rename's input).
   view with the dialog request (`context.viewVals()`, among the trigger's `hx-vals`; nothing on a page with no view),
   and the form carries it back as a hidden `view` field (`includes/view_field`), which a validation replacement keeps.
   Only Triage's view makes what is added triaged; the server reads any other value, or none, as Browse (**Triaged
-  folders and Locations** in `altitude/AGENTS.md`).
+  folders and Locations** in `altitude/AGENTS.md`). The **Move to folder dialog** of picked assets carries the view the
+  same way, since it can make a folder; over a whole search the search says it.
 - The dialogs that offer a list of Categories, Locations or folders (Add location, Move to category, Add to location,
   the **Move to folder dialog**) send `context.triagedVals()` with the dialog request: `triaged=true` in Triage and with
   "Show triaged items" on, nothing otherwise, the People list's rule. The server then offers the triaged ones too and
@@ -1527,13 +1577,14 @@ Rename's input).
   fetches send it too, so both list them exactly where these dialogs offer them (**Folder asset counts**,
   **Locations**).
 - An add in Browse under a name a Triaged folder, or a Triaged Location of the same kind, holds adds nothing: that row
-  enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads
-  and shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and
-  the `folderAdded`, `locationAdded` and `categoryAdded` listeners say an adoption in the snackbar: `Triaged folder
-  "Trips" already existed and is now in Browse`, the same for `Triaged Category`, and for `Triaged Location` followed by
-  `It kept its pin and Category.` or `It kept its pin and stays at the top level.`, since the pin and the Category the
-  form asked for were dropped. The refusals that name a Triaged holder (an add in Triage, a rename, another kind's
-  name) are the server's words in the form's name error, and a folder move's 409 in the warning snackbar.
+  enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads and
+  shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and the
+  `folderAdded`, `locationAdded` and `categoryAdded` listeners say an adoption in the snackbar: `Triaged folder "Trips"
+  already existed and is now in Browse`, the same for `Triaged Category`, and for `Triaged Location` followed by `It
+  kept its pin and Category.` or `It kept its pin and stays at the top level.`, since the pin and the Category the form
+  asked for were dropped. A move that asked for a new folder by such a name says the first too, after its own message.
+  The refusals that name a Triaged holder (an add in Triage, a rename, another kind's name) are the server's words in
+  the form's name error, the Move to folder form's included, and a folder move's 409 in the warning snackbar.
 
 **New library dialog** — `htmx/new_library_dialog` is the Library menu's "New library…" action, for an Admin or an
 account with the Create Libraries flag, opened in the popover host below the nav's Browse trigger. It is a one-field
@@ -1563,9 +1614,12 @@ every page except the setup screen. On focus, the field shows the accent edge an
 - A field in error carries the `error` class, and its message is a `div.error` under the field. An error with a way out
   puts an `.action-button.small` after the message, as the person name editor's merge offer does.
 - A label in either dialog host or on the login form is small caps
-  (`:is(#popoverContent, #modalContent, #loginForm) label`), but a folder's name in the **Move to folder dialog**, which
-  is a label and resets that. A one-field dialog whose title names the field shows no label, and its field carries an
-  `aria-label`.
+  (`:is(#popoverContent, #modalContent, #loginForm) label`), but those of the tree in the **Move to folder dialog**, a
+  folder's name and a new one's icon, which reset that. A one-field dialog whose title names the field shows no label,
+  and its field carries an `aria-label`.
+- The name of a new folder in that tree has no fill of its own unless it is in error. The tree has a field's already
+  (`--field-background-color`), and one over the other would leave what is typed too little contrast in the light theme,
+  and the placeholder none.
 - A select is a customizable select (`appearance: base-select` behind `@supports`), with the native select as the
   fallback. The toolbar's Group and Sort are choice menus, not selects (**Context menus**).
 - A setting that applies as it is flipped is a `.switch` (SWITCH section): a `button[role="switch"]` before its
@@ -3149,7 +3203,8 @@ and in `peopleChanged`'s detail, so only their TODO rows are read again; one tha
 `NONE` (`search-results/todo-refresh.js`), so none are (**TODO row**). The folder and Location count
 refreshes render their list in full when more than counts changed, as when a sort, a move or an add to a Location takes
 a Triaged folder or Location into Browse, so no mutation reloads a list of its own for that (**Folder asset counts**).
-Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
+Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts. So does a move
+of assets that made its folder, beside `refreshCounts` (**Move to folder dialog**).
 
 `js/assets/asset-actions.js` owns the move, recycle, sort and membership flows on assets given by ID, and
 `js/dragdrop/` the interact.js bindings; listeners reach them through `app.assetActions` /
@@ -3168,9 +3223,9 @@ warns about it. So it does when it is moved, since a move takes an asset out of 
 duplicates}`, and every cell but the `duplicates`' is moved (and leaves the grid in the Trash, or in a folder's results,
 Browse's or Triage's, the destination is outside of), the duplicates stay selected while the moved ones are deselected,
 and `reportLeftInTrash` words both snackbars. What follows a move is one function's (`assetsMoved`), by a drop and by
-the Move to folder dialog. Each hands it the path of the folder chosen, as IDs from the root folder's down, and it
-decides once the answer is in whether the cells leave, by the folder of the results on show (`shownParams()`, **Search
-parameters**): others can have landed since the choice.
+the Move to folder dialog. Each hands it the path of the folder the assets went to, as IDs from the root folder's down,
+and it decides once the answer is in whether the cells leave, by the folder of the results on show (`shownParams()`,
+**Search parameters**): others can have landed since the choice.
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press
@@ -3310,9 +3365,12 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     which the Ctrl/Cmd+A listener looks for, and the Move to menu is its trigger alone, with no panel, so no press or key
     there starts a Batch op.
   - The **Batch op confirmation** and the **Move to folder dialog** are a `<template>` each, which a button opens in the
-    general modal (`data-app-open-dialog`, **Modals**), since their look is the host's too. Each has the real one's ID and
-    no form, so it sends nothing, and both its buttons close it. The second is bound by its `data-app-dialog-kind` to the
-    real script, so its branches and its choice are live.
+    general modal (`data-app-open-dialog`, **Modals**), since their look is the host's too. Each has the real one's ID,
+    sends nothing, and is closed by both its buttons. The first is no form. The second is one, since the rules of a
+    field in error are a form's (**Forms**), but it names no route and its submit is stopped. It is bound by its
+    `data-app-dialog-kind` to the real script, so its branches, its choice and its New folder button are live, and it
+    opens as a form answered again: a new folder whose name is refused, the one state no press there leads to. A second
+    template for another state would repeat its IDs.
   - The TODO row's cells hold the real `includes/todo_row`, which binds nothing; a stand-in (`.sg-thumbnail`) takes the
     thumbnail's place, and the cells carry no drag-drop box or asset ID. The selected, excluded and plain cells after
     them wear the grid's `selected` and `excluded` on that stand-in.
@@ -3400,7 +3458,7 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 
 | File | Purpose |
 |---|---|
-| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed album (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's, the explorer's folder tree's and Location list's, the Location dialogs' and the Move to folder dialog's; `onTriagedValsChange` calls back when its answer changes), and the grid's metadata fields (**Metadata field visibility**) |
+| `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed album (read from the `searchParams` store), the page's view as a request value for the add dialogs and the Move to folder dialog (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's, the explorer's folder tree's and Location list's, the Location dialogs' and the Move to folder dialog's; `onTriagedValsChange` calls back when its answer changes), and the grid's metadata fields (**Metadata field visibility**) |
 | `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the Move to menu, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |

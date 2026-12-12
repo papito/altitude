@@ -14,6 +14,7 @@ import altitude.core.models.Album
 import altitude.core.models.BatchCounts
 import altitude.core.models.Folder
 import altitude.core.models.Location
+import altitude.core.models.MoveResult
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSearch
@@ -22,6 +23,7 @@ import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
+import altitude.core.service.Added
 import altitude.core.util.BatchOp
 
 /**
@@ -52,7 +54,7 @@ class BatchController(using logger: Logger) extends BaseController:
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
    * the album or the Location too, as a drop on one does, which the form then shows chosen. A move that names no folder is
    * confirmed by the dialog its folder is chosen in too ([[moveForm]]), and one that names it, as a drop on a folder does, by the
-   * shared dialog. A move of a search of the Trash has to name it ([[folderOfMove]]).
+   * shared dialog. A move of a search of the Trash has to name it ([[refuseOfTrash]]).
    *
    * The Permission depends on the op, which no decorator reads, so it is checked here as the op's submit route checks it. What
    * the submit would refuse is refused here in the same words, before anything is counted: a description, which a count knows
@@ -83,25 +85,22 @@ class BatchController(using logger: Logger) extends BaseController:
    * stays there and is not counted, as one that is gone or another Library's is not. The move reads the folder itself, whether or
    * not it finds anything to move, and refuses it as the dialog does. The answer says what the folder is called, and nothing for
    * the root folder, whose stored name no page shows.
+   *
+   * A form that has a folder's name (`Api.Field.Folder.NAME`), an empty one too, asks for a new folder: the folder it names is
+   * then the one the new one is added in, with the move, and the answer says which folder was added and whether it was adopted.
+   * In Triage it is a Triaged folder: picked assets say so by the view their dialog was opened in, and a search by its own. A
+   * name or a parent the add refuses answers the form again with the reason ([[movedToNew]]), and any other refusal is plain
+   * text.
    */
   @requireLogin()
   @requirePermission(BatchOp.Move.anyOf*)
   @cask.post(f"/$prefix/r/:repoId/move")
   def move(repoId: String)(using request: Request): Response[String] =
     answering {
-      val form = unscrubbedJson.get
-      val library = App.altitude.service.library
-      // Read after what is to be moved, whose refusals come first
-      def folderId = uuidOf(form, Api.Field.TARGET_ID)
-      val moved = pickedIn(form, BatchOp.Move) match
-        case Some(assetIds) => library.moveAssetsToFolder(assetIds, folderId, isRecycled = Some(false))
-        case None =>
-          val search = BatchOpForm.wholeSearch(form, BatchOp.Move)
-          library.moveMatching(search.query, search.scope.description, folderId)
-
-      val folder = moved.destination
-      val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
-      batchOpResponse(moved.counts, targetName = Option.unless(isRoot)(folder.name))
+      val form = FolderForm.scrubbed(unscrubbedJson.get)
+      pickedIn(form, BatchOp.Move) match
+        case Some(assetIds) => movePicked(form, assetIds)
+        case None => moveMatching(form, BatchOpForm.wholeSearch(form, BatchOp.Move))
     }
 
   @requireLogin()
@@ -179,6 +178,55 @@ class BatchController(using logger: Logger) extends BaseController:
   private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
     Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
 
+  /** The submit of a move of picked assets, to the folder the form names or to a new one in it */
+  private def movePicked(form: ujson.Obj, assetIds: Set[String]): Response[String] =
+    val library = App.altitude.service.library
+    if asksForNewFolder(form) then
+      movedToNew(form, moveFormOfPicked(form, _)) {
+        (name, parentId) =>
+          library.moveAssetsToNewFolder(assetIds, name, parentId, submittedInTriage(form), isRecycled = Some(false))
+      }
+    else movedResponse(library.moveAssetsToFolder(assetIds, uuidOf(form, Api.Field.TARGET_ID), isRecycled = Some(false)))
+
+  /** As [[movePicked]], of what the search the form names matches */
+  private def moveMatching(form: ujson.Obj, search: WholeSearch): Response[String] =
+    val library = App.altitude.service.library
+    val (query, description) = (search.query, search.scope.description)
+    if asksForNewFolder(form) then
+      refuseOfTrash(search)
+      // The form answered again states a count, which knows nothing of a description
+      search.refuseDescription()
+      movedToNew(form, moveForm(search.counted, _, form)) {
+        (name, parentId) => library.moveMatchingToNewFolder(query, description, name, parentId)
+      }
+    else movedResponse(library.moveMatching(query, description, uuidOf(form, Api.Field.TARGET_ID)))
+
+  /** Whether a move's form asks for a new folder: it has the field of a name for that alone, whatever the field holds */
+  private def asksForNewFolder(form: ujson.Obj): Boolean = form.value.contains(Api.Field.Folder.NAME)
+
+  /**
+   * The answer of a move to a new folder, or where its name or its parent is refused the form `again` with the reason, nothing
+   * moved and no folder added. A parent that is no ID is no form's, and is refused as any folder of a move is.
+   */
+  private def movedToNew(form: ujson.Obj, again: Map[String, String] => Html)(
+      move: (String, String) => (Added[Folder], MoveResult)): Response[String] =
+    uuidOf(form, Api.Field.TARGET_ID): Unit
+    FolderForm.added(form, Api.Field.TARGET_ID)(move) match
+      case Right((added, moved)) => movedResponse(moved, Some(added))
+      case Left(errors) =>
+        logger.debug(s"Not moving to a new folder: ${errors.mkString(", ")}")
+        dialogFormValidationResponse("<!doctype html>" + again(errors))
+
+  /** What a move answers: what its folder is called, but for the root folder, and that folder where the move `added` it */
+  private def movedResponse(moved: MoveResult, added: Option[Added[Folder]] = None): Response[String] =
+    val folder = moved.destination
+    val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
+    val name = Option.unless(isRoot)(Api.Field.Batch.TARGET_NAME -> ujson.Str(folder.name))
+    val newFolder = added.map {
+      made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, Api.Field.ADOPTED -> made.adopted)
+    }
+    batchOpResponse(moved.counts, (name ++ newFolder).toSeq*)
+
   /**
    * The dialog of a purge or a restore of picked assets. It is of those in the Trash now: it states how many they are and hands
    * their IDs alone to the submit, and a purge's says how many of the picked ones are no longer there. One restored since it was
@@ -228,12 +276,25 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /**
    * The Move to folder form over a search, which lists the Triaged folders where the search reaches triaged assets, the rule of
-   * the dialog for picked assets (`FolderActionController.showMoveToFolderDialog`)
+   * the dialog for picked assets (`FolderActionController.showMoveToFolderDialog`). Answered again it has the `errors` of `form`,
+   * which is what was sent.
    */
-  private def moveForm(over: CountedSearch): Html =
+  private def moveForm(over: CountedSearch, errors: Map[String, String] = Map.empty, form: ujson.Obj = ujson.Obj()): Html =
     htmx.html.move_to_folder_dialog(
       App.altitude.service.folder.getTree(showTriaged = over.search.reachesTriaged),
+      fieldErrors = errors,
+      formJson = form,
       over = Some(over))
+
+  /** The Move to folder form of picked assets answered again, as `form` was sent: the IDs, the view and the folders listed */
+  private def moveFormOfPicked(form: ujson.Obj, errors: Map[String, String]): Html =
+    val showTriaged = submittedOfferingTriaged(form)
+    htmx.html.move_to_folder_dialog(
+      App.altitude.service.folder.getTree(showTriaged),
+      fieldErrors = errors,
+      formJson = form,
+      offersTriaged = showTriaged,
+      fromTriage = submittedInTriage(form))
 
   /**
    * What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing, and for a move
@@ -262,14 +323,21 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /**
    * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash is refused as the
-   * move refuses it. Over a search of the Trash it must name one: the dialog a folder is chosen in is not offered there, and does
-   * not say that the assets leave the Trash.
+   * move refuses it. With none, it is to be chosen in the dialog for that ([[refuseOfTrash]]).
    */
   private def folderOfMove(form: ujson.Obj, search: WholeSearch): Option[Folder] =
     val folders = App.altitude.service.folder
-    val ofTrash = search.filters.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
-    val folderId = if ofTrash then Some(uuidOf(form, Api.Field.TARGET_ID)) else targetIdIn(form)
+    val folderId = targetIdIn(form)
+    if folderId.isEmpty then refuseOfTrash(search)
     folderId.map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
+
+  /**
+   * Refuses a search of the Trash to the dialog a move's folder is chosen in, and to a new folder, which that dialog alone asks
+   * for: it is not offered there, and does not say that the assets leave the Trash
+   */
+  private def refuseOfTrash(search: WholeSearch): Unit =
+    if search.filters.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN) then
+      throw ValidationException(s"A move of a search of the Trash must name a folder that exists (${Api.Field.TARGET_ID})")
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =

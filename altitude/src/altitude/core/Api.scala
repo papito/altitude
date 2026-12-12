@@ -131,6 +131,9 @@ object Api:
       // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
       // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"
+      // The folder a move's submit added to move the assets into, beside those: its `ID` and whether it was `ADOPTED`. A move to
+      // a folder that was there answers none
+      val NEW_FOLDER = "newFolder"
 
     object Curation:
       val KEEP_IDS = "keepIds"

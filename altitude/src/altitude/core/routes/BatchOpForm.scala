@@ -23,7 +23,8 @@ import altitude.core.util.SearchQuery
  *
  * One field tells the two apart: a form with `Api.Field.ASSET_IDS` names picked assets and any other a search. So whichever
  * reader a route uses, neither form is ever taken for the other, and a form with neither is a search without its view, which is
- * refused.
+ * refused. A move's form of picked assets has a view of its own ([[fieldsBesidePickedAssets]]): without the field it would be
+ * read as a search of that whole view, so it always sends the field, and an empty one is refused.
  */
 object BatchOpForm:
 
@@ -141,11 +142,12 @@ object BatchOpForm:
 
   /**
    * The fields of an op's form of picked assets that have the name of one of a search's: the folder a move is to, which its form
-   * of a search names the same way, the album or the Location an add is to, and the `triaged` of the dialogs of a move and of Add
-   * to location, which says whether they offer the Triaged folders and Locations (`includes/triaged_field`)
+   * of a search names the same way, the album or the Location an add is to, the `triaged` of the dialogs of a move and of Add to
+   * location, which says whether they offer the Triaged folders and Locations (`includes/triaged_field`), and the view a move's
+   * was opened in, which says whether a folder added with the move is a Triaged folder (`includes/view_field`)
    */
   private def fieldsBesidePickedAssets(op: BatchOp): Set[String] = op match
-    case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
+    case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.VIEW, Api.Field.Search.TRIAGED)
     case BatchOp.AddToAlbum => Set(Api.Field.Album.ALBUM_ID)
     case BatchOp.AddToLocation => Set(Api.Field.Location.LOCATION_ID, Api.Field.Search.TRIAGED)
     case _ => Set.empty

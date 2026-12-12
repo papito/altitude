@@ -3,10 +3,11 @@
  * the page shows as selected, whatever changes while the server answers (`js/assets/batch-op.js`) or while
  * the dialog is open (`js/common/modal.js`); and what follows an op it confirmed (`js/listeners/`): the
  * message (`js/assets/asset-actions.js`), the Selection, the search run again
- * (`js/search-results/search.js`) and the counts, also where the answer comes once the dialog is closed. The
- * modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on stand-ins for
- * the document and for the elements of the modal host and the grid; the stores are Alpine's own. The stand-in for htmx
- * holds every request until a test answers it, and tells of it by htmx's own events. Run by `make test-js`.
+ * (`js/search-results/search.js`), the counts and the announcement of a folder a move added, also where the
+ * answer comes once the dialog is closed. The modules are the page's own, the dialogs' lifecycle among them
+ * (`js/listeners/dialogs.js`), on stand-ins for the document and for the elements of the modal host, the grid
+ * and the explorer; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
+ * it, and tells of it by htmx's own events. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -28,6 +29,10 @@ let findsNone = false
 let targetName = null
 /** The assets with a cell in the grid, in its order */
 let grid = []
+/** The elements of the explorer's folder tree by ID, none while another of its tabs is open */
+let explorer = {}
+/** What fails each request for the folder tree, oldest first */
+let failTree = []
 
 /** A stand-in for an element: the classes, the attributes and the focus the modules touch */
 function element(more = {}) {
@@ -78,12 +83,14 @@ const elements = {
     batchOpRequests: element(),
 }
 
+const elementOf = (id) => elements[id] ?? explorer[id] ?? null
+
 standInForBrowser({
     page: {
         activeElement: null,
         fullscreenElement: null,
         createElement: () => element({ append() {} }),
-        getElementById: (id) => elements[id] ?? null,
+        getElementById: elementOf,
         querySelectorAll(selector) {
             const [isThumbnail, assetId] =
                 selector.match(/^#assets .*\[data-asset-id(?:="(.+)")?]$/) ?? []
@@ -92,24 +99,35 @@ standInForBrowser({
                 : []
         },
     },
+    http: { get: () => new Promise((_, fail) => failTree.push(fail)) },
 })
 globalThis.Document = class {}
 globalThis.HTMLTemplateElement = class {}
 globalThis.getComputedStyle = () => ({ display: "grid" })
 
-const tellOf = (name, ctx) => {
-    const event = new CustomEvent(name, { detail: { ctx }, cancelable: true })
-    document.dispatchEvent(event)
-    return !event.defaultPrevented
-}
+/** Tells of a request by an event on its source, which goes up to the document; answers whether nothing prevented it */
+const tellOf = (name, ctx) =>
+    [ctx.sourceElement, document]
+        .map((el) =>
+            el.dispatchEvent(
+                new CustomEvent(name, { detail: { ctx }, cancelable: true }),
+            ),
+        )
+        .every(Boolean)
 
-/** Sends a request as htmx does: it marks the source, tells of the request, and is done once `answer` ends it */
+/**
+ * Sends a request as htmx does: it marks the source and disables the button that submits it, tells of the request, and is done
+ * once `answer` ends it, when it enables the button, whatever that was before
+ */
 function send(ctx, url) {
+    const submitEl = ctx.sourceElement.querySelector('[type="submit"]') ?? {}
     ctx.sourceElement.classList.add("htmx-request")
+    submitEl.disabled = true
     return new Promise((resolve) => {
         const end = () => {
             tellOf("htmx:finally:request", ctx)
             ctx.sourceElement.classList.remove("htmx-request")
+            submitEl.disabled = false
             out = out.filter((request) => request.ctx !== ctx)
             resolve()
         }
@@ -123,6 +141,7 @@ function send(ctx, url) {
 
 globalThis.htmx = {
     process() {},
+    find: (selector) => elementOf(selector.slice(1)),
     ajax(method, url, { source, target, ...options }) {
         const id = (selector) => selector.slice(1)
         return send(
@@ -164,6 +183,8 @@ const { registerAssetListeners } =
     await import("../../altitude/static/js/listeners/assets.js")
 const { registerDialogListeners } =
     await import("../../altitude/static/js/listeners/dialogs.js")
+const { registerFolderListeners } =
+    await import("../../altitude/static/js/listeners/folders.js")
 const { registerLocationListeners } =
     await import("../../altitude/static/js/listeners/locations.js")
 const { registerTriageListeners } =
@@ -197,10 +218,15 @@ Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
 registerAlbumListeners(app)
 registerAssetListeners(app)
 registerDialogListeners(app)
+registerFolderListeners(app)
 registerLocationListeners(app)
 registerTriageListeners(app)
 
 const { batchOps, events } = Const
+// A folder announced is noted among what the app was told to do, whose order tells what came first
+document.body.addEventListener(events.folderAdded, ({ detail }) =>
+    done.push(["folderAdded", detail]),
+)
 const selection = () => Alpine.store(Const.state.selectedAssets)
 const searchParams = () => Alpine.store(Const.state.searchParams)
 const isOpen = () => getActiveModalHost() !== null
@@ -266,7 +292,15 @@ function dialogFor({ values, url }) {
         "#newAlbum": element(),
         ...(kind === "move-to-folder" && !isOfNone
             ? {
-                  '[role="radiogroup"]': element(),
+                  '[role="radiogroup"]': element({
+                      querySelector(selector) {
+                          return (
+                              { ":checked": this.chosen, ".pending": this.row }[
+                                  selector
+                              ] ?? null
+                          )
+                      },
+                  }),
                   output: element({
                       replaceChildren(...nodes) {
                           this.says = nodes
@@ -342,8 +376,11 @@ function submit(formEl = opened.at(-1)) {
     return out.at(-1)
 }
 
-/** Chooses the folder `path` ends in, by its name in the open Move to folder dialog's tree; `path` holds the IDs from the root's */
-function choose(...path) {
+/** The tree of the open Move to folder dialog */
+const treeOpen = () => opened.at(-1).fields['[role="radiogroup"]']
+
+/** The radio of the folder `path` ends in, or of the row `rowEl` of a new one there; `path` holds the IDs from the root folder's */
+function radioOf(path, rowEl = null) {
     const nodeEl = path.reduce(
         (parentEl, folderId) => ({
             dataset: { folderId },
@@ -352,11 +389,48 @@ function choose(...path) {
         }),
         null,
     )
-    const event = new Event("change")
-    Object.defineProperty(event, "target", {
-        value: { closest: () => nodeEl },
-    })
-    opened.at(-1).fields['[role="radiogroup"]'].dispatchEvent(event)
+    return {
+        closest: (selector) => (selector === ".pending" ? rowEl : nodeEl),
+        matches: () => false,
+        get checked() {
+            return treeOpen().chosen === this
+        },
+        set checked(_) {
+            treeOpen().chosen = this
+        },
+    }
+}
+
+/** An input event of the tree, from the element `target` in it */
+function tellInput(target) {
+    const event = new Event("input")
+    Object.defineProperty(event, "target", { value: target })
+    treeOpen().dispatchEvent(event)
+}
+
+/** Chooses the folder `path` ends in, by its name in the open Move to folder dialog's tree */
+function choose(...path) {
+    const radioEl = radioOf(path)
+    radioEl.checked = true
+    tellInput(radioEl)
+}
+
+/** Puts the row of a new folder in the folder `path` ends in, and answers its name field and what types a name in that */
+function newFolderIn(...path) {
+    const rowEl = {
+        querySelector: (selector) =>
+            ({ '[type="radio"]': radioEl, '[type="text"]': nameEl })[
+                selector
+            ] ?? null,
+    }
+    const radioEl = radioOf(path, rowEl)
+    const nameEl = element({ matches: () => true, closest: () => rowEl })
+    const type = (name) => {
+        nameEl.value = name
+        tellInput(nameEl)
+    }
+    treeOpen().row = rowEl
+    return { nameEl, type }
 }
 
 /** Presses Recycle after Select all */
@@ -445,6 +519,8 @@ beforeEach(async () => {
     findsNone = false
     targetName = null
     grid = []
+    explorer = {}
+    failTree = []
     await turn()
     failAll()
     opened = []
@@ -1110,7 +1186,6 @@ test("The dialog a move's folder is chosen in has its action disabled until one 
 
         // While a submit is out htmx has the button disabled, and another choice leaves it so
         submit()
-        moveEl.disabled = true
         choose("root", "trips")
         assert.equal(moveEl.disabled, true)
         assert.equal(output.says, "trips")
@@ -1118,6 +1193,72 @@ test("The dialog a move's folder is chosen in has its action disabled until one 
         failAll()
         closeModal()
         selection().reset()
+    }
+})
+
+test("The dialog a move's folder is chosen in has its action enabled for a new folder once that has a name, which is sent while its row is the choice", async () => {
+    for (const select of [
+        () => selection().select("A"),
+        () => selection().selectAll(),
+    ]) {
+        select()
+        app.dispatch(events.batchMoveToFolderRequested)
+        await answer()
+        const { '[type="submit"]': moveEl, output } = opened.at(-1).fields
+        const folderPath = () =>
+            JSON.parse(opened.at(-1).dataset.appSuccessDetail).folderPath
+        const { nameEl, type } = newFolderIn("root", "trips")
+
+        for (const blank of ["", "  "]) {
+            type(blank)
+            assert.equal(moveEl.disabled, true)
+            assert.equal(output.says, "Name the new folder")
+            assert.deepEqual(folderPath(), ["root", "trips"])
+        }
+        type(" Lisbon ")
+        assert.equal(moveEl.disabled, false)
+        assert.equal(output.says, "trips / Lisbon")
+        assert.deepEqual(folderPath(), ["root", "trips"])
+        assert.equal(nameEl.getAttribute("name"), "name")
+
+        // Another folder is moved to whatever the row's name is, with no new one
+        choose("root", "summer")
+        assert.equal(moveEl.disabled, false)
+        assert.equal(output.says, "summer")
+        assert.deepEqual(folderPath(), ["root", "summer"])
+        assert.equal(nameEl.hasAttribute("name"), false)
+
+        // A name typed is the choice again
+        type("")
+        assert.equal(moveEl.disabled, true)
+        assert.deepEqual(folderPath(), ["root", "trips"])
+        assert.equal(nameEl.getAttribute("name"), "name")
+
+        closeModal()
+        selection().reset()
+    }
+})
+
+test("Once a move by its dialog is refused its action is enabled as the choice has it by then, not as htmx leaves it", async () => {
+    selection().selectAll()
+    app.dispatch(events.batchMoveToFolderRequested)
+    await answer()
+    const moveEl = opened.at(-1).fields['[type="submit"]']
+    const { type } = newFolderIn("root")
+
+    for (const [name, disabled] of [
+        ["", true],
+        ["Lisbon", false],
+    ]) {
+        type("Trips")
+        assert.equal(moveEl.disabled, false)
+        const request = submit()
+        type(name)
+        assert.equal(moveEl.disabled, true)
+
+        await answer(request, { status: 409 })
+        assert.equal(isOpen(), true)
+        assert.equal(moveEl.disabled, disabled)
     }
 })
 
@@ -1241,6 +1382,166 @@ test("A move over a search by its dialog, answered late, keeps what was selected
     assert.deepEqual(done, [["refreshCounts", undefined]])
     assert.deepEqual(said, [
         ["success", '1234 assets moved to folder "Summer"'],
+    ])
+})
+
+/** What the server answers a move of two assets to Lisbon, a folder added with it, or a Triaged one `adopted` */
+const toNewLisbon = (adopted = false) => ({
+    header: {
+        taken: 2,
+        duplicates: 0,
+        name: "Lisbon",
+        newFolder: { id: "lisbon", adopted },
+    },
+})
+
+/** The folders announced as added */
+const announced = () =>
+    done.filter(([name]) => name === "folderAdded").map(([, detail]) => detail)
+
+for (const [form, openMove] of [
+    ["picked assets", () => openMoveOfPicked()],
+    [
+        "a whole search",
+        () =>
+            openWhole(batchOps.move, {
+                event: events.batchMoveToFolderRequested,
+            }),
+    ],
+]) {
+    /** The request of a move to Lisbon, a new folder in trips */
+    const submitToNewLisbon = async () => {
+        await openMove()
+        newFolderIn("root", "trips").type("Lisbon")
+        done = []
+        said = []
+        return submit()
+    }
+
+    test(`A folder added with a move of ${form} is announced once, in its parent and after the counts reload, and one that was there never`, async () => {
+        for (const adopted of [false, true]) {
+            await answer(await submitToNewLisbon(), toNewLisbon(adopted))
+
+            assert.deepEqual(announced(), [
+                { parentId: "trips", name: "Lisbon", adopted },
+            ])
+            // So the counts' refresh of the tree stands down for the reload the announcement starts
+            assert.ok(done.length > 1)
+            assert.equal(done.at(-1)[0], "folderAdded")
+            failAll()
+        }
+
+        // Also where a new one was named first and another folder chosen then
+        await submitToNewLisbon()
+        failAll()
+        choose("root", "trips", "summer")
+        await answer(submit(), toSummer(2))
+        assert.deepEqual(announced(), [])
+        assert.ok(done.length > 0)
+    })
+
+    test(`A Triaged folder adopted with a move of ${form} is said after the move, under another explorer tab too, and a folder added is not`, async () => {
+        const moved = ["success", '2 assets moved to folder "Lisbon"']
+        for (const [adopted, expected] of [
+            [false, [moved]],
+            [
+                true,
+                [
+                    moved,
+                    [
+                        "success",
+                        'Triaged folder "Lisbon" already existed and is now in Browse',
+                    ],
+                ],
+            ],
+        ]) {
+            await answer(await submitToNewLisbon(), toNewLisbon(adopted))
+            assert.deepEqual(said, expected)
+            failAll()
+        }
+    })
+
+    test(`A folder added with a move of ${form} is announced also where its dialog has closed and other results landed, whose picks stay`, async () => {
+        const request = await submitToNewLisbon()
+        closeModal()
+        at("view=repository&folderId=winter")
+        selection().select("C")
+        await answer(request, toNewLisbon())
+
+        assert.deepEqual(announced(), [
+            { parentId: "trips", name: "Lisbon", adopted: false },
+        ])
+        assert.deepEqual(selection().toArray(), ["C"])
+        assert.deepEqual(searches(), [])
+    })
+}
+
+test("The cells of a move of picked assets to a folder added with it stay in the results of that folder, which can be one adopted, and of those above it", async () => {
+    for (const [folderId, left] of [
+        ["lisbon", ["A", "B", "C"]],
+        ["trips", ["A", "B", "C"]],
+        ["winter", ["C"]],
+    ]) {
+        grid = ["A", "B", "C"]
+        await openMoveOfPicked(`view=repository&folderId=${folderId}`)
+        newFolderIn("root", "trips").type("Lisbon")
+        await answer(submit(), toNewLisbon(true))
+        assert.deepEqual(grid, left, folderId)
+    }
+})
+
+test("A folder announced as added has every branch of the explorer down to it expanded, and no other", async () => {
+    // With no list of them on the page nothing is fetched, so the tree stays the one given here, every branch collapsed
+    const parents = {
+        root: null,
+        trips: "root",
+        summer: "trips",
+        winter: "root",
+    }
+    for (const [folderId, parentFolderId] of Object.entries(parents)) {
+        const isRoot = String(parentFolderId === null)
+        const folderEl = element({
+            dataset: { folderId, parentFolderId, isRoot },
+        })
+        folderEl.setAttribute(Const.attributes.numOfChildren, "1")
+        Object.assign(explorer, {
+            [`folder-${folderId}`]: folderEl,
+            [`folderName-${folderId}`]: element({ innerText: folderId }),
+            [`folder-icon-${folderId}`]: element(),
+            [`children-${folderId}`]: element({ style: { display: "none" } }),
+        })
+    }
+
+    app.dispatch(events.folderAdded, { parentId: "summer", name: "Lisbon" })
+    await turn()
+
+    const isOnShow = (folderId) =>
+        explorer[`children-${folderId}`].style.display !== "none"
+    assert.deepEqual(Object.keys(parents).filter(isOnShow), ["trips", "summer"])
+})
+
+test("What follows a folder announced as added waits for the latest reload of the tree, where another supersedes its own", async () => {
+    explorer = { rootFolderList: element() }
+    app.dispatch(events.folderAdded, {
+        parentId: "trips",
+        name: "Lisbon",
+        adopted: true,
+    })
+    app.dispatch(events.folderRenamed)
+    const [failFirst, failLatest] = failTree
+
+    failFirst(new Error("superseded"))
+    await turn()
+    assert.deepEqual(said, [])
+
+    failLatest(new Error("refused"))
+    await turn()
+    assert.deepEqual(said, [
+        ["error", "Failed to load folder tree"],
+        [
+            "success",
+            'Triaged folder "Lisbon" already existed and is now in Browse',
+        ],
     ])
 })
 

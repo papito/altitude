@@ -7,12 +7,8 @@ import org.slf4j.Logger
 import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.DataScrubber
 import altitude.core.DuplicateException
-import altitude.core.IllegalOperationException
-import altitude.core.NotFoundException
 import altitude.core.ValidationException
-import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
@@ -62,7 +58,8 @@ class FolderActionController(using logger: Logger) extends BaseController:
 
   /**
    * The Move to folder dialog in its form of picked assets; over a whole search `BatchController.confirmDialog` answers it. It
-   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]).
+   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]). Its form
+   * carries the view back to the move: a new folder made in Triage is a Triaged folder.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -70,7 +67,11 @@ class FolderActionController(using logger: Logger) extends BaseController:
   def showMoveToFolderDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
       request: Request): Response[String] =
     val showTriaged = offersTriaged(view, triaged)
-    htmlResponse(htmx.html.move_to_folder_dialog(App.altitude.service.folder.getTree(showTriaged), offersTriaged = showTriaged))
+    htmlResponse(
+      htmx.html.move_to_folder_dialog(
+        App.altitude.service.folder.getTree(showTriaged),
+        offersTriaged = showTriaged,
+        fromTriage = openedInTriage(view)))
 
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/tab")
@@ -87,79 +88,30 @@ class FolderActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(f"/$prefix/r/:repoId/add")
   def htmxAddFolder(repoId: String)(using request: Request): Response[String] =
-    val dataScrubber = DataScrubber(
-      trim = List(Api.Field.Folder.NAME)
-    )
+    val form = FolderForm.scrubbed(unscrubbedJson.get)
+    val fromTriage = submittedInTriage(form)
 
-    val apiRequestValidator = ApiRequestValidator(
-      required = List(Api.Field.Folder.NAME, Api.Field.Folder.PARENT_ID),
-      maxLengths = Map(
-        Api.Field.Folder.NAME -> Api.Constraints.MAX_FOLDER_NAME_LENGTH
-      ),
-      minLengths = Map(
-        Api.Field.Folder.NAME -> Api.Constraints.MIN_FOLDER_NAME_LENGTH
-      )
-    )
-
-    val jsonIn: ujson.Obj = dataScrubber.scrub(unscrubbedJson.get)
-    val fromTriage = submittedInTriage(jsonIn)
-
-    def responseWithValidationErrors(errors: Map[String, String], parentId: String): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
-        fieldErrors = errors,
-        formJson = jsonIn,
-        parentId = parentId,
-        fromTriage = fromTriage
-      )
-      dialogFormValidationResponse(payload)
-
-    try apiRequestValidator.validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap, parentId = jsonIn(Api.Field.Folder.PARENT_ID).str)
-
-    val folderName = jsonIn(Api.Field.Folder.NAME).str
-    val parentId = jsonIn(Api.Field.Folder.PARENT_ID).str
-
-    val added =
-      try App.altitude.service.folder.addOrAdopt(folderName, parentId = Some(parentId), fromTriage = fromTriage)
-      catch
-        // The name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap, parentId = parentId)
-        // A Triaged folder of the name refuses an add made in Triage in words of its own
-        case ex: DuplicateException =>
-          val message = ex.message.getOrElse("Folder name already exists at this level")
-          return responseWithValidationErrors(Map(Api.Field.Folder.NAME -> message), parentId = parentId)
-        case _: NotFoundException =>
-          logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is no folder of the repository")
-          return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_NOT_FOUND), parentId)
-        case refused: IllegalOperationException if refused.msg == C.Msg.Err.PARENT_FOLDER_IN_TRASH =>
-          logger.debug(s"Not adding folder [$folderName]: parent [$parentId] is in the Trash")
-          return responseWithValidationErrors(Map(Api.Field.Folder.PARENT_ID -> C.Msg.Err.PARENT_FOLDER_IN_TRASH), parentId)
-
-    dialogSuccessResponse(addedDetail(added.adopted, added.row.name))
+    val added = FolderForm.added(form, Api.Field.Folder.PARENT_ID) {
+      (name, parentId) => App.altitude.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
+    }
+    added match
+      case Right(folder) => dialogSuccessResponse(addedDetail(folder.adopted, folder.row.name))
+      case Left(errors) =>
+        logger.debug(s"Not adding the folder: ${errors.mkString(", ")}")
+        val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
+          fieldErrors = errors,
+          formJson = form,
+          parentId = form(Api.Field.Folder.PARENT_ID).str,
+          fromTriage = fromTriage
+        )
+        dialogFormValidationResponse(payload)
 
   /** The root folder is a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/rename")
   def htmxRenameFolder(repoId: String)(using request: Request): Response[String] =
-    val dataScrubber = DataScrubber(
-      trim = List(Api.Field.Folder.NAME)
-    )
-
-    val apiRequestValidator = ApiRequestValidator(
-      required = List(Api.Field.Folder.NAME, Api.Field.ID),
-      maxLengths = Map(
-        Api.Field.Folder.NAME -> Api.Constraints.MAX_FOLDER_NAME_LENGTH
-      ),
-      minLengths = Map(
-        Api.Field.Folder.NAME -> Api.Constraints.MIN_FOLDER_NAME_LENGTH
-      ),
-      uuid = List(Api.Field.ID)
-    )
-
-    val jsonIn: ujson.Obj = dataScrubber.scrub(unscrubbedJson.get)
+    val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
 
     def responseWithValidationErrors(errors: Map[String, String], folderId: String): Response[String] =
       val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
@@ -170,7 +122,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
       )
       dialogFormValidationResponse(payload)
 
-    try apiRequestValidator.validate(jsonIn)
+    try FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
     catch
       case validationException: ValidationException =>
         return responseWithValidationErrors(validationException.errors.toMap, folderId = jsonIn(Api.Field.ID).str)
@@ -186,8 +138,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
         // The name rule applied to the normalized name (`Validators.validName`)
         case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, folderId = folderId)
         case ex: DuplicateException =>
-          val message = ex.message.getOrElse("Folder name already exists at this level")
-          responseWithValidationErrors(Map(Api.Field.Folder.NAME -> message), folderId = folderId)
+          responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)), folderId = folderId)
     }
 
   /** A destination that is not the repository's is a 400, not a 404 */
@@ -206,7 +157,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
         cask.Response("", 200, Seq(("Content-Type", "text/html")))
       catch
         case ex: DuplicateException =>
-          cask.Response(ex.message.getOrElse("Folder name already exists at this level"), 409, Seq(("Content-Type", "text/html")))
+          cask.Response(FolderForm.nameTaken(ex), 409, Seq(("Content-Type", "text/html")))
     }
 
   /** The root folder is a 409 */

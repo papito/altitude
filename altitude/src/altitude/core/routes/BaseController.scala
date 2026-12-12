@@ -102,12 +102,13 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     ids
 
   /**
-   * Whether an add dialog was opened in Triage, by the view the explorer requested it with (`Api.Field.Search.VIEW`): Triage's
-   * name alone. Any other value, and none, is Browse, so a missing or unknown view never marks what is added as triaged.
+   * Whether a dialog that adds a folder or a Location was opened in Triage, by the view the page requested it with
+   * (`Api.Field.Search.VIEW`): Triage's name alone. Any other value, and none, is Browse, so a missing or unknown view never
+   * marks what is added as triaged.
    */
   def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
 
-  /** [[openedInTriage]] of an add dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
+  /** [[openedInTriage]] of such a dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
   def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
 
   /**
@@ -116,6 +117,10 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * takes Organize, which a Guest never holds, so no Guest is refused the triaged ones.
    */
   def offersTriaged(view: Option[String], triaged: Option[Boolean]): Boolean = openedInTriage(view) || triaged.contains(true)
+
+  /** [[offersTriaged]] of a dialog's submit, which carries both back in hidden fields (`includes/triaged_field`) */
+  def submittedOfferingTriaged(json: ujson.Obj): Boolean =
+    submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   /**
    * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
@@ -205,10 +210,10 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
 
   /**
-   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what its
-   * folder is called for a move that names one (`targetName`)
+   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what only
+   * its op has to say (`more`), as a move does of its folder
    */
-  def batchOpResponse(counts: BatchCounts, targetName: Option[String] = None): Response[String] =
+  def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
     val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
-    targetName.foreach(name => detail(Api.Field.Batch.TARGET_NAME) = name)
+    detail.value ++= more
     dialogSuccessResponse(detail)

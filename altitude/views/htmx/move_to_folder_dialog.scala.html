@@ -10,8 +10,8 @@
    two forms: of picked assets, whose IDs the page writes into the hidden assetIds from the Selection as the dialog opens, or,
    with `over`, of everything a search matches but its Exclusions. That one is the move's confirmation as well, so it states how
    many assets move and carries the search instead. Both submit to the same route, the folder as `targetId`, since `folderId` is
-   a filter of the search. The search says by itself whether the Triaged folders are listed, so only the form of picked assets
-   carries the triaged field. `formJson` is what was submitted where a form is answered again, and shows its folder as chosen.
+   a filter of the search. The search says by itself whether the Triaged folders are listed and whether a new folder is one, so
+   only the form of picked assets carries the view and the triaged field.
 
    A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
    from one name on show to the next, and the stylesheet highlights the row by the radio's checked state. Every branch is
@@ -21,45 +21,83 @@
    folder's path into the Destination and enables Move with it. The Destination is there because the highlight can be scrolled
    out of sight or closed into a branch. No ID here is one of the explorer's, which can list the same folders on the same page.
 
-   As in htmx/batch_confirm_dialog, no field is named for the initial focus, a submit made while one is out is dropped and the
-   buttons are disabled meanwhile, and over nothing to move there is no tree and no action, and closing the dialog searches
-   again. The bare x-data serves Cancel's Alpine handler. *@
-@(root: Folder, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSearch] = None)
+   A form that sends a folder's name too asks for a new folder, in the one of `targetId`. Its row (`newFolder`) is one more choice
+   of the tree, first in its parent, whose ID its radio submits. The New folder button has the script put one there, a copy of
+   what the template element holds, which is no part of the form, and the script leaves the name out of the form while the row is
+   not the choice. Only a new folder that is refused answers a form again: `formJson` is then what was sent and `fieldErrors`
+   says why, and the row is rendered with them, chosen, every branch down to it open.
+
+   As in htmx/batch_confirm_dialog, no field is named for the focus as the dialog opens, a submit made while one is out is
+   dropped and the buttons are disabled meanwhile, and over nothing to move there is no tree and no action, and closing the
+   dialog searches again. The bare x-data serves Cancel's Alpine handler. *@
+@(root: Folder, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, fromTriage: Boolean = false, over: Option[CountedSearch] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
 
-@chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
+@* What the new folder was to be called, where its form is answered again *@
+@newName = @{ formJson.obj.get(Api.Field.Folder.NAME).map(_.strOpt.getOrElse("")) }
 
-@* From the root folder down to the chosen one; none while no folder the tree lists is chosen *@
-@chosenPath = @{
+@* The folders from the root folder down to the one it was to go in; none where the tree does not list that, or with no new one *@
+@parentPath = @{
   def pathTo(id: String, from: Folder): Option[List[Folder]] =
     if (from.persistedId == id) Some(List(from))
     else from.children.iterator.flatMap(pathTo(id, _)).nextOption().map(from :: _)
-  chosenId.flatMap(pathTo(_, root))
+  newName.flatMap(_ => formJson.obj.get(Api.Field.TARGET_ID)).flatMap(_.strOpt).flatMap(pathTo(_, root)).getOrElse(Nil)
 }
 
-@* The chosen folder in words. The script writes the same markup: the folders above it as text, and itself in the `strong` *@
-@destination = @{ chosenPath match {
+@* A parent the tree does not list leaves the new folder no row, and an error of its name no field *@
+@parentError = @{
+  fieldErrors
+    .get(Api.Field.TARGET_ID)
+    .orElse(Option.when(newName.isDefined && parentPath.isEmpty)(Const.Msg.Err.PARENT_FOLDER_NOT_FOUND))
+}
+
+@* The field in error where a form is answered again: the new folder's name, or with no row for it the tree's first choice *@
+@focusSelector = @{
+  if (isOfNone || newName.isEmpty) None
+  else Some(if (parentPath.isEmpty) s"[name=${Api.Field.TARGET_ID}]" else ".pending [type=text]")
+}
+
+@* The folder moved to, in words. The script writes the same markup: the folders above it as text, and itself in the `strong` *@
+@destination = @{ newName.filter(_ => parentPath.nonEmpty) match {
   case None => html"Choose a folder"
-  case Some(List(_)) => html"<strong>The root folder</strong>"
-  case Some(path) => html"${path.tail.init.map(_.name + " / ").mkString}<strong>${path.last.name}</strong>"
+  case Some("") => html"Name the new folder"
+  case Some(name) => html"${parentPath.tail.map(_.name + " / ").mkString}<strong>$name</strong>"
 } }
 
-@* A folder's row and, below it, its subfolders', a level deeper. The root folder is "/" and always open, with no button *@
-@node(folder: Folder, depth: Int) = {
+@* The row a new folder is named in, at the level `depth` under the folder `parentId` *@
+@newFolder(parentId: String, depth: Int, name: String, error: Option[String]) = {
+  <div class="folder pending" style="--depth: @depth">
+    <div class="controls">
+      <span class="trace"></span>
+      <label><input type="radio" name="@Api.Field.TARGET_ID" value="@parentId" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
+      <input type="text" name="@Api.Field.Folder.NAME" value="@name" @if(error.isDefined) {class="error"} autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
+      <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    @for(why <- error) {<div class="error">@why</div>}
+  </div>
+}
+
+@* A folder's row and, below it, its subfolders', a level deeper. The root folder is "/" and always open, with no button, and the
+   folders on the way to a new one (`path`, their IDs) are open too. That one's row follows its parent's, outside the subfolders,
+   so a parent needs none in it to have the row *@
+@node(folder: Folder, depth: Int, path: List[String]) = {
   <div class="folder@if(depth == 0) { root}" data-folder-id="@folder.persistedId" @if(depth > 0) {style="--depth: @depth"} @if(folder.isTriaged) {data-is-triaged="true"}>
     <div class="controls">
       @if(depth > 0) {<span class="trace"></span>}
       @if(depth > 0 && folder.children.nonEmpty) {
-      <button type="button" class="expand-ctrl" aria-label="Subfolders of @folder.name" aria-controls="moveToFolder-children-@folder.persistedId" aria-expanded="false"><i class="fas fa-folder-plus folder-icon" aria-hidden="true"></i></button>
+      <button type="button" class="expand-ctrl" aria-label="Subfolders of @folder.name" aria-controls="moveToFolder-children-@folder.persistedId" aria-expanded="@path.contains(folder.persistedId)"><i class="fas fa-folder-@{if (path.contains(folder.persistedId)) "minus" else "plus"} folder-icon" aria-hidden="true"></i></button>
       } else {
       <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
       }
-      <label title="@if(depth == 0) {The root folder} else {@folder.name}"><input type="radio" name="@Api.Field.TARGET_ID" value="@folder.persistedId" @if(chosenId.contains(folder.persistedId)) {checked}><span class="name">@if(depth == 0) {/} else {@folder.name}</span>@if(folder.isTriaged) {<span class="visually-hidden">, Triaged folder</span>}</label>
+      <label title="@if(depth == 0) {The root folder} else {@folder.name}"><input type="radio" name="@Api.Field.TARGET_ID" value="@folder.persistedId"><span class="name">@if(depth == 0) {/} else {@folder.name}</span>@if(folder.isTriaged) {<span class="visually-hidden">, Triaged folder</span>}</label>
     </div>
+    @if(path.lastOption.contains(folder.persistedId)) {
+    @newFolder(folder.persistedId, depth + 1, newName.getOrElse(""), fieldErrors.get(Api.Field.Folder.NAME))
+    }
     @if(folder.children.nonEmpty) {
-    <div id="moveToFolder-children-@folder.persistedId" class="children" @if(depth > 0) {hidden}>
-      @folder.children.map(node(_, depth + 1))
+    <div id="moveToFolder-children-@folder.persistedId" class="children" @if(depth > 0 && !path.contains(folder.persistedId)) {hidden}>
+      @folder.children.map(node(_, depth + 1, path))
     </div>
     }
   </div>
@@ -71,6 +109,7 @@
       data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
       data-app-dialog-kind="move-to-folder"
       data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"
+      @for(selector <- focusSelector) {data-app-dialog-autofocus-selector="@selector"}
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
@@ -89,18 +128,22 @@
     counted.search.exceptIds))
   @if(over.isEmpty) {
   <input type="hidden" name="@Api.Field.ASSET_IDS" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
+  @includes.html.view_field(fromTriage)
   @includes.html.triaged_field(offersTriaged)
   }
   <div class="tree" role="radiogroup" aria-label="Folders">
-    @node(root, 0)
+    @node(root, 0, parentPath.map(_.persistedId))
   </div>
+  <template>@newFolder("", 1, "", None)</template>
   <div>
     <label for="moveToFolder-destination">Destination</label>
     <output id="moveToFolder-destination">@destination</output>
+    @for(why <- parentError) {<div class="error">@why</div>}
   </div>
+  <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
   <div class="actions">
     <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-    <button type="submit" class="action-button primary" @if(chosenPath.isEmpty) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count)}")</button>
+    <button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count)}")</button>
   </div>
   }
 </form>

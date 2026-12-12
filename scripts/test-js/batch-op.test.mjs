@@ -315,13 +315,17 @@ for (const { event, detail, results = {}, action, asks } of starts) {
     })
 }
 
-/** The events that open the dialog a target is chosen in: its route on picked assets, and whether it lists triaged rows */
+/**
+ * The events that open the dialog a target is chosen in: its route on picked assets, whether it lists triaged rows, and whether it
+ * is told the view it is opened in, as one whose form can make a new folder is
+ */
 const choices = [
     {
         event: events.batchMoveToFolderRequested,
         op: "move",
         picked: "/htmx/folder/r/library/dialogs/move-to-folder",
         listsTriaged: true,
+        saysView: true,
     },
     {
         event: events.batchAddToAlbumRequested,
@@ -337,7 +341,7 @@ const choices = [
     },
 ]
 
-for (const { event, op, picked, listsTriaged } of choices) {
+for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
     test(`${event} opens the dialog of picked assets, and after Select all the one over the search but the Exclusions, with no target`, () => {
         for (const ids of [["A"], ["A", "B"]]) {
             asked = []
@@ -365,24 +369,30 @@ for (const { event, op, picked, listsTriaged } of choices) {
         assert.deepEqual(done, [])
     })
 
-    test(`${event} on picked assets asks for the triaged rows ${listsTriaged ? "in Triage and while triaged items are shown" : "nowhere"}`, () => {
+    test(`${event} on picked assets asks for the triaged rows ${listsTriaged ? "in Triage and while triaged items are shown" : "nowhere"}, and ${saysView ? "says" : "does not say"} the view`, () => {
         const valuesAsked = () => {
             asked = []
             app.dispatch(event)
             return asked[0].values
         }
+        const currentView = Alpine.store(Const.state.currentView)
         const triaged = listsTriaged ? { triaged: "true" } : {}
+        const browse = saysView ? { view: "repository" } : {}
         pick("A")
-        assert.deepEqual(valuesAsked(), {})
+        assert.deepEqual(valuesAsked(), browse)
 
         searchParams().merge({ triaged: "true" })
-        assert.deepEqual(valuesAsked(), triaged)
+        assert.deepEqual(valuesAsked(), { ...browse, ...triaged })
 
         searchParams().merge({ triaged: "false" })
-        assert.deepEqual(valuesAsked(), {})
+        assert.deepEqual(valuesAsked(), browse)
 
-        Alpine.store(Const.state.currentView).isTriageView = () => true
-        assert.deepEqual(valuesAsked(), triaged)
+        currentView.view = "triage"
+        currentView.isTriageView = () => true
+        assert.deepEqual(valuesAsked(), {
+            ...(saysView ? { view: "triage" } : {}),
+            ...triaged,
+        })
     })
 }
 

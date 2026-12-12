@@ -268,8 +268,9 @@ import altitude.core.util.Sha256
       ),
       Probe(
         400,
-        body = text(named + (Api.Field.ASSET_IDS -> fx.asset)),
-        why = "picked assets beside a search are refused, whatever they are, before any is read")
+        body = text(named + (FOLDER -> fx.myFolder) + (Api.Field.ASSET_IDS -> fx.asset)),
+        why = "picked assets beside a search are refused, whatever they are, before any is read"
+      )
     )
   }
 
@@ -753,8 +754,14 @@ import altitude.core.util.Sha256
             body = text(Map(Api.Field.ASSET_IDS -> s"${fx.asset},${fx.recycled}", Api.Field.TARGET_ID -> fx.myFolder)),
             why = "picked assets that are not the repository's are left out of a move, as when they are gone"
           )
-        )
-    }.needs(Permission.Organize),
+        ) ++ List(ofBrowse, Map(Api.Field.ASSET_IDS -> fx.myAsset)).map(
+          moved =>
+            Probe(
+              200,
+              body = text(moved ++ Map(Api.Field.TARGET_ID -> fx.folder, Api.Field.Folder.NAME -> "Added")),
+              why = "the dialog's form again, with the parent's field error, as the explorer's add of a folder answers"
+            ))
+    }.needs(Permission.Organize).ignoring(Api.Field.ID -> "the ID of the folder it added, written into its answer"),
     probed(POST, "/htmx/batch/r/:repoId/recycle")(fx => wholeSearchProbes(fx, ofBrowse))
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/restore") {
