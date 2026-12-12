@@ -3,6 +3,7 @@ package altitude.core.routes.web.partial
 import cask.Request
 import cask.model.Response
 import org.slf4j.Logger
+import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -15,8 +16,10 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
+import altitude.core.routes.SearchRequestParser.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
+import altitude.core.util.BatchOp
 
 /** The Albums tab shell and the album dialogs. The list itself is rendered client-side from `AlbumController.getAlbumList`. */
 class AlbumActionController(using logger: Logger) extends BaseController:
@@ -136,50 +139,86 @@ class AlbumActionController(using logger: Logger) extends BaseController:
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
   /**
-   * Adds the selection to the chosen album or, when none is chosen, to a new album by the submitted name, created in the same
-   * transaction. `added` counts only assets that were not already members.
+   * Adds the picked assets, or everything a search matches but its Exclusions (`WholeSearchAdds.searchToAdd`), to the chosen
+   * album or, when none is chosen, to a new album by the submitted name, created in the same transaction. `added` counts only
+   * assets that were not already members. A field error answers the form that was sent, one over a search with the search's count
+   * as it is by then.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/assets")
   def htmxAddAssets(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-    val albumId = jsonIn.obj.get(Api.Field.Album.ALBUM_ID).flatMap(_.strOpt).filter(_.nonEmpty)
+    answering {
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+      WholeSearchAdds.searchToAdd(jsonIn, BatchOp.AddToAlbum) match
+        case Some(search) => addMatching(jsonIn, search)
+        case None => addPicked(jsonIn)
+    }
 
+  private def addPicked(json: ujson.Obj): Response[String] =
+    val albums = App.altitude.service.album
+    respondToAdd(
+      errors =>
+        htmx.html
+          .add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json),
+      Api.Field.Album.ALBUM_ID
+    ) {
+      val ids = selectionIds(json)
+      chosenAlbum(json, Api.Field.Album.ALBUM_ID) match
+        case Some(album) => addedResponse(album, albums.addAssets(album.persistedId, ids), created = false)
+        case None =>
+          val (album, added) = albums.addAssetsToNewAlbum(newAlbumName(json), ids)
+          addedResponse(album, added, created = true)
+    }
+
+  private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
+    val albums = App.altitude.service.album
+    val (query, description) = (search.query, search.scope.description)
+    respondToAdd(
+      errors => WholeSearchAdds.addToAlbumForm(WholeSearchAdds.countedSearch(search), json, errors),
+      Api.Field.TARGET_ID) {
+      chosenAlbum(json, Api.Field.TARGET_ID) match
+        case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
+        case None =>
+          val (album, added) = albums.addMatchingToNewAlbum(newAlbumName(json), query, description)
+          addedResponse(album, added, created = true)
+    }
+
+  /** The album `field` names; none when it names none, which asks for a new one */
+  private def chosenAlbum(json: ujson.Obj, field: String): Option[Album] =
+    json.obj.get(field).flatMap(_.strOpt).filter(_.nonEmpty).map {
+      id =>
+        ApiRequestValidator(uuid = List(field)).validate(json)
+        App.altitude.service.album.getById(id)
+    }
+
+  private def newAlbumName(json: ujson.Obj): String =
+    nameValidator(required = List(Api.Field.Album.NAME)).validate(json)
+    json(Api.Field.Album.NAME).str
+
+  private def addedResponse(album: Album, added: Int, created: Boolean): Response[String] =
+    dialogSuccessResponse(
+      ujson.Obj(
+        Api.Field.Album.ALBUM_ID -> album.persistedId,
+        Api.Field.Album.NAME -> album.name,
+        "added" -> added,
+        "created" -> created))
+
+  /**
+   * An add's answer, or its form again with the field error. An unknown album, or another repository's, is an error of
+   * `albumField` here rather than a 404.
+   */
+  private def respondToAdd(form: Map[String, String] => Html, albumField: String)(add: => Response[String]): Response[String] =
     def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
       logger.debug(s"Add to album validation failed for ${errors.keys.mkString(", ")}")
-      val payload = "<!doctype html>" + htmx.html.add_to_album_dialog(
-        C.UI.ADD_TO_ALBUM_DIALOG_TITLE,
-        App.altitude.service.album.getAll,
-        fieldErrors = errors,
-        formJson = jsonIn)
-      dialogFormValidationResponse(payload)
+      dialogFormValidationResponse("<!doctype html>" + form(errors))
 
-    def success(album: Album, added: Int, created: Boolean): Response[String] =
-      dialogSuccessResponse(
-        ujson.Obj(
-          Api.Field.Album.ALBUM_ID -> album.persistedId,
-          Api.Field.Album.NAME -> album.name,
-          "added" -> added,
-          "created" -> created))
-
-    try
-      val ids = selectionIds(jsonIn)
-      albumId match
-        case Some(id) =>
-          ApiRequestValidator(uuid = List(Api.Field.Album.ALBUM_ID)).validate(jsonIn)
-          // An unknown album, or another repository's, is a field error here rather than a 404
-          val album: Album = App.altitude.service.album.getById(id)
-          success(album, App.altitude.service.album.addAssets(id, ids), created = false)
-        case None =>
-          nameValidator(required = List(Api.Field.Album.NAME)).validate(jsonIn)
-          val (album, added) = App.altitude.service.album.addAssetsToNewAlbum(jsonIn(Api.Field.Album.NAME).str, ids)
-          success(album, added, created = true)
+    try add
     catch
       case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
       case ex: DuplicateException =>
         responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")))
-      case ex: NotFoundException => responseWithValidationErrors(Map(Api.Field.Album.ALBUM_ID -> ex.getMessage))
+      case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.getMessage))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

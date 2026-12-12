@@ -1,0 +1,337 @@
+package altitude.core.unit
+
+import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.plain
+import altitude.test.Markup.successDetailOf
+import altitude.test.TestFocus
+import org.scalatest.DoNotDiscover
+import org.scalatest.funsuite
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Api
+import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.models.Repository
+import altitude.core.util.BatchOp
+
+/**
+ * The confirmation of a Batch op on everything a search matches, as `htmx/batch_confirm_dialog` renders it for each op it words:
+ * its title, what it says by the count, the target and the Exclusions, its action, and what its form submits and where
+ */
+@DoNotDiscover class BatchConfirmDialogTests extends funsuite.AnyFunSuite with TestFocus {
+
+  private val library = new Repository(
+    id = Some("library-1"),
+    name = "Library",
+    rootFolderId = "root",
+    fileStoreConfig = Map(),
+    fileStoreType = Const.StorageEngineName.FS)
+
+  /**
+   * An op's dialog: its title, its action's color, what it says over one asset and what its action does to it, the same over
+   * several, and what it says over none
+   */
+  private case class Words(
+      title: String,
+      color: String,
+      one: String,
+      doesOne: String,
+      several: String,
+      doesAll: String,
+      none: String)
+
+  /** Every op the dialog words, with its words over a search of Browse, where several are 12 */
+  private val words: Map[BatchOp.Confirmed, Words] = Map(
+    BatchOp.Move -> Words(
+      "Move to folder",
+      "success",
+      one = """1 asset moves to folder "Summer & Sun".""",
+      doesOne = "Move 1",
+      several = """12 assets move to folder "Summer & Sun".""",
+      doesAll = "Move all 12",
+      none = "There is nothing to move."
+    ),
+    BatchOp.Recycle -> Words(
+      "Recycle assets",
+      "warning",
+      one = "1 asset goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there.",
+      doesOne = "Recycle 1",
+      several = "12 assets go to the Trash. They leave their albums and Locations, and a restore does not put them back there.",
+      doesAll = "Recycle all 12",
+      none = "There is nothing to recycle."
+    ),
+    BatchOp.Restore -> Words(
+      "Restore assets",
+      "success",
+      one = "1 asset leaves the Trash. It stays if its content was imported again.",
+      doesOne = "Restore 1",
+      several = "12 assets leave the Trash. One whose content was imported again stays.",
+      doesAll = "Restore all 12",
+      none = "There is nothing to restore."
+    ),
+    BatchOp.Purge -> Words(
+      "Purge assets",
+      "error",
+      one = "1 asset is deleted permanently. Nothing brings it back.",
+      doesOne = "Delete 1 permanently",
+      several = "12 assets are deleted permanently. Nothing brings them back.",
+      doesAll = "Delete all 12 permanently",
+      none = "There is nothing to delete."
+    ),
+    BatchOp.RemoveFromAlbum -> Words(
+      "Remove from album",
+      "warning",
+      one = """1 asset leaves album "Portfolio". The asset itself stays.""",
+      doesOne = "Remove 1",
+      several = """12 assets leave album "Portfolio". The assets themselves stay.""",
+      doesAll = "Remove all 12",
+      none = "There is nothing to remove."
+    ),
+    BatchOp.RemoveFromLocation -> Words(
+      "Remove from location",
+      "warning",
+      one = """1 asset leaves Location "Lisbon". The asset itself stays.""",
+      doesOne = "Remove 1",
+      several = """12 assets leave Location "Lisbon". The assets themselves stay.""",
+      doesAll = "Remove all 12",
+      none = "There is nothing to remove."
+    ),
+    BatchOp.Sort -> Words(
+      "Move out of Triage",
+      "success",
+      one = "1 asset leaves Triage. Nothing puts it back.",
+      doesOne = "Move 1 out of Triage",
+      several = "12 assets leave Triage. Nothing puts them back.",
+      doesAll = "Move all 12 out of Triage",
+      none = "There is nothing to move out of Triage."
+    )
+  )
+
+  /** The targets of the ops that name one */
+  private val targets: Map[BatchOp.Confirmed, BatchOp.Target] = Map(
+    BatchOp.Move -> BatchOp.Target("folder-1", "Summer & Sun"),
+    BatchOp.RemoveFromAlbum -> BatchOp.Target("album-1", "Portfolio"),
+    BatchOp.RemoveFromLocation -> BatchOp.Target("location-1", "Lisbon")
+  )
+
+  private def searchOf(view: String): Seq[(String, String)] = Seq(Api.Field.Search.VIEW -> view)
+  private val ofBrowse = searchOf(Const.Search.View.DEFAULT)
+  private val ofTrash = searchOf(Const.Search.View.TRASHBIN)
+
+  private def dialog(
+      op: BatchOp.Confirmed,
+      count: Int = 12,
+      assets: Seq[(String, String)] = ofBrowse,
+      exceptIds: Set[String] = Set.empty): String =
+    RequestContext.repository.withValue(Some(library)) {
+      htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op)).body
+    }
+
+  test("The confirmation dialog words every Batch op but the two adds, for one asset, for several and for none") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of each Batch op it words, over a search of Browse matching one asset, 12 and none. The move is to the folder
+     * "Summer & Sun", the removals from the album "Portfolio" and the Location "Lisbon".
+     *
+     * Assertions:
+     *
+     * Each op's dialog has its own title and says how many assets it takes and what becomes of them, naming its folder, album or
+     * Location, in the singular for one. Its action says what it does to how many, in the op's color, beside Cancel.
+     *
+     * Edge cases:
+     *
+     * Over no asset the dialog is one sentence that there is nothing to do, with no action. The adds are the only ops it does not
+     * word: their own dialogs confirm them.
+     */
+    BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }.toSet shouldBe words.keySet
+    BatchOp.values.toSet.diff(words.keySet.toSet[BatchOp]) shouldBe Set(BatchOp.AddToAlbum, BatchOp.AddToLocation)
+
+    for (op <- words.keys) withClue(s"$op: ") {
+      val expected = words(op)
+      val several = dialog(op)
+      plain(several) shouldBe s"${expected.several} ${expected.doesAll} Cancel"
+      several should include(s"""data-app-modal-title="${expected.title}"""")
+      several should include(s"""<button type="submit" class="action-button ${expected.color}">""")
+
+      plain(dialog(op, count = 1)) shouldBe s"${expected.one} ${expected.doesOne} Cancel"
+
+      val none = dialog(op, count = 0)
+      plain(none) shouldBe expected.none
+      none should include(s"""data-app-modal-title="${expected.title}"""")
+      none shouldNot include("<button")
+    }
+  }
+
+  test("The confirmation of a move out of the Trash says the assets leave it, and that one imported again stays") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of a move to the folder "Summer & Sun" over a search of the Trash, of Browse and of Triage, and of each other op
+     * over the Trash.
+     *
+     * Assertions:
+     *
+     * The move of the Trash's assets says beside the folder that they leave the Trash, and that one whose content was imported
+     * again stays there, in the singular for one asset.
+     *
+     * Edge cases:
+     *
+     * A move of a search of Browse or of Triage says neither. Every other op reads the same over the Trash as over Browse.
+     */
+    plain(dialog(BatchOp.Move, assets = ofTrash)) shouldBe
+      """12 assets move to folder "Summer & Sun". They leave the Trash. One whose content was imported again stays. """ +
+      "Move all 12 Cancel"
+    plain(dialog(BatchOp.Move, count = 1, assets = ofTrash)) shouldBe
+      """1 asset moves to folder "Summer & Sun". It leaves the Trash. It stays if its content was imported again. Move 1 Cancel"""
+
+    for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE)) withClue(s"$view: ") {
+      plain(dialog(BatchOp.Move, assets = searchOf(view))) should startWith(words(BatchOp.Move).several + " Move all 12")
+    }
+    for (op <- words.keys if op != BatchOp.Move) withClue(s"$op: ") {
+      plain(dialog(op, assets = ofTrash)) shouldBe s"${words(op).several} ${words(op).doesAll} Cancel"
+    }
+  }
+
+  test("The confirmation of a move to the root folder calls it that, not by the name it is stored under") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of a move to the Library's root folder, stored as "root", over 12 assets of Browse and over one of the Trash.
+     *
+     * Assertions:
+     *
+     * It says that the assets move to the root folder, with no name in quotation marks, and over the Trash that they leave it.
+     */
+    def toRoot(count: Int, assets: Seq[(String, String)]): String =
+      RequestContext.repository.withValue(Some(library)) {
+        plain(
+          htmx.html
+            .batch_confirm_dialog(
+              BatchOp.Move,
+              count,
+              assets,
+              exceptIds = Set.empty,
+              target = Some(BatchOp.Target(library.rootFolderId, "root")))
+            .body)
+      }
+
+    toRoot(12, ofBrowse) shouldBe "12 assets move to the root folder. Move all 12 Cancel"
+    toRoot(1, ofTrash) shouldBe
+      "1 asset moves to the root folder. It leaves the Trash. It stays if its content was imported again. Move 1 Cancel"
+  }
+
+  test("The confirmation says the Exclusions stay as they are, beside a count that is without them") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of each op it words over 12 assets with one Exclusion and with three, over one asset with three, and over none
+     * with one.
+     *
+     * Assertions:
+     *
+     * Each op's dialog says after its own sentence how many were excluded and that they stay as they are, in the singular for
+     * one, whatever the number of assets. The count it states is the one it is given.
+     *
+     * Edge cases:
+     *
+     * Over no asset nothing is done to any, so the Exclusions are not mentioned.
+     */
+    for (op <- words.keys) withClue(s"$op: ") {
+      val expected = words(op)
+      val (one, three) = (Set("asset-1"), Set("asset-1", "asset-2", "asset-3"))
+      plain(dialog(op, exceptIds = one)) shouldBe
+        s"${expected.several} The 1 you excluded stays as it is. ${expected.doesAll} Cancel"
+      plain(dialog(op, exceptIds = three)) shouldBe
+        s"${expected.several} The 3 you excluded stay as they are. ${expected.doesAll} Cancel"
+      plain(dialog(op, count = 1, exceptIds = three)) shouldBe
+        s"${expected.one} The 3 you excluded stay as they are. ${expected.doesOne} Cancel"
+      plain(dialog(op, count = 0, exceptIds = one)) shouldBe expected.none
+    }
+  }
+
+  test("The confirmation's form carries its search, its Exclusions and a move's folder as hidden fields, to its op's route") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of each op it words, over a search of the Trash narrowed by Search text that holds quotes, angle brackets and an
+     * ampersand, with no Exclusion and with two.
+     *
+     * Assertions:
+     *
+     * Each dialog is a modal fragment whose form posts JSON to its op's submit route in the Library, with the search's filters as
+     * given for its hidden fields, under their names and in their order, then the IDs of the Exclusions separated by commas when
+     * there are any. The move's carries its folder's ID as `targetId` besides.
+     *
+     * Edge cases:
+     *
+     * The removals carry no target, since the album or the Location is one of the search's filters. Over no asset there is no
+     * field, as there is nothing to submit.
+     */
+    val filters = ofTrash :+ (Api.Field.Search.QUERY_TEXT -> """"harbor <dawn>" & 'dusk'""")
+
+    for (op <- words.keys) withClue(s"$op: ") {
+      val target = if (op == BatchOp.Move) List(Api.Field.TARGET_ID -> "folder-1") else Nil
+      val page = dialog(op, assets = filters)
+      page should include("""data-app-fragment="modal"""")
+      page should include(s"""hx-post="${op.submitUrl("library-1")}"""")
+      page should include("hx-json-enc")
+      hiddenFieldsOf(page) shouldBe filters ++ target
+
+      val excluding = hiddenFieldsOf(dialog(op, assets = filters, exceptIds = Set("asset-1", "asset-2")))
+      excluding.filterNot(_._1 == Api.Field.EXCEPT_IDS) shouldBe filters ++ target
+      excluding.toMap.apply(Api.Field.EXCEPT_IDS).split(",").toSet shouldBe Set("asset-1", "asset-2")
+
+      hiddenFieldsOf(dialog(op, count = 0, assets = filters, exceptIds = Set("asset-1"))) shouldBe Nil
+    }
+    BatchOp.Move.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/move"
+  }
+
+  test("The confirmation's submit runs once and announces one event that names its op, and opening it cannot press its action") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of each op it words, over 12 assets.
+     *
+     * Assertions:
+     *
+     * Every op's dialog declares the same success event, with a detail that names the op by its API value, and drops a submit
+     * made while one is out. It names no field to focus, so opening it leaves focus off its action.
+     */
+    for (op <- words.keys) withClue(s"$op: ") {
+      val page = dialog(op)
+      page should include("""data-app-success-event="BATCH_OP_DONE_EVENT"""")
+      successDetailOf(page) shouldBe Some(ujson.Obj("op" -> op.apiValue))
+      // htmx would otherwise queue a second submit behind the first and run the op again once it answered
+      page should include("""hx-sync="drop"""")
+      page shouldNot include("data-app-dialog-autofocus-selector")
+    }
+  }
+
+  test("An op that names a target has no dialog without one") {
+
+    /**
+     * Setup:
+     *
+     * The dialogs of the move and of the two removals, asked for with no target.
+     *
+     * Assertions:
+     *
+     * Each fails, naming the op, rather than render a sentence with no name in it.
+     */
+    for (op <- targets.keys) withClue(s"$op: ") {
+      val refusal = intercept[IllegalArgumentException] {
+        RequestContext.repository.withValue(Some(library)) {
+          htmx.html.batch_confirm_dialog(op, count = 2, assets = ofBrowse, exceptIds = Set.empty)
+        }
+      }
+      refusal.getMessage should include(op.toString)
+    }
+  }
+}

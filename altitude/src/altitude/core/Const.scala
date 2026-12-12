@@ -448,8 +448,14 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    // The confirmation of a sort of everything a search of Triage matches
-    val SORT_TRIAGE_DIALOG_TITLE = "Move out of Triage"
+    // The confirmations of a Batch op on everything the results hold, the adds' being their own dialogs above
+    val MOVE_ASSETS_DIALOG_TITLE = "Move to folder"
+    val RECYCLE_ASSETS_DIALOG_TITLE = "Recycle assets"
+    val RESTORE_ASSETS_DIALOG_TITLE = "Restore assets"
+    val PURGE_ASSETS_DIALOG_TITLE = "Purge assets"
+    val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"
+    val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
+    val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"

@@ -12,9 +12,11 @@ import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
+import altitude.core.QueryTimeoutException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
+import altitude.core.models.BatchCounts
 import altitude.core.models.RestoreResult
 import altitude.core.routes.decorators.forbidden
 
@@ -136,7 +138,10 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     ex.errors += field -> message
     ex
 
-  /** Turns a route's expected failures into plain-text refusals the snackbar reports; any other failure is the route's own */
+  /**
+   * Turns a route's expected failures into plain-text refusals the snackbar reports, a read past the read time limit among them
+   * ([[timedOut]]; a route with words of its own for that catches it itself). Any other failure is the route's own.
+   */
   def answering(f: => Response[String]): Response[String] =
     try f
     catch
@@ -145,8 +150,12 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case ex: NotFoundException => textError(ex.getMessage, 404)
       case ex: IllegalOperationException => textError(ex.getMessage, 409)
       case ex: LibraryBusyException => textError(ex.getMessage, 409)
+      case _: QueryTimeoutException => timedOut()
 
-  /** [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409 */
+  /**
+   * [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409, and that a read past the time
+   * limit is left to the route
+   */
   def answeringJson(f: => Response[String]): Response[String] =
     try f
     catch
@@ -187,3 +196,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       "",
       200,
       Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
+
+  /** The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way */
+  def batchOpResponse(counts: BatchCounts): Response[String] =
+    dialogSuccessResponse(ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates))

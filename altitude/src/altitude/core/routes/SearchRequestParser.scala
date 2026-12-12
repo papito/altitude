@@ -10,7 +10,9 @@ import java.time.temporal.ChronoField
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
+import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
@@ -110,7 +112,7 @@ object SearchRequestParser:
    * `filters` are those of [[wholeSearchFilters]] the request gave, in that list's order and as it spelled them: a dialog writes
    * them back as its hidden fields, so its submit names the same search. `exceptIds` are the Exclusions given, whether the search
    * matches them or not. The `scope` is what the filters parse to; its description stands beside the query, for the operation to
-   * refuse.
+   * refuse, or before it a route that counts the search ([[refuseDescription]]).
    */
   case class WholeSearch(filters: Seq[(String, String)], exceptIds: Set[String], scope: Scope):
 
@@ -119,6 +121,19 @@ object SearchRequestParser:
      * alone, so no paged search, which is built from a scope, leaves one out of its results.
      */
     def query: SearchQuery = scope.query().withExceptIds(exceptIds)
+
+    /**
+     * Refuses a description in the words the operation does (`LibraryService.onMatching`). A count knows nothing of one, so a
+     * route that states how many assets the search matches calls this first.
+     */
+    def refuseDescription(): Unit =
+      if scope.description.isDefined then throw IllegalOperationException(Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
+
+    /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
+    def reachesTriaged: Boolean = !scope.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
+
+  /** A whole search and how many assets it matches without its Exclusions, which the dialog of an operation on it states */
+  case class CountedSearch(search: WholeSearch, count: Int)
 
   /** The views a whole search may name: every view the results have */
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
@@ -149,33 +164,33 @@ object SearchRequestParser:
   )
 
   /**
-   * The whole search a form's fields name, with its Exclusions; any field that is neither is ignored, so a client sends its
-   * search parameters as they are. `forcedView` is the view of an operation that has one of its own (Triage, for a sort),
-   * whatever the request names; without one the request must name one of the [[VIEWS]]. The view of a forced search is not among
-   * its filters, as the operation's submit forces it too, nor is `triaged` in Triage, where every asset is triaged and [[parse]]
+   * The whole search a form's fields name for `op`, with its Exclusions; any field that is neither is ignored, so a client sends
+   * its search parameters as they are, but for picked assets (`Api.Field.ASSET_IDS`), which are refused. The form must name one
+   * of the [[VIEWS]], whatever the op. `triaged` is none of the filters in Triage, where every asset is triaged and [[parse]]
    * refuses `triaged=false`.
    *
-   * A value that is no text, an Exclusion that is no UUID and a search the results refuse are a `ValidationException`. So are two
-   * things the results take: no view or an unknown one, which they read as the repository's, and a `personId` or `locationId` of
-   * no ID, which they read as none. Nothing malformed is passed over, since a search read without its view, its filter or its
-   * Exclusion is one of more assets.
+   * Picked assets, whatever the field holds, a value that is no text, an Exclusion that is no UUID and a search the results
+   * refuse are a `ValidationException`. So are three things the results take: no view or an unknown one, which they read as the
+   * repository's, a view that holds no asset the op takes (`BatchOp.actsIn`), and a `personId` or `locationId` of no ID, which
+   * they read as none. Nothing malformed is passed over, since a search read without its view, its filter or its Exclusion is one
+   * of more assets, and so is one read in place of the assets picked.
    */
-  def wholeSearch(form: ujson.Obj, forcedView: Option[String] = None): WholeSearch =
+  def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
+    if form.value.contains(Api.Field.ASSET_IDS) then
+      throw ValidationException(s"${Api.Field.ASSET_IDS} and a search cannot be sent together")
+
     // A form sends every field as text; anything else is no dialog's
     def textOf(name: String): Option[String] =
       form.value.get(name).map(_.strOpt.getOrElse(throw ValidationException(s"$name must be text")))
 
-    val view = forcedView.getOrElse(
-      textOf(Api.Field.Search.VIEW)
-        .filter(VIEWS.contains)
-        .getOrElse(throw ValidationException(s"${Api.Field.Search.VIEW} must be one of ${VIEWS.mkString(", ")}")))
-    def isDropped(name: String): Boolean = name match
-      case Api.Field.Search.VIEW => forcedView.isDefined
-      case Api.Field.Search.TRIAGED => view == Const.Search.View.TRIAGE
-      case _ => false
+    val view = textOf(Api.Field.Search.VIEW)
+      .filter(VIEWS.contains)
+      .getOrElse(throw ValidationException(s"${Api.Field.Search.VIEW} must be one of ${VIEWS.mkString(", ")}"))
+
+    if !op.actsIn(view) then throw ValidationException(s"${op.apiValue} takes no asset of the $view view")
 
     val named = wholeSearchFilters
-      .filterNot((name, _) => isDropped(name))
+      .filterNot((name, _) => name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)
       .flatMap((name, set) => textOf(name).map(value => (name, value, set)))
     val params = named.foldLeft(Params(view = view)) { case (search, (_, value, set)) => set(search, value) }
     List(Api.Field.Search.PERSON_ID -> params.personId, Api.Field.Search.LOCATION_ID -> params.locationId).foreach {

@@ -5,6 +5,7 @@ import org.scalatest.Suites
 import altitude.core.unit.ApiValidatorTests
 import altitude.core.unit.AppStartTests
 import altitude.core.unit.BaseControllerTests
+import altitude.core.unit.BatchConfirmDialogTests
 import altitude.core.unit.CaptureDateResolverTests
 import altitude.core.unit.ClearDbTests
 import altitude.core.unit.ContentSignerTests
@@ -83,6 +84,7 @@ abstract class AllUnitTestSuites
     new PersonModelTests,
     new SessionControllerTests,
     new BaseControllerTests,
+    new BatchConfirmDialogTests,
     new UrlServiceTests,
     new UtilTests,
     new NaturalOrderTests,

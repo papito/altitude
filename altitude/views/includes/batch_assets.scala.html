@@ -1,0 +1,16 @@
+@import altitude.core.Api
+
+@* What the dialog that confirms a Batch op says of the assets it takes: `one` or `many`, by how many they are without the
+   Exclusions (`count`), and then that those stay. With it, as hidden fields, what says which assets they are: the fields of
+   `assets`, by name, and the Exclusions (`exceptIds`). *@
+@(count: Int, one: String, many: String, assets: Seq[(String, String)], exceptIds: Set[String])
+
+@exclusions = @{ if (exceptIds.size == 1) "The 1 you excluded stays as it is." else s"The ${exceptIds.size} you excluded stay as they are." }
+
+@for((name, value) <- assets) {
+<input type="hidden" name="@name" value="@value">
+}
+@if(exceptIds.nonEmpty) {
+<input type="hidden" name="@{ Api.Field.EXCEPT_IDS }" value="@{ exceptIds.mkString(",") }">
+}
+<p>@if(count == 1) {@one} else {@many} @if(exceptIds.nonEmpty) {@exclusions}</p>

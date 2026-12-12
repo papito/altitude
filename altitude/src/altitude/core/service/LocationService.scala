@@ -286,8 +286,8 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     if category.kind != LocationKind.Category then throw IllegalOperationException(s"Not a location category: $id")
     category
 
-  /** The Location of the ID: categories hold no assets */
-  private def requireLocation(id: String): Location =
+  /** The Location of the ID; a Category holds no assets, so it is refused */
+  def requireLocation(id: String): Location =
     val location: Location = getById(id)
     if location.kind != LocationKind.Location then throw IllegalOperationException(s"Not a location, cannot hold assets: $id")
     location

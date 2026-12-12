@@ -7,6 +7,7 @@ import org.slf4j.{ Logger, LoggerFactory }
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.LibraryBusyException
+import altitude.core.QueryTimeoutException
 import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 
@@ -77,5 +78,21 @@ import altitude.core.routes.BaseController
     ujson.read(busy.data)("error").str shouldBe Const.Msg.Err.LIBRARY_BUSY
     val plain = controller.answering(throw LibraryBusyException(Const.Msg.Err.LIBRARY_BUSY))
     (plain.statusCode, plain.data) shouldBe (409, Const.Msg.Err.LIBRARY_BUSY)
+  }
+
+  test("A read past the time limit is a plain-text 503 from any route that answers its refusals in plain text") {
+
+    /**
+     * Setup:
+     *
+     * A route that throws `QueryTimeoutException`, as a read past the read time limit does, and catches nothing itself.
+     *
+     * Assertions:
+     *
+     * It is a plain-text 503 saying that the search took too long, not the 500 of a failure, and none of the database's words.
+     */
+    val late = controller.answering(throw QueryTimeoutException("canceling statement due to statement timeout"))
+    (late.statusCode, late.data) shouldBe (503, Const.Msg.Err.SEARCH_TIMED_OUT)
+    late.headers.toMap.get("Content-Type") shouldBe Some("text/plain")
   }
 }

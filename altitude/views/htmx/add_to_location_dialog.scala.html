@@ -1,29 +1,43 @@
 @import altitude.core.RequestContext
 @import altitude.core.Api
 @import altitude.core.models.Location
+@import altitude.core.routes.SearchRequestParser.CountedSearch
+@import altitude.core.util.BatchOp
 
-@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
+@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSearch] = None)
 
-@* js/fragments/add-to-location.js fills the hidden assetIds from the selection. *@
+@* The form of picked assets, whose IDs js/fragments/add-to-location.js writes into the hidden assetIds from the selection, or,
+   with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
+   search instead, and its Location is `targetId`, as `locationId` is a filter of the search. The search says by itself
+   whether the Triaged Locations are offered, so only the form of picked assets carries the triaged field. A submit made while
+   one is out is dropped over a search (`hx-sync`), as in htmx/batch_confirm_dialog. *@
+@locationField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Location.LOCATION_ID }
+@chosenId = @{ formJson.obj.get(locationField).flatMap(_.strOpt) }
+
 <form id="addToLocation" data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="add-to-location"
-      data-app-dialog-autofocus-selector="#field-locationId"
+      data-app-dialog-autofocus-selector="#field-@locationField"
       data-app-success-event="ASSETS_ADDED_TO_LOCATION_EVENT"
-      hx-target="this" hx-swap="none" hx-json-enc
-      hx-put="/htmx/location/r/@{RequestContext.getRepository.persistedId}/assets">
+      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop"}
+      hx-put="@{BatchOp.AddToLocation.submitUrl(RequestContext.getRepository.persistedId)}">
+  @over.map(includes.html.added_assets(_))
+  @if(!over.exists(_.count == 0)) {
   @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   @* The title names the Location, so the select has only an aria-label *@
   <div>
-    <select id="field-locationId" name="@{Api.Field.Location.LOCATION_ID}" aria-label="Location">
+    <select id="field-@locationField" name="@locationField" aria-label="Location">
       @for(location <- locations) {
-        <option value="@{location.persistedId}" data-name="@{location.name}" @if(formJson.obj.get(Api.Field.Location.LOCATION_ID).flatMap(_.strOpt).contains(location.persistedId)) {selected}>@{location.categoryName.map(_ + " › ").getOrElse("") + location.name}</option>
+        <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.categoryName.map(_ + " › ").getOrElse("") + location.name}</option>
       }
     </select>
-    @if(fieldErrors.contains(Api.Field.Location.LOCATION_ID)) {<div class="error">@{fieldErrors(Api.Field.Location.LOCATION_ID)}</div>}
+    @if(fieldErrors.contains(locationField)) {<div class="error">@{fieldErrors(locationField)}</div>}
   </div>
+  @if(over.isEmpty) {
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
   @includes.html.triaged_field(offersTriaged)
+  }
   <button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Add</button>
+  }
 </form>

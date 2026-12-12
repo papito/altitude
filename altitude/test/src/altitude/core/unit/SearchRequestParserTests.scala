@@ -16,6 +16,7 @@ import altitude.core.ValidationException
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.routes.SearchRequestParser.WholeSearch
+import altitude.core.util.BatchOp
 import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
 import altitude.core.util.SearchQuery
@@ -54,13 +55,13 @@ import altitude.core.util.SearchQuery
 
   private def browse(params: (String, String)*): Either[String, Scope] = parse(Const.Search.View.DEFAULT, params*)
 
-  /** The view every form of Browse names, as a form of an op with no view of its own must name one */
+  // The view a form names, as every form must
   private val ofBrowse: (String, ujson.Value) = fields.VIEW -> Const.Search.View.DEFAULT
+  private val ofTriage: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRIAGE
 
-  /** A form's fields as a Batch op on a whole search is sent them, its view the form's unless the op has one of its own */
-  private def whole(form: (String, ujson.Value)*): WholeSearch = SearchRequestParser.wholeSearch(ujson.Obj.from(form))
-  private def wholeTriage(form: (String, ujson.Value)*): WholeSearch =
-    SearchRequestParser.wholeSearch(ujson.Obj.from(form), forcedView = Some(Const.Search.View.TRIAGE))
+  /** A form's fields as a Batch op on a whole search is sent them: a move, which takes any view the form names */
+  private def whole(form: (String, ujson.Value)*): WholeSearch =
+    SearchRequestParser.wholeSearch(ujson.Obj.from(form), BatchOp.Move)
 
   /** That a form is refused, its message or its field's error holding `why` */
   private def refused(form: (String, ujson.Value)*)(why: String): Assertion = {
@@ -646,44 +647,108 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A whole search's view is the form's, and no field of one whose op has a view of its own") {
+  test("A whole search's view is the form's, which must name one whatever the op") {
 
     /**
      * Setup:
      *
-     * Forms naming the repository, the Triage and the trash view, each read with the view of the form and with Triage forced on
-     * it. Then forms with no view or with one there is none of.
+     * Forms naming the repository, the Triage and the trash view. Then, for each Batch op on a whole search, forms with no view
+     * or with one there is none of.
      *
      * Assertions:
      *
-     * Read from the form, the view is the search's, and the first of its filters, so a dialog hands it on to its submit. Forced,
-     * the search is of Triage whatever the form names, and the view is none of its filters.
+     * The view is the search's, and the first of its filters, so a dialog hands it on to its submit.
      *
      * Edge cases:
      *
-     * A form with no view, an empty one included, and one whose view is empty, misspelt or in another case are refused, where the
-     * results would show Browse: the op would take the whole of Browse for a view lost on the way. A forced view leaves the
-     * form's unread, so a form without one, or with one that is no view or no text, is not refused.
+     * For every op, a form with no view, an empty one included, and one whose view is empty, misspelt or in another case are
+     * refused, where the results would show Browse: the op would take the whole of Browse for a view lost on the way. A sort,
+     * which acts in Triage alone, is no exception: read as Triage's, an empty form would sort the whole of it.
      */
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN))
       withClue(s"$view: ") {
         val form = List(fields.FOLDER_ID -> ujson.Str("trips"), fields.VIEW -> ujson.Str(view))
         whole(form*).filters shouldBe List(fields.VIEW -> view, fields.FOLDER_ID -> "trips")
         whole(form*).scope shouldBe parse(view, fields.FOLDER_ID -> "trips").value
-
-        wholeTriage(form*).filters shouldBe List(fields.FOLDER_ID -> "trips")
-        wholeTriage(form*).scope shouldBe parse(Const.Search.View.TRIAGE, fields.FOLDER_ID -> "trips").value
       }
 
-    refused()(fields.VIEW)
-    refused(fields.FOLDER_ID -> "trips")(fields.VIEW)
-    for (view <- List("", " ", "Triage", "trash", "repository ")) withClue(s"'$view': ") {
-      refused(fields.VIEW -> view, fields.FOLDER_ID -> "trips")(fields.VIEW)
+    val inTrips = ujson.Obj(fields.FOLDER_ID -> "trips")
+    val unknown = List("", " ", "Triage", "trash", "repository ")
+      .map(view => ujson.Obj(fields.VIEW -> view, fields.FOLDER_ID -> "trips"))
+    for (op <- BatchOp.values; form <- ujson.Obj() :: inTrips :: unknown) withClue(s"$op, $form: ") {
+      intercept[ValidationException](SearchRequestParser.wholeSearch(form, op)).message should startWith(
+        s"${fields.VIEW} must be one of")
     }
+  }
 
-    wholeTriage().query.isTriageView shouldBe true
-    for (view <- List[ujson.Value]("nowhere", ujson.Num(1))) withClue(s"$view: ") {
-      wholeTriage(fields.VIEW -> view).query.isTriageView shouldBe true
+  test("A whole search is refused beside picked assets, whatever the op and whatever they are") {
+
+    /**
+     * Setup:
+     *
+     * For each Batch op on a whole search, a form of a folder in a view the op acts in, which is read, and the same form with a
+     * field of picked assets: an ID, none, a list of one, and a null.
+     *
+     * Assertions:
+     *
+     * Each form with the field is refused naming it, where a field the reader does not know is ignored: the op would take
+     * everything the search matches, when it was given the assets to take.
+     *
+     * Edge cases:
+     *
+     * The refusal comes before anything else wrong with the form, so one that lost its view as well says that both were sent.
+     */
+    val picked = UUID.randomUUID.toString
+    for (op <- BatchOp.values) withClue(s"$op: ") {
+      val view = List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN).find(op.actsIn).value
+      def form = ujson.Obj(fields.VIEW -> view, fields.FOLDER_ID -> "trips")
+      SearchRequestParser.wholeSearch(form, op).query.folderIds shouldBe Set("trips")
+
+      for (ids <- List[ujson.Value](picked, "", ujson.Arr(picked), ujson.Null); search <- List(form, ujson.Obj()))
+        withClue(s"$ids beside $search: ") {
+          search(Api.Field.ASSET_IDS) = ids
+          intercept[ValidationException](SearchRequestParser.wholeSearch(search, op)).message should startWith(
+            s"${Api.Field.ASSET_IDS} and a search")
+        }
+    }
+  }
+
+  test("A whole search is refused in a view that holds no asset its op takes") {
+
+    /**
+     * Setup:
+     *
+     * A form of each view, read for each Batch op on a whole search.
+     *
+     * Assertions:
+     *
+     * A move is taken in every view. A recycle, the adds and the removals are taken in Browse and Triage and refused in the
+     * Trash, whose assets are in no album and no Location; a restore and a purge are taken in the Trash and refused elsewhere,
+     * and a sort in Triage and refused elsewhere. The refusal names the op and the view.
+     */
+    import BatchOp.*
+    import Const.Search.View.{ DEFAULT, TRASHBIN, TRIAGE }
+    val taken = Map[BatchOp, Set[String]](
+      Move -> Set(DEFAULT, TRIAGE, TRASHBIN),
+      Recycle -> Set(DEFAULT, TRIAGE),
+      Restore -> Set(TRASHBIN),
+      Purge -> Set(TRASHBIN),
+      RemoveFromAlbum -> Set(DEFAULT, TRIAGE),
+      RemoveFromLocation -> Set(DEFAULT, TRIAGE),
+      AddToAlbum -> Set(DEFAULT, TRIAGE),
+      AddToLocation -> Set(DEFAULT, TRIAGE),
+      Sort -> Set(TRIAGE)
+    )
+    taken.keySet shouldBe BatchOp.values.toSet
+
+    for (op <- BatchOp.values; view <- List(DEFAULT, TRIAGE, TRASHBIN)) withClue(s"$op, $view: ") {
+      def read = SearchRequestParser.wholeSearch(ujson.Obj(fields.VIEW -> view), op)
+      if (taken(op).contains(view)) read.scope shouldBe parse(view).value
+      else {
+        val why = intercept[ValidationException](read).message
+        why should include(op.apiValue)
+        why should include(view)
+      }
     }
   }
 
@@ -696,9 +761,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * In Browse and the Trash it is a filter of the search, which reads as its results do. In Triage, named by the form or
-     * forced, it is dropped: no filter of the search, whose scope is the whole view's, `triaged=false` included, which the
-     * results refuse there.
+     * In Browse and the Trash it is a filter of the search, which reads as its results do. In Triage it is dropped: no filter of
+     * the search, whose scope is the whole view's, `triaged=false` included, which the results refuse there.
      *
      * Edge cases:
      *
@@ -719,12 +783,10 @@ import altitude.core.util.SearchQuery
       refused(fields.VIEW -> Const.Search.View.TRASHBIN, fields.TRIAGED -> value)(fields.TRIAGED)
     }
 
-    val triage = Const.Search.View.TRIAGE
     for (value <- List[ujson.Value]("true", "false", "maybe", ujson.Num(1))) withClue(s"$value: ") {
-      val named = whole(fields.VIEW -> triage, fields.TRIAGED -> value)
-      named.filters shouldBe List(fields.VIEW -> triage)
-      named.scope shouldBe parse(triage).value
-      wholeTriage(fields.TRIAGED -> value) shouldBe WholeSearch(Nil, Set.empty, parse(triage).value)
+      val search = whole(ofTriage, fields.TRIAGED -> value)
+      search.filters shouldBe List(fields.VIEW -> Const.Search.View.TRIAGE)
+      search.scope shouldBe parse(Const.Search.View.TRIAGE).value
     }
   }
 
@@ -756,8 +818,8 @@ import altitude.core.util.SearchQuery
     search.filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT, fields.FOLDER_ID -> "trips")
     search.scope shouldBe browse(fields.FOLDER_ID -> "trips").value
     search.scope.query().exceptIds shouldBe empty
-    wholeTriage(Api.Field.EXCEPT_IDS -> one).query.exceptIds shouldBe Set(one)
-    wholeTriage(Api.Field.EXCEPT_IDS -> s"${one.toUpperCase},$one").query.exceptIds shouldBe Set(one)
+    whole(ofTriage, Api.Field.EXCEPT_IDS -> one).query.exceptIds shouldBe Set(one)
+    whole(ofBrowse, Api.Field.EXCEPT_IDS -> s"${one.toUpperCase},$one").query.exceptIds shouldBe Set(one)
 
     whole(ofBrowse, inTrips).query.exceptIds shouldBe empty
     for (none <- List("", ",", " , ")) withClue(s"'$none': ") {
@@ -779,8 +841,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Each is refused, naming the parameter, with a view of the form's or one forced on it, where the results read a search
-     * without the parameter: the op would take every asset of the folder for a person lost on the way.
+     * Each is refused, naming the parameter, where the results read a search without it: the op would take every asset of the
+     * folder for a person lost on the way.
      *
      * Edge cases:
      *
@@ -789,7 +851,6 @@ import altitude.core.util.SearchQuery
     val inTrips = fields.FOLDER_ID -> ujson.Str("trips")
     for (name <- List(fields.PERSON_ID, fields.LOCATION_ID); none <- List("", ",", ",,")) withClue(s"$name='$none': ") {
       refused(ofBrowse, inTrips, name -> none)(name)
-      intercept[ValidationException](wholeTriage(inTrips, name -> none)).message should include(name)
       browse(fields.FOLDER_ID -> "trips", name -> none).value shouldBe browse(fields.FOLDER_ID -> "trips").value
     }
 

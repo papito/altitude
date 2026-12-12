@@ -1,10 +1,11 @@
 import { fillSelectionField } from "./selection-field.js"
 
 /**
- * The Add to album dialog. The select's empty-valued option creates a new album: while it is chosen
- * the name field shows (the server renders its initial state). The success detail names the chosen
- * album so the snackbar can name it; for a new album the server's detail, merged over this one,
- * carries the created album.
+ * The Add to album dialog, for picked assets or over a whole search: the select has another name in
+ * each, so it is found by its tag, and it is missing where a search matches nothing to add. Its
+ * empty-valued option creates a new album: while it is chosen the name field shows (the server
+ * renders its initial state). The success detail names the chosen album so the snackbar can name it;
+ * for a new album the server's detail, merged over this one, carries the created album.
  */
 export function hydrateAddToAlbumFragment({ fragmentEl }) {
     fillSelectionField(fragmentEl)

@@ -39,6 +39,11 @@ object Api:
     val ASSET_IDS = "assetIds"
     // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
     val EXCEPT_IDS = "exceptIds"
+    // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
+    // like, so a target under one of those names would be read as a filter
+    val TARGET_ID = "targetId"
+    // A Batch op by its `BatchOp.apiValue`, as a request for its confirmation dialog and that dialog's success detail name it
+    val OP = "op"
     val REPO_ID = "repoId"
     val FOLDER_ID = "folderId"
     val PERSON_ID = "personId"
@@ -112,8 +117,14 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
-      // How many assets a sort took out of Triage, in the sort route's answer and the sort dialog's success detail
+      // How many assets a sort of a selection took out of Triage
       val SORTED = "sorted"
+
+    // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
+    // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates
+    object Batch:
+      val TAKEN = "taken"
+      val DUPLICATES = "duplicates"
 
     object Curation:
       val KEEP_IDS = "keepIds"

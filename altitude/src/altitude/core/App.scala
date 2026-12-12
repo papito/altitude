@@ -33,6 +33,7 @@ import altitude.core.routes.web.UsersController
 import altitude.core.routes.web.partial.AccountInfoController
 import altitude.core.routes.web.partial.AlbumActionController
 import altitude.core.routes.web.partial.AssetActionController
+import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
@@ -261,6 +262,7 @@ object App extends cask.Main:
     new AlbumActionController,
     new LocationActionController,
     new AssetActionController,
+    new BatchController,
     new CurationActionController,
     new FolderActionController,
     new PeopleActionController,

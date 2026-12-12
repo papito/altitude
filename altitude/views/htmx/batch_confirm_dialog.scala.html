@@ -1,0 +1,124 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.util.BatchOp
+
+@* The confirmation of a Batch op on everything a search matches but its Exclusions. `count` is how many assets that is now.
+   `assets` are the fields that say which they are, by name: the search's filters, which the submit sends back with the
+   Exclusions (`exceptIds`), so the server acts on what the search matches by then. `target` is the folder, album or Location
+   the op names; a move sends its folder back too, while a removal's album or Location is one of the filters.
+
+   The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
+   cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it and send it
+   once the first has answered, so a double click on the action would run the op a second time, on what the search matches by
+   then (a sort would take what arrived in Triage in between). The bare x-data serves Cancel's Alpine handler. *@
+@(
+  op: BatchOp.Confirmed,
+  count: Int,
+  assets: Seq[(String, String)],
+  exceptIds: Set[String],
+  target: Option[BatchOp.Target] = None
+)
+
+@* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
+@named = @{ target.getOrElse(throw IllegalArgumentException(s"$op is confirmed with its target")) }
+
+@* Where a move goes. The root folder is stored under a name that no page shows (the folder tree's row of it is "/") *@
+@destination = @{ if (named.id == RequestContext.getRepository.rootFolderId) "the root folder" else s"""folder "${named.name}"""" }
+
+@* What a move says besides when its search is of the Trash, and nothing otherwise *@
+@leaving(words: String) = @{ if (assets.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)) s" $words" else "" }
+
+@* How many the action takes, as its label says it *@
+@all = @{ if (count == 1) "1" else s"all $count" }
+
+@* The dialog from its op's words: over no asset `none` and no action, else what it says of `one` or of `many` assets and the
+   action's label and color *@
+@worded(title: String, none: String, one: String, many: String, action: String, color: String) = {
+<form action="#"
+      id="batchConfirm"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@title"
+      data-app-success-event="BATCH_OP_DONE_EVENT"
+      data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> op.apiValue) }'
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{ op.submitUrl(RequestContext.getRepository.persistedId) }"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-json-enc>
+    @if(count == 0) {
+    <p>@none</p>
+    } else {
+    @includes.html.batch_assets(count, one, many, assets, exceptIds)
+    @if(op == BatchOp.Move) {
+    <input type="hidden" name="@{ Api.Field.TARGET_ID }" value="@{ named.id }">
+    }
+    <div class="actions">
+        <button type="submit" class="action-button @color">@action</button>
+        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    </div>
+    }
+</form>
+}
+
+@* Each op's words; a new one is a case here *@
+@{ op match {
+  case BatchOp.Move =>
+    worded(
+      title = Const.UI.MOVE_ASSETS_DIALOG_TITLE,
+      none = "There is nothing to move.",
+      one = s"1 asset moves to $destination." + leaving("It leaves the Trash. It stays if its content was imported again."),
+      many = s"$count assets move to $destination." + leaving("They leave the Trash. One whose content was imported again stays."),
+      action = s"Move $all",
+      color = "success")
+  case BatchOp.Recycle =>
+    worded(
+      title = Const.UI.RECYCLE_ASSETS_DIALOG_TITLE,
+      none = "There is nothing to recycle.",
+      one = "1 asset goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there.",
+      many = s"$count assets go to the Trash. They leave their albums and Locations, and a restore does not put them back there.",
+      action = s"Recycle $all",
+      color = "warning")
+  case BatchOp.Restore =>
+    worded(
+      title = Const.UI.RESTORE_ASSETS_DIALOG_TITLE,
+      none = "There is nothing to restore.",
+      one = "1 asset leaves the Trash. It stays if its content was imported again.",
+      many = s"$count assets leave the Trash. One whose content was imported again stays.",
+      action = s"Restore $all",
+      color = "success")
+  case BatchOp.Purge =>
+    worded(
+      title = Const.UI.PURGE_ASSETS_DIALOG_TITLE,
+      none = "There is nothing to delete.",
+      one = "1 asset is deleted permanently. Nothing brings it back.",
+      many = s"$count assets are deleted permanently. Nothing brings them back.",
+      action = s"Delete $all permanently",
+      color = "error")
+  case BatchOp.RemoveFromAlbum =>
+    worded(
+      title = Const.UI.REMOVE_FROM_ALBUM_DIALOG_TITLE,
+      none = "There is nothing to remove.",
+      one = s"""1 asset leaves album "${named.name}". The asset itself stays.""",
+      many = s"""$count assets leave album "${named.name}". The assets themselves stay.""",
+      action = s"Remove $all",
+      color = "warning")
+  case BatchOp.RemoveFromLocation =>
+    worded(
+      title = Const.UI.REMOVE_FROM_LOCATION_DIALOG_TITLE,
+      none = "There is nothing to remove.",
+      one = s"""1 asset leaves Location "${named.name}". The asset itself stays.""",
+      many = s"""$count assets leave Location "${named.name}". The assets themselves stay.""",
+      action = s"Remove $all",
+      color = "warning")
+  case BatchOp.Sort =>
+    worded(
+      title = Const.UI.SORT_ASSETS_DIALOG_TITLE,
+      none = "There is nothing to move out of Triage.",
+      one = "1 asset leaves Triage. Nothing puts it back.",
+      many = s"$count assets leave Triage. Nothing puts them back.",
+      action = s"Move $all out of Triage",
+      color = "success")
+} }

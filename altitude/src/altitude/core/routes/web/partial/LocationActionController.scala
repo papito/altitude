@@ -18,8 +18,10 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
+import altitude.core.routes.SearchRequestParser.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
+import altitude.core.util.BatchOp
 
 /** Location dialogs use the shared operation lifecycle: a field error replaces the submitting form with its values intact. */
 class LocationActionController(using logger: Logger) extends BaseController:
@@ -204,11 +206,22 @@ class LocationActionController(using logger: Logger) extends BaseController:
         }
     }
 
+  /**
+   * Adds the picked assets, or everything a search matches but its Exclusions (`WholeSearchAdds.searchToAdd`), to the chosen
+   * Location. A field error answers the form that was sent, one over a search with the search's count as it is by then.
+   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/assets")
   def addAssets(repoId: String)(using request: Request): Response[String] =
-    val json = scrubber.scrub(unscrubbedJson.get)
+    answering {
+      val json = scrubber.scrub(unscrubbedJson.get)
+      WholeSearchAdds.searchToAdd(json, BatchOp.AddToLocation) match
+        case Some(search) => addMatching(json, search)
+        case None => addPicked(json)
+    }
+
+  private def addPicked(json: ujson.Obj): Response[String] =
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
@@ -219,10 +232,21 @@ class LocationActionController(using logger: Logger) extends BaseController:
       normalize(json)
       validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
       val ids = selectionIds(json)
-      val added = App.altitude.service.location.addAssets(json(fields.LOCATION_ID).str, ids)
-      // Assets already in the Location are skipped, so the dialog reports this count rather than the selection's size
-      dialogSuccessResponse(ujson.Obj("added" -> added))
+      addedResponse(App.altitude.service.location.addAssets(json(fields.LOCATION_ID).str, ids))
     }
+
+  private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
+    val target = Api.Field.TARGET_ID
+    respond(
+      errors => WholeSearchAdds.addToLocationForm(WholeSearchAdds.countedSearch(search), json, errors),
+      target
+    ) {
+      validate(json, required = List(target), uuid = List(target))
+      addedResponse(App.altitude.service.location.addMatching(json(target).str, search.query, search.scope.description))
+    }
+
+  /** Assets already in the Location are skipped, so the dialog reports this count rather than how many it was to add */
+  private def addedResponse(added: Int): Response[String] = dialogSuccessResponse(ujson.Obj("added" -> added))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

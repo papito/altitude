@@ -1,11 +1,18 @@
 package altitude.core.controller
 
+import altitude.test.Markup.chosenIn
+import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.offeredIn
+import altitude.test.Markup.plain
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.Asset
+import altitude.core.models.Folder
 
 @DoNotDiscover class LocationActionControllerTests extends ControllerTestCore {
   private val jsonHeaders = Map("Content-Type" -> "application/json")
@@ -576,6 +583,234 @@ import altitude.core.Const
           offered(shown.text()) shouldBe whole
           shown.text() should include(triagedField)
         }
+    }
+  }
+
+  /** A live asset that went through no import, in the folder */
+  private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
+    testContext.insertAsset(
+      testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
+
+  /** The submit of the Add to location dialog, in the first repository */
+  private def putAssets(host: String, body: ujson.Obj): requests.Response =
+    requests.put(
+      s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/assets",
+      headers = jsonHeaders,
+      data = body.toString,
+      cookies = testContext.cookies,
+      check = false
+    )
+
+  private val search = Api.Field.Search
+  private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
+  private val ofTriage: (String, ujson.Value) = search.VIEW -> Const.Search.View.TRIAGE
+
+  test("Everything a search matches but its Exclusions is added to the Location its body names as the target") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and one in Triage, the Location
+     * "Lisbon", which holds one of the three, the Location "Porto", and the Triaged Locations "Faro" and "Sintra". Each submit
+     * carries a search and the Location as `targetId`, as the dialog of a whole search sends them.
+     *
+     * Assertions:
+     *
+     * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other that was no member, and the success
+     * detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage to Sintra
+     * adds the triaged asset alone and leaves Sintra triaged.
+     *
+     * Edge cases:
+     *
+     * The same add again reports 0. A search narrowed by the Location Lisbon adds its assets to Porto, the one the target names.
+     */
+    testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val List(first, second, third) = List.fill(3)(asset(trips))
+    val triaged = asset(trips, isTriaged = true)
+    val locations = testApp.service.location
+    val lisbon = locations.addLocation("Lisbon", 38.7, -9.1).persistedId
+    val porto = locations.addLocation("Porto", 41.1, -8.6).persistedId
+    val faro = locations.addLocation("Faro", 37.0, -7.9, fromTriage = true).persistedId
+    val sintra = locations.addLocation("Sintra", 38.8, -9.4, fromTriage = true).persistedId
+    locations.addAssets(lisbon, Set(first.persistedId))
+
+    withServer(App) {
+      host =>
+        def added(response: requests.Response): Int = {
+          response.statusCode shouldBe 200
+          response.text() shouldBe ""
+          val detail = successDetail(response)
+          detail.obj.keySet shouldBe Set("added")
+          detail("added").num.toInt
+        }
+        def inTrips(view: (String, ujson.Value), target: String, others: (String, ujson.Value)*) =
+          ujson.Obj(
+            view,
+            (others :+ (search.FOLDER_ID -> ujson.Str(trips.persistedId)) :+ (Api.Field.TARGET_ID -> ujson.Str(target)))*)
+
+        val toLisbon = inTrips(ofBrowse, lisbon, Api.Field.EXCEPT_IDS -> third.persistedId)
+        added(putAssets(host, toLisbon)) shouldBe 1
+        locations.getAssetIds(lisbon) shouldBe Set(first.persistedId, second.persistedId)
+        added(putAssets(host, toLisbon)) shouldBe 0
+
+        added(putAssets(host, ujson.Obj(ofBrowse, search.LOCATION_ID -> lisbon, Api.Field.TARGET_ID -> porto))) shouldBe 2
+        locations.getAssetIds(porto) shouldBe locations.getAssetIds(lisbon)
+
+        added(putAssets(host, inTrips(ofBrowse, faro))) shouldBe 3
+        locations.getById(faro).isTriaged shouldBe false
+        added(putAssets(host, inTrips(ofTriage, sintra))) shouldBe 1
+        locations.getAssetIds(sintra) shouldBe Set(triaged.persistedId)
+        locations.getById(sintra).isTriaged shouldBe true
+    }
+  }
+
+  test("A refused add of a whole search to a Location answers its form with the search, the Exclusions and the count kept") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, the Category "Portugal", the Location
+     * "Lisbon" in it and the Triaged Location "Faro", and a second repository with the Location "Elsewhere". Each submit carries
+     * a search of Trips with an Exclusion.
+     *
+     * Assertions:
+     *
+     * No Location, an ID that is none, an unknown one, the other repository's and a Category each answer the form with the error,
+     * in place of the submitted one, and add nothing. Its hidden fields are the search's filters and the Exclusion, as submitted,
+     * and nothing else, and it still says that 2 assets are added and that the one excluded stays. Its select, still `targetId`,
+     * offers Lisbon by its path, and Faro too for a search that shows the triaged items.
+     *
+     * Edge cases:
+     *
+     * A search of Triage, which holds no asset of Trips, says there is nothing to add, with no action. No form names the other
+     * repository's Location.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val matched = List.fill(3)(asset(trips))
+    val locations = testApp.service.location
+    val portugal = locations.addCategory("Portugal")
+    val lisbon = locations.addLocation("Lisbon", 38.7, -9.1, Some(portugal.persistedId)).persistedId
+    val faro = locations.addLocation("Faro", 37.0, -7.9, fromTriage = true).persistedId
+    val theirs = testContext.persistRepository()
+    testApp.service.repository.switchContextToRepository(theirs)
+    val elsewhere = locations.addLocation("Elsewhere", 3, 4).persistedId
+    testApp.service.repository.switchContextToRepository(repo)
+
+    withServer(App) {
+      host =>
+        val carried = Map(
+          search.VIEW -> Const.Search.View.DEFAULT,
+          search.FOLDER_ID -> trips.persistedId,
+          Api.Field.EXCEPT_IDS -> matched.head.persistedId)
+        def refused(target: String, fields: Map[String, String]): String = {
+          val body = fields + (Api.Field.TARGET_ID -> target)
+          val response = putAssets(host, ujson.Obj.from(body.view.mapValues(ujson.Str(_))))
+          response.headers("hx-retarget") shouldBe Seq("this")
+          response.text() should include("""id="addToLocation"""")
+          response.text() shouldNot include("Elsewhere")
+          response.text()
+        }
+        val before = testContext.rowsOf(repo)
+
+        val showing = carried + (search.TRIAGED -> "true")
+        for (
+          target <- List("", "bad-id", UUID.randomUUID.toString, elsewhere, portugal.persistedId);
+          (fields, offered) <- List(carried -> Set(lisbon), showing -> Set(lisbon, faro))
+        ) withClue(s"[$target], $fields: ") {
+          val form = refused(target, fields)
+          form should include("""class="error"""")
+          plain(form) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          hiddenFieldsOf(form) should have size fields.size
+          hiddenFieldsOf(form).toMap shouldBe fields
+          form should include(s"""name="${Api.Field.TARGET_ID}"""")
+          offeredIn(form).toSet shouldBe offered
+          form should include("Portugal › Lisbon")
+        }
+
+        val nothing = refused("", carried + (search.VIEW -> Const.Search.View.TRIAGE))
+        plain(nothing) shouldBe "There is nothing to add."
+        nothing shouldNot include("<button")
+        testContext.rowsOf(repo) shouldBe before
+    }
+  }
+
+  test("An add to a Location whose body names both picked assets and a search, neither, or a malformed search adds nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding two assets, and the Location "Lisbon". Each body would add to
+     * Lisbon if what is wrong with it were passed over.
+     *
+     * Assertions:
+     *
+     * Each of these changes no row. A body with the picked assets and a search, told by its view, its target or its Exclusions,
+     * is a plain-text 400 that names both. A search that is malformed is a plain-text 400: no view, the Trash's, an unknown
+     * subset, a Location of no ID, an Exclusion that is no ID, and a target that is left out or no text. A description is a
+     * plain-text 409 that says why, not an error of the Location. A body with neither answers the form of picked assets, with the
+     * error.
+     *
+     * Edge cases:
+     *
+     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is no search: picked assets beside
+     * it are added.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val picked = asset(trips)
+    asset(trips)
+    val lisbon = testApp.service.location.addLocation("Lisbon", 38.7, -9.1).persistedId
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(repo)
+        def refused(body: Map[String, ujson.Value], status: Int): String = {
+          val response = putAssets(host, ujson.Obj.from(body))
+          response.statusCode shouldBe status
+          response.headers("content-type").head should startWith("text/plain")
+          testContext.rowsOf(repo) shouldBe before
+          response.text()
+        }
+
+        val ofPicked = Map[String, ujson.Value](
+          Api.Field.Location.LOCATION_ID -> lisbon,
+          Api.Field.ASSET_IDS -> picked.persistedId,
+          search.TRIAGED -> "true")
+        val ofSearch =
+          List[(String, ujson.Value)](ofTriage, Api.Field.TARGET_ID -> lisbon, Api.Field.EXCEPT_IDS -> picked.persistedId)
+        for (field <- ofSearch) withClue(s"beside $field: ") {
+          refused(ofPicked + field, 400) should include(Api.Field.ASSET_IDS)
+        }
+
+        val valid = Map[String, ujson.Value](ofBrowse, search.FOLDER_ID -> trips.persistedId, Api.Field.TARGET_ID -> lisbon)
+        val malformed = List[Map[String, ujson.Value]](
+          valid - search.VIEW,
+          valid + (search.VIEW -> Const.Search.View.TRASHBIN),
+          valid + (search.SUBSET -> "everything"),
+          valid + (search.LOCATION_ID -> ","),
+          valid + (Api.Field.EXCEPT_IDS -> "not-an-id"),
+          valid - Api.Field.TARGET_ID,
+          valid + (Api.Field.TARGET_ID -> 5)
+        )
+        for (body <- malformed) withClue(s"$body: ")(refused(body, 400))
+
+        refused(valid - search.FOLDER_ID + (search.DESCRIBE -> "a dog on a beach"), 409) shouldBe
+          Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+
+        val neither = putAssets(host, ujson.Obj.from(ofPicked - Api.Field.ASSET_IDS))
+        validation(neither, "addToLocation")
+        chosenIn(neither.text()) shouldBe Some(lisbon)
+        hiddenFieldsOf(neither.text()) shouldBe List(Api.Field.ASSET_IDS -> "", search.TRIAGED -> "true")
+        testContext.rowsOf(repo) shouldBe before
+
+        // Nothing above was wrong with the rest of either body
+        successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("added").num shouldBe 1
+        successDetail(putAssets(host, ujson.Obj.from(valid)))("added").num shouldBe 1
     }
   }
 

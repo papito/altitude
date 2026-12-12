@@ -396,8 +396,11 @@ Domain event chains:
   the asset is among the selected ones. A recycle bin purge announces `trashPurged`, which refreshes the counts.
 - `sortOutOfTriageRequested` is a click on Triage's "Move … out of Triage" button; `js/listeners/triage.js` sorts the
   selection, or with none requests the Sort dialog for the whole results (**Results title**). The dialog's submit
-  announces `triageSorted` (`detail.sorted`, the server's number), which the same module handles: the search runs
-  again and every count reloads (**Sort dialog**).
+  announces `batchOpDone`, which the same module handles for a sort (`detail.op`): the search runs again and every count
+  reloads (**Sort dialog**).
+- `batchOpDone` is the one success event of the **Batch op confirmation**, whatever the op, which `detail.op` names. The
+  server's numbers have the same names for every op: `detail.taken`, how many assets it took, and `detail.duplicates`, how
+  many a move or a restore left in the Trash.
 - `peopleChanged` means a person's count or bucket may have changed. A merge, a hide, a show, a discard, a rename,
   every Detail panel Face correction and every asset mutation through `refreshCounts()` (`js/assets/asset-actions.js`)
   announce it, since a person's number follows their assets. The People tab reloads its panes (**People tab**) and
@@ -435,6 +438,10 @@ Domain event chains:
 - Attribute inheritance is explicit: every element that issues a request declares its own `hx-target` / `hx-swap`. Do
   not rely on a parent's (add `:inherited` if you ever must).
 - Extensions activate by script inclusion; there is no `hx-ext`. JSON forms carry the boolean `hx-json-enc`.
+- An `htmx.ajax` call that is no GET names a `source`. Without one htmx takes the target for it and sends, beside `values`,
+  every named field inside the target: a dialog host keeps its last fragment, so the fields of the dialog last opened there
+  would go with the request. The source declares `hx-json-enc` for a JSON body, which `json-enc.js` reads off it, and holds
+  no named field itself (a button with no `name`). Each of `values` arrives as text (**Sort dialog**).
 - No Alpine compatibility shim is loaded: Alpine's mutation observer initializes swapped-in markup; nothing calls
   `Alpine.initTree` on it.
 - A trigger's filter goes right after the event's name, with no space: `every[document.visibilityState === 'visible'
@@ -612,7 +619,7 @@ the server knows arrives as JSON in the `App-Success-Detail` header (`BaseContro
 detail. Single-field actions and small confirmations tied to a control (folder, album, Location
 and category actions, People rename, password and delete dialogs) are popover dialogs; dialogs that need room (Add
 location's map, Add to album, merge, the user and Watch folder forms) and the confirmations of what acts on a whole
-set (the purge, the sort of a whole Triage search: **Sort dialog**) are modal. View settings is the one
+set (the purge, a Batch op on everything the results hold: **Batch op confirmation**) are modal. View settings is the one
 **inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search
 panel**).
 
@@ -628,7 +635,7 @@ runs the operation lifecycle for every dialog kind (`registerDialogKind`):
   while the fragment is still in the DOM; a request the fragment issues while one is pending is dropped. A second
   submit of the same form or button never gets that far: htmx queues it behind the first (its default `hx-sync`) and
   sends it once the first has settled, as an operation of its own, with a success event of its own. A dialog whose
-  operation must not run twice declares `hx-sync="drop"` on the element that issues it (**Sort dialog**).
+  operation must not run twice declares `hx-sync="drop"` on the element that issues it (**Batch op confirmation**).
 - The response dispatches the success event exactly once and lets page updates through even if the dialog was closed
   or replaced, but closes the initiating dialog only if it is still active.
 - A validation response (`HX-Retarget: this`, `HX-Reswap: outerHTML settle:0`,
@@ -824,6 +831,11 @@ asset or the batch mover.
   fills the hidden `assetIds` field (`fillSelectionField`, shared with Add to location) and keeps the success detail
   naming the chosen album, whose row may not be rendered. "New album…", the last option, has an empty value: the server
   then creates the album and adds the selection in one transaction (`AlbumService.addAssetsToNewAlbum`).
+- Over a whole search the same template renders another form (its `over` parameter), served by the dialog route of every
+  Batch op (**Batch op confirmation**): it says how many assets it adds, carries the search's filters and the Exclusions
+  in place of `assetIds`, and names its select `targetId`, since `albumId` is a filter. The option shown is the album the
+  request named, if any. The hydration finds the select by its tag, so it is the same for both, and the success event and
+  its detail are too. Return in the name field submits either form.
 - The server's detail adds `added` and `created`. The `assetsAddedToAlbum` listener reports through
   `assetActions.reportAddedToAlbum`, the report a drop makes too ("Already in album" when nothing was new), and reloads
   the list for a created album (it needs a row) or refreshes the counts otherwise.
@@ -854,8 +866,8 @@ drops, count patching by `refreshLocationCounts`, the viewed row, focus recovery
   " (triage)" after the name. Its
   `locations.css` rule is less specific than the viewed Location's and comes before it, so a viewed Triaged Location is
   green.
-- Add to location works like Add to album without creating. Its options read `Category › Location`, so the success
-  detail takes the bare name from the option's `data-name`.
+- Add to location works like Add to album without creating, its form over a whole search included. Its options read
+  `Category › Location`, so the success detail takes the bare name from the option's `data-name`.
 - Add location is a modal dialog in the general modal host, sized for the **Location pin editor**; the other Location
   dialogs are popovers. Delete returns focus to `#addLocationBtn`, because the row goes away.
 - Every dialog event reloads the list; `locationDeleted` also reloads the Triage summary, since the Location's assets
@@ -1061,42 +1073,75 @@ assetIds })` reloads the one and reads the other again, through `reloadTriageTod
   request and its status, nothing for a 401. A request that got no answer, one whose time ran out included, is logged
   to the console alone, as htmx leaves one unreported. The batches after a failed one still go out.
 
-**Sort dialog** — `htmx/sort_triage_dialog` (`#sortTriage`, `static/css/htmx/sort_triage_dialog.css`) confirms the sort
-of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a whole search** in
-`altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served by
-`GET /htmx/triage/r/:repoId/dialogs/sort` to a holder of Organize, with the search's parameters as the search request
-sends them. Triage's button (**Results title**) asks for it when there is no selection; a selection takes no dialog.
+**Batch op confirmation** — `htmx/batch_confirm_dialog` (`#batchConfirm`, `static/css/htmx/batch_confirm_dialog.css`)
+confirms a Batch op on everything the results hold (the glossary's **Select all**), whatever the op but Add to album and
+Add to location, which the dialogs that pick their target confirm (last in this section; `BatchOp.Confirmed`; **An
+operation on a whole search** in `altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served for every
+op, the adds too, by `POST /htmx/batch/r/:repoId/dialogs/confirm`. The sort of a whole Triage search asks for it (**Sort
+dialog**).
+
+- The request is a JSON body of texts (why its `htmx.ajax` names a source: **HTMX 4 conventions**): the op by its API value
+  (`op`, `Const.batchOps`), the search params store's `countedParams()`, the Exclusions (`exceptIds`) and `targetId`, a
+  move's folder or, when one is already chosen, an add's album or Location. A member may ask; the server refuses an op the
+  account lacks the Permission for.
+- `countedParams()` is the search as the results' total counts it, so the dialog counts what the page says: the
+  parameters the search request sends, by name, but for the map area in map layout. There the area narrows the
+  crowded-pin panel alone and the total behind it is the whole search's, while the dialog route narrows by a `bbox`
+  whenever one is sent, so the store leaves it out. On the grid the area narrows the results and is sent.
+- One match on `BatchOp` in the template words every op: its title (`Const.UI`), what becomes of the assets, the action
+  and its color (success for Move, Restore and Sort, warning for Recycle and the two removals, error for Purge). A new op
+  is a case there, and a non-exhaustive match warning until it is one.
+- It states the exact number the op takes, with no thousands separator, as the results' total has none, and in the
+  singular for one ("1 asset leaves Triage. Nothing puts it back."). An op with a target names it (`BatchOp.Target`: the
+  folder, album or Location) and is never rendered without one; the root folder, "/" in the tree, is "the root folder"
+  there. A move of a search of the Trash says besides that the assets leave it. With Exclusions it says how many stay as
+  they are; the number it states is without them.
+- Over no asset it is one sentence that there is nothing to do, with no field and no action.
+- It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it, from a drop or a
+  key as well, cannot press the action. It names no return-focus selector either: Cancel returns focus to the control
+  that had it at the click.
+- Its hidden fields are the search's filters, named as the search parameters are (`q`, `folderId`, …), the Exclusions'
+  IDs separated by commas (`exceptIds`) when there are any, and for a move its folder (`targetId`: the filters' names are
+  taken, and a removal's album or Location is a filter itself). The sort, grouping, layout and paging are no fields. The
+  form posts them as JSON (`hx-json-enc`) to the op's submit route (`BatchOp.submitUrl`).
+- The form declares `hx-sync="drop"`, so a submit made while one is out (a double click on the action, a held Enter) is
+  dropped: queued, as htmx's default would have it, it would run the op a second time once the first answered, on what
+  the search matches by then, and announce a second success (**Modals**).
+- Its success event is `BATCH_OP_DONE_EVENT` (`Const.events.batchOpDone`) for every op. The dialog declares the detail's
+  `op`, the op's API value (`Const.batchOps`), and the server's numbers are merged over it (`App-Success-Detail`,
+  **Modals**); a listener reads `op` first and leaves the other ops alone.
+- A refused or failed submit is the snackbar's, the dialog staying open to be submitted again (**Modals**).
+- What it says of the assets and the hidden fields that name them are `includes/batch_assets`: the sentence for one or for
+  several, and that the Exclusions stay. A dialog of a Batch op over a whole search writes them through it.
+- **The adds** are asked for by the same request and answered with `htmx/add_to_album_dialog` or
+  `htmx/add_to_location_dialog` in their form over a search (**Albums**, **Locations**). `includes/added_assets` says it
+  there: "All 120 assets of these results are added.", the Exclusions after it, and "There is nothing to add." alone, with
+  no field and no action, over none. They differ from the rest: focus opens on the select, or on a new album's name when
+  there is no album, never on the action; the target chosen is shown, offered even when it is a Triaged Location the search
+  would leave out; the success event is each dialog's own (`assetsAddedToAlbum`, `assetsAddedToLocation`), not
+  `batchOpDone`; and a field error answers the form again over the same search, with its count as it is by then. They
+  declare `hx-sync="drop"` over a search alone.
+
+**Sort dialog** — The sort of everything a search of Triage matches (the glossary's **Sort**; the routes: **Sorting a
+whole search** in `altitude/AGENTS.md`) is confirmed by the **Batch op confirmation**, whose words for it are below.
+Triage's button (**Results title**) asks for it when there is no selection; a selection takes no dialog.
 
 - It says how many assets leave Triage and that nothing puts them back ("120 assets leave Triage. Nothing puts them
-  back."). The action is a success button, "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
-  A search that matches nothing gets one sentence and no action.
-- It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it cannot press the
-  action: a sort has no way back. It names no return-focus selector either: Cancel returns focus to the control that
-  had it at the click, the button, and after a sort no control stands for the button, which has left with the results.
-- The search's filters are hidden fields named as the search parameters are (`q`, `folderId`, …), and the form posts
-  them as JSON (`hx-json-enc`) to `POST /htmx/triage/r/:repoId/sort`. The view, sort, grouping, layout and paging are
-  no fields. The form declares `hx-sync="drop"`, so a submit made while one is out (a double click on the action, a
-  held Enter) is dropped: queued, as htmx's default would have it, it would sort a second time once the first answered,
-  taking what arrived in Triage in between, and announce a second success (**Modals**).
-- The request is `js/listeners/triage.js`'s, into the general modal with the search params store's
-  `countedQueryString()`: the search as the results' total counts it, so the dialog counts what the button's label
-  names. That is the store's query string, but for the map area in map layout: there the area narrows the crowded-pin
-  panel alone and the total behind it is the whole search's, while the dialog route narrows by a `bbox` whenever one is
-  sent, so the store leaves it out. On the grid the area narrows the results and is sent.
+  back."). The action is "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
+- After a sort no control stands for the button that asked, which has left with the results.
+- The request is `js/listeners/triage.js`'s, into the general modal, with `countedParams()`, so the dialog counts what the
+  button's label names. Its source is the button, which carries `hx-json-enc` for it (`includes/search_results`).
 - A refusal of that request opens nothing and is reported as any failed open is (**Modals**): a description's 409 as a
   warning in the server's words, which the button never asks for, being hidden over a description with no selection;
   anything else (a count past the read time limit) as an error.
-- Its success event is `TRIAGE_SORTED_EVENT` (`Const.events.triageSorted`). The detail is the server's
-  (`App-Success-Detail`): `{"sorted": n}`, the number sorted, which can differ from the number the dialog showed.
-- On that event `js/listeners/triage.js` reports the server's number in the selection's words (`reportSorted` of
-  `js/assets/asset-actions.js`: "Moved 12 assets out of Triage"), runs the same search again (`runSearch()` with
-  nothing changed, so the place, the filters, the sort, the grouping and the layout stay) and reloads every count
-  (`refreshCounts`, **Nav refresh**). No cell is taken off the grid: the sort was of the search, not of the cells
+- The success detail's `taken` is the number the server sorted, which can differ from the number the dialog showed. On
+  success `js/listeners/triage.js` reports it in the selection's words (`reportSorted` of `js/assets/asset-actions.js`:
+  "Moved 12 assets out of Triage"), runs the same search again (`runSearch()` with nothing changed, so the place, the
+  filters, the sort, the grouping and the layout stay) and reloads every count (`refreshCounts`, **Nav refresh**). No cell is taken off the grid: the sort was of the search, not of the cells
   loaded, and the search run again shows what is left, which is what arrived in between or nothing. Narrowed results
   that hold nothing then show the empty state, whose link now finds the moved assets in Browse (**Results
   title**); the whole of Triage keeps its row, the summary reloaded, without the button. On the map the search run
   again keeps a map area, so an open crowded-pin panel opens again over it.
-- A refused or failed submit is the snackbar's, the dialog staying open to be submitted again (**Modals**).
 
 **Map view** — `layout` (`grid` | `map`) is a search parameter (**Search parameters**), set by `#layoutToggle`. A search
 with a description is laid out only on the grid, so its toggle has no Map segment. In map layout the server disables
@@ -1156,7 +1201,8 @@ Rename's input).
 - The dialogs that offer a list of Categories or Locations (Add location, Move to category, Add to location) send
   `context.triagedVals()` with the dialog request: `triaged=true` in Triage and with "Show triaged items" on, nothing
   otherwise, the People list's rule. The server then offers the triaged ones too and the form carries a hidden
-  `triaged` field back (`includes/triaged_field`), which a validation replacement keeps. The switch flips after a
+  `triaged` field back (`includes/triaged_field`), which a validation replacement keeps. Add to location's form over a
+  whole search has no such field: the search it carries says the same. The switch flips after a
   trigger is built, so a trigger's `hx-vals` cannot hold it: `buildModalTriggerCtrl` and a context menu action take
   `liveVals`, a function read as htmx configures the request (`htmx:config:request`), and Add to location passes the
   values to `htmx.ajax`. The explorer's own folder tree and Location list fetches send it too, so both list them
@@ -2948,8 +2994,8 @@ Every search request goes through **one** function, `runSearch` in `js/search-re
 the explorer, the Search input, the Sort, Group and layout menus, continuous scroll, the detail modal's page at the
 end of the grid. A caller passes only the parameter it knows; the `searchParams` store supplies the rest. Nothing else
 builds a URL for `/htmx/search/r/:repoId`; other URLs built from the store (the map's cells in `map-view.js`, a
-navigation to Browse, the Triage-only notice's link through `allResultsQueryString`, the Sort dialog's request through
-`countedQueryString`) use its `toQueryString`, so they carry the same parameters.
+navigation to Browse, the Triage-only notice's link through `allResultsQueryString`) use its `toQueryString`, and the body
+of a request for a Batch op's dialog (`countedParams`) is read off it, so they carry the same parameters.
 
 `js/stores/search-params.js` owns the parameters (`DEFAULTS`, in serialization order) and every rule for combining
 them; its comments are the detailed spec. The store holds no position: a search starts at its first page, and a later

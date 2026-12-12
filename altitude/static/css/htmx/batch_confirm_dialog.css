@@ -1,9 +1,9 @@
-#sortTriage p {
+#batchConfirm p {
   margin: 0;
   line-height: var(--line-height-text);
 }
 
-#sortTriage .actions {
+#batchConfirm .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);

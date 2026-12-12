@@ -25,7 +25,7 @@ export function sortOutOfTriage() {
             )
         },
 
-        /** The whole results' wording is the confirmation dialog's (`htmx/sort_triage_dialog`), a capped total with its "+" */
+        /** The whole results' wording is the confirmation dialog's (`htmx/batch_confirm_dialog`), a capped total with its "+" */
         get label() {
             if (this.selectedCount > 0) {
                 return `Move ${this.selectedCount} selected out of Triage`

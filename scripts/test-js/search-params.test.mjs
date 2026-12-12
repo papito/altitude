@@ -201,7 +201,9 @@ test("a new or a changed description takes the Similarity sort, which goes with 
     assert.equal(narrowed.sort, "filename0")
 
     // Another description opens most alike first again
-    const changed = applySearchFilters(narrowed, { describe: "a man in a suit" })
+    const changed = applySearchFilters(narrowed, {
+        describe: "a man in a suit",
+    })
     assert.equal(changed.sort, "similarity")
 
     // With the description gone the Similarity sort is no sort; a column sort stays
@@ -323,10 +325,13 @@ test("what acts on everything the results count asks without the map area on the
 
     // The map's total is the whole search's: the area narrows the crowded-pin panel alone
     assert.equal(store.showsMap(), true)
-    assert.equal(
-        store.countedQueryString(),
-        "view=triage&folderId=trips&layout=map&sort=filename0&groupBy=sequence",
-    )
+    assert.deepEqual(store.countedParams(), {
+        view: "triage",
+        folderId: "trips",
+        layout: "map",
+        sort: "filename0",
+        groupBy: "sequence",
+    })
 
     // The search itself keeps the area, for the panel and the bookmarkable URL
     assert.equal(store.bbox, "1,2,3,4")
@@ -334,7 +339,7 @@ test("what acts on everything the results count asks without the map area on the
 
     // "Show only these in the grid": the area narrows the grid's results, and so what is counted
     store.merge({ layout: "grid" })
-    assert.deepEqual(sent(store.countedQueryString()), {
+    assert.deepEqual(store.countedParams(), {
         view: "triage",
         folderId: "trips",
         bbox: "1,2,3,4",
@@ -344,7 +349,32 @@ test("what acts on everything the results count asks without the map area on the
 
     // With no area the two are one search
     store.merge({ bbox: null, layout: "map" })
-    assert.equal(store.countedQueryString(), store.toQueryString())
+    assert.deepEqual(store.countedParams(), sent(store.toQueryString()))
+})
+
+test("the parameters of the search that is counted are texts, with the view always among them and nothing that is not set", () => {
+    const store = createSearchParamsStore()
+
+    // The view is sent though it is the default; every other default is left to the server
+    store.seedFromLocation("")
+    assert.deepEqual(store.countedParams(), { view: "repository" })
+
+    // As typed, whatever it holds, and a number as a text
+    store.seedFromLocation(
+        "?view=repository&rpp=50&triaged=true&q=" +
+            encodeURIComponent('"harbor <dawn>" & -dusk + 100%'),
+    )
+    assert.deepEqual(store.countedParams(), {
+        view: "repository",
+        q: '"harbor <dawn>" & -dusk + 100%',
+        triaged: "true",
+        rpp: "50",
+    })
+
+    // Several people are one text, as the search request sends them
+    store.replaceFilters({ personId: "alice,bob", peopleMatch: "any" })
+    assert.equal(store.countedParams().personId, "alice,bob")
+    assert.equal(store.countedParams().peopleMatch, "any")
 })
 
 test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {

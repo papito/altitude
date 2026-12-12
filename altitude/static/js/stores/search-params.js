@@ -555,13 +555,17 @@ export function createSearchParamsStore() {
         },
 
         /**
-         * This search as the results count it, for what acts on everything the total counts (the
-         * sort of a whole Triage search). On the map the map area narrows the crowded-pin panel
-         * alone, the results behind it counting the whole search, so it is left out there; on the
-         * grid it narrows the results and stays.
+         * This search as the results count it, for what acts on everything the total counts (a
+         * Batch op's confirmation dialog): each parameter the search request sends, by name, its
+         * value a text, for a request whose body holds them. On the map the map area narrows the
+         * crowded-pin panel alone, the results behind it counting the whole search, so it is left
+         * out there; on the grid it narrows the results and stays.
          */
-        countedQueryString() {
-            return this.toQueryString(this.showsMap() ? { bbox: null } : {})
+        countedParams() {
+            const query = this.toQueryString(
+                this.showsMap() ? { bbox: null } : {},
+            )
+            return Object.fromEntries(new URLSearchParams(query))
         },
 
         /**

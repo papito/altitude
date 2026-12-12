@@ -21,6 +21,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
@@ -392,15 +393,27 @@ object decorators:
     require(permissions.nonEmpty, "requirePermission names at least one Permission")
     val anyOf: Set[Permission] = permissions.toSet
 
-    // "Curate own, Curate all or Recycle": the labels in the order of the Permissions
-    private val named =
-      val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)
-      if labels.size == 1 then labels.head else s"${labels.init.mkString(", ")} or ${labels.last}"
-
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
-      allowedOnly(req, delegate, "requirePermission", Const.Msg.Err.FORBIDDEN_PERMISSION.format(named)) {
-        _ => anyOf.exists(RequestContext.permissions.value.has)
-      }
+      allowedOnly(req, delegate, "requirePermission", lacking(anyOf))(_ => RequestContext.holds(permissions*))
+
+  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Recycle Permission" */
+  private def lacking(anyOf: Set[Permission]): String =
+    // The labels in the order of the Permissions
+    val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)
+    val named = if labels.size == 1 then labels.head else s"${labels.init.mkString(", ")} or ${labels.last}"
+    Const.Msg.Err.FORBIDDEN_PERMISSION.format(named)
+
+  /**
+   * [[requirePermission]] for a route whose Permissions depend on its request, which no decorator reads: the same refusal, thrown
+   * as a `ForbiddenException` for `BaseController.answering` to answer. `asked` is what the request asks the route for, which the
+   * log line names beside the path.
+   */
+  def requireAnyOf(req: cask.Request, asked: String)(permissions: Permission*): Unit =
+    if !RequestContext.holds(permissions*) then
+      val why = lacking(permissions.toSet)
+      val user = RequestContext.getAccount
+      logger.warn(s"Account [${user.persistedId}] (${user.accountType}) refused ${req.exchange.getRequestPath} ($asked): $why")
+      throw ForbiddenException(why)
 
   /**
    * For a view a Guest does not see that needs no Permission (the Triage summary): a Guest sees Browse alone. A view that does

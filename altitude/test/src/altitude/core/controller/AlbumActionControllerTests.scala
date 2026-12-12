@@ -1,5 +1,10 @@
 package altitude.core.controller
 
+import altitude.test.Markup.chosenIn
+import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.offeredIn
+import altitude.test.Markup.plain
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -7,6 +12,8 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Album
+import altitude.core.models.Asset
+import altitude.core.models.Folder
 
 @DoNotDiscover class AlbumActionControllerTests extends ControllerTestCore {
   private val jsonHeaders = Map("Content-Type" -> "application/json")
@@ -344,6 +351,273 @@ import altitude.core.models.Album
 
         // The duplicate, blank and refused submissions created nothing
         testApp.service.album.getAll.map(_.name) shouldEqual List("Beach", "Holiday")
+    }
+  }
+
+  /** A live asset that went through no import, in the folder */
+  private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
+    testContext.insertAsset(
+      testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
+
+  private def idsOf(assets: Asset*): String = assets.map(_.persistedId).mkString(",")
+
+  /** The submit of the Add to album dialog, in the first repository */
+  private def put(host: String, body: ujson.Obj): requests.Response =
+    requests.put(
+      s"$host/htmx/album/r/${testContext.repositories.head.persistedId}/assets",
+      headers = jsonHeaders,
+      data = body.toString,
+      cookies = testContext.cookies,
+      check = false
+    )
+
+  private val search = Api.Field.Search
+  private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
+
+  test("Everything a search matches but its Exclusions is added to an album, or to a new album the dialog creates") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and a triaged one, an asset in another
+     * folder, and the albums "Holiday", which holds one of the three, and "Portfolio". Each submit carries the search of Trips in
+     * Browse and the album as `targetId`, as the dialog of a whole search sends them.
+     *
+     * Assertions:
+     *
+     * With one of the three excluded, the add to Holiday adds the one other that was no member, and the success detail reports
+     * that count, the album's ID and name, and that no album was created. With an empty album ID and a name, an album of that
+     * name, trimmed, is created with the three, and the detail says so.
+     *
+     * Edge cases:
+     *
+     * The same add again reports 0. A search narrowed by the album Holiday adds its assets to Portfolio, the one the target
+     * names. The triaged asset, which no search of Browse matches, and the asset in the other folder are in no album.
+     */
+    testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val List(first, second, third) = List.fill(3)(asset(trips))
+    asset(trips, isTriaged = true)
+    asset(testApp.service.folder.add("Scans"))
+    val holiday = testApp.service.album.add("Holiday")
+    val portfolio = testApp.service.album.add("Portfolio")
+    testApp.service.album.addAssets(holiday.persistedId, Set(first.persistedId))
+
+    withServer(App) {
+      host =>
+        def detailOf(response: requests.Response): ujson.Value = {
+          response.statusCode shouldBe 200
+          response.text() shouldBe ""
+          ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
+        }
+        def detail(album: Album, added: Int, created: Boolean): ujson.Obj =
+          ujson.Obj("albumId" -> album.persistedId, "name" -> album.name, "added" -> added, "created" -> created)
+        def members(album: Album): Set[String] = testApp.service.album.getAssetIds(album.persistedId)
+
+        def toHoliday = ujson.Obj(
+          ofBrowse,
+          search.FOLDER_ID -> trips.persistedId,
+          Api.Field.EXCEPT_IDS -> third.persistedId,
+          Api.Field.TARGET_ID -> holiday.persistedId)
+        detailOf(put(host, toHoliday)) shouldBe detail(holiday, added = 1, created = false)
+        members(holiday) shouldBe Set(first.persistedId, second.persistedId)
+        detailOf(put(host, toHoliday)) shouldBe detail(holiday, added = 0, created = false)
+
+        val created = detailOf(
+          put(
+            host,
+            ujson.Obj(
+              ofBrowse,
+              search.FOLDER_ID -> trips.persistedId,
+              Api.Field.TARGET_ID -> "",
+              Api.Field.Album.NAME -> "  Beach ")))
+        val beach = testApp.service.album.getAll.find(_.name == "Beach").get
+        created shouldBe detail(beach, added = 3, created = true)
+        members(beach) shouldBe Set(first, second, third).map(_.persistedId)
+
+        val ofHoliday =
+          ujson.Obj(ofBrowse, search.ALBUM_ID -> holiday.persistedId, Api.Field.TARGET_ID -> portfolio.persistedId)
+        detailOf(put(host, ofHoliday)) shouldBe detail(portfolio, added = 2, created = false)
+        members(portfolio) shouldBe members(holiday)
+    }
+  }
+
+  test("A refused add of a whole search answers its form with the search, the Exclusions, the count and the target kept") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets, and the album "Holiday", and a second
+     * repository with the album "Elsewhere". Each submit carries the search of Trips with an Exclusion.
+     *
+     * Assertions:
+     *
+     * A blank name for a new album, a name taken in another case, an album ID that is none, an unknown album and the other
+     * repository's each answer the form with the error, in place of the submitted one, and create and add nothing. Its hidden
+     * fields are the search's filters and the Exclusion, as submitted, it still says that 2 assets are added and that the one
+     * excluded stays, and its select, still `targetId`, offers Holiday and a new album. A refused name leaves the new album
+     * chosen and the name as typed.
+     *
+     * Edge cases:
+     *
+     * The count is of the search as it is then: with an asset arrived in Trips since, it says 3, and with every match excluded
+     * the form says there is nothing to add and has no action. No form names the other repository's album.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val matched = List.fill(3)(asset(trips))
+    val holiday = testApp.service.album.add("Holiday")
+    val theirs = testContext.persistRepository()
+    testApp.service.repository.switchContextToRepository(theirs)
+    val elsewhere = testApp.service.album.add("Elsewhere")
+    testApp.service.repository.switchContextToRepository(repo)
+
+    withServer(App) {
+      host =>
+        val carried = Map(
+          search.VIEW -> Const.Search.View.DEFAULT,
+          search.FOLDER_ID -> trips.persistedId,
+          Api.Field.EXCEPT_IDS -> matched.head.persistedId)
+        def refused(target: String, name: String = "", fields: Map[String, String] = carried): String = {
+          val body = fields ++ Map(Api.Field.TARGET_ID -> target, Api.Field.Album.NAME -> name)
+          val response = put(host, ujson.Obj.from(body.view.mapValues(ujson.Str(_))))
+          response.headers("hx-retarget") shouldBe Seq("this")
+          response.text() should include("""id="addToAlbum"""")
+          response.text()
+        }
+        val before = testContext.rowsOf(repo)
+
+        val refusals = List(
+          "" -> " ",
+          "" -> "holiday",
+          "bad-id" -> "",
+          UUID.randomUUID.toString -> "",
+          elsewhere.persistedId -> ""
+        )
+        for ((target, name) <- refusals) withClue(s"[$target], [$name]: ") {
+          val form = refused(target, name)
+          form should include("""class="error"""")
+          plain(form) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          hiddenFieldsOf(form).toMap shouldBe carried
+          form should include(s"""name="${Api.Field.TARGET_ID}"""")
+          offeredIn(form) shouldBe List(holiday.persistedId, "")
+          form shouldNot include("Elsewhere")
+          if (target.isEmpty) {
+            chosenIn(form) shouldBe Some("")
+            form should include(s"""value="${name.trim}"""")
+          }
+        }
+
+        asset(trips)
+        plain(refused("", "holiday")) should startWith("All 3 assets of these results are added.")
+        val nothing = refused("", "holiday", carried + (Api.Field.EXCEPT_IDS -> idsOf(testContext.assets*)))
+        plain(nothing) shouldBe "There is nothing to add."
+        nothing shouldNot include("<button")
+
+        testApp.service.album.getAll.map(album => album.name -> album.numOfAssets) shouldBe List("Holiday" -> 0)
+        before("album") shouldBe testContext.rowsOf(repo)("album")
+    }
+  }
+
+  test("An add whose body names both picked assets and a search, neither, or a search that is malformed adds nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding two assets, and the album "Holiday". Each body could create
+     * the album "Fallback" or add to Holiday if what is wrong with it were passed over.
+     *
+     * Assertions:
+     *
+     * Each of these changes no row. A body with the picked assets and a search is a plain-text 400 that names both, whichever of
+     * the fields only a search has it carries: the view, the target or the Exclusions, and whatever they hold. A search that is
+     * malformed is a plain-text 400: no view, an unknown one, one that is no text, the Trash's, an unknown subset, a folder that
+     * is no text, a Person of no ID, an Exclusion that is no ID, and an album that is left out or no text. A description is a
+     * plain-text 409 that says why. A body with neither answers the form of picked assets, with the error.
+     *
+     * Edge cases:
+     *
+     * An empty `assetIds` beside a search is both, not the search. A body that is no JSON object is a 400.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val picked = asset(trips)
+    asset(trips)
+    val holiday = testApp.service.album.add("Holiday").persistedId
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(repo)
+        def refused(body: ujson.Obj, status: Int): String = {
+          val response = put(host, body)
+          response.statusCode shouldBe status
+          response.headers("content-type").head should startWith("text/plain")
+          testContext.rowsOf(repo) shouldBe before
+          response.text()
+        }
+
+        // Holiday as the form of picked assets names it, and the name of a new album where none is read
+        def named = ujson.Obj(Api.Field.Album.ALBUM_ID -> holiday, Api.Field.Album.NAME -> "Fallback")
+        val ofSearch: List[(String, ujson.Value)] = List(
+          ofBrowse,
+          search.VIEW -> "",
+          search.VIEW -> ujson.Null,
+          Api.Field.TARGET_ID -> holiday,
+          Api.Field.TARGET_ID -> 5,
+          Api.Field.EXCEPT_IDS -> picked.persistedId,
+          Api.Field.EXCEPT_IDS -> ""
+        )
+        for (ids <- List(picked.persistedId, ""); (field, value) <- ofSearch) withClue(s"[$ids] beside $field=$value: ") {
+          val both = named
+          both(Api.Field.ASSET_IDS) = ids
+          both(field) = value
+          refused(both, 400) should include(Api.Field.ASSET_IDS)
+        }
+
+        val valid = Map[String, ujson.Value](
+          ofBrowse,
+          search.FOLDER_ID -> trips.persistedId,
+          Api.Field.TARGET_ID -> "",
+          Api.Field.Album.NAME -> "Fallback")
+        val malformed = List[Map[String, ujson.Value]](
+          valid - search.VIEW,
+          valid + (search.VIEW -> "nowhere"),
+          valid + (search.VIEW -> 5),
+          valid + (search.VIEW -> Const.Search.View.TRASHBIN),
+          valid + (search.SUBSET -> "everything"),
+          valid + (search.FOLDER_ID -> 5),
+          valid + (search.PERSON_ID -> ""),
+          valid + (Api.Field.EXCEPT_IDS -> "not-an-id"),
+          valid - Api.Field.TARGET_ID,
+          valid + (Api.Field.TARGET_ID -> 5)
+        )
+        for (body <- malformed) withClue(s"$body: ")(refused(ujson.Obj.from(body), 400))
+
+        val described: Map[String, ujson.Value] = valid - search.FOLDER_ID + (search.DESCRIBE -> "a dog on a beach")
+        refused(ujson.Obj.from(described), 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+
+        val neither = put(host, named)
+        validation(neither, "addToAlbum")
+        hiddenFieldsOf(neither.text()) shouldBe List(Api.Field.ASSET_IDS -> "")
+        testContext.rowsOf(repo) shouldBe before
+
+        for (body <- List("[]", "no JSON")) withClue(s"[$body]: ") {
+          requests
+            .put(
+              s"$host/htmx/album/r/${repo.persistedId}/assets",
+              headers = jsonHeaders,
+              data = body,
+              cookies = testContext.cookies,
+              check = false)
+            .statusCode shouldBe 400
+        }
+
+        // Nothing above was wrong with the rest of the search's body
+        put(host, ujson.Obj.from(valid)).statusCode shouldBe 200
+        testApp.service.album.getAll.map(album => album.name -> album.numOfAssets) shouldBe List("Fallback" -> 2, "Holiday" -> 0)
     }
   }
 

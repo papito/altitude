@@ -7,6 +7,7 @@ import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.FieldConst
 import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.DescribedPart
@@ -414,5 +415,42 @@ import altitude.core.util.TriageSubset
     TriageSubset.ofMask(TriageSubset.UnknownPeople.bit | TriageSubset.NoLocation.bit) shouldBe
       List(TriageSubset.NoLocation, TriageSubset.UnknownPeople)
     TriageSubset.ofMask(15) shouldBe TriageSubset.values.toList
+  }
+
+  test("Every Batch op on a whole search reads back from its API value, and any other value names none") {
+
+    /**
+     * Setup:
+     *
+     * Every Batch op on a whole search, and values no op has.
+     *
+     * Assertions:
+     *
+     * Each op's API value reads back as that op, so no two share one. A value no op has names none.
+     *
+     * Edge cases:
+     *
+     * An empty value, an op's value in another case, and Curate Selected, which takes picked assets alone, name none.
+     */
+    for (op <- BatchOp.values) withClue(op)(BatchOp.fromApiValue(op.apiValue) shouldBe Some(op))
+
+    for (value <- List("", "moves", "Move", "curate")) withClue(s"[$value]")(BatchOp.fromApiValue(value) shouldBe None)
+  }
+
+  test("A Batch op's submit URL is its route's path in the Library given") {
+
+    /**
+     * Setup:
+     *
+     * The Batch ops on a whole search, and a Library's ID.
+     *
+     * Assertions:
+     *
+     * An op's submit URL is its route's path with the ID in the place of the Library, for an op of the shared dialog and for one
+     * with a dialog of its own, and no op's URL has a path parameter left.
+     */
+    BatchOp.RemoveFromAlbum.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/remove-from-album"
+    BatchOp.AddToLocation.submitUrl("library-1") shouldBe "/htmx/location/r/library-1/assets"
+    for (op <- BatchOp.values) withClue(op)(op.submitUrl("library-1").contains(":") shouldBe false)
   }
 }

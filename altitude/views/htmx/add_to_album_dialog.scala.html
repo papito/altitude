@@ -2,31 +2,41 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.models.Album
+@import altitude.core.routes.SearchRequestParser.CountedSearch
+@import altitude.core.util.BatchOp
 
-@(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
+@(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), over: Option[CountedSearch] = None)
 
-@* js/fragments/add-to-album.js fills the hidden assetIds from the selection. "New album…" has an empty value: an empty
-   album ID with a name creates the album. *@
-@defining(formJson.obj.get(Api.Field.Album.ALBUM_ID).flatMap(_.strOpt)) { chosenId =>
-@defining(albums.isEmpty || chosenId.contains("")) { creating =>
+@* The form of picked assets, whose IDs js/fragments/add-to-album.js writes into the hidden assetIds from the selection, or,
+   with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
+   search instead, and its album is `targetId`, as `albumId` is a filter of the search. A submit made while one is out is
+   dropped there (`hx-sync`), as in htmx/batch_confirm_dialog: a held Enter in the name field would otherwise send a second
+   one, refused for the name the first has taken. "New album…" has an empty value: an empty album ID with a name creates the
+   album. *@
+@albumField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Album.ALBUM_ID }
+@chosenId = @{ formJson.obj.get(albumField).flatMap(_.strOpt) }
+@creating = @{ albums.isEmpty || chosenId.contains("") }
+
 <form id="addToAlbum" data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="add-to-album"
-      data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else "#field-albumId"}"
+      data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else s"#field-$albumField"}"
       data-app-success-event="ASSETS_ADDED_TO_ALBUM_EVENT"
-      hx-target="this" hx-swap="none" hx-json-enc
-      hx-put="/htmx/album/r/@{RequestContext.getRepository.persistedId}/assets">
+      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop"}
+      hx-put="@{BatchOp.AddToAlbum.submitUrl(RequestContext.getRepository.persistedId)}">
+  @over.map(includes.html.added_assets(_))
+  @if(!over.exists(_.count == 0)) {
   @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   @* The title names the album, so the select has only an aria-label *@
   <div>
-    <select id="field-albumId" name="@{Api.Field.Album.ALBUM_ID}" aria-label="Album">
+    <select id="field-@albumField" name="@albumField" aria-label="Album">
       @for(album <- albums) {
         <option value="@{album.persistedId}" data-name="@{album.name}" @if(chosenId.contains(album.persistedId)) {selected}>@{album.name}</option>
       }
       <option value="" @if(creating) {selected}>@{Const.UI.NEW_ALBUM_OPTION}</option>
     </select>
-    @if(fieldErrors.contains(Api.Field.Album.ALBUM_ID)) {<div class="error">@{fieldErrors(Api.Field.Album.ALBUM_ID)}</div>}
+    @if(fieldErrors.contains(albumField)) {<div class="error">@{fieldErrors(albumField)}</div>}
   </div>
   <div id="newAlbum" @if(!creating) {hidden}>
     <input type="text"
@@ -41,8 +51,9 @@
            minlength="@{Api.Constraints.MIN_ALBUM_NAME_LENGTH}">
     @if(fieldErrors.contains(Api.Field.Album.NAME)) {<div class="error">@{fieldErrors(Api.Field.Album.NAME)}</div>}
   </div>
+  @if(over.isEmpty) {
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
+  }
   <button type="submit" class="action-button primary">Add</button>
+  }
 </form>
-}
-}

@@ -218,7 +218,8 @@
    The row starts, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
    rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
    total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
-   held key presses it once. *@
+   held key presses it once. That listener asks for the confirmation dialog with the button as the request's source, whose
+   body `hx-json-enc` makes JSON. *@
 @if(view == Const.Search.View.TRIAGE && !isEmpty) {
 <div id="triageRow">
   @if(RequestContext.holds(Permission.Organize) && total > 0) {
@@ -229,6 +230,7 @@
           x-data="sortOutOfTriage"
           x-show="isOffered"
           x-text="label"
+          hx-json-enc
           @@keydown="dropRepeat($event)"
           @@click="request($event)"></button>
   }

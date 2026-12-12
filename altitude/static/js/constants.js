@@ -112,8 +112,9 @@ export const Const = {
         // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
         // everything the search matches
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
-        // The confirmed sort of everything a search of Triage matched; `detail.sorted` is the number the server sorted
-        triageSorted: "TRIAGE_SORTED_EVENT",
+        // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`), and the server adds how
+        // many assets it took (`detail.taken`) and how many it left in the Trash as duplicates (`detail.duplicates`)
+        batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
         // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and
@@ -375,6 +376,12 @@ export const Const = {
         get maxTodoAssets() {
             return Const.search.maxRpp
         },
+    },
+
+    // The Batch ops, as the request for a confirmation dialog and the dialog's success detail name them: their server
+    // `BatchOp.apiValue`
+    batchOps: {
+        sort: "sort",
     },
 
     http: {

@@ -6,6 +6,7 @@ import altitude.core.controller.AlbumActionControllerTests
 import altitude.core.controller.AlbumControllerTests
 import altitude.core.controller.AssetActionControllerTests
 import altitude.core.controller.AssetControllerTests
+import altitude.core.controller.BatchControllerTests
 import altitude.core.controller.ContentViewControllerTests
 import altitude.core.controller.CurationActionControllerTests
 import altitude.core.controller.CurationControllerTests
@@ -65,6 +66,7 @@ abstract class AllControllerTestSuites
     new StaticControllerTests(),
     new StyleGuideControllerTests(),
     new TriageControllerTests(),
+    new BatchControllerTests(),
     new PermissionControllerTests(),
     new UsersControllerTests(),
     new WatchFolderControllerTests(),

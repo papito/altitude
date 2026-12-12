@@ -9,8 +9,8 @@ import { NONE } from "../search-results/todo-refresh.js"
  * change it counts, with the TODO rows of the cells (`app.reloadTriage`): `peopleChanged` covers
  * asset mutations, Person changes and Face corrections, any of which can make a Person Unknown or
  * named or take an asset out of triage. The row's button moves a selection out of Triage on the
- * click, with no confirmation; with no selection it moves everything the search matches, which the
- * sort dialog confirms first.
+ * click, with no confirmation; with no selection it moves everything the search matches, which a
+ * dialog confirms first.
  */
 export function registerTriageListeners(app) {
     // An asset mutation names the assets it touched (`refreshCounts`), whose rows alone can change.
@@ -47,30 +47,42 @@ export function registerTriageListeners(app) {
             // The dialog counts the search the button's total counts, and its submit sends the
             // search's filters back, so the server sorts what the search matches by then. A search
             // the server will not sort whole (one with a description) opens no dialog: its refusal
-            // is reported as a failed open is
-            const query = Alpine.store(
-                Const.state.searchParams,
-            ).countedQueryString()
-
+            // is reported as a failed open is. The button is the source, as it declares the JSON
+            // body (`hx-json-enc`) and holds no field: with no source htmx takes the target for it,
+            // and would send the fields of the dialog last opened there with these
             htmx.ajax(
-                "GET",
-                `/htmx/triage/r/${app.context.getRepoId()}/dialogs/sort?${query}`,
-                { swap: "innerHTML", target: "#modalContent" },
+                "POST",
+                `/htmx/batch/r/${app.context.getRepoId()}/dialogs/confirm`,
+                {
+                    source: "#sortOutOfTriage",
+                    swap: "innerHTML",
+                    target: "#modalContent",
+                    values: {
+                        op: Const.batchOps.sort,
+                        ...Alpine.store(
+                            Const.state.searchParams,
+                        ).countedParams(),
+                    },
+                },
             )
         },
     )
 
     /**
-     * The sort dialog's submit succeeded. The same search runs again, since what it matched has left
-     * Triage: the results now hold what arrived meanwhile, or nothing, and narrowed results then show
-     * the empty state. The number reported is the server's, which can differ from the one the
+     * The sort its dialog confirmed is done. The same search runs again, since what it matched has
+     * left Triage: the results now hold what arrived meanwhile, or nothing, and narrowed results then
+     * show the empty state. The number reported is the server's, which can differ from the one the
      * dialog showed. Every count a sort changes reloads, as after a selection's sort, and so do the
      * folder tree and the Location list in full where the sort took a Triaged one into Browse. No
      * TODO row is read again (`NONE`): the search renders every cell anew, and the cells still on
      * screen until it lands are the outgoing grid's.
      */
-    document.body.addEventListener(Const.events.triageSorted, (event) => {
-        reportSorted(event.detail.sorted)
+    document.body.addEventListener(Const.events.batchOpDone, (event) => {
+        if (event.detail.op !== Const.batchOps.sort) {
+            return
+        }
+
+        reportSorted(event.detail.taken)
         runSearch()
         app.assetActions.refreshCounts({ assetIds: NONE })
     })
