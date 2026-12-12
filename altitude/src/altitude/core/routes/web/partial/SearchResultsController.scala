@@ -397,9 +397,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"
    * opens and Browse's "Show triaged items" shows in place. It is asked of empty results alone: of Triage's, so what it finds is
-   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks still
-   * images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts
-   * as finding some, since the link it offers costs nothing.
+   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks
+   * still images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out
+   * counts as finding some, since the link it offers costs nothing.
    */
   private def foundWithTriaged(params: SearchRequestParser.Params): Boolean =
     // Browse takes every parameter Triage does, and the triage filter changes nothing a parse checks, so the parse that the empty

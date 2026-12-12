@@ -1692,20 +1692,22 @@ import altitude.core.util.Util
     }
   }
 
-  test("Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+  test(
+    "Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and a
-     * Guest of the same repository.
+     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and
+     * a Guest of the same repository.
      *
      * Assertions:
      *
      * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
      * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
      * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
-     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's icon.
+     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's
+     * icon.
      *
      * Edge cases:
      *
@@ -1755,7 +1757,8 @@ import altitude.core.util.Util
 
         for (params <- List(Map.empty, triagedShown))
           withClue(params) {
-            val emptyState = emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
+            val emptyState =
+              emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
             emptyState should include(icon("fa-folder"))
             plain(emptyState) shouldBe "No assets here"
           }
@@ -1774,9 +1777,11 @@ import altitude.core.util.Util
         plain(emptyTrash) shouldBe "Trash is empty"
 
         val old = testApp.service.folder.add("Old")
-        testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
+        testApp.service.library.recycleAssets(
+          Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
 
-        val emptyInTrash = emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
+        val emptyInTrash =
+          emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
         emptyInTrash should include(icon("fa-folder"))
         plain(emptyInTrash) shouldBe "No recycled assets here"
 

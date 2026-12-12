@@ -1,5 +1,6 @@
 package altitude.core.unit
 
+import altitude.test.TestFocus
 import java.time.LocalDateTime
 import java.time.LocalTime
 import org.mockito.Mockito.mock
@@ -8,9 +9,9 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.OptionValues
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
+
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.SqlExplainer.Frame
-import altitude.test.TestFocus
 
 @DoNotDiscover class SqlExplainerTests extends AnyFunSuite with OptionValues with TestFocus {
 
