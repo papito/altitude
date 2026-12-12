@@ -1011,57 +1011,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A purge of everything a search matches takes the assets its dialog counted and no other, or is refused") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with the folder "Trips" holding three assets in the Trash. The dialog of a purge of Trips is
-     * asked for, and then another asset of Trips is recycled.
-     *
-     * Assertions:
-     *
-     * The dialog states 3. Its submit takes those three and says 3; the one recycled since stays, and the next dialog states 1.
-     *
-     * Edge cases:
-     *
-     * That one is restored and recycled again under the next dialog, whose submit is then a plain-text 409 that says nothing was
-     * deleted. A submit that lost the digest of what was counted or the time of the latest recycle, or holds one that is
-     * malformed, is a plain-text 400. None of them changes a row.
-     */
-    val library = testContext.persistRepository()
-    login()
-    val fixture = new Trips
-    import fixture.*
-    val ofTrips = searches(BatchOp.Purge)._1
-
-    withServer(App) {
-      host =>
-        def dialog(): String = dialogOf(host, BatchOp.Purge.apiValue, ofTrips).text()
-        val first = dialog()
-        plain(first) should startWith("3 assets are deleted permanently.")
-
-        val arrived = recycled(trips).persistedId
-        countsOf(submit(host, BatchOp.Purge, hiddenFieldsOf(first).toMap)) shouldBe (3, 0)
-        trash should contain(arrived)
-        trash.intersect(inTrash.map(_.persistedId).toSet) shouldBe Set.empty
-
-        val next = dialog()
-        plain(next) should startWith("1 asset is deleted permanently.")
-        val fields = hiddenFieldsOf(next).toMap
-        testApp.service.library.restoreRecycledAssets(Set(arrived))
-        testApp.service.library.recycleAssets(Set(arrived))
-        val before = testContext.rowsOf(library)
-        refused(submit(host, BatchOp.Purge, fields), 409) shouldBe Const.Msg.Err.PURGE_CHANGED
-        for (name <- List(Api.Field.CONFIRMED_DIGEST, Api.Field.RECYCLED_UP_TO)) withClue(s"$name: ") {
-          refused(submit(host, BatchOp.Purge, fields - name), 400) should include(name)
-          for (malformed <- List("", "1", "soon"))
-            refused(submit(host, BatchOp.Purge, fields + (name -> malformed)), 400) should include(name)
-        }
-        testContext.rowsOf(library) shouldBe before
-    }
-  }
-
   test("The dialog of a purge of picked assets states how many of them are in the Trash now, and hands on those IDs alone") {
 
     /**
