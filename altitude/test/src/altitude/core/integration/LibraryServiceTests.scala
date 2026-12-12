@@ -1,15 +1,23 @@
 package altitude.core.integration
 
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.shouldBe
+import org.slf4j.LoggerFactory
+
+import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.models.*
+import altitude.core.service.LibraryService
 import altitude.core.util.Described
 import altitude.core.util.DescribedPart
 import altitude.core.util.DescribeRanking
@@ -18,7 +26,7 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 
-@DoNotDiscover class LibraryServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class LibraryServiceTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   test("Folder filtering") {
 
@@ -335,6 +343,118 @@ import altitude.core.util.Util
     sortedAndRecycled shouldBe (2, 0, 1)
   }
 
+  test("A move of a whole search takes every asset it matches as it runs, and no other, into the folder") {
+
+    /**
+     * Setup:
+     *
+     * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and a second
+     * folder. A third asset comes to match the search after it is counted, and then the search's assets are moved into the second
+     * folder.
+     *
+     * Assertions:
+     *
+     * The move answers three assets taken and none left in the Trash, and the second folder holds those three alone.
+     *
+     * Edge cases:
+     *
+     * The move is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay as
+     * they were (`NarrowedSearch.run`).
+     */
+    val search = new NarrowedSearch()
+    val destination: Folder = testApp.service.folder.add("destination")
+
+    search.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe
+      BatchCounts(taken = 3, duplicates = 0)
+
+    testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
+  }
+
+  test("A move of the whole of Browse or Triage leaves in the Trash an asset recycled while it runs") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets in Browse and then two in Triage. One of the two is recycled by its ID in a transaction held
+     * open, which takes no turn on the folder tree. Meanwhile the whole view is moved into a folder: the move still matches both
+     * assets, and waits for the row of the one being recycled (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Once the recycle has committed, the move answers the other asset alone, with no duplicate, and the folder holds that one.
+     * The recycled asset is in the Trash: a search of live assets takes none out of it.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+
+    for ((name, view, isTriaged) <- List(("Browse", BROWSE, false), ("Triage", SearchQuery.TRIAGE_VIEW, true)))
+      withClue(s"$name: ") {
+        val List(recycled, other) = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = isTriaged)))
+        val destination: Folder = testApp.service.folder.add(s"from $name")
+
+        whileHolding(library.recycleAssets(Set(recycled.persistedId)): Unit) {
+          () =>
+            library.moveMatching(new SearchQuery(params = view), None, destination.persistedId) shouldBe
+              BatchCounts(taken = 1, duplicates = 0): Unit
+        }
+
+        testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe Set(other.persistedId)
+        inTheTrash(Set(recycled.persistedId, other.persistedId)) shouldBe Set(recycled.persistedId)
+      }
+  }
+
+  test("An operation on a whole search is logged in one line, with its name, its matches and its Exclusions") {
+
+    /**
+     * Setup:
+     *
+     * Four triaged assets. Triage is sorted as a whole with two excluded, then Browse is moved into a folder and recycled, and
+     * then the Trash is purged with one excluded. The lines `LibraryService` logs at INFO are captured.
+     *
+     * Assertions:
+     *
+     * Each operation logs one line: its name, how many assets the search matched and how many Exclusions it had.
+     *
+     * Edge cases:
+     *
+     * A sort and a purge of picked assets, which have an INFO line of their own, log that one.
+     */
+    val library = testApp.service.library
+    val List(sorted, purged, excluded, picked) = List.fill(4)(triagedAsset())
+    val folder: Folder = testApp.service.folder.add("folder")
+    def excluding(view: Map[String, Any], assets: Asset*): SearchQuery =
+      new SearchQuery(params = view, exceptIds = assets.map(_.persistedId).toSet)
+
+    val logger = LoggerFactory.getLogger(classOf[LibraryService]).asInstanceOf[Logger]
+    val capture = ListAppender[ILoggingEvent]()
+    // Test logging is off, so the level is raised for the test
+    val level = logger.getLevel
+    capture.start()
+    logger.addAppender(capture)
+    logger.setLevel(Level.INFO)
+    try {
+      library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
+      library.moveMatching(excluding(BROWSE), None, folder.persistedId) shouldBe BatchCounts(taken = 2, duplicates = 0)
+      library.recycleMatching(excluding(BROWSE), None) shouldBe 2
+      library.purgeMatching(excluding(TRASH, sorted), None) shouldBe 1
+
+      library.sortAssets(Set(picked.persistedId)) shouldBe 1
+      library.purgeSelectedAssets(Set(sorted.persistedId))
+    } finally {
+      logger.detachAppender(capture)
+      logger.setLevel(level)
+    }
+
+    capture.list.asScala.map(_.getFormattedMessage).toList shouldBe List(
+      "Sort over a whole search: 2 assets match, 2 excluded",
+      "Move over a whole search: 2 assets match, 0 excluded",
+      "Recycle over a whole search: 2 assets match, 0 excluded",
+      "Purge over a whole search: 1 assets match, 1 excluded",
+      "Sorted 1 assets out of Triage",
+      "Marked 1 assets for purging"
+    )
+  }
+
   test("A sort during a folder delete waits for the tree's turn") {
 
     /**
@@ -578,6 +698,49 @@ import altitude.core.util.Util
     stillTriaged(onBeach, nowhere, alsoNowhere) shouldBe Set(onBeach.persistedId)
   }
 
+  test("Sorting a whole search leaves the assets excluded from it as they were") {
+
+    /**
+     * Setup:
+     *
+     * Three triaged assets in no folder, two of them frames of one Sequence, and a triaged asset in a Triaged folder. Triage is
+     * sorted as a whole with one frame and the asset in the folder excluded.
+     *
+     * Assertions:
+     *
+     * The sort answers two, as the search's count did: the two assets that are not excluded are out of Triage. Each excluded
+     * asset is as it was: triaged, the frame in its Sequence and in no folder, the other in its folder, which stays triaged. The
+     * stats count two sorted and two in Triage.
+     *
+     * Edge cases:
+     *
+     * An excluded asset that the search no longer matches, one of the two just sorted, changes nothing: the next sort takes out
+     * the frame left in Triage and leaves the asset in the folder, which is excluded from it too.
+     */
+    val List(frame, excludedFrame, alone, excludedInFolder) = List.fill(4)(triagedAsset())
+    testContext.setAssetSequence(List(frame, excludedFrame), UUID.randomUUID().toString)
+    val folder: Folder = testApp.service.folder.add("folder1", fromTriage = true)
+    testApp.service.library.moveAssetsToFolder(Set(excludedInFolder.persistedId), folder.persistedId)
+
+    def current(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+    def excluding(assets: Asset*): SearchQuery =
+      new SearchQuery(params = SearchQuery.TRIAGE_VIEW, exceptIds = assets.map(_.persistedId).toSet)
+    val before = List(excludedFrame, excludedInFolder).map(current)
+    before.head.sequenceId.isDefined shouldBe true
+
+    testApp.service.library.count(excluding(excludedFrame, excludedInFolder)) shouldBe 2
+    sortTriage(excluding(excludedFrame, excludedInFolder)) shouldBe 2
+
+    stillTriaged(frame, alone) shouldBe Set.empty
+    List(excludedFrame, excludedInFolder).map(current) shouldBe before
+    testApp.service.folder.getById(folder.persistedId).isTriaged shouldBe true
+    val stats = testApp.service.stats.getStats
+    (stats.getStatValue(Stats.SORTED_ASSETS), stats.getStatValue(Stats.TRIAGE_ASSETS)) shouldBe (2, 2)
+
+    sortTriage(excluding(alone, excludedInFolder)) shouldBe 1
+    stillTriaged(excludedFrame, excludedInFolder) shouldBe Set(excludedInFolder.persistedId)
+  }
+
   test("A sort of a whole search is refused outside the Triage view") {
 
     /**
@@ -617,8 +780,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * It is refused as an illegal operation that says a Describe search's results are sorted as a selection only, and sorts
-     * nothing: the asset stays triaged.
+     * It is refused as an illegal operation that says a Describe search's results are not acted on as a whole, and sorts nothing:
+     * the asset stays triaged.
      *
      * Edge cases:
      *
@@ -630,11 +793,11 @@ import altitude.core.util.Util
 
     intercept[IllegalOperationException](
       testApp.service.library.sortMatching(wholeOfTriage, description = Some("a dog on a beach"))).getMessage shouldBe
-      Const.Msg.Err.SORT_DESCRIBED
+      Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
     val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
     val nearerPart = wholeOfTriage.describedBy(Described(ranking, DescribedPart.Nearer))
-    intercept[IllegalOperationException](sortTriage(nearerPart)).getMessage shouldBe Const.Msg.Err.SORT_DESCRIBED
+    intercept[IllegalOperationException](sortTriage(nearerPart)).getMessage shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
     stillTriaged(asset) shouldBe Set(asset.persistedId)
   }

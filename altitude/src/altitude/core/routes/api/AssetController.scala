@@ -27,7 +27,7 @@ class AssetController(using logger: Logger) extends BaseController:
       logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
 
       // A move out of the trash leaves an asset whose content is live again, as a restore does
-      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId))
+      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId).fromTrash)
     }
 
   // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the

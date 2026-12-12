@@ -38,8 +38,8 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live assets among the IDs */
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset]
 
-  /** The live and recycled assets among the IDs */
-  def getAssetsToMove(assetIds: Set[String]): List[Asset]
+  /** The live and recycled assets among the IDs, or only those `isRecycled` says */
+  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean] = None): List[Asset]
 
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
@@ -68,8 +68,10 @@ trait AssetDao extends BaseDao[Asset]:
 
   /**
    * Share-locks the assets among the IDs that are out of the trash, in ID order (`FOR KEY SHARE` on PostgreSQL), as an add to an
-   * album or a Location does before it writes. A library operation's `FOR UPDATE` of one then waits for the add, which it then
-   * sees; or the add waits for the operation, and once that commits a recycled asset is no longer among the rows.
+   * album or a Location and a removal from one do before they write. A library operation's `FOR UPDATE` of one then waits for the
+   * add, which it then sees; or the add waits for the operation, and once that commits a recycled asset is no longer among the
+   * rows. A removal and a recycle, which delete the same memberships, so meet here and not at those rows, each of which they may
+   * reach in another order.
    */
   def shareLockLive(assetIds: Set[String]): Unit
 

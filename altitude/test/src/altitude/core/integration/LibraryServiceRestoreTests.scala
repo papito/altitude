@@ -7,7 +7,7 @@ import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
 
-@DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   test("Move recycled asset to folder") {
 
@@ -292,6 +292,7 @@ import altitude.core.util.Query
 
     val result = testApp.service.library
       .moveAssetsToFolder(Set(restorable.persistedId, duplicate.persistedId) ++ copies, folder2.persistedId)
+      .fromTrash
 
     result.restored.size shouldBe 2
     result.restored.contains(restorable.persistedId) shouldBe true
@@ -315,6 +316,38 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 2
     // the two moved, and the copy imported again
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 3
+  }
+
+  test("A restore and a move of a whole search of the Trash leave a duplicate there and count it") {
+
+    /**
+     * Setup:
+     *
+     * Two searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content of
+     * one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
+     * restored, and the second's are moved into another folder.
+     *
+     * Assertions:
+     *
+     * Each answers three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
+     * asset whose content is live stays in it.
+     *
+     * Edge cases:
+     *
+     * Each is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the
+     * Trash as they were (`NarrowedSearch.run`).
+     */
+    val restored = new NarrowedSearch(inTrash = true)
+    val leftByRestore = restored.addDuplicate()
+    restored.run(testApp.service.library.restoreMatching) shouldBe BatchCounts(taken = 3, duplicates = 1)
+    inTheTrash(restored.matches) shouldBe Set(leftByRestore)
+
+    val moved = new NarrowedSearch(inTrash = true)
+    val leftByMove = moved.addDuplicate()
+    val destination: Folder = testApp.service.folder.add("destination")
+    moved.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe BatchCounts(taken = 3, duplicates = 1)
+    inTheTrash(moved.matches) shouldBe Set(leftByMove)
+    testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe moved.matches - leftByMove
   }
 
   /** Two recycled copies of one content in a new folder, with no live copy: either may leave the Trash, not both */
@@ -348,7 +381,7 @@ import altitude.core.util.Query
 
     contend(
       first = testApp.service.library.moveAssetsToFolder(Set(first.persistedId), root): Unit,
-      second = secondResult = Some(testApp.service.library.moveAssetsToFolder(Set(second.persistedId), root))
+      second = secondResult = Some(testApp.service.library.moveAssetsToFolder(Set(second.persistedId), root).fromTrash)
     )
 
     secondResult.map(_.duplicates) shouldBe Some(Set(second.persistedId))
@@ -374,7 +407,7 @@ import altitude.core.util.Query
     var moveResult: Option[RestoreResult] = None
     contend(
       first = testApp.service.library.restoreRecycledAssets(Set(restored.persistedId)): Unit,
-      second = moveResult = Some(testApp.service.library.moveAssetsToFolder(Set(moved.persistedId), root))
+      second = moveResult = Some(testApp.service.library.moveAssetsToFolder(Set(moved.persistedId), root).fromTrash)
     )
     moveResult.map(_.duplicates) shouldBe Some(Set(moved.persistedId))
     isRecycled(restored) shouldBe false

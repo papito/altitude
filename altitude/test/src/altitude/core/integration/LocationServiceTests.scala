@@ -20,8 +20,9 @@ import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Repository
+import altitude.core.util.SearchQuery
 
-@DoNotDiscover class LocationServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class LocationServiceTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   private val paris = (48.8566, 2.3522)
 
@@ -1089,6 +1090,73 @@ import altitude.core.models.Repository
     asset.isRecycled shouldBe false
   }
 
+  test("A whole search is added to a Location, taking a Triaged one into Browse, and removed from it, and no other asset is") {
+
+    /**
+     * Setup:
+     *
+     * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and a Triaged
+     * Location. The search's assets are added to the Location twice. Then the Location is also given the assets around the
+     * search, the Exclusion and one for each filter that misses that filter alone, and the search's are removed from it. Before
+     * each, once the search is counted, one more asset comes to match it.
+     *
+     * Assertions:
+     *
+     * The first add counts three and takes the Location into Browse, as the assets are sorted. The second counts one, the asset
+     * that came since: the other three are members already. The removal counts the four matches that were members and leaves the
+     * Location the assets around the search.
+     *
+     * Edge cases:
+     *
+     * Each is refused beside a description, writing nothing. The Exclusion and the assets that miss a filter keep the memberships
+     * they had (`NarrowedSearch.run`).
+     */
+    val locations = testApp.service.location
+    val search = new NarrowedSearch()
+    val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
+
+    search.run(locations.addMatching(rome.persistedId, _, _)) shouldBe 3
+    isTriaged(rome) shouldBe false
+    search.run(locations.addMatching(rome.persistedId, _, _)) shouldBe 1
+    locations.getAssetIds(rome.persistedId) shouldBe search.matches
+
+    locations.addAssets(rome.persistedId, search.left)
+    search.run(locations.removeMatching(rome.persistedId, _, _)) shouldBe 4
+    locations.getAssetIds(rome.persistedId) shouldBe search.left
+  }
+
+  test("Location memberships over a whole search wait for the tree's turn, holding no row, and read their matches after it") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets, a Location holding neither and one holding both. While a folder delete holds the tree's turn,
+     * the whole of Browse is added to the first Location and removed from the second, each in a transaction of its own. While the
+     * two wait, one of the two assets is recycled by its ID, and a third asset comes to Browse and to the second Location
+     * (`whileTheTreeIsHeld`).
+     *
+     * Assertions:
+     *
+     * The recycle ends without waiting, so neither holds the asset's row while it waits for its turn. Once each has the turn it
+     * counts two, the assets in Browse then, the one that came while it waited among them: the first Location holds those two
+     * alone, and the second none.
+     */
+    val locations = testApp.service.location
+    val List(recycled, other) = List.fill(2)(testContext.insertAsset())
+    val List(filled, emptied) = List("filled", "emptied").map(addLocation(_))
+    locations.addAssets(emptied.persistedId, Set(recycled.persistedId, other.persistedId))
+    val browse = new SearchQuery(params = BROWSE)
+
+    val arrived =
+      whileTheTreeIsHeld(recycled, arriving = asset => locations.addAssets(emptied.persistedId, Set(asset.persistedId)): Unit)(
+        () => (locations.addMatching(filled.persistedId, browse, None) shouldBe 2): Unit,
+        () => (locations.removeMatching(emptied.persistedId, browse, None) shouldBe 2): Unit
+      )
+
+    locations.getAssetIds(filled.persistedId) shouldBe Set(other.persistedId, arrived.persistedId)
+    locations.getAssetIds(emptied.persistedId) shouldBe Set.empty
+  }
+
   test("Recycled and unknown assets are not added, and a category holds no assets") {
 
     /**
@@ -1226,6 +1294,37 @@ import altitude.core.models.Repository
     added.get shouldEqual 0
     testApp.service.location.getAssetIds(location.persistedId) shouldEqual Set()
     locationCounts(location.persistedId) shouldEqual 0
+  }
+
+  test("A removal from a Location holds the assets it names, so a recycle of one waits for it") {
+
+    /**
+     * Setup:
+     *
+     * A Location holding one of two imported assets. A removal of both from the Location holds its transaction open until a
+     * recycle of the one the Location does not hold waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * The recycle waits, though the removal deletes no membership of its asset: the removal holds the assets themselves. Both
+     * then succeed, the Location empty and the asset in the Trash.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL the two delete the memberships of a Location's asset each in an order of its own, so where one did not wait
+     * for the other at the assets, each could hold a membership the other deletes next: a deadlock.
+     */
+    val location: Location = addLocation("location")
+    val (member, other) = (testContext.persistAsset(), testContext.persistAsset())
+    testApp.service.location.addAssets(location.persistedId, Set(member.persistedId))
+
+    contend(
+      first = testApp.service.location.removeAssets(location.persistedId, Set(member.persistedId, other.persistedId)): Unit,
+      second = testApp.service.library.recycleAssets(Set(other.persistedId)): Unit
+    )
+
+    testApp.service.location.getAssetIds(location.persistedId) shouldEqual Set()
+    inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
   test("Removing assets from a Location leaves the assets alone") {

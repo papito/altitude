@@ -929,6 +929,78 @@ import altitude.core.util.*
     count(new SearchQuery(params = view, totalCap = 2)) shouldBe 4
   }
 
+  test("A search leaves given assets out of its count and of the IDs it reads alike, within its other filters") {
+
+    /**
+     * Setup:
+     *
+     * A search for "beach" in Trips (with its subfolder Lisbon) with Alice. Three assets match it. Three more each miss one
+     * filter: the text, the folder, the person. The search is counted and its matches' IDs are read, leaving out different
+     * assets.
+     *
+     * Assertions:
+     *
+     * Leaving one match out, the count is two and the IDs are the other two's. Leaving out all three leaves nothing. With no
+     * filter at all, leaving one asset out leaves the other five. The text is matched over the Library and from its own hits, and
+     * both agree.
+     *
+     * Edge cases:
+     *
+     * An ID that matches nothing changes neither the count nor the IDs: the assets the filters leave out already and an ID no
+     * asset has, alone or beside the match left out. Expanding the folder to its subtree and resolving the text each copy the
+     * query; the assets to leave out survive the copies.
+     */
+    val trips: Folder = testApp.service.folder.add("Trips")
+    val lisbon: Folder = testApp.service.folder.add(name = "Lisbon", parentId = trips.id)
+    val other: Folder = testApp.service.folder.add("Other")
+    val alice = addPerson("Alice")
+
+    def asset(fileName: String, folder: Folder, withAlice: Boolean = true): String = {
+      val added = importAsset(fileName, folder = Some(folder))
+      if (withAlice) addFace(alice, added): Unit
+      added.persistedId
+    }
+    val inTrips = asset("beach-1.jpg", trips)
+    val alsoInTrips = asset("beach-2.jpg", trips)
+    val inLisbon = asset("beach-3.jpg", lisbon)
+    val matches = Set(inTrips, alsoInTrips, inLisbon)
+    val missingAFilter =
+      Set(asset("lake.jpg", trips), asset("beach-4.jpg", other), asset("beach-5.jpg", trips, withAlice = false))
+
+    def leavingOut(ids: Set[String]): SearchQuery =
+      new SearchQuery(
+        text = Some("beach"),
+        folderIds = Set(trips.persistedId),
+        personIds = Set(alice.persistedId),
+        exceptIds = ids)
+
+    matching(leavingOut(Set())) shouldBe matches
+    matching(leavingOut(Set(inLisbon))) shouldBe Set(inTrips, alsoInTrips)
+    matching(leavingOut(matches)) shouldBe Set.empty
+    matching(new SearchQuery(exceptIds = Set(inLisbon))) shouldBe matches - inLisbon ++ missingAFilter
+
+    val matchingNothing = missingAFilter + "no-such-asset"
+    matching(leavingOut(matchingNothing)) shouldBe matches
+    matching(leavingOut(matchingNothing + inLisbon)) shouldBe Set(inTrips, alsoInTrips)
+  }
+
+  test("A search leaves out a set of assets of any size", Slow) {
+
+    /**
+     * Setup:
+     *
+     * Two assets, and a search that leaves out one of them among 70,000 unknown IDs, more than a PostgreSQL statement takes
+     * parameters for.
+     *
+     * Assertions:
+     *
+     * The search counts one match and reads the ID of the other asset.
+     */
+    val List(kept, leftOut) = List.fill(2)(testContext.persistAsset().persistedId)
+
+    matching(new SearchQuery(exceptIds = amongManyUnknownIds(Set(leftOut)))) shouldBe Set(kept)
+  }
+
   test("A search without a total has none on its first page, and pages as one with a total does") {
 
     /**
@@ -3003,6 +3075,14 @@ import altitude.core.util.*
     result.total shouldBe Some(result.records.size)
     count(query) shouldBe result.records.size
     result.records.map(_.persistedId).toSet
+  }
+
+  /** The IDs a whole search reads, once the exact count agrees with them */
+  private def matching(query: SearchQuery): Set[String] = {
+    val ids =
+      onBothPaths(query)(query => testApp.service.search.matchingIds(testApp.service.search.withResolvedScope(query)))(identity)
+    count(query) shouldBe ids.size
+    ids
   }
 
   private def found(text: String): Set[String] =

@@ -10,6 +10,7 @@ import java.time.temporal.ChronoField
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.ValidationException
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
@@ -21,8 +22,8 @@ import altitude.core.util.SearchText
 import altitude.core.util.TriageSubset
 
 /**
- * Reads a search scope the same way for the grid, the map's cells and bounds and the sort of a whole Triage search; each caller
- * owns its presentation and paging.
+ * Reads a search scope the same way for the grid, the map's cells and bounds and an operation on everything a search matches
+ * ([[wholeSearch]]); each caller owns its presentation and paging.
  *
  * `q` is Search text only when it has a usable term: text that parses to nothing (blank, a lone `-`, a dangling `OR`) is no text,
  * for the filter and the default sort alike. The repository view holds the sorted assets and `triaged=true` adds the triaged
@@ -102,6 +103,94 @@ object SearchRequestParser:
         grouping = grouping,
         cursor = cursor
       )
+
+  /**
+   * A whole search, as a request of an operation on everything it matches names it.
+   *
+   * `filters` are those of [[wholeSearchFilters]] the request gave, in that list's order and as it spelled them: a dialog writes
+   * them back as its hidden fields, so its submit names the same search. `exceptIds` are the Exclusions given, whether the search
+   * matches them or not. The `scope` is what the filters parse to; its description stands beside the query, for the operation to
+   * refuse.
+   */
+  case class WholeSearch(filters: Seq[(String, String)], exceptIds: Set[String], scope: Scope):
+
+    /**
+     * What the operation acts on and its dialog counts: everything the filters match but the Exclusions. They enter a query here
+     * alone, so no paged search, which is built from a scope, leaves one out of its results.
+     */
+    def query: SearchQuery = scope.query().withExceptIds(exceptIds)
+
+  /** The views a whole search may name: every view the results have */
+  private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
+
+  /**
+   * The filters of a whole search, each under the name a request spells it with, and the field of the search it sets. What a
+   * dialog reads, what it writes back as hidden fields and what its submit reads are this one list. A search's other parameters
+   * (sort, grouping, layout, paging) narrow nothing and are none of them, so every [[Params]] field but the layout is here
+   * (`SearchRequestParserTests` fails without one). The names are spelled out because `RouteTableTests` reads the routes' ID
+   * fields off them, and an alias named as another object's is could resolve to that one.
+   */
+  private val wholeSearchFilters: Seq[(String, (Params, String) => Params)] = Seq(
+    Api.Field.Search.VIEW -> ((search, value) => search.copy(view = value)),
+    Api.Field.Search.QUERY_TEXT -> ((search, value) => search.copy(q = Some(value))),
+    Api.Field.Search.FOLDER_ID -> ((search, value) => search.copy(folderId = Some(value))),
+    Api.Field.Search.PERSON_ID -> ((search, value) => search.copy(personId = Some(value))),
+    Api.Field.Search.ALBUM_ID -> ((search, value) => search.copy(albumId = Some(value))),
+    Api.Field.Search.LOCATION_ID -> ((search, value) => search.copy(locationId = Some(value))),
+    Api.Field.Search.PEOPLE_MATCH -> ((search, value) => search.copy(peopleMatch = Some(value))),
+    Api.Field.Search.TAKEN_FROM -> ((search, value) => search.copy(takenFrom = Some(value))),
+    Api.Field.Search.TAKEN_TO -> ((search, value) => search.copy(takenTo = Some(value))),
+    Api.Field.Search.IMPORTED_FROM -> ((search, value) => search.copy(importedFrom = Some(value))),
+    Api.Field.Search.IMPORTED_TO -> ((search, value) => search.copy(importedTo = Some(value))),
+    Api.Field.Search.BBOX -> ((search, value) => search.copy(bbox = Some(value))),
+    Api.Field.Search.TRIAGED -> ((search, value) => search.copy(triaged = Some(triagedOf(value)))),
+    Api.Field.Search.SUBSET -> ((search, value) => search.copy(subset = Some(value))),
+    Api.Field.Search.DESCRIBE -> ((search, value) => search.copy(describe = Some(value)))
+  )
+
+  /**
+   * The whole search a form's fields name, with its Exclusions; any field that is neither is ignored, so a client sends its
+   * search parameters as they are. `forcedView` is the view of an operation that has one of its own (Triage, for a sort),
+   * whatever the request names; without one the request must name one of the [[VIEWS]]. The view of a forced search is not among
+   * its filters, as the operation's submit forces it too, nor is `triaged` in Triage, where every asset is triaged and [[parse]]
+   * refuses `triaged=false`.
+   *
+   * A value that is no text, an Exclusion that is no UUID and a search the results refuse are a `ValidationException`. So are two
+   * things the results take: no view or an unknown one, which they read as the repository's, and a `personId` or `locationId` of
+   * no ID, which they read as none. Nothing malformed is passed over, since a search read without its view, its filter or its
+   * Exclusion is one of more assets.
+   */
+  def wholeSearch(form: ujson.Obj, forcedView: Option[String] = None): WholeSearch =
+    // A form sends every field as text; anything else is no dialog's
+    def textOf(name: String): Option[String] =
+      form.value.get(name).map(_.strOpt.getOrElse(throw ValidationException(s"$name must be text")))
+
+    val view = forcedView.getOrElse(
+      textOf(Api.Field.Search.VIEW)
+        .filter(VIEWS.contains)
+        .getOrElse(throw ValidationException(s"${Api.Field.Search.VIEW} must be one of ${VIEWS.mkString(", ")}")))
+    def isDropped(name: String): Boolean = name match
+      case Api.Field.Search.VIEW => forcedView.isDefined
+      case Api.Field.Search.TRIAGED => view == Const.Search.View.TRIAGE
+      case _ => false
+
+    val named = wholeSearchFilters
+      .filterNot((name, _) => isDropped(name))
+      .flatMap((name, set) => textOf(name).map(value => (name, value, set)))
+    val params = named.foldLeft(Params(view = view)) { case (search, (_, value, set)) => set(search, value) }
+    List(Api.Field.Search.PERSON_ID -> params.personId, Api.Field.Search.LOCATION_ID -> params.locationId).foreach {
+      (name, ids) => if ids.isDefined && idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
+    }
+
+    WholeSearch(
+      filters = named.map((name, value, _) => name -> value),
+      exceptIds = textOf(Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),
+      scope = parse(params).fold(message => throw ValidationException(message), identity)
+    )
+
+  /** As the results' route reads it (cask's `Boolean` parameter), which refuses anything else too */
+  private def triagedOf(value: String): Boolean =
+    value.toBooleanOption.getOrElse(throw ValidationException(s"${Api.Field.Search.TRIAGED} must be true or false"))
 
   def parse(request: Params): Either[String, Scope] =
     val view = request.view

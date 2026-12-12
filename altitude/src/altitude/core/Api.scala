@@ -37,6 +37,8 @@ object Api:
     val USER_ID = "userId"
     val ASSET_ID = "assetId"
     val ASSET_IDS = "assetIds"
+    // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
+    val EXCEPT_IDS = "exceptIds"
     val REPO_ID = "repoId"
     val FOLDER_ID = "folderId"
     val PERSON_ID = "personId"

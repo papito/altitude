@@ -6,11 +6,12 @@ import altitude.core.FieldConst
 import altitude.core.Validators
 import altitude.core.dao.AlbumDao
 import altitude.core.models.Album
+import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
 /**
- * Nothing here writes an asset: album writes change membership rows only, an add share-locking the assets it adds. A recycle
- * (`LibraryService.recycleAssets`) drops a recycled asset from every album, and purging cascades the memberships.
+ * Nothing here writes an asset: album writes change membership rows only, an add and a removal share-locking the assets they
+ * name. A recycle (`LibraryService.recycleAssets`) drops a recycled asset from every album, and purging cascades the memberships.
  */
 class AlbumService(val app: Altitude) extends MembershipService[Album]:
   override protected val dao: AlbumDao = app.DAO.album
@@ -56,6 +57,10 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       added
     }
 
+  /** [[addAssets]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  def addMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
+    app.service.library.onMatching("Add to album", query, description)(addAssets(albumId, _))
+
   /** In one transaction, so a failed add leaves no empty album behind; returns the album and how many assets it added */
   def addAssetsToNewAlbum(name: String, assetIds: Set[String]): (Album, Int) =
     txManager.withTransaction {
@@ -65,6 +70,10 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       (album, added)
     }
 
+  /** [[addAssetsToNewAlbum]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): (Album, Int) =
+    app.service.library.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
+
   def removeAssets(albumId: String, assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -72,10 +81,17 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       // Scopes the album to the repository
       getById(albumId)
 
+      // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
+      // removal at the assets, or is waited for there, so neither holds a membership the other wants
+      app.service.asset.shareLockLive(assetIds)
       val removed = dao.removeAssets(albumId, assetIds)
       logger.debug(s"Removed $removed asset(s) from album [$albumId]")
       removed
     }
+
+  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibraryService.onMatching`) */
+  def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
+    app.service.library.onMatching("Remove from album", query, description)(removeAssets(albumId, _))
 
   def removeAssetsFromAllAlbums(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0

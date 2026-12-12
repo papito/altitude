@@ -87,6 +87,7 @@ object SearchQueries:
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
       .filterIf(query.subset.isDefined)(asset => subsetFilter(engine, asset, repositoryId, query.subset.get))
       .filterIf(query.bbox.isDefined)(asset => bboxFilter(engine, asset, query, repositoryId, query.bbox.get))
+      .filterIf(query.exceptIds.nonEmpty)(asset => !Columns.isInSet(asset.id, query.exceptIds, engine.dialect))
       .filterIf(query.described.isDefined)(
         asset => Expr[Boolean](implicit ctx => sql"${asset.id} IN (SELECT id FROM ${SqlStr.raw(DescribedRow.tableName)})"))
 

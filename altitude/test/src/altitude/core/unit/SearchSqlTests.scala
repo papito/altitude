@@ -842,6 +842,47 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("The assets a search leaves out are one predicate beside its other filters, bound as one set whatever their number") {
+
+    /**
+     * Setup:
+     *
+     * The text "beach" with a recycled flag and a Location filter, leaving out no asset, two assets and 5,000, each rendered as
+     * the exact count and as the statement that reads the ID of every match.
+     *
+     * Assertions:
+     *
+     * Leaving assets out adds one AND-ed predicate on the asset's own ID to each statement, negating membership in the set, which
+     * is bound as one value. The statement is otherwise that of the search that leaves none out, every other filter with it.
+     *
+     * Edge cases:
+     *
+     * The statement for 5,000 assets is the one for two, and a search that leaves none out has no such predicate.
+     */
+    def leavingOut(ids: Set[String]): SearchQuery =
+      textQuery("beach", params = Map("is_recycled" -> false), locationIds = Set("l1"), exceptIds = ids)
+
+    for ((engine, dialect) <- engines) {
+      val (predicate, boundSet) =
+        if (dialect == PostgresSearchDialect) (" AND (NOT asset0.id = ANY(?))", Set("a1", "a2"))
+        else (" AND (NOT asset0.id IN (SELECT value FROM json_each(?)))", """["a1","a2"]""")
+
+      for ((statement, render) <- List("count" -> SearchQueries.count, "IDs" -> SearchQueries.allIds))
+        withClue(s"$engine, $statement: ") {
+          def rendered(ids: Set[String]): SqlStr = render(dialect, leavingOut(ids), "repo-1")
+          def sql(ids: Set[String]): String = rendered(ids).toString.replaceAll("\\s+", " ").trim
+
+          val exceptTwo = sql(Set("a1", "a2"))
+          withClue(exceptTwo) {
+            exceptTwo should include(predicate)
+            exceptTwo.patch(exceptTwo.indexOf(predicate), "", predicate.length) shouldBe sql(Set())
+          }
+          bound(rendered(Set("a1", "a2"))).diff(bound(rendered(Set()))) shouldBe List(boundSet)
+          sql((1 to 5000).map(n => s"a$n").toSet) shouldBe exceptTwo
+        }
+    }
+  }
+
   test("Folder and column filters bind their values") {
 
     /**
@@ -1478,6 +1519,7 @@ import altitude.core.util.TriageSubset
       ids: Map[SearchSource, Set[String]] = Map(),
       params: Map[String, Any] = Map(),
       locationIds: Set[String] = Set(),
+      exceptIds: Set[String] = Set(),
       searchSort: List[SearchSort] = Nil,
       rpp: Int = 0,
       totalCap: Int = Const.Search.TOTAL_CAP): SearchQuery =
@@ -1485,10 +1527,12 @@ import altitude.core.util.TriageSubset
       text = Some(text),
       params = params,
       locationIds = locationIds,
+      exceptIds = exceptIds,
       searchSort = searchSort,
       rpp = rpp,
       totalCap = totalCap,
-      resolvedText = resolved(text, ids))
+      resolvedText = resolved(text, ids)
+    )
 
   /** The Search text with every one of its terms resolved to the given names */
   private def resolved(text: String, ids: Map[SearchSource, Set[String]] = Map()): Option[ResolvedSearchText] =

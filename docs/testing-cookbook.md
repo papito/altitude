@@ -212,6 +212,18 @@ crops; `TestContext.detectedFace(features)` the Face alone):
 testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(TestContext.detection(TestContext.unitVector(1)))))
 ```
 
+### A search to run an operation on
+
+A suite of an operation on a whole search (`LibraryService.onMatching`) mixes in `WholeSearches`. A `NarrowedSearch` has
+assets that match a folder, a Person and, in Browse, Search text, and beside them its Exclusion and an asset that misses
+each filter. `run` checks what holds for any operation (a description refused, an asset that came after the count taken
+too, the assets in `left` unchanged), so the test asserts only what its own does:
+
+```scala
+val search = new NarrowedSearch(inTrash = true)
+search.run(testApp.service.library.purgeMatching) shouldBe 3
+```
+
 ### Scene embeddings at a chosen similarity
 
 `TestContext.atCosine(embedding, cosine, seed)` is a Scene embedding at exactly `cosine` to another. With it, a search
@@ -417,6 +429,11 @@ PostgreSQL's (each test `assume`s it); its suite is the one whose service locks 
   test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
   test's leftovers can include. A holder records its PID with `backendPid()`.
 
+- `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a whole
+  search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in an album or
+  a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take the asset that
+  arrived, which shows that it read its matches after the turn.
+
 To prove a lock-order test, revert the fix and run it on PostgreSQL: it must fail, with a deadlock or a writer that waited
 where it must not. A test that still passes with the fix reverted proves nothing; rework its interleaving.
 
@@ -424,8 +441,8 @@ where it must not. A test that still passes with the fix reverted proves nothing
 
 ### A database write that fails
 
-`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, as a failing statement
-would, and answers the cleanup that lifts it:
+`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, or the `INSERT` of a row
+by its `asset_id` (a membership), as a failing statement would, and answers the cleanup that lifts it:
 
 ```scala
 val allowDeleting = refuse("DELETE", "import", expired.persistedId)

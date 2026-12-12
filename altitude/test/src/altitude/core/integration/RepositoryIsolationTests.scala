@@ -21,7 +21,7 @@ import altitude.core.util.QueryResult
 import altitude.core.util.SearchQuery
 
 /** Every read and write of a repository-scoped table stays in the context repository, on both engines */
-@DoNotDiscover class RepositoryIsolationTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class RepositoryIsolationTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   /**
    * A row of another repository as a scoped DAO reaches it: `key` selects it alone (by ID, or by a dimension only that repository
@@ -490,6 +490,86 @@ import altitude.core.util.SearchQuery
     testApp.service.library.sortMatching(triage(), description = None) shouldBe 1
     mineIsTriaged shouldBe false
     testContext.rowsOf(second) shouldEqual secondBefore
+  }
+
+  test("Another repository's assets excluded from a whole search name nothing in it") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the first with three triaged assets and the second with one.
+     *
+     * Assertions:
+     *
+     * From the first repository, the whole of Triage with the second repository's asset excluded counts three, as with nothing
+     * excluded. Sorted with one asset of each repository excluded, it sorts the first repository's other two and leaves the
+     * excluded one in triage. Every row of the second repository is as it was, its asset still triaged.
+     */
+    val first = testContext.repository
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(second), isTriaged = true))
+    switchContextRepo(first)
+    val mine = List.fill(3)(testContext.insertAsset(testContext.makeAsset(repository = Some(first), isTriaged = true)))
+    val secondBefore = testContext.rowsOf(second)
+
+    def triageExcluding(assets: Asset*): SearchQuery =
+      new SearchQuery(params = SearchQuery.TRIAGE_VIEW, exceptIds = assets.map(_.persistedId).toSet)
+
+    testApp.service.library.count(triageExcluding(theirs)) shouldBe 3
+    testApp.service.library.sortMatching(triageExcluding(theirs, mine.head), description = None) shouldBe 2
+
+    mine.map(asset => testApp.service.asset.getById(asset.persistedId).isTriaged) shouldBe List(true, false, false)
+    testContext.rowsOf(second) shouldEqual secondBefore
+  }
+
+  test("No operation on a whole search touches another repository, or takes its folder, album or Location as a target") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the second with an asset in an album and in a Location, another asset and a folder. The first holds one
+     * asset of its own, an album and a Location. From the first, every operation on a whole search but the sort runs on the whole
+     * of Browse or of the Trash, with the second repository's asset as its Exclusion.
+     *
+     * Assertions:
+     *
+     * A move into the second repository's folder, and an add to or a removal from its album and its Location, are
+     * `NotFoundException` and change no row of the first. Into the first repository's own, and a new album, every operation takes
+     * its one asset, and the foreign Exclusion takes nothing out: the move, the adds and the removals, then a recycle, a restore,
+     * a second recycle and a purge. Every row of the second repository is as it was.
+     */
+    val repos = twoRepositories()
+    val secondBefore = testContext.rowsOf(repos.second)
+    val theirs = Set(idOf(repos, "asset"))
+    val browse = new SearchQuery(params = BROWSE, exceptIds = theirs)
+    val trash = new SearchQuery(params = TRASH, exceptIds = theirs)
+    val (library, albums, locations) = (testApp.service.library, testApp.service.album, testApp.service.location)
+    testContext.insertAsset(testContext.makeAsset(repository = Some(repos.first)))
+    val folder = testApp.service.folder.add("mine").persistedId
+    val album = albums.add("mine").persistedId
+    val location = locations.addLocation("mine", 48.8566, 2.3522).persistedId
+
+    val firstBefore = testContext.rowsOf(repos.first)
+    intercept[NotFoundException](library.moveMatching(browse, None, idOf(repos, "folder")))
+    intercept[NotFoundException](albums.addMatching(idOf(repos, "album"), browse, None))
+    intercept[NotFoundException](albums.removeMatching(idOf(repos, "album"), browse, None))
+    intercept[NotFoundException](locations.addMatching(idOf(repos, "location"), browse, None))
+    intercept[NotFoundException](locations.removeMatching(idOf(repos, "location"), browse, None))
+    testContext.rowsOf(repos.first) shouldEqual firstBefore
+
+    library.moveMatching(browse, None, folder) shouldBe BatchCounts(taken = 1, duplicates = 0)
+    albums.addMatching(album, browse, None) shouldBe 1
+    albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 1
+    albums.removeMatching(album, browse, None) shouldBe 1
+    locations.addMatching(location, browse, None) shouldBe 1
+    locations.removeMatching(location, browse, None) shouldBe 1
+    library.recycleMatching(browse, None) shouldBe 1
+    library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
+    library.recycleMatching(browse, None) shouldBe 1
+    library.purgeMatching(trash, None) shouldBe 1
+
+    testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
 
   test("Another repository's Triaged folders and Locations never enter Browse") {

@@ -314,8 +314,9 @@ object Const:
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // A sort of everything a search matches, asked of a search outside the Triage view
       val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
-      // A sort of everything a Describe search matches: a likeness ranking is sorted by selection alone
-      val SORT_DESCRIBED = "The results of a description are moved out of Triage only as a selection"
+      // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
+      // the assets picked among its results are acted on
+      val WHOLE_SEARCH_DESCRIBED = "The results of a description are not acted on as a whole: pick the assets instead"
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added

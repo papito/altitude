@@ -11,6 +11,7 @@ import altitude.core.dao.LocationDao
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
 /**
@@ -233,15 +234,26 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         added
     }
 
+  /** [[addAssets]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  def addMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
+    app.service.library.onMatching("Add to Location", query, description)(addAssets(locationId, _))
+
   def removeAssets(locationId: String, assetIds: Set[String]): Int =
     txManager.withTransaction {
       requireLocation(locationId): Unit
       if assetIds.isEmpty then 0
       else
+        // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
+        // removal at the assets, or is waited for there, so neither holds a membership the other wants
+        app.service.asset.shareLockLive(assetIds)
         val removed = dao.removeAssets(locationId, assetIds)
         logger.debug(s"Removed $removed asset(s) from location [$locationId]")
         removed
     }
+
+  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibraryService.onMatching`) */
+  def removeMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
+    app.service.library.onMatching("Remove from Location", query, description)(removeAssets(locationId, _))
 
   def removeAssetsFromAllLocations(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0

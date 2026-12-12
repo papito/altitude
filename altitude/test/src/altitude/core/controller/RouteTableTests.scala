@@ -665,7 +665,8 @@ import scala.annotation.tailrec
               query = Map(filter),
               why = "a scope the repository does not hold matches nothing, so the dialog counts no asset")
         }
-    }.needs(Permission.Organize),
+    }.needs(Permission.Organize)
+      .ignoring(Api.Field.EXCEPT_IDS -> "left unread: the dialog has no field to hand them to its submit, so it counts them in"),
     probed(POST, "/htmx/triage/r/:repoId/sort") {
       fx =>
         List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
@@ -674,7 +675,10 @@ import scala.annotation.tailrec
               200,
               body = json(name -> id),
               why = "a scope the repository does not hold matches nothing, so nothing is sorted")
-        }
+        } :+ Probe(
+          200,
+          body = json(Api.Field.EXCEPT_IDS -> fx.frames.mkString(",")),
+          why = "an Exclusion the repository does not hold names nothing its search matches")
     }.needs(Permission.Organize),
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
@@ -1223,8 +1227,8 @@ import scala.annotation.tailrec
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
      * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
-     * does in the sort of a whole search and its dialog, a folder move to a foreign parent (400), and pages that do not read the
-     * ID.
+     * does in the sort of a whole search, among its Exclusions too, and in its dialog, a folder move to a foreign parent (400),
+     * and pages that do not read the ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 

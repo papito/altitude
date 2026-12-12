@@ -12,8 +12,12 @@ import org.scalatest.time.Span
 import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
 
-@DoNotDiscover class LibraryServiceRecycleTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class LibraryServiceRecycleTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with SearchPlans
+  with WholeSearches {
   test("Recycle multiple assets") {
 
     /**
@@ -185,6 +189,80 @@ import altitude.core.util.Query
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 0
   }
 
+  test("A recycle of a whole search puts every asset it matches as it runs, and no other, in the Trash") {
+
+    /**
+     * Setup:
+     *
+     * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it. A third comes to
+     * match it after it is counted, and then the search's assets are recycled.
+     *
+     * Assertions:
+     *
+     * The recycle answers three, and those three are in the Trash.
+     *
+     * Edge cases:
+     *
+     * The recycle is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay
+     * as they were (`NarrowedSearch.run`).
+     */
+    val search = new NarrowedSearch()
+
+    search.run(testApp.service.library.recycleMatching) shouldBe 3
+
+    inTheTrash(search.matches ++ search.left) shouldBe search.matches
+  }
+
+  test("A recycle of a whole search waits for the tree's turn, holding no row, and reads its matches after it") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets and a recycle of the whole of Browse, which starts while a folder delete holds the tree's turn.
+     * While it waits, one of the two is recycled by its ID and a third asset comes to Browse (`whileTheTreeIsHeld`).
+     *
+     * Assertions:
+     *
+     * The recycle of the one asset ends without waiting, so the whole recycle holds no row while it waits for its turn. Once it
+     * has the turn it answers two, the assets in Browse then, the one that came while it waited among them, and all three are in
+     * the Trash.
+     */
+    val List(recycled, other) = List.fill(2)(testContext.insertAsset())
+
+    val arrived = whileTheTreeIsHeld(recycled)(
+      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 2): Unit)
+
+    val all = Set(recycled, other, arrived).map(_.persistedId)
+    inTheTrash(all) shouldBe all
+  }
+
+  test("A purge of a whole search of the Trash deletes every asset it matches as it runs, and no other") {
+
+    /**
+     * Setup:
+     *
+     * A search of the Trash narrowed by a folder and a Person (`NarrowedSearch`), two assets in it. A third comes to match it
+     * after it is counted, and then the search's assets are purged.
+     *
+     * Assertions:
+     *
+     * The purge answers three and takes the three out of the recycled stats, and the purge queue deletes their rows.
+     *
+     * Edge cases:
+     *
+     * The purge is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay
+     * in the Trash as they were (`NarrowedSearch.run`).
+     */
+    val search = new NarrowedSearch(inTrash = true)
+
+    search.run(testApp.service.library.purgeMatching) shouldBe 3
+
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe search.left.size
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(1, Seconds))) {
+      testApp.service.asset.queryAll(new Query()).records.map(_.persistedId).toSet shouldBe search.left
+    }
+  }
+
   test("A selection larger than a statement's parameter limit is recycled and moved back", Slow) {
 
     /**
@@ -312,7 +390,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The move restores the recycled asset, the person counts both Faces again, and the recycled stats are back to zero.
+     * The move answers both assets as moved and the first alone as restored. It restores the recycled asset, the person counts
+     * both Faces again, and the recycled stats are back to zero.
      */
     val person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(person, assetCount = 2)
@@ -320,7 +399,9 @@ import altitude.core.util.Query
     val folder: Folder = testApp.service.folder.add("folder1")
 
     testApp.service.library.recycleAssets(Set(assets.head.persistedId))
-    testApp.service.library.moveAssetsToFolder(assets.map(_.persistedId).toSet, folder.persistedId)
+    val both = assets.map(_.persistedId).toSet
+    testApp.service.library.moveAssetsToFolder(both, folder.persistedId) shouldBe
+      MoveResult(moved = both, fromTrash = RestoreResult(restored = Set(assets.head.persistedId), duplicates = Set.empty))
 
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 2
     val stats = testApp.service.stats.getStats

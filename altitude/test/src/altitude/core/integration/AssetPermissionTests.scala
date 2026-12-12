@@ -7,12 +7,13 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
 
 /**
  * The rules that depend on the asset, which the services check in the transaction of the write: Curate own against the owner,
  * recycling and restoring against a triaged or sorted asset
  */
-@DoNotDiscover class AssetPermissionTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class AssetPermissionTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   /** The context's account, which every fixture asset but `theirs` belongs to */
   private def me: User = testContext.users.head
@@ -122,6 +123,48 @@ import altitude.core.util.Query
     as(Permission.CurateAll)(testApp.service.library.restoreRecycledAssets(ids(othersTriaged))).restored shouldBe
       ids(othersTriaged)
     recycledIds shouldBe empty
+  }
+
+  test("One asset the account may not recycle or restore refuses the operation on the whole search, writing nothing") {
+
+    /**
+     * Setup:
+     *
+     * The context's account holding Organize and Recycle but no Curate Permission, with a sorted asset and a triaged one of its
+     * own. The whole of Browse with the triaged assets shown is recycled; then, with both assets in the Trash, the whole of the
+     * Trash is restored and moved into the root folder.
+     *
+     * Assertions:
+     *
+     * Each is refused for the triaged asset (`ForbiddenException`) and changes no row: the sorted asset, which the account may
+     * recycle and restore, stays where it was too.
+     *
+     * Edge cases:
+     *
+     * With the triaged asset as an Exclusion nothing is refused: the recycle, and then the restore, takes the sorted asset.
+     */
+    val triaged = mine(isTriaged = true)
+    mine(isTriaged = false)
+    val library = testApp.service.library
+    val root = RequestContext.getRepository.rootFolderId
+    def browse(exclusions: Set[String] = Set.empty) =
+      new SearchQuery(params = SearchQuery.repositoryView(withTriaged = true), exceptIds = exclusions)
+    def trash(exclusions: Set[String] = Set.empty) = new SearchQuery(params = TRASH, exceptIds = exclusions)
+
+    def refused(operation: => Any): Unit = {
+      val before = testContext.rowsOf(testContext.repository)
+      an[ForbiddenException] should be thrownBy as(Permission.Organize, Permission.Recycle)(operation)
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+
+    refused(library.recycleMatching(browse(), None))
+    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)) shouldBe 1
+    library.recycleAssets(ids(triaged))
+
+    refused(library.restoreMatching(trash(), None))
+    refused(library.moveMatching(trash(), None, root))
+    as(Permission.Recycle)(library.restoreMatching(trash(ids(triaged)), None)) shouldBe BatchCounts(taken = 1, duplicates = 0)
+    recycledIds shouldBe ids(triaged)
   }
 
   test("Another Library's asset is not found by a recycle or a restore, whatever the account holds") {

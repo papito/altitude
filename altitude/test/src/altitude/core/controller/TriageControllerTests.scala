@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe, startWith }
 
@@ -1210,9 +1211,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The dialog and its submit each answer a description with a plain-text 409 saying that a description's results are moved out
-     * of Triage only as a selection. Each answers an unknown subset, a blank description and a description beside a subset with a
-     * plain-text 400. The submit answers a field that is no string, and a body that is no JSON object, with a 400 too.
+     * The dialog and its submit each answer a description with a plain-text 409 saying that a description's results are not acted
+     * on as a whole. Each answers an unknown subset, a blank description and a description beside a subset with a plain-text 400.
+     * The submit answers a field that is no string, and a body that is no JSON object, with a 400 too.
      *
      * Edge cases:
      *
@@ -1234,7 +1235,7 @@ import altitude.core.util.TriageSubset
           List(sortDialog(host, fields), submitSort(host, fields.map((name, value) => name -> ujson.Str(value))))
 
         for (response <- both(Map("describe" -> "a dog on a beach")))
-          refused(response, 409) shouldBe Const.Msg.Err.SORT_DESCRIBED
+          refused(response, 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
         val refusedBySearch = List(
           Map("subset" -> "everything"),
@@ -1312,6 +1313,62 @@ import altitude.core.util.TriageSubset
         testContext.rowsOf(theirs) shouldBe theirsBefore
 
         sortedBy(submitSort(host)) shouldBe 0
+    }
+  }
+
+  test("A sort of a whole search leaves its Exclusions in Triage, and is refused when one is no ID") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three triaged assets, and a triaged asset in no folder. Every
+     * submit sorts Triage narrowed to Trips, with Exclusions as a dialog's hidden field writes them: IDs separated by commas.
+     *
+     * Assertions:
+     *
+     * With one of the assets in Trips excluded, the submit answers that 2 were sorted: those two are out of triage, and the
+     * excluded one stays.
+     *
+     * Edge cases:
+     *
+     * The asset in no folder and an ID no asset has are excluded too, which changes nothing: the search matches neither. An
+     * Exclusion that is no UUID, alone or beside one that is, and a list in place of text are each a plain-text 400 that sorts
+     * nothing, rather than a sort that takes what was to stay. An empty field excludes nothing. The dialog reads no Exclusion:
+     * asked with one, it counts the three assets and has no field for it.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val inTrips = Map("folderId" -> trips.persistedId)
+        val excluded = triaged(Some(trips))
+        val sorted = List(triaged(Some(trips)), triaged(Some(trips)))
+        val elsewhere = triaged()
+        val assets = excluded :: elsewhere :: sorted
+
+        def submitExcluding(exclusions: ujson.Value): requests.Response =
+          submitSort(host, Map("folderId" -> ujson.Str(trips.persistedId), "exceptIds" -> exclusions))
+
+        val dialog = sortDialog(host, inTrips + ("exceptIds" -> excluded.persistedId)).text()
+        plain(dialog) should startWith("3 assets leave Triage.")
+        hiddenFieldsOf(dialog) shouldBe inTrips
+
+        val malformed =
+          List[ujson.Value]("not-an-id", s"${excluded.persistedId},not-an-id", ujson.Arr(excluded.persistedId), ujson.Null)
+        for (exclusions <- malformed) withClue(s"$exclusions: ") {
+          val refusal = submitExcluding(exclusions)
+          refusal.statusCode shouldBe 400
+          refusal.headers("content-type").head should include("text/plain")
+          stillTriaged(assets*) shouldBe assets.map(_.persistedId).toSet
+        }
+
+        val named = List(excluded.persistedId, elsewhere.persistedId, UUID.randomUUID.toString)
+        sortedBy(submitExcluding(named.mkString(","))) shouldBe 2
+        stillTriaged(assets*) shouldBe Set(excluded.persistedId, elsewhere.persistedId)
+
+        sortedBy(submitExcluding("")) shouldBe 1
+        stillTriaged(assets*) shouldBe Set(elsewhere.persistedId)
     }
   }
 

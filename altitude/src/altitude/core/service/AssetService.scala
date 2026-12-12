@@ -270,9 +270,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getAssetsToRecycle(assetIds)
     }
 
-  def getAssetsToMove(assetIds: Set[String]): List[Asset] =
+  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToMove(assetIds)
+      dao.getAssetsToMove(assetIds, isRecycled)
     }
 
   def getAssetsToSort(assetIds: Set[String]): List[Asset] =

@@ -2,6 +2,7 @@ package altitude.core.routes
 
 import cask.Request
 import cask.model.Response
+import java.util.Locale
 import org.slf4j.Logger
 import play.twirl.api.Html
 
@@ -22,6 +23,18 @@ object BaseController:
   /** The client's address, which an account event records */
   def clientIpOf(request: Request): Option[String] =
     Option(request.exchange.getSourceAddress).map(_.getAddress.getHostAddress)
+
+  /**
+   * The IDs the text of a form's `field` names, separated by commas as a dialog's hidden field writes them, each once; none for
+   * an empty text. Every one must be a UUID, since each reaches a statement: any other is a `ValidationException` on that field.
+   * A UUID may be spelled in either case, so each is answered in lower case, as it is stored: an Exclusion in upper case would
+   * match no asset and exclude nothing.
+   */
+  def uuidsIn(text: String, field: String): Set[String] =
+    val ids = text.split(",").map(_.trim.toLowerCase(Locale.ROOT)).filter(_.nonEmpty).toSet
+    val validator = ApiRequestValidator(uuid = List(field))
+    ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
+    ids
 
 abstract class BaseController(using logger: Logger) extends cask.Routes:
 
@@ -75,20 +88,11 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       ))
 
   /**
-   * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID, and an
-   * empty selection is an error on that field.
+   * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
+   * (`BaseController.uuidsIn`), and an empty selection is an error on that field.
    */
   def selectionIds(json: ujson.Obj): Set[String] =
-    val ids = json.obj
-      .get(Api.Field.ASSET_IDS)
-      .flatMap(_.strOpt)
-      .getOrElse("")
-      .split(",")
-      .map(_.trim)
-      .filter(_.nonEmpty)
-      .toSet
-    val validator = ApiRequestValidator(uuid = List(Api.Field.ASSET_IDS))
-    ids.foreach(id => validator.validate(ujson.Obj(Api.Field.ASSET_IDS -> id)))
+    val ids = BaseController.uuidsIn(json.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse(""), Api.Field.ASSET_IDS)
     if ids.isEmpty then
       val errors = ValidationException()
       errors.errors += Api.Field.ASSET_IDS -> C.Msg.Err.VALUE_REQUIRED
