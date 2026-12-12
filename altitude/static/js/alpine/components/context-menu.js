@@ -1,6 +1,7 @@
 /**
- * Alpine coordination for the folder, album and Location menus, the View settings popover and the
- * choice menus (Group, Sort, Dock side, the nav's Library menu).
+ * Alpine coordination for every menu: the ⋯ menus of the folders, albums, Locations, accounts and
+ * Watch folders, the Batch ops' Move to menu, the View settings popover and the choice menus (Group,
+ * Sort, Dock side, the nav's Library menu).
  *
  * The component root is the small menu cell holding the trigger and its `popover="auto"` panel, so a
  * child folder's menu is never a DOM descendant of its ancestor's panel: the browser treats the menus
@@ -19,7 +20,7 @@ const OPEN_MENU_SELECTOR = ".context-menu:popover-open"
 // A menu's actions: its buttons, and a choice menu's links to another page
 const ACTION_SELECTOR = ".actions :is(button, a[href])"
 
-/** The ⋯ control that opens `panel`: the button in the same menu cell that targets it. */
+/** The trigger of `panel`, whatever it shows: the button in the same menu cell that targets it. */
 export function getContextMenuTrigger(panel) {
     return panel.parentElement?.querySelector(`[popovertarget="${panel.id}"]`)
 }

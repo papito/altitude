@@ -42,28 +42,20 @@ export function registerAlbumListeners(app) {
 
     document.body.addEventListener(Const.events.assetAddedToAlbum, (event) => {
         const { albumId, assetId } = event.detail
+        const add = (assetIds) =>
+            app.assetActions.addAssetsToAlbum({ albumId, assetIds })
 
         if (selectedAssets().contains(assetId)) {
-            app.dispatch(Const.events.batchAssetsAddedToAlbum, { albumId })
-            return
-        }
-
-        app.assetActions.addAssetsToAlbum({ albumId, assetIds: [assetId] })
-    })
-
-    document.body.addEventListener(
-        Const.events.batchAssetsAddedToAlbum,
-        (event) => {
-            const { albumId } = event.detail
-
             startBatchOp({
                 op: Const.batchOps.addToAlbum,
                 targetId: albumId,
-                onPicked: (assetIds) =>
-                    app.assetActions.addAssetsToAlbum({ albumId, assetIds }),
+                onPicked: add,
             })
-        },
-    )
+            return
+        }
+
+        add([assetId])
+    })
 
     document.body.addEventListener(
         Const.events.batchAssetsRemovedFromAlbum,

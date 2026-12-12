@@ -522,12 +522,15 @@ function newFolderIn(...path) {
 /** Presses Recycle after Select all */
 const recycle = () => app.dispatch(events.batchAssetsRecycled)
 
-/** The ops after Select all, each with the event that asks for its dialog and what that carries */
+/**
+ * The ops after Select all, each with the event that asks for its dialog and what that carries. The asset a drop is of, C, is
+ * one no test excludes, so the drop is the whole Selection's
+ */
 const asks = [
     {
         op: batchOps.move,
-        event: events.batchAssetsMoved,
-        detail: { folderId: "summer" },
+        event: events.assetMoved,
+        detail: { folderId: "summer", assetId: "C" },
     },
     { op: batchOps.move, event: events.batchMoveToFolderRequested },
     { op: batchOps.recycle, event: events.batchAssetsRecycled },
@@ -540,14 +543,14 @@ const asks = [
     },
     {
         op: batchOps.addToAlbum,
-        event: events.batchAssetsAddedToAlbum,
-        detail: { albumId: "best" },
+        event: events.assetAddedToAlbum,
+        detail: { albumId: "best", assetId: "C" },
     },
     { op: batchOps.addToAlbum, event: events.batchAddToAlbumRequested },
     {
         op: batchOps.addToLocation,
-        event: events.batchAssetsAddedToLocation,
-        detail: { locationId: "lisbon" },
+        event: events.assetAddedToLocation,
+        detail: { locationId: "lisbon", assetId: "C" },
     },
     { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
@@ -676,7 +679,7 @@ for (const [what, change, exceptIds] of [
 
 test("A dialog asked for again is held to the same: each change asks once more, and a move keeps its folder", async () => {
     selection().selectAll()
-    app.dispatch(events.batchAssetsMoved, { folderId: "summer" })
+    app.dispatch(events.assetMoved, { folderId: "summer", assetId: "C" })
     selection().toggleExclusion("A")
     await answer()
     selection().toggleExclusion("B")
@@ -768,7 +771,7 @@ test("Of two ops asked for the last one's dialog opens, and the first is not ask
     recycle()
     const [first] = out
     selection().toggleExclusion("A")
-    app.dispatch(events.batchAssetsAddedToAlbum, { albumId: "best" })
+    app.dispatch(events.assetAddedToAlbum, { albumId: "best", assetId: "C" })
 
     await answer(first)
     assert.deepEqual(opened, [])
@@ -1813,8 +1816,8 @@ test("Of everything done to a whole search a move alone makes a Recent destinati
 const movesByDialog = {
     "a drop after Select all": (...path) =>
         openWhole(batchOps.move, {
-            event: events.batchAssetsMoved,
-            detail: { folderId: path.at(-1) },
+            event: events.assetMoved,
+            detail: { folderId: path.at(-1), assetId: "C" },
         }),
     "the dialog of a whole search": async (...path) => {
         await openWhole(batchOps.move, {

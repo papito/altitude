@@ -41,24 +41,19 @@ export function registerAssetListeners(app) {
 
     document.body.addEventListener(Const.events.assetMoved, (event) => {
         const { assetId, folderId } = event.detail
+        const move = (assetIds) =>
+            app.assetActions.moveAssets({ folderId, assetIds })
 
         if (selectedAssets().contains(assetId)) {
-            app.dispatch(Const.events.batchAssetsMoved, { folderId })
+            startBatchOp({
+                op: Const.batchOps.move,
+                targetId: folderId,
+                onPicked: move,
+            })
             return
         }
 
-        app.assetActions.moveAssets({ folderId, assetIds: [assetId] })
-    })
-
-    document.body.addEventListener(Const.events.batchAssetsMoved, (event) => {
-        const { folderId } = event.detail
-
-        startBatchOp({
-            op: Const.batchOps.move,
-            targetId: folderId,
-            onPicked: (assetIds) =>
-                app.assetActions.moveAssets({ folderId, assetIds }),
-        })
+        move([assetId])
     })
 
     // The dialog of picked assets has its selection field filled when it is hydrated

@@ -28,7 +28,6 @@ export const Const = {
     events: {
         folderMoved: "FOLDER_MOVED_EVENT",
         folderRenamed: "FOLDER_RENAMED_EVENT",
-        batchAssetsMoved: "BATCH_ASSETS_MOVED_EVENT",
         // The Move to menu's Folder: opens the Move to folder dialog on the picked assets, or after Select all on everything the
         // search matches but the Exclusions
         batchMoveToFolderRequested: "BATCH_MOVE_TO_FOLDER_REQUESTED_EVENT",
@@ -55,7 +54,6 @@ export const Const = {
         albumRenamed: "ALBUM_RENAMED_EVENT",
         albumDeleted: "ALBUM_DELETED_EVENT",
         assetAddedToAlbum: "ASSET_ADDED_TO_ALBUM_EVENT",
-        batchAssetsAddedToAlbum: "BATCH_ASSETS_ADDED_TO_ALBUM_EVENT",
         batchAssetsRemovedFromAlbum: "BATCH_ASSETS_REMOVED_FROM_ALBUM_EVENT",
         batchAddToAlbumRequested: "BATCH_ADD_TO_ALBUM_REQUESTED_EVENT",
         assetsAddedToAlbum: "ASSETS_ADDED_TO_ALBUM_EVENT",
@@ -65,7 +63,6 @@ export const Const = {
         locationMoved: "LOCATION_MOVED_EVENT",
         locationDeleted: "LOCATION_DELETED_EVENT",
         assetAddedToLocation: "ASSET_ADDED_TO_LOCATION_EVENT",
-        batchAssetsAddedToLocation: "BATCH_ASSETS_ADDED_TO_LOCATION_EVENT",
         batchAssetsRemovedFromLocation:
             "BATCH_ASSETS_REMOVED_FROM_LOCATION_EVENT",
         batchAddToLocationRequested: "BATCH_ADD_TO_LOCATION_REQUESTED_EVENT",

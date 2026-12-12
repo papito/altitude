@@ -251,56 +251,37 @@ for (const [event, op] of [
 }
 
 /**
- * The events that start a Batch op on the Selection but a purge and a restore, confirmed on either form of it:
- * what each carries, the action it is on picked assets with what that takes beside their IDs, and after
- * Select all the op with its target
+ * The events of the Batch ops' buttons that act on picked assets at once: the album or the Location of the results the button
+ * is offered over, the action with what it takes beside the assets' IDs, and the op, whose dialog is asked for after Select all
  */
 const starts = [
     {
-        event: events.batchAssetsMoved,
-        detail: { folderId: "summer" },
-        action: ["moveAssets", { folderId: "summer" }],
-        asks: { op: "move", targetId: "summer" },
-    },
-    {
         event: events.batchAssetsRecycled,
         action: ["recycleAssets", {}],
-        asks: { op: "recycle" },
+        op: "recycle",
     },
     {
         event: events.batchAssetsRemovedFromAlbum,
         results: { albumId: "best" },
         action: ["removeAssetsFromAlbum", { albumId: "best" }],
-        asks: { op: "removeFromAlbum" },
+        op: "removeFromAlbum",
     },
     {
         event: events.batchAssetsRemovedFromLocation,
         results: { locationId: "lisbon" },
         action: ["removeAssetsFromLocation", { locationId: "lisbon" }],
-        asks: { op: "removeFromLocation" },
-    },
-    {
-        event: events.batchAssetsAddedToAlbum,
-        detail: { albumId: "new" },
-        action: ["addAssetsToAlbum", { albumId: "new" }],
-        asks: { op: "addToAlbum", targetId: "new" },
-    },
-    {
-        event: events.batchAssetsAddedToLocation,
-        detail: { locationId: "porto" },
-        action: ["addAssetsToLocation", { locationId: "porto" }],
-        asks: { op: "addToLocation", targetId: "porto" },
+        op: "removeFromLocation",
     },
 ]
 
-for (const { event, detail, results = {}, action, asks } of starts) {
+for (const { event, results = {}, action, op } of starts) {
     const query = { view: "repository", ...results }
 
-    test(`${event} acts on picked assets at once, and after Select all asks for the dialog of ${asks.op} alone`, () => {
+    test(`${event} acts on picked assets at once, and after Select all asks for the dialog of ${op} alone`, () => {
         show(new URLSearchParams(query).toString())
 
         pick("A", "B")
-        app.dispatch(event, detail)
+        app.dispatch(event)
         assert.deepEqual(done, [
             [action[0], { ...action[1], assetIds: ["A", "B"] }],
         ])
@@ -309,8 +290,8 @@ for (const { event, detail, results = {}, action, asks } of starts) {
         done = []
         selection().selectAll()
         selection().toggleExclusion("C")
-        app.dispatch(event, detail)
-        assert.deepEqual(dialogAsked(), { ...query, ...asks, exceptIds: "C" })
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), { ...query, op, exceptIds: "C" })
         assert.deepEqual(done, [])
     })
 }

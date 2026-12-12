@@ -41,7 +41,8 @@ object Api:
     val EXCEPT_IDS = "exceptIds"
     // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
     // like, so a target under one of those names would be read as a filter. The success detail of a move's confirmation dialog
-    // names its folder by it too
+    // names its folder by it too, and so does the Move to folder dialog's form of picked assets. With a new folder, either form
+    // of that dialog names by it the folder the new one is made in
     val TARGET_ID = "targetId"
     // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
     val CONFIRMED_DIGEST = "confirmedDigest"

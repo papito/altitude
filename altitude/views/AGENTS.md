@@ -421,14 +421,17 @@ Two event layers, both on `document.body`. There is no router keyed on request U
 
 Domain event chains:
 
-- `assetMoved` / `assetTrashed` (`js/listeners/assets.js`) escalate to `batchAssetsMoved` / `batchAssetsRecycled` when
-  the asset is in the Selection, as `assetAddedToAlbum` and `assetAddedToLocation` do to theirs. An excluded asset is
-  not in it, so a drop of one moves, recycles or adds that asset alone, with no dialog. A recycle bin purge announces
-  `trashPurged`, which clears the Selection, as its message takes the results' place, and refreshes the counts.
+- `assetMoved` and `assetTrashed` (`js/listeners/assets.js`), `assetAddedToAlbum` (`js/listeners/albums.js`) and
+  `assetAddedToLocation` (`js/listeners/locations.js`) are each a drop of one thumbnail. With its asset in the Selection
+  the drop is a Batch op on the whole Selection, which the listener starts (`startBatchOp`, **Batch ops**), but for
+  `assetTrashed`'s, which dispatches the Recycle button's `batchAssetsRecycled`. An excluded asset is not in the
+  Selection, so a drop of one moves, recycles or adds that asset alone, with no dialog.
+- A recycle bin purge announces `trashPurged`, which clears the Selection, as its message takes the results' place, and
+  refreshes the counts.
 - `selectAllRequested` is a click on "Select all" or its key. Its listener cancels the event where the page takes it,
   the one event here that is answered, and `global.js` keeps the key from the browser by that answer (**Selection**).
-- The batch events (`batchAssets…`, and the Move to menu's `batchMoveToFolderRequested`, `batchAddToLocationRequested`
-  and `batchAddToAlbumRequested`), from a button or a drop, are handled by their domain's listener through
+- The batch events, the buttons' (`batchAssets…`) and the Move to menu's (`batchMoveToFolderRequested`,
+  `batchAddToLocationRequested` and `batchAddToAlbumRequested`), are handled by their domain's listener through
   `startBatchOp`, which acts on picked assets at once and after Select all asks for the op's dialog. On picked assets
   a purge and a restore ask for theirs too, and the menu's three for the dialog their target is chosen in (**Batch
   ops**).
@@ -539,8 +542,9 @@ interact.js ondrop
           → on success: direct DOM mutation + snackbar + optional nav reload
 ```
 
-- A thumbnail in the Selection takes one event more: the first listener dispatches the batch event, whose own listener
-  calls `startBatchOp` (**Batch ops**). Picked assets go on as above, and after Select all the dialog is asked for.
+- For a thumbnail in the Selection the listener calls `startBatchOp` (**Batch ops**), after a drop on the Trash by way
+  of the Recycle button's event. Picked assets go on as above, all of them, and after Select all the dialog is asked
+  for.
 - An action with a dialog takes two events: the listener of the first asks for the dialog, whose form is the request, and
   the listener of the dialog's success event does what follows. A move of picked assets comes both ways: by a drop on a
   folder, as above, and from the **Move to folder dialog**. One function follows up either (`assetsMoved`, **Nav
@@ -2005,8 +2009,8 @@ goes by the store's `size`, which is 0 then.
 
 Every Batch op but Curate Selected and the sort starts at `startBatchOp({ op, targetId, onPicked })`
 (`js/assets/batch-op.js`), whatever asked for it: a button, an item of the Move to menu, or a drop of one selected
-thumbnail, which carries the whole Selection onto a folder, an album, a Location or the Trash and whose event escalates
-to a batch event (**Event Flow**). It goes by the Selection's form:
+thumbnail, which carries the whole Selection onto a folder, an album, a Location or the Trash (**Event Flow**). It goes
+by the Selection's form:
 
 - Picked assets: `onPicked` is given their IDs and acts at once, or for the Move to menu's items opens the dialog their
   target is chosen in. A purge's and a restore's open the **Batch op confirmation** on them.

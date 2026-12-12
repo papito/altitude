@@ -93,35 +93,19 @@ export function registerLocationListeners(app) {
         Const.events.assetAddedToLocation,
         (event) => {
             const { locationId, assetId } = event.detail
+            const add = (assetIds) =>
+                app.assetActions.addAssetsToLocation({ locationId, assetIds })
 
             if (selectedAssets().contains(assetId)) {
-                app.dispatch(Const.events.batchAssetsAddedToLocation, {
-                    locationId,
+                startBatchOp({
+                    op: Const.batchOps.addToLocation,
+                    targetId: locationId,
+                    onPicked: add,
                 })
                 return
             }
 
-            app.assetActions.addAssetsToLocation({
-                locationId,
-                assetIds: [assetId],
-            })
-        },
-    )
-
-    document.body.addEventListener(
-        Const.events.batchAssetsAddedToLocation,
-        (event) => {
-            const { locationId } = event.detail
-
-            startBatchOp({
-                op: Const.batchOps.addToLocation,
-                targetId: locationId,
-                onPicked: (assetIds) =>
-                    app.assetActions.addAssetsToLocation({
-                        locationId,
-                        assetIds,
-                    }),
-            })
+            add([assetId])
         },
     )
 

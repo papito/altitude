@@ -67,7 +67,7 @@
     text-overflow: ellipsis;
 }
 
-/* The anchor name is scoped per field, so a listbox or calendar anchors to its own field's box */
+/* The anchor name of a field's box is scoped to the field, so a listbox or calendar anchors to its own field's box */
 .search-panel .field {
     display: grid;
     align-content: start;
@@ -119,8 +119,12 @@
     border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
     border-radius: var(--radius-small);
     background-color: var(--field-background-color);
-    anchor-name: --search-field-box;
     cursor: text;
+}
+
+/* What its field's listbox or calendar is placed by */
+.search-panel .box {
+    anchor-name: --search-field-box;
 }
 
 .search-panel .box:focus-within,
