@@ -157,7 +157,7 @@ Good to know:
 - Want them all? Press **A** for **Keep all**. Changed your mind? Press **Z** to undo.
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
-- You can compare any photos you like: pick two or more in the grid and press **Curate Selected**.
+- You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.
 - Recycled frames go to the Trash, so nothing is gone yet (section 10).
 
 ## 8. Edit without worry

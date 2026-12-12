@@ -1718,14 +1718,18 @@ centered over them, a cell's height under the toolbar. The cells are `aria-hidde
 state comes with a search; a grid emptied by moving its last cell out keeps showing nothing until the next one.
 
 **Batch ops** — What the Selection can do (`includes/batch_ops`): Move (a drag handle, **Tooltip**), Recycle, Add to
-album, Remove from album while an album is shown, Add to location, Remove from location while one Location is, Curate
-Selected for two picked assets or more, and Deselect all; in the trash, Purge, Restore and Deselect all. Each button
-shows only where the account holds its Permission in the page's view (the template comment; **Controls follow
-Permissions**). What is selected shows once, before Deselect all, as the store's `label` words it (**Selection**).
-Curate Selected is hidden after Select all, since Curation takes its assets by their IDs: it goes by the store's `size`,
-which is 0 then. Deselect all ends the all state as it clears picked assets (`reset`). Moving the Selection out of
+album, Remove from album while an album is shown, Add to location, Remove from location while one Location is, in Triage
+alone Curate Selected for two picked assets or more, and Deselect all; in the trash, Purge, Restore and Deselect all.
+Each button shows only where the account holds its Permission in the page's view (the template comment; **Controls
+follow Permissions**). What is selected shows once, before Deselect all, as the store's `label` words it
+(**Selection**). Deselect all ends the all state as it clears picked assets (`reset`). Moving the Selection out of
 Triage is not among them: it is the button of Triage's row (**Results title**), which words itself by the Selection, and
 takes everything the results hold with nothing selected too, so it makes its own choice and not `startBatchOp`'s below.
+
+Curate Selected is rendered for the Triage view alone: Browse's bar has none, even while triaged items are shown and
+every picked asset is one. This is the button's place and not a rule of the server's, which checks a request made by
+hand per asset (`AssetRules`). In Triage it is hidden after Select all, since Curation takes its assets by their IDs: it
+goes by the store's `size`, which is 0 then.
 
 Every Batch op but Curate Selected and the sort starts at `startBatchOp({ op, targetId, onPicked })`
 (`js/assets/batch-op.js`), whatever asked for it: a button, a drop of the Move handle, or a drop of one selected
@@ -2970,12 +2974,12 @@ Where each control follows (each template's comment carries the detail):
   Admin or the Create Libraries flag, Settings for an Admin.
 - Batch ops (`includes/batch_ops`, given the page's `view`): Move and the album and Location buttons for Organize;
   Recycle by `recyclesIn(view)`; Restore by `restores`, since the Trash holds assets recycled from a folder and from
-  Triage alike and the server checks each; Curate Selected for a Curate Permission, and outside Triage for Recycle too,
-  since the frames not picked are recycled; Purge and Purge recycle bin (`htmx/trashbin_header`) for Purge.
+  Triage alike and the server checks each; Curate Selected for a Curate Permission, in Triage alone; Purge and Purge
+  recycle bin (`htmx/trashbin_header`) for Purge.
 - Select all (`includes/search_results`) by `selectsAllIn(view)`, so where the bar would have an op for what it selects:
-  a Guest never sees it, nor a holder of Curate Selected alone, which takes picked assets. A new Batch op, or a change
-  to who a bar's button is for, changes that rule too (`SearchResultsControllerTests` compares the two for every
-  Permission).
+  a Guest never sees it. Curate Selected does not count, since it takes picked assets alone; its holders still see
+  Select all in Triage, for the Recycle the same Curate Permission gives them there. A new Batch op, or a change to who
+  a bar's button is for, changes that rule too (`SearchResultsControllerTests` compares the two for every Permission).
 - Triage's row (`includes/search_results`): the button that moves assets out of Triage for Organize, as its sort routes
   are; Curate All for a Curate Permission (below).
 - Explorer (`js/common/folder-tree.js`, `album-list.js`, `location-list.js`): the ⋯ menus' actions and the add buttons

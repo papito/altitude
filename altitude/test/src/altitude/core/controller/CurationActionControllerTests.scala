@@ -459,7 +459,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The batch ops' Curate is in both copies of the non-trash template, from two images, and carries the cap") {
+  test("The batch ops' Curate is in both copies of Triage's non-trash template alone, from two images, and carries the cap") {
 
     /**
      * Setup:
@@ -468,19 +468,24 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The results and the main page each hold one Curate button in the non-trash template, shown from two selected images and
+     * Triage's results and main page each hold one Curate button in the non-trash template, shown from two selected images and
      * carrying `Const.Curation.MAX_SELECTION`. The trash's template holds none.
+     *
+     * Edge cases:
+     *
+     * Browse's results and main page, also while triaged items are shown, and the Trash's hold the batch ops without the button,
+     * though the user holds every Permission.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
     withServer(App) {
       host =>
-        val results =
-          requests.get(s"$host/htmx/search/r/$repoId", params = Map("view" -> "repository"), cookies = testContext.cookies).text()
-        val mainPage = requests.get(s"$host/r/$repoId", cookies = testContext.cookies).text()
+        def resultsAndMainPage(params: Map[String, String]) =
+          List(s"$host/htmx/search/r/$repoId", s"$host/r/$repoId").map(
+            requests.get(_, params = params, cookies = testContext.cookies).text())
 
-        List(results, mainPage).foreach {
+        resultsAndMainPage(Map("view" -> "triage")).foreach {
           html =>
             val batchOps = html.substring(html.indexOf("""<div class="batch-ops""""))
             val trashTemplate = batchOps.indexOf("""x-if="$store.currentView.isTrashBinView()"""")
@@ -495,6 +500,14 @@ import altitude.core.service.FaceDetectionService
             curate should include("Curate Selected</button>")
             (inTrash should not).include("Curate")
         }
+
+        val elsewhere =
+          List(Map("view" -> "repository"), Map("view" -> "repository", "triaged" -> "true"), Map("view" -> "trashbin"))
+        for (params <- elsewhere; html <- resultsAndMainPage(params))
+          withClue(params) {
+            html should include("""<div class="batch-ops"""")
+            (html should not).include("batchCurateRequested")
+          }
     }
   }
 

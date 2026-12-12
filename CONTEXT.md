@@ -236,12 +236,32 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Recycle, Add to album, Remove from album,
-Add to location, Remove from location and Curate Selected; in the Trash, Purge
-and Restore; in Triage, Sort. After Select all every Batch op is confirmed
-first, by a dialog that says how many assets it takes, and Curate Selected is
-not offered; on picked assets only Purge and Restore, the Trash's own, are
-confirmed.
+Add to location and Remove from location; in Triage, Sort and Curate Selected
+too; in the Trash, Purge and Restore. After Select all every Batch op is
+confirmed first, by a dialog that says how many assets it takes, and Curate
+Selected is not offered; on picked assets only Purge and Restore, the Trash's
+own, are confirmed.
 _Avoid_: Bulk action, Mass action, Batch alone.
+
+**Move**:
+Putting an asset in a folder, which takes it out of the one it was in. Nothing
+else is a Move: an asset is added to an album or to a Location, and stays in
+its folder.
+_Avoid_: Move for an add to an album or a Location; File, Transfer.
+
+**Move to menu**:
+The Batch ops' menu of the places the Selection can go, opened by the button
+that reads "Move to…": Folder, Location and Album. Folder starts a Move,
+Location an Add to location and Album an Add to album. Its name is the menu's
+alone: the dialogs its Location and Album open, and the messages after them,
+say "add".
+_Avoid_: Move button, Destination menu, Add menu.
+
+**Recent destination**:
+A folder assets were last moved into from this browser, listed in the dialog
+where a Move's folder is chosen. Each Library has its own, and the server keeps
+none.
+_Avoid_: Recent folder, Last folder, Favorite.
 
 **Search text**:
 What the user types into the nav's quick search input, or the Advanced search's
