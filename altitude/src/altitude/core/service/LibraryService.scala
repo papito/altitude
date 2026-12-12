@@ -336,8 +336,7 @@ class LibraryService(val app: Altitude):
 
   /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs ([[onMatching]]) */
   def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
-    val result = onMatching("Restore", query, description)(restoreRecycledAssets)
-    BatchCounts(taken = result.restored.size, duplicates = result.duplicates.size)
+    onMatching("Restore", query, description)(restoreRecycledAssets).counts
 
   /** The recycled assets of a restore or a move that leave the Trash, and the `duplicates` that stay */
   private case class TrashExit(leaving: List[Asset], duplicates: List[Asset])
@@ -616,14 +615,17 @@ class LibraryService(val app: Altitude):
 
   /**
    * Purges the assets in the Trash among the IDs and answers how many it marked for purging. An ID that is not in the Trash, or
-   * is no asset of the Library, is left out, not refused; [[purgeable]] says beforehand which it would take.
+   * is no asset of the Library, is left out, not refused; [[idsInTrash]] says beforehand which it would take.
    */
   def purgeSelectedAssets(assetIds: Set[String]): Int =
     logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
     purge(Some(assetIds))
 
-  /** The assets among the IDs that a purge of them would take now ([[purgeSelectedAssets]]), which its confirmation is of */
-  def purgeable(assetIds: Set[String]): Set[String] = app.service.asset.getIdsToPurge(assetIds)
+  /**
+   * The assets among the IDs that are in the Trash now, without those marked for purging: what a purge of them would take
+   * ([[purgeSelectedAssets]]) and a restore would read ([[restoreRecycledAssets]]), which the confirmation of either is of
+   */
+  def idsInTrash(assetIds: Set[String]): Set[String] = app.service.asset.getIdsInTrash(assetIds)
 
   /**
    * Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed.
@@ -644,7 +646,7 @@ class LibraryService(val app: Altitude):
    */
   def countPurge(query: SearchQuery): PurgeCount =
     txManager.asReadOnly {
-      val assetIds = purgeable(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+      val assetIds = idsInTrash(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
       // A Trash with no stamped asset is held to a time before any recycle
       val latestRecycle = app.service.asset.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
       PurgeCount(assetIds.size, PurgeBound(digestOf(assetIds), latestRecycle))

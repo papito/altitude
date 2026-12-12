@@ -1,7 +1,6 @@
 package altitude.core.controller
 
 import altitude.test.TestContext
-
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,9 +9,11 @@ import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters.*
 import scala.meta.*
 import scala.util.matching.Regex
+
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -33,8 +34,6 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 import altitude.core.util.Sha256
-
-import scala.annotation.tailrec
 
 /**
  * One table over every route of `App.allRoutes`: who may call it, and how it answers another repository's IDs. A new route fails
@@ -275,14 +274,15 @@ import scala.annotation.tailrec
   }
 
   /**
-   * The probe of a route of a purge with one of the other repository's recycled assets picked and no search, beside an asset of
-   * the first repository that is not in the Trash
+   * The probe of a route that answers of the picked assets in the Trash alone (a purge's, and the dialog of a restore) with one
+   * of the other repository's recycled assets picked and no search, beside an asset of the first repository that is not in the
+   * Trash
    */
-  private def pickedPurgeProbe(fx: Fixtures, named: Map[String, String] = Map.empty): Probe =
+  private def pickedInTrashProbe(fx: Fixtures, named: Map[String, String] = Map.empty): Probe =
     Probe(
       200,
       body = text(named + (Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}")),
-      why = "a purge of picked assets leaves out those that are not in the repository's Trash, and its dialog counts none"
+      why = "picked assets that are not in the repository's Trash are left out of a purge, and of the dialog of one or a restore"
     )
 
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
@@ -735,7 +735,8 @@ import scala.annotation.tailrec
             Probe(404, body = text(of(BatchOp.AddToAlbum, Api.Field.TARGET_ID -> fx.album))),
             Probe(404, body = text(of(BatchOp.AddToLocation, Api.Field.TARGET_ID -> fx.location))),
             Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
-            pickedPurgeProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue))
+            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue)),
+            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue))
           )
     }.forMembers,
     probed(POST, "/htmx/batch/r/:repoId/move") {
@@ -745,19 +746,29 @@ import scala.annotation.tailrec
     }.needs(Permission.Organize),
     probed(POST, "/htmx/batch/r/:repoId/recycle")(fx => wholeSearchProbes(fx, ofBrowse))
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
-    probed(POST, "/htmx/batch/r/:repoId/restore")(fx => wholeSearchProbes(fx, ofTrash))
-      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/htmx/batch/r/:repoId/restore") {
+      fx =>
+        wholeSearchProbes(fx, ofTrash) ++ List(
+          Probe(404, body = text(Map(Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}"))),
+          Probe(
+            400,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+            why = "a target is an op's on a search, refused beside picked assets before any is read"
+          )
+        )
+    }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/purge") {
       fx =>
         // As a dialog that counted no asset hands it on, over every recycle: were another repository's asset matched, the purge
         // would be refused
         val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
         wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
-          pickedPurgeProbe(fx),
+          pickedInTrashProbe(fx),
           Probe(
             400,
             body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
-            why = "a target is an op's on a search, refused beside picked assets before any is read")
+            why = "a target is an op's on a search, refused beside picked assets before any is read"
+          )
         )
     }.needs(Permission.Purge),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
@@ -1429,8 +1440,8 @@ object RouteTableTests {
   /**
    * The ID-shaped `Api.Field` values the controller's method names, in its body and in every member of the controller,
    * `BaseController` or an object under `routes` that it reaches by name, transitively. A field aliasing part of `Api` (`private
-   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name over-approximates, so a field the route names without acting
-   * on it is one its row says it ignores.
+   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name
+   * over-approximates, so a field the route names without acting on it is one its row says it ignores.
    */
   def idFieldsOf(controller: String, method: String): Set[String] = {
     val members = routeMembers.filter(member => member.owner.forall(Set(controller, "BaseController").contains))
@@ -1463,8 +1474,7 @@ object RouteTableTests {
     require(start.nonEmpty, s"No method $method in $controller")
     reached(start, Set.empty)
       .flatMap {
-        member =>
-          member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
+        member => member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
       }
       .filter(isIdName)
   }

@@ -1,6 +1,6 @@
 /**
- * Where a Batch op goes: on picked assets to its action, or for a purge to the request for its confirmation
- * dialog (`altitude/static/js/assets/batch-op.js`), as any op's after Select all, from every event that starts one
+ * Where a Batch op goes: on picked assets to its action, or for a purge and a restore to the request for its
+ * confirmation dialog (`altitude/static/js/assets/batch-op.js`), as any op's after Select all, from every event that starts one
  * (`altitude/static/js/listeners/assets.js`, `albums.js`, `locations.js` and, for a sort, `triage.js`,
  * behind its button, `altitude/static/js/alpine/components/sort-out-of-triage.js`), and what the user is told
  * once an action on picked assets is done (`altitude/static/js/assets/asset-actions.js`). The listeners are the
@@ -43,7 +43,7 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { context } = await import("../../altitude/static/js/context.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
-const { requestBatchOpDialog, requestPickedPurgeDialog } =
+const { requestBatchOpDialog, requestPickedBatchOpDialog } =
     await import("../../altitude/static/js/assets/batch-op.js")
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
@@ -81,7 +81,6 @@ const app = {
     assetActions: noting(
         "moveAssets",
         "recycleAssets",
-        "restoreAssets",
         "sortAssets",
         "addAssetsToAlbum",
         "removeAssetsFromAlbum",
@@ -213,35 +212,45 @@ test("The dialog on picked assets is asked for with their IDs as one text, and n
     show("view=trashbin&folderId=trips&triaged=true&sort=filename0")
     pick("B", "A")
 
-    requestPickedPurgeDialog()
+    requestPickedBatchOpDialog(batchOps.purge)
 
     assert.deepEqual(dialogAsked(), { op: "purge", assetIds: "B,A" })
 })
 
-test("A purge asks for its dialog on picked assets, on everything after Select all, and never on the search with none picked", () => {
-    show("view=trashbin&folderId=trips")
-    const search = { view: "trashbin", folderId: "trips" }
+for (const [event, op] of [
+    [events.batchAssetsPurged, "purge"],
+    [events.batchAssetsRestored, "restore"],
+]) {
+    test(`A ${op} asks for its dialog on picked assets, on one alone too, on everything after Select all, and never on the search with none picked`, () => {
+        show("view=trashbin&folderId=trips")
+        const search = { view: "trashbin", folderId: "trips" }
 
-    pick("A", "B")
-    app.dispatch(events.batchAssetsPurged)
-    assert.deepEqual(dialogAsked(), { op: "purge", assetIds: "A,B" })
+        pick("A")
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), { op, assetIds: "A" })
 
-    asked = []
-    selection().selectAll()
-    selection().toggleExclusion("C")
-    app.dispatch(events.batchAssetsPurged)
-    assert.deepEqual(dialogAsked(), { op: "purge", ...search, exceptIds: "C" })
+        asked = []
+        pick("B")
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), { op, assetIds: "A,B" })
 
-    // The button is hidden then; the server refuses a request that names neither assets nor a view
-    asked = []
-    selection().reset()
-    app.dispatch(events.batchAssetsPurged)
-    assert.deepEqual(dialogAsked(), { op: "purge" })
-    assert.deepEqual(done, [])
-})
+        asked = []
+        selection().selectAll()
+        selection().toggleExclusion("C")
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), { op, ...search, exceptIds: "C" })
+
+        // The button is hidden then; the server refuses a request that names neither assets nor a view
+        asked = []
+        selection().reset()
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), { op })
+        assert.deepEqual(done, [])
+    })
+}
 
 /**
- * The events that start a Batch op on the Selection but a purge, which is confirmed on either form of it:
+ * The events that start a Batch op on the Selection but a purge and a restore, confirmed on either form of it:
  * what each carries, the action it is on picked assets with what that takes beside their IDs, and after
  * Select all the op with its target
  */
@@ -256,11 +265,6 @@ const starts = [
         event: events.batchAssetsRecycled,
         action: ["recycleAssets", {}],
         asks: { op: "recycle" },
-    },
-    {
-        event: events.batchAssetsRestored,
-        action: ["restoreAssets", {}],
-        asks: { op: "restore" },
     },
     {
         event: events.batchAssetsRemovedFromAlbum,
@@ -525,13 +529,6 @@ test("The actions on picked assets say what was done, with a number only where t
             "Assets moved to the trash bin",
         ],
         [
-            actions.restoreAssets,
-            {},
-            (ids) => ({ restored: ids, duplicates: [] }),
-            "Asset restored",
-            "2 assets restored",
-        ],
-        [
             actions.sortAssets,
             {},
             (ids) => ({ sorted: ids.length }),
@@ -577,13 +574,11 @@ test("The actions on picked assets say what was done, with a number only where t
 
     said = []
     answer = { restored: ["A"], duplicates: ["B", "C"] }
-    await actions.restoreAssets({ assetIds: ["A", "B", "C"] })
     await actions.moveAssets({
         folderId: "Summer",
         assetIds: ["A", "B", "C"],
     })
     assert.deepEqual(said, [
-        ["warning", `Asset restored; 2 not restored: ${why}`],
         ["warning", `Asset moved to folder "Summer"; 2 not moved: ${why}`],
     ])
 })

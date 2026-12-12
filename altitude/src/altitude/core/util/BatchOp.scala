@@ -10,8 +10,8 @@ import altitude.core.models.Permission
  * adds submit to the routes their dialogs use for picked assets, each a PUT; every other op's is a POST. `Const.batchOps` in
  * `static/js/constants.js` repeats the API values, for the page to ask for an op's dialog and to tell which op is done.
  *
- * A purge alone is confirmed on picked assets as well, since nothing brings its assets back: its dialog and its submit take their
- * IDs in place of a search.
+ * A purge and a restore, the Trash's own ops, are confirmed on picked assets as well: their dialog and their submits take the IDs
+ * in place of a search.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle, a restore and a move out of the Trash

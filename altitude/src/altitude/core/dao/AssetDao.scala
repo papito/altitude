@@ -53,8 +53,11 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime] = None): List[Asset]
 
-  /** The IDs of the assets [[getAssetsToPurge]] would read among these now, by the same tests, with no row locked */
-  def getIdsToPurge(assetIds: Set[String]): Set[String]
+  /**
+   * The IDs of the assets [[getAssetsToPurge]] and [[getAssetsToRestore]] would read among these now, by the same tests, with no
+   * row locked
+   */
+  def getIdsInTrash(assetIds: Set[String]): Set[String]
 
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
   def getIdsInFolders(folderIds: Set[String]): Set[String]

@@ -62,8 +62,9 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     `--viewport-gap`, `--list-row-gap`, …). Steps and size tokens (widths, heights, radii) are in rem; border widths,
     shadow offsets and server-set pixel sizes (`--face-box`, `--preview-box`) stay in px. A token JS reads as pixels is
     registered with `@property` as a `<length>`, so it computes to px (`--viewport-gap`).
-  - Radii: `--radius` for a rectangular box or control; `--radius-large` for a button and a toggle group's track (a
-    segment inside it `calc(var(--radius-large) - var(--space-1))`); `--radius-small` for a badge; the pill
+  - Radii: `--radius` for a rectangular box or control; `--radius-large` for a floating surface (a menu panel, the
+    popover dialog, the Batch op confirmation), a button and a toggle group's track (a segment inside it
+    `calc(var(--radius-large) - var(--space-1))`); `--radius-small` for a badge; the pill
     `--chip-border-radius` for a chip and a switch's track, except a chosen filter's chip (advanced search panel,
     filtered results title), a rectangular box with `--radius`; `--radius-xl` for the advanced search panel. Only a
     circle, a switch's knob or an avatar writes a radius in a rule, as a percentage.
@@ -76,7 +77,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     `-display`, in rem), never a px or em literal, `smaller` or a parent-relative size. `--font-size-base` is the
     body's; a control that does not inherit it (a button, a menu action) writes it. One size stands above the scale,
     `--font-size-empty-state`, the empty state's headline, which no other text takes.
-  - Weight: `--font-weight-bold`, `--font-weight-semibold` (buttons) or `--font-weight-medium`; `normal` resets one.
+  - Weight: `--font-weight-bold`, `--font-weight-semibold` (buttons, what the Batch op confirmation sets off) or
+    `--font-weight-medium`; `normal` resets one.
     Tracking: `--letter-spacing-wide`, `--letter-spacing-medium` (the brand) or `--letter-spacing-band` (the view band).
     Wrapping text's leading: `--line-height-text`; a large headline's: `--line-height-tight`.
   - Font: `--font`, set by `body`, or the monospace `--font-nav`, written only by the brand (nav and login page), the
@@ -409,8 +411,8 @@ Domain event chains:
 - `selectAllRequested` is a click on "Select all" or its key. Its listener cancels the event where the page takes it,
   the one event here that is answered, and `global.js` keeps the key from the browser by that answer (**Selection**).
 - The batch events (`batchAssets…`, and the two adds' `batchAddTo…Requested`), from a button or a drop, are handled by
-  their domain's listener through `startBatchOp`, which acts on picked assets at once, but for a purge, and after Select
-  all asks for the op's dialog, as a purge does on picked assets too (**Batch ops**).
+  their domain's listener through `startBatchOp`, which acts on picked assets at once, but for a purge and a
+  restore, and after Select all asks for the op's dialog, as those two do on picked assets too (**Batch ops**).
 - `sortOutOfTriageRequested` is a click on Triage's "Move … out of Triage" button; `js/listeners/triage.js` sorts the
   picked assets, or with none picked requests the Sort dialog for everything the results hold but the Exclusions
   (**Results title**, **Sort dialog**).
@@ -675,7 +677,8 @@ element. `modal.js` owns:
 The modal hosts bind visibility to the Alpine `modal` store (`x-show`) and trap focus with
 `x-trap.inert.noscroll.noreturn.noautofocus` (vendored `@alpinejs/focus`, registered by `registerHtmlCommonBindings()`
 in `js/stores/html-common.js`, local patches in `js/lib/README.md`); `noreturn` and `noautofocus` leave focus to
-`modal.js`. A general dialog that needs more room overrides `--modal-content-width` in its own CSS.
+`modal.js`. A general dialog that needs more room overrides `--modal-content-width` in its own CSS. One alone restyles
+the host around it, by `#modalContainer:has(…)`: the **Batch op confirmation**.
 
 Escape (`global.js`, whose header documents the order) closes one thing per press and consumes the key, so the
 browser's own Escape handling of the popover and menus never runs a second time and a background inline edit
@@ -722,8 +725,9 @@ client's copy of `Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared de
 confirmations tied to a control (folder, album, Location and category actions, People rename, password and delete
 dialogs) are popover dialogs; dialogs that need room (Add location's map, Add to album, merge, the user and Watch
 folder forms) and the confirmations of what acts on a whole set (Purge recycle bin; a Batch op on everything the
-results hold and a purge of picked assets: **Batch op confirmation**) are modal. View settings is the one **inline
-dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search panel**).
+results hold, a purge and a restore of picked assets: **Batch op confirmation**) are modal. View settings is the one
+**inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search
+panel**).
 
 A dialog the page already holds needs no request: a button with `data-app-open-dialog="#id"` names a `<template>`
 holding a `modal` fragment, which `js/fragments/dialog-openers.js` copies into the general modal and hydrates like a
@@ -1193,20 +1197,21 @@ confirms a Batch op on everything the results hold (the glossary's **Select all*
 Add to location, which the dialogs that pick their target confirm (last in this section; `BatchOp.Confirmed`; **An
 operation on a whole search** in `altitude/AGENTS.md`). It is a `modal` fragment for the general modal, served for every
 op, the adds too, by `POST /htmx/batch/r/:repoId/dialogs/confirm`. Every Batch op asks for it after Select all (**Batch
-ops**), the sort of a whole Triage search with nothing selected too (**Sort dialog**), and a purge on picked assets as
-well, since nothing brings them back: no purge runs unasked.
+ops**), the sort of a whole Triage search with nothing selected too (**Sort dialog**), and the Trash's own ops, a purge
+and a restore, on picked assets as well: neither runs unasked. A move of picked assets out of the Trash, a drop on a
+folder, asks nothing.
 
 - `js/assets/batch-op.js` is the one place it is requested, into the general modal:
-  `requestBatchOpDialog({ op, targetId })` over the results on show, `requestPickedPurgeDialog()` on picked assets. The
-  first request is a JSON body of texts: the op by its API value (`op`, `Const.batchOps`), the search whose
-  results are on show (`shownParams()`), the Exclusions (`exceptIds`, left out when there are none) and `targetId`, a
-  move's folder or the album or Location an add was dropped on. An add asked for by its button names no target, and a
-  removal's is in the search. The op's own three fields win over a parameter of the search with their name; the search
-  has none (`batch-op.test.mjs`), which is why a target is not named `folderId`, `albumId` or `locationId`. A member may
-  ask; the server refuses an op the account lacks the Permission for.
+  `requestBatchOpDialog({ op, targetId })` over the results on show, `requestPickedBatchOpDialog(op)` on picked assets.
+  The first request is a JSON body of texts: the op by its API value (`op`, `Const.batchOps`), the search whose results
+  are on show (`shownParams()`), the Exclusions (`exceptIds`, left out when there are none) and `targetId`, a move's
+  folder or the album or Location an add was dropped on. An add asked for by its button names no target, and a removal's
+  is in the search. The op's own three fields win over a parameter of the search with their name; the search has none
+  (`batch-op.test.mjs`), which is why a target is not named `folderId`, `albumId` or `locationId`. A member may ask; the
+  server refuses an op the account lacks the Permission for.
 - The request on picked assets is `op` and their IDs (`assetIds`, separated by commas) with nothing of the search, not
-  even the view: the server refuses the two together, and refuses picked assets for any op but a purge (**An operation
-  on a whole search** in `altitude/AGENTS.md`).
+  even the view: the server refuses the two together, and refuses picked assets for any op but a purge and a
+  restore (**An operation on a whole search** in `altitude/AGENTS.md`).
 - The request's source is the main page's footer (`#batchOpRequests`, `index.scala.html`), which holds the second copy
   of the Batch ops: an `htmx.ajax` POST needs one (**HTMX 4 conventions**), a button can leave with its results, and a
   drop has none. It declares `hx-json-enc`, and `hx-sync="replace"`: of two requests the last one's dialog opens, where
@@ -1215,9 +1220,10 @@ well, since nothing brings them back: no purge runs unasked.
 - **No dialog confirms an op on other assets than the page shows as selected.** The server can take its time, and the
   user and the page go on meanwhile. So the request is made with an `isStale` (**Modals**; `openWhileOnShow` of
   `batch-op.js`), which compares what the page showed then with what it shows now: the results (others each time a
-  search lands, the same search's too), the Selection's form, and the Exclusions or the picked assets. A purge's dialog
-  of picked assets is held to the same, and the adds' are asked for through it too (`requestPickedAssetsDialog`), their
-  form being filled only as it opens. Never ask for a dialog on the Selection with a plain `htmx.ajax`.
+  search lands, the same search's too), the Selection's form, and the Exclusions or the picked assets. The dialog
+  of a purge or a restore of picked assets is held to the same, and the adds' are asked for through it too
+  (`requestPickedAssetsDialog`), their form being filled only as it opens. Never ask for a dialog on the Selection with
+  a plain `htmx.ajax`.
   - As the answer lands: after any change, or with a search of the pane out (`isSearchOut`), whose results would close
     it at once, it opens nothing. It is asked for again where the press that asked still stands, over the same search
     with the Selection in the same form: an Exclusion marked or put back, the Exclusions cleared by Select all, an
@@ -1231,15 +1237,28 @@ well, since nothing brings them back: no purge runs unasked.
   made over. With a search in flight, or after one failed, the rest of the store is another search than the grid's,
   whose Exclusions would then go with it (**Search parameters**, the search on show).
 - One match on `BatchOp` in the template words every op: its title (`Const.UI`), what becomes of the assets, the action
-  and its color (success for Move, Restore and Sort, warning for Recycle and the two removals, error for Purge). A new op
-  is a case there, and a non-exhaustive match warning until it is one.
+  and its color (primary for Move, Restore and Sort, the dialog's main action; warning for Recycle and the two removals;
+  error for Purge). The sentences are markup (Twirl's `html"…"`, which escapes the text put into them): the number of
+  assets and the target's name in its quotation marks are `strong`, the root folder, the Exclusions and the picked
+  assets left out are not. A new op is a case there, and a non-exhaustive match warning until it is one.
+- It has a look of its own in the general modal, which `batch_confirm_dialog.css` gives the host while it holds
+  `#batchConfirm`, so every other dialog there keeps the shared one of `core.css`. The box is the popover dialog's
+  frosted surface (hairline, `--radius-large`, `--float-shadow`), centered in the window; one taller than the window
+  starts at its top and scrolls. The host's tokens are set again on it for the width, the padding (`--space-8`), the
+  title bar's height and a darker scrim, `--shadow-color` at 0.55. The title and the × line up with the text. Cancel
+  comes first and the action last, in the markup too, so Tab reaches them in that order, and the two share the width
+  equally, but for a label that needs more than its half ("Delete all 2431 permanently"): it stays on one line and takes
+  the rest from Cancel. In a window too narrow for both the action goes under Cancel. The style guide opens a specimen
+  that confirms nothing.
 - It states the exact number the op takes, with no thousands separator, as the results' total has none, and in the
   singular for one ("1 asset leaves Triage. Nothing puts it back."). An op with a target names it (`BatchOp.Target`: the
   folder, album or Location) and is never rendered without one; the root folder, "/" in the tree, is "the root folder"
   there. A move of a search of the Trash says besides that the assets leave it. With Exclusions it says how many stay as
   they are; the number it states is without them. Of picked assets it is how many are in the Trash, which can be fewer
-  than are picked: one restored or purged since it was picked is left out, and the dialog says how many are ("2 of the 3
-  you picked are no longer in the Trash.").
+  than are picked: one restored or purged since it was picked is left out, and a purge's dialog says how many are ("2 of
+  the 3 you picked are no longer in the Trash."). A restore's only asks ("Restore 189 assets?"): nothing of the
+  Exclusions, of those left out or of an asset whose content was imported again, which its message reports once it is
+  done.
 - Over no asset it is one sentence that there is nothing to do, with no field and no action; with none of the picked
   assets in the Trash any more it says that. Either way it declares `data-app-dialog-search-again`, and so do the adds'
   dialogs over nothing: the results on show still hold what the op was asked for, and without a new search every further
@@ -1276,14 +1295,17 @@ well, since nothing brings them back: no purge runs unasked.
 - One listener of `js/listeners/assets.js` ends every op, the sort too:
   - It reports the server's numbers, which can differ from the one the dialog stated, through `reportBatchOp`
     (`js/assets/asset-actions.js`), in the words of the same action on picked assets: one function words both, the
-    assets being "Assets" of picked ones and "1231 assets" here, a purge's on picked assets too. A move names its folder
-    ("the root folder" for that one, in both), a removal its album or Location. Duplicates left in the Trash make it a
-    warning that says how many. None taken is a warning too ("No assets restored"): the assets can have gone between the
-    dialog and the submit. A new op needs its words there.
-  - After a purge of picked assets (`assetIds` in the detail) what follows is what follows any action on given IDs that
-    takes them out of the view (`assetsLeftView`, **Nav refresh**): their cells leave the grid in place, they are
-    unpicked, what was picked since stays, and every count reloads, with no search. The cell of one the dialog left out
-    goes too, since that asset had left the Trash.
+    assets being "Assets" of picked ones and "1231 assets" here, those of a purge and a restore on picked assets too. A
+    move names its folder ("the root folder" for that one, in both), a removal its album or Location. Duplicates left in
+    the Trash make it a warning that says how many. None taken is a warning too ("No assets restored"): the assets can
+    have gone between the dialog and the submit. A new op needs its words there.
+  - After a purge or a restore of picked assets (`assetIds` in the detail) what follows is what follows any action on
+    given IDs that takes them out of the view (`assetsLeftView`, **Nav refresh**): their cells leave the grid in place,
+    they are unpicked, what was picked since stays, and every count reloads, with no search. The cell of one the dialog
+    left out goes too, since that asset had left the Trash.
+  - A restore of picked assets that left some in the Trash (`duplicates` above 0) says how many and not which, so no
+    cell can go: the picked ones are unpicked and the search runs again, as after an op on the whole results. With
+    anything selected since, on these results or on others, the grid and the Selection stay and the counts alone reload.
   - `wholeResultsTaken` is what follows an op on everything the results held. The Selection goes at once, as picked
     assets are unpicked once an action has taken them. The new results would clear it as they land, but until then "All
     1234 selected" would stand over the old cells, and a second op could be started from it.
@@ -1298,9 +1320,10 @@ well, since nothing brings them back: no purge runs unasked.
 - A refused or failed submit is the snackbar's, once, the dialog staying open to be submitted again (**Modals**) and the
   Selection as it was.
 - What it says of the assets and the hidden fields that name them are `includes/batch_assets`: the sentence for one or
-  for several, and that the Exclusions stay. A dialog of a Batch op over a whole search, or of a purge of picked assets,
-  writes them through it. The paragraph's one rule, for the adds' dialogs too, is in
-  `static/css/htmx/batch_confirm_dialog.css`.
+  for several, and that the Exclusions stay, which a restore leaves out (`saysExclusions`). A dialog of a Batch op over
+  a whole search, or of a purge or a restore of picked assets, writes them through it. The rule the paragraph shares
+  with the adds' dialogs is in `static/css/htmx/batch_confirm_dialog.css`; its size, and the breaking of a long name,
+  are the confirmation's alone.
 - **The adds** are asked for by the same request and answered with `htmx/add_to_album_dialog` or
   `htmx/add_to_location_dialog` in their form over a search (**Albums**, **Locations**). `includes/added_assets` says it
   there: "All 120 assets of these results are added.", the Exclusions after it, and "There is nothing to add." alone,
@@ -1318,7 +1341,7 @@ whole search** in `altitude/AGENTS.md`) is confirmed by the **Batch op confirmat
 Triage's button (**Results title**) asks for it with nothing selected and after Select all; picked assets take no dialog.
 
 - It says how many assets leave Triage and that nothing puts them back ("120 assets leave Triage. Nothing puts them
-  back."). The action is "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel. Its number is
+  back."). The action is "Move all 120 out of Triage" ("Move 1 out of Triage" for one), after Cancel. Its number is
   without the Exclusions: the button's "Move all 120 but 3 out of Triage" opens a dialog of 117.
 - After a sort no control stands for the button that asked, which has left with the results.
 - `js/listeners/triage.js` asks for it as any Batch op's is asked for (`requestBatchOpDialog`), so the dialog counts
@@ -1709,7 +1732,7 @@ Every Batch op but Curate Selected and the sort starts at `startBatchOp({ op, ta
 thumbnail, whose event escalates to the same batch event (**Event Flow**). It goes by the Selection's form:
 
 - Picked assets: `onPicked` is given their IDs and acts at once, or for the adds' buttons opens the dialog their target is
-  picked in. A purge's opens the **Batch op confirmation** on them, since nothing brings them back.
+  picked in. A purge's and a restore's open the **Batch op confirmation** on them.
 - After Select all there are no IDs, so it opens the **Batch op confirmation** over the results on show, and nothing
   changes, the Selection and its Exclusions included, until that is submitted and the op is done.
 
@@ -3009,22 +3032,23 @@ refreshes render their list in full when more than counts changed, as when a sor
 a Triaged folder or Location into Browse, so no mutation reloads a list of its own for that (**Folder asset counts**).
 Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebuilds with fresh counts.
 
-`js/assets/asset-actions.js` owns the move, recycle, sort, restore and membership flows on assets given by ID, and
+`js/assets/asset-actions.js` owns the move, recycle, sort and membership flows on assets given by ID, and
 `js/dragdrop/` the interact.js bindings; listeners reach them through `app.assetActions` /
 `app.searchDetailCoordinator`, and `FrontendApp` is the composition root that wires them. A recycle, a purge and a sort
 out of Triage end the same way (`assetsLeftView`): the cells leave the grid, which lowers the total, the assets are no
-longer picked (`unpickTaken`, as after every action; **Selection**), and every count reloads. A purge has no flow of its
-own there: its dialog sends it (**Batch op confirmation**), and the listener of the dialog's success calls
-`assetsLeftView`. A sort (`sortAssets`, `PUT /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server
-sorted, which the snackbar reports ("Moved 12 assets out of Triage", "Moved 1 asset out of Triage", and as a warning "No
-assets moved out of Triage"). It can be fewer than were asked, since an asset recycled or sorted meanwhile is left out;
-none of the asked ones is in Triage any longer, so every cell leaves all the same. A refusal is an error in the snackbar
-and nothing leaves. An op on a whole search takes no cell off the grid: it searches again, and is reported in the same
-words (**Batch op confirmation**). A restore answers `{restored, duplicates}`: an asset whose content was imported again
-after it was recycled stays in the Trash, so only the `restored` cells leave the grid and the snackbar warns about the
-rest. A move answers the same, since it takes an asset out of the Trash too: every cell but the `duplicates`' is moved
-(and leaves the grid in the Trash, or in a folder's results, Browse's or Triage's, the destination is outside of), the
-duplicates stay selected while the moved ones are deselected, and `reportLeftInTrash` words both snackbars.
+longer picked (`unpickTaken`, as after every action; **Selection**), and every count reloads. A purge and a restore have
+no flow of their own there: their dialog sends them (**Batch op confirmation**), and the listener of the dialog's
+success calls `assetsLeftView`, but for a restore that left some in the Trash. A sort (`sortAssets`, `PUT
+/api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the snackbar reports ("Moved 12
+assets out of Triage", "Moved 1 asset out of Triage", and as a warning "No assets moved out of Triage"). It can be fewer
+than were asked, since an asset recycled or sorted meanwhile is left out; none of the asked ones is in Triage any
+longer, so every cell leaves all the same. A refusal is an error in the snackbar and nothing leaves. An op on a whole
+search takes no cell off the grid: it searches again, and is reported in the same words (**Batch op confirmation**). An
+asset whose content was imported again after it was recycled stays in the Trash when it is restored, and the snackbar
+warns about it. So it does when it is moved, since a move takes an asset out of the Trash too: it answers `{restored,
+duplicates}`, and every cell but the `duplicates`' is moved (and leaves the grid in the Trash, or in a folder's results,
+Browse's or Triage's, the destination is outside of), the duplicates stay selected while the moved ones are deselected,
+and `reportLeftInTrash` words both snackbars.
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press

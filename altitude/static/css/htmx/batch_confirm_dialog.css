@@ -1,3 +1,41 @@
+/* The general modal while it holds a Batch op's confirmation: wider, its title and its × lined up with the text, the popover
+   dialog's frosted surface over a darker page. It is centered in the window by the box's auto margins, which a grid takes on
+   both axes and drops from a box taller than it, so that one starts at the top and scrolls */
+#modalContainer:has(#batchConfirm) {
+  --modal-content-width: 28rem;
+  --modal-content-padding: var(--space-8);
+  --modal-toolbar-height: 2.75rem;
+  --scrim-color: hsl(from var(--shadow-color) h s l / 0.55);
+  display: grid;
+  padding-block: var(--viewport-gap);
+}
+
+#modalContainer:has(#batchConfirm) .modal-box {
+  background: var(--popover-background-color);
+  backdrop-filter: var(--popover-backdrop-filter);
+  border: var(--border-hairline) var(--popover-border-color);
+  border-radius: var(--radius-large);
+  box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+
+#modalContainer:has(#batchConfirm) .modal-toolbar {
+  background: none;
+}
+
+#modalContainer:has(#batchConfirm) .modal-title {
+  padding-left: var(--modal-content-padding);
+  font-size: var(--font-size-large);
+}
+
+#modalContainer:has(#batchConfirm) .close-modal {
+  padding-right: var(--modal-content-padding);
+  font-size: var(--font-size-large);
+}
+
+#modalContent:has(#batchConfirm) {
+  padding-top: var(--space-3);
+}
+
 /* What a Batch op's dialog says of its assets, also where the two adds say it in their own (includes/added_assets) */
 #batchConfirm p,
 #addToAlbum p,
@@ -6,9 +44,26 @@
   line-height: var(--line-height-text);
 }
 
+/* A name can be 250 characters with nowhere to break */
+#batchConfirm p {
+  font-size: var(--font-size-medium);
+  overflow-wrap: anywhere;
+}
+
+#batchConfirm strong {
+  font-weight: var(--font-weight-semibold);
+}
+
 #batchConfirm .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
+  gap: var(--space-8);
+  margin-top: var(--space-9);
+}
+
+/* Equal halves, but for a label that needs more than its half, which stays on one line and takes the rest from Cancel. Where the
+   two do not fit side by side the action goes under Cancel */
+#batchConfirm .action-button {
+  flex: 1 1 0;
+  white-space: nowrap;
 }

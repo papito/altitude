@@ -28,7 +28,7 @@ import altitude.core.util.BatchOp
  * submits to. The submits here are those of every op but the sort, which is Triage's (`TriageController.sort`), and the two adds,
  * which submit to the routes their own dialogs use for picked assets.
  *
- * A purge, which nothing undoes, is confirmed on picked assets too, by the same dialog and the same submit: each takes their IDs
+ * A purge and a restore are confirmed on picked assets too, by the same dialog and the same submits: each takes their IDs
  * (`Api.Field.ASSET_IDS`) in place of a search. Every other op acts on picked assets with no dialog (`AssetController`), and is
  * refused here with them.
  */
@@ -39,13 +39,13 @@ class BatchController(using logger: Logger) extends BaseController:
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
    * submit sends back as hidden fields, the search's filters and Exclusions, a move's folder and what holds a purge to the assets
    * counted ([[overTrash]]). It only reads, and is a POST because the Exclusions may be too many for a URL. The body names the op
-   * (`Api.Field.OP`), the search and its Exclusions (`BatchOpForm.wholeSearch`), and a move's folder; a search's other
-   * parameters (sort, grouping, layout, paging) narrow nothing and are ignored, so the client sends its search parameters as they
-   * are. A map area (`bbox`) narrows whenever it is sent, in either layout, unlike the map layout of the results, which counts
-   * the whole search behind the crowded-pin panel.
+   * (`Api.Field.OP`), the search and its Exclusions (`BatchOpForm.wholeSearch`), and a move's folder; a search's other parameters
+   * (sort, grouping, layout, paging) narrow nothing and are ignored, so the client sends its search parameters as they are. A map
+   * area (`bbox`) narrows whenever it is sent, in either layout, unlike the map layout of the results, which counts the whole
+   * search behind the crowded-pin panel.
    *
-   * A purge's body may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog then counts and
-   * hands on those in the Trash ([[overPicked]]).
+   * The body of a purge or a restore may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog
+   * then counts and hands on those in the Trash ([[overPicked]]).
    *
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
    * the album or the Location too, as a drop on one does, which the form then shows chosen.
@@ -65,8 +65,10 @@ class BatchController(using logger: Logger) extends BaseController:
       requireAnyOf(request, op.apiValue)(op.anyOf*)
 
       htmlResponse(op match
-        // A purge alone takes picked assets; a search is read for any other op, which refuses them
-        case BatchOp.Purge => pickedIn(form).map(overPicked).getOrElse(overTrash(form))
+        // These two take picked assets; a search is read for any other op, which refuses them
+        case BatchOp.Purge => pickedIn(form, BatchOp.Purge).map(overPicked(BatchOp.Purge, _)).getOrElse(overTrash(form))
+        case BatchOp.Restore =>
+          pickedIn(form, BatchOp.Restore).map(overPicked(BatchOp.Restore, _)).getOrElse(overSearch(op, form))
         case _ => overSearch(op, form))
     }
 
@@ -93,8 +95,14 @@ class BatchController(using logger: Logger) extends BaseController:
   @requirePermission(BatchOp.Restore.anyOf*)
   @cask.post(f"/$prefix/r/:repoId/restore")
   def restore(repoId: String)(using request: Request): Response[String] =
-    submitted(BatchOp.Restore) {
-      (_, search) => App.altitude.service.library.restoreMatching(search.query, search.scope.description)
+    answering {
+      val form = unscrubbedJson.get
+      val library = App.altitude.service.library
+      batchOpResponse(pickedIn(form, BatchOp.Restore) match
+        case Some(assetIds) => library.restoreRecycledAssets(assetIds).counts
+        case None =>
+          val search = BatchOpForm.wholeSearch(form, BatchOp.Restore)
+          library.restoreMatching(search.query, search.scope.description))
     }
 
   @requireLogin()
@@ -104,7 +112,7 @@ class BatchController(using logger: Logger) extends BaseController:
     answering {
       val form = unscrubbedJson.get
       val library = App.altitude.service.library
-      val purged = pickedIn(form) match
+      val purged = pickedIn(form, BatchOp.Purge) match
         case Some(assetIds) => library.purgeSelectedAssets(assetIds)
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
@@ -134,8 +142,9 @@ class BatchController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The submit of an op but the purge: `run` acts on what the search of the dialog's hidden fields matches by then, so the
-   * numbers answered may be more or fewer than the dialog stated. A refusal is plain text, and the op has then changed nothing.
+   * The submit of an op that takes a search alone: `run` acts on what the search of the dialog's hidden fields matches by then,
+   * so the numbers answered may be more or fewer than the dialog stated. A refusal is plain text, and the op has then changed
+   * nothing.
    */
   private def submitted(op: BatchOp.Confirmed)(run: (ujson.Obj, WholeSearch) => BatchCounts)(using
       request: Request): Response[String] =
@@ -145,23 +154,24 @@ class BatchController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The picked assets the form of a purge names in place of a search, each ID a UUID and at least one; none for a form with no
-   * such field, which names a search (`BatchOpForm.namesPickedAssets`)
+   * The picked assets the form of a purge or a restore names in place of a search, each ID a UUID and at least one; none for a
+   * form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
    */
-  private def pickedIn(form: ujson.Obj): Option[Set[String]] =
-    Option.when(BatchOpForm.namesPickedAssets(form, BatchOp.Purge))(selectionIds(form))
+  private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
+    Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
 
   /**
-   * The dialog of a purge of picked assets. It is of those in the Trash now: it states how many they are, hands their IDs alone
-   * to the submit, and says how many of the picked ones are no longer there. One restored since it was picked can be back in the
-   * Trash by the submit, and handed on it would be purged beyond the number confirmed. An ID of another Library is left out as an
-   * ID of no asset is, so it tells nothing. The page knows which assets it asked for, and unpicks them all.
+   * The dialog of a purge or a restore of picked assets. It is of those in the Trash now: it states how many they are and hands
+   * their IDs alone to the submit, and a purge's says how many of the picked ones are no longer there. One restored since it was
+   * picked can be back in the Trash by the submit, and handed on it would be purged beyond the number confirmed. An ID of another
+   * Library is left out as an ID of no asset is, so it tells nothing. The page knows which assets it asked for, and unpicks them
+   * all.
    */
-  private def overPicked(assetIds: Set[String]): Html =
-    val inTrash = App.altitude.service.library.purgeable(assetIds)
-    logger.debug(s"Dialog of ${BatchOp.Purge.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash")
+  private def overPicked(op: BatchOp.Confirmed, assetIds: Set[String]): Html =
+    val inTrash = App.altitude.service.library.idsInTrash(assetIds)
+    logger.debug(s"Dialog of ${op.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash")
     htmx.html.batch_confirm_dialog(
-      BatchOp.Purge,
+      op,
       count = inTrash.size,
       assets = Seq(Api.Field.ASSET_IDS -> inTrash.mkString(",")),
       exceptIds = Set.empty,

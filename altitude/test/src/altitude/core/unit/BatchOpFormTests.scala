@@ -161,8 +161,7 @@ import altitude.core.util.Sha256
     val unknown = List("", " ", "Triage", "trash", "repository ")
       .map(view => ujson.Obj(fields.VIEW -> view, fields.FOLDER_ID -> "trips"))
     for (op <- BatchOp.values; form <- ujson.Obj() :: inTrips :: unknown) withClue(s"$op, $form: ") {
-      intercept[ValidationException](BatchOpForm.wholeSearch(form, op)).message should startWith(
-        s"${fields.VIEW} must be one of")
+      intercept[ValidationException](BatchOpForm.wholeSearch(form, op)).message should startWith(s"${fields.VIEW} must be one of")
     }
   }
 
@@ -203,9 +202,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each op that takes picked assets in place of a search (a purge and the two adds), a form with `assetIds`, its field
-     * holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each parameter but the
-     * layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
+     * For each op that takes picked assets in place of a search (a purge, a restore and the two adds), a form with `assetIds`,
+     * its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each parameter
+     * but the layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
      *
      * Assertions:
      *
@@ -225,8 +224,10 @@ import altitude.core.util.Sha256
     (ofSearch should contain).allOf(fields.VIEW, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
     val ownFields = Map(
       BatchOp.Purge -> Set.empty[String],
+      BatchOp.Restore -> Set.empty[String],
       BatchOp.AddToAlbum -> Set(Api.Field.Album.ALBUM_ID),
-      BatchOp.AddToLocation -> Set(Api.Field.Location.LOCATION_ID, fields.TRIAGED))
+      BatchOp.AddToLocation -> Set(Api.Field.Location.LOCATION_ID, fields.TRIAGED)
+    )
 
     for ((op, own) <- ownFields) withClue(s"$op: ") {
       for (ids <- List[ujson.Value](picked, "", ujson.Arr(picked), ujson.Null)) withClue(s"$ids: ") {

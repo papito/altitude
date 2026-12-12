@@ -1,6 +1,7 @@
 package altitude.core.routes
 
 import java.time.LocalDateTime
+
 import scala.util.Try
 
 import altitude.core.Api
@@ -124,7 +125,7 @@ object BatchOpForm:
 
   /**
    * Whether a form names picked assets (`Api.Field.ASSET_IDS`) in place of a whole search. A route of an op that takes either (a
-   * purge, and the submits of the two adds) asks this before it reads anything else, and then reads the IDs or the
+   * purge, a restore, and the submits of the two adds) asks this before it reads anything else, and then reads the IDs or the
    * [[wholeSearch]].
    *
    * The field tells by being there, whatever it holds, so an empty or a malformed list is refused as a list and never read as a

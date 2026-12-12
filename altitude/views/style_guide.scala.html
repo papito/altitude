@@ -234,8 +234,8 @@
              hover); the pressed segment of a toggle group sits on <code>--soft-shadow</code>. A floating surface is
              lit by the sheen too and floats on <code>--float-shadow</code>; a focused field is ringed by
              <code>--field-focus-shadow</code>, its edge in the accent.
-             A rectangular box or control rounds its corners with <code>--radius</code>, a button and a toggle group's
-             track with <code>--radius-large</code> (a segment inside the track with the track's radius less its
+             A rectangular box or control rounds its corners with <code>--radius</code>, a floating surface, a button and a
+             toggle group's track with <code>--radius-large</code> (a segment inside the track with the track's radius less its
              padding), a badge with <code>--radius-small</code>, and a chip is a pill, <code>--chip-border-radius</code>
              (a chosen filter's chip, in the advanced search panel and a filtered search's results title, is a
              rectangular box, <code>--radius</code>);
@@ -942,6 +942,35 @@
              tooltip; the script that takes the pick re-checks the options and swaps the glyph.</p>
           @* js/style-guide.js builds both controls here, with the functions the explorer lists build theirs with *@
           <div class="sg-row" id="styleGuideMenuSpecimens"></div>
+          <p>The confirmation of a Batch op (<code>#batchConfirm</code>, <code>htmx/batch_confirm_dialog</code>), which Select
+             all leads to, opens in the modal host with a look of its own there: the popover dialog's frosted surface,
+             hairline and <code>--float-shadow</code>, centered in the window over a page darkened by
+             <code>--shadow-color</code> at 0.55, its text 28rem wide and padded by <code>--space-8</code>, the title and the
+             × in <code>--font-size-large</code> in line with the text. The message, <code>--space-3</code> under the title
+             bar, is in <code>--font-size-medium</code>, the number of assets and the name of the folder, album or Location
+             semibold. <code>--space-9</code> below it Cancel, then the action, share the width equally,
+             <code>--space-8</code> apart, a label too long for its half taking what it needs to stay on one line. The action is <code>.primary</code> for Move, Restore and Move out of Triage,
+             <code>.warning</code> for Recycle and the two removals and <code>.error</code> for Purge. The button opens one
+             that confirms nothing.</p>
+          @* The real dialog's form would submit, so this one is its markup with nothing to send: both buttons close it. It
+             takes the real one's ID, which its rules are scoped by; the template keeps it off the page until it opens *@
+          <div class="sg-row">
+            <button type="button" id="styleGuideBatchConfirmBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideBatchConfirmDialog">Batch op confirmation</button>
+          </div>
+          <template id="styleGuideBatchConfirmDialog">
+            <div id="batchConfirm"
+                 x-data
+                 data-app-fragment="modal"
+                 data-app-modal-title="Move to folder"
+                 data-app-dialog-return-focus="#styleGuideBatchConfirmBtn">
+              <p><strong>1234 assets</strong> move to folder <strong>"Summer"</strong>.</p>
+              <div class="actions">
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+                <button type="button" class="action-button primary" x-on:click="$store.modal.close()">Move all 1234</button>
+              </div>
+            </div>
+          </template>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and

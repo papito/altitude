@@ -239,8 +239,8 @@ An operation on the Selection: Move, Recycle, Add to album, Remove from album,
 Add to location, Remove from location and Curate Selected; in the Trash, Purge
 and Restore; in Triage, Sort. After Select all every Batch op is confirmed
 first, by a dialog that says how many assets it takes, and Curate Selected is
-not offered; on picked assets only Purge is confirmed, since nothing brings
-back what it deletes.
+not offered; on picked assets only Purge and Restore, the Trash's own, are
+confirmed.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Search text**:

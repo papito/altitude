@@ -348,7 +348,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     }
     lockWhere((picked + bounded, pickedValues ++ stamp), isRecycled = Some(true), triagedOnly = false)
 
-  override def getIdsToPurge(assetIds: Set[String]): Set[String] =
+  override def getIdsInTrash(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
 
     val (condition, values) = changeable(among(assetIds), isRecycled = Some(true), triagedOnly = false)
@@ -474,8 +474,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   /**
    * Which rows a library operation may change: the repository's completed, unpurged assets that `selection` picks, in the state
-   * asked for; the condition and its bind values. What an operation locks and what is read of it beforehand are told by this
-   * one condition. The flags are SQL literals, which each engine reads as its own boolean, so no bind value differs by engine.
+   * asked for; the condition and its bind values. What an operation locks and what is read of it beforehand are told by this one
+   * condition. The flags are SQL literals, which each engine reads as its own boolean, so no bind value differs by engine.
    */
   private def changeable(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): (String, List[Any]) =
     val recycledFilter = isRecycled.fold("")(flag => s"AND ${FieldConst.Asset.IS_RECYCLED} = ${if flag then "TRUE" else "FALSE"}")

@@ -20,7 +20,7 @@ let opened = []
 let done = []
 /** What the user was told, each as its type and its text */
 let said = []
-/** The picked assets the server no longer finds in the Trash, which it leaves out of a purge's dialog */
+/** The picked assets the server no longer finds in the Trash, which it leaves out of the dialog of a purge or a restore */
 let leftTrash = []
 /** Whether the server finds no asset for an op on everything the results hold */
 let findsNone = false
@@ -208,7 +208,7 @@ const dialogs = {
 
 /**
  * The form the server answers a request for a dialog with. Of picked assets it has the field for their IDs,
- * which holds those of a purge's request that are still in the Trash. Of no asset, picked or matched, it has
+ * which holds those of the request of a purge or a restore that are still in the Trash. Of no asset, picked or matched, it has
  * no field, and says that the results are to be searched for again
  */
 function dialogFor({ values, url }) {
@@ -551,6 +551,7 @@ const pickedRequests = [
     events.batchAddToAlbumRequested,
     events.batchAddToLocationRequested,
     events.batchAssetsPurged,
+    events.batchAssetsRestored,
 ]
 
 for (const event of pickedRequests) {
@@ -965,144 +966,211 @@ test("An op's late answer searches again on other results where nothing is selec
     assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
 })
 
-test("A purge of picked assets sends nothing to delete them until its dialog is submitted, and a refusal leaves them picked", async () => {
+/** The ops confirmed on picked assets, each with its event and what is said of it over two assets, one and none */
+const onPicked = [
+    {
+        op: "purge",
+        event: events.batchAssetsPurged,
+        two: "2 assets permanently deleted",
+        one: "Asset permanently deleted",
+        none: "No assets permanently deleted",
+    },
+    {
+        op: "restore",
+        event: events.batchAssetsRestored,
+        two: "2 assets restored",
+        one: "Asset restored",
+        none: "No assets restored",
+    },
+]
+
+/** The op of `event` on picked A and B asks for its dialog over the Trash, which opens */
+async function openOnPicked(event) {
     at("view=trashbin")
     selection().select("A")
     selection().select("B")
-    app.dispatch(events.batchAssetsPurged)
-    assert.deepEqual(
-        out.map(({ url }) => url),
-        ["/htmx/batch/r/library/dialogs/confirm"],
-    )
-
-    await answer()
-    assert.equal(isOpen(), true)
-    assert.equal(opened[0].asked.assetIds, "A,B")
-    assert.deepEqual(out, [])
-    assert.deepEqual(done, [])
-
-    await answer(submit(), { status: 403 })
-    assert.equal(isOpen(), true)
-    assert.deepEqual(selection().toArray(), ["A", "B"])
-    assert.deepEqual(done, [])
-})
-
-test("A purge's answer takes those its dialog named off the grid and the Selection, whatever was picked since, and searches for nothing", async () => {
-    for (const { meanwhile, picked, isAll = false } of [
-        { meanwhile: () => {}, picked: [] },
-        {
-            meanwhile: () => {
-                closeModal()
-                selection().select("C")
-            },
-            picked: ["C"],
-        },
-        {
-            meanwhile: () => {
-                closeModal()
-                at("view=repository")
-                selection().select("C")
-                selection().select("D")
-            },
-            picked: ["C", "D"],
-        },
-        {
-            meanwhile: () => {
-                closeModal()
-                selection().selectAll()
-            },
-            picked: [],
-            isAll: true,
-        },
-    ]) {
-        at("view=trashbin")
-        selection().select("A")
-        selection().select("B")
-        app.dispatch(events.batchAssetsPurged)
-        await answer()
-        const request = submit()
-        meanwhile()
-        done = []
-        said = []
-        await answer(request, { header: { taken: 2, duplicates: 0 } })
-
-        assert.equal(isOpen(), false)
-        assert.deepEqual(selection().toArray(), picked)
-        assert.equal(selection().isAll, isAll)
-        assert.deepEqual(searches(), [])
-        assert.deepEqual(said, [["success", "2 assets permanently deleted"]])
-        // The counts with no search beside them, so the assets are named
-        assert.deepEqual(
-            done.find(([name]) => name === "reloadLocationCounts"),
-            ["reloadLocationCounts", { assetIds: ["A", "B"] }],
-        )
-    }
-})
-
-/** A purge of picked A and B asks for its dialog over the Trash, which opens */
-async function openPurge() {
-    at("view=trashbin")
-    selection().select("A")
-    selection().select("B")
-    app.dispatch(events.batchAssetsPurged)
+    app.dispatch(event)
     await answer()
     assert.equal(isOpen(), true)
     return opened.at(-1)
 }
 
-test("A purge whose dialog left an asset out sends the others alone, and its answer takes every picked one off the grid and the Selection", async () => {
-    leftTrash = ["A"]
-    const formEl = await openPurge()
-    const field = () => formEl.fields['input[name="assetIds"]'].value
-    assert.equal(field(), "B")
+for (const { op, event, two, one, none } of onPicked) {
+    test(`A ${op} of picked assets sends nothing to carry it out until its dialog is submitted, and a refusal leaves them picked`, async () => {
+        at("view=trashbin")
+        selection().select("A")
+        selection().select("B")
+        app.dispatch(event)
+        assert.deepEqual(
+            out.map(({ url }) => url),
+            ["/htmx/batch/r/library/dialogs/confirm"],
+        )
 
-    const request = submit()
-    assert.equal(field(), "B")
-    await answer(request, { header: { taken: 1, duplicates: 0 } })
+        await answer()
+        assert.equal(isOpen(), true)
+        assert.equal(opened[0].asked.assetIds, "A,B")
+        assert.deepEqual(out, [])
+        assert.deepEqual(done, [])
 
-    assert.equal(selection().isEmpty, true)
-    assert.deepEqual(said, [["success", "Asset permanently deleted"]])
-    assert.deepEqual(
-        done.find(([name]) => name === "reloadLocationCounts"),
-        ["reloadLocationCounts", { assetIds: ["A", "B"] }],
-    )
-    assert.deepEqual(searches(), [])
-})
+        await answer(submit(), { status: 403 })
+        assert.equal(isOpen(), true)
+        assert.deepEqual(selection().toArray(), ["A", "B"])
+        assert.deepEqual(done, [])
+    })
 
-test("A purge of picked assets that took one of them, or none, says the server's number, and every picked one leaves all the same", async () => {
-    for (const [taken, message] of [
-        [1, ["success", "Asset permanently deleted"]],
-        [0, ["warning", "No assets permanently deleted"]],
-    ]) {
-        said = []
-        await openPurge()
-        await answer(submit(), { header: { taken, duplicates: 0 } })
+    test(`A ${op}'s answer takes those its dialog named off the grid and the Selection, whatever was picked since, and searches for nothing`, async () => {
+        for (const { meanwhile, picked, isAll = false } of [
+            { meanwhile: () => {}, picked: [] },
+            {
+                meanwhile: () => {
+                    closeModal()
+                    selection().select("C")
+                },
+                picked: ["C"],
+            },
+            {
+                meanwhile: () => {
+                    closeModal()
+                    at("view=repository")
+                    selection().select("C")
+                    selection().select("D")
+                },
+                picked: ["C", "D"],
+            },
+            {
+                meanwhile: () => {
+                    closeModal()
+                    selection().selectAll()
+                },
+                picked: [],
+                isAll: true,
+            },
+        ]) {
+            await openOnPicked(event)
+            const request = submit()
+            meanwhile()
+            done = []
+            said = []
+            await answer(request, { header: { taken: 2, duplicates: 0 } })
 
-        assert.deepEqual(said, [message])
+            assert.equal(isOpen(), false)
+            assert.deepEqual(selection().toArray(), picked)
+            assert.equal(selection().isAll, isAll)
+            assert.deepEqual(searches(), [])
+            assert.deepEqual(said, [["success", two]])
+            // The counts with no search beside them, so the assets are named
+            assert.deepEqual(
+                done.find(([name]) => name === "reloadLocationCounts"),
+                ["reloadLocationCounts", { assetIds: ["A", "B"] }],
+            )
+        }
+    })
+
+    test(`A ${op} whose dialog left an asset out sends the others alone, and its answer takes every picked one off the grid and the Selection`, async () => {
+        leftTrash = ["A"]
+        const formEl = await openOnPicked(event)
+        const field = () => formEl.fields['input[name="assetIds"]'].value
+        assert.equal(field(), "B")
+
+        const request = submit()
+        assert.equal(field(), "B")
+        await answer(request, { header: { taken: 1, duplicates: 0 } })
+
         assert.equal(selection().isEmpty, true)
+        assert.deepEqual(said, [["success", one]])
+        assert.deepEqual(
+            done.find(([name]) => name === "reloadLocationCounts"),
+            ["reloadLocationCounts", { assetIds: ["A", "B"] }],
+        )
         assert.deepEqual(searches(), [])
+    })
+
+    test(`A ${op} of picked assets that took one of them, or none, says the server's number, and every picked one leaves all the same`, async () => {
+        for (const [taken, message] of [
+            [1, ["success", one]],
+            [0, ["warning", none]],
+        ]) {
+            said = []
+            await openOnPicked(event)
+            await answer(submit(), { header: { taken, duplicates: 0 } })
+
+            assert.deepEqual(said, [message])
+            assert.equal(selection().isEmpty, true)
+            assert.deepEqual(searches(), [])
+        }
+    })
+
+    test(`A ${op} with none of the picked assets in the Trash any more searches for its results again once its dialog closes, and not before`, async () => {
+        leftTrash = ["A", "B"]
+        // A later search that failed is not the one on show
+        await openOnPicked(event)
+        searchParams().merge({ folderId: "summer" })
+        await turn()
+        assert.deepEqual(searches(), [])
+
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), ["view=trashbin"])
+        assert.deepEqual(said, [])
+
+        // The results land, and nothing is left to take: no other search follows
+        failAll()
+        land("view=trashbin")
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), [])
+    })
+}
+
+const STAYED = "1 not restored: an asset with the same content exists"
+
+test("A restore of picked assets that left some in the Trash unpicks them and searches again, since the answer does not say which stayed", async () => {
+    for (const [taken, message] of [
+        [1, `Asset restored; ${STAYED}`],
+        [0, STAYED],
+    ]) {
+        for (const meanwhile of [() => {}, () => closeModal()]) {
+            said = []
+            done = []
+            failAll()
+            await openOnPicked(events.batchAssetsRestored)
+            const request = submit()
+            meanwhile()
+            await answer(request, { header: { taken, duplicates: 1 } })
+
+            assert.equal(isOpen(), false)
+            assert.equal(selection().isEmpty, true)
+            assert.deepEqual(searches(), ["view=trashbin"])
+            assert.deepEqual(said, [["warning", message]])
+            // The search renders every cell anew, so no TODO row is read beside it
+            assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+        }
     }
 })
 
-test("A purge with none of the picked assets in the Trash any more searches for its results again once its dialog closes, and not before", async () => {
-    leftTrash = ["A", "B"]
-    // A later search that failed is not the one on show
-    await openPurge()
-    searchParams().merge({ folderId: "summer" })
-    await turn()
-    assert.deepEqual(searches(), [])
+test("That restore's late answer keeps what was selected since, on the same results too, with the grid, and reloads the counts alone", async () => {
+    for (const select of [
+        () => selection().select("C"),
+        () => selection().selectAll(),
+        () => {
+            at("view=repository")
+            selection().select("C")
+        },
+    ]) {
+        done = []
+        await openOnPicked(events.batchAssetsRestored)
+        const request = submit()
+        closeModal()
+        select()
+        // Picked beside A and B on the same results, C alone is left
+        const { isAll } = selection()
+        await answer(request, { header: { taken: 1, duplicates: 1 } })
 
-    closeModal()
-    await turn()
-    assert.deepEqual(searches(), ["view=trashbin"])
-    assert.deepEqual(said, [])
-
-    // The results land, and nothing is left to purge: no other search follows
-    failAll()
-    land("view=trashbin")
-    closeModal()
-    await turn()
-    assert.deepEqual(searches(), [])
+        assert.equal(selection().isAll, isAll)
+        assert.deepEqual(selection().toArray(), isAll ? [] : ["C"])
+        assert.deepEqual(searches(), [])
+        assert.deepEqual(done, [["refreshCounts", undefined]])
+    }
 })
 
 test("That search does not follow where other results landed or are on their way, and after no dialog that has something to purge", async () => {
@@ -1115,7 +1183,7 @@ test("That search does not follow where other results landed or are on their way
             closeModal()
         },
     ]) {
-        await openPurge()
+        await openOnPicked(events.batchAssetsPurged)
         meanwhile()
         await turn()
         assert.equal(isOpen(), false)
@@ -1125,7 +1193,7 @@ test("That search does not follow where other results landed or are on their way
 
     for (const left of [[], ["A"]]) {
         leftTrash = left
-        await openPurge()
+        await openOnPicked(events.batchAssetsPurged)
         closeModal()
         await turn()
         assert.deepEqual(searches(), [])

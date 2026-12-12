@@ -295,9 +295,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getLatestRecycle
     }
 
-  def getIdsToPurge(assetIds: Set[String]): Set[String] =
+  def getIdsInTrash(assetIds: Set[String]): Set[String] =
     txManager.asReadOnly {
-      dao.getIdsToPurge(assetIds)
+      dao.getIdsInTrash(assetIds)
     }
 
   def getIdsInFolders(folderIds: Set[String]): Set[String] =

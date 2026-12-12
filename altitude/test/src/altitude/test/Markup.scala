@@ -9,9 +9,16 @@ object Markup {
       case (read, (entity, character)) => read.replace(entity, character)
     }
 
-  /** What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma or a period */
+  /**
+   * What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma, a period or a question
+   * mark
+   */
   def plain(html: String): String =
-    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,])", "$1").trim)
+    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,?])", "$1").trim)
+
+  /** The text of each strong element, in their order */
+  def strongIn(html: String): List[String] =
+    "<strong>(.*?)</strong>".r.findAllMatchIn(html).map(strong => unescaped(strong.group(1))).toList
 
   /** The hidden fields by name, in their order, each value as a form would send it */
   def hiddenFieldsOf(html: String): List[(String, String)] =

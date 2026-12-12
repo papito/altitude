@@ -55,6 +55,8 @@ class AssetController(using logger: Logger) extends BaseController:
       jsonResponse(ujson.Obj())
     }
 
+  // For API clients, as the purge below is: the page confirms a restore of picked assets first, whose dialog submits to
+  // `BatchController.restore`
   @requireLogin()
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.put(f"/$prefix/r/:repoId/restore")

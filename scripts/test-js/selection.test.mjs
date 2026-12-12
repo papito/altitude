@@ -855,8 +855,9 @@ function actionsIn(view) {
 
 /**
  * Each action on given assets: the view it is taken in, its call, the server's answer, and whether the
- * cells of the assets it took leave the grid. A purge's request is its dialog's, whose answer the listener
- * hands to `assetsLeftView`
+ * cells of the assets it took leave the grid. The request of a purge and of a restore is its dialog's, whose
+ * answer the listener hands to `assetsLeftView`, but for a restore that left some in the Trash
+ * (`batch-op-dialog.test.mjs`)
  */
 const ACTIONS = [
     {
@@ -890,20 +891,13 @@ const ACTIONS = [
         leaves: true,
     },
     {
-        name: "A purge",
+        name: "A purge or a restore",
         view: "trashbin",
         act: async (actions, assetIds) => {
             await request()
             actions.assetsLeftView(assetIds)
         },
         answer: () => ({}),
-        leaves: true,
-    },
-    {
-        name: "A restore",
-        view: "trashbin",
-        act: (actions, assetIds) => actions.restoreAssets({ assetIds }),
-        answer: (assetIds) => ({ restored: assetIds, duplicates: [] }),
         leaves: true,
     },
     {

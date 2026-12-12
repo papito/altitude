@@ -9,8 +9,8 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 /**
  * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
  * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
- * with no confirmation, but for a purge, which asks for the op's dialog on them
- * (`requestPickedPurgeDialog`). After Select all there are no IDs to name, so the server is asked to
+ * with no confirmation, but for a purge and a restore, which ask for the op's dialog on them
+ * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
  * confirm the op on everything the results hold instead (`requestBatchOpDialog`), and nothing changes
  * until its dialog is submitted.
  */
@@ -38,13 +38,13 @@ export function requestBatchOpDialog({ op, targetId }) {
 }
 
 /**
- * Opens the same dialog for a purge of the picked assets. It is the one op confirmed on them, since nothing
- * brings its assets back: the server takes them for no other. The request names them by their IDs and has
- * nothing of the search, since the server refuses the two together.
+ * Opens the same dialog for a purge or a restore of the picked assets, the ops confirmed on them: the server
+ * takes them for no other. The request names them by their IDs and has nothing of the search, since the
+ * server refuses the two together.
  */
-export function requestPickedPurgeDialog() {
+export function requestPickedBatchOpDialog(op) {
     return requestConfirmation(() => ({
-        op: Const.batchOps.purge,
+        op,
         assetIds: selectedAssets().toArray().join(","),
     }))
 }

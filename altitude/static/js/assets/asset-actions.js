@@ -20,7 +20,7 @@ const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
  * the action took an excluded asset alone, or started on picked assets before Select all, and
  * unpicking those would end it, leaving every loaded cell picked
  */
-function unpickTaken(assetIds) {
+export function unpickTaken(assetIds) {
     if (!selectedAssets().isAll) {
         selectedAssets().deselect(assetIds)
     }
@@ -269,8 +269,8 @@ export function createAssetActions({
     }
 
     /**
-     * What follows once assets have left the view the grid shows (a recycle, a purge, a sort out of
-     * Triage): their cells leave the grid, they are no longer picked, and every count reloads
+     * What follows once assets have left the view the grid shows (a recycle, a purge, a restore, a sort
+     * out of Triage): their cells leave the grid, they are no longer picked, and every count reloads
      */
     function assetsLeftView(assetIds) {
         removeAssetsFromGrid(assetIds)
@@ -365,30 +365,6 @@ export function createAssetActions({
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets out of Triage: ${getHttpErrorMessage(error)}`,
-            )
-        }
-    }
-
-    /**
-     * An asset whose content was imported again after it was recycled stays in the trash, so only
-     * the restored cells leave the grid.
-     */
-    async function restoreAssets({ assetIds }) {
-        const payload = { assetIds }
-
-        try {
-            const response = await http.put(
-                `/api/asset/r/${context.getRepoId()}/restore`,
-                payload,
-            )
-            reportRestore(response.data)
-
-            removeAssetsFromGrid(response.data.restored)
-            unpickTaken(assetIds)
-            refreshCounts({ assetIds: response.data.restored })
-        } catch (error) {
-            showErrorSnackBar(
-                `Error restoring assets: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -536,7 +512,6 @@ export function createAssetActions({
         moveAssets,
         recycleAssets,
         sortAssets,
-        restoreAssets,
         addAssetsToAlbum,
         reportAddedToAlbum,
         removeAssetsFromAlbum,

@@ -38,10 +38,10 @@ import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
- * A Batch op on everything a search matches but its Exclusions, and a purge of picked assets, over HTTP: the dialog that confirms
- * each op, and the submits of each but the sort, which is Triage's (`TriageControllerTests`), and the two adds, whose dialogs
- * submit to their own routes (`AlbumActionControllerTests`, `LocationActionControllerTests`). What the dialog of the other ops
- * says is `BatchConfirmDialogTests`', and what each op does to the assets its service's.
+ * A Batch op on everything a search matches but its Exclusions, and a purge and a restore of picked assets, over HTTP: the dialog
+ * that confirms each op, and the submits of each but the sort, which is Triage's (`TriageControllerTests`), and the two adds,
+ * whose dialogs submit to their own routes (`AlbumActionControllerTests`, `LocationActionControllerTests`). What the dialog of
+ * the other ops says is `BatchConfirmDialogTests`', and what each op does to the assets its service's.
  */
 @DoNotDiscover class BatchControllerTests extends ControllerTestCore {
   private val fields = Api.Field.Search
@@ -207,7 +207,7 @@ import altitude.core.util.TriageSubset
       BatchOp.Move -> (n => s"""$n assets move to folder "Summer"."""),
       BatchOp.Recycle ->
         (n => s"$n assets go to the Trash. They leave their albums and Locations, and a restore does not put them back there."),
-      BatchOp.Restore -> (n => s"$n assets leave the Trash. One whose content was imported again stays."),
+      BatchOp.Restore -> (n => s"Restore $n assets?"),
       BatchOp.Purge -> (n => s"$n assets are deleted permanently. Nothing brings them back."),
       BatchOp.RemoveFromAlbum -> (n => s"""$n assets leave album "Portfolio". The assets themselves stay."""),
       BatchOp.RemoveFromLocation -> (n => s"""$n assets leave Location "Lisbon". The assets themselves stay."""),
@@ -240,7 +240,8 @@ import altitude.core.util.TriageSubset
 
           val excluding = search + (Api.Field.EXCEPT_IDS -> matched.head.persistedId)
           val without = dialogOf(host, op.apiValue, excluding).text()
-          plain(without) should startWith(s"${says(op)(2)} The 1 you excluded stays as it is.")
+          val stays = if (op == BatchOp.Restore) "" else " The 1 you excluded stays as it is."
+          plain(without) should startWith(s"${says(op)(2)}$stays Cancel")
           hiddenFieldsOf(without).toMap shouldBe excluding ++ counted(op, matched.tail)
 
           val nothing = dialogOf(host, op.apiValue, search + (Api.Field.EXCEPT_IDS -> matched.map(_.persistedId).mkString(",")))
@@ -281,11 +282,11 @@ import altitude.core.util.TriageSubset
           plain(dialogOf(host, BatchOp.Move.apiValue, view + fixture.inTrips + (Api.Field.TARGET_ID -> folderId)).text())
 
         for (view <- List(ofBrowse, ofTriage)) withClue(s"$view: ") {
-          moved(view, fixture.summer.persistedId) shouldBe """3 assets move to folder "Summer". Move all 3 Cancel"""
-          moved(view, library.rootFolderId) shouldBe "3 assets move to the root folder. Move all 3 Cancel"
+          moved(view, fixture.summer.persistedId) shouldBe """3 assets move to folder "Summer". Cancel Move all 3"""
+          moved(view, library.rootFolderId) shouldBe "3 assets move to the root folder. Cancel Move all 3"
         }
         moved(ofTrash, library.rootFolderId) shouldBe
-          "3 assets move to the root folder. They leave the Trash. One whose content was imported again stays. Move all 3 Cancel"
+          "3 assets move to the root folder. They leave the Trash. One whose content was imported again stays. Cancel Move all 3"
     }
   }
 
@@ -465,7 +466,7 @@ import altitude.core.util.TriageSubset
       host =>
         val whole = dialogOf(host, BatchOp.Sort.apiValue, ofTriage)
         whole.text() should include("""data-app-modal-title="Move out of Triage"""")
-        plain(whole.text()) shouldBe "4 assets leave Triage. Nothing puts them back. Move all 4 out of Triage Cancel"
+        plain(whole.text()) shouldBe "4 assets leave Triage. Nothing puts them back. Cancel Move all 4 out of Triage"
         hiddenFieldsOf(whole.text()) shouldBe ofTriage.toList
 
         val inTrips = dialogOf(host, BatchOp.Sort.apiValue, ofTriage + fixture.inTrips).text()
@@ -1114,11 +1115,11 @@ import altitude.core.util.TriageSubset
         page should include(s"""hx-post="${BatchOp.Purge.submitUrl(repoId)}"""")
         page should include("""hx-sync="drop"""")
         page should include("""hx-disable="findAll button"""")
-        plain(page) shouldBe "2 assets are deleted permanently. Nothing brings them back. Delete all 2 permanently Cancel"
+        plain(page) shouldBe "2 assets are deleted permanently. Nothing brings them back. Cancel Delete all 2 permanently"
         handedOn(page) shouldBe two.toSet
         successDetailOf(page) shouldBe Some(ujson.Obj("op" -> "purge"))
 
-        plain(dialog(two.head)) shouldBe "1 asset is deleted permanently. Nothing brings it back. Delete 1 permanently Cancel"
+        plain(dialog(two.head)) shouldBe "1 asset is deleted permanently. Nothing brings it back. Cancel Delete 1 permanently"
         val upper = dialog(two.map(_.toUpperCase)*)
         plain(upper) shouldBe plain(page)
         handedOn(upper) shouldBe two.toSet
@@ -1127,11 +1128,11 @@ import altitude.core.util.TriageSubset
         val notInTheTrash = List(browsed.head.persistedId, unknown, theirAsset)
         val amongOthers = dialog(two ++ notInTheTrash*)
         plain(amongOthers) shouldBe "2 assets are deleted permanently. Nothing brings them back. " +
-          "3 of the 5 you picked are no longer in the Trash. Delete all 2 permanently Cancel"
+          "3 of the 5 you picked are no longer in the Trash. Cancel Delete all 2 permanently"
         handedOn(amongOthers) shouldBe two.toSet
         for (leftOut <- notInTheTrash) withClue(s"$leftOut: ") {
           plain(dialog(two.head, leftOut)) shouldBe "1 asset is deleted permanently. Nothing brings it back. " +
-            "1 of the 2 you picked is no longer in the Trash. Delete 1 permanently Cancel"
+            "1 of the 2 you picked is no longer in the Trash. Cancel Delete 1 permanently"
         }
 
         List(page, amongOthers).filter(searchesAgain) shouldBe Nil
@@ -1239,7 +1240,86 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A purge with picked assets is never read as one of a search, and no other op takes picked assets here") {
+  test(
+    "The dialog of a restore of picked assets asks about those of them in the Trash now, and its submit restores those alone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash, one of which
+     * was imported again since, with one more in the Trash elsewhere, and a second repository of the user's with one in its
+     * Trash. A restore's dialog is asked for with `assetIds` and no search.
+     *
+     * Assertions:
+     *
+     * Over two of the three it asks whether to restore 2 assets, posts to the restore's submit route and has the two IDs for its
+     * one hidden field; asking changes no row. Its submit answers 200 with an empty body and a success detail that says it took 1
+     * and left 1 duplicate: the one imported again is still in the Trash, with those not picked, and the other is in Browse.
+     *
+     * Edge cases:
+     *
+     * One asset is said in the singular. A live asset, an unknown ID and the second repository's asset, picked too, are left out
+     * of the number and of the field, with nothing said of them, and where none of the picked is in the Trash the dialog says so
+     * with no action, in the same words for each. Submitted all the same, an ID the repository does not hold is a 404, another
+     * repository's as an unknown one, and restores nothing; a live asset is passed over.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    testContext.insertAsset(testContext.makeAsset().copy(checksum = inTrash.head.checksum))
+    val theirs = testContext.persistRepository()
+    testContext.grant(testContext.user, theirs)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirAsset = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs))).persistedId
+    testApp.service.library.recycleAssets(Set(theirAsset))
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val before = (testContext.rowsOf(mine), testContext.rowsOf(theirs))
+        val trashBefore = trash
+        def dialog(assetIds: String*): String = {
+          val response = dialogOf(host, BatchOp.Restore.apiValue, picking(assetIds*))
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        val List(importedAgain, restorable, notPicked) = inTrash.map(_.persistedId): @unchecked
+        val page = dialog(importedAgain, restorable)
+        page should include(s"""hx-post="${BatchOp.Restore.submitUrl(repoId)}"""")
+        plain(page) shouldBe "Restore 2 assets? Cancel Restore all 2"
+        val List((name, value)) = hiddenFieldsOf(page): @unchecked
+        name shouldBe Api.Field.ASSET_IDS
+        value.split(",").toSet shouldBe Set(importedAgain, restorable)
+
+        val unknown = UUID.randomUUID.toString
+        val live = browsed.head.persistedId
+        val amongOthers = dialog(restorable, live, unknown, theirAsset)
+        plain(amongOthers) shouldBe "Restore 1 asset? Cancel Restore 1"
+        hiddenFieldsOf(amongOthers) shouldBe List(Api.Field.ASSET_IDS -> restorable)
+        val nothing = dialog(unknown)
+        plain(nothing) shouldBe "The asset you picked is not in the Trash any more."
+        nothing shouldNot include("<button")
+        searchesAgain(nothing) shouldBe true
+        for (assetId <- List(live, theirAsset)) withClue(s"$assetId: ") {
+          dialog(assetId) shouldBe nothing
+        }
+
+        for (assetId <- List(unknown, theirAsset)) withClue(s"$assetId: ") {
+          refused(submit(host, BatchOp.Restore, picking(restorable, assetId)), 404) should not be empty
+        }
+        (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
+
+        countsOf(submit(host, BatchOp.Restore, hiddenFieldsOf(page).toMap)) shouldBe (1, 1)
+        trash shouldBe trashBefore - restorable
+        trash should contain(notPicked)
+        countsOf(submit(host, BatchOp.Restore, picking(live))) shouldBe (0, 0)
+        testContext.rowsOf(theirs) shouldBe before._2
+    }
+  }
+
+  test("A purge or a restore with picked assets is never read as one of a search, and no other op takes picked assets here") {
 
     /**
      * Setup:
@@ -1249,15 +1329,15 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * A purge of a picked asset beside anything of a search, be it one filter of any name, the view or the Exclusions, with a
-     * value or empty, is a plain-text 400 that says both were sent. A purge whose `assetIds` names no ID (empty, blank or commas
-     * alone), holds one that is no UUID beside one that is, or is no text (a list, a number, a null) is a plain-text 400 too, and
-     * so is every other op with a picked asset and no search. No row changes.
+     * Each of the two on a picked asset beside anything of a search, be it one filter of any name, the view or the Exclusions,
+     * with a value or empty, is a plain-text 400 that says both were sent. One whose `assetIds` names no ID (empty, blank or
+     * commas alone), holds one that is no UUID beside one that is, or is no text (a list, a number, a null) is a plain-text 400
+     * too, and so is every other op with a picked asset and no search. No row changes.
      *
      * Edge cases:
      *
-     * A body with neither is a 400 for its missing view. A User who holds every Permission but Purge is a 403 from the dialog and
-     * the submit alike, in the same words, though every ID is one they may see.
+     * A body with neither is a 400 for its missing view. A User who holds every Permission but the op's is a 403 from the dialog
+     * and the submit alike, in the same words, though every ID is one they may see.
      */
     val library = testContext.persistRepository()
     login()
@@ -1272,31 +1352,34 @@ import altitude.core.util.TriageSubset
     withServer(App) {
       host =>
         val before = testContext.rowsOf(library)
-        def answersTo(body: ujson.Obj, cookies: Map[String, HttpCookie] = testContext.cookies): List[requests.Response] =
-          List(s"$host/htmx/batch/r/$repoId/dialogs/confirm", host + BatchOp.Purge.submitUrl(repoId))
-            .map(postJson(_, ujson.write(body), cookies))
-        def purgeOf(fields: (String, ujson.Value)*): ujson.Obj =
-          ujson.Obj.from((Api.Field.OP -> ujson.Str(BatchOp.Purge.apiValue)) :: fields.toList)
-
-        for ((name, value) <- besideASearch) withClue(s"$name [$value]: ") {
-          for (response <- answersTo(purgeOf(Api.Field.ASSET_IDS -> picked, name -> value)))
-            refused(response, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search")
-        }
+        val takingPicked = List(BatchOp.Purge, BatchOp.Restore)
         val malformed = List[ujson.Value]("", " ", ",,", "not-an-id", s"$picked,not-an-id", ujson.Arr(picked), 5, ujson.Null)
-        for (assetIds <- malformed) withClue(s"[$assetIds]: ") {
-          answersTo(purgeOf(Api.Field.ASSET_IDS -> assetIds)).foreach(refused(_, 400) should not be empty)
+        for (op <- takingPicked) withClue(s"$op: ") {
+          def answersTo(fields: (String, ujson.Value)*)(cookies: Map[String, HttpCookie]): List[requests.Response] = {
+            val body = ujson.write(ujson.Obj.from((Api.Field.OP -> ujson.Str(op.apiValue)) :: fields.toList))
+            List(s"$host/htmx/batch/r/$repoId/dialogs/confirm", host + op.submitUrl(repoId)).map(postJson(_, body, cookies))
+          }
+          def answers(fields: (String, ujson.Value)*): List[requests.Response] = answersTo(fields*)(testContext.cookies)
+
+          for ((name, value) <- besideASearch) withClue(s"$name [$value]: ") {
+            for (response <- answers(Api.Field.ASSET_IDS -> picked, name -> value))
+              refused(response, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search")
+          }
+          for (assetIds <- malformed) withClue(s"[$assetIds]: ") {
+            answers(Api.Field.ASSET_IDS -> assetIds).foreach(refused(_, 400) should not be empty)
+          }
+          answers().foreach(refused(_, 400) should include(fields.VIEW))
+
+          val without = session(host, Permissions(Permissions.all.mask & ~Permissions.of(op.anyOf*).mask))
+          val List(fromDialog, fromSubmit) =
+            answersTo(Api.Field.ASSET_IDS -> picked)(without).map(refused(_, 403)): @unchecked
+          op.anyOf.foreach(permission => fromDialog should include(permission.label))
+          fromSubmit shouldBe fromDialog
         }
-        answersTo(purgeOf()).foreach(refused(_, 400) should include(fields.VIEW))
-        for (op <- BatchOp.values if op != BatchOp.Purge) withClue(s"$op: ") {
+        for (op <- BatchOp.values if !takingPicked.contains(op)) withClue(s"$op: ") {
           for (response <- List(dialogOf(host, op.apiValue, picking(picked)), submitOfPicked(host, op, picked)))
             refused(response, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search")
         }
-
-        val without = session(host, Permissions(Permissions.all.mask & ~Permissions.of(Permission.Purge).mask))
-        val List(fromDialog, fromSubmit) =
-          answersTo(purgeOf(Api.Field.ASSET_IDS -> picked), without).map(refused(_, 403)): @unchecked
-        fromDialog should include(Permission.Purge.label)
-        fromSubmit shouldBe fromDialog
         testContext.rowsOf(library) shouldBe before
     }
   }
