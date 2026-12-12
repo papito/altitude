@@ -25,7 +25,6 @@
     font-size: var(--font-size-small);
     font-weight: normal;
     white-space: nowrap;
-    touch-action: none;
 
     /* Curate's border stays in its fill's color */
     &:not(.curate):hover:not(:disabled) {
@@ -38,10 +37,6 @@
     > .action-button:not(.deselect)
     > i:first-child {
     margin-right: var(--space-5);
-}
-
-.batch-ops .drag-drop {
-    cursor: move;
 }
 
 /* The toolbar copy names the anchor the footer copy is placed by. In a pane too narrow for it on a line of its own its

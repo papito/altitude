@@ -216,8 +216,8 @@ object DevApp extends cask.Main:
      * Edge cases:
      *
      * Nothing there starts a Batch op or selects anything: the page has no `#selectAll`, which its key looks for, no element the
-     * confirmation's request is issued from, no handle to drag, no thumbnail's box to drag, and no button announcing an op. The
-     * trigger opens no menu.
+     * confirmation's request is issued from, no thumbnail's box to drag, and no button announcing an op. The trigger opens no
+     * menu.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -245,15 +245,7 @@ object DevApp extends cask.Main:
         page should include("""<span class="sg-thumbnail excluded"><span class="checkmark"></span></span>""")
         page should include("""<span class="sg-thumbnail"><span class="checkmark"></span></span>""")
 
-        for (
-          live <- List(
-            """id="selectAll"""",
-            "batchOpRequests",
-            "batch-mover",
-            "drag-drop\"",
-            "data-asset-id",
-            "Const.events.batch")
-        ) {
+        for (live <- List("""id="selectAll"""", "batchOpRequests", "drag-drop\"", "data-asset-id", "Const.events.batch")) {
           withClue(s"[$live]: ")((page should not).include(live))
         }
     }

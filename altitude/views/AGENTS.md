@@ -124,9 +124,9 @@ views/
 ```
 
 Every page includes `@includes.html.header_common()` (HTMX, Alpine, the stylesheet bundle). The pages with a nav also
-include `@includes.html.html_common()`: the snackbar's stacks and announcers, the tooltip's host and the four dialog
-hosts. Login and setup have neither the nav nor `html_common`, and write their own `<title>`; every other page titles its
-tab with `@includes.html.page_title(page)`, which names the request's Library, so each tab names its own.
+include `@includes.html.html_common()`: the snackbar's stacks and announcers, and the four dialog hosts. Login and setup
+have neither the nav nor `html_common`, and write their own `<title>`; every other page titles its tab with
+`@includes.html.page_title(page)`, which names the request's Library, so each tab names its own.
 
 Import (`pipeline.scala.html`), Settings and Users carry the nav outside the main app. Each loads `lib/json-enc.js`, since
 the nav's dialogs post JSON, and a page module that starts with `startNavPage()` of `js/nav-page.js`
@@ -272,7 +272,9 @@ templates it serves, and the contracts a directory listing does not show.
   access. `edit-panel.js` is the Edit panel's coordinator.
 - `import/` — the Import page's upload (no DOM of its own) and the Watch folders' cards; see **Import page**.
 - `map/` — the map layout of `includes/search_results` and `htmx/map_view`; see **Map view**.
-- `dragdrop/` — interact.js bindings, one module per drag source (`dragdrop/index.js`), with shared `helpers.js`.
+- `dragdrop/` — interact.js bindings, bound by the account's Permissions in `dragdrop/index.js`, with shared
+  `helpers.js`. `assets.js` (the thumbnails, and the Trash to drop them on), `folders.js` and `people.js` each bind what
+  is dragged and a drop zone; `albums.js` and `locations.js` bind drop zones alone.
 - `stores/` — the Alpine stores (**Alpine.js Stores**). `html-common.js`'s
   `registerHtmlCommonBindings()` registers everything `html_common` binds, the focus plugin included.
 - `common/` — modules shared across features. The ones with a contract:
@@ -322,9 +324,9 @@ templates it serves, and the contracts a directory listing does not show.
 ## Alpine.js Stores (initialized in `js/stores/app-stores.js` and `js/stores/html-common.js`)
 
 `initializeFrontendStores()` registers every store below on the main page and the style guide (`js/frontend-app.js`).
-What `html_common` binds (`modal`, `imageDetailLoading`, `snackbar`, the `$tooltip` magic, and the focus plugin for the
-modal hosts' `x-trap`) comes from `registerHtmlCommonBindings()`, which the nav pages (Import, Settings, Users) call
-alone through `startNavPage()` (`js/nav-page.js`). Each page registers exactly once, before `Alpine.start()`.
+What `html_common` binds (`modal`, `imageDetailLoading`, `snackbar`, and the focus plugin for the modal hosts' `x-trap`)
+comes from `registerHtmlCommonBindings()`, which the nav pages (Import, Settings, Users) call alone through
+`startNavPage()` (`js/nav-page.js`). Each page registers exactly once, before `Alpine.start()`.
 
 | Store key | Purpose |
 |---|---|
@@ -514,16 +516,19 @@ Domain event chains:
 ### Full action flow (drag-and-drop example)
 
 ```
-interact.js drag end / ondrop
+interact.js ondrop
   → dispatch CustomEvent on document.body
     → js/listeners/<domain>.js listener
-        → shared axios client (`js/http/client.js`) or htmx.ajax() to server
+        → shared axios client (`js/http/client.js`) or, where a dialog confirms it, htmx.ajax() to server
           → on success: direct DOM mutation + snackbar + optional nav reload
 ```
 
+- A thumbnail in the Selection takes one event more: the first listener dispatches the batch event, whose own listener
+  calls `startBatchOp` (**Batch ops**). Picked assets go on as above, and after Select all the dialog is asked for.
 - An action with a dialog takes two events: the listener of the first asks for the dialog, whose form is the request, and
-  the listener of the dialog's success event does what follows. A move comes both ways: by a drop on a folder, as above,
-  and from the **Move to folder dialog**. One function follows up either (`assetsMoved`, **Nav refresh**).
+  the listener of the dialog's success event does what follows. A move of picked assets comes both ways: by a drop on a
+  folder, as above, and from the **Move to folder dialog**. One function follows up either (`assetsMoved`, **Nav
+  refresh**).
 - The person name editor's response is the one the client inspects: a saved name and the re-rendered editor both
   arrive as a 200 with no header, so `js/listeners/people.js` parses it and dispatches `personNameEdited` only when it
   holds no editor. The rename dialog (**People tab**) needs none: it is a dialog operation declaring
@@ -589,8 +594,8 @@ It holds one of two forms (the glossary's **Selection**):
   - The key is the browser's in a text field, with Shift or Alt, and with anything open over the page: a dialog host,
     the map's crowded-pin panel, or any popover but the snackbar's (`isSomethingOpen`), so a new menu or panel made as a
     popover is covered.
-  - The listener tells a screen reader the `label`, as a tooltip's hint is told (`announcePolitely`, **Snackbar**), for
-    the button and the key alike: the bar that says it comes up in silence, and the button goes as it is pressed.
+  - The listener tells a screen reader the `label` (`announcePolitely`, **Snackbar**), for the button and the key alike:
+    the bar that says it comes up in silence, and the button goes as it is pressed.
 - What ends the all state leaves the assets with a cell in the grid picked (`loadedAssetIds()`), without those unpicked
   and without the Exclusions. `reset()` leaves nothing.
 - The thumbnail box wears `selected` or `excluded`, never both. A change of the whole Selection paints the grid in one
@@ -1579,16 +1584,9 @@ server errors, with no HTML markup or pre-escaping. The module comment covers th
 - Screen readers hear messages through hidden live regions (`data-app-snackbar-announcer`), never through the stacks.
   Each place holds a `role="status"` and a `role="alert"` region as siblings, never nested. `x-trap.inert` hides
   everything outside the active trapped `.modal-box`, so each trapped host holds its own pair. `modal.js` names that
-  host (`getActiveTrapContainer`, `isInModalHost`).
+  host (`getActiveTrapContainer`, `isInModalHost`). `announcePolitely` writes into the polite region alone, for a
+  message that shows no snackbar (Select all's, **Selection**).
 - The fade-out length is read from `--snackbar-exit-duration`. Removal uses a timer, not `transitionend`.
-
-**Tooltip** — A hint about a control, shown on a click; an outcome belongs to the snackbar. `$tooltip('…')` in a click
-handler is `js/common/tooltip.js`, the Alpine UI tooltip's magic without tippy or Popper
-(`docs/reference/alpine-components/tooltip.md`), and it writes into `html_common`'s `#tooltip` host. The magic sets an
-inline `anchor-name` on the clicked element, so any element can call it with no ID or rule of its own. It hides at the
-next `pointerdown` or `keydown`, caught at the capture phase so it hides a tick before the anchor can leave the tree. It
-is announced through the snackbar's polite region (`announcePolitely`). Click only: a hover hint stays a native `title`.
-No control of the app shows one; the style guide has its specimen.
 
 **Infinite scroll + lazy load** — Three modules under `js/search-results/` cooperate, and their module comments hold the
 mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by the results hydrator in that order.
@@ -1850,7 +1848,8 @@ goes by the store's `size`, which is 0 then.
 
 Every Batch op but Curate Selected and the sort starts at `startBatchOp({ op, targetId, onPicked })`
 (`js/assets/batch-op.js`), whatever asked for it: a button, an item of the Move to menu, or a drop of one selected
-thumbnail, whose event escalates to the same batch event (**Event Flow**). It goes by the Selection's form:
+thumbnail, which carries the whole Selection onto a folder, an album, a Location or the Trash and whose event escalates
+to a batch event (**Event Flow**). It goes by the Selection's form:
 
 - Picked assets: `onPicked` is given their IDs and acts at once, or for the Move to menu's items opens the dialog their
   target is chosen in. A purge's and a restore's open the **Batch op confirmation** on them.
@@ -1871,12 +1870,9 @@ the side padding instead (`--batch-ops-from-right`), with the room under the exp
 no longer below their twins. In a window narrower than the bar the last buttons are cut off, never what is selected and
 Deselect all. The crowded-pin panel's toolbar is `display: none`, so it is never the anchor.
 
-Nothing in the bar is dragged: the Selection is dropped on a folder, an album, a Location or the Trash by a drag of one
-of its thumbnails. `js/dragdrop/batch-ops.js` binds the drag of a button with the class `batch-mover`, and the drop
-zones recognize one (`isBatchMoverElement`, `js/dragdrop/helpers.js`), but no template renders one. Curate dispatches
-`Const.events.batchCurateRequested`; `js/listeners/curation.js` opens **Curation** on the selected IDs, or, above
-`data-max-selection` (`Const.Curation.MAX_SELECTION`), reports it in the snackbar. The server refuses too, but only the
-client says why.
+Curate Selected dispatches `Const.events.batchCurateRequested`; `js/listeners/curation.js` opens **Curation** on the
+selected IDs, or, above `data-max-selection` (`Const.Curation.MAX_SELECTION`), reports it in the snackbar. The server
+refuses too, but only the client says why.
 
 **Group headers** — A grouped grid (`htmx/results_grid_grouped.scala.html`) opens each group (a day, a Location or a
 Sequence) with a `.result-group` header: a checkbox, the name, `data-group-key`, and the group's match count across
@@ -3115,8 +3111,8 @@ Where each control follows (each template's comment carries the detail):
   read-only without Edit metadata; its Change combobox (`js/alpine/components/face-combobox.js`) merges into a named
   Person only for Organize and otherwise moves this Face alone ("· this face").
 - The View settings dialog's "Show triaged items" for a member.
-- Drag and drop (`js/dragdrop/index.js`): every move, membership, folder and People drag for Organize; the thumbnails
-  drag, and `#trash` takes a drop, where `context.recyclesHere()` holds too.
+- Drag and drop (`js/dragdrop/index.js`): folders and People drag, and a folder, an album, a Location and a Person take
+  a drop, for Organize; `#trash` takes one where `context.recyclesHere()` holds; the thumbnails drag for either.
 - Asset detail: the Edit toggle (`includes/html_common`), the Edit panel and its stage tools
   (`htmx/view_image_detail_modal`) for Edit images; Show original and the "Edited" badge are every viewer's.
 - Curation is a Curate Permission's, as its routes are: every way in (Triage's Curate button, a Sequence header's in
@@ -3407,11 +3403,11 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 | `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed album (read from the `searchParams` store), the page's view as a request value for the add dialogs (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's, the explorer's folder tree's and Location list's, the Location dialogs' and the Move to folder dialog's; `onTriagedValsChange` calls back when its answer changes), and the grid's metadata fields (**Metadata field visibility**) |
 | `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
-| `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the Move to menu, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the tooltip, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |
+| `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the Move to menu, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |
 | `static/js/common/context-menu-markup.js`, `views/includes/menu_ctrl.scala.html` | The two builders of the same menu markup, kept in step: `buildContextMenuCtrl` for the ⋯ menus of the rows the client renders (folder, album, Location), `menu_ctrl` for the menus the server renders (an account card's and a Watch folder card's ⋯, the Batch ops' Move to menu). The JS module also builds the Add and dialog triggers, and every choice menu from its server-rendered host (`buildChoiceMenuCtrl`); see **Context menus** |
-| `static/js/search-results/click-suppression.js` | The one way a drag swallows the click its release fires: `suppressNextClick()` (an asset drag, a box gesture) or `suppressClickAfterRelease()`, armed at drag start (a Person, a folder, the batch mover), not in `end`, because with inertia a flick's `end` fires after the click. A new drag source uses it |
+| `static/js/search-results/click-suppression.js` | The one way a drag swallows the click its release fires: `suppressNextClick()` (an asset drag, a box gesture) or `suppressClickAfterRelease()`, armed at drag start (a Person, a folder), not in `end`, because with inertia a flick's `end` fires after the click. A new drag source uses it |
 | `static/js/common/content-urls.js` | The one place the client builds an asset's content URLs (`previewUrl`, `displayUrl`, `originalUrl`; the server's twin is `Util.previewUrl`) and repoints an image at a new Preview (`repointImage`). An edited image's URL carries its revision (`?v=<rev>`) as its cache key (**Edited images and caching** in `altitude/AGENTS.md`) |
-| `views/includes/html_common.scala.html` | Besides the snackbar, the tooltip host and the four dialog hosts (**Modals**), Asset detail's toolbar: the title with its "Edited" badge and the toggles (Edit for a holder of Edit images, Show original, Detail panel, Face highlights, fullscreen). The fragment swaps in below it |
+| `views/includes/html_common.scala.html` | Besides the snackbar and the four dialog hosts (**Modals**), Asset detail's toolbar: the title with its "Edited" badge and the toggles (Edit for a holder of Edit images, Show original, Detail panel, Face highlights, fullscreen). The fragment swaps in below it |
 | `views/htmx/view_image_detail_modal.scala.html` | Asset detail's fragment for every media type, a Video included (**Detail navigation**); its data attributes are under **DOM Addressing Convention** |
 
 ## Search parameters

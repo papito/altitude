@@ -7,7 +7,7 @@ const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 const searchParams = () => Alpine.store(Const.state.searchParams)
 
 /**
- * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
+ * A Batch op on the Selection, from whatever started it: a button, an item of the Move to menu or a drop
  * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
  * with no confirmation, but for two cases: a move or an add whose target is still to be chosen asks for the
  * dialog it is chosen in (`requestPickedAssetsDialog`), and a purge and a restore ask for the op's dialog on

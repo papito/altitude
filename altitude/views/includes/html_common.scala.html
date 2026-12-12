@@ -51,9 +51,6 @@
 
 @snackbarAnnouncers()
 
-@* The tooltip's host, which `$tooltip('Message')` fills and shows above the clicked element *@
-<div id="tooltip" popover="manual" role="tooltip"></div>
-
 @* Dialog hosts, owned by static/js/common/modal.js through the Alpine `modal` store. The general modal and Curation
    ignore backdrop clicks; asset detail closes on them. The popover dialog is a native `<dialog popover="auto">` with no
    scrim and no trap, which the browser dismisses on an outside click. *@

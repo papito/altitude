@@ -5,7 +5,6 @@ import {
     dragged,
     dragMoveListener,
     dropzoneListeners,
-    isBatchMoverElement,
     setFixedPositionWhileDragging,
 } from "./helpers.js"
 
@@ -45,26 +44,16 @@ export function bindAssetDragDrop({ dispatch, toTrash }) {
     }
 
     interact("#trash").dropzone({
-        accept: "#assets .drag-drop, .batch-ops .drag-drop",
+        accept: "#assets .drag-drop",
         overlap: 0.2,
 
         ...dropzoneListeners((event) => {
-            const draggableElement = event.relatedTarget
-            const trashedAssetId = draggableElement.getAttribute(
+            const assetId = event.relatedTarget.getAttribute(
                 Const.attributes.assetId,
             )
 
-            const isBatchMover = isBatchMoverElement(draggableElement)
-
-            if (trashedAssetId) {
-                console.debug(`Trashed asset ${trashedAssetId}`)
-                dispatch(Const.events.assetTrashed, { assetId: trashedAssetId })
-            }
-
-            if (isBatchMover) {
-                console.debug("Batch recycling assets")
-                dispatch(Const.events.batchAssetsRecycled)
-            }
+            console.debug(`Trashed asset ${assetId}`)
+            dispatch(Const.events.assetTrashed, { assetId })
         }),
     })
 }
