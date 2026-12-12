@@ -71,12 +71,15 @@ before Alpine starts; the modal hosts there rely on its `x-trap` directive.
 released or its element is removed, preventing a closed dialog from intercepting Tab. Another
 passes `tabbableOptions: { getShadowRoot: true }` to every trap, so controls inside open shadow
 roots count as inside it: without it Tab cannot enter the sliders of asset detail's video player,
-whose inputs are in shadow DOM, and focus is pulled back to the control before them. The third, in
-tabbable's `isNodeMatchingSelectorTabbable`, asks whether a radio is the one Tab stops at after the
-other tests, not before them. The answer is the same, but that test looks through the radio's whole
-group, and a trap asks it of every control as it starts and at each Tab: the Move to folder dialog
-has a radio for each folder of the Library, most of them hidden in closed branches, and thousands of
-them would freeze the page for a second each time.
+whose inputs are in shadow DOM, and focus is pulled back to the control before them. The third is in
+tabbable. Which radio of a group Tab stops at depends on the one checked, and finding that looks through
+the whole group. `isNodeMatchingSelectorTabbable` asks it after the other tests, not before them, so of
+the radios on show alone, and `isTabbableRadio` finds a group's checked radio once for a pass over the
+candidates, not once for each radio: `tabbable`, and the trap's `nextTabbableNode`, make a map for their
+pass (`checkedRadios`), in which nothing changes. The answers are the same. A trap makes such a pass as it
+starts and at each Tab, and the Move to folder dialog has a radio for each folder of the Library, hidden
+in closed branches or, under a filter, on show: thousands of them would freeze the page for a second each
+time.
 
 ## Adding a library
 

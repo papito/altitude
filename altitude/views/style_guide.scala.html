@@ -983,17 +983,28 @@
              0.18 and ends with a check, its icon in the accent and its name semibold; a row under the pointer is filled with
              <code>--theme-neutral-3</code> at 0.14. The Destination says the chosen folder by its path, the folders above it
              in <code>--theme-neutral-3</code>, and "Choose a folder" while there is none, when Move is disabled.</p>
+          <p>The filter box over the tree, which has the focus as the dialog opens, is drawn as a field of the advanced search
+             panel is: the field style around a search icon and the text, the icon and the placeholder in
+             <code>--theme-neutral-3</code>, with the accent edge and <code>--field-focus-shadow</code> while it has the focus.
+             What is typed narrows the tree to the folders whose name holds it and those above them, opened. The part of a name
+             that matches is semibold in <code>--theme-accent</code>, with no fill. A folder above another on show and no match
+             itself has its name in <code>--theme-neutral-3</code>, unless it is the one chosen. The chosen folder and the one a
+             new folder goes in stay on show whatever is typed. Where nothing matches the tree ends with "No folders match", in
+             <code>--theme-neutral-3</code> too. While it is filtered the tree keeps its height, its rows at the top, so the box
+             stays in place under what is typed; only a tree shorter than about five rows grows, up to that, for a longer list.
+             Typing <code>an</code> in the specimen's box shows a filtered tree: the letters are marked in Scans and in Iceland,
+             Archive and Trips are dimmed above them, and Trips keeps the row of its new folder.</p>
           <p>New folder, a small button with a plus on a line of its own, puts the row of a new folder first in the folder
              chosen: an icon, the field of its name and an × that takes it away. It is one more choice of the tree and is
              filled as one, but ends with the × alone, since a check beside it would read as a second button. The field has no
              fill of its own, the well having a field's already, and its placeholder is <code>--theme-neutral-4</code> at 0.6.
              The Destination ends with the new name, or says "Name the new folder" until there is one, when Move is disabled. A
              name that is refused has the fill and the edge of a field in error, with the reason under it. The button opens one
-             that moves nothing, as it is after such a refusal.</p>
+             that moves nothing, as it is after such a refusal, with the focus in that name.</p>
           @* The real one's markup, as the server answers a form whose new folder has a name that is taken. It is a form, since the
              rules of a field in error are a form's, but names no route, and a submit closes it as a move that is done does. Its
-             script is bound by its kind, so the branches, the choice and the New folder button are live. One template holds every
-             state: a second would have the same IDs *@
+             script is bound by its kind, so the filter box, the branches, the choice and the New folder button are live. One
+             template holds every state: a second would have the same IDs *@
           <div class="sg-row">
             <button type="button" id="styleGuideMoveToFolderBtn" class="action-button"
                     data-app-open-dialog="#styleGuideMoveToFolderDialog">Move to folder dialog</button>
@@ -1007,6 +1018,10 @@
                   data-app-dialog-kind="move-to-folder"
                   data-app-dialog-autofocus-selector=".pending [type=text]"
                   data-app-dialog-return-focus="#styleGuideMoveToFolderBtn">
+              <label class="box">
+                @includes.html.search_filter_icon("search-text")
+                <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
+              </label>
               <div class="tree" role="radiogroup" aria-label="Folders">
                 <div class="folder root" data-folder-id="root">
                   <div class="controls">

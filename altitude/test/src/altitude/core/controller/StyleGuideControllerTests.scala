@@ -262,14 +262,15 @@ object DevApp extends cask.Main:
      * Assertions:
      *
      * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it and the
-     * Triaged folder Inbox marked as one. It is as a form answered again: first in Trips is the row of a new folder Lisbon, the
-     * one choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by
-     * its path. The New folder button submits nothing, and has an empty row to copy in a template of the dialog's own.
+     * Triaged folder Inbox marked as one, under the filter box, which is labelled and empty, a click anywhere in it going to the
+     * field. It is as a form answered again: first in Trips is the row of a new folder Lisbon, the one choice checked, its name
+     * refused, with the reason under it, and the focus goes to that name. The Destination says it by its path. The New folder
+     * button submits nothing, and has an empty row to copy in a template of the dialog's own.
      *
      * Edge cases:
      *
-     * The form names no route and its submit is stopped, so its action sends nothing. Every ID of the page, the templates' too,
-     * is there once.
+     * The form names no route and its submit is stopped, so its action sends nothing. The filter box has no name, as in the
+     * dialog itself. Every ID of the page, the templates' too, is there once.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -285,6 +286,7 @@ object DevApp extends cask.Main:
         radiosIn(dialog) shouldBe List("root", "archive", "scans", "inbox", "trips", "trips", "iceland", "lisbon")
         valuesOf(dialog, "aria-label") shouldBe
           List(
+            "Filter folders",
             "Folders",
             "Subfolders of Archive",
             "Subfolders of Trips",
@@ -292,6 +294,9 @@ object DevApp extends cask.Main:
             "New folder name",
             "Take the new folder away")
         valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
+        val List(filterBox) = """<input type="search"[^>]*>""".r.findAllIn(dialog).toList: @unchecked
+        for (attribute <- List("name", "value")) withClue(s"[$attribute]: ")(valuesOf(filterBox, attribute) shouldBe Nil)
+        (dialog should include).regex(s"""<label class="box">\\s*<i [^>]*></i>\\s*\\Q$filterBox\\E\\s*</label>""")
         dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
         dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
         dialog should include("""<div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">""")

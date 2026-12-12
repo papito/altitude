@@ -55,8 +55,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     when it must be translucent.
   - Keyboard focus is one ring, `--border-heavy` in `--theme-primary`, drawn on every control by `core.css`'s
     `:focus-visible` rule. No rule removes an outline, except fields that draw their own focus indicator instead: a
-    text-like field's accent edge and ring, the nav quick search field's glow, and an advanced search panel field, whose
-    box draws the edge and ring around its chips and input.
+    text-like field's accent edge and ring, the nav quick search field's glow, and a field in a box (the advanced search
+    panel's and the Move to folder dialog's filter box), which draws the edge and ring around its icon, chips and input.
 - Spacing and sizes:
   - Paddings, margins, gaps and insets use a `--space-*` step of `core.css` or a role token over one (`--panel-padding`,
     `--viewport-gap`, `--list-row-gap`, …). Steps and size tokens (widths, heights, radii) are in rem; border widths,
@@ -243,9 +243,9 @@ templates it serves, and the contracts a directory listing does not show.
   (`fragments/index.js`). Its order matters: `location-editor` after `modal` (the map is sized once its host shows),
   `map-view` (`map/map-view.js`) after `search-results` (which disposes of the previous map). `dialog-operations.js`
   owns the operation lifecycle every dialog shares. `add-to-album.js`, `add-to-location.js` and `move-to-folder.js`
-  (**Move to folder dialog**) are the scripts of the dialogs a Batch op's target is chosen in, `new-folder-row.js` is
-  the row a new folder is named in, in the last one's tree, and `dialog-subject.js` says what any Batch op's dialog is
-  of.
+  (**Move to folder dialog**) are the scripts of the dialogs a Batch op's target is chosen in, and `dialog-subject.js`
+  says what any Batch op's dialog is of. The last one's tree has two modules more: `folders-on-show.js`, its branches
+  and the filter box over it, and `new-folder-row.js`, the row a new folder is named in.
 - `listeners/` — `document.body` event registration, one module per domain (`listeners/index.js`). Two are generic:
   `htmx-requests.js` is the one rule for every htmx request's outcome (failures to the snackbar, declared success
   events, tab selection, fragment hydration), and `dialogs.js` is the `document`-level dialog wiring (open requests, a
@@ -293,10 +293,12 @@ templates it serves, and the contracts a directory listing does not show.
     `explorer-dock.js` is the explorer's configuration of it.
   - `clipping.js` classifies pixels in the browser the way the server's measurement does; `name-key.js` mirrors the
     server's name fold (`nameKey`, `partialMatchKey`).
+  - `folder-filter.js` is which folders of a tree a typed text shows (`createFolderFilter`, **Move to folder dialog**).
+    It is DOM-free and tested under Node (`scripts/test-js/folder-filter.test.mjs`), so it stays free of DOM access.
   - `request-failure.js` is how a failed htmx request reads in the snackbar (a 401 nowhere); `session.js`'s
     `goToLogin` handles the 401.
 - `models/folder.js` — DOM wrapper for the explorer's folder tree elements and the owner of their expansion state. The
-  tree of the **Move to folder dialog** is its own script's.
+  tree of the **Move to folder dialog** has `fragments/folders-on-show.js` for that.
 - `alpine/components/` — Alpine components, referenced by name from templates' `x-data`. `index.js` registers the
   main app's; `nav-page.js` registers those the nav needs on other pages (`contextMenu`, `localTime`, `searchPanel`,
   `filterCombobox`, `dateRange`); the Users and Import pages' own are registered by their page modules.
@@ -1407,13 +1409,14 @@ a filter of the search:
 | Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), the `view` it was opened in, and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
 | The action | "Move" | "Move all 1234", or "Move 1" for one |
 
-- After Select all it is the move's confirmation. Over nothing it says "There is nothing to move." and has no tree and
-  no action, and the search runs again once it closes. Both forms follow the rules of the **Batch op confirmation**:
-  each opens, and stays open, only while the page shows what it was asked for (`openWhileOnShow`); focus opens on the ×,
-  so opening it chooses nothing; a submit made while one is out is dropped, the buttons disabled meanwhile; and a
-  refused one is the snackbar's, the dialog staying open with its choice, but for a refused new folder, which answers
-  the form again (below). The same rules draw the look around it, and the style guide opens a specimen that moves
-  nothing.
+- After Select all it is the move's confirmation. Over nothing it says "There is nothing to move." and has no tree, no
+  filter box and no action, and the search runs again once it closes. Both forms follow the rules of the **Batch op
+  confirmation**: each opens, and stays open, only while the page shows what it was asked for (`openWhileOnShow`); a
+  submit made while one is out is dropped, the buttons disabled meanwhile; and a refused one is the snackbar's, the
+  dialog staying open with its choice, but for a refused new folder, which answers the form again (below). The same
+  rules draw the look around it, and the style guide opens a specimen that moves nothing.
+- **The focus** opens on the filter box, which chooses nothing. In a form answered again it opens on the field in error
+  (below), and over nothing, where there is no field, on the × (**Modals**).
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
   find a row by its ID (`#folder-<id>`), which the same folder has on the same page, so no ID of the dialog is one of
   the explorer's. The root folder is "/", first and always open, and every branch starts closed, whatever the results
@@ -1427,16 +1430,52 @@ a filter of the search:
   pass them all by while a closed branch hides it, but it stops at every branch's button. From a button, ↓ goes to its
   own name, which follows it in the tree, and ↑ to the choice on show above it, a name or the row of a new folder. That
   is the script's, and it focuses the choice without making it. Space then chooses it, and from any choice the arrow
-  keys are the browser's, which choose the one they go to.
+  keys are the browser's, which choose the one they go to. ↓ in the filter box goes to a choice the same way: the first
+  match on show, or the tree's first name where there is none. Enter there does nothing, as in a new folder's name
+  (below). On a choice that has the focus and is not made, Enter makes it, as Space does, and submits nothing: the
+  browser would press the action for the folder chosen, which after Select all is the confirmation, while the focus is on
+  another. On the one that is made it is the browser's and presses the action, where that is enabled. A key still held
+  does neither: the press can be the one that made the choice, or one on what gave the name the focus, as the × of a new
+  folder's row does. Escape closes the dialog, with text in the box too, which the browser's own × in the box clears.
 - **A branch** opens one level by its icon, a button, and closes with every branch below it. There is no double-click.
   The subfolders of a closed one are `hidden`, which takes their radios and buttons out of the keys' reach. A folder
   stays chosen while a branch is closed over it.
+- **The filter box** over the tree narrows it to what is typed, in the browser alone. It has no name, so the form leaves
+  it out, and a form answered again has it empty. Its `.box` is a `label`, so a click on the icon or the padding goes to
+  the field. Which folders a text shows is `createFolderFilter`'s to say (`js/common/folder-filter.js`), and the tree is
+  drawn by it in `js/fragments/folders-on-show.js`, which opens and closes the branches too.
+  - A folder matches where its own name contains the text, both under the name fold (`partialMatchKey`): case and
+    Unicode form do not count, an accent does. The matches are on show with the folders above them, which are opened. A
+    match is not opened for being one. The root folder is always there and never a match. Blanks alone are nothing
+    typed.
+  - The folder chosen, and the one a new folder is to go in, are kept on show with those above them whatever is typed:
+    they are what the move acts on. One kept stays until the text changes, also once another is chosen. Choosing a
+    folder redraws nothing, so no row moves from under the pointer.
+  - A branch opens and closes by its icon as ever. A match, a kept folder and any folder inside one open to all they
+    hold, and one that is only above a match to what the filter shows, so no branch opens onto nothing. The next change
+    of the text draws the tree anew, whatever was opened or closed: a branch left closed could hide what is typed for,
+    and one left open would push the matches apart.
+  - The New folder button works as without a filter: it puts the row in the folder chosen and opens the branches that
+    are closed on the way to it, as the user would.
+  - Cleared, the tree is as the dialog opens with it: every branch closed but those down to the row of a new folder. The
+    folder chosen stays chosen, in its closed branch.
+  - The part of a name that matches is a `mark`, in the accent. A folder that is above one on show and no match itself
+    is dimmed (`.above`), unless it is the one chosen. "No folders match" ends the tree where none does, after what is
+    kept. Each change of the text scrolls the tree to its top, or as far down as its first match takes.
+  - A screen reader is told how many folders match ("3 folders match") once typing has paused for a second
+    (`announcePolitely`, **Snackbar**): not at each letter, nor once the box is cleared or the dialog has closed.
+  - The tree holds the height it has as typing starts until the box is cleared (`--held-height`, which the script sets):
+    the dialog is centered in the window, so a tree as tall as each list would move the box under what is typed. One
+    shorter than about five rows alone still grows, up to that, for a list that needs it.
+  - The tree has a row for every folder it lists, thousands in a large Library. So the names are folded once, as the
+    dialog opens, a name marked already is changed in place (`writeName`), and the focus plugin is patched so that a Tab
+    does not go through the whole tree for each of its radios (`js/lib/README.md`).
 - **A new folder** is made by the move, in one transaction: closing the dialog makes none, and nothing moves where it is
   refused. Its row is the concern of `js/fragments/new-folder-row.js`.
   - The New folder button puts the row first in the chosen folder, or in the root folder while none is chosen, opens
     every branch down to it and puts the focus in its name. The row is a copy of the one the form's `<template>` holds,
     which is no part of the form. It follows the row of its parent and is outside its subfolders, so a folder with none
-    can have it, and it stays on show while that folder's branch is closed.
+    can have it, and it stays on show while that folder's branch is closed, and while the tree is filtered.
   - There is one row at most, since a move makes one folder at most. Pressed again, the button moves the row, with the
     name typed so far, to the folder chosen by then.
   - The row is one more choice of the tree, made as the row comes: its radio, under the icon, submits the parent's ID.
@@ -1608,15 +1647,16 @@ every page except the setup screen. On focus, the field shows the accent edge an
 
 - The selector is inside `:where()`, so any page's own rule outranks it. Checkboxes, radios, ranges, hidden and submit
   inputs are excluded, and so is every field in the nav (`:not(nav *)`). The advanced search panel's fields are `.box`es
-  that wear the style around an icon, chips and a bare input (**Advanced search panel**).
+  that wear the style around an icon, chips and a bare input (**Advanced search panel**), and so is the filter box of
+  the **Move to folder dialog**, by the same rules.
 - The field and error rules exclude `body.setup`, so `htmx/setup_form.css` alone styles the setup form.
 - A field keeps the width its page gives it, except in a popover dialog (**Modals**).
 - A field in error carries the `error` class, and its message is a `div.error` under the field. An error with a way out
   puts an `.action-button.small` after the message, as the person name editor's merge offer does.
 - A label in either dialog host or on the login form is small caps
-  (`:is(#popoverContent, #modalContent, #loginForm) label`), but those of the tree in the **Move to folder dialog**, a
-  folder's name and a new one's icon, which reset that. A one-field dialog whose title names the field shows no label,
-  and its field carries an `aria-label`.
+  (`:is(#popoverContent, #modalContent, #loginForm) label`), but three of the **Move to folder dialog**, which reset
+  that: a folder's name and a new one's icon, in its tree, and its filter box. A one-field dialog whose title names the
+  field shows no label, and its field carries an `aria-label`.
 - The name of a new folder in that tree has no fill of its own unless it is in error. The tree has a field's already
   (`--field-background-color`), and one over the other would leave what is typed too little contrast in the light theme,
   and the placeholder none.
@@ -1639,7 +1679,8 @@ server errors, with no HTML markup or pre-escaping. The module comment covers th
   Each place holds a `role="status"` and a `role="alert"` region as siblings, never nested. `x-trap.inert` hides
   everything outside the active trapped `.modal-box`, so each trapped host holds its own pair. `modal.js` names that
   host (`getActiveTrapContainer`, `isInModalHost`). `announcePolitely` writes into the polite region alone, for a
-  message that shows no snackbar (Select all's, **Selection**).
+  message that shows no snackbar: what Select all selected (**Selection**), and how many folders match what is typed in
+  the **Move to folder dialog**.
 - The fade-out length is read from `--snackbar-exit-duration`. Removal uses a timer, not `transitionend`.
 
 **Infinite scroll + lazy load** — Three modules under `js/search-results/` cooperate, and their module comments hold the
@@ -3048,10 +3089,11 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   force.
 - **Look.** `static/css/htmx/search_panel.css`, scoped by `.search-panel`. A `.box` wears the field style around its
   icon, chips and input (or the Describe textarea, which shares the input's rules through `.box :is(input, textarea)`),
-  so the input itself sets `outline: none` (**Themes**). A chip is drawn by `core.css` (CHIPS,
-  `:is(.search-panel, .results-title) .chip`) for the panel and a filtered search's title alike. The style guide's
-  Menus & dialogs section holds the form with a static listbox, and its navigation specimen the filter button with a
-  badge.
+  so the input itself sets `outline: none` (**Themes**). The rules of the box and of `.empty`, the line in place of a
+  listbox's options, name the **Move to folder dialog** too (`#moveToFolder`), for its filter box and for its tree where
+  nothing matches. A chip is drawn by `core.css` (CHIPS, `:is(.search-panel, .results-title) .chip`) for the panel and a
+  filtered search's title alike. The style guide's Menus & dialogs section holds the form with a static listbox, and its
+  navigation specimen the filter button with a badge.
 
 **Nav** — `includes/nav` is the bar of every page behind a login, inside the page's `<nav>`, styled by the NAVIGATION
 block of `core.css`. In order: the `.brand`, the Browse cell (below), the `.search` cell (the quick search form,
@@ -3320,8 +3362,8 @@ Keyboard focus is the `:focus-visible` ring of `core.css`, inset (`outline-offse
 The browser withholds it after a pointer, including the focus a closing dialog returns, so no rule removes an outline
 to hide it after a click. The three fields that draw their own indicator (**Do**) are a text-like field (**Forms**),
 which matches `:focus-visible` after a pointer too and keeps its `--error-color` edge with no ring in error; the nav's
-quick search (**Nav**); and an advanced search panel input, whose `.box` draws the edge on `:focus-within`
-(**Advanced search panel**). The setup page recolors the ring to `--setup-form-accent` (**Setup background**).
+quick search (**Nav**); and an input in a `.box`, which draws the edge on `:focus-within` (**Advanced search panel**,
+**Move to folder dialog**). The setup page recolors the ring to `--setup-form-accent` (**Setup background**).
 
 **Style guide** — `views/style_guide.scala.html` is a dev-only page (`/style-guide/r/:repoId`, `StyleGuideController`,
 whose routes `App` registers in dev alone; the nav shows its button only in dev) with a section per foundation and per
@@ -3368,9 +3410,11 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     general modal (`data-app-open-dialog`, **Modals**), since their look is the host's too. Each has the real one's ID,
     sends nothing, and is closed by both its buttons. The first is no form. The second is one, since the rules of a
     field in error are a form's (**Forms**), but it names no route and its submit is stopped. It is bound by its
-    `data-app-dialog-kind` to the real script, so its branches, its choice and its New folder button are live, and it
-    opens as a form answered again: a new folder whose name is refused, the one state no press there leads to. A second
-    template for another state would repeat its IDs.
+    `data-app-dialog-kind` to the real script, so its filter box, its branches, its choice and its New folder button are
+    live, and it opens as a form answered again: a new folder whose name is refused, the one state nothing pressed or
+    typed there leads to. A second template for another state would repeat its IDs, so the notes say what to type to see
+    the tree filtered. The script reads every part of the dialog as it binds, so a part the template gains is added here
+    too.
   - The TODO row's cells hold the real `includes/todo_row`, which binds nothing; a stand-in (`.sg-thumbnail`) takes the
     thumbnail's place, and the cells carry no drag-drop box or asset ID. The selected, excluded and plain cells after
     them wear the grid's `selected` and `excluded` on that stand-in.

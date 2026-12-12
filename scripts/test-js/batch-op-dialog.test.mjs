@@ -301,6 +301,7 @@ function dialogFor({ values, url }) {
                           )
                       },
                   }),
+                  '[type="search"]': element(),
                   output: element({
                       replaceChildren(...nodes) {
                           this.says = nodes
@@ -391,31 +392,39 @@ function radioOf(path, rowEl = null) {
     )
     return {
         closest: (selector) => (selector === ".pending" ? rowEl : nodeEl),
-        matches: () => false,
+        matches: (selector) => selector === 'input[type="radio"]',
         get checked() {
             return treeOpen().chosen === this
         },
         set checked(_) {
             treeOpen().chosen = this
         },
+        click() {
+            if (!this.checked) {
+                this.checked = true
+                tellTree("input", this)
+            }
+        },
     }
 }
 
-/** An input event of the tree, from the element `target` in it */
-function tellInput(target) {
-    const event = new Event("input")
+/** An event of the tree, from the element `target` in it, with what `more` says of it; answers whether nothing prevented it */
+function tellTree(name, target, more = {}) {
+    const event = new Event(name, { cancelable: true })
     Object.defineProperty(event, "target", { value: target })
-    treeOpen().dispatchEvent(event)
+    return treeOpen().dispatchEvent(Object.assign(event, more))
 }
+
+/** Presses Enter on the element `target` of the tree; answers whether the browser is left to submit the form */
+const pressEnter = (target, more) =>
+    tellTree("keydown", target, { key: "Enter", ...more })
 
 /** Chooses the folder `path` ends in, by its name in the open Move to folder dialog's tree */
 function choose(...path) {
-    const radioEl = radioOf(path)
-    radioEl.checked = true
-    tellInput(radioEl)
+    radioOf(path).click()
 }
 
-/** Puts the row of a new folder in the folder `path` ends in, and answers its name field and what types a name in that */
+/** Puts the row of a new folder in the folder `path` ends in, and answers its radio, its name field and what types a name in that */
 function newFolderIn(...path) {
     const rowEl = {
         querySelector: (selector) =>
@@ -427,10 +436,10 @@ function newFolderIn(...path) {
     const nameEl = element({ matches: () => true, closest: () => rowEl })
     const type = (name) => {
         nameEl.value = name
-        tellInput(nameEl)
+        tellTree("input", nameEl)
     }
     treeOpen().row = rowEl
-    return { nameEl, type }
+    return { radioEl, nameEl, type }
 }
 
 /** Presses Recycle after Select all */
@@ -1191,6 +1200,68 @@ test("The dialog a move's folder is chosen in has its action disabled until one 
         assert.equal(output.says, "trips")
 
         failAll()
+        closeModal()
+        selection().reset()
+    }
+})
+
+test("Enter in the filter box of the dialog a move's folder is chosen in does not submit, also with a folder chosen", async () => {
+    const formEl = await openWhole(batchOps.move, {
+        event: events.batchMoveToFolderRequested,
+    })
+    assert.equal(formEl.fields['[type="submit"]'].disabled, false)
+
+    const pressed = new Event("keydown", { cancelable: true })
+    pressed.key = "Enter"
+    formEl.fields['[type="search"]'].dispatchEvent(pressed)
+    assert.equal(pressed.defaultPrevented, true)
+})
+
+test("Enter on a name of the dialog a move's folder is chosen in chooses it, and submits only on the one chosen, and a held key does neither", async () => {
+    for (const select of [
+        () => selection().select("A"),
+        () => selection().selectAll(),
+    ]) {
+        select()
+        app.dispatch(events.batchMoveToFolderRequested)
+        await answer()
+        const { '[type="submit"]': moveEl, output } = opened.at(-1).fields
+
+        // With none chosen, then with another
+        for (const [path, says] of [
+            [["root", "summer"], "summer"],
+            [["root", "trips", "kyoto"], "trips / kyoto"],
+        ]) {
+            const radioEl = radioOf(path)
+            const before = output.says
+            // Held since it was pressed on what gave the name the focus
+            assert.equal(pressEnter(radioEl, { repeat: true }), false)
+            assert.equal(radioEl.checked, false)
+            assert.equal(output.says, before)
+
+            assert.equal(pressEnter(radioEl), false)
+            assert.equal(radioEl.checked, true)
+            assert.equal(output.says, says)
+            assert.equal(moveEl.disabled, false)
+            const { folderPath } = JSON.parse(
+                opened.at(-1).dataset.appSuccessDetail,
+            )
+            assert.deepEqual(folderPath, path)
+
+            assert.equal(pressEnter(radioEl, { repeat: true }), false)
+            assert.equal(radioEl.checked, true)
+            assert.equal(pressEnter(radioEl), true)
+        }
+
+        const { radioEl, nameEl } = newFolderIn("root", "trips")
+        nameEl.value = ""
+        assert.equal(pressEnter(radioEl), false)
+        assert.equal(radioEl.checked, true)
+        assert.equal(output.says, "Name the new folder")
+        assert.equal(moveEl.disabled, true)
+        assert.equal(pressEnter(nameEl), false)
+
+        assert.deepEqual(out, [])
         closeModal()
         selection().reset()
     }

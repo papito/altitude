@@ -1,5 +1,10 @@
-import { Const } from "../constants.js"
 import { dialogSubject } from "./dialog-subject.js"
+import {
+    bindFoldersOnShow,
+    EXPAND_CTRL,
+    FOLDER,
+    pathTo,
+} from "./folders-on-show.js"
 import {
     isNameField,
     nameTyped,
@@ -9,18 +14,19 @@ import {
     submitNameIfChosen,
 } from "./new-folder-row.js"
 
-const FOLDER = `[${Const.attributes.folderId}]`
-const EXPAND_CTRL = "button[aria-expanded]"
 const CHOICE = 'input[type="radio"]'
 
 /**
- * The Move to folder dialog, for picked assets or over a whole search, which has no tree where it matches nothing to move. A
- * branch of the tree opens one level by its button and closes with every branch below it, as the explorer's does
- * (`models/folder.js`). What is chosen, still chosen once a branch is closed over it, is written into the Destination and
- * enables Move: a folder, or the row of a new one (`new-folder-row.js`), which needs a name besides.
+ * The Move to folder dialog, for picked assets or over a whole search, which has no tree where it matches nothing to move. The
+ * tree's branches and the filter box over it say which folders are on show (`folders-on-show.js`). What is chosen, still chosen
+ * once a branch is closed over it, is written into the Destination and enables Move: a folder, or the row of a new one
+ * (`new-folder-row.js`), which needs a name besides.
  *
  * The keys between the choices are the browser's, but of them all Tab stops at the chosen one alone, and can pass every name by
- * while a closed branch hides that one. So up and down on a branch's button lead to a choice, which they focus and do not choose.
+ * while a closed branch hides that one. So up and down on a branch's button lead to a choice, and down in the filter box to the
+ * first match: they focus it and do not choose it. Enter then does, as Space does, since the browser would press Move for the
+ * folder chosen, which over a whole search confirms the move, while the focus is on another. On the choice itself Enter is the
+ * browser's and presses Move. A key still held does neither: each takes a new press. In a text field Enter does nothing.
  *
  * The success detail says what is moved (`dialogSubject`) and where: the IDs of the folders from the root folder's down to the
  * chosen one's (`folderPath`), off the dialog's own tree, since the explorer's is not rendered under another explorer tab. For a
@@ -39,6 +45,8 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
 
     const destinationEl = fragmentEl.querySelector("output")
     const moveEl = fragmentEl.querySelector('[type="submit"]')
+    const filterEl = fragmentEl.querySelector('[type="search"]')
+    const foldersOnShow = bindFoldersOnShow({ treeEl, filterEl })
     const chosen = () => treeEl.querySelector(":checked")
 
     const allowMove = () => {
@@ -64,9 +72,7 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
 
     const startNewFolder = () => {
         const path = pathTo(chosen() ?? treeEl.querySelector(CHOICE))
-        path.map(ownExpandCtrl)
-            .filter(Boolean)
-            .forEach((ctrlEl) => setOpen(ctrlEl, true))
+        foldersOnShow.openDownTo(path.at(-1))
 
         const nameEl = placeRow({
             treeEl,
@@ -107,14 +113,33 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
             event.preventDefault()
             choiceBeside(ctrlEl, { treeEl, isDown }).focus()
         } else if (event.key === "Enter" && isNameField(event.target)) {
-            // It would press Move, which over a whole search is its confirmation
             event.preventDefault()
+        } else if (
+            event.key === "Enter" &&
+            event.target.matches(CHOICE) &&
+            (event.repeat || !event.target.checked)
+        ) {
+            // The browser would press Move. A held key does not choose either: what it was pressed on can have given the focus to
+            // this name, as the × of a new folder's row does
+            event.preventDefault()
+            if (!event.repeat) {
+                event.target.click()
+            }
+        }
+    })
+    filterEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault()
+        } else if (event.key === "ArrowDown" && !event.isComposing) {
+            // It moves the caret to the end of the text otherwise
+            event.preventDefault()
+            firstChoice(treeEl).focus()
         }
     })
     fragmentEl.addEventListener("click", ({ target }) => {
         const ctrlEl = target.closest(EXPAND_CTRL)
         if (ctrlEl) {
-            toggleBranch(ctrlEl)
+            foldersOnShow.toggle(ctrlEl)
         } else if (target.closest(".new-folder")) {
             startNewFolder()
         } else if (target.closest(".remove")) {
@@ -130,18 +155,6 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
         choiceChanged()
         showRow(treeEl)
     }
-}
-
-/** The tree's nodes from the root folder's down to that of the folder whose ID the radio `inputEl` submits */
-function pathTo(inputEl) {
-    const path = []
-    let folderEl = inputEl.closest(FOLDER)
-    while (folderEl) {
-        path.unshift(folderEl)
-        folderEl = folderEl.parentElement.closest(FOLDER)
-    }
-
-    return path
 }
 
 /**
@@ -166,6 +179,14 @@ function writeDestination(destinationEl, path, newName) {
     )
 }
 
+/** The radio of the first match on show, and with none that of the tree's first name */
+function firstChoice(treeEl) {
+    const markEl = [...treeEl.querySelectorAll("mark")].find((el) =>
+        el.checkVisibility(),
+    )
+    return (markEl?.closest(FOLDER) ?? treeEl).querySelector(CHOICE)
+}
+
 /**
  * The radio of the choice on show next to a branch's button in the tree's order: down is the button's own, which follows it, and
  * up the one above, which there always is, the root folder being the first and having no button
@@ -180,39 +201,4 @@ function choiceBeside(ctrlEl, { treeEl, isDown }) {
         inputEl.checkVisibility(),
     )
     return onShow[onShow.indexOf(ownEl) - 1]
-}
-
-function toggleBranch(ctrlEl) {
-    const isOpen = ctrlEl.getAttribute("aria-expanded") === "true"
-
-    if (isOpen) {
-        const childrenEl = childrenOf(ctrlEl)
-        // A click on a button does not focus it in every browser, and focus must not be left in what it hides
-        if (childrenEl.contains(document.activeElement)) {
-            ctrlEl.focus()
-        }
-        childrenEl
-            .querySelectorAll(EXPAND_CTRL)
-            .forEach((el) => setOpen(el, false))
-    }
-
-    setOpen(ctrlEl, !isOpen)
-}
-
-/** A folder's own branch button, none of a folder with nothing in it or of the root folder */
-function ownExpandCtrl(folderEl) {
-    return folderEl.querySelector(`:scope > .controls > ${EXPAND_CTRL}`)
-}
-
-function childrenOf(ctrlEl) {
-    return document.getElementById(ctrlEl.getAttribute("aria-controls"))
-}
-
-function setOpen(ctrlEl, isOpen) {
-    const iconEl = ctrlEl.querySelector(".folder-icon")
-
-    ctrlEl.setAttribute("aria-expanded", String(isOpen))
-    childrenOf(ctrlEl).hidden = !isOpen
-    iconEl.classList.toggle("fa-folder-minus", isOpen)
-    iconEl.classList.toggle("fa-folder-plus", !isOpen)
 }

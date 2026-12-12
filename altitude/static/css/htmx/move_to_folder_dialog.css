@@ -1,15 +1,20 @@
 /* The general modal's look around the dialog, its sentence over a whole search and its buttons are the Batch op
-   confirmation's, whose rules name this dialog too (batch_confirm_dialog.css), and a row's trace, icon and branch button are
-   the explorer's (folders.css) */
+   confirmation's, whose rules name this dialog too (batch_confirm_dialog.css), a row's trace, icon and branch button are the
+   explorer's (folders.css), and the filter box and the line that says nothing matches are the advanced search panel's
+   (search_panel.css) */
 #moveToFolder {
     display: grid;
     row-gap: var(--space-6);
 }
 
-/* Scrolls past about ten rows, and sideways where a branch is so deep that its names have no room left */
+/* Scrolls past about ten rows, and sideways where a branch is so deep that its names have no room left. Under a filter it
+   keeps the height it had (`--held-height`, set by the script), its rows at the top of it, and takes a longer list up to about
+   five rows alone, for a tree that had fewer */
 #moveToFolder .tree {
     display: grid;
-    max-height: 19.5rem;
+    align-content: start;
+    min-height: var(--held-height, 0);
+    max-height: max(var(--held-height, 19.5rem), 9.75rem);
     overflow: auto;
     padding: var(--space-3);
     border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
@@ -57,17 +62,21 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* A folder's name, or a new one's icon. It is not the small caps label of a field, as a dialog's labels are */
-#moveToFolder .controls label {
-    position: relative;
-    display: flex;
-    align-items: baseline;
-    column-gap: var(--space-3);
+/* A folder's name, a new one's icon, or the filter box around its icon and input. None is the small caps label of a field, as a
+   dialog's labels are */
+#moveToFolder :is(.controls label, .box) {
     margin: 0;
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
     text-transform: inherit;
+}
+
+#moveToFolder .controls label {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--space-3);
 }
 
 /* A folder's name, and the field of a new one's, go up to the row's end. A long name is cut: the containment keeps it from
@@ -95,6 +104,17 @@
     margin: 0;
     border-radius: var(--radius-small);
     cursor: pointer;
+}
+
+/* Under a filter: the part of a name that matches, and the folders above a match that are none themselves */
+#moveToFolder mark {
+    background: none;
+    color: var(--theme-accent);
+    font-weight: var(--font-weight-semibold);
+}
+
+#moveToFolder .above > .controls :not(:checked) + .name {
+    color: var(--theme-neutral-3);
 }
 
 /* At the size of the names, its row little taller than theirs */

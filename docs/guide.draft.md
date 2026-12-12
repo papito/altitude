@@ -219,8 +219,8 @@ Once photos are selected, the buttons for them appear above the grid. **Recycle*
 opens a menu of the places they can go:
 
 - **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders
-  inside it. To move the photos to a folder you do not have yet, choose where it should go, press **New folder**, type
-  its name and press **Move**.
+  inside it. To find a folder quickly, type part of its name in **Filter folders**, above the list. To move the photos
+  to a folder you do not have yet, choose where it should go, press **New folder**, type its name and press **Move**.
 - **Location** and **Album** add the photos to a Location or an album, and the photos stay in their folder.
 
 You can also drag one of the selected photos onto a folder, an album or a Location, and the whole selection goes with

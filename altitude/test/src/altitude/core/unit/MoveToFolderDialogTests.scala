@@ -29,8 +29,8 @@ import altitude.core.util.BatchOp
 
 /**
  * The dialog a move's folder is chosen in, as `htmx/move_to_folder_dialog` renders its two forms, of picked assets and over
- * everything a search matches: its tree, the Destination, its action, what the form over a search says of the assets, what each
- * form submits and where, and what a form answered again shows of the new folder it was sent
+ * everything a search matches: its filter box, its tree, the Destination, its action, what the form over a search says of the
+ * assets, what each form submits and where, and what a form answered again shows of the new folder it was sent
  */
 @DoNotDiscover class MoveToFolderDialogTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -175,6 +175,46 @@ import altitude.core.util.BatchOp
       valuesOf(page, "aria-label").filter(_.startsWith("Subfolders")) shouldBe branches.map((_, name) => s"Subfolders of $name")
       valuesOf(page, "aria-expanded") shouldBe List("false", "false", "false")
     }
+  }
+
+  test("The Move to folder dialog has one filter box, above its tree, which is empty and no part of what it submits") {
+
+    /**
+     * Setup:
+     *
+     * Both forms of the dialog, as they open and answered again with a new folder refused, and the form over a search that
+     * matches nothing.
+     *
+     * Assertions:
+     *
+     * Each has one search field, before the tree and after what the form over a search says of the assets. It is labelled, since
+     * its placeholder goes as the user types, and the browser offers nothing typed into it before. The box drawn around it and
+     * its icon is a label, so a click anywhere in that goes to the field.
+     *
+     * Edge cases:
+     *
+     * It has no name, so the form leaves it out, and no value, also where what was sent is answered again. Over nothing to move
+     * there is none.
+     */
+    def boxesIn(page: String): List[String] = """<input type="search"[^>]*>""".r.findAllIn(page).toList
+
+    for (page <- List(ofPicked(), overSearch()) ++ answeredAgain("New", "trips", Api.Field.Folder.NAME -> "Taken")) {
+      val List(box) = boxesIn(page): @unchecked
+      for (
+        (attribute, values) <- List(
+          "aria-label" -> List("Filter folders"),
+          "placeholder" -> List("Filter folders"),
+          "autocomplete" -> List("off"),
+          "name" -> Nil,
+          "value" -> Nil)
+      ) withClue(s"$attribute: ")(valuesOf(box, attribute) shouldBe values)
+      (page should include).regex(
+        s"""<label class="box">\\s*<i class="fas fa-search" aria-hidden="true"></i>\\s*\\Q$box\\E\\s*</label>""")
+      page.indexOf(box) should be < page.indexOf("""<div class="tree"""")
+    }
+    val whole = overSearch()
+    whole.indexOf("<strong>12 assets</strong>") should be < whole.indexOf(boxesIn(whole).head)
+    boxesIn(overSearch(count = 0)) shouldBe Nil
   }
 
   test("The Move to folder dialog marks a Triaged folder as one, in what shows and in words, and no other") {
@@ -592,7 +632,7 @@ import altitude.core.util.BatchOp
     excluding.last._2.split(",").toSet shouldBe excluded
   }
 
-  test("The Move to folder dialog's submit runs once and announces the move's own event, and it focuses a field in error") {
+  test("The Move to folder dialog's submit runs once and announces its own event, and it opens on its filter box or an error") {
 
     /**
      * Setup:
@@ -602,14 +642,16 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Each names the kind its script is bound by and the one success event both share, and drops a submit made while one is out,
-     * its action and Cancel disabled meanwhile. As it opens neither names a field to focus, so opening the dialog chooses no
-     * folder. Answered again it names the new folder's text field, and with its parent gone, the tree's first name.
+     * its action and Cancel disabled meanwhile. As it opens it names its filter box as the field to focus, so opening the dialog
+     * chooses no folder. Answered again it names the new folder's text field, and with its parent gone, the tree's first name.
      *
      * Edge cases:
      *
      * The dialog declares no success detail: its script writes it, off the folder chosen. Over nothing to move there is no field
      * to name.
      */
+    def focused(page: String): List[String] = valuesOf(page, "data-app-dialog-autofocus-selector")
+
     for (page <- List(ofPicked(), overSearch())) {
       page should include("""data-app-dialog-kind="move-to-folder"""")
       page should include("""data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"""")
@@ -617,15 +659,14 @@ import altitude.core.util.BatchOp
       // htmx would otherwise queue a second submit behind the first and send it once that one was refused
       page should include("""hx-sync="drop"""")
       page should include("""hx-disable="findAll button"""")
-      page shouldNot include("data-app-dialog-autofocus-selector")
+      focused(page) shouldBe List("[type=search]")
     }
 
-    def focused(page: String): List[String] = valuesOf(page, "data-app-dialog-autofocus-selector")
     val byName = answeredAgain("New", "trips", Api.Field.Folder.NAME -> "Taken")
     byName.foreach(focused(_) shouldBe List(".pending [type=text]"))
     val byParent = answeredAgain("New", "gone", Api.Field.TARGET_ID -> "Gone")
     byParent.foreach(focused(_) shouldBe List("[name=targetId]"))
     val refused = Map(Api.Field.TARGET_ID -> "trips", Api.Field.Folder.NAME -> "New")
-    focused(overSearch(count = 0, submitted = refused)) shouldBe Nil
+    List(overSearch(count = 0), overSearch(count = 0, submitted = refused)).foreach(focused(_) shouldBe Nil)
   }
 }
