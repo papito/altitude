@@ -404,11 +404,13 @@ class LibraryService(val app: Altitude):
    * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). A destination in
    * the Trash is refused (`IllegalOperationException`), as a stale folder picker may still offer one. It takes the tree's turn
    * first, as a restore and a folder delete do, so of two restores or moves of copies of one content the second sees the first's,
-   * and a delete of the destination at the same time is seen done. Answers the assets it moved and, of the recycled ones, which
-   * it restored and which stayed.
+   * and a delete of the destination at the same time is seen done. Answers the destination, read whether or not there is anything
+   * to move, the assets it moved and, of the recycled ones, which it restored and which stayed.
    *
-   * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them. Picked assets
-   * are moved from either ([[moveMatching]] says why a whole search's are not).
+   * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
+   * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
+   * is chosen in the Move to folder dialog, which is not offered in the Trash, are held to the ones out of it, so one recycled
+   * since it was picked stays there (`BatchController.move`). [[moveMatching]] asks for the state its search is of.
    */
   def moveAssetsToFolder(assetIds: Set[String], destFolderId: String, isRecycled: Option[Boolean] = None): MoveResult =
     if destFolderId == null then throw IllegalOperationException("Destination folder ID cannot be null")
@@ -444,6 +446,7 @@ class LibraryService(val app: Altitude):
         if destination.isTriaged && assetsToMove.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
 
       MoveResult(
+        destination = destination,
         moved = assetsToMove.map(_.persistedId).toSet,
         fromTrash = RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
       )
@@ -459,9 +462,8 @@ class LibraryService(val app: Altitude):
    * its assets among them, and the move waits for their rows: without the search's flag it would find them recycled and bring
    * them back out of the Trash, though the search was of live assets.
    */
-  def moveMatching(query: SearchQuery, description: Option[String], destFolderId: String): BatchCounts =
-    val result = onMatching("Move", query, description)(moveAssetsToFolder(_, destFolderId, query.isRecycled))
-    BatchCounts(taken = result.moved.size, duplicates = result.fromTrash.duplicates.size)
+  def moveMatching(query: SearchQuery, description: Option[String], destFolderId: String): MoveResult =
+    onMatching("Move", query, description)(moveAssetsToFolder(_, destFolderId, query.isRecycled))
 
   /**
    * Sorts the live triaged assets among the IDs out of Triage, for good, in one transaction, and answers how many it sorted. A

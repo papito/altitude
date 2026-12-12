@@ -55,29 +55,31 @@
     margin-bottom: 0;
 }
 
-#rootFolderList .trace {
+/* From here to the marker of a Triaged folder the rules also draw the rows of the dialog a move's folder is chosen in
+   (htmx/move_to_folder_dialog), which have the explorer's classes */
+:is(#rootFolderList, #moveToFolder) .trace {
     /* Spans this depth's indent minus the grid gap on its icon side, so the icon/name sit where a
        plain margin-left indent would put them while the ⋯ stays flush left */
     width: calc(var(--depth) * var(--list-indent) - var(--list-control-gap));
     border-top: var(--border-double) var(--theme-secondary);
 }
 
-#rootFolderList .folder i {
+:is(#rootFolderList, #moveToFolder) .folder i {
     font-size: var(--font-size-medium);
 }
 
-#rootFolderList .folder.root i {
+:is(#rootFolderList, #moveToFolder) .folder.root i {
     color: var(--theme-neutral-3);
 }
 
-#rootFolderList .folder:not(.root) i {
+:is(#rootFolderList, #moveToFolder) .folder:not(.root) i {
     color: var(--theme-neutral-4);
 }
 
 /* A real button (Enter/Space work, no page jump) that looks like the bare icon. Unlike the ⋯ trigger
    it keeps the focus ring: focus lands here from the keyboard and after a collapse hides the focused
    control */
-#rootFolderList .folder .expand-ctrl {
+:is(#rootFolderList, #moveToFolder) .folder .expand-ctrl {
     display: grid;
     place-items: center;
     padding: 0;
@@ -91,7 +93,7 @@
 /* Triage's accent marks a Triaged folder, on its own row's icon: the marker sits on its node, and the child combinator
    keeps the folders below it to their own marker. Before the viewed scope's rule and as specific, so the viewed scope's
    green wins on a row that is both */
-#rootFolderList [data-is-triaged] > .controls .folder-icon {
+:is(#rootFolderList, #moveToFolder) [data-is-triaged] > .controls .folder-icon {
     color: var(--theme-accent);
 }
 

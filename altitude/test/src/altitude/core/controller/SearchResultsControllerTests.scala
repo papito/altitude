@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
+import altitude.test.Markup.batchEventsIn
 import altitude.test.TestContext
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
@@ -1599,8 +1600,10 @@ import altitude.core.util.Util
      *
      * Browse's results offer Select all to a holder of Organize or Recycle, Triage's to one of Organize or a Curate Permission,
      * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: each time to whom the Batch ops bar of the
-     * same results offers an op on everything. The button comes after the total and before the bar, on the flat grid, on a
-     * grouped one, on the map and, after its chip, over a map area, and over results that find nothing, where the page hides it.
+     * same results offers an op on everything. To Organize it offers the three of the Move to menu and the two removals, to the
+     * others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat grid, on
+     * a grouped one, on the map and, after its chip, over a map area, and over results that find nothing, where the page hides
+     * it.
      *
      * Edge cases:
      *
@@ -1613,10 +1616,23 @@ import altitude.core.util.Util
     login()
     val Seq(browse, triage, trash) =
       Seq(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN): @unchecked
+    val organizes = List(
+      "batchMoveToFolderRequested",
+      "batchAddToLocationRequested",
+      "batchAddToAlbumRequested",
+      "batchAssetsRemovedFromAlbum",
+      "batchAssetsRemovedFromLocation"
+    )
+    val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
+    // Per view, who holds an op on everything there, and the events the bar announces those ops by
     val holders = Map(
-      browse -> Set(Permission.Organize, Permission.Recycle),
-      triage -> Set(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
-      trash -> Set(Permission.Purge, Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
+      browse -> Map(Permission.Organize -> organizes, Permission.Recycle -> recycles),
+      triage -> Map(Permission.Organize -> organizes, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
+      trash -> Map(
+        Permission.Purge -> List("batchAssetsPurged"),
+        Permission.Recycle -> restores,
+        Permission.CurateOwn -> restores,
+        Permission.CurateAll -> restores)
     )
 
     withServer(App) {
@@ -1635,20 +1651,19 @@ import altitude.core.util.Util
           response.statusCode shouldBe 200
           response.text()
         }
-        // The bar holds the Trash's buttons after every other view's, and the page shows its view's. Each announces its op; Move is
-        // a drag handle
-        def offersOp(page: String, view: String): Boolean = {
+        // The bar holds the Trash's ops after every other view's, and the page shows its view's
+        def opsOnEverything(page: String, view: String): List[String] = {
           val Array(elsewhere, inTrash) =
             page.split(java.util.regex.Pattern.quote("""x-if="$store.currentView.isTrashBinView()"""")): @unchecked
-          "batch-mover|events\\.batch(?!CurateRequested)".r.findFirstIn(if (view == trash) inTrash else elsewhere).isDefined
+          batchEventsIn(if (view == trash) inTrash else elsewhere).filterNot(_ == "batchCurateRequested")
         }
 
         for (permission <- Permission.values) {
           val cookies = sessionOf(host, library, AccountType.User, Permissions.of(permission))
           for ((view, offered) <- holders) withClue(s"[$permission in $view]: ") {
             val page = results(cookies, view)
-            page.contains(selectAll) shouldBe offered(permission)
-            offersOp(page, view) shouldBe offered(permission)
+            page.contains(selectAll) shouldBe offered.contains(permission)
+            opsOnEverything(page, view) shouldBe offered.getOrElse(permission, Nil)
           }
         }
         val bare = sessionOf(host, library, AccountType.User, Permissions.none)

@@ -1,11 +1,12 @@
 /* Rendered twice, in the search toolbar and in the footer. Sizes are set here rather than inherited, so the footer copy,
-   placed at the toolbar copy's left edge, holds each button directly below its twin while the toolbar copy fits one line */
+   placed at the toolbar copy's left edge, holds each button directly below its twin while the toolbar copy fits one line.
+   The panel of the Move to menu is inside the bar and holds an `.actions` of its own, so the rules go from child to child,
+   and the text that keeps to one line says so itself, where the bar would hand it down to the panel */
 .batch-ops,
-.batch-ops .actions {
+.batch-ops > .actions {
     display: flex;
     align-items: center;
     gap: var(--space-6);
-    white-space: nowrap;
 }
 
 .batch-ops {
@@ -13,30 +14,30 @@
     color: var(--theme-neutral-4);
 }
 
-.batch-ops .selected-count {
+.batch-ops > .selected-count {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 /* The small action button's size, so the toolbar's height holds */
-.batch-ops .action-button {
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
     font-weight: normal;
+    white-space: nowrap;
     touch-action: none;
+
+    /* Curate's border stays in its fill's color */
+    &:not(.curate):hover:not(:disabled) {
+        border-color: var(--warning-background-color);
+    }
 }
 
-/* Curate's border stays in its fill's color */
-.batch-ops .action-button:not(.curate):hover:not(:disabled) {
-    border-color: var(--warning-background-color);
-}
-
-.batch-ops i {
+/* The icon before a label; Deselect all is its icon alone */
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl)
+    > .action-button:not(.deselect)
+    > i:first-child {
     margin-right: var(--space-5);
-}
-
-/* Deselect all is its icon alone */
-.batch-ops .deselect i {
-    margin-right: 0;
 }
 
 .batch-ops .drag-drop {
@@ -50,7 +51,7 @@
     flex-wrap: wrap;
 }
 
-#searchControl .batch-ops .actions {
+#searchControl .batch-ops > .actions {
     display: contents;
 }
 
@@ -69,9 +70,10 @@ footer .batch-ops {
     position-try-fallbacks: --batch-ops-from-right;
 }
 
-footer .batch-ops .actions {
+/* The margin is the room of the first and last buttons' focus ring. Chrome gives it only to a box clipped on both axes */
+footer .batch-ops > .actions {
     min-width: 0;
-    overflow-x: clip;
+    overflow: clip;
     overflow-clip-margin: var(--space-4);
 }
 

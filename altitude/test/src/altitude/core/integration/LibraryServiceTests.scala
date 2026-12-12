@@ -354,7 +354,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The move answers three assets taken and none left in the Trash, and the second folder holds those three alone.
+     * The move answers the second folder, three assets moved and none left in the Trash, and the folder holds those three alone.
      *
      * Edge cases:
      *
@@ -365,7 +365,7 @@ import altitude.core.util.Util
     val destination: Folder = testApp.service.folder.add("destination")
 
     search.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe
-      BatchCounts(taken = 3, duplicates = 0)
+      MoveResult(destination, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
 
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
   }
@@ -394,7 +394,7 @@ import altitude.core.util.Util
 
         whileHolding(library.recycleAssets(Set(recycled.persistedId)): Unit) {
           () =>
-            library.moveMatching(new SearchQuery(params = view), None, destination.persistedId) shouldBe
+            library.moveMatching(new SearchQuery(params = view), None, destination.persistedId).counts shouldBe
               BatchCounts(taken = 1, duplicates = 0): Unit
         }
 
@@ -435,7 +435,7 @@ import altitude.core.util.Util
     logger.setLevel(Level.INFO)
     try {
       library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
-      library.moveMatching(excluding(BROWSE), None, folder.persistedId) shouldBe BatchCounts(taken = 2, duplicates = 0)
+      library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.recycleMatching(excluding(BROWSE), None) shouldBe 2
       val trash = excluding(TRASH, sorted)
       library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1

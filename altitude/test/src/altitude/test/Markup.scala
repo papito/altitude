@@ -35,6 +35,26 @@ object Markup {
     val options = optionsIn(html)
     options.find(_._2).orElse(options.headOption).map(_._1)
 
+  /** The values a form's radios offer, in their order */
+  def radiosIn(html: String): List[String] =
+    """<input type="radio" [^>]*value="([^"]*)"""".r.findAllMatchIn(html).map(radio => unescaped(radio.group(1))).toList
+
+  /** What an attribute holds on each element that has it, in their order */
+  def valuesOf(html: String, attribute: String): List[String] =
+    s"""\\s$attribute="([^"]*)"""".r.findAllMatchIn(html).map(found => unescaped(found.group(1))).toList
+
+  /** The first div whose opening tag starts with `opening`, to its own closing tag */
+  def divIn(html: String, opening: String): String =
+    require(html.contains(opening), s"No $opening")
+    val fromHere = html.substring(html.indexOf(opening))
+    val tags = "<div\\b|</div>".r.findAllMatchIn(fromHere).toList
+    val depths = tags.scanLeft(0)((depth, tag) => if (tag.matched == "</div>") depth - 1 else depth + 1).tail
+    fromHere.substring(0, tags(depths.indexOf(0)).end)
+
+  /** The events the Batch ops bar of a page announces its ops by, in its order: nothing else a page renders dispatches one */
+  def batchEventsIn(html: String): List[String] =
+    "events\\.(batch\\w+)".r.findAllMatchIn(html).map(_.group(1)).toList
+
   /** Each option's value, and whether it is marked as chosen */
   private def optionsIn(html: String): List[(String, Boolean)] =
     """<option value="([^"]*)"([^>]*)>""".r

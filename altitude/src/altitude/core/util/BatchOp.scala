@@ -11,7 +11,8 @@ import altitude.core.models.Permission
  * `static/js/constants.js` repeats the API values, for the page to ask for an op's dialog and to tell which op is done.
  *
  * A purge and a restore, the Trash's own ops, are confirmed on picked assets as well: their dialog and their submits take the IDs
- * in place of a search.
+ * in place of a search. So does a move's submit, for the dialog its folder is chosen in, of picked assets and of a search alike
+ * (`htmx/move_to_folder_dialog`). A drop on a folder moves picked assets with no dialog, and a search's after the confirmation.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle, a restore and a move out of the Trash
@@ -58,6 +59,8 @@ object BatchOp:
   /**
    * An op the shared confirmation dialog words (`htmx/batch_confirm_dialog`): any but the two adds, whose own dialogs, where
    * their target is picked, confirm them. It is a type so that the dialog cannot be asked for an add, and needs no words for one.
+   * A move is one of them once its folder is named, as a drop names it; until then the dialog its folder is chosen in confirms it
+   * (`htmx/move_to_folder_dialog`).
    */
   type Confirmed = Move.type | Recycle.type | Restore.type | Purge.type | RemoveFromAlbum.type | RemoveFromLocation.type |
     Sort.type
@@ -66,3 +69,6 @@ object BatchOp:
   case class Target(id: String, name: String)
 
   def fromApiValue(value: String): Option[BatchOp] = BatchOp.values.find(_.apiValue == value)
+
+  /** How many assets an op takes, as the label of its dialog's action says it after the verb: "1", or "all 1234" */
+  def allOf(count: Int): String = if count == 1 then "1" else s"all $count"

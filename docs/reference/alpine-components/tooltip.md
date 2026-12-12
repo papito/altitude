@@ -48,6 +48,5 @@ Altitude has the magic and not the directive, with neither tippy nor Popper: `$t
 message into `#tooltip`, a `popover="manual"` host of `includes/html_common`, and CSS anchor positioning
 (`#tooltip` in `core.css`) centers it above the element, named by an inline `anchor-name`. It hides after
 two seconds or at the next press or key, and the message is announced through the snackbar's polite live
-region. The batch bar's Move button, a drag handle, shows its hint this way on a click. Hover tooltips stay
-native `title` attributes (for example on grid metadata). The detail is under **Tooltip** in
-`altitude/views/AGENTS.md`.
+region. No control of the app shows one; the style guide has a specimen. Hover tooltips stay native `title`
+attributes (for example on grid metadata). The detail is under **Tooltip** in `altitude/views/AGENTS.md`.

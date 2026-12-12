@@ -1,9 +1,12 @@
 package altitude.core.controller
 
+import altitude.test.Markup.divIn
+import altitude.test.Markup.plain
+import altitude.test.Markup.valuesOf
 import altitude.test.TestContext
 import java.net.URLEncoder
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, include, not, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ be, have, include, not, should, shouldBe, startWith }
 
 import altitude.core.Api
 import altitude.core.App
@@ -113,6 +116,60 @@ import altitude.core.models.Permissions
           opening should include(" hx-json-enc")
           opening should include(""" hx-sync="replace"""")
           (footer should not).include(" name=")
+        }
+    }
+  }
+
+  test("The Move to menus of the two copies of the Batch ops open each its own panel, and no ID is twice on their page") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an asset in Browse, one in Triage and one in the Trash. Each view's main page is read,
+     * with the results it loads, as the browser holds the two together.
+     *
+     * Assertions:
+     *
+     * The results and the footer hold a copy of the Batch ops each, with one menu whose trigger names the panel beside it, by an
+     * ID the other copy has not. The panel holds Folder, Location and Album, in that order. No ID of the main page or of the
+     * results is in either twice, or in both.
+     *
+     * Edge cases:
+     *
+     * The trigger is named by the words it shows: it has no label and no title that would be read in their place.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    testContext.insertAsset()
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
+
+    withServer(App) {
+      host =>
+        for (view <- Seq("repository", "triage", "trashbin")) withClue(s"$view: ") {
+          val List(page, results) = List(s"$host/r/$repoId", s"$host/htmx/search/r/$repoId").map {
+            requests.get(_, params = Map("view" -> view), cookies = testContext.cookies).text()
+          }: @unchecked
+          results should include("""id="asset-""")
+
+          val panels = for (copy <- List(page, results)) yield {
+            val menu = divIn(divIn(copy, """<div class="batch-ops""""), """<div class="menu-ctrl"""")
+            val List(trigger, panel) = valuesOf(menu, "id"): @unchecked
+            valuesOf(menu, "popovertarget") shouldBe List(panel)
+            val items = divIn(menu, """<div class="context-menu"""")
+            valuesOf(items, "id") shouldBe List(panel)
+            plain(items) shouldBe "Folder Location Album"
+
+            val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
+            opening should include(s"""id="$trigger"""")
+            plain(opening) shouldBe "Move to…"
+            valuesOf(opening, "aria-label") ++ valuesOf(opening, "title") shouldBe Nil
+            panel
+          }
+          panels.distinct should have size 2
+
+          val ids = valuesOf(page, "id") ++ valuesOf(results, "id")
+          ids.diff(ids.distinct) shouldBe Nil
         }
     }
   }

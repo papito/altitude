@@ -61,8 +61,9 @@
   case _ => "None of the assets you picked is in the Trash any more."
 } }
 
-@* The success detail the dialog declares, which the submit's answer adds its numbers to: the op, and what its target is called, so
-   the page can name it once the dialog is gone, whatever the explorer shows; nothing of the root folder's stored name *@
+@* The success detail the dialog declares, which the submit's answer adds its numbers to, and a move's what its folder is called
+   by then: the op, and what its target is called, so the page can name it once the dialog is gone, whatever the explorer shows;
+   nothing of the root folder's stored name *@
 @successDetail = @{
   val detail = ujson.Obj(Api.Field.OP -> op.apiValue)
   target.filterNot(isRoot).foreach(it => detail(Api.Field.Batch.TARGET_NAME) = it.name)
@@ -70,7 +71,7 @@
 }
 
 @* How many the action takes, as its label says it *@
-@all = @{ if (count == 1) "1" else s"all $count" }
+@all = @{ BatchOp.allOf(count) }
 
 @* The dialog from its op's words: over no asset `none` and no action, else what it says of `one` or of `many` assets and the
    action's label and color. `saysExclusions` is off where it only asks its question *@
@@ -111,7 +112,7 @@
   case BatchOp.Move =>
     worded(
       title = Const.UI.MOVE_ASSETS_DIALOG_TITLE,
-      none = "There is nothing to move.",
+      none = Const.UI.NOTHING_TO_MOVE,
       one = html"$oneAsset moves to $destination.${leaving("It leaves the Trash. It stays if its content was imported again.")}",
       many = html"$assetsOf move to $destination.${leaving("They leave the Trash. One whose content was imported again stays.")}",
       action = s"Move $all",

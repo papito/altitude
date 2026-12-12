@@ -1,0 +1,106 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.models.Folder
+@import altitude.core.routes.BatchOpForm.CountedSearch
+@import altitude.core.util.BatchOp
+@import play.twirl.api.StringInterpolation
+
+@* The dialog a move's folder is chosen in, from the whole tree (`FolderService.getTree`, `root` being the root folder). It has
+   two forms: of picked assets, whose IDs the page writes into the hidden assetIds from the Selection as the dialog opens, or,
+   with `over`, of everything a search matches but its Exclusions. That one is the move's confirmation as well, so it states how
+   many assets move and carries the search instead. Both submit to the same route, the folder as `targetId`, since `folderId` is
+   a filter of the search. The search says by itself whether the Triaged folders are listed, so only the form of picked assets
+   carries the triaged field. `formJson` is what was submitted where a form is answered again, and shows its folder as chosen.
+
+   A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
+   from one name on show to the next, and the stylesheet highlights the row by the radio's checked state. Every branch is
+   rendered closed, its subfolders `hidden` inside its own node, which takes their radios and buttons out of the keys' reach.
+   js/fragments/move-to-folder.js opens and closes them by the branch's button, whose up and down keys lead to a name: Tab stops
+   at the chosen one alone, and can pass every name by while a closed branch hides it. The script also writes the chosen
+   folder's path into the Destination and enables Move with it. The Destination is there because the highlight can be scrolled
+   out of sight or closed into a branch. No ID here is one of the explorer's, which can list the same folders on the same page.
+
+   As in htmx/batch_confirm_dialog, no field is named for the initial focus, a submit made while one is out is dropped and the
+   buttons are disabled meanwhile, and over nothing to move there is no tree and no action, and closing the dialog searches
+   again. The bare x-data serves Cancel's Alpine handler. *@
+@(root: Folder, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSearch] = None)
+
+@isOfNone = @{ over.exists(_.count == 0) }
+
+@chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
+
+@* From the root folder down to the chosen one; none while no folder the tree lists is chosen *@
+@chosenPath = @{
+  def pathTo(id: String, from: Folder): Option[List[Folder]] =
+    if (from.persistedId == id) Some(List(from))
+    else from.children.iterator.flatMap(pathTo(id, _)).nextOption().map(from :: _)
+  chosenId.flatMap(pathTo(_, root))
+}
+
+@* The chosen folder in words. The script writes the same markup: the folders above it as text, and itself in the `strong` *@
+@destination = @{ chosenPath match {
+  case None => html"Choose a folder"
+  case Some(List(_)) => html"<strong>The root folder</strong>"
+  case Some(path) => html"${path.tail.init.map(_.name + " / ").mkString}<strong>${path.last.name}</strong>"
+} }
+
+@* A folder's row and, below it, its subfolders', a level deeper. The root folder is "/" and always open, with no button *@
+@node(folder: Folder, depth: Int) = {
+  <div class="folder@if(depth == 0) { root}" data-folder-id="@folder.persistedId" @if(depth > 0) {style="--depth: @depth"} @if(folder.isTriaged) {data-is-triaged="true"}>
+    <div class="controls">
+      @if(depth > 0) {<span class="trace"></span>}
+      @if(depth > 0 && folder.children.nonEmpty) {
+      <button type="button" class="expand-ctrl" aria-label="Subfolders of @folder.name" aria-controls="moveToFolder-children-@folder.persistedId" aria-expanded="false"><i class="fas fa-folder-plus folder-icon" aria-hidden="true"></i></button>
+      } else {
+      <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+      }
+      <label title="@if(depth == 0) {The root folder} else {@folder.name}"><input type="radio" name="@Api.Field.TARGET_ID" value="@folder.persistedId" @if(chosenId.contains(folder.persistedId)) {checked}><span class="name">@if(depth == 0) {/} else {@folder.name}</span>@if(folder.isTriaged) {<span class="visually-hidden">, Triaged folder</span>}</label>
+    </div>
+    @if(folder.children.nonEmpty) {
+    <div id="moveToFolder-children-@folder.persistedId" class="children" @if(depth > 0) {hidden}>
+      @folder.children.map(node(_, depth + 1))
+    </div>
+    }
+  </div>
+}
+
+<form id="moveToFolder"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
+      data-app-dialog-kind="move-to-folder"
+      data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"
+      @if(isOfNone) {data-app-dialog-search-again="true"}
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{BatchOp.Move.submitUrl(RequestContext.getRepository.persistedId)}"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+  @if(isOfNone) {
+  <p>@Const.UI.NOTHING_TO_MOVE</p>
+  } else {
+  @over.map(counted => includes.html.batch_assets(
+    counted.count,
+    one = html"<strong>1 asset</strong> of these results moves to the folder you choose.",
+    many = html"All <strong>${counted.count} assets</strong> of these results move to the folder you choose.",
+    counted.search.filters,
+    counted.search.exceptIds))
+  @if(over.isEmpty) {
+  <input type="hidden" name="@Api.Field.ASSET_IDS" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
+  @includes.html.triaged_field(offersTriaged)
+  }
+  <div class="tree" role="radiogroup" aria-label="Folders">
+    @node(root, 0)
+  </div>
+  <div>
+    <label for="moveToFolder-destination">Destination</label>
+    <output id="moveToFolder-destination">@destination</output>
+  </div>
+  <div class="actions">
+    <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    <button type="submit" class="action-button primary" @if(chosenPath.isEmpty) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count)}")</button>
+  </div>
+  }
+</form>

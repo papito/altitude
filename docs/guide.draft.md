@@ -184,7 +184,7 @@ A Location is a place you name and pin on a map: a home, a beach, a venue. Any n
 1. Open the **Locations** tab in the explorer and press **Add location**.
 2. Give it a name and click the map where it is. That places its pin.
 3. Press **Add**.
-4. Select some photos and press **Add to location**, or drag them onto the Location.
+4. Select some photos, press **Move to…** and choose **Location**, or drag them onto the Location.
 
 Good to know:
 
@@ -215,5 +215,12 @@ Several sections above start with "select some photos". There are three ways:
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid: **Move**, **Recycle**, **Add to album** and
-**Add to location**. Move is a handle: drag it onto a folder, an album or a Location.
+Once photos are selected, the buttons for them appear above the grid. **Recycle** sends them to the Trash. **Move to…**
+opens a menu of the places they can go:
+
+- **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders
+  inside it.
+- **Location** and **Album** add the photos to a Location or an album, and the photos stay in their folder.
+
+You can also drag one of the selected photos onto a folder, an album or a Location, and the whole selection goes with
+it.

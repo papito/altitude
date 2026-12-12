@@ -346,7 +346,8 @@ import altitude.core.util.Query
     val moved = new NarrowedSearch(inTrash = true)
     val leftByMove = moved.addDuplicate()
     val destination: Folder = testApp.service.folder.add("destination")
-    moved.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe BatchCounts(taken = 3, duplicates = 1)
+    moved.run(testApp.service.library.moveMatching(_, _, destination.persistedId)).counts shouldBe
+      BatchCounts(taken = 3, duplicates = 1)
     inTheTrash(moved.matches) shouldBe Set(leftByMove)
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe moved.matches - leftByMove
   }

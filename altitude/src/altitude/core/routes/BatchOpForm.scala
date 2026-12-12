@@ -125,8 +125,8 @@ object BatchOpForm:
 
   /**
    * Whether a form names picked assets (`Api.Field.ASSET_IDS`) in place of a whole search. A route of an op that takes either (a
-   * purge, a restore, and the submits of the two adds) asks this before it reads anything else, and then reads the IDs or the
-   * [[wholeSearch]].
+   * purge, a restore, and the submits of a move and of the two adds) asks this before it reads anything else, and then reads the
+   * IDs or the [[wholeSearch]].
    *
    * The field tells by being there, whatever it holds, so an empty or a malformed list is refused as a list and never read as a
    * search, which would take assets nobody picked. Beside it anything of a search (a filter, the Exclusions, the target an op on
@@ -140,10 +140,12 @@ object BatchOpForm:
     picked
 
   /**
-   * The fields of an op's form of picked assets that have the name of a filter: the album or the Location it adds to, and the
-   * `triaged` of the Location dialog, which says whether that one offers the Triaged Locations (`includes/triaged_field`)
+   * The fields of an op's form of picked assets that have the name of one of a search's: the folder a move is to, which its form
+   * of a search names the same way, the album or the Location an add is to, and the `triaged` of the dialogs of a move and of Add
+   * to location, which says whether they offer the Triaged folders and Locations (`includes/triaged_field`)
    */
   private def fieldsBesidePickedAssets(op: BatchOp): Set[String] = op match
+    case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
     case BatchOp.AddToAlbum => Set(Api.Field.Album.ALBUM_ID)
     case BatchOp.AddToLocation => Set(Api.Field.Location.LOCATION_ID, Api.Field.Search.TRIAGED)
     case _ => Set.empty

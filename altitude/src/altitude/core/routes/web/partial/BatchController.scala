@@ -16,6 +16,7 @@ import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
+import altitude.core.routes.BatchOpForm.CountedSearch
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireLogin
@@ -29,30 +30,33 @@ import altitude.core.util.BatchOp
  * which submit to the routes their own dialogs use for picked assets.
  *
  * A purge and a restore are confirmed on picked assets too, by the same dialog and the same submits: each takes their IDs
- * (`Api.Field.ASSET_IDS`) in place of a search. Every other op acts on picked assets with no dialog (`AssetController`), and is
- * refused here with them.
+ * (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well, from the dialog their folder is chosen
+ * in, which `FolderActionController` serves. Anything else here refuses them: the two adds have a dialog of their own for them,
+ * where the target is picked (`AlbumActionController`, `LocationActionController`), and the rest act on them with no dialog.
  */
 class BatchController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/batch"
 
   /**
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
-   * submit sends back as hidden fields, the search's filters and Exclusions, a move's folder and what holds a purge to the assets
-   * counted ([[overTrash]]). It only reads, and is a POST because the Exclusions may be too many for a URL. The body names the op
-   * (`Api.Field.OP`), the search and its Exclusions (`BatchOpForm.wholeSearch`), and a move's folder; a search's other parameters
-   * (sort, grouping, layout, paging) narrow nothing and are ignored, so the client sends its search parameters as they are. A map
-   * area (`bbox`) narrows whenever it is sent, in either layout, unlike the map layout of the results, which counts the whole
-   * search behind the crowded-pin panel.
+   * submit sends back as hidden fields, the search's filters and Exclusions, the folder a move names and what holds a purge to
+   * the assets counted ([[overTrash]]). It only reads, and is a POST because the Exclusions may be too many for a URL. The body
+   * names the op (`Api.Field.OP`), the search and its Exclusions (`BatchOpForm.wholeSearch`), and the target of a move or an add
+   * (`Api.Field.TARGET_ID`), unless it is still to be picked; a search's other parameters (sort, grouping, layout, paging) narrow
+   * nothing and are ignored, so the client sends its search parameters as they are. A map area (`bbox`) narrows whenever it is
+   * sent, in either layout, unlike the map layout of the results, which counts the whole search behind the crowded-pin panel.
    *
    * The body of a purge or a restore may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog
    * then counts and hands on those in the Trash ([[overPicked]]).
    *
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
-   * the album or the Location too, as a drop on one does, which the form then shows chosen.
+   * the album or the Location too, as a drop on one does, which the form then shows chosen. A move that names no folder is
+   * confirmed by the dialog its folder is chosen in too ([[moveForm]]), and one that names it, as a drop on a folder does, by the
+   * shared dialog. A move of a search of the Trash has to name it ([[folderOfMove]]).
    *
    * The Permission depends on the op, which no decorator reads, so it is checked here as the op's submit route checks it. What
    * the submit would refuse is refused here in the same words, before anything is counted: a description, which a count knows
-   * nothing of, is a 409, and a target is read as the op reads it.
+   * nothing of, is a 409, and a target the body names is read as the op reads it.
    */
   @requireLogin()
   @requireMember()
@@ -65,22 +69,39 @@ class BatchController(using logger: Logger) extends BaseController:
       requireAnyOf(request, op.apiValue)(op.anyOf*)
 
       htmlResponse(op match
-        // These two take picked assets; a search is read for any other op, which refuses them
+        // The dialogs of these two take picked assets; a search is read for any other op, which refuses them
         case BatchOp.Purge => pickedIn(form, BatchOp.Purge).map(overPicked(BatchOp.Purge, _)).getOrElse(overTrash(form))
         case BatchOp.Restore =>
           pickedIn(form, BatchOp.Restore).map(overPicked(BatchOp.Restore, _)).getOrElse(overSearch(op, form))
         case _ => overSearch(op, form))
     }
 
+  /**
+   * Moves picked assets, or what a search matches, to the folder the form names: the submit of the dialog the folder is chosen in
+   * ([[moveForm]], `FolderActionController.showMoveToFolderDialog`), and of the one that confirms a drop of a whole search on a
+   * folder. Of picked assets it takes those out of the Trash, where the dialog is not offered: one recycled since it was picked
+   * stays there and is not counted, as one that is gone or another Library's is not. The move reads the folder itself, whether or
+   * not it finds anything to move, and refuses it as the dialog does. The answer says what the folder is called, and nothing for
+   * the root folder, whose stored name no page shows.
+   */
   @requireLogin()
   @requirePermission(BatchOp.Move.anyOf*)
   @cask.post(f"/$prefix/r/:repoId/move")
   def move(repoId: String)(using request: Request): Response[String] =
-    submitted(BatchOp.Move) {
-      (form, search) =>
-        // The move reads the folder itself, whether or not its search matches anything, and refuses it as the dialog does
-        val folderId = uuidOf(form, Api.Field.TARGET_ID)
-        App.altitude.service.library.moveMatching(search.query, search.scope.description, folderId)
+    answering {
+      val form = unscrubbedJson.get
+      val library = App.altitude.service.library
+      // Read after what is to be moved, whose refusals come first
+      def folderId = uuidOf(form, Api.Field.TARGET_ID)
+      val moved = pickedIn(form, BatchOp.Move) match
+        case Some(assetIds) => library.moveAssetsToFolder(assetIds, folderId, isRecycled = Some(false))
+        case None =>
+          val search = BatchOpForm.wholeSearch(form, BatchOp.Move)
+          library.moveMatching(search.query, search.scope.description, folderId)
+
+      val folder = moved.destination
+      val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
+      batchOpResponse(moved.counts, targetName = Option.unless(isRoot)(folder.name))
     }
 
   @requireLogin()
@@ -88,7 +109,7 @@ class BatchController(using logger: Logger) extends BaseController:
   @cask.post(f"/$prefix/r/:repoId/recycle")
   def recycle(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.Recycle) {
-      (_, search) => BatchCounts(App.altitude.service.library.recycleMatching(search.query, search.scope.description))
+      search => BatchCounts(App.altitude.service.library.recycleMatching(search.query, search.scope.description))
     }
 
   @requireLogin()
@@ -125,7 +146,7 @@ class BatchController(using logger: Logger) extends BaseController:
   @cask.post(f"/$prefix/r/:repoId/remove-from-album")
   def removeFromAlbum(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.RemoveFromAlbum) {
-      (_, search) =>
+      search =>
         // Read here too: the removal reads it only once its search has matched something
         val albumId = albumOf(search).persistedId
         BatchCounts(App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description))
@@ -136,7 +157,7 @@ class BatchController(using logger: Logger) extends BaseController:
   @cask.post(f"/$prefix/r/:repoId/remove-from-location")
   def removeFromLocation(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.RemoveFromLocation) {
-      (_, search) =>
+      search =>
         val locationId = locationOf(search).persistedId
         BatchCounts(App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description))
     }
@@ -146,16 +167,14 @@ class BatchController(using logger: Logger) extends BaseController:
    * so the numbers answered may be more or fewer than the dialog stated. A refusal is plain text, and the op has then changed
    * nothing.
    */
-  private def submitted(op: BatchOp.Confirmed)(run: (ujson.Obj, WholeSearch) => BatchCounts)(using
-      request: Request): Response[String] =
+  private def submitted(op: BatchOp.Confirmed)(run: WholeSearch => BatchCounts)(using request: Request): Response[String] =
     answering {
-      val form = unscrubbedJson.get
-      batchOpResponse(run(form, BatchOpForm.wholeSearch(form, op)))
+      batchOpResponse(run(BatchOpForm.wholeSearch(unscrubbedJson.get, op)))
     }
 
   /**
-   * The picked assets the form of a purge or a restore names in place of a search, each ID a UUID and at least one; none for a
-   * form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
+   * The picked assets the form of a purge, a restore or a move names in place of a search, each ID a UUID and at least one; none
+   * for a form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
    */
   private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
     Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
@@ -200,17 +219,29 @@ class BatchController(using logger: Logger) extends BaseController:
     val over = search.counted
     logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets")
     op match
+      case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
         htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)
 
-  /** What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing */
+  /**
+   * The Move to folder form over a search, which lists the Triaged folders where the search reaches triaged assets, the rule of
+   * the dialog for picked assets (`FolderActionController.showMoveToFolderDialog`)
+   */
+  private def moveForm(over: CountedSearch): Html =
+    htmx.html.move_to_folder_dialog(
+      App.altitude.service.folder.getTree(showTriaged = over.search.reachesTriaged),
+      over = Some(over))
+
+  /**
+   * What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing, and for a move
+   * or an add whose target is still to be picked in its dialog
+   */
   private def targetOf(op: BatchOp, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
     case BatchOp.Move =>
-      val folder = folderOf(form)
-      Some(BatchOp.Target(folder.persistedId, folder.name))
+      folderOfMove(form, search).map(folder => BatchOp.Target(folder.persistedId, folder.name))
     case BatchOp.RemoveFromAlbum =>
       val album = albumOf(search)
       Some(BatchOp.Target(album.persistedId, album.name))
@@ -218,21 +249,27 @@ class BatchController(using logger: Logger) extends BaseController:
       val location = locationOf(search)
       Some(BatchOp.Target(location.persistedId, location.name))
     case BatchOp.AddToAlbum =>
-      addedTo(form).map(App.altitude.service.album.getById).map(album => BatchOp.Target(album.persistedId, album.name))
+      targetIdIn(form).map(App.altitude.service.album.getById).map(album => BatchOp.Target(album.persistedId, album.name))
     case BatchOp.AddToLocation =>
-      addedTo(form)
+      targetIdIn(form)
         .map(App.altitude.service.location.requireLocation)
         .map(location => BatchOp.Target(location.persistedId, location.name))
     case BatchOp.Recycle | BatchOp.Restore | BatchOp.Purge | BatchOp.Sort => None
 
-  /** The ID of the album or Location the request of an add's dialog names, if it names one: none is still to be picked */
-  private def addedTo(form: ujson.Obj): Option[String] =
+  /** The ID of the target the request of a move's or an add's dialog names, if it names one: none is still to be picked */
+  private def targetIdIn(form: ujson.Obj): Option[String] =
     Option.when(form.value.contains(Api.Field.TARGET_ID))(uuidOf(form, Api.Field.TARGET_ID))
 
-  /** The folder a move's dialog names, read in the Library; one in the Trash is refused as the move refuses it */
-  private def folderOf(form: ujson.Obj): Folder =
+  /**
+   * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash is refused as the
+   * move refuses it. Over a search of the Trash it must name one: the dialog a folder is chosen in is not offered there, and does
+   * not say that the assets leave the Trash.
+   */
+  private def folderOfMove(form: ujson.Obj, search: WholeSearch): Option[Folder] =
     val folders = App.altitude.service.folder
-    folders.requireLive(folders.getById(uuidOf(form, Api.Field.TARGET_ID)), Const.Msg.Err.DESTINATION_IN_TRASH)
+    val ofTrash = search.filters.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
+    val folderId = if ofTrash then Some(uuidOf(form, Api.Field.TARGET_ID)) else targetIdIn(form)
+    folderId.map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =

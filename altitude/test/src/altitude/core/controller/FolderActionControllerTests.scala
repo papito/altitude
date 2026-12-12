@@ -1,5 +1,7 @@
 package altitude.core.controller
 
+import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.radiosIn
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ contain, include, not, should, shouldBe }
 
@@ -8,6 +10,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Folder
 import altitude.core.models.Repository
+import altitude.core.util.BatchOp
 
 @DoNotDiscover class FolderActionControllerTests extends ControllerTestCore {
 
@@ -99,6 +102,72 @@ import altitude.core.models.Repository
         response.statusCode shouldBe 200
         response.text() should include("""id="deleteFolder"""")
         response.text() should include(folder.name)
+    }
+  }
+
+  test("The Move to folder dialog of picked assets lists the tree, the Triaged folders where triaged assets are in scope") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" and "Lisbon" in it, the folder "Summer", the Triaged folder "Drafts"
+     * and, in the Trash, the folder "Gone". The dialog is opened with no view, with Browse's and with Triage's, and with the
+     * triaged items shown and hidden.
+     *
+     * Assertions:
+     *
+     * Each is the dialog's form of picked assets, whose hidden `assetIds` the page fills, submitting to the move's route. It
+     * offers the root folder, Summer, Trips and Lisbon, none of them chosen. Opened with `triaged=true` or with Triage's view it
+     * offers Drafts too, in its place, and carries the hidden triaged field, which no other form does.
+     *
+     * Edge cases:
+     *
+     * Gone is never offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is a 400.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips")
+        val lisbon = folders.add("Lisbon", trips.id)
+        val summer = folders.add("Summer")
+        val drafts = folders.add("Drafts", fromTriage = true)
+        testApp.service.library.deleteFolderById(folders.add("Gone").persistedId)
+
+        def dialog(params: (String, String)*): requests.Response =
+          folderRoute(requests.get, host, repoId, "dialogs/move-to-folder", params.toMap)
+        val inBrowse = Api.Field.Search.VIEW -> Const.Search.View.DEFAULT
+        val inTriage = Api.Field.Search.VIEW -> Const.Search.View.TRIAGE
+        val shown = Api.Field.Search.TRIAGED -> "true"
+        val picked = Api.Field.ASSET_IDS -> ""
+        val sorted = List(summer, trips, lisbon)
+
+        for (
+          (params, offered, fields) <- List(
+            (Nil, sorted, List(picked)),
+            (List(inBrowse), sorted, List(picked)),
+            (List(Api.Field.Search.TRIAGED -> "false"), sorted, List(picked)),
+            (List(shown), drafts :: sorted, List(picked, shown)),
+            (List(inBrowse, shown), drafts :: sorted, List(picked, shown)),
+            (List(inTriage), drafts :: sorted, List(picked, shown))
+          )
+        ) withClue(s"$params: ") {
+          val response = dialog(params*)
+          response.statusCode shouldBe 200
+          val form = response.text()
+          form should include("""id="moveToFolder"""")
+          form should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
+          form should include(s"""hx-post="${BatchOp.Move.submitUrl(repoId)}"""")
+          hiddenFieldsOf(form) shouldBe fields
+          radiosIn(form) shouldBe repo.rootFolderId :: offered.map(_.persistedId)
+          (form should not).include(" checked")
+          (form should not).include("of these results")
+        }
+
+        dialog(Api.Field.Search.TRIAGED -> "maybe").statusCode shouldBe 400
     }
   }
 

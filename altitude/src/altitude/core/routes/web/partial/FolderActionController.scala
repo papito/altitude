@@ -60,6 +60,18 @@ class FolderActionController(using logger: Logger) extends BaseController:
           watchFolders = App.altitude.service.watchFolder.targeting(folder.persistedId)))
     }
 
+  /**
+   * The Move to folder dialog in its form of picked assets; over a whole search `BatchController.confirmDialog` answers it. It
+   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]).
+   */
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.get(f"/$prefix/r/:repoId/dialogs/move-to-folder")
+  def showMoveToFolderDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
+      request: Request): Response[String] =
+    val showTriaged = offersTriaged(view, triaged)
+    htmlResponse(htmx.html.move_to_folder_dialog(App.altitude.service.folder.getTree(showTriaged), offersTriaged = showTriaged))
+
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/tab")
   def showFoldersTab(repoId: String)(using request: Request): Response[String] =

@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import altitude.test.Markup.batchEventsIn
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -170,21 +171,24 @@ import altitude.core.models.Permissions
      * Setup:
      *
      * A Library with an asset bearing a Face of a Person, another Person named "Taken", and with access to it: a User holding
-     * every Permission, a User holding none, a Guest, a User holding none with the Create Libraries flag, Users holding Recycle,
-     * Curate own, Curate all or Edit metadata alone, a User holding Curate own and Recycle, and an Admin.
+     * every Permission, a User holding none, a Guest, a User holding none with the Create Libraries flag, Users holding Organize,
+     * Recycle, Curate own, Curate all or Edit metadata alone, a User holding Curate own and Recycle, and an Admin.
      *
      * Assertions:
      *
-     * The User holding every Permission gets every gated control: the nav's Import, the batch Move, Recycle and Add to album,
-     * Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the title's name editor. The User
-     * holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks, and a read-only People section.
-     * Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate Permission alone
-     * offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a taken name offers
-     * the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the flagged User only.
+     * The User holding every Permission gets every gated control: the nav's Import, the Move to menu with its Folder, Location
+     * and Album, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
+     * title's name editor. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
+     * and a read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no
+     * other Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate
+     * Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a
+     * taken name offers the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the
+     * flagged User only.
      *
      * Edge cases:
      *
-     * The main page's body lists the Permissions held, for the scripts.
+     * The main page's body lists the Permissions held, for the scripts. The holder of Organize alone gets no control of another
+     * Permission on any page.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -202,6 +206,7 @@ import altitude.core.models.Permissions
     val bare = account(AccountType.User, Permissions.none)
     val guest = account(AccountType.Guest, Permissions.none)
     val creator = account(AccountType.User, Permissions.none, canCreateLibraries = true)
+    val organizer = account(AccountType.User, Permissions.of(Permission.Organize))
     val recycler = account(AccountType.User, Permissions.of(Permission.Recycle))
     val curator = account(AccountType.User, Permissions.of(Permission.CurateOwn))
     val editor = account(AccountType.User, Permissions.of(Permission.EditMetadata))
@@ -209,8 +214,11 @@ import altitude.core.models.Permissions
     val taken = testApp.service.person.addPerson(altitude.core.models.Person(name = Some("Taken")))
 
     val newLibrary = s"/htmx/library/r/$repoId/dialogs/new"
+    val moveToMenuTrigger = """popovertarget="moveToMenu-footer""""
+    val moveToMenu = List("batchMoveToFolderRequested", "batchAddToLocationRequested", "batchAddToAlbumRequested")
+    val organizes = moveToMenuTrigger :: moveToMenu
     val controls = Map(
-      "main" -> List("""class="menu import"""", "batch-mover", "batchAssetsRecycled", "batchAddToAlbumRequested"),
+      "main" -> ("""class="menu import"""" :: "batchAssetsRecycled" :: organizes),
       "triage" -> List("batchCurateRequested"),
       "trash" -> List("purgeRecycleBin"),
       "detail" -> List("faceCombobox"),
@@ -251,6 +259,15 @@ import altitude.core.models.Permissions
         none("main") should include("""id="trash"""")
         none("detail") should include("""data-app-read-only="true"""")
         (none("main") should not).include(newLibrary)
+
+        val organizing = pages(cookiesOf(host, organizer))
+        for (page <- List("main", "triage")) withClue(s"The Batch ops of [$page], holding Organize alone: ") {
+          organizing(page) should include(moveToMenuTrigger)
+          batchEventsIn(organizing(page)) shouldBe
+            moveToMenu ++ List("batchAssetsRemovedFromAlbum", "batchAssetsRemovedFromLocation")
+        }
+        for ((page, markers) <- controls; marker <- markers.diff(organizes))
+          withClue(s"[$page] holding Organize alone: ")((organizing(page) should not).include(marker))
 
         val guestMain = requests.get(s"$host/r/$repoId", cookies = cookiesOf(host, guest)).text()
         (guestMain should not).include("""class="menu triage""")

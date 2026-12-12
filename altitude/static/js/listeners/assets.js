@@ -1,6 +1,10 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { reportBatchOp, unpickTaken } from "../assets/asset-actions.js"
-import { requestPickedBatchOpDialog, startBatchOp } from "../assets/batch-op.js"
+import {
+    requestPickedAssetsDialog,
+    requestPickedBatchOpDialog,
+    startBatchOp,
+} from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
@@ -57,6 +61,22 @@ export function registerAssetListeners(app) {
         })
     })
 
+    // The dialog of picked assets has its selection field filled when it is hydrated
+    // (fragments/move-to-folder.js). It lists the Triaged folders where triaged assets are in scope
+    document.body.addEventListener(
+        Const.events.batchMoveToFolderRequested,
+        () => {
+            startBatchOp({
+                op: Const.batchOps.move,
+                onPicked: () =>
+                    requestPickedAssetsDialog(
+                        `/htmx/folder/r/${app.context.getRepoId()}/dialogs/move-to-folder`,
+                        app.context.triagedVals(),
+                    ),
+            })
+        },
+    )
+
     document.body.addEventListener(Const.events.assetTrashed, (event) => {
         const assetId = event.detail.assetId
 
@@ -90,10 +110,11 @@ export function registerAssetListeners(app) {
     }
 
     /**
-     * A Batch op its dialog confirmed is done, any but an add, whose dialog announces an event of its own. The numbers reported are
-     * the server's, which can differ from the one the dialog stated. What the op was of says what follows: picked assets, which its
-     * detail names (`assetIds`, a purge's and a restore's alone), leave the grid where they are, as after any action on them, and
-     * with them one the server left out, which had left the Trash already. Not where a restore left some in the Trash.
+     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) is done. The dialogs a folder, an album or a Location
+     * is chosen in announce events of their own. The numbers reported are the server's, which can differ from the one the dialog
+     * stated. What the op was of says what follows: picked assets, which its detail names (`assetIds`, a purge's and a restore's
+     * alone), leave the grid where they are, as after any action on them, and with them one the server left out, which had left the
+     * Trash already. Not where a restore left some in the Trash.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
         const { assetIds, duplicates } = event.detail
@@ -108,6 +129,23 @@ export function registerAssetListeners(app) {
             app.assetActions.assetsLeftView(assetIds)
         }
     })
+
+    /**
+     * The move the Move to folder dialog confirmed is done. Picked assets are followed up as after a drop, and everything a search
+     * matched as after any op on it. The detail names no op, since the dialog is of no other.
+     */
+    document.body.addEventListener(
+        Const.events.assetsMovedToFolder,
+        (event) => {
+            if (event.detail.assetIds) {
+                app.assetActions.assetsMoved(event.detail)
+                return
+            }
+
+            reportBatchOp({ ...event.detail, op: Const.batchOps.move })
+            wholeResultsTaken(event.detail)
+        },
+    )
 
     /**
      * What follows a restore of picked assets that left some in the Trash. The server says how many stayed and not which, as the

@@ -498,6 +498,7 @@ import altitude.core.util.Sha256
             why = "`parentId` is not read: the dialog is the folder's")
         )
     }.needs(Permission.Organize),
+    none(GET, "/htmx/folder/r/:repoId/dialogs/move-to-folder").needs(Permission.Organize),
     probed(POST, "/htmx/folder/r/:repoId/add") {
       fx =>
         List(
@@ -721,13 +722,16 @@ import altitude.core.util.Sha256
           ))
     }.forMembers,
     probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
-    // Batch ops on a whole search, and a purge of picked assets. The dialog's Permission is that of the op the body names, which
-    // no decorator reads, so the gate is the member's and the route checks the op's Permissions itself (`BatchControllerTests`)
+    // Batch ops on a whole search, and a move, a restore and a purge of picked assets. The dialog's Permission is that of the op
+    // the body names, which no decorator reads, so the gate is the member's and the route checks the op's Permissions itself
+    // (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
           Map(Api.Field.OP -> op.apiValue) ++ ofBrowse ++ named
         wholeSearchProbes(fx, of(BatchOp.Recycle)) ++
+          // A move that names no folder is answered with the Library's whole tree
+          wholeSearchProbes(fx, of(BatchOp.Move)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromAlbum, albumOf(fx)), target = Some(ALBUM)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromLocation, locationOf(fx)), target = Some(LOCATION)) ++
           List(
@@ -741,8 +745,15 @@ import altitude.core.util.Sha256
     }.forMembers,
     probed(POST, "/htmx/batch/r/:repoId/move") {
       fx =>
-        wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myFolder)) :+
-          Probe(404, body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.folder)))
+        wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myFolder)) ++ List(
+          Probe(404, body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.folder))),
+          Probe(404, body = text(Map(Api.Field.ASSET_IDS -> fx.myAsset, Api.Field.TARGET_ID -> fx.folder))),
+          Probe(
+            200,
+            body = text(Map(Api.Field.ASSET_IDS -> s"${fx.asset},${fx.recycled}", Api.Field.TARGET_ID -> fx.myFolder)),
+            why = "picked assets that are not the repository's are left out of a move, as when they are gone"
+          )
+        )
     }.needs(Permission.Organize),
     probed(POST, "/htmx/batch/r/:repoId/recycle")(fx => wholeSearchProbes(fx, ofBrowse))
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),

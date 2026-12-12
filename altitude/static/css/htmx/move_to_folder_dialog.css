@@ -1,0 +1,108 @@
+/* The general modal's look around the dialog, its sentence over a whole search and its buttons are the Batch op
+   confirmation's, whose rules name this dialog too (batch_confirm_dialog.css), and a row's trace, icon and branch button are
+   the explorer's (folders.css) */
+#moveToFolder {
+    display: grid;
+    row-gap: var(--space-6);
+}
+
+/* Scrolls past about ten rows, and sideways where a branch is so deep that its names have no room left */
+#moveToFolder .tree {
+    display: grid;
+    max-height: 19.5rem;
+    overflow: auto;
+    padding: var(--space-3);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+    border-radius: var(--radius-small);
+    background: var(--field-background-color);
+    line-height: var(--line-height-text);
+}
+
+/* Scoped to the shown state, since a display of its own would override the `hidden` attribute */
+#moveToFolder :is(.folder, .children):not([hidden]) {
+    display: grid;
+    row-gap: var(--space-1);
+}
+
+#moveToFolder .controls {
+    display: flex;
+    align-items: center;
+    column-gap: var(--list-control-gap);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-small);
+}
+
+#moveToFolder .controls:hover {
+    background: hsl(from var(--theme-neutral-3) h s l / 0.14);
+}
+
+/* The chosen folder, under the pointer too */
+#moveToFolder .controls:has(:checked) {
+    background: hsl(from var(--theme-accent) h s l / 0.18);
+}
+
+#moveToFolder .controls:has(:checked)::after {
+    content: "✓" / "";
+    color: var(--theme-accent);
+    font-size: var(--font-size-medium);
+    line-height: 1;
+}
+
+#moveToFolder .controls:has(:checked) .folder-icon {
+    color: var(--theme-accent);
+}
+
+#moveToFolder :checked + .name {
+    font-weight: var(--font-weight-semibold);
+}
+
+/* A folder's name, up to the row's end. It is not the small caps label of a field, as a dialog's labels are, and a long one
+   is cut: the containment keeps it from widening the tree, and the least width from vanishing in a deep branch */
+#moveToFolder .controls label {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    min-width: calc(6 * var(--list-indent));
+    contain: inline-size;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+}
+
+#moveToFolder .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Not drawn, but as large as its label: the focus ring then goes around the name, and a name the arrow keys reach scrolls
+   into view whole */
+#moveToFolder [type="radio"] {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border-radius: var(--radius-small);
+    cursor: pointer;
+}
+
+/* The chosen folder stands out from the folders above it, and from what is said while none is chosen */
+#moveToFolder output {
+    color: var(--theme-neutral-3);
+    line-height: var(--line-height-text);
+    overflow-wrap: anywhere;
+}
+
+#moveToFolder output strong {
+    color: var(--theme-neutral-4);
+}
+
+#moveToFolder .actions {
+    margin-top: var(--space-4);
+}

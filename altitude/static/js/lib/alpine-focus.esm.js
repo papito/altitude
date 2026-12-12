@@ -185,7 +185,8 @@ var isNodeMatchingSelectorFocusable = function isNodeMatchingSelectorFocusable2(
   return true;
 };
 var isNodeMatchingSelectorTabbable = function isNodeMatchingSelectorTabbable2(options, node) {
-  if (isNonTabbableRadio(node) || getTabindex(node) < 0 || !isNodeMatchingSelectorFocusable(options, node)) {
+  // The radio test is last: it looks through the radio's whole group, too much to do for every hidden radio.
+  if (getTabindex(node) < 0 || !isNodeMatchingSelectorFocusable(options, node) || isNonTabbableRadio(node)) {
     return false;
   }
   return true;

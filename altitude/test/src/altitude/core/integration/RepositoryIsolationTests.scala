@@ -558,7 +558,7 @@ import altitude.core.util.SearchQuery
     intercept[NotFoundException](locations.removeMatching(idOf(repos, "location"), browse, None))
     testContext.rowsOf(repos.first) shouldEqual firstBefore
 
-    library.moveMatching(browse, None, folder) shouldBe BatchCounts(taken = 1, duplicates = 0)
+    library.moveMatching(browse, None, folder).counts shouldBe BatchCounts(taken = 1, duplicates = 0)
     albums.addMatching(album, browse, None) shouldBe 1
     albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 1
     albums.removeMatching(album, browse, None) shouldBe 1

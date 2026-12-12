@@ -113,7 +113,7 @@
        stays while the results and their controls come and go. The body is JSON, and a request made while one is out takes its
        place. It holds no named field, which htmx would send along with every such request *@
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
-      @includes.html.batch_ops(view = current)
+      @includes.html.batch_ops(view = current, copy = "footer")
     </footer>
 
     <script type="module">

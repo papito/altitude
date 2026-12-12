@@ -450,8 +450,8 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    // The confirmations of a Batch op on everything the results hold, and Purge's of one on picked assets too; the adds' are
-    // their own dialogs above
+    // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
+    // Move's is also the dialog its folder is chosen in, of picked assets too; the adds' are their own dialogs above
     val MOVE_ASSETS_DIALOG_TITLE = "Move to folder"
     val RECYCLE_ASSETS_DIALOG_TITLE = "Recycle assets"
     val RESTORE_ASSETS_DIALOG_TITLE = "Restore assets"
@@ -459,6 +459,8 @@ object Const:
     val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
+    // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
+    val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"

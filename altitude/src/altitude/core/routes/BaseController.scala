@@ -111,6 +111,13 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
   def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
 
   /**
+   * Whether a dialog that lists folders, Categories or Locations offers the triaged ones with the others: when it is opened where
+   * triaged assets are in scope, in Triage (`view`) or with the triaged items shown (`triaged=true`). Every dialog that asks
+   * takes Organize, which a Guest never holds, so no Guest is refused the triaged ones.
+   */
+  def offersTriaged(view: Option[String], triaged: Option[Boolean]): Boolean = openedInTriage(view) || triaged.contains(true)
+
+  /**
    * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
    * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
    */
@@ -197,6 +204,11 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       200,
       Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
 
-  /** The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way */
-  def batchOpResponse(counts: BatchCounts): Response[String] =
-    dialogSuccessResponse(ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates))
+  /**
+   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what its
+   * folder is called for a move that names one (`targetName`)
+   */
+  def batchOpResponse(counts: BatchCounts, targetName: Option[String] = None): Response[String] =
+    val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
+    targetName.foreach(name => detail(Api.Field.Batch.TARGET_NAME) = name)
+    dialogSuccessResponse(detail)

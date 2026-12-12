@@ -614,8 +614,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The move answers both assets as moved and the first alone as restored. It restores the recycled asset, the person counts
-     * both Faces again, and the recycled stats are back to zero.
+     * The move answers the folder, both assets as moved and the first alone as restored. It restores the recycled asset, the
+     * person counts both Faces again, and the recycled stats are back to zero.
      */
     val person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(person, assetCount = 2)
@@ -625,12 +625,63 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(assets.head.persistedId))
     val both = assets.map(_.persistedId).toSet
     testApp.service.library.moveAssetsToFolder(both, folder.persistedId) shouldBe
-      MoveResult(moved = both, fromTrash = RestoreResult(restored = Set(assets.head.persistedId), duplicates = Set.empty))
+      MoveResult(folder, moved = both, fromTrash = RestoreResult(Set(assets.head.persistedId), duplicates = Set.empty))
 
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 2
     val stats = testApp.service.stats.getStats
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
+  }
+
+  test("A move held to the assets out of the Trash moves those alone, and leaves a recycled one as it was") {
+
+    /**
+     * Setup:
+     *
+     * A Person with a Face on each of two assets, the first of which is recycled, an empty folder and a folder in the Trash. The
+     * two assets and an ID there is no asset of are moved into the empty folder, the move held to the assets out of the Trash.
+     *
+     * Assertions:
+     *
+     * The move answers the folder and the second asset alone as moved, with none restored and no duplicate. The recycled asset's
+     * row is as it was, in the Trash and in its own folder, the person counts one Face, and the stats count one asset recycled
+     * and one sorted.
+     *
+     * Edge cases:
+     *
+     * The recycled asset moved alone moves nothing and is no error. The folder is read all the same: one in the Trash and one
+     * there is none of are refused, though there is nothing to move.
+     */
+    val person = testApp.service.person.addPerson(Person())
+    testContext.addTestFacesAndAssets(person, assetCount = 2)
+    val List(recycled, live) = testApp.service.asset.query(new Query()).records: @unchecked
+    val library = testApp.service.library
+    val folder: Folder = testApp.service.folder.add("folder1")
+    val gone: Folder = testApp.service.folder.add("gone")
+    library.deleteFolderById(gone.persistedId)
+    library.recycleAssets(Set(recycled.persistedId))
+    def moveOutOfTheTrash(destFolderId: String, assets: String*): MoveResult =
+      library.moveAssetsToFolder(assets.toSet, destFolderId, isRecycled = Some(false))
+
+    val recycledBefore = testContext.rowsOf(testContext.repository)
+    moveOutOfTheTrash(folder.persistedId, recycled.persistedId) shouldBe
+      MoveResult(folder, moved = Set.empty, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    intercept[IllegalOperationException](moveOutOfTheTrash(gone.persistedId, recycled.persistedId)).getMessage shouldBe
+      Const.Msg.Err.DESTINATION_IN_TRASH
+    intercept[NotFoundException](moveOutOfTheTrash(UUID.randomUUID.toString, recycled.persistedId))
+    testContext.rowsOf(testContext.repository) shouldBe recycledBefore
+
+    val rowBefore: Asset = testApp.service.asset.getById(recycled.persistedId)
+    moveOutOfTheTrash(folder.persistedId, recycled.persistedId, live.persistedId, UUID.randomUUID.toString) shouldBe
+      MoveResult(folder, moved = Set(live.persistedId), fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+
+    val row: Asset = testApp.service.asset.getById(recycled.persistedId)
+    (row.isRecycled, row.folderId) shouldBe (true, rowBefore.folderId)
+    (testApp.service.asset.getById(live.persistedId): Asset).folderId shouldBe folder.persistedId
+    testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 1
+    val stats = testApp.service.stats.getStats
+    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
+    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
   }
 
   test("Moving an asset recycled from triage into a folder takes it out of the recycled stats, back into the triage ones") {

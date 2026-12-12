@@ -105,6 +105,16 @@ function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
     )
 }
 
+/** A move of `taken` assets, which its message calls `assets`, into the folder `name`, or with none the root folder */
+function reportMoved({ assets, name, taken, duplicates }) {
+    reportLeftInTrash({
+        doneMessage: moved(assets, name),
+        doneCount: taken,
+        duplicates,
+        notDone: "not moved",
+    })
+}
+
 /**
  * The server's count of the assets it took out of Triage: those it still found there, among a
  * selection's or among everything a search matched as it was confirmed
@@ -122,12 +132,7 @@ const { batchOps } = Const
 
 const batchOpReports = {
     [batchOps.move]: ({ name, taken, duplicates }) =>
-        reportLeftInTrash({
-            doneMessage: moved(countedAssets(taken), name),
-            doneCount: taken,
-            duplicates,
-            notDone: "not moved",
-        }),
+        reportMoved({ assets: countedAssets(taken), name, taken, duplicates }),
     [batchOps.recycle]: ({ taken }) =>
         reportDone(taken, recycled(countedAssets(taken))),
     [batchOps.restore]: ({ taken, duplicates }) =>
@@ -143,7 +148,7 @@ const batchOpReports = {
 
 /**
  * What an op its dialog confirmed did, off the dialog's success detail: the numbers are the server's, and
- * `name` is what the dialog called its folder, album or Location, which the explorer may not show
+ * `name` is what its folder, album or Location is called, which the explorer may not show
  */
 export function reportBatchOp(detail) {
     batchOpReports[detail.op](detail)
@@ -244,28 +249,24 @@ export function createAssetActions({
         }
     }
 
-    function shouldRemoveFromGrid(destinationFolderId) {
-        // A move takes an asset out of the Trash. A triaged asset stays in Triage, so in the Triage
-        // view, as in Browse, its cell leaves only a viewed folder the destination is outside of
-        const currentView = Alpine.store(Const.state.currentView)
-        if (currentView.isTrashBinView()) {
+    /**
+     * Whether assets moved to the folder `folderPath` ends in have left what the grid shows. A move takes
+     * an asset out of the Trash; that view is a page of its own, so the answer to the Move to folder dialog,
+     * which is not offered there, never reaches it. A triaged asset stays in Triage, so in the Triage view,
+     * as in Browse, its cell leaves only a viewed folder that is not on the path: the destination is outside
+     * of it. The viewed folder is that of the results on show, whose cells these are. The search last asked
+     * for can be another one, still out or failed.
+     */
+    function moveLeavesView(folderPath) {
+        if (Alpine.store(Const.state.currentView).isTrashBinView()) {
             return true
         }
 
-        const viewedFolderId = context.getCurrentFolderId()
-        if (!viewedFolderId) {
-            return false
-        }
+        const { folderId } = Alpine.store(
+            Const.state.searchParams,
+        ).shownParams()
 
-        const destFolder = Folder.find(destinationFolderId)
-        if (!destFolder) {
-            console.debug(
-                `Destination folder ${destinationFolderId} not in DOM, assuming outside viewed subtree`,
-            )
-            return true
-        }
-
-        return !destFolder.isDescendantOrSelf(viewedFolderId)
+        return Boolean(folderId) && !folderPath.includes(folderId)
     }
 
     /**
@@ -279,12 +280,50 @@ export function createAssetActions({
     }
 
     /**
+     * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
+     * message, their cells off a grid they have left, the assets no longer picked, and every count
+     * reloaded. `folderPath` holds the IDs of the folders from the root folder's down to the destination's,
+     * fixed as the folder was chosen. What the grid shows is read here alone: a move has no time limit, so
+     * other results can have landed since.
+     *
+     * To the dialog the server answers the number it moved, `taken`, which the message says. One recycled
+     * since it was picked stays in the Trash and is not counted. The answer does not name it, so it is
+     * unpicked with the others, and its cell leaves where theirs do. After a drop there is no `taken`:
+     * every one of `assetIds` has moved. `duplicates` counts those left in the Trash beside them.
+     */
+    function assetsMoved({ assetIds, folderPath, name, taken, duplicates }) {
+        reportMoved({
+            assets:
+                taken === undefined
+                    ? pickedAssets(assetIds)
+                    : countedAssets(taken),
+            name,
+            taken: taken ?? assetIds.length,
+            duplicates,
+        })
+
+        if (moveLeavesView(folderPath)) {
+            removeAssetsFromGrid(assetIds)
+        }
+        unpickTaken(assetIds)
+
+        // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
+        refreshCounts({ assetIds })
+    }
+
+    /**
      * A move out of the trash answers as a restore does (`{restored, duplicates}`): an asset whose
      * content was imported again after it was recycled stays in the trash, so its cell stays too,
-     * and stays selected
+     * and stays selected, to be dealt with next
      */
     async function moveAssets({ folderId, assetIds }) {
         const destFolder = Folder.find(folderId)
+        if (!destFolder) {
+            console.debug(
+                `Destination folder ${folderId} not in DOM, assuming outside any viewed folder`,
+            )
+        }
+        const folderPath = destFolder?.path() ?? []
         const destFolderName = destFolder?.isRoot
             ? null
             : (destFolder?.name() ?? folderId)
@@ -300,24 +339,13 @@ export function createAssetActions({
                 payload,
             )
             const { duplicates } = response.data
-            const movedIds = assetIds.filter((id) => !duplicates.includes(id))
 
-            reportLeftInTrash({
-                doneMessage: moved(pickedAssets(movedIds), destFolderName),
-                doneCount: movedIds.length,
+            assetsMoved({
+                assetIds: assetIds.filter((id) => !duplicates.includes(id)),
+                folderPath,
+                name: destFolderName,
                 duplicates: duplicates.length,
-                notDone: "not moved",
             })
-
-            if (shouldRemoveFromGrid(folderId)) {
-                removeAssetsFromGrid(movedIds)
-            }
-
-            // The duplicates stay in the trash and stay selected, to be dealt with next
-            unpickTaken(movedIds)
-
-            // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
-            refreshCounts({ assetIds: movedIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets: ${getHttpErrorMessage(error)}`,
@@ -509,6 +537,7 @@ export function createAssetActions({
         refreshCounts,
         removeAssetsFromGrid,
         assetsLeftView,
+        assetsMoved,
         moveAssets,
         recycleAssets,
         sortAssets,

@@ -4,11 +4,11 @@
  * its Exclusions, what a box over the grid does to it
  * (`altitude/static/js/search-results/box-selection.js`), a group header's checkbox over it
  * (`altitude/static/js/alpine/components/date-group-selectable.js`), what Triage's button offers of it
- * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it
- * (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's elements and the server. The
- * stores are the page's: Alpine's own, so what reads them reacts as it does there. Its bundle and the
- * actions' modules load behind the few globals they touch as they load, and `constants.js` sets
- * `window.Const`. Run by `make test-js`.
+ * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it,
+ * and a move of the grid (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's
+ * elements, the explorer's folders and the server. The stores are the page's: Alpine's own, so what reads
+ * them reacts as it does there. Its bundle and the actions' modules load behind the few globals they touch
+ * as they load, and `constants.js` sets `window.Const`. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -20,18 +20,35 @@ let gridEls = []
 let thumbnailQueries = 0
 /** The actions' requests that wait for an answer, each with its `resolve` */
 let requests = []
+/** The folders the explorer lists, each ID with its parent's: none while another of its tabs is open */
+let explorer = {}
 
 const request = () =>
     new Promise((resolve) => {
         requests.push(resolve)
     })
 
+/** The explorer's element of the folder `#folder-<id>`, or null where it does not list it */
+function folderEl(id) {
+    const folderId = id.replace("folder-", "")
+    return folderId in explorer
+        ? {
+              dataset: {
+                  folderId,
+                  parentFolderId: explorer[folderId],
+                  isRoot: String(explorer[folderId] === null),
+              },
+          }
+        : null
+}
+
+globalThis.htmx = { find: () => ({ innerText: "A folder" }) }
 standInForBrowser({
     page: {
         getElementById: (id) =>
             id === "assets"
                 ? { children: gridEls, lastElementChild: gridEls.at(-1) }
-                : null,
+                : folderEl(id),
         querySelectorAll(selector) {
             thumbnailQueries++
             const assetId = selector.match(/="(.+)"/)?.[1]
@@ -177,7 +194,9 @@ beforeEach(() => {
     requests = []
     show("A", "B", "C", "D")
     setTotal(1234)
+    explorer = {}
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
+    Alpine.store(Const.state.searchParams, createSearchParamsStore())
     thumbnailQueries = 0
 })
 
@@ -842,15 +861,21 @@ function actionsIn(view) {
     })
     Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
     return createAssetActions({
-        context: {
-            getRepoId: () => "library",
-            getCurrentFolderId: () => null,
-        },
+        context: { getRepoId: () => "library" },
         reloadNav() {},
         reloadFolderCounts() {},
         reloadAlbumCounts() {},
         reloadLocationCounts() {},
     })
+}
+
+/** The path of the folder summer, under trips, as the dialog's own tree has it */
+const SUMMER = ["root", "trips", "summer"]
+
+/** A move to summer by its dialog, whose request is its form's: the answer reaches what follows a move, with what the form is of */
+async function moveByDialog(actions, assetIds) {
+    const { data } = await request()
+    actions.assetsMoved({ assetIds, folderPath: SUMMER, ...data })
 }
 
 /**
@@ -874,6 +899,13 @@ const ACTIONS = [
         act: (actions, assetIds) =>
             actions.moveAssets({ folderId: "summer", assetIds }),
         answer: () => ({ duplicates: [] }),
+        leaves: false,
+    },
+    {
+        name: "A move by its dialog",
+        view: "repository",
+        act: moveByDialog,
+        answer: (assetIds) => ({ taken: assetIds.length, duplicates: 0 }),
         leaves: false,
     },
     {
@@ -1020,6 +1052,153 @@ test("A move out of the Trash leaves picked the duplicates that stay there, and 
     assert.equal(selection().isAll, true)
     assert.equal(selection().label, "All 1232 selected")
     assert.deepEqual(painted(), ["C selected", "D selected"])
+})
+
+const searchParams = () => Alpine.store(Const.state.searchParams)
+
+/** The results of `query` are on show, which is also the search last asked for */
+function at(query) {
+    searchParams().merge(Object.fromEntries(new URLSearchParams(query)))
+    searchParams().resultsLanded(query)
+}
+
+/** The two ways to move picked assets to summer, each with the server's answer once it took them all */
+const MOVES = [
+    {
+        way: "a drop",
+        move: (actions, assetIds) =>
+            actions.moveAssets({ folderId: "summer", assetIds }),
+        answer: { duplicates: [] },
+    },
+    {
+        way: "its dialog",
+        move: moveByDialog,
+        answer: { taken: 2, duplicates: 0 },
+    },
+]
+
+for (const { way, move, answer } of MOVES) {
+    /** Moves A and B, picked over the results of `query`, to summer, `meanwhile` happening before the answer */
+    const moveFrom = async (query, meanwhile = () => {}) => {
+        show("A", "B", "C", "D")
+        explorer = {
+            root: null,
+            trips: "root",
+            summer: "trips",
+            winter: "root",
+        }
+        at(query)
+        selection().reset()
+        selection().select("A")
+        selection().select("B")
+        const moving = move(actionsIn(Const.views.repository), ["A", "B"])
+        meanwhile()
+        requests.shift()({ data: answer })
+        await moving
+        assert.equal(selection().isEmpty, true)
+        return painted()
+    }
+    const STAY = ["A", "B", "C", "D"]
+    const LEFT = ["C", "D"]
+
+    test(`After a move by ${way} the cells leave the results of a folder the destination is outside of, and no others`, async () => {
+        for (const [query, expected] of [
+            ["view=repository", STAY],
+            ["view=repository&albumId=best", STAY],
+            ["view=repository&folderId=root", STAY],
+            ["view=repository&folderId=trips", STAY],
+            ["view=repository&folderId=summer", STAY],
+            ["view=repository&folderId=winter", LEFT],
+            ["view=triage&folderId=trips", STAY],
+            ["view=triage&folderId=winter", LEFT],
+            // One no tree lists, deleted by another account, say
+            ["view=repository&folderId=gone", LEFT],
+        ]) {
+            assert.deepEqual(await moveFrom(query), expected, query)
+        }
+    })
+
+    test(`After a move by ${way} it is the folder viewed once the answer is in that counts, whichever was as the destination was chosen`, async () => {
+        const from = (query, next) => moveFrom(query, () => at(next))
+        const winter = "view=repository&folderId=winter"
+        const summer = "view=repository&folderId=summer"
+
+        assert.deepEqual(await from(winter, summer), STAY)
+        assert.deepEqual(await from(winter, "view=repository"), STAY)
+        assert.deepEqual(await from(summer, winter), LEFT)
+        assert.deepEqual(await from("view=repository", winter), LEFT)
+    })
+
+    test(`After a move by ${way} the folder viewed is that of the results on show, not of a later search that is out or failed`, async () => {
+        const asked = (folderId) => () => searchParams().merge({ folderId })
+        const viewing = (folderId) => `view=repository&folderId=${folderId}`
+
+        assert.deepEqual(
+            await moveFrom(viewing("winter"), asked("summer")),
+            LEFT,
+        )
+        assert.deepEqual(
+            await moveFrom(viewing("summer"), asked("winter")),
+            STAY,
+        )
+    })
+
+    test(`After a move by ${way} the path is the one the destination had as it was chosen, the explorer showing another tab by then`, async () => {
+        const closeTree = () => (explorer = {})
+        const viewing = (folderId) => `view=repository&folderId=${folderId}`
+
+        assert.deepEqual(await moveFrom(viewing("trips"), closeTree), STAY)
+        assert.deepEqual(await moveFrom(viewing("winter"), closeTree), LEFT)
+    })
+}
+
+test("A drop on a folder the explorer does not list takes the cells off any folder's results, and off no others", async () => {
+    for (const [query, expected] of [
+        ["view=repository&folderId=trips", ["B", "C", "D"]],
+        ["view=repository", ["A", "B", "C", "D"]],
+    ]) {
+        show("A", "B", "C", "D")
+        at(query)
+        const moving = actionsIn(Const.views.repository).moveAssets({
+            folderId: "summer",
+            assetIds: ["A"],
+        })
+        requests.shift()({ data: { duplicates: [] } })
+        await moving
+        assert.deepEqual(painted(), expected)
+    }
+})
+
+test("A move by its dialog that took fewer than were picked unpicks them all, and all their cells leave a folder's results", async () => {
+    at("view=repository&folderId=winter")
+    for (const taken of [1, 0]) {
+        show("A", "B", "C", "D")
+        selection().select("A")
+        selection().select("B")
+        const moving = moveByDialog(actionsIn(Const.views.repository), [
+            "A",
+            "B",
+        ])
+        requests.shift()({ data: { taken, duplicates: 0 } })
+        await moving
+
+        assert.equal(selection().isEmpty, true)
+        assert.deepEqual(painted(), ["C", "D"])
+    }
+})
+
+test("A move by its dialog changes nothing in a grid that holds none of its assets once the answer is in", async () => {
+    for (const view of ["repository", "triage", "trashbin"]) {
+        show("C", "D")
+        selection().select("C")
+        at(`view=${view}&folderId=winter`)
+        const moving = moveByDialog(actionsIn(view), ["A", "B"])
+        requests.shift()({ data: { taken: 2, duplicates: 0 } })
+        await moving
+
+        assert.deepEqual(painted(), ["C selected", "D"])
+        assert.equal(Alpine.store(Const.state.resultsTotal).count, 1234)
+    }
 })
 
 test("An asset whose cells leave the grid leaves the Selection with them, picked or excluded", () => {

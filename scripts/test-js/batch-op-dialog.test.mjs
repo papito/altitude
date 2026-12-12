@@ -5,7 +5,7 @@
  * message (`js/assets/asset-actions.js`), the Selection, the search run again
  * (`js/search-results/search.js`) and the counts, also where the answer comes once the dialog is closed. The
  * modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on stand-ins for
- * the document and for the elements of the modal host; the stores are Alpine's own. The stand-in for htmx
+ * the document and for the elements of the modal host and the grid; the stores are Alpine's own. The stand-in for htmx
  * holds every request until a test answers it, and tells of it by htmx's own events. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
@@ -26,6 +26,8 @@ let leftTrash = []
 let findsNone = false
 /** What the server calls the folder, album or Location of an op, none of one that names none */
 let targetName = null
+/** The assets with a cell in the grid, in its order */
+let grid = []
 
 /** A stand-in for an element: the classes, the attributes and the focus the modules touch */
 function element(more = {}) {
@@ -38,11 +40,13 @@ function element(more = {}) {
         classList: {
             add: (name) => classes.add(name),
             remove: (name) => classes.delete(name),
+            toggle: (name, on) => classes[on ? "add" : "delete"](name),
             contains: (name) => classes.has(name),
         },
         getAttribute: (name) => attributes.get(name) ?? null,
         setAttribute: (name, value) => attributes.set(name, value),
         removeAttribute: (name) => attributes.delete(name),
+        hasAttribute: (name) => attributes.has(name),
         closest: () => null,
         contains: () => false,
         matches: () => false,
@@ -55,8 +59,18 @@ function element(more = {}) {
     })
 }
 
+/** The thumbnail box of the asset, whose cell leaves the grid as it is removed */
+function thumbnailOf(assetId) {
+    const remove = () => (grid = grid.filter((id) => id !== assetId))
+    return element({
+        dataset: { assetId },
+        closest: () => element({ remove }),
+    })
+}
+
 const elements = {
     content: element(),
+    assets: element(),
     modalContainer: element(),
     modalContent: element(),
     popoverDialog: element(),
@@ -70,6 +84,13 @@ standInForBrowser({
         fullscreenElement: null,
         createElement: () => element({ append() {} }),
         getElementById: (id) => elements[id] ?? null,
+        querySelectorAll(selector) {
+            const [isThumbnail, assetId] =
+                selector.match(/^#assets .*\[data-asset-id(?:="(.+)")?]$/) ?? []
+            return isThumbnail
+                ? grid.filter((id) => id === (assetId ?? id)).map(thumbnailOf)
+                : []
+        },
     },
 })
 globalThis.Document = class {}
@@ -196,6 +217,10 @@ const dialogs = {
         kind: "batch-confirm",
         success: events.batchOpDone,
     },
+    "move-to-folder": {
+        kind: "move-to-folder",
+        success: events.assetsMovedToFolder,
+    },
     "add-to-album": {
         kind: "add-to-album",
         success: events.assetsAddedToAlbum,
@@ -206,18 +231,24 @@ const dialogs = {
     },
 }
 
+/** The dialog that answers a request to confirm `op`: an add, or a move that names no folder, has one its target is chosen in */
+function dialogOf({ op, targetId }) {
+    const ownDialogs = {
+        ...(targetId ? {} : { move: "move-to-folder" }),
+        addToAlbum: "add-to-album",
+        addToLocation: "add-to-location",
+    }
+    return ownDialogs[op] ?? "confirm"
+}
+
 /**
  * The form the server answers a request for a dialog with. Of picked assets it has the field for their IDs,
  * which holds those of the request of a purge or a restore that are still in the Trash. Of no asset, picked or matched, it has
  * no field, and says that the results are to be searched for again
  */
 function dialogFor({ values, url }) {
-    const name = values?.op
-        ? { addToAlbum: "add-to-album", addToLocation: "add-to-location" }[
-              values.op
-          ]
-        : url.split("/").at(-1)
-    const { kind, success } = dialogs[name ?? "confirm"]
+    const { kind, success } =
+        dialogs[values?.op ? dialogOf(values) : url.split("/").at(-1)]
     const inTrash = values?.assetIds
         ?.split(",")
         .filter((id) => !leftTrash.includes(id))
@@ -233,6 +264,19 @@ function dialogFor({ values, url }) {
                   selectedOptions: [{ dataset: { name: "Lisbon" } }],
               }),
         "#newAlbum": element(),
+        ...(kind === "move-to-folder" && !isOfNone
+            ? {
+                  '[role="radiogroup"]': element(),
+                  output: element({
+                      replaceChildren(...nodes) {
+                          this.says = nodes
+                              .map((node) => node.textContent ?? node)
+                              .join("")
+                      },
+                  }),
+                  '[type="submit"]': element({ disabled: true }),
+              }
+            : {}),
         'input[name="assetIds"]': isOfPicked
             ? { value: inTrash?.join(",") ?? "" }
             : null,
@@ -298,6 +342,23 @@ function submit(formEl = opened.at(-1)) {
     return out.at(-1)
 }
 
+/** Chooses the folder `path` ends in, by its name in the open Move to folder dialog's tree; `path` holds the IDs from the root's */
+function choose(...path) {
+    const nodeEl = path.reduce(
+        (parentEl, folderId) => ({
+            dataset: { folderId },
+            parentElement: { closest: () => parentEl },
+            querySelector: () => ({ textContent: folderId }),
+        }),
+        null,
+    )
+    const event = new Event("change")
+    Object.defineProperty(event, "target", {
+        value: { closest: () => nodeEl },
+    })
+    opened.at(-1).fields['[role="radiogroup"]'].dispatchEvent(event)
+}
+
 /** Presses Recycle after Select all */
 const recycle = () => app.dispatch(events.batchAssetsRecycled)
 
@@ -308,6 +369,7 @@ const asks = [
         event: events.batchAssetsMoved,
         detail: { folderId: "summer" },
     },
+    { op: batchOps.move, event: events.batchMoveToFolderRequested },
     { op: batchOps.recycle, event: events.batchAssetsRecycled },
     { op: batchOps.restore, event: events.batchAssetsRestored },
     { op: batchOps.purge, event: events.batchAssetsPurged },
@@ -331,15 +393,17 @@ const asks = [
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
 ]
 
-/** The dialog of `op`, open over everything the results hold but the Exclusions there are */
-async function openWhole(op) {
-    const { event, detail } = asks.find((ask) => ask.op === op)
+/** The dialog of `op`, open over everything the results hold but the Exclusions there are, with summer chosen where it has a tree */
+async function openWhole(op, ask = asks.find((ask) => ask.op === op)) {
     if (!selection().isAll) {
         selection().selectAll()
     }
-    app.dispatch(event, detail)
+    app.dispatch(ask.event, ask.detail)
     await answer()
     assert.equal(isOpen(), true)
+    if (ask.event === events.batchMoveToFolderRequested) {
+        choose("root", "trips", "summer")
+    }
     return opened.at(-1)
 }
 
@@ -362,7 +426,11 @@ beforeEach(async () => {
     closeModal()
     failAll()
     Alpine.store(Const.context.repoId, "library")
-    Alpine.store(Const.state.resultsTotal, { count: 1234, isCapped: false })
+    Alpine.store(Const.state.resultsTotal, {
+        count: 1234,
+        isCapped: false,
+        decrement() {},
+    })
     Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
     Alpine.store(Const.state.currentView, {
         isTriageView: () => false,
@@ -376,6 +444,7 @@ beforeEach(async () => {
     leftTrash = []
     findsNone = false
     targetName = null
+    grid = []
     await turn()
     failAll()
     opened = []
@@ -548,6 +617,7 @@ test("Of two ops asked for the last one's dialog opens, and the first is not ask
 
 /** What opens a dialog on picked assets */
 const pickedRequests = [
+    events.batchMoveToFolderRequested,
     events.batchAddToAlbumRequested,
     events.batchAddToLocationRequested,
     events.batchAssetsPurged,
@@ -810,7 +880,7 @@ const reports = [
     },
 ]
 
-test("Every Batch op but the two adds, whose dialogs announce their own events, is reported by the one listener", () => {
+test("Every Batch op the shared dialog confirms, so any but the two adds, is reported by the one listener", () => {
     const { addToAlbum, addToLocation, ...confirmed } = batchOps
     assert.deepEqual(
         new Set(reports.map(({ op }) => op)),
@@ -819,14 +889,23 @@ test("Every Batch op but the two adds, whose dialogs announce their own events, 
     assert.ok(addToAlbum && addToLocation)
 })
 
-for (const { op, name, one, many, none, left } of reports) {
+/** Each op with what asks for its dialog after Select all: a move is confirmed by two, a drop's and the one its folder is chosen in */
+const confirmations = reports.flatMap((report) =>
+    asks
+        .filter(({ op }) => op === report.op)
+        .map((ask) => ({ ...report, ask })),
+)
+
+for (const { op, ask, name, one, many, none, left } of confirmations) {
     const target = name ? ` (${name})` : ""
 
-    test(`The server's numbers of ${op}${target} are reported once in its words, and none taken is no success`, async () => {
+    test(`The server's numbers of ${op}${target} by ${ask.event} are reported once in its words, and none taken is no success`, async () => {
         targetName = name
+        // A move's answer names its folder, but the root folder
+        const named = op === batchOps.move && name ? { name } : {}
         const confirm = async (taken, duplicates = 0) => {
-            await openWhole(op)
-            await answer(submit(), { header: { taken, duplicates } })
+            await openWhole(op, ask)
+            await answer(submit(), { header: { taken, duplicates, ...named } })
             failAll()
         }
 
@@ -857,14 +936,16 @@ for (const { op, name, one, many, none, left } of reports) {
     })
 }
 
-for (const op of new Set(reports.map((report) => report.op))) {
-    test(`After ${op} the Selection is gone, its search runs again and every count reloads, reading no TODO row, also where none was taken`, async () => {
+for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
+    const { op, event } = ask
+
+    test(`After ${op} by ${event} the Selection is gone, its search runs again and every count reloads, reading no TODO row, also where none was taken`, async () => {
         const query = "view=triage&folderId=trips&sort=filename0"
         for (const taken of [1231, 0]) {
             at(query)
             selection().selectAll()
             selection().toggleExclusion("A")
-            await openWhole(op)
+            await openWhole(op, ask)
             await answer(submit(), { header: { taken, duplicates: 0 } })
 
             assert.equal(selection().isEmpty, true)
@@ -964,6 +1045,203 @@ test("An op's late answer searches again on other results where nothing is selec
     assert.deepEqual(searches(), ["view=repository&folderId=summer"])
     assert.equal(searchParams().folderId, "summer")
     assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+})
+
+test("The dialog a move's folder is chosen in, over the results on show, opens for what is selected by then and closes once that changes", async () => {
+    const ask = () => app.dispatch(events.batchMoveToFolderRequested)
+    selection().selectAll()
+    ask()
+    selection().toggleExclusion("X")
+    await answer()
+    assert.deepEqual(opened, [])
+    await answer()
+    assert.equal(isOpen(), true)
+    assert.deepEqual(opened[0].asked, {
+        op: "move",
+        view: "repository",
+        exceptIds: "X",
+    })
+
+    for (const change of [
+        () => selection().toggleExclusion("X"),
+        () => selection().reset(),
+        () => land("view=repository&folderId=trips"),
+    ]) {
+        said = []
+        await openWhole(batchOps.move, {
+            event: events.batchMoveToFolderRequested,
+        })
+        change()
+        await turn()
+        assert.equal(isOpen(), false)
+        assert.deepEqual(said, [CLOSED])
+
+        // A press that reaches it once it has closed moves nothing
+        submit()
+        assert.deepEqual(out, [])
+    }
+
+    // With the results gone there is nothing to ask for again either
+    opened = []
+    selection().selectAll()
+    ask()
+    land("view=repository")
+    await answer()
+    assert.deepEqual(opened, [])
+    assert.deepEqual(out, [])
+})
+
+test("The dialog a move's folder is chosen in has its action disabled until one is, and says where the assets go by its path", async () => {
+    for (const select of [
+        () => selection().select("A"),
+        () => selection().selectAll(),
+    ]) {
+        select()
+        app.dispatch(events.batchMoveToFolderRequested)
+        await answer()
+        const { '[type="submit"]': moveEl, output } = opened.at(-1).fields
+        assert.equal(moveEl.disabled, true)
+
+        choose("root", "trips", "summer")
+        assert.equal(moveEl.disabled, false)
+        assert.equal(output.says, "trips / summer")
+        choose("root")
+        assert.equal(output.says, "The root folder")
+
+        // While a submit is out htmx has the button disabled, and another choice leaves it so
+        submit()
+        moveEl.disabled = true
+        choose("root", "trips")
+        assert.equal(moveEl.disabled, true)
+        assert.equal(output.says, "trips")
+
+        failAll()
+        closeModal()
+        selection().reset()
+    }
+})
+
+/** The Move to folder dialog, open on picked A and B over the results of `query`, with summer, under trips, chosen */
+async function openMoveOfPicked(query = "view=repository") {
+    at(query)
+    selection().select("A")
+    selection().select("B")
+    app.dispatch(events.batchMoveToFolderRequested)
+    await answer()
+    assert.equal(isOpen(), true)
+    choose("root", "trips", "summer")
+    return opened.at(-1)
+}
+
+/** What the server answers a move of `taken` assets to summer */
+const toSummer = (taken, duplicates = 0) => ({
+    header: { taken, duplicates, name: "Summer" },
+})
+
+test("A move of picked assets by its dialog sends nothing to carry it out until the dialog is submitted, and a refusal leaves them picked", async () => {
+    const formEl = await openMoveOfPicked()
+    assert.deepEqual(out, [])
+    assert.deepEqual(done, [])
+    assert.deepEqual(JSON.parse(formEl.dataset.appSuccessDetail), {
+        assetIds: ["A", "B"],
+        folderPath: ["root", "trips", "summer"],
+    })
+
+    await answer(submit(), { status: 403 })
+    assert.equal(isOpen(), true)
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.deepEqual(done, [])
+})
+
+test("The answer of a move of picked assets by its dialog says the server's number once and unpicks those alone, whatever was picked since, and searches for nothing", async () => {
+    for (const {
+        taken = 2,
+        meanwhile = () => {},
+        picked = [],
+        isAll = false,
+    } of [
+        {},
+        // One recycled since it was picked stays in the Trash
+        { taken: 1 },
+        { taken: 0 },
+        {
+            meanwhile: () => {
+                closeModal()
+                selection().select("C")
+            },
+            picked: ["C"],
+        },
+        {
+            meanwhile: () => {
+                closeModal()
+                at("view=repository&folderId=winter")
+                selection().select("C")
+            },
+            picked: ["C"],
+        },
+        {
+            meanwhile: () => {
+                closeModal()
+                selection().selectAll()
+            },
+            isAll: true,
+        },
+    ]) {
+        await openMoveOfPicked()
+        const request = submit()
+        meanwhile()
+        done = []
+        said = []
+        await answer(request, toSummer(taken))
+
+        assert.equal(isOpen(), false)
+        assert.deepEqual(selection().toArray(), picked)
+        assert.equal(selection().isAll, isAll)
+        assert.deepEqual(searches(), [])
+        assert.deepEqual(said, [
+            [
+                ["warning", 'No assets moved to folder "Summer"'],
+                ["success", 'Asset moved to folder "Summer"'],
+                ["success", '2 assets moved to folder "Summer"'],
+            ][taken],
+        ])
+        // The counts with no search beside them, so the assets are named
+        assert.deepEqual(
+            done.find(([name]) => name === "reloadNav"),
+            ["reloadNav", { assetIds: ["A", "B"] }],
+        )
+    }
+})
+
+test("The cells of a move of picked assets by its dialog leave the results of a folder that is not on the path its tree gave", async () => {
+    for (const [folderId, left] of [
+        ["winter", ["C"]],
+        ["trips", ["A", "B", "C"]],
+        ["summer", ["A", "B", "C"]],
+    ]) {
+        grid = ["A", "B", "C"]
+        await openMoveOfPicked(`view=repository&folderId=${folderId}`)
+        await answer(submit(), toSummer(2))
+        assert.deepEqual(grid, left, folderId)
+    }
+})
+
+test("A move over a search by its dialog, answered late, keeps what was selected since on other results, with their grid", async () => {
+    await openWhole(batchOps.move, {
+        event: events.batchMoveToFolderRequested,
+    })
+    const request = submit()
+    closeModal()
+    at("view=repository&folderId=trips")
+    selection().select("A")
+    await answer(request, toSummer(1234))
+
+    assert.deepEqual(selection().toArray(), ["A"])
+    assert.deepEqual(searches(), [])
+    assert.deepEqual(done, [["refreshCounts", undefined]])
+    assert.deepEqual(said, [
+        ["success", '1234 assets moved to folder "Summer"'],
+    ])
 })
 
 /** The ops confirmed on picked assets, each with its event and what is said of it over two assets, one and none */

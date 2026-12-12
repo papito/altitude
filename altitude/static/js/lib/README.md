@@ -67,11 +67,16 @@ the release's; `static/css/htmx/search_panel.css` restates its colors, radii and
 The focus plugin is registered with `Alpine.plugin(focus)` by `registerHtmlCommonBindings()` in
 `static/js/stores/html-common.js`, which every page including `views/includes/html_common.scala.html` calls once
 before Alpine starts; the modal hosts there rely on its `x-trap` directive.
-`alpine-focus.esm.js` has two local patches. One cancels delayed trap activation when the trap is
-released or its element is removed, preventing a closed dialog from intercepting Tab. The other
+`alpine-focus.esm.js` has three local patches. One cancels delayed trap activation when the trap is
+released or its element is removed, preventing a closed dialog from intercepting Tab. Another
 passes `tabbableOptions: { getShadowRoot: true }` to every trap, so controls inside open shadow
 roots count as inside it: without it Tab cannot enter the sliders of asset detail's video player,
-whose inputs are in shadow DOM, and focus is pulled back to the control before them.
+whose inputs are in shadow DOM, and focus is pulled back to the control before them. The third, in
+tabbable's `isNodeMatchingSelectorTabbable`, asks whether a radio is the one Tab stops at after the
+other tests, not before them. The answer is the same, but that test looks through the radio's whole
+group, and a trap asks it of every control as it starts and at each Tab: the Move to folder dialog
+has a radio for each folder of the Library, most of them hidden in closed branches, and thousands of
+them would freeze the page for a second each time.
 
 ## Adding a library
 

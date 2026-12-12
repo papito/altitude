@@ -31,6 +31,7 @@ import altitude.core.unit.ImportStatusWsActorTests
 import altitude.core.unit.LauncherTests
 import altitude.core.unit.LogSettingsTests
 import altitude.core.unit.ModelDownloaderTests
+import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
 import altitude.core.unit.NaturalOrderTests
@@ -87,6 +88,7 @@ abstract class AllUnitTestSuites
     new SessionControllerTests,
     new BaseControllerTests,
     new BatchConfirmDialogTests,
+    new MoveToFolderDialogTests,
     new UrlServiceTests,
     new UtilTests,
     new NaturalOrderTests,

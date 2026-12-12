@@ -29,6 +29,13 @@ export const Const = {
         folderMoved: "FOLDER_MOVED_EVENT",
         folderRenamed: "FOLDER_RENAMED_EVENT",
         batchAssetsMoved: "BATCH_ASSETS_MOVED_EVENT",
+        // The Move to menu's Folder: opens the Move to folder dialog on the picked assets, or after Select all on everything the
+        // search matches but the Exclusions
+        batchMoveToFolderRequested: "BATCH_MOVE_TO_FOLDER_REQUESTED_EVENT",
+        // The move that dialog confirmed was carried out. `detail.folderPath` holds the IDs of the folders from the root folder's
+        // down to the one chosen, and what moved is `detail.assetIds` or `detail.search`. The server adds the numbers
+        // `batchOpDone` carries and what the folder is called (`detail.name`, none for the root folder)
+        assetsMovedToFolder: "ASSETS_MOVED_TO_FOLDER_EVENT",
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
@@ -115,10 +122,12 @@ export const Const = {
         // Triage's "Move … out of Triage" button: sorts the picked assets, or with none picked asks to confirm the
         // sort of everything the search matches but the Exclusions
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
-        // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`) and `detail.name` its folder,
-        // album or Location (none for the root folder), and the server adds how many assets it took (`detail.taken`) and how many
-        // it left in the Trash as duplicates (`detail.duplicates`). What it was of is `detail.search`, or for a purge of picked
-        // assets their `detail.assetIds`
+        // A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) was carried out; `detail.op` names it
+        // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder). The server adds how many
+        // assets it took (`detail.taken`), how many it left in the Trash as duplicates (`detail.duplicates`) and, of a move, what
+        // its folder is called by then. What the op was of is `detail.search`, or for a purge or a restore of picked assets their
+        // `detail.assetIds`. The dialogs a folder, an album or a Location is chosen in announce events of their own
+        // (`assetsMovedToFolder`, `assetsAddedToAlbum`, `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",

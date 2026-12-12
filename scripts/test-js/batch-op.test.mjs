@@ -1,6 +1,7 @@
 /**
- * Where a Batch op goes: on picked assets to its action, or for a purge and a restore to the request for its
- * confirmation dialog (`altitude/static/js/assets/batch-op.js`), as any op's after Select all, from every event that starts one
+ * Where a Batch op goes: on picked assets to its action, or to the request for the dialog its target is chosen in, or for a
+ * purge and a restore for its confirmation dialog (`altitude/static/js/assets/batch-op.js`), as any op's after Select all, from
+ * every event that starts one
  * (`altitude/static/js/listeners/assets.js`, `albums.js`, `locations.js` and, for a sort, `triage.js`,
  * behind its button, `altitude/static/js/alpine/components/sort-out-of-triage.js`), and what the user is told
  * once an action on picked assets is done (`altitude/static/js/assets/asset-actions.js`). The listeners are the
@@ -314,30 +315,74 @@ for (const { event, detail, results = {}, action, asks } of starts) {
     })
 }
 
-for (const { event, op, picked } of [
+/** The events that open the dialog a target is chosen in: its route on picked assets, and whether it lists triaged rows */
+const choices = [
+    {
+        event: events.batchMoveToFolderRequested,
+        op: "move",
+        picked: "/htmx/folder/r/library/dialogs/move-to-folder",
+        listsTriaged: true,
+    },
     {
         event: events.batchAddToAlbumRequested,
         op: "addToAlbum",
         picked: "/htmx/album/r/library/dialogs/add-to-album",
+        listsTriaged: false,
     },
     {
         event: events.batchAddToLocationRequested,
         op: "addToLocation",
         picked: "/htmx/location/r/library/dialogs/add-to-location",
+        listsTriaged: true,
     },
-]) {
-    test(`${event} opens the dialog of picked assets, and after Select all the one over the search with no target`, () => {
-        pick("A")
-        app.dispatch(event)
-        assert.deepEqual(
-            asked.map(({ method, url }) => [method, url]),
-            [["GET", picked]],
-        )
+]
+
+for (const { event, op, picked, listsTriaged } of choices) {
+    test(`${event} opens the dialog of picked assets, and after Select all the one over the search but the Exclusions, with no target`, () => {
+        for (const ids of [["A"], ["A", "B"]]) {
+            asked = []
+            pick(...ids)
+            app.dispatch(event)
+            assert.deepEqual(
+                asked.map(({ method, url }) => [method, url]),
+                [["GET", picked]],
+            )
+        }
 
         asked = []
         selection().selectAll()
         app.dispatch(event)
         assert.deepEqual(dialogAsked(), { op, view: "repository" })
+
+        asked = []
+        selection().toggleExclusion("C")
+        app.dispatch(event)
+        assert.deepEqual(dialogAsked(), {
+            op,
+            view: "repository",
+            exceptIds: "C",
+        })
+        assert.deepEqual(done, [])
+    })
+
+    test(`${event} on picked assets asks for the triaged rows ${listsTriaged ? "in Triage and while triaged items are shown" : "nowhere"}`, () => {
+        const valuesAsked = () => {
+            asked = []
+            app.dispatch(event)
+            return asked[0].values
+        }
+        const triaged = listsTriaged ? { triaged: "true" } : {}
+        pick("A")
+        assert.deepEqual(valuesAsked(), {})
+
+        searchParams().merge({ triaged: "true" })
+        assert.deepEqual(valuesAsked(), triaged)
+
+        searchParams().merge({ triaged: "false" })
+        assert.deepEqual(valuesAsked(), {})
+
+        Alpine.store(Const.state.currentView).isTriageView = () => true
+        assert.deepEqual(valuesAsked(), triaged)
     })
 }
 
@@ -581,6 +626,49 @@ test("The actions on picked assets say what was done, with a number only where t
     assert.deepEqual(said, [
         ["warning", `Asset moved to folder "Summer"; 2 not moved: ${why}`],
     ])
+})
+
+test("What follows a move says the number its dialog's answer gives, a warning where nothing moved, and no number after a drop", () => {
+    const { assetsMoved } = createAssetActions({
+        context,
+        ...noting(
+            "reloadNav",
+            "reloadFolderCounts",
+            "reloadAlbumCounts",
+            "reloadLocationCounts",
+        ),
+    })
+    Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
+    const moved = {
+        assetIds: ["A", "B", "C"],
+        folderPath: ["root", "summer"],
+        name: "Summer",
+        duplicates: 0,
+    }
+
+    for (const taken of [3, 1, 0, undefined]) {
+        assetsMoved({ ...moved, taken })
+    }
+    // The server names no root folder
+    const { name, ...toRoot } = moved
+    assetsMoved({ ...toRoot, folderPath: ["root"], taken: 2 })
+    assert.deepEqual(said, [
+        ["success", `3 assets moved to folder "${name}"`],
+        ["success", `Asset moved to folder "${name}"`],
+        ["warning", `No assets moved to folder "${name}"`],
+        ["success", `Assets moved to folder "${name}"`],
+        ["success", "2 assets moved to the root folder"],
+    ])
+
+    // Every count reloads after each, naming all that were picked, as any of them may have changed
+    assert.deepEqual(
+        done.filter(([action]) => action === "reloadNav"),
+        Array(5).fill(["reloadNav", { assetIds: moved.assetIds }]),
+    )
+    for (const action of ["FolderCounts", "AlbumCounts", "LocationCounts"]) {
+        const reloads = done.filter(([name]) => name === `reload${action}`)
+        assert.equal(reloads.length, 5)
+    }
 })
 
 test("An add that added nothing says why: the album holds the assets already, or the dialog has just created it, empty", () => {

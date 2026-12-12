@@ -42,14 +42,6 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private def locations(showTriaged: Boolean): List[Location] =
     App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Location)
 
-  /**
-   * Whether a dialog offers the triaged Categories and Triaged Locations: when it is opened where triaged assets are in scope, in
-   * Triage (`view`) or with the triaged items shown (`triaged=true`). Every dialog here takes Organize, which a Guest never
-   * holds, so no Guest is refused the pair.
-   */
-  private def offersTriaged(view: Option[String], triaged: Option[Boolean]): Boolean =
-    openedInTriage(view) || triaged.contains(true)
-
   /** [[offersTriaged]] of a dialog's submit, which carries both back in hidden fields (`includes/triaged_field`) */
   private def submittedOfferingTriaged(json: ujson.Obj): Boolean =
     submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)

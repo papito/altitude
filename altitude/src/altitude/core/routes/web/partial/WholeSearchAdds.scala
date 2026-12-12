@@ -47,8 +47,8 @@ object WholeSearchAdds:
 
   /**
    * The Add to location form over a search; `form` holds the Location chosen. It offers the Triaged Locations where the search
-   * reaches triaged assets, the rule of the dialog for picked assets (`LocationActionController.offersTriaged`). The one chosen
-   * is offered whatever its flag: left out, the select would show another Location in its place, and add to that one.
+   * reaches triaged assets, the rule of the dialog for picked assets (`BaseController.offersTriaged`). The one chosen is offered
+   * whatever its flag: left out, the select would show another Location in its place, and add to that one.
    */
   def addToLocationForm(over: CountedSearch, form: ujson.Obj, errors: Map[String, String] = Map.empty): Html =
     val chosen = targetIn(form)

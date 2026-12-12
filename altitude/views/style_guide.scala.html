@@ -50,8 +50,8 @@
 
 @* The lead of the results toolbar (includes/search_results): the total, Select all, or its empty place, and while anything is
    selected the Batch ops bar (includes/batch_ops) with its `label`. What shows is set here rather than by the stores, the
-   button has no ID, so the Select all key finds none, and Move is no drag handle: nothing binds to a lead, and no press or key
-   starts a Batch op *@
+   button has no ID, so the Select all key finds none, and the Move to menu is its trigger alone, which opens nothing: nothing
+   binds to a lead, and no press or key starts a Batch op *@
 @resultsLead(showsSelectAll: Boolean, label: Option[String]) = {
             <div class="lead">
               <div class="total">
@@ -61,10 +61,8 @@
               @if(label.isDefined) {
               <div class="batch-ops">
                 <div class="actions">
-                  <button type="button" class="action-button success"><i class="fas fa-truck-moving"></i>Move</button>
+                  <div class="menu-ctrl"><button type="button" class="action-button success"><i class="fas fa-truck-moving" aria-hidden="true"></i>Move to…<i class="fas fa-caret-down menu-caret" aria-hidden="true"></i></button></div>
                   <button type="button" class="action-button warning"><i class="fas fa-trash"></i>Recycle</button>
-                  <button type="button" class="action-button"><i class="fas fa-images"></i>Add to album</button>
-                  <button type="button" class="action-button"><i class="fas fa-map-marker-alt"></i>Add to location</button>
                 </div>
                 <span class="selected-count">@label.get</span>
                 <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all"><i class="fas fa-times"></i></button>
@@ -691,7 +689,10 @@
           <p>The results toolbar opens with the total, then Select all, a small action button <code>--space-5</code> after the
              count, or after the Map area chip. While anything is selected the Batch ops bar follows
              (<code>.batch-ops</code>, <code>includes/batch_ops</code>), its buttons at the small size and the regular
-             weight, then what is selected, in tabular digits, and Deselect all, its icon alone. The text reads "12 selected",
+             weight, then what is selected, in tabular digits, and Deselect all, its icon alone. Its first button is the
+             trigger of the Move to menu, a context menu of Folder, Location and Album, centered under it. A trigger that
+             says in words what it opens is an action button in place of the ⋯, and ends with the caret of a choice menu's
+             (<code>.menu-caret</code>), in the text's color at 0.6. What is selected reads "12 selected",
              "All 1234 selected" after Select all and "All 1234 but 3 selected" with three excluded, a capped total keeping its
              "+". Curate Selected, in Triage's bar alone, is gone after Select all, since it takes picked assets alone.
              Select all is <code>.invisible</code> while there is nothing left to select, holding its place so the bar does
@@ -972,6 +973,95 @@
               </div>
             </div>
           </template>
+          <p>The dialog a move's folder is chosen in (<code>#moveToFolder</code>, <code>htmx/move_to_folder_dialog</code>),
+             which the Move to menu's Folder opens, has the confirmation's look and its two buttons, its parts
+             <code>--space-6</code> apart. The folder tree sits in a well of <code>--field-background-color</code> under a
+             hairline, which scrolls past about ten rows. Its rows are the explorer's: the trace indents them, a branch opens
+             and closes by its icon, and <code>--theme-accent</code> on the icon marks a Triaged folder. A folder is chosen by
+             its name, the label of a radio that is not drawn. The row chosen is filled with <code>--theme-accent</code> at
+             0.18 and ends with a check, its icon in the accent and its name semibold; a row under the pointer is filled with
+             <code>--theme-neutral-3</code> at 0.14. The Destination says the chosen folder by its path, the folders above it
+             in <code>--theme-neutral-3</code>, and "Choose a folder" while there is none, when Move is disabled. The button
+             opens one that moves nothing.</p>
+          @* The real one's markup with no form around it and no field but the radios, so it has nothing to send and both buttons
+             close it. Its script is bound by its kind, so the branches and the choice are live *@
+          <div class="sg-row">
+            <button type="button" id="styleGuideMoveToFolderBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideMoveToFolderDialog">Move to folder dialog</button>
+          </div>
+          <template id="styleGuideMoveToFolderDialog">
+            <div id="moveToFolder"
+                 x-data
+                 data-app-fragment="modal"
+                 data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
+                 data-app-dialog-kind="move-to-folder"
+                 data-app-dialog-return-focus="#styleGuideMoveToFolderBtn">
+              <div class="tree" role="radiogroup" aria-label="Folders">
+                <div class="folder root" data-folder-id="root">
+                  <div class="controls">
+                    <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                    <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name">/</span></label>
+                  </div>
+                  <div id="moveToFolder-children-root" class="children">
+                    <div class="folder" data-folder-id="archive" style="--depth: 1">
+                      <div class="controls">
+                        <span class="trace"></span>
+                        <button type="button" class="expand-ctrl" aria-label="Subfolders of Archive" aria-controls="moveToFolder-children-archive" aria-expanded="false"><i class="fas fa-folder-plus folder-icon" aria-hidden="true"></i></button>
+                        <label title="Archive"><input type="radio" name="targetId" value="archive"><span class="name">Archive</span></label>
+                      </div>
+                      <div id="moveToFolder-children-archive" class="children" hidden>
+                        <div class="folder" data-folder-id="scans" style="--depth: 2">
+                          <div class="controls">
+                            <span class="trace"></span>
+                            <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                            <label title="Scans"><input type="radio" name="targetId" value="scans"><span class="name">Scans</span></label>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">
+                      <div class="controls">
+                        <span class="trace"></span>
+                        <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                        <label title="Inbox"><input type="radio" name="targetId" value="inbox"><span class="name">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
+                      </div>
+                    </div>
+                    <div class="folder" data-folder-id="trips" style="--depth: 1">
+                      <div class="controls">
+                        <span class="trace"></span>
+                        <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-controls="moveToFolder-children-trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
+                        <label title="Trips"><input type="radio" name="targetId" value="trips"><span class="name">Trips</span></label>
+                      </div>
+                      <div id="moveToFolder-children-trips" class="children">
+                        <div class="folder" data-folder-id="iceland" style="--depth: 2">
+                          <div class="controls">
+                            <span class="trace"></span>
+                            <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                            <label title="Iceland"><input type="radio" name="targetId" value="iceland"><span class="name">Iceland</span></label>
+                          </div>
+                        </div>
+                        <div class="folder" data-folder-id="lisbon" style="--depth: 2">
+                          <div class="controls">
+                            <span class="trace"></span>
+                            <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                            <label title="Lisbon"><input type="radio" name="targetId" value="lisbon" checked><span class="name">Lisbon</span></label>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <label for="moveToFolder-destination">Destination</label>
+                <output id="moveToFolder-destination">Trips / <strong>Lisbon</strong></output>
+              </div>
+              <div class="actions">
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+                <button type="submit" class="action-button primary" x-on:click="$store.modal.close()">Move</button>
+              </div>
+            </div>
+          </template>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and
@@ -1047,8 +1137,7 @@
              shown counts on it (&times;n) instead. A failure to load a page area is a server error message in
              place. A tooltip (<code>$tooltip('…')</code>, <code>#tooltip</code>) is a hint about a control rather
              than an outcome, shown above it on a click only, never on hover, in the menus' frosted surface, and
-             gone after two seconds or at the next press or key: the batch ops' Move button, a drag handle, says
-             so when clicked.</p>
+             gone after two seconds or at the next press or key. No control of the app shows one.</p>
           <div class="sg-row">
             <button type="button" class="action-button success" @@click="showSuccessSnackBar('A success message')">Success snackbar</button>
             <button type="button" class="action-button warning" @@click="showWarningSnackBar('A warning message')">Warning snackbar</button>

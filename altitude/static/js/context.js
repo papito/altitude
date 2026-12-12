@@ -90,13 +90,9 @@ export const context = {
     },
 
     /**
-     * The folder being browsed, or null. Read from the search parameters rather than the address bar,
+     * The album being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */
-    getCurrentFolderId: function () {
-        return Alpine.store(Const.state.searchParams).folderId
-    },
-
     getCurrentAlbumId: function () {
         return Alpine.store(Const.state.searchParams).albumId
     },

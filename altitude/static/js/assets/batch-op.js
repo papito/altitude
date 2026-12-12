@@ -9,10 +9,11 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 /**
  * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
  * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
- * with no confirmation, but for a purge and a restore, which ask for the op's dialog on them
- * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
- * confirm the op on everything the results hold instead (`requestBatchOpDialog`), and nothing changes
- * until its dialog is submitted.
+ * with no confirmation, but for two cases: a move or an add whose target is still to be chosen asks for the
+ * dialog it is chosen in (`requestPickedAssetsDialog`), and a purge and a restore ask for the op's dialog on
+ * them (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
+ * confirm the op on everything the results hold instead (`requestBatchOpDialog`, which says what `targetId`
+ * is), and nothing changes until its dialog is submitted.
  */
 export function startBatchOp({ op, targetId, onPicked }) {
     if (selectedAssets().isAll) {
@@ -24,9 +25,10 @@ export function startBatchOp({ op, targetId, onPicked }) {
 
 /**
  * Opens the dialog that confirms an op (`Const.batchOps`) on the search whose results are on show, but
- * the Exclusions. `targetId` is the folder of a move, or the album or Location an add was dropped on;
- * a removal's is in the search itself. The op's own fields win over a parameter of the search with
- * their name.
+ * the Exclusions. `targetId` is the folder, album or Location a move or an add was dropped on. A move that
+ * names none is confirmed by the dialog its folder is chosen in, and an add, with or without one, by the
+ * dialog its album or Location is chosen in. A removal's is in the search itself. The op's own fields win
+ * over a parameter of the search with their name.
  */
 export function requestBatchOpDialog({ op, targetId }) {
     return requestConfirmation(() => ({
@@ -74,8 +76,8 @@ function requestConfirmation(fields) {
 }
 
 /**
- * Opens the dialog at `url` that picks the album or the Location picked assets are added to. Its form
- * is filled with their IDs as it opens (`fragments/dialog-subject.js`)
+ * Opens the dialog at `url` that picks the folder picked assets move to, or the album or the Location they
+ * are added to. Its form is filled with their IDs as it opens (`fragments/dialog-subject.js`)
  */
 export function requestPickedAssetsDialog(url, values = {}) {
     return openWhileOnShow((options) =>

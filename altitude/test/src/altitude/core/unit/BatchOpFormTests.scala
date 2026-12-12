@@ -202,9 +202,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each op that takes picked assets in place of a search (a purge, a restore and the two adds), a form with `assetIds`,
-     * its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each parameter
-     * but the layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
+     * For each op that takes picked assets in place of a search (a move, a purge, a restore and the two adds), a form with
+     * `assetIds`, its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each
+     * parameter but the layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
      *
      * Assertions:
      *
@@ -213,16 +213,19 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * An add's form of picked assets has a field with the name of a filter, its album or its Location, and the Location dialog's
-     * the `triaged` it was opened with: each is taken in its own op's form alone. What narrows no search (the sort, the layout)
-     * is passed over, as the reader of a whole search passes over it. A form with no `assetIds` names none, with a search, with
-     * an add's own fields alone or with nothing, and is read as a search, which the last two are refused as.
+     * A move's form of picked assets names its folder as its form of a search does, by the target, and an add's has a field with
+     * the name of a filter, its album or its Location. A move's and the Location dialog's have the `triaged` they were opened
+     * with too. Each is taken in its own op's form alone: a `folderId` beside picked assets is a search's, a move's included.
+     * What narrows no search (the sort, the layout) is passed over, as the reader of a whole search passes over it. A form with
+     * no `assetIds` names none, with a search, with an op's own fields alone or with nothing, and is read as a search, which the
+     * last two are refused as.
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
       SearchRequestParser.Params().productElementNames.filterNot(_ == fields.LAYOUT).toList
-    (ofSearch should contain).allOf(fields.VIEW, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
+    (ofSearch should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
     val ownFields = Map(
+      BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.TRIAGED),
       BatchOp.Purge -> Set.empty[String],
       BatchOp.Restore -> Set.empty[String],
       BatchOp.AddToAlbum -> Set(Api.Field.Album.ALBUM_ID),

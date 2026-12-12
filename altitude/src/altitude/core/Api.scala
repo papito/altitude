@@ -128,7 +128,8 @@ object Api:
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
-      // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those
+      // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
+      // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"
 
     object Curation:

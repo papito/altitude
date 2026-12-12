@@ -1,5 +1,9 @@
 package altitude.core.controller
 
+import altitude.test.Markup.divIn
+import altitude.test.Markup.plain
+import altitude.test.Markup.radiosIn
+import altitude.test.Markup.valuesOf
 import cask.router.Decorator
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, include, not, regex, should, shouldBe, startWith }
@@ -206,13 +210,14 @@ object DevApp extends cask.Main:
      * Assertions:
      *
      * The page holds the results toolbar's lead three times: with the "Select all" button alone, with the button hidden in its
-     * place before the bar that says "All 1234 selected", and with both, the bar saying "All 1234 but 3 selected". The bar shows
-     * no Curate Selected. Three grid cells wear the check, the minus and neither.
+     * place before the bar that says "All 1234 selected", and with both, the bar saying "All 1234 but 3 selected". The bar opens
+     * with the trigger of the Move to menu, and shows no Curate Selected. Three grid cells wear the check, the minus and neither.
      *
      * Edge cases:
      *
      * Nothing there starts a Batch op or selects anything: the page has no `#selectAll`, which its key looks for, no element the
-     * confirmation's request is issued from, no Move handle, no thumbnail's box to drag, and no button announcing an op.
+     * confirmation's request is issued from, no handle to drag, no thumbnail's box to drag, and no button announcing an op. The
+     * trigger opens no menu.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -229,6 +234,10 @@ object DevApp extends cask.Main:
         count(
           """<button type="button" class="action-button small invisible" title="Select everything these results hold (Ctrl+A)">Select all</button>""") shouldBe 1
         count("""<div class="batch-ops">""") shouldBe 2
+        val bar = divIn(page, """<div class="batch-ops">""")
+        plain(bar) shouldBe "Move to… Recycle All 1234 selected"
+        plain(divIn(bar, """<div class="menu-ctrl">""")) shouldBe "Move to…"
+        valuesOf(bar, "popovertarget") shouldBe Nil
         page should include("""<span class="selected-count">All 1234 selected</span>""")
         page should include("""<span class="selected-count">All 1234 but 3 selected</span>""")
         (page should not).include("Curate Selected</button>")
@@ -247,6 +256,50 @@ object DevApp extends cask.Main:
         ) {
           withClue(s"[$live]: ")((page should not).include(live))
         }
+    }
+  }
+
+  test("The style guide holds the dialog a move's folder is chosen in, which moves nothing, and no ID is twice on the page") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it, the
+     * Triaged folder Inbox marked as one, and Lisbon chosen, which the Destination says by its path.
+     *
+     * Edge cases:
+     *
+     * The dialog is no form and names no route, so its action submits nothing. Every ID of the page, the template's too, is there
+     * once.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+
+        page should include("""<template id="styleGuideMoveToFolderDialog">""")
+        val dialog = divIn(page, """<div id="moveToFolder"""")
+        radiosIn(dialog) shouldBe List("root", "archive", "scans", "inbox", "trips", "iceland", "lisbon")
+        valuesOf(dialog, "aria-label") shouldBe List("Folders", "Subfolders of Archive", "Subfolders of Trips")
+        valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
+        dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
+        dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
+        dialog should include("""<div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">""")
+        dialog should include("""value="lisbon" checked>""")
+        plain(dialog) should include("Destination Trips / Lisbon")
+
+        for (live <- List("<form", "hx-post", "data-app-success-event"))
+          withClue(s"[$live]: ")((dialog should not).include(live))
+
+        val ids = valuesOf(page, "id")
+        ids.diff(ids.distinct) shouldBe Nil
     }
   }
 
