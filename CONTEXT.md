@@ -226,10 +226,10 @@ _Avoid_: Select everything, Check all, Mark all.
 
 **Exclusion**:
 An asset taken out of the Selection after Select all without ending it, by a
-Shift+Ctrl+click on its cell (Shift+Cmd+click on a Mac). Its cell shows a
-yellow minus where the check was. The same click, or a plain click on the
-minus, puts it back. A Batch op leaves every Exclusion as it is. Picked assets
-have none: there an asset is unpicked.
+Shift+Ctrl+click on its Preview in the grid (Shift+Cmd+click on a Mac), which
+then shows a minus where the check was. The same click, or a plain click on
+the minus, puts it back. A Batch op leaves every excluded asset as it is.
+Picked assets have none: there an asset is unpicked.
 _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
@@ -237,7 +237,8 @@ An operation on the Selection: Move, Recycle, Add to album, Remove from album,
 Add to location, Remove from location and Curate Selected; in the Trash, Purge
 and Restore; in Triage, Sort. After Select all every Batch op is confirmed
 first, by a dialog that says how many assets it takes, and Curate Selected is
-not offered; on picked assets only Purge is confirmed, having no way back.
+not offered; on picked assets only Purge is confirmed, since nothing brings
+back what it deletes.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Search text**:
@@ -484,24 +485,26 @@ _Avoid_: Browse mode, Repository view in user-facing text.
 
 **Triage**:
 The view of imported assets not yet sorted. A triaged asset moved into a
-folder stays in Triage; only sorting takes it out, with the button that ends
-the row above its results: the selection, or with none everything the results
-hold. The explorer there manages folders, Locations and People, the Triaged
-folders and Triaged Locations among them, and searches each among the triaged
-assets alone; one with none in Triage shows the Empty state. The quick
-search typed there, and an Advanced search opened there, search the triaged
-assets alone.
+folder stays in Triage; only sorting takes it out, with the button that starts
+the row above its results: the picked assets, or with none picked everything
+the results hold but the Exclusions. The explorer there manages folders,
+Locations and People, the Triaged folders and Triaged Locations among them,
+and searches each among the triaged assets alone; one with none in Triage
+shows the Empty state. The quick search typed there, and an Advanced search
+opened there, search the triaged assets alone.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Sort**:
 To take a triaged asset out of Triage into the sorted Library, for good:
 nothing puts it back. One in no folder lands in the root folder. The button
-reads "Move 12 selected out of Triage" while there is a selection, which it
-sorts on the click, and otherwise "Move all 120 out of Triage" ("Move 1 out of
-Triage" for one, "Move all 10000+ out of Triage" past the total's cap):
-everything the search matches, shown in the grid or not, once a dialog that
-says how many has been confirmed. A Describe search's results are sorted as a
-selection only. It is not the results' Sort, the Choice menu that orders them.
+reads "Move 12 selected out of Triage" for picked assets, which it sorts on
+the click, and otherwise, with nothing selected or after Select all, "Move all
+120 out of Triage" ("Move 1 out of Triage" for one, "Move all 10000+ out of
+Triage" past the total's cap), and with Exclusions "Move all 120 but 3 out of
+Triage": everything the search matches but the Exclusions, shown in the grid
+or not, once a dialog that says how many has been confirmed. A Describe
+search's results are sorted as picked assets alone. It is not the results'
+Sort, the Choice menu that orders them.
 _Avoid_: Release, Publish, Approve, File; Move alone, which puts an asset in a
 folder and sorts nothing.
 
@@ -548,8 +551,8 @@ _Avoid_: Warnings, Issues row, Status.
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage and, for each Triage to-do in its order, how
 many of them have it; each of those counts above zero shows its Triage
-subset. It follows the button that sorts in the row they share, which with no
-selection offers all of Triage.
+subset. It follows the button that sorts in the row they share, which with
+nothing selected offers all of Triage.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -557,10 +560,11 @@ The warning above Triage's results, in the Triage summary's place while they
 are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
-in a new tab, which keeps showing them without changing the remembered choice. The button that sorts precedes it in the same row, and with no
-selection offers what the narrowed results hold. Narrowed results that find
-nothing on the grid show the Empty state instead, with no row and no
-button, as they do as soon as everything they held is sorted.
+in a new tab, which keeps showing them without changing the remembered choice.
+The button that sorts precedes it in the same row, and with nothing selected
+offers what the narrowed results hold. Narrowed results that find nothing on
+the grid show the Empty state instead, with no row and no button, as they do
+as soon as everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Empty state**:
@@ -615,19 +619,21 @@ _Avoid_: Face quality (how recognizable a face is).
 
 **Curation**:
 The modal where the user keeps the best frames of a Curation set and recycles
-the rest. The button that opens it on a selection reads "Curate Selected", and
-the one that opens it on the queue reads "Curate all 3 sequences", with the count.
+the rest. The button that opens it on picked assets reads "Curate Selected",
+and the one that opens it on the queue reads "Curate all 3 sequences", with
+the count.
 _Avoid_: Culling, Review.
 
 **Curation set**:
 The frames being compared: the members of one Sequence still out of the trash,
-the first 100 when it has more, or a selection.
-_Avoid_: Batch (the Selection before it is curated), Group.
+the first 100 when it has more, or the still images among the assets picked in
+the grid.
+_Avoid_: Batch (a Batch op is the Selection's), Group.
 
 **Sequence rail**:
 The column of Curation listing the Sequences it opened to walk, the one on show
-marked and those already dealt with done. A selection or a single Sequence has
-none.
+marked and those already dealt with done. Picked assets or a single Sequence
+have none.
 _Avoid_: Sequence panel, Queue panel, Sidebar.
 
 **Pick**:

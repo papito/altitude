@@ -428,11 +428,10 @@ PostgreSQL's (each test `assume`s it); its suite is the one whose service locks 
 - `backendsWaitingOn(holderPid)` counts the backends waiting on a lock the holder's backend holds, for work on threads the
   test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
   test's leftovers can include. A holder records its PID with `backendPid()`.
-
-- `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a whole
-  search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in an album or
-  a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take the asset that
-  arrived, which shows that it read its matches after the turn.
+- `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a
+  whole search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in
+  an album or a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take
+  the asset that arrived, which shows that it read its matches after the turn.
 
 To prove a lock-order test, revert the fix and run it on PostgreSQL: it must fail, with a deadlock or a writer that waited
 where it must not. A test that still passes with the fix reverted proves nothing; rework its interleaving.
@@ -526,11 +525,12 @@ with no dependency installed. `make test-js` runs them. A module that reads a fe
 them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
 effects at work; both are in `selection.test.mjs`. It also runs a module that writes through axios (`http/client.js`):
 `globalThis.axios` is set before the import to a stand-in whose requests wait, so a test changes something while one is
-out and then answers it. The listeners run on an `EventTarget` in place of `document.body`, with an app whose functions note
-their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the lifecycle of a request is what is tested,
-`document` is an `EventTarget` too and `htmx.ajax` holds each request until the test answers it, telling of it by htmx's own events,
-with stand-ins for the modal hosts' elements (`batch-op-dialog.test.mjs`). `global.js` runs on a `document` that keeps
-its `keydown` listeners, which a test calls with a key (`select-all.test.mjs`).
+out and then answers it. The listeners run on an `EventTarget` in place of `document.body`, with an app whose functions
+note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the lifecycle of a request
+is what is tested, `document` is an `EventTarget` too and `htmx.ajax` holds each request until the test answers it,
+telling of it by htmx's own events, with stand-ins for the modal hosts' elements (`batch-op-dialog.test.mjs`).
+`global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
+(`select-all.test.mjs`).
 
 ```js
 import { test } from "node:test"

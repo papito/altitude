@@ -38,9 +38,9 @@ export function requestBatchOpDialog({ op, targetId }) {
 }
 
 /**
- * Opens the same dialog on the picked assets, for a purge alone, the one op with no way back: the server
- * takes them for no other. The request names them by their IDs and has nothing of the search, since it
- * refuses the two together.
+ * Opens the same dialog on the picked assets, for a purge alone, since nothing brings its assets back: the
+ * server takes them for no other op. The request names them by their IDs and has nothing of the search,
+ * since the server refuses the two together.
  */
 export function requestPickedBatchOpDialog({ op }) {
     return requestConfirmation(() => ({

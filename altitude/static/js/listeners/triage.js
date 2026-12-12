@@ -46,8 +46,9 @@ export function registerTriageListeners(app) {
             }
 
             // The dialog counts the search the button's total counts, and its submit sends the search's
-            // filters back, so the server sorts what the search matches by then. A search the server will not sort whole (one with a description)
-            // opens no dialog: its refusal is reported as a failed open is
+            // filters back, so the server sorts what the search matches by then. A search the server will
+            // not sort whole (one with a description) opens no dialog: its refusal is reported as a failed
+            // open is
             requestBatchOpDialog({ op: Const.batchOps.sort })
         },
     )
@@ -59,8 +60,9 @@ let reloadPending = false
 /**
  * Does nothing while no summary is shown: outside Triage, or over narrowed results. One change
  * asks several times in one task (`refreshCounts` reloads the nav and the Location counts and
- * announces `peopleChanged`), so the asks join one microtask: one change, one request. The host's requests queue (htmx's default `hx-sync`), so a reload asked while
- * one is in flight reads the counts after it lands, and no response is swapped in after a newer one.
+ * announces `peopleChanged`), so the asks join one microtask: one change, one request. The host's
+ * requests queue (htmx's default `hx-sync`), so a reload asked while one is in flight reads the counts
+ * after it lands, and no response is swapped in after a newer one.
  */
 export function reloadTriageSummary() {
     if (reloadPending || !document.getElementById("triageSummary")) {

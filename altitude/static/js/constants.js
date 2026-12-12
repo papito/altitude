@@ -107,13 +107,13 @@ export const Const = {
         styleGuideSampleSubmitted: "STYLE_GUIDE_SAMPLE_SUBMITTED_EVENT",
         // `detail.theme` is the theme now shown
         themeChanged: "THEME_CHANGED_EVENT",
-        // The batch ops' Curate: opens Curation on the selection unless it exceeds the button's `data-max-selection`
+        // The batch ops' Curate: opens Curation on the picked assets unless they exceed the button's `data-max-selection`
         batchCurateRequested: "BATCH_CURATE_REQUESTED_EVENT",
-        // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, a selection with
+        // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, picked assets with
         // `detail.assetIds`
         curateRequested: "CURATE_REQUESTED_EVENT",
-        // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
-        // everything the search matches
+        // Triage's "Move … out of Triage" button: sorts the picked assets, or with none picked asks to confirm the
+        // sort of everything the search matches but the Exclusions
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
         // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`) and `detail.name` its folder,
         // album or Location (none for the root folder), and the server adds how many assets it took (`detail.taken`) and how many

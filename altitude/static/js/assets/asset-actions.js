@@ -232,8 +232,8 @@ export function createAssetActions({
             resultsTotal.decrement(removedIds.length)
         }
 
-        // A capped total never reaches zero here: emptying more than the cap takes a whole-search
-        // sort, which searches again itself
+        // A capped total never reaches zero here: emptying more than the cap takes an op on everything
+        // the results hold, which searches again itself
         const isEmptied =
             removedIds.length > 0 &&
             !resultsTotal.isCapped &&

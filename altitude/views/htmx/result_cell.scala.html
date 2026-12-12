@@ -20,9 +20,9 @@
      @if(showNoDate && asset.originalCreatedAt.isEmpty){alt-has-no-date="true"}
      @if(nextCursor.isDefined){data-app-search-after="@{nextCursor.get}"}>
 
-    @* The drag handle and the box-selection hit target, where js/search-results/selection.js paints `selected` / `excluded` / `masked`.
-       A click on the checkmark or a Shift-click on the image toggles the asset; a Shift-click with Ctrl or Cmd, anywhere on
-       it, excludes the asset after Select all. The checkmark is also the minus of an excluded cell *@
+    @* The drag handle and the box-selection hit target, where js/search-results/selection.js paints `selected`, `excluded`
+       and `masked`. A click on the checkmark or a Shift-click on the image toggles the asset; a Shift-click with Ctrl or
+       Cmd, anywhere on it, excludes the asset after Select all. The checkmark is also the minus of an excluded cell *@
     <div class="drag-drop" data-asset-id="@{asset.persistedId}">
 
         <div class="checkmark"></div>
