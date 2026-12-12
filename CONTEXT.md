@@ -621,15 +621,15 @@ _Avoid_: Face quality (how recognizable a face is).
 
 **Curation**:
 The modal where the user keeps the best frames of a Curation set and recycles
-the rest. The button that opens it on picked assets reads "Curate Selected",
-and the one that opens it on the queue reads "Curate all 3 sequences", with
-the count.
+the rest. The button that opens it on picked assets, offered in Triage alone,
+reads "Curate Selected", and the one that opens it on the queue reads "Curate
+all 3 sequences", with the count.
 _Avoid_: Culling, Review.
 
 **Curation set**:
 The frames being compared: the members of one Sequence still out of the trash,
 the first 100 when it has more, or the still images among the assets picked in
-the grid.
+Triage's grid.
 _Avoid_: Batch (a Batch op is the Selection's), Group.
 
 **Sequence rail**:

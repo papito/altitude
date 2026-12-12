@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirmation dialogs playground</title>
+<style>
+/* ---------- playground chrome only; the app's own rules are in the template #appCss ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+header.top { display: flex; align-items: center; gap: 8px 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+header.top h1 { font-size: 14px; margin: 0; font-weight: 600; }
+.presets { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.presets > span { color: var(--fg2); font-size: 12px; }
+.pbtn { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.pbtn:hover { border-color: var(--fg2); }
+.pbtn[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
+.shell { display: grid; grid-template-columns: 292px minmax(0, 1fr); min-height: 0; }
+aside { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 30px; }
+aside section { border-bottom: 1px solid var(--line); padding: 10px 0 12px; }
+aside h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.ctl { margin: 10px 0 0; }
+.ctl .lbl { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--fg2); margin-bottom: 4px; }
+.ctl .lbl output { font: 11px var(--mono); color: var(--fg); white-space: nowrap; }
+.ctl.changed .lbl > span::after { content: " •"; color: var(--acc); }
+.ctl .hint { font-size: 11px; color: var(--fg2); margin: 4px 0 0; }
+.ctl input[type=range] { accent-color: var(--acc); width: 100%; margin: 0; display: block; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { flex: 1 1 auto; background: var(--bg3); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
+.seg button:hover { border-color: var(--fg2); }
+.seg button[aria-pressed="true"] { background: var(--acc); color: #06201f; border-color: var(--acc); font-weight: 600; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+main { overflow-y: auto; padding: 14px; min-width: 0; }
+main h2 { font-size: 14px; margin: 0; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+.bar p { margin: 0; color: var(--fg2); font-size: 12px; }
+.bar .seg { margin-left: auto; flex: none; }
+.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr)); gap: 12px; margin-bottom: 26px; }
+.stage { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
+.stage > div:first-child { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+.stage .size { color: var(--fg2); font: 11px/1.5 var(--mono); }
+.stage .host { display: block; height: 400px; }
+.group { margin-bottom: 24px; }
+.group > h3 { font-size: 13px; margin: 0; font-weight: 600; }
+.group > p { margin: 2px 0 10px; color: var(--fg2); font-size: 12px; max-width: 85ch; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(470px, 100%), 1fr)); gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; background: var(--bg2); min-width: 0; }
+.card.on { border-color: var(--acc); }
+.card .meta { padding: 8px 10px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; }
+.card .meta strong { font-size: 13px; }
+.card .meta .from { grid-column: 1; color: var(--fg2); font-size: 12px; }
+.card .meta code { grid-column: 1 / -1; font: 11px var(--mono); color: var(--fg2); overflow-wrap: anywhere; }
+.card .meta .odd { grid-column: 1 / -1; font-size: 12px; margin: 2px 0 0; }
+.card .meta .pbtn { grid-column: 2; grid-row: 1 / 3; padding: 3px 8px; font-size: 12px; }
+.card .host { display: grid; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; max-height: 22vh; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); }
+.copybtn { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; position: sticky; top: 0; min-width: 100px; }
+@media (max-width: 860px) {
+  body { height: auto; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  .promptbox { max-height: none; }
+}
+</style>
+
+<!-- Copied rule for rule from altitude/static/css; only `:root` and `body:not(.setup)` became `.app`, so it works in a shadow root -->
+<template id="appCss">
+.app {
+  --theme-primary: light-dark(#4159d4, #005bff);
+  --theme-secondary: light-dark(#dfe1e6, #484b52);
+  --theme-accent: light-dark(#1e7777, #3bcfce);
+  --theme-on-accent: light-dark(#f5f9f8, #0a1919);
+  --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa);
+  --theme-neutral-2: light-dark(#f4f5f7, #353639);
+  --theme-neutral-3: light-dark(#565b66, #babdc5);
+  --theme-neutral-4: light-dark(#12161f, #f7f8fa);
+  --shadow-color: light-dark(#000, #000);
+  --border-hairline: 1px solid;
+  --border-heavy-width: 2px;
+  --border-heavy: var(--border-heavy-width) solid;
+  --border-double: 2px double;
+  --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
+  --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
+  --radius: 0.3125rem;
+  --radius-small: 0.1875rem;
+  --radius-large: 0.5rem;
+  --radius-xl: 0.75rem;
+  --drop-shadow: 0 1px 6px hsl(from var(--shadow-color) h s l / 0.6);
+  --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / 0.08);
+  --soft-shadow: 0 1px 2px hsl(from var(--shadow-color) h s l / 0.25), 0 2px 6px hsl(from var(--shadow-color) h s l / 0.15);
+  --lift-shadow: 0 4px 12px hsl(from var(--shadow-color) h s l / 0.3);
+  --float-shadow: 0 12px 32px hsl(from var(--shadow-color) h s l / 0.45);
+  --field-focus-shadow: 0 0 0 2px hsl(from var(--theme-accent) h s l / 0.15);
+  --scrim-color: hsl(from var(--shadow-color) h s l / 0.45);
+  --popover-background-color: hsl(from var(--theme-neutral-2) h s l / 0.84);
+  --popover-backdrop-filter: blur(10px) saturate(200%);
+  --field-background-color: hsl(from var(--shadow-color) h s l / 0.23);
+  --modal-content-width: 25rem;
+  --popover-form-width: 20rem;
+  --modal-content-padding: var(--space-6);
+  --viewport-gap: var(--space-5);
+  --popover-anchor-gap: 0rem;
+  --modal-toolbar-height: 1.875rem;
+  --space-1: 0.125rem;
+  --space-2: 0.25rem;
+  --space-3: 0.375rem;
+  --space-4: 0.5rem;
+  --space-5: 0.625rem;
+  --space-6: 1rem;
+  --space-7: 1.25rem;
+  --space-8: 1.5rem;
+  --space-9: 2.25rem;
+  --control-vertical-space: var(--space-6);
+  --merge-arrow-column: 5rem;
+  --success-color: light-dark(#297612, #87d575);
+  --warning-color: light-dark(#976212, #ebb16b);
+  --error-color: light-dark(#be2229, #f88a81);
+  --info-color: light-dark(#0e6a9b, #69c1fb);
+  --warning-background-color: light-dark(hsl(from var(--warning-color) h calc(s * 0.7) 90%), hsl(from var(--warning-color) h calc(s * 0.6) 35%));
+  --error-background-color: light-dark(hsl(from var(--error-color) h calc(s * 0.7) 90%), hsl(from var(--error-color) h calc(s * 0.6) 35%));
+  --info-background-color: light-dark(hsl(from var(--info-color) h calc(s * 0.7) 90%), hsl(from var(--info-color) h calc(s * 0.6) 35%));
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+  --font-nav: ui-monospace,"SF Mono","JetBrains Mono","Fira Code","DejaVu Sans Mono",monospace;
+  --font-size-xs: 0.625rem;
+  --font-size-small: 0.75rem;
+  --font-size-base: 0.875rem;
+  --font-size-medium: 1rem;
+  --font-size-large: 1.3rem;
+  --font-size-xl: 1.5rem;
+  --font-weight-bold: 700;
+  --font-weight-semibold: 600;
+  --letter-spacing-wide: 0.1em;
+  --line-height-text: 1.4;
+}
+* {
+    box-sizing: border-box;
+}
+:focus-visible {
+    outline: var(--border-heavy) var(--theme-primary);
+    outline-offset: 2px;
+}
+.action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
+    transition-property: background, border-color, color, box-shadow, translate, scale;
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+}
+:where(.app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"],
+                                      [type="submit"]), textarea, select):not(nav *)) {
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+    border-radius: var(--radius-small);
+    color: var(--theme-neutral-4);
+    background-color: var(--field-background-color);
+    font-size: var(--font-size-medium);
+    caret-color: var(--theme-accent);
+
+    &:focus-visible {
+        outline: none;
+        border-color: var(--theme-accent);
+        box-shadow: var(--field-focus-shadow);
+    }
+}
+:where(.app) form :is(input, select).error {
+    background-color: var(--error-background-color);
+    border-color: var(--error-color);
+
+    &:focus-visible {
+        border-color: var(--error-color);
+        box-shadow: none;
+    }
+}
+:where(.app) form div.error {
+    margin-top: var(--space-2);
+    color: var(--error-color);
+    font-size: var(--font-size-small);
+}
+:is(#popoverContent, #modalContent, #loginForm) label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-wide);
+    color: hsl(from currentColor h s l / 0.6);
+}
+.action-button {
+    --button-fill: var(--theme-secondary);
+    background: var(--button-fill);
+    font-weight: var(--font-weight-semibold);
+    color: var(--theme-neutral-4);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.45);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--soft-shadow);
+    cursor: pointer;
+    padding: var(--space-4) var(--space-6);
+    text-decoration: none;
+    font-size: var(--font-size-base);
+}
+.action-button:hover:not(:disabled) {
+    background: oklch(from var(--button-fill) calc(l + 0.04) c h);
+    box-shadow: var(--sheen-shadow), var(--lift-shadow);
+}
+.action-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.action-button.success {
+    --button-fill: hsl(from var(--success-color) h s l / 0.16);
+    border-color: var(--success-color);
+    color: var(--success-color);
+}
+.action-button.warning {
+    --button-fill: hsl(from var(--warning-color) h s l / 0.16);
+    border-color: var(--warning-color);
+    color: var(--warning-color);
+}
+.action-button.error {
+    --button-fill: hsl(from var(--error-color) h s l / 0.16);
+    border-color: var(--error-color);
+    color: var(--error-color);
+}
+.action-button.primary {
+    --button-fill: var(--theme-accent);
+    border-color: var(--theme-accent);
+    color: var(--theme-on-accent);
+}
+.action-button.small {
+    --button-fill: var(--theme-neutral-2);
+    padding: var(--space-4) var(--space-5);
+    font-size: var(--font-size-small);
+    box-shadow: var(--sheen-shadow);
+}
+.action-button.small:hover:not(:disabled) {
+    box-shadow: var(--sheen-shadow), var(--soft-shadow);
+}
+.action-button.small span {
+    margin-left: var(--space-3);
+}
+.no-cover {
+    display: grid;
+    place-items: center;
+    background-color: var(--theme-secondary);
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-xl);
+}
+.notice {
+    margin: 0;
+    padding: var(--space-3) var(--space-5);
+    line-height: var(--line-height-text);
+    background-color: var(--info-background-color);
+    border-radius: var(--radius);
+}
+.notice.warning {
+    background-color: var(--warning-background-color);
+}
+#modalContainer {
+    position: fixed;
+    z-index: 4;
+    padding-top: 100px;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: var(--scrim-color);
+}
+#modalContent {
+    box-sizing: border-box;
+    width: calc(var(--modal-content-width) + 2 * var(--modal-content-padding));
+    max-width: calc(100vw - 2 * (var(--viewport-gap) + var(--border-heavy-width)));
+    padding: var(--modal-content-padding);
+}
+.modal-box {
+    display: grid;
+    grid-template-rows: var(--modal-toolbar-height) auto;
+    background-color: var(--theme-neutral-2);
+    margin: auto;
+    width: fit-content;
+    border: var(--border-double) var(--theme-secondary);
+    border-radius: var(--radius);
+    box-shadow: var(--drop-shadow);
+}
+.modal-toolbar {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    background-color: var(--theme-neutral-2);
+    border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+.close-modal {
+    background: none;
+    border: 0;
+    color: var(--theme-neutral-4);
+    font: inherit;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    padding: 0 var(--space-4) 0 0;
+    cursor: pointer;
+}
+.modal-title {
+    padding-left: var(--space-5);
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-bold);
+    text-transform: capitalize;
+}
+#modalContainer .busy {
+    visibility: hidden;
+    padding: 0 var(--space-5);
+    color: var(--theme-neutral-3);
+}
+#modalContainer:has([aria-busy="true"]) .busy {
+    visibility: visible;
+    transition: visibility 0s 1s;
+}
+#popoverDialog {
+    inset: auto;
+    position-area: bottom;
+    margin-block: var(--popover-anchor-gap) var(--viewport-gap);
+    margin-inline: var(--viewport-gap);
+    position-try-fallbacks: flip-block, --popover-capped, --popover-capped-above;
+    position-try-order: most-height;
+    position-visibility: anchors-visible;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--viewport-gap));
+    overflow: auto;
+}
+#popoverDialog:popover-open {
+    display: grid;
+    grid-template-rows: auto 1fr;
+}
+#popoverDialog[data-unanchored] {
+    position-area: none;
+    position-try-fallbacks: none;
+    position-visibility: always;
+    inset: 100px var(--viewport-gap) auto;
+    margin: 0 auto;
+    max-height: calc(100% - 100px - var(--viewport-gap));
+}
+#popoverDialog {
+    padding: 0;
+    color: inherit;
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+#popoverDialog .popover-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: var(--modal-content-padding) 0 0 var(--modal-content-padding);
+}
+#popoverDialog .modal-title {
+    padding-left: 0;
+}
+#popoverDialog .close-modal {
+    font-size: var(--font-size-large);
+    color: hsl(from currentColor h s l / 0.6);
+}
+#popoverContent {
+    padding: var(--space-4) var(--modal-content-padding) var(--modal-content-padding);
+    overflow-wrap: anywhere;
+}
+#popoverContent form {
+    width: var(--popover-form-width);
+    max-width: 100%;
+}
+#popoverContent :is(input, select) {
+    width: 100%;
+}
+#popoverContent form > button {
+    margin-top: var(--space-5);
+}
+@supports (appearance: base-select) {
+    :where(.app select) {
+        appearance: base-select;
+
+        &::picker(select) {
+            appearance: base-select;
+            margin-top: var(--space-2);
+            padding: var(--space-2);
+            background: var(--popover-background-color);
+            backdrop-filter: var(--popover-backdrop-filter);
+            border: var(--border-hairline) var(--popover-border-color);
+            border-radius: var(--radius-large);
+            box-shadow: var(--sheen-shadow), var(--float-shadow);
+        }
+
+        &::picker-icon {
+            color: hsl(from currentColor h s l / 0.6);
+        }
+    }
+
+    :where(.app select) option {
+        padding: var(--space-3) var(--space-5);
+        border-radius: var(--radius-small);
+
+        &:hover {
+            background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+        }
+
+        &:checked {
+            background: hsl(from var(--theme-accent) h s l / 0.2);
+        }
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .action-button:hover:not(:disabled) {
+        translate: 0 -1px;
+    }
+
+    .action-button:active:not(:disabled), .toggle-group button:active, .filter-chip:active {
+        translate: none;
+        scale: 0.97;
+    }
+}
+#deleteFolder .notice {
+    max-width: var(--popover-form-width);
+    margin-bottom: var(--space-5);
+}
+#purgeRecycleBinConfirm {
+    display: grid;
+    place-items: center;
+    row-gap: var(--control-vertical-space);
+}
+#addToLocation {
+    display: grid;
+    row-gap: var(--control-vertical-space);
+}
+#addToLocation select {
+    width: 100%;
+    box-sizing: border-box;
+}
+#addToAlbum {
+    display: grid;
+    row-gap: var(--control-vertical-space);
+}
+#addToAlbum select,
+#addToAlbum input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+}
+#mergePeople {
+    display: grid;
+    grid-auto-rows: auto;
+    place-items: center;
+    row-gap: var(--control-vertical-space);
+}
+#mergePeople .people-to-merge {
+    display: grid;
+    grid-template-columns: 1fr var(--merge-arrow-column) 1fr;
+    place-items: center;
+}
+#mergePeople .person-to-merge, #mergePeople .person-info {
+    display: grid;
+    grid-template-rows: auto auto;
+    row-gap: var(--space-4);
+    place-items: center;
+}
+#mergePeople .merge-arrow {
+    display: grid;
+    font-size: 2em;
+    place-items: center;
+}
+#mergePeople .person-to-merge span {
+    font-size: var(--font-size-small);
+    color: var(--theme-neutral-3);
+}
+#mergePeople .no-cover {
+    width: var(--face-box);
+    height: var(--face-box);
+}
+#batchConfirm p,
+#addToAlbum p,
+#addToLocation p {
+  margin: 0;
+  line-height: var(--line-height-text);
+}
+#batchConfirm .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+#watchFolderForm #field-watchFolderPath, #removeWatchFolder .path {
+  font-family: var(--font-nav);
+}
+#watchFolderForm > .actions, #removeWatchFolder .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+#removeWatchFolder p {
+  margin: 0 0 var(--space-5);
+  max-width: var(--popover-form-width);
+  line-height: var(--line-height-text);
+  overflow-wrap: anywhere;
+}
+#accountForm > .actions, #setPassword .actions, #deleteAccount .actions {
+  display: flex;
+  gap: var(--space-3);
+}
+#deleteAccount p {
+  margin: 0 0 var(--space-5);
+  max-width: var(--popover-form-width);
+  line-height: var(--line-height-text);
+}
+#editLeaveDialog {
+    box-sizing: border-box;
+    width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
+    max-width: calc(100vw - 2 * var(--viewport-gap));
+    padding: var(--modal-content-padding);
+    color: var(--theme-neutral-4);
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+
+    &::backdrop {
+        background-color: var(--scrim-color);
+    }
+}
+#editLeaveDialog h2 {
+    margin: 0;
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-bold);
+}
+#editLeaveDialog p {
+    margin: var(--space-4) 0 var(--space-5);
+    line-height: var(--line-height-text);
+}
+#editLeaveDialog .edit-leave-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}
+</template>
+
+<!-- What stands around a dialog here: the page under it, and the hosts held in place of the window -->
+<template id="frameCss">
+.app { position: relative; font: var(--font-size-base) var(--font); color: var(--theme-neutral-4); background: var(--theme-neutral-2); overflow: hidden; height: 100%; contain: paint; }
+.app svg { display: block; }
+.app .page { position: absolute; inset: 0; padding: 14px; display: grid; grid-template-rows: max-content max-content; gap: 12px; }
+.app .page .tools { display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; }
+.app .page .tools b { font-size: var(--font-size-large); }
+.app .page .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.app .page .cell { aspect-ratio: 1; border: 1px solid hsl(from var(--theme-neutral-3) h s l / .25); border-radius: var(--radius); position: relative; padding: 6px; }
+.app .page .cell i { display: block; height: 100%; border-radius: 2px; }
+.app .page .cell::after { content: "✓"; position: absolute; top: 9px; right: 9px; width: 17px; height: 17px; border-radius: 50%; background: var(--theme-primary); color: #fff; font-size: 11px; line-height: 17px; text-align: center; }
+/* The app shows these with scripts and the top layer; here they are in the page */
+.app #popoverDialog, .app #editLeaveDialog { position: static; margin: 0; }
+.app #popoverDialog { display: grid; grid-template-rows: auto 1fr; }
+.app .under { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding: 60px 10px 0; }
+.app .under .trigger { font-size: 20px; line-height: 1; padding: 2px 6px 6px; }
+.app .native { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim-color); }
+.app.in-card { height: auto; display: grid; }
+.app.in-card :is(#modalContainer, .under, .native) { position: static; width: auto; height: auto; padding: 22px 10px; display: grid; place-items: center; align-content: center; min-height: 100%; }
+.app.in-card .under { background: hsl(from var(--shadow-color) h s l / .12); }
+.app .spin { width: 1em; height: 1em; animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .app .spin { animation: none; } }
+</template>
+</head>
+<body>
+<header class="top">
+  <h1>Confirmation dialogs</h1>
+  <div class="presets" id="presets" role="group" aria-label="Presets"><span>Start from</span></div>
+</header>
+<div class="shell">
+  <aside id="controls" aria-label="Controls"></aside>
+  <div class="right">
+    <main>
+      <div class="bar">
+        <h2 id="stageTitle"></h2>
+        <p id="stageNote"></p>
+        <div class="seg" id="themeSeg" role="group" aria-label="App theme"></div>
+      </div>
+      <div class="stages">
+        <div class="stage"><div><span>Now</span><span class="size" id="sizeNow"></span></div><div class="host" id="stageNow"></div></div>
+        <div class="stage"><div><span>With your changes</span><span class="size" id="sizeNew"></span></div><div class="host" id="stageNew"></div></div>
+      </div>
+      <div class="bar">
+        <h2>Every confirmation in the app</h2>
+        <p id="galleryNote"></p>
+        <div class="seg" id="gallerySeg" role="group" aria-label="What the list shows"></div>
+      </div>
+      <div id="gallery"></div>
+    </main>
+    <div class="promptbox"><pre id="prompt" tabindex="0" aria-label="Prompt"></pre><button type="button" class="copybtn" id="copy">Copy prompt</button></div>
+  </div>
+</div>
+
+<script>
+"use strict"
+/* ---------- the app's scales, so every value picked here has a token ---------- */
+const PX = 16
+const SPACE = [["0", 0], ["--space-1", 2], ["--space-2", 4], ["--space-3", 6], ["--space-4", 8], ["--space-5", 10], ["--space-6", 16], ["--space-7", 20], ["--space-8", 24], ["--space-9", 36]]
+const px = v => v + "px"
+const rem = v => v / PX + "rem"
+const token = v => { const t = SPACE.find(s => s[1] === v); return t && v ? t[0] : null }
+const said = v => v === 0 ? "nothing" : `${v}px (\`${token(v)}\`)`
+
+/* ---------- state: NOW is what ships, read off the running app ---------- */
+const NOW = {
+  pad: 16, lineUp: false, gapTop: 16, gapActions: 10, gapButtons: 6,
+  width: 400, head: 30, titleSize: "medium", textSize: "base", button: "regular", close: "xl", breakNames: false,
+  surface: "solid", border: "double", radius: 5, shadow: "drop", divider: true,
+  action: "success", cancel: "filled", text: "full", strong: false, scrim: 45,
+  align: "left", order: "action", place: "top", title: "caps",
+}
+const PRESETS = {
+  "As it is now": {},
+  "Small fixes": { lineUp: true, gapActions: 20, gapButtons: 8, head: 40, close: "large", title: "asis", radius: 8, breakNames: true },
+  "Like the popovers": { lineUp: true, gapTop: 4, gapActions: 20, gapButtons: 8, head: 42, close: "large", breakNames: true, surface: "frosted", border: "hairline", radius: 8, shadow: "float", divider: false, action: "primary", align: "right", order: "cancel", title: "asis" },
+  "Compact": { lineUp: true, pad: 16, gapTop: 4, gapActions: 16, gapButtons: 6, width: 320, head: 36, titleSize: "base", button: "small", close: "large", breakNames: true, border: "hairline", radius: 8, shadow: "lift", divider: false, action: "primary", align: "right", order: "cancel", title: "asis" },
+  "Roomy": { lineUp: true, pad: 24, gapTop: 4, gapActions: 24, gapButtons: 8, width: 448, head: 58, titleSize: "large", textSize: "medium", close: "xl", breakNames: true, border: "hairline", radius: 12, shadow: "float", divider: false, action: "primary", cancel: "outline", text: "muted", strong: true, scrim: 55, align: "right", order: "cancel", place: "center", title: "asis" },
+}
+const FIRST = "Like the popovers"
+const state = { ...NOW, ...PRESETS[FIRST] }
+const view = { theme: "dark", scope: "batch", gallery: "now", stage: "move", count: 2431, target: "short", excluded: 0, trash: false, phase: "ready" }
+
+/* ---------- controls ---------- */
+const steps = (from, to) => SPACE.map(s => s[1]).filter(v => v >= from && v <= to)
+const CONTROLS = [
+  ["Spacing", [
+    { k: "pad", label: "Padding at the sides and bottom", range: steps(10, 36) },
+    { k: "lineUp", label: "Title and × line up with the text", seg: [[false, "No"], [true, "Yes"]] },
+    { k: "gapTop", label: "Title bar to message", range: steps(0, 36) },
+    { k: "gapActions", label: "Message to buttons", range: steps(4, 36) },
+    { k: "gapButtons", label: "Between the buttons", range: steps(2, 24) },
+  ]],
+  ["Sizes", [
+    { k: "width", label: "Text width", range: [320, 360, 400, 448, 512] },
+    { k: "head", label: "Title bar height", range: [30, 36, 40, 42, 44, 48, 52, 58] },
+    { k: "titleSize", label: "Title", seg: [["base", "14px"], ["medium", "16px"], ["large", "21px"]] },
+    { k: "textSize", label: "Message", seg: [["small", "12px"], ["base", "14px"], ["medium", "16px"]] },
+    { k: "button", label: "Buttons", seg: [["small", "Small"], ["regular", "Regular"]] },
+    { k: "close", label: "× size", seg: [["medium", "16px"], ["large", "21px"], ["xl", "24px"]] },
+    { k: "breakNames", label: "Break a long name", seg: [[false, "No"], [true, "Yes"]], hint: "Names run to 250 characters. Try Folder: Long, below." },
+  ]],
+  ["Colors and surface", [
+    { k: "action", label: "Move, Restore and Sort button", seg: [["success", "Green"], ["primary", "Accent"], ["plain", "Plain"]], hint: "Recycle and the removals stay amber, Purge stays red." },
+    { k: "cancel", label: "Cancel", seg: [["filled", "Filled"], ["outline", "Outline"], ["text", "Text only"]] },
+    { k: "text", label: "Message color", seg: [["full", "Full"], ["muted", "Muted"]] },
+    { k: "strong", label: "Number and name in bold", seg: [[false, "No"], [true, "Yes"]] },
+    { k: "surface", label: "Surface", seg: [["solid", "Solid"], ["frosted", "Frosted"]] },
+    { k: "border", label: "Border", seg: [["double", "Heavy"], ["hairline", "Hairline"], ["none", "None"]] },
+    { k: "divider", label: "Line under the title", seg: [[true, "Yes"], [false, "No"]] },
+    { k: "radius", label: "Corners", seg: [[3, "3px"], [5, "5px"], [8, "8px"], [12, "12px"]] },
+    { k: "shadow", label: "Shadow", seg: [["drop", "Tight"], ["lift", "Lifted"], ["float", "Floating"]] },
+    { k: "scrim", label: "Page darkened by", range: [20, 30, 45, 55, 65, 75], unit: "%" },
+  ]],
+  ["Arrangement", [
+    { k: "align", label: "Buttons", seg: [["left", "Left"], ["right", "Right"], ["fill", "Full width"]] },
+    { k: "order", label: "First button", seg: [["action", "The action"], ["cancel", "Cancel"]] },
+    { k: "title", label: "Title case", seg: [["caps", "Move To Folder"], ["asis", "Move to folder"]] },
+    { k: "place", label: "Position", seg: [["top", "100px from top"], ["center", "Centered"]] },
+  ]],
+]
+const SAMPLE = [
+  { k: "count", label: "Assets", seg: [[1, "1"], [189, "189"], [2431, "2431"]] },
+  { k: "target", label: "Folder", seg: [["short", "Short"], ["long", "Long"], ["root", "Root"]] },
+  { k: "excluded", label: "Excluded", seg: [[0, "None"], [1, "1"], [12, "12"]] },
+  { k: "trash", label: "Moved from the Trash", seg: [[false, "No"], [true, "Yes"]] },
+  { k: "phase", label: "Moment", seg: [["ready", "Ready"], ["busy", "In progress"], ["none", "Nothing left"]] },
+]
+const SCOPES = [["batch", "7 Batch ops"], ["modal", "Centered modal"], ["all", "All of them"]]
+
+/* ---------- every confirmation: its words and markup as the templates write them ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+const NAMES = { short: "Iceland 2024", long: "2019_family_reunion_unsorted_scans_from_the_old_laptop_backup_final_copy_2" }
+const ICON = {
+  user: '<svg viewBox="0 0 448 512" width="22" height="24" fill="currentColor" aria-hidden="true"><path d="M224 256a128 128 0 1 0 0-256 128 128 0 0 0 0 256zm90 32h-17a174 174 0 0 1-146 0h-17A134 134 0 0 0 0 422v42a48 48 0 0 0 48 48h352a48 48 0 0 0 48-48v-42a134 134 0 0 0-134-134z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M13 4l8 8-8 8"/></svg>',
+  spin: '<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
+}
+
+const exclusions = () => view.excluded === 0 ? "" : view.excluded === 1 ? " The 1 you excluded stays as it is." : ` The ${view.excluded} you excluded stay as they are.`
+
+/* A Batch op's words, after htmx/batch_confirm_dialog.scala.html. `b` marks what "Number and name in bold" sets in bold */
+function batchWords(op, b) {
+  const n = view.count, one = n === 1
+  const name = view.target === "long" ? NAMES.long : null
+  const named = fallback => b(`"${esc(name ?? fallback)}"`)
+  const N = b(one ? "1 asset" : `${n} assets`)
+  const all = one ? "1" : `all ${n}`
+    const W = {
+    move: () => ({
+      title: "Move to folder", none: "There is nothing to move.", action: `Move ${all}`, color: "success",
+      text: `${N} ${one ? "moves" : "move"} to ${view.target === "root" ? "the root folder" : `folder ${named(NAMES.short)}`}.` +
+        (view.trash ? one ? " It leaves the Trash. It stays if its content was imported again." : " They leave the Trash. One whose content was imported again stays." : ""),
+    }),
+    recycle: () => ({
+      title: "Recycle assets", none: "There is nothing to recycle.", action: `Recycle ${all}`, color: "warning",
+      text: one ? `${N} goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there.` : `${N} go to the Trash. They leave their albums and Locations, and a restore does not put them back there.`,
+    }),
+    restore: () => ({
+      title: "Restore assets", none: "There is nothing to restore.", action: `Restore ${all}`, color: "success",
+      text: one ? `${N} leaves the Trash. It stays if its content was imported again.` : `${N} leave the Trash. One whose content was imported again stays.`,
+    }),
+    purge: () => ({
+      title: "Purge assets", none: "There is nothing to delete.", action: `Delete ${all} permanently`, color: "error",
+      text: one ? `${N} is deleted permanently. Nothing brings it back.` : `${N} are deleted permanently. Nothing brings them back.`,
+    }),
+    removeAlbum: () => ({
+      title: "Remove from album", none: "There is nothing to remove.", action: `Remove ${all}`, color: "warning",
+      text: one ? `${N} leaves album ${named("Best of summer")}. The asset itself stays.` : `${N} leave album ${named("Best of summer")}. The assets themselves stay.`,
+    }),
+    removeLocation: () => ({
+      title: "Remove from location", none: "There is nothing to remove.", action: `Remove ${all}`, color: "warning",
+      text: one ? `${N} leaves Location ${named("Harbor")}. The asset itself stays.` : `${N} leave Location ${named("Harbor")}. The assets themselves stay.`,
+    }),
+    sort: () => ({
+      title: "Move out of Triage", none: "There is nothing to move out of Triage.", action: `Move ${all} out of Triage`, color: "success",
+      text: one ? `${N} leaves Triage. Nothing puts it back.` : `${N} leave Triage. Nothing puts them back.`,
+    }),
+  }[op]()
+  return { ...W, text: W.text + exclusions() }
+}
+
+const btn = (label, color = "", type = "button") => `<button type="${type}" class="action-button${color ? " " + color : ""}">${label}</button>`
+const batch = (id, name, from, odd) => ({ id, name, from, odd, host: "general", batch: true, file: "htmx/batch_confirm_dialog" })
+const person = (name, n) => `<div class="person-to-merge"><div><span class="no-cover">${ICON.user}</span></div><div class="person-info"><div>${name}</div><span>(${n} instances)</span></div></div>`
+const select = (label, ...options) => `<div><select aria-label="${label}">${options.map(o => `<option>${o}</option>`).join("")}</select></div>`
+const addText = () => (view.count === 1 ? "1 asset of these results is added." : `All ${view.count} assets of these results are added.`) + exclusions()
+/* The two adds over a whole search, after includes/added_assets.scala.html */
+const add = (id, formId, name, odd, field) => ({
+  id, name, odd, from: `Select all, then ${name}`, host: "general", add: true, file: id === "addAlbum" ? "htmx/add_to_album_dialog" : "htmx/add_to_location_dialog", title: name,
+  now: () => `<form id="${formId}">${view.phase === "none" ? "<p>There is nothing to add.</p>" : `<p>${addText()}</p>${field}${btn("Add", "primary")}`}</form>`,
+  text: addText, extra: () => field, actions: [["Add", "primary"]],
+})
+
+/* `now` is the markup inside the host today. `title`, `text`, `extra` and `actions` are the same dialog in one shape: a
+   message, then a short action and Cancel */
+const DIALOGS = [
+  batch("move", "Move to folder", "Select all, then a drop on a folder"),
+  batch("recycle", "Recycle assets", "Select all, then Recycle or a drop on the Trash"),
+  batch("restore", "Restore assets", "The Trash: Select all, then Restore"),
+  batch("purge", "Purge assets", "The Trash: Purge, on picked assets too"),
+  batch("removeAlbum", "Remove from album", "An album's results: Select all, then Remove from album"),
+  batch("removeLocation", "Remove from location", "A Location's results: Select all, then Remove from location"),
+  batch("sort", "Move out of Triage", "Triage: Select all, or the button with nothing selected"),
+  {
+    id: "purgeBin", name: "Purge recycle bin", from: "The Trash: Purge recycle bin", host: "general", file: "htmx/trashbin_header",
+    odd: "No Cancel. Everything is centered, and the warning shouts in capitals.",
+    title: "Purge recycle bin",
+    now: () => `<div id="purgeRecycleBinConfirm"><div>This will PERMANENTLY delete all items in the recycle bin.</div>${btn("Delete everything permanently", "error")}</div>`,
+    text: () => "Everything in the recycle bin is deleted permanently. Nothing brings it back.", actions: [["Delete everything permanently", "error"]],
+  },
+  add("addAlbum", "addToAlbum", "Add to album", "No Cancel. The number is in the text, not on the button.", select("Album", "Best of summer", "Family", "New album…")),
+  add("addLocation", "addToLocation", "Add to location", "No Cancel, as Add to album.", select("Location", "Harbor", "Trips › Reykjavík")),
+  {
+    id: "merge", name: "Merge people", from: "A person dropped on another, or a rename to a name already taken", host: "general", file: "htmx/merge_people_modal",
+    odd: "No Cancel and no sentence: only the arrow says who is kept.",
+    title: "Merge people",
+    now: () => `<form id="mergePeople"><div class="people-to-merge" style="--face-box: 120px">${person("Unknown 14", 6)}<div class="merge-arrow">${ICON.arrow}</div>${person("Maya", 212)}</div><div>${btn("Merge", "primary")}</div></form>`,
+    text: () => "Unknown 14 is merged into Maya.", extra: () => `<div id="mergePeople"><div class="people-to-merge" style="--face-box: 120px">${person("Unknown 14", 6)}<div class="merge-arrow">${ICON.arrow}</div>${person("Maya", 212)}</div></div>`, actions: [["Merge", "primary"]],
+  },
+  {
+    id: "deleteFolder", name: "Delete folder", from: "A folder's ⋯ menu", host: "popover", file: "htmx/delete_folder_dialog",
+    odd: "No Cancel. The button holds the whole sentence.",
+    title: "Delete folder",
+    now: () => `<div id="deleteFolder">${btn('Delete "<strong>Iceland 2024</strong>" and move assets into Recycle Bin', "error")}</div>`,
+    text: () => 'Folder "Iceland 2024" is deleted. Its assets go to the Trash.', actions: [["Delete", "error"]],
+  },
+  {
+    id: "deleteFolderWatch", variant: true, name: "Delete folder a Watch folder uses", from: "The same menu, when a Watch folder sorts into it", host: "popover", file: "htmx/delete_folder_dialog",
+    odd: "No Cancel. The button is as above, under a notice.",
+    title: "Delete folder",
+    now: () => `<div id="deleteFolder"><p class="notice warning">The Watch folder <strong>Scanner</strong> sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination.</p>${btn('Delete "<strong>Iceland 2024</strong>" and move assets into Recycle Bin', "error")}</div>`,
+    text: () => 'Folder "Iceland 2024" is deleted. Its assets go to the Trash.',
+    extra: () => '<p class="notice warning">The Watch folder <strong>Scanner</strong> sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination.</p>', actions: [["Delete", "error"]],
+  },
+  {
+    id: "deleteAlbum", name: "Delete album", from: "An album's ⋯ menu", host: "popover", file: "htmx/delete_album_dialog",
+    odd: "No Cancel. The button holds the whole sentence.",
+    title: "Delete album",
+    now: () => `<div id="deleteAlbum">${btn('Delete "<strong>Best of summer</strong>" (its assets are not affected)', "error")}</div>`,
+    text: () => 'Album "Best of summer" is deleted. Its assets stay.', actions: [["Delete", "error"]],
+  },
+  {
+    id: "deleteLocation", name: "Delete location", from: "A Location's ⋯ menu", host: "popover", file: "htmx/delete_location_dialog",
+    odd: "No Cancel. The button holds the whole sentence.",
+    title: "Delete location",
+    now: () => `<div id="deleteLocation">${btn('Delete "<strong>Harbor</strong>" (its assets are not affected)', "error")}</div>`,
+    text: () => 'Location "Harbor" is deleted. Its assets stay.', actions: [["Delete", "error"]],
+  },
+  {
+    id: "deleteCategory", name: "Delete category", from: "A category's ⋯ menu", host: "popover", file: "htmx/delete_location_dialog",
+    odd: "No Cancel. The consequence is split between a line of text and the button.",
+    title: "Delete category",
+    now: () => `<div id="deleteLocation"><p>Its Locations move to the top level.</p>${btn('Delete "<strong>Trips</strong>" (its assets are not affected)', "error")}</div>`,
+    text: () => 'Category "Trips" is deleted. Its Locations move to the top level, and their assets stay.', actions: [["Delete", "error"]],
+  },
+  {
+    id: "deleteAccount", name: "Delete a user", from: "Users: an account's ⋯ menu", host: "popover", file: "htmx/delete_account_dialog",
+    title: "Delete Sam Rivera",
+    now: () => `<div id="deleteAccount"><p>Sam Rivera (@sam) is deleted for good. Their 412 assets move to you, in every Library.</p><div class="actions">${btn("Delete", "error")}${btn("Cancel")}</div></div>`,
+    text: () => "Sam Rivera (@sam) is deleted for good. Their 412 assets move to you, in every Library.", actions: [["Delete", "error"]],
+  },
+  {
+    id: "removeWatch", name: "Remove a Watch folder", from: "Import: a Watch folder's ⋯ menu", host: "popover", file: "htmx/remove_watch_folder_dialog",
+    title: "Remove Scanner",
+    now: () => `<div id="removeWatchFolder"><p><span class="path">/srv/photos/scanner</span> is no longer scanned. Its files stay on the server, and what it imported stays in the Library and in the Import history.</p><div class="actions">${btn("Remove", "error")}${btn("Cancel")}</div></div>`,
+    text: () => '<span class="path">/srv/photos/scanner</span> is no longer scanned. Its files stay on the server, and what it imported stays in the Library and in the Import history.', actions: [["Remove", "error"]],
+  },
+  {
+    id: "leaveEdit", name: "Changes not saved", from: "Asset detail: leaving the Edit panel with a change pending", host: "native", file: "includes/edit_panel",
+    odd: "Three ways out, buttons at the right, action last, no ×. The only one laid out this way.",
+    title: "Changes not saved",
+    now: () => `<h2>Changes not saved</h2><p>The last change to this photo is not saved yet.</p><div class="edit-leave-actions">${btn("Keep editing")}${btn("Discard", "error")}${btn("Save", "primary")}</div>`,
+    text: () => "The last change to this photo is not saved yet.", actions: [["Save", "primary"], ["Discard", "error"]], cancel: "Keep editing",
+  },
+]
+const GROUPS = [
+  ["On everything a search matches", "One template and one stylesheet for all seven, in the centered modal. Changing Move changes these too.", d => d.batch],
+  ["Others in the centered modal", "The same box and title bar as Move, each with its own content layout.", d => !d.batch && d.host === "general"],
+  ["In a popover under the control", "No darkened page. A click outside, Escape or the × dismisses them.", d => d.host === "popover"],
+  ["Over Asset detail", "A native dialog of its own, so Asset detail stays open beneath it.", d => d.host === "native"],
+]
+const byId = id => DIALOGS.find(d => d.id === id)
+const inScope = d => view.scope === "all" || d.batch || (view.scope === "modal" && d.host === "general")
+
+/* ---------- rendering ---------- */
+const X = '<button type="button" class="close-modal" aria-label="Close">&times;</button>'
+
+/* A dialog as it ships, or with the changes: in one shape, styled by the sheet `mine` */
+function content(d, changed) {
+  if (d.batch) {
+    const w = batchWords(d.id, changed && state.strong ? s => `<strong>${s}</strong>` : s => s)
+    if (view.phase === "none") return { title: w.title, html: `<form id="batchConfirm"><p class="msg">${w.none}</p></form>` }
+    const color = changed && w.color === "success" ? { success: "success", primary: "primary", plain: "" }[state.action] : w.color
+    const buttons = [btn(w.action, color), btn("Cancel", changed ? "cancel" : "")]
+    if (changed && state.order === "cancel") buttons.reverse()
+    return { title: w.title, html: `<form id="batchConfirm"><p class="msg">${w.text}</p><div class="actions">${buttons.join("")}</div></form>` }
+  }
+  if (!changed) return { title: d.title, html: d.now() }
+  if (d.add && view.phase === "none") return { title: d.title, html: '<p class="msg">There is nothing to add.</p>' }
+  const buttons = [...d.actions.map(a => btn(...a)), btn(d.cancel ?? "Cancel", "cancel")]
+  if (state.order === "cancel") buttons.reverse()
+  const path = d.id === "removeWatch" ? ' id="removeWatchFolder"' : ""
+  return { title: d.title, html: `<div${path}><p class="msg">${d.text()}</p>${d.extra ? `<div class="extra">${d.extra()}</div>` : ""}<div class="actions">${buttons.join("")}</div></div>` }
+}
+
+const isBusy = d => (d.batch || d.add) && view.phase === "busy"
+function dialogHtml(d, changed) {
+  const c = content(d, changed)
+  const busy = isBusy(d)
+  if (d.host === "general")
+    return `<div id="modalContainer"><div class="modal-box box"${busy ? ' aria-busy="true"' : ""}><div class="modal-toolbar head"><div class="modal-title">${c.title}</div><span class="busy">${ICON.spin}</span>${X}</div><div id="modalContent" class="body">${c.html}</div></div></div>`
+  if (d.host === "popover" || changed) {
+    const box = `<div id="popoverDialog" class="box"><div class="popover-toolbar head"><div class="modal-title">${c.title}</div>${d.host === "native" ? "" : X}</div><div id="popoverContent" class="body">${c.html}</div></div>`
+    return d.host === "native" ? `<div class="native">${box}</div>` : `<div class="under"><span class="trigger">⋯</span>${box}</div>`
+  }
+  return `<div class="native"><dialog id="editLeaveDialog" open>${c.html}</dialog></div>`
+}
+
+const HUES = [28, 205, 96, 340, 262, 48, 180, 12, 224, 70, 300, 150, 35, 195, 110, 350, 240, 60]
+const page = () => `<div class="page" aria-hidden="true"><div class="tools"><span>TOTAL:</span><b>${view.count}</b><span>All ${view.count} selected</span></div><div class="grid">${HUES.map((h, i) => `<div class="cell"><i style="background:linear-gradient(${140 + i * 23}deg, hsl(${h} 34% 62%), hsl(${h + 40} 30% 30%))"></i></div>`).join("")}</div></div>`
+
+const sheet = css => { const s = new CSSStyleSheet(); s.replaceSync(css); return s }
+const APP = sheet(document.getElementById("appCss").content.textContent)
+const FRAME = sheet(document.getElementById("frameCss").content.textContent)
+const MINE = new CSSStyleSheet()
+
+/* The changes as CSS. `!important` only because this sheet has to win over the app's ID selectors */
+function mineCss() {
+  const s = state, i = " !important;"
+  const border = { double: "var(--border-double) var(--theme-secondary)", hairline: "var(--border-hairline) var(--popover-border-color)", none: "none" }[s.border]
+  const cancel = {
+    filled: "",
+    outline: ".cancel { --button-fill: transparent; box-shadow: none" + i + " }",
+    text: ".cancel { --button-fill: transparent; border-color: transparent" + i + " box-shadow: none" + i + " color: var(--theme-neutral-3)" + i + " }",
+  }[s.cancel]
+  return `
+.app { --scrim-color: hsl(from var(--shadow-color) h s l / ${s.scrim / 100}); }
+.box { grid-template-rows: ${rem(s.head)} auto${i} border: ${border}${i} border-radius: ${rem(s.radius)}${i} box-shadow: ${{ drop: "var(--drop-shadow)", lift: "var(--sheen-shadow), var(--lift-shadow)", float: "var(--sheen-shadow), var(--float-shadow)" }[s.shadow]}${i}
+  ${s.surface === "frosted" ? `background: var(--popover-background-color)${i} backdrop-filter: var(--popover-backdrop-filter)${i}` : `background: var(--theme-neutral-2)${i} backdrop-filter: none${i}`} }
+.head { padding: 0${i} background: none${i} height: ${rem(s.head)}; border-bottom: ${s.divider ? "var(--border-hairline) var(--panel-border-color)" : "none"}${i} }
+.modal-title { padding-left: ${s.lineUp ? rem(s.pad) : "var(--space-5)"}${i} font-size: var(--font-size-${s.titleSize})${i} text-transform: ${s.title === "caps" ? "capitalize" : "none"}${i} }
+.close-modal { font-size: var(--font-size-${s.close})${i} padding-right: ${s.lineUp ? rem(s.pad) : "var(--space-4)"}${i} }
+.body { width: ${rem(s.width + 2 * s.pad)}${i} max-width: 100%; padding: ${rem(s.gapTop)} ${rem(s.pad)} ${rem(s.pad)}${i} }
+.msg { margin: 0${i} max-width: none${i} line-height: var(--line-height-text); font-size: var(--font-size-${s.textSize}); color: var(--theme-neutral-${s.text === "muted" ? 3 : 4}); ${s.breakNames ? "overflow-wrap: anywhere;" : "overflow-wrap: normal;"} }
+.msg strong { color: var(--theme-neutral-4); font-weight: var(--font-weight-semibold); }
+.extra { margin-top: ${rem(Math.max(10, s.gapActions - 4))}; }
+.extra select { width: 100%; }
+.extra .notice { max-width: none${i} margin: 0${i} }
+.actions { display: flex${i} flex-wrap: wrap; gap: ${rem(s.gapButtons)}${i} margin-top: ${rem(s.gapActions)}${i} justify-content: ${s.align === "right" ? "flex-end" : "flex-start"}; }
+${s.align === "fill" ? ".actions .action-button { flex: 1 1 0; }" : ""}
+${s.button === "small" ? ".actions .action-button { padding: var(--space-4) var(--space-5); font-size: var(--font-size-small); }" : ""}
+${cancel}
+${s.place === "center" ? `.app:not(.in-card) #modalContainer { display: grid; align-content: center; padding-top: 0${i} }` : ""}`
+}
+
+/* Draws a dialog into a host's shadow root, where the app's IDs and classes are its own */
+function draw(host, d, changed, inCard) {
+  const root = host.shadowRoot ?? host.attachShadow({ mode: "open" })
+  root.adoptedStyleSheets = changed ? [APP, FRAME, MINE] : [APP, FRAME]
+  root.innerHTML = `<div class="app${inCard ? " in-card" : ""}" style="color-scheme: ${view.theme}">${inCard ? "" : page()}${dialogHtml(d, changed)}</div>`
+  root.querySelectorAll("form").forEach(f => f.addEventListener("submit", e => e.preventDefault()))
+  if (isBusy(d)) root.querySelectorAll(".body button").forEach(b => { b.disabled = true })
+  if (inCard) root.querySelectorAll("button, select").forEach(b => { b.tabIndex = -1 })
+  return root.querySelector(".modal-box, #popoverDialog, #editLeaveDialog")
+}
+
+const $ = id => document.getElementById(id)
+function renderStage() {
+  const d = byId(view.stage)
+  const changed = inScope(d)
+  $("stageTitle").textContent = d.name
+  $("stageNote").textContent = changed ? "" : "Outside what your changes apply to, so both sides are the same."
+  const size = box => { const r = box.getBoundingClientRect(); return `${Math.round(r.width)} × ${Math.round(r.height)}` }
+  $("sizeNow").textContent = size(draw($("stageNow"), d, false, false))
+  $("sizeNew").textContent = size(draw($("stageNew"), d, changed, false))
+}
+
+function buildGallery() {
+  $("gallery").innerHTML = GROUPS.map(([name, note, has]) => {
+    const list = DIALOGS.filter(has), n = list.filter(d => !d.variant).length
+    return `<section class="group"><h3>${name} (${n})</h3><p>${note}</p><div class="cards">${list.map(d => `
+      <article class="card" data-id="${d.id}"><div class="meta"><strong>${d.name}</strong><span class="from">${d.from}</span>
+        <button type="button" class="pbtn" data-stage="${d.id}" aria-label="Compare ${d.name} above">Compare above</button>
+        <code>${d.file}.scala.html</code>${d.odd ? `<p class="odd">${d.odd}</p>` : ""}</div><div class="host"></div></article>`).join("")}</div></section>`
+  }).join("")
+  $("gallery").addEventListener("click", e => {
+    const id = e.target.closest("[data-stage]")?.dataset.stage
+    if (!id) return
+    view.stage = id
+    updateAll()
+    document.querySelector("main").scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+  })
+}
+function renderGallery() {
+  for (const card of document.querySelectorAll(".card")) {
+    const d = byId(card.dataset.id)
+    card.classList.toggle("on", d.id === view.stage)
+    draw(card.querySelector(".host"), d, view.gallery === "new" && inScope(d), true)
+  }
+  const all = DIALOGS.filter(d => !d.variant)
+  $("galleryNote").textContent = view.gallery === "new" ? `Your changes are on ${all.filter(inScope).length} of ${all.length}.` : `${all.length} of them. Delete folder is here twice, without and with its notice.`
+}
+
+/* ---------- the prompt: what differs from what ships, as an instruction ---------- */
+const changedKeys = () => Object.keys(NOW).filter(k => state[k] !== NOW[k])
+function promptText() {
+  const s = state, is = new Set(changedKeys()), out = []
+  if (!is.size && view.scope !== "all" && view.scope !== "modal") return "Nothing is changed yet. Pick a preset or move a control, and the instruction for it appears here."
+  const add = (title, lines) => { const l = lines.filter(Boolean); if (l.length) out.push(`${title}\n${l.map(x => "- " + x).join("\n")}`) }
+  const font = { small: "12px (`--font-size-small`)", base: "14px (`--font-size-base`)", medium: "16px (`--font-size-medium`)", large: "21px (`--font-size-large`)", xl: "24px (`--font-size-xl`)" }
+
+  out.push({
+    batch: "Restyle the Batch op confirmation dialog, the one that opens when all assets are selected and moved to a folder. The template `htmx/batch_confirm_dialog.scala.html` serves seven ops (Move, Recycle, Restore, Purge, Remove from album, Remove from location, Move out of Triage), so all seven change together. Leave every other dialog as it is: the box, title bar and scrim are shared in `core.css` (`.modal-box`, `.modal-toolbar`, `#modalContainer`), so scope those rules with `:has(#batchConfirm)` in `htmx/batch_confirm_dialog.css`.",
+    modal: "Restyle every confirmation in the centered modal, starting from the one that opens when all assets are selected and moved to a folder: the seven Batch ops (`htmx/batch_confirm_dialog.scala.html`), Purge recycle bin (`htmx/trashbin_header.scala.html`), Add to album, Add to location and Merge people. Change the shared box, title bar and scrim in `core.css` (`.modal-box`, `.modal-toolbar`, `#modalContainer`) without changing Asset detail or Curation, which use `.modal-box` too, and check the forms that share the general modal (Add location, Add User, Watch folder).",
+    all: "Give every confirmation dialog in the app one look, starting from the one that opens when all assets are selected and moved to a folder. That is the general modal's (the seven Batch ops, Purge recycle bin, Add to album, Add to location, Merge people), the popover's (Delete folder, album, location, category and user, Remove Watch folder) and the Edit panel's Changes not saved. Each stays where it opens now: centered, under its control, or over Asset detail. Asset detail and Curation use `.modal-box` too and must not change.",
+  }[view.scope])
+
+  if (view.scope !== "batch")
+    out.push("Give them all one shape: a message that says what happens, then a short action button and Cancel." + (view.scope === "all" ? " The Delete dialogs for folders, albums, Locations and categories hold their whole sentence inside the button today; move it into the message." : " Purge recycle bin, both adds and Merge people have no Cancel today.") + " Initial focus stays on the ×, never on a destructive action.")
+
+  add("Spacing", [
+    is.has("pad") && `${said(s.pad)} of padding at the sides and bottom.`,
+    is.has("lineUp") && "Line the title up with the message and the × with the right edge of the content: both use the content's padding. Today the title starts 6px left of the text.",
+    is.has("gapTop") && `${said(s.gapTop)} between the title bar and the message.`,
+    is.has("gapActions") && `${said(s.gapActions)} between the message and the buttons, ${s.gapActions < NOW.gapActions ? "down" : "up"} from 10px.`,
+    is.has("gapButtons") && `${said(s.gapButtons)} between the buttons.`,
+  ])
+  add("Sizes", [
+    is.has("width") && `Text ${s.width}px wide (${s.width === 320 ? "`--popover-form-width`" : `set \`--modal-content-width\` to ${rem(s.width)} for this dialog`}).`,
+    is.has("head") && `A title bar ${s.head}px (${rem(s.head)}) tall, with its contents centered. \`--modal-toolbar-height\` is Asset detail's too, so override it for this dialog only.`,
+    is.has("titleSize") && `Title at ${font[s.titleSize]}.`,
+    is.has("textSize") && `Message at ${font[s.textSize]}.`,
+    is.has("button") && "Buttons at the small size: the padding and font size of `.action-button.small`, without its neutral fill.",
+    is.has("close") && `The × at ${font[s.close]}.`,
+    is.has("breakNames") && "Break a long unbroken folder, album or Location name (`overflow-wrap: anywhere`). Names can be 250 characters, and today one runs out of the box.",
+  ])
+  add("Colors and surface", [
+    is.has("action") && `Move, Restore and Move out of Triage: ${s.action === "primary" ? "the accent button, `.primary`, as the style guide gives a dialog's main action" : "the plain `.action-button`, with no color"}, instead of \`.success\`. Recycle and the two removals stay \`.warning\`, Purge stays \`.error\`. Update the colors \`BatchConfirmDialogTests\` expects.`,
+    is.has("cancel") && `Cancel ${s.cancel === "outline" ? "as an outline: a transparent fill and no shadow, keeping its border" : "as text only: no fill, border or shadow, in `--theme-neutral-3`"}, so the action stands out. It is a new button style, so add it to the style guide.`,
+    is.has("text") && "The message in `--theme-neutral-3`.",
+    is.has("strong") && "The number of assets and the folder, album or Location name in semibold, in `--theme-neutral-4`.",
+    is.has("surface") && "The popover dialog's frosted surface (`--popover-background-color` with `--popover-backdrop-filter`).",
+    is.has("border") && (s.border === "hairline" ? "A hairline border in `--popover-border-color` instead of the 2px double one." : "No border."),
+    is.has("divider") && "No line under the title.",
+    is.has("radius") && `Corners of ${s.radius}px (\`${{ 3: "--radius-small", 8: "--radius-large", 12: "--radius-xl" }[s.radius]}\`)${s.radius === 8 ? ", matching the buttons inside" : ""}.`,
+    is.has("shadow") && (s.shadow === "float" ? "The deep floating shadow (`--sheen-shadow`, `--float-shadow`)." : "A light lifted shadow (`--sheen-shadow`, `--lift-shadow`)."),
+    is.has("scrim") && `Darken the page behind by ${s.scrim}% instead of 45%. \`--scrim-color\` is used elsewhere, so set it for this dialog only.`,
+  ])
+  add("Arrangement", [
+    is.has("align") && (s.align === "right" ? "Buttons at the right." : "Buttons sharing the full width equally."),
+    is.has("order") && "Cancel first, the action last.",
+    is.has("title") && "Show the title as written (\"Move to folder\"), not with every word capitalized.",
+    is.has("place") && "Center the dialog vertically instead of 100px from the top; a dialog taller than the window must still scroll.",
+  ])
+  out.push("Use the `core.css` tokens named here and no new literals where a token exists. Check both themes, the in-progress state (disabled buttons, the spinner in the title bar) and the \"nothing to move\" state, and update the style guide and `altitude/views/AGENTS.md` in the same change.")
+  return out.join("\n\n")
+}
+
+/* ---------- controls: build once, then only reflect state ---------- */
+const bound = []
+function seg(el, options, get, set) {
+  for (const [value, label] of options) {
+    const b = document.createElement("button")
+    b.type = "button"; b.textContent = label
+    b.addEventListener("click", () => { set(value); updateAll() })
+    el.append(b)
+    bound.push(() => b.setAttribute("aria-pressed", String(get() === value)))
+  }
+}
+function control(c, target) {
+  const el = document.createElement("div")
+  el.className = "ctl"
+  el.innerHTML = `<div class="lbl"><span id="l-${c.k}">${c.label}</span></div>`
+  if (c.range) {
+    const out = document.createElement("output"), input = document.createElement("input")
+    Object.assign(input, { type: "range", min: 0, max: c.range.length - 1, step: 1 })
+    input.setAttribute("aria-labelledby", `l-${c.k}`)
+    input.addEventListener("input", () => { target[c.k] = c.range[+input.value]; updateAll() })
+    el.firstChild.append(out); el.append(input)
+    bound.push(() => {
+      input.value = c.range.indexOf(target[c.k])
+      out.textContent = target[c.k] + (c.unit ?? "px")
+      input.setAttribute("aria-valuetext", out.textContent)
+    })
+  } else {
+    const s = document.createElement("div")
+    s.className = "seg"; s.setAttribute("role", "group"); s.setAttribute("aria-labelledby", `l-${c.k}`)
+    el.append(s)
+    seg(s, c.seg, () => target[c.k], v => { target[c.k] = v })
+  }
+  if (c.hint) el.insertAdjacentHTML("beforeend", `<p class="hint">${c.hint}</p>`)
+  if (target === state) bound.push(() => el.classList.toggle("changed", state[c.k] !== NOW[c.k]))
+  return el
+}
+function section(title, controls, target) {
+  const s = document.createElement("section")
+  s.innerHTML = `<h2>${title}</h2>`
+  s.append(...controls.map(c => control(c, target)))
+  $("controls").append(s)
+}
+function build() {
+  section("Apply to", [{ k: "scope", label: "Which confirmations change", seg: SCOPES, hint: "Move shares its template with six other Batch ops, so it cannot change alone." }], view)
+  for (const [title, list] of CONTROLS) section(title, list, state)
+  section("Sample content", SAMPLE, view)
+  for (const name of Object.keys(PRESETS)) {
+    const b = document.createElement("button")
+    b.type = "button"; b.className = "pbtn"; b.textContent = name
+    b.addEventListener("click", () => { Object.assign(state, NOW, PRESETS[name]); updateAll() })
+    $("presets").append(b)
+    const full = { ...NOW, ...PRESETS[name] }
+    bound.push(() => b.setAttribute("aria-pressed", String(Object.keys(full).every(k => full[k] === state[k]))))
+  }
+  seg($("themeSeg"), [["dark", "Dark"], ["light", "Light"]], () => view.theme, v => { view.theme = v })
+  seg($("gallerySeg"), [["now", "As they are now"], ["new", "With your changes"]], () => view.gallery, v => { view.gallery = v })
+  buildGallery()
+  $("copy").addEventListener("click", async () => {
+    const text = $("prompt").textContent
+    try { await navigator.clipboard.writeText(text) }
+    catch { // a file:// page may have no clipboard access
+      const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove()
+    }
+    $("copy").textContent = "Copied!"
+    setTimeout(() => { $("copy").textContent = "Copy prompt" }, 1400)
+  })
+}
+function updateAll() {
+  MINE.replaceSync(mineCss())
+  bound.forEach(f => f())
+  renderStage()
+  renderGallery()
+  $("prompt").textContent = promptText()
+}
+build()
+updateAll()
+</script>
+</body>
+</html>
