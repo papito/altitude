@@ -32,6 +32,7 @@ import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
+import altitude.core.util.Sha256
 
 import scala.annotation.tailrec
 
@@ -748,7 +749,10 @@ import scala.annotation.tailrec
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/purge") {
       fx =>
-        wholeSearchProbes(fx, ofTrash) ++ List(
+        // As a dialog that counted no asset hands it on, over every recycle: were another repository's asset matched, the purge
+        // would be refused
+        val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
+        wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
           pickedPurgeProbe(fx),
           Probe(
             400,

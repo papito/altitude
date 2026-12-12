@@ -1,11 +1,15 @@
 package altitude.core.routes
 
+import java.time.LocalDateTime
+import scala.util.Try
+
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
+import altitude.core.models.PurgeBound
 import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.util.BatchOp
@@ -97,11 +101,7 @@ object BatchOpForm:
   def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
     if form.value.contains(Api.Field.ASSET_IDS) then throw pickedBesideASearch
 
-    // A form sends every field as text; anything else is no dialog's
-    def textOf(name: String): Option[String] =
-      form.value.get(name).map(_.strOpt.getOrElse(throw ValidationException(s"$name must be text")))
-
-    val view = textOf(Api.Field.Search.VIEW)
+    val view = textOf(form, Api.Field.Search.VIEW)
       .filter(VIEWS.contains)
       .getOrElse(throw ValidationException(s"${Api.Field.Search.VIEW} must be one of ${VIEWS.mkString(", ")}"))
 
@@ -109,7 +109,7 @@ object BatchOpForm:
 
     val named = wholeSearchFilters
       .filterNot((name, _) => name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)
-      .flatMap((name, set) => textOf(name).map(value => (name, value, set)))
+      .flatMap((name, set) => textOf(form, name).map(value => (name, value, set)))
     val params = named.foldLeft(Params(view = view)) { case (search, (_, value, set)) => set(search, value) }
     List(Api.Field.Search.PERSON_ID -> params.personId, Api.Field.Search.LOCATION_ID -> params.locationId).foreach {
       (name, ids) =>
@@ -118,7 +118,7 @@ object BatchOpForm:
 
     WholeSearch(
       filters = named.map((name, value, _) => name -> value),
-      exceptIds = textOf(Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),
+      exceptIds = textOf(form, Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),
       scope = SearchRequestParser.parse(params).fold(message => throw ValidationException(message), identity)
     )
 
@@ -146,6 +146,31 @@ object BatchOpForm:
     case BatchOp.AddToAlbum => Set(Api.Field.Album.ALBUM_ID)
     case BatchOp.AddToLocation => Set(Api.Field.Location.LOCATION_ID, Api.Field.Search.TRIAGED)
     case _ => Set.empty
+
+  /** The hidden fields by which the dialog of a purge of a whole search hands on what it counted ([[purgeBound]] reads them) */
+  def fieldsOf(bound: PurgeBound): Seq[(String, String)] =
+    Seq(Api.Field.CONFIRMED_DIGEST -> bound.digest, Api.Field.RECYCLED_UP_TO -> bound.recycledUpTo.toString)
+
+  /**
+   * What holds a purge of a whole search to the assets its dialog counted, from its submit's form. Both fields are required and
+   * neither has a default, as a purge held to nothing would take what was not confirmed: one missing or malformed is a
+   * `ValidationException`.
+   */
+  def purgeBound(form: ujson.Obj): PurgeBound =
+    def read[T](name: String)(parse: String => Option[T]): T =
+      textOf(form, name).flatMap(parse).getOrElse(throw ValidationException(s"$name is missing or malformed"))
+
+    PurgeBound(
+      digest = read(Api.Field.CONFIRMED_DIGEST)(text => Option.when(text.matches("[0-9a-f]{64}"))(text)),
+      // `parse` takes years no database does
+      recycledUpTo = read(Api.Field.RECYCLED_UP_TO) {
+        text => Try(LocalDateTime.parse(text)).toOption.filter(at => at.getYear > 0 && at.getYear <= 9999)
+      }
+    )
+
+  /** The text of a form's field: a form sends every field as text, so anything else is no dialog's, a `ValidationException` */
+  private def textOf(form: ujson.Obj, name: String): Option[String] =
+    form.value.get(name).map(_.strOpt.getOrElse(throw ValidationException(s"$name must be text")))
 
   private def pickedBesideASearch: ValidationException =
     ValidationException(s"${Api.Field.ASSET_IDS} and a search cannot be sent together")

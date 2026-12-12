@@ -34,6 +34,7 @@ import altitude.core.routes.decorators.SMALL_BODY_BYTES
 import altitude.core.util.BatchOp
 import altitude.core.util.PeopleMatch
 import altitude.core.util.SearchQuery
+import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
@@ -190,7 +191,7 @@ import altitude.core.util.TriageSubset
      * Each dialog is a modal fragment that says what becomes of 3 assets, naming the folder "Summer" a move goes to and the album
      * or Location a removal takes them from, and posts to the op's submit route. Its hidden fields are the request's: the
      * search's filters, and a move's folder. With one excluded it says 2, that the one excluded stays as it is, and carries it
-     * too.
+     * too. A purge's carries besides a digest of the assets it counted and when the latest recycle in the Trash ran.
      *
      * Edge cases:
      *
@@ -215,6 +216,13 @@ import altitude.core.util.TriageSubset
     val named: Map[BatchOp.Confirmed, String] =
       Map(BatchOp.Move -> "Summer", BatchOp.RemoveFromAlbum -> "Portfolio", BatchOp.RemoveFromLocation -> "Lisbon")
     fixture.searches.keySet shouldBe confirmed.toSet
+    val latestRecycle = testApp.service.library.countPurge(new SearchQuery()).bound.recycledUpTo.toString
+    def counted(op: BatchOp, assets: List[Asset]): Map[String, String] =
+      if (op != BatchOp.Purge) Map.empty
+      else {
+        val digest = Sha256.hex(assets.map(_.persistedId).sorted.mkString(",").getBytes)
+        Map(Api.Field.CONFIRMED_DIGEST -> digest, Api.Field.RECYCLED_UP_TO -> latestRecycle)
+      }
 
     withServer(App) {
       host =>
@@ -228,12 +236,12 @@ import altitude.core.util.TriageSubset
           successDetailOf(whole.text()) shouldBe
             Some(ujson.Obj.from(List("op" -> ujson.Str(op.apiValue)) ++ named.get(op).map("name" -> ujson.Str(_))))
           plain(whole.text()) should startWith(says(op)(3))
-          hiddenFieldsOf(whole.text()).toMap shouldBe search
+          hiddenFieldsOf(whole.text()).toMap shouldBe search ++ counted(op, matched)
 
           val excluding = search + (Api.Field.EXCEPT_IDS -> matched.head.persistedId)
           val without = dialogOf(host, op.apiValue, excluding).text()
           plain(without) should startWith(s"${says(op)(2)} The 1 you excluded stays as it is.")
-          hiddenFieldsOf(without).toMap shouldBe excluding
+          hiddenFieldsOf(without).toMap shouldBe excluding ++ counted(op, matched.tail)
 
           val nothing = dialogOf(host, op.apiValue, search + (Api.Field.EXCEPT_IDS -> matched.map(_.persistedId).mkString(",")))
           nothing.statusCode shouldBe 200
@@ -970,7 +978,7 @@ import altitude.core.util.TriageSubset
      * Each answers 200 with an empty body and a success detail with the number it took and the number it left in the Trash as
      * duplicates, under the same two names for every op. The recycle takes the two others of Browse into the Trash, the one
      * excluded stays. The restore takes back one of those in the Trash, leaving the one excluded and the one imported again,
-     * which it says is 1. The purge then takes that one, and leaves the one excluded.
+     * which it says is 1. The purge, submitted as its dialog hands it on, then takes that one, and leaves the one excluded.
      *
      * Edge cases:
      *
@@ -990,7 +998,8 @@ import altitude.core.util.TriageSubset
         countsOf(submit(host, BatchOp.Restore, excluding(BatchOp.Restore, inTrash(1)))) shouldBe (1, 1)
         inTrash.map(stored(_).isRecycled) shouldBe List(true, true, false)
 
-        countsOf(submit(host, BatchOp.Purge, excluding(BatchOp.Purge, inTrash(1)))) shouldBe (1, 0)
+        val purge = dialogOf(host, BatchOp.Purge.apiValue, excluding(BatchOp.Purge, inTrash(1))).text()
+        countsOf(submit(host, BatchOp.Purge, hiddenFieldsOf(purge).toMap)) shouldBe (1, 0)
         plain(dialogOf(host, BatchOp.Purge.apiValue, searches(BatchOp.Purge)._1).text()) should startWith(
           "1 asset is deleted permanently.")
         stored(inTrash(1)).isRecycled shouldBe true
@@ -998,6 +1007,57 @@ import altitude.core.util.TriageSubset
         countsOf(submit(host, BatchOp.Recycle, excluding(BatchOp.Recycle, browsed.head, inTrash(2)))) shouldBe (2, 0)
         browsed.map(stored(_).isRecycled) shouldBe List(false, true, true)
         triaged.map(stored(_).isRecycled) shouldBe List(false, false, false)
+    }
+  }
+
+  test("A purge of everything a search matches takes the assets its dialog counted and no other, or is refused") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in the Trash. The dialog of a purge of Trips is
+     * asked for, and then another asset of Trips is recycled.
+     *
+     * Assertions:
+     *
+     * The dialog states 3. Its submit takes those three and says 3; the one recycled since stays, and the next dialog states 1.
+     *
+     * Edge cases:
+     *
+     * That one is restored and recycled again under the next dialog, whose submit is then a plain-text 409 that says nothing was
+     * deleted. A submit that lost the digest of what was counted or the time of the latest recycle, or holds one that is
+     * malformed, is a plain-text 400. None of them changes a row.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val ofTrips = searches(BatchOp.Purge)._1
+
+    withServer(App) {
+      host =>
+        def dialog(): String = dialogOf(host, BatchOp.Purge.apiValue, ofTrips).text()
+        val first = dialog()
+        plain(first) should startWith("3 assets are deleted permanently.")
+
+        val arrived = recycled(trips).persistedId
+        countsOf(submit(host, BatchOp.Purge, hiddenFieldsOf(first).toMap)) shouldBe (3, 0)
+        trash should contain(arrived)
+        trash.intersect(inTrash.map(_.persistedId).toSet) shouldBe Set.empty
+
+        val next = dialog()
+        plain(next) should startWith("1 asset is deleted permanently.")
+        val fields = hiddenFieldsOf(next).toMap
+        testApp.service.library.restoreRecycledAssets(Set(arrived))
+        testApp.service.library.recycleAssets(Set(arrived))
+        val before = testContext.rowsOf(library)
+        refused(submit(host, BatchOp.Purge, fields), 409) shouldBe Const.Msg.Err.PURGE_CHANGED
+        for (name <- List(Api.Field.CONFIRMED_DIGEST, Api.Field.RECYCLED_UP_TO)) withClue(s"$name: ") {
+          refused(submit(host, BatchOp.Purge, fields - name), 400) should include(name)
+          for (malformed <- List("", "1", "soon"))
+            refused(submit(host, BatchOp.Purge, fields + (name -> malformed)), 400) should include(name)
+        }
+        testContext.rowsOf(library) shouldBe before
     }
   }
 

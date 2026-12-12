@@ -403,7 +403,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("An operation on a whole search is logged in one line, with its name, its matches and its Exclusions") {
+  test("An operation on a whole search is logged with its name, its matches and its Exclusions") {
 
     /**
      * Setup:
@@ -413,7 +413,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each operation logs one line: its name, how many assets the search matched and how many Exclusions it had.
+     * Each operation logs one line: its name, how many assets the search matched and how many Exclusions it had. A purge, which
+     * can take fewer than match, logs besides how many it marked.
      *
      * Edge cases:
      *
@@ -436,7 +437,8 @@ import altitude.core.util.Util
       library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId) shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.recycleMatching(excluding(BROWSE), None) shouldBe 2
-      library.purgeMatching(excluding(TRASH, sorted), None) shouldBe 1
+      val trash = excluding(TRASH, sorted)
+      library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
 
       library.sortAssets(Set(picked.persistedId)) shouldBe 1
       library.purgeSelectedAssets(Set(sorted.persistedId))
@@ -450,6 +452,7 @@ import altitude.core.util.Util
       "Move over a whole search: 2 assets match, 0 excluded",
       "Recycle over a whole search: 2 assets match, 0 excluded",
       "Purge over a whole search: 1 assets match, 1 excluded",
+      "Marked 1 assets for purging",
       "Sorted 1 assets out of Triage",
       "Marked 1 assets for purging"
     )

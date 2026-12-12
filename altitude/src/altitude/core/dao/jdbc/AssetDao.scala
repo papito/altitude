@@ -305,6 +305,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       rec => getDateTimeField(rec.get(FieldConst.Asset.RECYCLED_AT)).map(rec(FieldConst.ID).toString.trim -> _)
     }.toMap
 
+  override def getLatestRecycle: Option[java.time.LocalDateTime] =
+    val (condition, values) = changeable(("", Nil), isRecycled = Some(true), triagedOnly = false)
+    val sql = s"SELECT MAX(${FieldConst.Asset.RECYCLED_AT}) AS latest FROM asset WHERE $condition"
+    getDateTimeField(executeAndGetOne(sql, values).get("latest"))
+
   override def getHistograms(assetIds: Set[String]): Map[String, Histogram] =
     if assetIds.isEmpty then return Map.empty
 
@@ -332,8 +337,16 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(true))
 
-  override def getAssetsToPurge(assetIds: Option[Set[String]]): List[Asset] =
-    lockAssets(assetIds, isRecycled = Some(true))
+  override def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime]): List[Asset] =
+    if assetIds.exists(_.isEmpty) then return List.empty[Asset]
+
+    val (picked, pickedValues) = assetIds.fold(("", List.empty[Any]))(among)
+    val (bounded, stamp) = recycledUpTo.fold(("", List.empty[Any])) {
+      at =>
+        val column = FieldConst.Asset.RECYCLED_AT
+        (s" AND ($column IS NULL OR $column <= ?)", List(nativeUtcTimestamp(at.atOffset(java.time.ZoneOffset.UTC))))
+    }
+    lockWhere((picked + bounded, pickedValues ++ stamp), isRecycled = Some(true), triagedOnly = false)
 
   override def getIdsToPurge(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty

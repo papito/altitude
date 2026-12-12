@@ -10,14 +10,25 @@ import {
  * Box selection: dragging a rectangle over the results grid selects the thumbnails it touches.
  * Viselect owns the gesture (the rectangle, autoscroll of `#content`, the list of thumbnails inside)
  * but holds no selection state; on release this module commits its list through the `selectedAssets`
- * store. A plain drag from empty grid space replaces the selection; a Shift-drag from anywhere,
- * thumbnails included, adds to it, Shift being read when the button goes down. Escape, the context
- * menu, window blur, a hidden page or a replaced grid discard the box. One controller exists per
- * displayed grid.
+ * store. What it does there is its mode, read from the keys held when the button goes down:
+ * - A plain drag, from empty grid space, replaces the selection.
+ * - A Shift-drag, from anywhere, thumbnails included, adds to it. After Select all that puts back the
+ *   Exclusions in the box.
+ * - A Shift-drag with Ctrl or Cmd, from anywhere too, excludes what is in the box after Select all. It
+ *   only ever marks, where the click with the same keys toggles, so boxes may overlap. With picked
+ *   assets there is nothing to exclude from, and it adds.
+ * Escape, the context menu, window blur, a hidden page or a replaced grid discard the box. One
+ * controller exists per displayed grid.
  */
 
 const AUTOSCROLL_EDGE_PX = 32
 const START_THRESHOLD_PX = 10
+
+const BoxMode = Object.freeze({
+    REPLACE: "replace",
+    ADD: "add",
+    EXCLUDE: "exclude",
+})
 
 let current = null
 
@@ -32,6 +43,37 @@ export function bindBoxSelection({ assetsElement, contentElement }) {
     if (assetsElement && contentElement) {
         current = createBoxSelection({ assetsElement, contentElement })
     }
+}
+
+/** What a box does, from the press that starts it. Ctrl or Cmd alone is a plain box */
+export function boxModeOf({ shiftKey, ctrlKey, metaKey }) {
+    if (!shiftKey) {
+        return BoxMode.REPLACE
+    }
+
+    return ctrlKey || metaKey ? BoxMode.EXCLUDE : BoxMode.ADD
+}
+
+/** Takes the assets of a released box into the selection, or out of it, by the box's mode */
+export function commitBox(assetIds, mode) {
+    const store = Alpine.store(Const.state.selectedAssets)
+
+    if (mode === BoxMode.EXCLUDE && store.isAll) {
+        store.exclude(assetIds)
+    } else {
+        if (mode === BoxMode.REPLACE) {
+            store.reset()
+        }
+
+        assetIds.forEach((id) => store.select(id))
+    }
+
+    console.debug(
+        "Box selection: %d thumbnails in the box, mode: %s, now: %s",
+        assetIds.length,
+        mode,
+        store.label,
+    )
 }
 
 function createBoxSelection({ assetsElement, contentElement }) {
@@ -91,7 +133,7 @@ function createBoxSelection({ assetsElement, contentElement }) {
             return
         }
 
-        const { additive } = gesture
+        const { mode } = gesture
         // What was inside the rectangle on release, less cards that have left the grid since
         const candidates = [...new Set(store.selected)].filter((el) =>
             assetsElement.contains(el),
@@ -105,12 +147,15 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
 
         suppressNextClick()
-        commit({ candidates, additive })
+        commitBox(
+            candidates.map((el) => el.dataset.assetId),
+            mode,
+        )
     })
 
     function beginGesture(event) {
         gesture = {
-            additive: event.shiftKey,
+            mode: boxModeOf(event),
             dragging: false,
             pointer: null,
             replayScheduled: false,
@@ -266,23 +311,6 @@ function createBoxSelection({ assetsElement, contentElement }) {
         } finally {
             replaying = false
         }
-    }
-
-    function commit({ candidates, additive }) {
-        const store = Alpine.store(Const.state.selectedAssets)
-
-        if (!additive) {
-            store.reset()
-        }
-
-        candidates.forEach((el) => store.select(el.dataset.assetId))
-
-        console.debug(
-            "Box selection: %d thumbnails in the box, additive: %s, now: %s",
-            candidates.length,
-            additive,
-            store.label,
-        )
     }
 
     function cancelGesture(reason) {

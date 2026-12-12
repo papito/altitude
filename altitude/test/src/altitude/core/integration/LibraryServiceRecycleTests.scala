@@ -15,6 +15,7 @@ import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
+import altitude.core.util.Util
 
 @DoNotDiscover class LibraryServiceRecycleTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -278,31 +279,150 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getMemberships(Set(bySearch)) shouldBe Map.empty
   }
 
-  test("A purge of a whole search of the Trash deletes every asset it matches as it runs, and no other") {
+  test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {
 
     /**
      * Setup:
      *
-     * A search of the Trash narrowed by a folder and a Person (`NarrowedSearch`), two assets in it. A third comes to match it
-     * after it is counted, and then the search's assets are purged.
+     * A search of the Trash narrowed by a folder and a Person (`NarrowedSearch`), three assets in it, which are counted as the
+     * purge's confirmation counts them. A fourth is then recycled into the search, and the search's assets are purged by that
+     * count.
      *
      * Assertions:
      *
-     * The purge answers three and takes the three out of the recycled stats, and the purge queue deletes their rows.
+     * The count is three. The purge answers three and takes those out of the recycled stats, and the purge queue deletes their
+     * rows. The fourth stays in the Trash.
      *
      * Edge cases:
      *
-     * The purge is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay
-     * in the Trash as they were (`NarrowedSearch.run`).
+     * One of the three carries no recycle stamp, and is taken as one that was there before any. The purge is refused beside a
+     * description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the Trash as they were
+     * (`NarrowedSearch.run`).
      */
+    val library = testApp.service.library
     val search = new NarrowedSearch(inTrash = true)
+    search.addDuplicate()
+    val counted = search.matches
+    testApp.txManager.withTransaction(testApp.DAO.asset.clearRecycledAt(Set(counted.head)))
 
-    search.run(testApp.service.library.purgeMatching) shouldBe 3
+    val confirmed = library.countPurge(search.query)
+    confirmed.count shouldBe 3
+    search.run(library.purgeMatching(_, _, confirmed.bound)) shouldBe 3
 
-    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe search.left.size
+    val inTrash = search.left ++ search.matches -- counted
+    inTrash.size shouldBe search.left.size + 1
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe inTrash.size
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(1, Seconds))) {
-      testApp.service.asset.queryAll(new Query()).records.map(_.persistedId).toSet shouldBe search.left
+      testApp.service.asset.queryAll(new Query()).records.filter(_.isRecycled).map(_.persistedId).toSet shouldBe inTrash
     }
+  }
+
+  test("A purge of a whole search that would take other assets than were counted deletes nothing") {
+
+    /**
+     * Setup:
+     *
+     * Three assets in the Trash, counted for a purge's confirmation. A second repository recycles an asset after them all. Then
+     * the purge is submitted over each of the searches and after each of the changes below, one at a time.
+     *
+     * Assertions:
+     *
+     * Each is an `IllegalOperationException` in the words the dialog shows, and no row of either repository changes: a search
+     * that leaves one of the three out, one counted without an asset it now holds, and one of as many assets but another in the
+     * place of one counted, as where one comes to match and one leaves; one of the three restored, and that one recycled again;
+     * and an asset recycled since whose stamp is not later than the latest counted, as by a clock set back. With that one
+     * excluded and the three as counted, the purge answers three.
+     *
+     * Edge cases:
+     *
+     * The stamp the count carries is the latest of the repository's own Trash, not the second repository's later one. A Trash
+     * that holds nothing is counted as none, and a purge by that count answers 0.
+     */
+    val library = testApp.service.library
+    def trash(except: String*): SearchQuery = new SearchQuery(params = TRASH, exceptIds = except.toSet)
+    val first = testContext.repository
+    val none = library.countPurge(trash())
+    none.count shouldBe 0
+    library.purgeMatching(trash(), None, none.bound) shouldBe 0
+
+    val List(a, b, c, later) = List.fill(4)(testContext.insertAsset().persistedId): @unchecked
+    library.recycleAssets(Set(a, b))
+    val latest = library.recycleAssets(Set(c)).recycledAt.get
+
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(repository = Some(second))).persistedId))
+    val secondBefore = testContext.rowsOf(second)
+    switchContextRepo(first)
+
+    def refused(query: SearchQuery, bound: PurgeBound): Unit = {
+      val before = testContext.rowsOf(first)
+      intercept[IllegalOperationException](library.purgeMatching(query, None, bound)).getMessage shouldBe
+        Const.Msg.Err.PURGE_CHANGED
+      testContext.rowsOf(first) shouldBe before
+    }
+
+    val all = library.countPurge(trash())
+    all.count shouldBe 3
+    all.bound.recycledUpTo shouldBe latest
+    refused(trash(a), all.bound)
+    refused(trash(), library.countPurge(trash(a)).bound)
+    refused(trash(a), library.countPurge(trash(b)).bound)
+
+    testApp.txManager.withTransaction {
+      testApp.DAO.asset.setRecycled(Set(later), Some(latest.minusMinutes(1).atOffset(java.time.ZoneOffset.UTC)))
+    }
+    refused(trash(), all.bound)
+
+    // Of the three counted, with the one a clock set back let in left out
+    val three = library.countPurge(trash(later))
+    three shouldBe all
+    library.restoreRecycledAssets(Set(a)).restored shouldBe Set(a)
+    refused(trash(later), three.bound)
+    library.recycleAssets(Set(a)).recycled shouldBe Set(a)
+    refused(trash(later), three.bound)
+
+    library.purgeMatching(trash(later), None, library.countPurge(trash(later)).bound) shouldBe 3
+    testContext.rowsOf(second) shouldBe secondBefore
+  }
+
+  test("A purge of a whole search is refused over a recycle that had stamped its asset but not committed as it was counted") {
+
+    /**
+     * Setup:
+     *
+     * Two assets of Browse. A recycle of the first has stamped it and is held before its commit, as one waiting for another
+     * recycle's stats is. Meanwhile the second is recycled, later, and the Trash is counted for a purge. Then the first recycle
+     * commits.
+     *
+     * Assertions:
+     *
+     * The count is one, the second asset, whose recycle is the latest. The first asset's stamp is not later than that, so the
+     * stamps alone would have the purge take it too: the purge is refused, and both assets stay.
+     *
+     * Edge cases:
+     *
+     * PostgreSQL alone: on SQLite a recycle waits for the write connection before it stamps.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val trash = new SearchQuery(params = TRASH)
+    val List(slow, other) = List.fill(2)(testContext.insertAsset().persistedId): @unchecked
+
+    var counted: Option[PurgeCount] = None
+    whileHolding(testApp.DAO.asset.setRecycled(Set(slow), Some(Util.utcNow)): Unit)(
+      () => library.recycleAssets(Set(slow)): Unit,
+      ends(library.recycleAssets(Set(other)): Unit),
+      ends { counted = Some(library.countPurge(trash)) })
+
+    counted.map(_.count) shouldBe Some(1)
+    val stamps = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(slow, other)))
+    stamps(slow).isBefore(stamps(other)) shouldBe true
+    counted.map(_.bound.recycledUpTo) shouldBe stamps.get(other)
+
+    intercept[IllegalOperationException](library.purgeMatching(trash, None, counted.get.bound)).getMessage shouldBe
+      Const.Msg.Err.PURGE_CHANGED
+    inTheTrash(Set(slow, other)) shouldBe Set(slow, other)
   }
 
   test("A purge of picked assets takes those of them in the Trash, answers how many, and names them beforehand as it acts") {

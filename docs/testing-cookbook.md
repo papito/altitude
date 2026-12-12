@@ -231,12 +231,12 @@ testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(Test
 
 A suite of an operation on a whole search (`LibraryService.onMatching`) mixes in `WholeSearches`. A `NarrowedSearch` has
 assets that match a folder, a Person and, in Browse, Search text, and beside them its Exclusion and an asset that misses
-each filter. `run` checks what holds for any operation (a description refused, an asset that came after the count taken
-too, the assets in `left` unchanged), so the test asserts only what its own does:
+each filter. `run` checks what holds for any operation (a description refused, the assets in `left` unchanged) and adds
+one more match after the count, so the test asserts only what its own does, that asset taken too or, by a purge, left:
 
 ```scala
-val search = new NarrowedSearch(inTrash = true)
-search.run(testApp.service.library.purgeMatching) shouldBe 3
+val search = new NarrowedSearch()
+search.run(testApp.service.library.recycleMatching) shouldBe 3
 ```
 
 ### Scene embeddings at a chosen similarity

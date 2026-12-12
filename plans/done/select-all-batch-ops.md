@@ -101,6 +101,18 @@ The assumptions above were accepted as written, with these changes to the plan:
 - **Ctrl/Cmd+A does nothing once everything is selected.** The button is hidden then, and the browser would otherwise take
   the key and highlight the page's text.
 
+## Decided after the implementation
+
+Asked for once the work above was built and tried; where they differ from it, these are what the code does.
+
+- **A box excludes too (D14, and the first line of Out of scope).** In the all state a drag with Shift and Ctrl, or Shift
+  and Cmd on a Mac, makes an Exclusion of every asset the box touches. It only ever marks, so overlapping boxes do not
+  undo each other; a box with Shift alone puts them back, as it did. With picked assets it adds, as a box with Shift
+  alone does.
+- **A purge over a whole search takes the assets its dialog counted, or none.** One recycled after the dialog counted
+  stays in the Trash. Where the rest are not the very assets counted, the purge is refused and deletes nothing. Every
+  other op still takes what its search matches as it runs (the first assumption above).
+
 ## What the code says today
 
 - The Selection is a set of IDs in the `selectedAssets` store. It holds only cells that were in the grid when they were

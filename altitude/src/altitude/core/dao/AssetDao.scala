@@ -47,8 +47,11 @@ trait AssetDao extends BaseDao[Asset]:
   /** The recycled assets among the IDs */
   def getAssetsToRestore(assetIds: Set[String]): List[Asset]
 
-  /** The recycled assets among the IDs, or the whole recycle bin */
-  def getAssetsToPurge(assetIds: Option[Set[String]]): List[Asset]
+  /**
+   * The recycled assets among the IDs, or the whole recycle bin; with `recycledUpTo`, without those a recycle later than that
+   * stamp put there. An asset with no stamp was there before any
+   */
+  def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime] = None): List[Asset]
 
   /** The IDs of the assets [[getAssetsToPurge]] would read among these now, by the same tests, with no row locked */
   def getIdsToPurge(assetIds: Set[String]): Set[String]
@@ -113,6 +116,9 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
+
+  /** The latest recycle stamp in the repository's Trash, as its UTC wall clock; None where no asset there has one */
+  def getLatestRecycle: Option[java.time.LocalDateTime]
 
   /** Merges the metadata into the asset's, dropping `deletedFields`; how many rows changed */
   def updateMetadata(assetId: String, metadata: UserMetadata, deletedFields: Set[String]): Int

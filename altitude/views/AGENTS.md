@@ -563,6 +563,7 @@ It holds one of two forms (the glossary's **Selection**):
 | `deselect(ids)` | Unpicks them | Ends the all state, with no ID given too |
 | `select(id)` | Picks | Puts an Exclusion back; anything else is selected already |
 | `toggleExclusion(id)` | `toggle`: there is nothing to exclude from | Marks or clears an Exclusion |
+| `exclude(ids)` | Nothing | Marks them as Exclusions, one marked already staying so, and paints the grid in one pass (**Box selection**) |
 | `forget(ids)` | No longer picked | No longer excluded; the all state stays |
 
 - **Select all** is the `#selectAll` button beside the total (**Results title**) and Ctrl/Cmd+A, two ways to one event
@@ -1254,7 +1255,9 @@ well, since nothing brings them back: no purge runs unasked.
 - Its hidden fields are the search's filters, named as the search parameters are (`q`, `folderId`, …), the Exclusions'
   IDs separated by commas (`exceptIds`) when there are any, and for a move its folder (`targetId`: the filters' names
   are taken, and a removal's album or Location is a filter itself). The sort, grouping, layout and paging are no fields.
-  The form posts them as JSON (`hx-json-enc`) to the op's submit route (`BatchOp.submitUrl`). On picked assets the one
+  A purge of a search has two more, a digest of the assets counted and when the latest recycle in the Trash ran
+  (`confirmedDigest`, `recycledUpTo`): its submit takes those assets and none recycled since, or is refused, the dialog
+  staying open (**An operation on a whole search** in `altitude/AGENTS.md`). The page reads neither. The form posts them as JSON (`hx-json-enc`) to the op's submit route (`BatchOp.submitUrl`). On picked assets the one
   field is `assetIds`, which the server writes with the IDs of those still in the Trash, the ones its number counts, and
   the form posts to the same route. The page never writes it (`dialogSubject` fills an empty field alone): a purge
   of the Selection instead could take an asset the dialog left out.
@@ -1790,15 +1793,24 @@ cover a drop zone's share of it.
 (`js/search-results/box-selection.js`, one controller per grid, replaced by the results hydrator; none for the crowded-pin
 panel). The vendored Viselect (`lib/viselect.esm.js`) owns the gesture: the rectangle (`.selection-area`), autoscrolling
 `#content` near its edges, and the list of thumbnails inside. It changes no state, and nothing visible changes during the
-drag. On release the box goes through the `selectedAssets` store only: `reset()` for a replacing box, then `select()` per
-thumbnail. So in the all state (**Selection**) a replacing box ends it, and an adding one puts back the Exclusions under
-it. The hit target is the `.drag-drop` div, and any overlap counts. Rules:
-- A plain drag from empty grid space (padding, gaps, a cell's metadata) replaces the selection; over a thumbnail it is
-  an asset drag. A Shift-drag from anywhere adds; Shift is read on button down, and `dragdrop/assets.js` declines an
-  asset drag while Shift is held (interact's `actionChecker`). A press under 10px of movement is a click.
+drag. On release the box goes through the `selectedAssets` store only (`commitBox`), by the mode the keys held on button
+down gave it (`boxModeOf`). The hit target is the `.drag-drop` div, and any overlap counts.
+
+| Drag | Picked assets | The all state (**Selection**) |
+|---|---|---|
+| Plain, from empty grid space (padding, gaps, a cell's metadata) | Replaces them: `reset()`, then `select()` per thumbnail | The same, which ends it |
+| With Shift, from anywhere | Adds: `select()` per thumbnail | The same, which puts back the Exclusions in the box |
+| With Shift and Ctrl or Cmd, from anywhere | Adds: there is nothing to exclude from | `exclude(ids)`: every asset in the box is an Exclusion |
+
+Rules:
+- The excluding box only ever marks, where a click with the same keys toggles: an asset excluded already stays so, and
+  overlapping boxes do not undo each other. Shift alone puts assets back. Ctrl or Cmd without Shift is a plain drag.
+- A plain drag over a thumbnail is an asset drag, and `dragdrop/assets.js` declines one while Shift is held (interact's
+  `actionChecker`). A press under 10px of movement is a click.
 - Escape (consumed, so `global.js` closes nothing), the context menu, window blur, a hidden page or a replaced grid
   discard the box without touching the selection. The menu matters before any movement too: on a Mac Ctrl+click opens it,
-  and it takes the release, so the box would follow the pointer once it closes. The click after release or cancellation
+  and it takes the release, so the box would follow the pointer once it closes. So there the excluding box is
+  Shift+Cmd, as the click is. The click after release or cancellation
   is swallowed (`click-suppression.js`, as asset drags do).
 - Candidates are snapshotted on release, so a page arriving afterwards changes nothing.
 

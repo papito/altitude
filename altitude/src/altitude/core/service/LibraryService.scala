@@ -1,8 +1,10 @@
 package altitude.core.service
 
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
+import java.time.LocalDateTime
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import org.slf4j.Logger
@@ -485,8 +487,9 @@ class LibraryService(val app: Altitude):
    * `…Matching` ([[moveMatching]], `AlbumService.addMatching`), and so keeps every rule it has for a selection. The search is
    * resolved and its matches are read here, under the tree's turn, in the transaction the operation runs in: the set is the one
    * the search matches as the operation runs, in a page of the results or not and past the cap of a search's total, so an asset
-   * imported since the results were counted is in it too. The assets to leave as they are, the Exclusions, are the query's own
-   * (`SearchQuery.exceptIds`), so a count of the same query leaves them out too. An operation that fails rolls all of it back.
+   * imported since the results were counted is in it too; a purge alone is held to what was counted ([[purgeMatching]]). The
+   * assets to leave as they are, the Exclusions, are the query's own (`SearchQuery.exceptIds`), so a count of the same query
+   * leaves them out too. An operation that fails rolls all of it back.
    *
    * The tree's turn comes before any row lock (**Lock order**), so a caller with a transaction of its own calls this before it
    * locks a row. An operation that takes the turn itself (a move, a restore) already has it; one that takes none for a selection
@@ -627,26 +630,56 @@ class LibraryService(val app: Altitude):
    * Answers how many it marked.
    */
   private def purge(assetIds: Option[Set[String]]): Int =
-    val assetsToPurge = txManager.withTransaction(markForPurging(assetIds))
-    if assetsToPurge.nonEmpty then logger.info(s"Marked ${assetsToPurge.size} assets for purging")
-    queueForPurging(assetsToPurge)
-    assetsToPurge.size
+    purgeMarked(txManager.withTransaction(markForPurging(app.service.asset.getAssetsToPurge(assetIds))))
+
+  /** Hands assets to the purge queue once the transaction that marked them has committed; answers how many there are */
+  private def purgeMarked(assets: List[Asset]): Int =
+    if assets.nonEmpty then logger.info(s"Marked ${assets.size} assets for purging")
+    queueForPurging(assets)
+    assets.size
 
   /**
-   * Purges every asset of the Trash a search matches as the purge runs ([[onMatching]]), as [[purgeSelectedAssets]] does a
-   * selection: marked in the transaction, and handed to the purge queue once it has committed. Answers how many it marked.
+   * How many assets a purge of everything a search matches would take now, with what holds the purge to them once it is confirmed
+   * ([[purgeMatching]]). All of it is read from one snapshot, so no asset counted was recycled later than the time handed on.
    */
-  def purgeMatching(query: SearchQuery, description: Option[String]): Int =
-    val assetsToPurge = onMatching("Purge", query, description)(assetIds => markForPurging(Some(assetIds)))
-    queueForPurging(assetsToPurge)
-    assetsToPurge.size
+  def countPurge(query: SearchQuery): PurgeCount =
+    txManager.asReadOnly {
+      val assetIds = purgeable(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+      // A Trash with no stamped asset is held to a time before any recycle
+      val latestRecycle = app.service.asset.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
+      PurgeCount(assetIds.size, PurgeBound(digestOf(assetIds), latestRecycle))
+    }
+
+  /** One digest for one set of assets, whatever the order its IDs are read in */
+  private def digestOf(assetIds: Iterable[String]): String =
+    Sha256.hex(assetIds.toList.sorted.mkString(",").getBytes(StandardCharsets.UTF_8))
 
   /**
-   * Marks for purging the assets in the Trash, or those of them among the IDs, and takes them out of the recycled stats. From
-   * here they are out of every library operation; the purge queue deletes their files and rows.
+   * Purges the assets of the Trash a search matches ([[onMatching]]), as [[purgeSelectedAssets]] does a selection: marked in the
+   * transaction, and handed to the purge queue once it has committed. Answers how many it marked.
+   *
+   * Nothing brings a purged asset back, so unlike the other operations this one takes the assets counted for its confirmation
+   * ([[countPurge]]) or none. An asset recycled later than the latest recycle in the Trash was then is left there and stops
+   * nothing. Where the rest are not the very assets counted, the purge is refused (`IllegalOperationException`): one counted has
+   * left the Trash or was recycled again, or one not counted has come to match. That one was in the Trash all along (its folder
+   * moved, its Person was merged), or its stamp does not tell that it came later: its recycle had not committed when the Trash
+   * was counted, or the clock was set back.
    */
-  private def markForPurging(assetIds: Option[Set[String]]): List[Asset] =
-    val assets = app.service.asset.getAssetsToPurge(assetIds)
+  def purgeMatching(query: SearchQuery, description: Option[String], confirmed: PurgeBound): Int =
+    purgeMarked(onMatching("Purge", query, description) {
+      assetIds =>
+        val assets = app.service.asset.getAssetsToPurge(Some(assetIds), Some(confirmed.recycledUpTo))
+        if digestOf(assets.map(_.persistedId)) != confirmed.digest then
+          logger.info(s"Purge refused: the ${assets.size} assets it would take are not those counted for it")
+          throw IllegalOperationException(altitude.core.Const.Msg.Err.PURGE_CHANGED)
+        markForPurging(assets)
+    })
+
+  /**
+   * Marks these assets of the Trash, whose rows are locked, for purging and takes them out of the recycled stats. From here they
+   * are out of every library operation; the purge queue deletes their files and rows.
+   */
+  private def markForPurging(assets: List[Asset]): List[Asset] =
     if assets.nonEmpty then
       app.service.asset.updateByQuery(withIds(assets), Map(FieldConst.Asset.IS_PURGED -> true))
 

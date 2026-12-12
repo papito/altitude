@@ -47,7 +47,7 @@ trait WholeSearches { self: IntegrationTestCore =>
     private val withoutText = Option.unless(inTrash)(newAsset(named = "lake.jpg"))
     val left: Set[String] = (List(exclusion, elsewhere, withoutPerson) ++ withoutText).map(_.persistedId).toSet
 
-    private val query = new SearchQuery(
+    val query: SearchQuery = new SearchQuery(
       params = if (inTrash) TRASH else BROWSE,
       text = Option.unless(inTrash)("beach"),
       folderIds = Set(folder.persistedId),
@@ -74,7 +74,7 @@ trait WholeSearches { self: IntegrationTestCore =>
      * Runs the operation on the search and answers what it answers. Of any operation it checks that it is refused beside a
      * description, writing no row; and that it changes nothing about the assets in `left`, the Exclusion among them. Between the
      * count and the operation one more asset comes to match the search: `matches` holds it from then on, so a test that finds all
-     * of `matches` taken shows the operation took what its search matched as it ran, not what was counted.
+     * of `matches` taken shows the operation took what its search matched as it ran, not what was counted. A purge leaves it.
      */
     def run[T](operation: (SearchQuery, Option[String]) => T): T = {
       def rows = testContext.rowsOf(testContext.repository)

@@ -37,11 +37,12 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /**
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
-   * submit sends back as hidden fields, the search's filters and Exclusions and a move's folder. It only reads, and is a POST
-   * because the Exclusions may be too many for a URL. The body names the op (`Api.Field.OP`), the search and its Exclusions
-   * (`BatchOpForm.wholeSearch`), and a move's folder; a search's other parameters (sort, grouping, layout, paging) narrow
-   * nothing and are ignored, so the client sends its search parameters as they are. A map area (`bbox`) narrows whenever it is
-   * sent, in either layout, unlike the map layout of the results, which counts the whole search behind the crowded-pin panel.
+   * submit sends back as hidden fields, the search's filters and Exclusions, a move's folder and what holds a purge to the assets
+   * counted ([[overTrash]]). It only reads, and is a POST because the Exclusions may be too many for a URL. The body names the op
+   * (`Api.Field.OP`), the search and its Exclusions (`BatchOpForm.wholeSearch`), and a move's folder; a search's other
+   * parameters (sort, grouping, layout, paging) narrow nothing and are ignored, so the client sends its search parameters as they
+   * are. A map area (`bbox`) narrows whenever it is sent, in either layout, unlike the map layout of the results, which counts
+   * the whole search behind the crowded-pin panel.
    *
    * A purge's body may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog then counts and
    * hands on those in the Trash ([[overPicked]]).
@@ -63,9 +64,10 @@ class BatchController(using logger: Logger) extends BaseController:
       val op = named.getOrElse(throw ValidationException(s"${Api.Field.OP} names no Batch op"))
       requireAnyOf(request, op.apiValue)(op.anyOf*)
 
-      // A purge alone takes picked assets; a search is read for any other op, which refuses them
-      val picked = if op == BatchOp.Purge then pickedIn(form) else None
-      htmlResponse(picked.map(overPicked).getOrElse(overSearch(op, form)))
+      htmlResponse(op match
+        // A purge alone takes picked assets; a search is read for any other op, which refuses them
+        case BatchOp.Purge => pickedIn(form).map(overPicked).getOrElse(overTrash(form))
+        case _ => overSearch(op, form))
     }
 
   @requireLogin()
@@ -106,7 +108,7 @@ class BatchController(using logger: Logger) extends BaseController:
         case Some(assetIds) => library.purgeSelectedAssets(assetIds)
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
-          library.purgeMatching(search.query, search.scope.description)
+          library.purgeMatching(search.query, search.scope.description, BatchOpForm.purgeBound(form))
       batchOpResponse(BatchCounts(purged))
     }
 
@@ -132,8 +134,8 @@ class BatchController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * An op's submit: `run` acts on what the search of the dialog's hidden fields matches by then, so the numbers answered may be
-   * more or fewer than the dialog stated. A refusal is plain text, and the op has then changed nothing.
+   * The submit of an op but the purge: `run` acts on what the search of the dialog's hidden fields matches by then, so the
+   * numbers answered may be more or fewer than the dialog stated. A refusal is plain text, and the op has then changed nothing.
    */
   private def submitted(op: BatchOp.Confirmed)(run: (ujson.Obj, WholeSearch) => BatchCounts)(using
       request: Request): Response[String] =
@@ -165,7 +167,20 @@ class BatchController(using logger: Logger) extends BaseController:
       exceptIds = Set.empty,
       picked = Some(assetIds.size))
 
-  /** The dialog of an op over the whole search the form names */
+  /**
+   * The dialog of a purge of the whole search of the Trash the form names. Besides the search it hands on what holds the submit
+   * to the assets it counted (`PurgeBound`).
+   */
+  private def overTrash(form: ujson.Obj): Html =
+    val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
+    search.refuseDescription()
+
+    val counted = App.altitude.service.library.countPurge(search.query)
+    logger.debug(s"Dialog of ${BatchOp.Purge.apiValue} over a whole search: ${counted.count} assets")
+    val fields = search.filters ++ BatchOpForm.fieldsOf(counted.bound)
+    htmx.html.batch_confirm_dialog(BatchOp.Purge, counted.count, fields, search.exceptIds)
+
+  /** The dialog of any other op over the whole search the form names */
   private def overSearch(op: BatchOp, form: ujson.Obj): Html =
     val search = BatchOpForm.wholeSearch(form, op)
     search.refuseDescription()

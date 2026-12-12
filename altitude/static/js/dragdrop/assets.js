@@ -24,7 +24,7 @@ const ghostImageInlineSizes = new WeakMap()
 export function bindAssetDragDrop({ dispatch, toTrash }) {
     const assetDraggable = interact("#assets .drag-drop")
 
-    // A Shift-drag is an additive box selection (box-selection.js), so no asset drag starts with Shift
+    // A Shift-drag is a box selection, whatever is held with it (box-selection.js), so no asset drag starts with Shift
     assetDraggable.actionChecker((pointer, event, action) =>
         pointer.shiftKey ? null : action,
     )

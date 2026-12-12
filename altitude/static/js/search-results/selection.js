@@ -193,6 +193,19 @@ export function createSelectedAssetsStore() {
         },
 
         /**
+         * Marks these assets as Exclusions, in one pass over the grid; one marked already stays so. With
+         * picked assets there is nothing to exclude from, and nothing changes
+         */
+        exclude(ids) {
+            if (!this.isAll) {
+                return
+            }
+
+            ids.forEach((id) => this.exclusions.add(id))
+            paintGrid(this)
+        },
+
+        /**
          * Forgets assets that have left the results and taken their cells along: a Batch op must not
          * take a picked one that is no longer shown, and the total no longer counts an excluded one
          */

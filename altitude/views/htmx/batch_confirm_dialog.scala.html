@@ -5,10 +5,11 @@
 
 @* The confirmation of a Batch op on everything a search matches but its Exclusions, or of a purge of picked assets. `count` is
    how many assets the op takes now. `assets` are the fields that say which they are, by name: the search's filters, which the
-   submit sends back with the Exclusions (`exceptIds`), so the server acts on what the search matches by then; or the IDs
-   (`assetIds`) of the picked assets the purge takes, which have no Exclusions. `target` is the folder, album or Location the op
-   names; a move sends its folder back too, while a removal's album or Location is one of the filters. `picked` is how many
-   assets were picked, none over a search: more than `count` where some are no longer in the Trash, which the dialog then says.
+   submit sends back with the Exclusions (`exceptIds`), so the server acts on what the search matches by then, a purge's with what
+   holds it to the assets counted here (`BatchOpForm.fieldsOf`); or the IDs (`assetIds`) of the picked assets the purge takes,
+   which have no Exclusions. `target` is the folder, album or Location the op names; a move sends its folder back too, while a
+   removal's album or Location is one of the filters. `picked` is how many assets were picked, none over a search: more than
+   `count` where some are no longer in the Trash, which the dialog then says.
 
    Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
    dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).

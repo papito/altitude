@@ -227,8 +227,10 @@ _Avoid_: Select everything, Check all, Mark all.
 **Exclusion**:
 An asset taken out of the Selection after Select all without ending it, by a
 Shift+Ctrl+click on its Preview in the grid (Shift+Cmd+click on a Mac), which
-then shows a minus where the check was. The same click, or a plain click on
-the minus, puts it back. A Batch op leaves every excluded asset as it is.
+then shows a minus where the check was, or by a box dragged over several with
+the same keys. The same click, a plain click on the minus, or a box dragged
+with Shift alone puts it back. A Batch op leaves every excluded asset as it
+is.
 Picked assets have none: there an asset is unpicked.
 _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 

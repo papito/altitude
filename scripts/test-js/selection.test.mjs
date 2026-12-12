@@ -1,7 +1,8 @@
 /**
  * The Selection (`createSelectedAssetsStore` and the grid's click listener in
  * `altitude/static/js/search-results/selection.js`), picked assets and Select all's all state with
- * its Exclusions, a group header's checkbox over it
+ * its Exclusions, what a box over the grid does to it
+ * (`altitude/static/js/search-results/box-selection.js`), a group header's checkbox over it
  * (`altitude/static/js/alpine/components/date-group-selectable.js`), what Triage's button offers of it
  * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it
  * (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's elements and the server. The
@@ -51,6 +52,8 @@ const { totalLabel } =
     await import("../../altitude/static/js/common/total-label.js")
 const { bindAssetSelection, createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
+const { boxModeOf, commitBox } =
+    await import("../../altitude/static/js/search-results/box-selection.js")
 const { initDateGroupSelectable } =
     await import("../../altitude/static/js/alpine/components/date-group-selectable.js")
 const { sortOutOfTriage } =
@@ -424,23 +427,86 @@ test("A reset ends the all state with nothing selected or excluded", () => {
     assert.deepEqual(painted(), ["A", "B", "C", "D"])
 })
 
+/** A box released over the cells of these assets, its button having gone down with the keys `held` */
+const box = (assetIds, ...held) =>
+    commitBox(
+        assetIds,
+        boxModeOf({
+            shiftKey: held.includes("Shift"),
+            ctrlKey: held.includes("Ctrl"),
+            metaKey: held.includes("Cmd"),
+        }),
+    )
+
 test("A plain box replaces the all state, and a Shift box puts back the Exclusions under it", () => {
     selection().selectAll()
     selection().toggleExclusion("A")
     selection().toggleExclusion("D")
 
-    // What `box-selection.js` commits for a Shift box over A and B, then a plain one over C
-    for (const id of ["A", "B"]) {
-        selection().select(id)
-    }
+    box(["A", "B"], "Shift")
     assert.equal(selection().isAll, true)
     assert.deepEqual(selection().excludedIds(), ["D"])
 
-    selection().reset()
-    selection().select("C")
+    box(["C"])
     assert.equal(selection().isAll, false)
     assert.deepEqual(selection().toArray(), ["C"])
     assert.deepEqual(painted(), ["A", "B", "C selected", "D"])
+})
+
+for (const modifier of ["Ctrl", "Cmd"]) {
+    test(`In the all state a Shift+${modifier} box excludes every asset under it, those excluded already too`, () => {
+        // Under two Locations, an asset has a cell in each
+        show("A", "B", "C", "A")
+        selection().selectAll()
+        box(["A", "B"], "Shift", modifier)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A", "B"])
+
+        // An overlapping box undoes none of the first, and one over no cell changes nothing
+        thumbnailQueries = 0
+        box(["B", "C"], "Shift", modifier)
+        assert.equal(thumbnailQueries, 1)
+        box([], "Shift", modifier)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A", "B", "C"])
+        assert.deepEqual(painted(), [
+            "A excluded",
+            "B excluded",
+            "C excluded",
+            "A excluded",
+        ])
+
+        box(["A", "C"], "Shift")
+        assert.deepEqual(selection().excludedIds(), ["B"])
+    })
+
+    test(`With picked assets a Shift+${modifier} box picks what is under it, as a Shift box does`, () => {
+        selection().select("A")
+
+        box(["A", "B"], "Shift", modifier)
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["A", "B"])
+        assert.equal(selection().excludedCount, 0)
+    })
+
+    test(`A ${modifier} box with no Shift is a plain one: it replaces what is selected`, () => {
+        selection().selectAll()
+
+        box(["B"], modifier)
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["B"])
+    })
+}
+
+test("Excluding several assets does nothing while assets are picked: there is nothing to exclude from", () => {
+    selection().select("A")
+
+    selection().exclude(["A", "B"])
+
+    assert.deepEqual(selection().toArray(), ["A"])
+    assert.equal(selection().excludedCount, 0)
 })
 
 test("Cells arriving in the grid are painted alone: the picked assets' selected, on every cell of one, the others not", () => {

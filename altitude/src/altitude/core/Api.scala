@@ -42,6 +42,9 @@ object Api:
     // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
     // like, so a target under one of those names would be read as a filter
     val TARGET_ID = "targetId"
+    // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
+    val CONFIRMED_DIGEST = "confirmedDigest"
+    val RECYCLED_UP_TO = "recycledUpTo"
     // A Batch op by its `BatchOp.apiValue`, as a request for its confirmation dialog and that dialog's success detail name it
     val OP = "op"
     val REPO_ID = "repoId"

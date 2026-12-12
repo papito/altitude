@@ -1,5 +1,6 @@
 package altitude.core.unit
 
+import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.Assertion
 import org.scalatest.DoNotDiscover
@@ -11,6 +12,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.ValidationException
+import altitude.core.models.PurgeBound
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.SearchRequestParser
@@ -18,6 +20,7 @@ import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.unit.SearchRequestParserTests.parse
 import altitude.core.util.BatchOp
 import altitude.core.util.SearchQuery
+import altitude.core.util.Sha256
 
 /** What the form of a Batch op acts on, as `BatchOpForm` reads it: a whole search, or picked assets in its place */
 @DoNotDiscover class BatchOpFormTests extends funsuite.AnyFunSuite {
@@ -433,5 +436,54 @@ import altitude.core.util.SearchQuery
     refused(fields.VIEW -> Const.Search.View.TRASHBIN, fields.QUERY_TEXT -> "beach")("Search text does not search the trash")
 
     whole(ofBrowse, "unknown" -> ujson.Arr(1)) shouldBe whole(ofBrowse)
+  }
+
+  test("What holds a purge of a whole search to its count is read from its form as the dialog wrote it, and is never optional") {
+
+    /**
+     * Setup:
+     *
+     * The fields a purge's dialog writes of what it counted, for a latest recycle with microseconds, on the full minute, and of a
+     * Trash with none; and forms with either field left out, malformed or no text.
+     *
+     * Assertions:
+     *
+     * Each is read back as it was written, its time to the microsecond. Every other form is refused naming the field: a purge
+     * held to nothing would take what was not confirmed.
+     *
+     * Edge cases:
+     *
+     * A digest in upper case or a character short is malformed, and so is a time with an offset or in a year past 9999, which a
+     * database may not take.
+     */
+    def form(bound: PurgeBound): Map[String, ujson.Value] =
+      BatchOpForm.fieldsOf(bound).map((name, value) => name -> ujson.Str(value)).toMap
+
+    val digest = Sha256.hex("an ID".getBytes)
+    val bounds = List(
+      LocalDateTime.of(2026, 12, 11, 10, 9, 8, 123456000),
+      LocalDateTime.of(2026, 12, 11, 10, 9),
+      LocalDateTime.of(1970, 1, 1, 0, 0)
+    ).map(PurgeBound(digest, _))
+    for (bound <- bounds) withClue(s"$bound: ")(BatchOpForm.purgeBound(ujson.Obj.from(form(bound))) shouldBe bound)
+
+    val written = form(bounds.head)
+    def refusedFor(name: String, form: Map[String, ujson.Value]): Assertion =
+      intercept[ValidationException](BatchOpForm.purgeBound(ujson.Obj.from(form))).message should include(name)
+    written.keySet shouldBe Set(Api.Field.CONFIRMED_DIGEST, Api.Field.RECYCLED_UP_TO)
+    val malformed = List[ujson.Value](
+      "",
+      "soon",
+      digest.toUpperCase,
+      digest.dropRight(1),
+      "2026-12-11T10:09:08Z",
+      "+10000-01-01T00:00",
+      "-0001-01-01T00:00",
+      5,
+      ujson.Null)
+    for (name <- written.keys) {
+      refusedFor(name, written - name)
+      for (value <- malformed) withClue(s"$name=$value: ")(refusedFor(name, written + (name -> value)))
+    }
   }
 }

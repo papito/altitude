@@ -317,6 +317,8 @@ object Const:
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
       // the assets picked among its results are acted on
       val WHOLE_SEARCH_DESCRIBED = "The results of a description are not acted on as a whole: pick the assets instead"
+      // A purge of a whole search that would take other assets than its confirmation counted
+      val PURGE_CHANGED = "The assets changed since they were counted, so nothing was deleted: search again, then purge"
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
