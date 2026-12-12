@@ -52,8 +52,8 @@ of chosen files or of a whole folder tree, or one scan of a Watch folder that
 found files. Its files land in Triage, or skip it: sorted into one chosen
 folder, or, when the Import keeps their folder structure, into folders that
 mirror it.
-_Avoid_: Batch (a user's selection), Job, Run, Upload when referring to the
-record.
+_Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
+to the record.
 
 **Import file**:
 One file of an Import with its outcome: imported, already in the Library,
@@ -205,9 +205,40 @@ _Avoid_: Bottom pane, Right pane, Secondary pane, Clone.
 The block above the results toolbar naming what the results are scoped to: a
 Person, a folder's path, an album, a Location, a Triage subset (the assets one
 of the Triage summary's counts shows) or the Search text, with the way back to
-the whole result set. A Filtered search's is "Search results" over its Search
-filters.
+the results without that scope. A Filtered search's is "Search results" over
+its Search filters.
 _Avoid_: Header, Banner, Scope bar.
+
+**Selection**:
+The assets a Batch op acts on, in one of two forms: the assets picked in the
+grid, or, after Select all, everything the results hold, shown in the grid or
+not, but its Exclusions. A new search clears it.
+_Avoid_: Batch as a noun for the assets (the op is a Batch op), Result set,
+Marked, Checked.
+
+**Select all**:
+The act, and the button beside the results' total, that makes the Selection
+everything the results hold. Unpicking an asset afterwards ends it: the
+Selection is then the assets shown in the grid, without that one and without
+the Exclusions. A Describe search's results have none: they are selected as
+picked assets alone.
+_Avoid_: Select everything, Check all, Mark all.
+
+**Exclusion**:
+An asset taken out of the Selection after Select all without ending it, by a
+Shift+Ctrl+click on its cell (Shift+Cmd+click on a Mac). Its cell shows a
+yellow minus where the check was. The same click, or a plain click on the
+minus, puts it back. A Batch op leaves every Exclusion as it is. Picked assets
+have none: there an asset is unpicked.
+_Avoid_: Deselected, Skipped, Unchecked, Omitted.
+
+**Batch op**:
+An operation on the Selection: Move, Recycle, Add to album, Remove from album,
+Add to location, Remove from location and Curate Selected; in the Trash, Purge
+and Restore; in Triage, Sort. After Select all every Batch op is confirmed
+first, by a dialog that says how many assets it takes, and Curate Selected is
+not offered; on picked assets only Purge is confirmed, having no way back.
+_Avoid_: Bulk action, Mass action, Batch alone.
 
 **Search text**:
 What the user types into the nav's quick search input, or the Advanced search's
@@ -554,7 +585,7 @@ An image is in at most one Sequence, and a Sequence ends when its last image
 leaves triage or is purged. A kept frame leaves its Sequence when the
 Curation set resolved holds all of that Sequence's frames still out of the
 trash, and a Sequence also ends when its last frame leaves that way.
-_Avoid_: Batch (a user's selection), Burst, Stack, Group, Series.
+_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack, Group, Series.
 
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its
@@ -591,7 +622,7 @@ _Avoid_: Culling, Review.
 **Curation set**:
 The frames being compared: the members of one Sequence still out of the trash,
 the first 100 when it has more, or a selection.
-_Avoid_: Batch (a user's selection before it is curated), Group.
+_Avoid_: Batch (the Selection before it is curated), Group.
 
 **Sequence rail**:
 The column of Curation listing the Sequences it opened to walk, the one on show
