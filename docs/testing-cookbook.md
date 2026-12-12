@@ -522,7 +522,11 @@ hash in a failed insert's lines, the transaction manager's included). Filter by 
 ## JS tests
 
 The browser's modules that need no DOM are tested under Node's built-in runner, in `scripts/test-js/<name>.test.mjs`,
-with no dependency installed. `make test-js` runs them.
+with no dependency installed. `make test-js` runs them. A module that reads a few elements is tested on stand-ins for
+them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
+effects at work; both are in `selection.test.mjs`. It also runs a module that writes through axios (`http/client.js`):
+`globalThis.axios` is set before the import to a stand-in whose requests wait, so a test changes something while one is
+out and then answers it.
 
 ```js
 import { test } from "node:test"

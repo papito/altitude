@@ -1079,6 +1079,69 @@ import altitude.core.util.Util
     }
   }
 
+  test("Results carry the request they answer, and a continuation of them none") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, beach a.jpg and beach b.jpg, searched for "beach" one to a page: on the flat grid, grouped by Location, and in
+     * map layout with a map area.
+     *
+     * Assertions:
+     *
+     * Each first page's fragment carries its request's query string, the map area in map layout included: read back, it names the
+     * parameters as they were sent.
+     *
+     * Edge cases:
+     *
+     * Text with quotes, markup, an ampersand, a plus and a percent sign, which finds nothing: results with no cell carry their
+     * request too. A continuation is the grid's next cells alone, with no request.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        persistUndated("beach a.jpg")
+        persistUndated("beach b.jpg")
+
+        /** The parameters a first page's fragment says it was asked with */
+        def requestOf(page: String): Map[String, String] = {
+          val query = "data-results-request=\"([^\"]*)\"".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+          query.split("&").map(_.split("=", 2).map(java.net.URLDecoder.decode(_, "UTF-8"))).map(pair => pair(0) -> pair(1)).toMap
+        }
+
+        val search = Map(
+          Api.Field.Search.VIEW -> Const.Search.View.DEFAULT,
+          Api.Field.Search.QUERY_TEXT -> "beach",
+          Api.Field.Search.TRIAGED -> "true",
+          Api.Field.Search.SORT -> "filename0",
+          Api.Field.Search.RESULTS_PER_PAGE -> "1"
+        )
+        val unfound = search + (Api.Field.Search.QUERY_TEXT -> "\"harbor <dawn>\" & -dusk + 100%")
+        val grouped = search + (Api.Field.Search.GROUP_BY -> "location")
+        val map = search ++ Map(Api.Field.Search.LAYOUT -> Const.Search.Layout.MAP, Api.Field.Search.BBOX -> "-90,-180,90,180")
+        for (params <- List(search, unfound, grouped, map)) withClue(s"$params: ") {
+          val page = htmlSearch(host, repoId, params)
+          page.statusCode shouldBe 200
+          requestOf(page.text()) shouldBe params
+        }
+
+        for (params <- List(search, grouped)) withClue(s"$params: ") {
+          val cursor = cursorOf(htmlSearch(host, repoId, params).text()).head
+          val next = htmlSearch(
+            host,
+            repoId,
+            params ++ Map(Api.Field.Search.AFTER -> cursor, Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true"))
+          next.statusCode shouldBe 200
+          cursorOf(next.text()) shouldBe empty
+          next.text() should include("beach b.jpg")
+          (next.text() should not).include("data-results-request")
+        }
+    }
+  }
+
   test("Search text with the trash view is a plain-text 400") {
 
     /**

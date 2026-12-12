@@ -257,32 +257,44 @@
   pointer-events: none;
 }
 
-#assets .cell .drag-drop.selected .checkmark::before {
+/* A selected cell's check and an excluded cell's minus, one disc in one place: ::before is the disc, ::after the sign,
+   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one */
+#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::before,
+#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::after {
   content: '';
   position: absolute;
   top: var(--space-4);
   right: var(--space-4);
   width: var(--marker-size);
   height: var(--marker-size);
+}
+
+#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::before {
   border-radius: 50%;
-  /* The disc; ::after draws the check in --theme-on-primary through a mask, since a data URI cannot read a token but a
-     mask's fill can be one */
-  background: var(--theme-primary);
   box-shadow: var(--drop-shadow);
 }
 
-#assets .cell .drag-drop.selected .checkmark::after {
-  content: '';
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-  width: var(--marker-size);
-  height: var(--marker-size);
+#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::after {
   background-color: var(--theme-on-primary);
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E");
   mask-size: 16px 16px;
   mask-position: center;
   mask-repeat: no-repeat;
+}
+
+#assets .cell .drag-drop.selected .checkmark::before {
+  background: var(--theme-primary);
+}
+
+#assets .cell .drag-drop.selected .checkmark::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E");
+}
+
+#assets .cell .drag-drop.excluded .checkmark::before {
+  background: var(--warning-color);
+}
+
+#assets .cell .drag-drop.excluded .checkmark::after {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 11h14v2H5z'/%3E%3C/svg%3E");
 }
 
 /* A field shown opens every cell's strip, but for the TODO row's, which opens only the strips holding a row: an asset with
@@ -498,7 +510,10 @@
   display: none;
 }
 
-/* Hidden while the cell is dragged and while its move is in flight, or the badge blinks back on a successful drop */
+/* Hidden while the cell is dragged and while its move is in flight, or the badge blinks back on a successful drop. The
+   check is hidden by the drag alone */
+#assets .cell .drag-drop.dragging .checkmark,
+#assets .cell.move-pending .drag-drop.excluded .checkmark,
 #assets .cell .drag-drop.dragging .triage-marker,
 #assets .cell.move-pending .drag-drop .triage-marker,
 #assets .cell .drag-drop.dragging .no-date-marker,

@@ -247,7 +247,10 @@ templates it serves, and the contracts a directory listing does not show.
 - `search-results/` — the search, the grid and Asset detail, one behaviour per module. `search.js` is the single entry
   point for every search request: a caller passes only what it knows and the `searchParams` store supplies the rest.
   `cells.js` is tested under Node on stand-ins for the grid's elements (`scripts/test-js/grid-cursor.test.mjs`), so its
-  cursor helpers read nothing but the elements they are given. `metadata-fields.js` (the shown fields as `localStorage`
+  cursor helpers read nothing but the elements they are given. So are `selection.js` and the group headers' checkbox
+  over it (`scripts/test-js/selection.test.mjs`, with Alpine itself): they reach the cells through `cells.js` and a
+  header's siblings alone; the same suite runs `assets/asset-actions.js` against a stand-in for axios, for what each
+  action leaves of the Selection. `metadata-fields.js` (the shown fields as `localStorage`
   keeps them) and `todo-refresh.js` (the TODO rows' refresh queue) are DOM-free and tested under Node
   (`scripts/test-js/triage-todos.test.mjs`), so they stay free of DOM access; `todo-rows.js` reads the rows and swaps
   them into the cells (**TODO row**).
@@ -312,10 +315,10 @@ alone through `startNavPage()` (`js/nav-page.js`). Each page registers exactly o
 
 | Store key | Purpose |
 |---|---|
-| `Const.state.selectedAssets` | Reactive `Set` of selected asset IDs; the one place a selection changes (see **Selection**) |
-| `Const.state.searchParams` | The complete search parameter set, the single source of truth for what is searched (see **Search parameters**) |
+| `Const.state.selectedAssets` | The Selection: the picked assets' IDs, or Select all's all state with its Exclusions; the one place it changes (see **Selection**) |
+| `Const.state.searchParams` | The complete search parameter set, the single source of truth for what is searched, and beside it the search whose results are on show (`countedParams()`; see **Search parameters**) |
 | `Const.state.currentView` | `repository`, `triage` or `trashbin`. Derived from `searchParams.view` and written once at page load: the view changes only by navigating |
-| `Const.state.resultsTotal` | The toolbar total, set from the results fragment's `data-results-total` / `data-results-total-capped`. A capped total reads "10000+" and `decrement` leaves it alone, since it says only that there are more than the cap |
+| `Const.state.resultsTotal` | The toolbar total, set from the results fragment's `data-results-total` / `data-results-total-capped`. A capped total reads "10000+" and `decrement` leaves it alone, since it says only that there are more than the cap. The search it counts is the `searchParams` store's `countedParams()`, set with it, never the rest of that store, which may describe a newer search (**Search parameters**) |
 | `Const.state.sequencesToCurate` | Sequences in Curation's queue (`js/stores/sequences-to-curate.js`). `count` is null until the first answer; only the count endpoint sets it (`refresh`), never client arithmetic, and an older answer never replaces a newer one (see **Curation**) |
 | `Const.state.modal` | The active dialog host, its title and the identity of the displayed open (`js/common/modal.js`, see **Modals**) |
 | `Const.state.imageDetailLoading` | `value`: whether asset detail is loading, which shows its spinner (`js/search-results/detail-navigator.js`) |
@@ -516,10 +519,69 @@ The stores and how a module reaches them: **Alpine.js Stores**.
 
 ### 2. Selection
 An asset cell has no Alpine component. The `selectedAssets` store (`js/search-results/selection.js`) is the one place
-a selection changes: its methods update the ID set and paint every cell of the asset, found through
+the Selection changes: its methods update what it holds and paint every cell of the asset, found through
 `js/search-results/cells.js` (a Location grouping holds an asset once per Location). The grid's delegated click
-listener, box selection and drags all go through the store. The DOM is not reactive, so code that adds or removes
-cells calls `noteGridChange()`, the counter the group headers read.
+listener, box selection, the group headers' checkboxes and drags all change it through the store. The DOM is not
+reactive, so code that adds or removes cells calls `noteGridChange()`, the counter the group headers read. The server
+renders every cell unpainted, so code that adds cells has the store paint them too, and them alone (`paintCells`): a
+page arriving is the one case (**Infinite scroll + lazy load**), since a new search's grid starts with nothing selected.
+Everything else that changes a loaded cell (a TODO row read again, an Edit's new Preview, a metadata field shown or
+hidden) leaves its thumbnail box, and so its paint, in place.
+
+It holds one of two forms (the glossary's **Selection**):
+
+- **Picked assets**: a reactive `Set` of their IDs.
+- **The all state** (`isAll`), which `selectAll()` enters: everything the results hold, shown in the grid or not, but
+  the Exclusions. `selectAll()` clears the Exclusions, also when called in it.
+
+| | Picked assets | The all state |
+|---|---|---|
+| `contains(id)` | It is picked | It is not excluded, whether the grid holds it or not |
+| `toArray()`, `size` | The picked IDs, and how many | Empty and 0, so whoever sends IDs or counts them asks `isAll` first |
+| `excludes(id)`, `excludedIds()`, `excludedCount` | None | The Exclusions, whose IDs go with the search as `exceptIds` |
+| `isEmpty` | Nothing is picked | Always false |
+| `label` | "12 selected" | "All 1234 selected", "All 1234 but 3 selected", "All 10000+ selected": the total is the `resultsTotal` store's |
+| `countLabel`, the drag's badge | "12" | "1234", "1231" with three Exclusions, "10000+" |
+| `toggle(id)` | Picks or unpicks | Ends the all state, or puts an Exclusion back |
+| `deselect(ids)` | Unpicks them | Ends the all state, with no ID given too |
+| `select(id)` | Picks | Puts an Exclusion back; anything else is selected already |
+| `toggleExclusion(id)` | `toggle`: there is nothing to exclude from | Marks or clears an Exclusion |
+| `forget(ids)` | No longer picked | No longer excluded; the all state stays |
+
+- What ends the all state leaves the assets with a cell in the grid picked (`loadedAssetIds()`), without those unpicked
+  and without the Exclusions. `reset()` leaves nothing.
+- The thumbnail box wears `selected` or `excluded`, never both. A change of the whole Selection paints the grid in one
+  pass (`loadedThumbnails()`), not by a query per asset: the grid holds up to 600 cells. `setDragging` dims (`masked`)
+  the cells the drag takes, so no excluded one. The store holds that a drag is on, and the dim is painted with the rest,
+  so it follows a Selection that changes under the drag and reaches a page landing meanwhile. Every drag ends it, whatever
+  the Selection is by then.
+- An asset whose cells leave the grid by a user action leaves the Selection with them: `removeAssetsFromGrid` calls
+  `forget` for the assets it takes off the total. A picked one no longer shown (its Face corrected out of a Person's
+  results) would otherwise be counted and taken by the next Batch op, and an excluded one (dragged to the Trash) would
+  leave the label one short.
+- What an action on given IDs leaves of the Selection is one function's, `unpickTaken` (`js/assets/asset-actions.js`),
+  for every action: the assets it took are unpicked, shown in the grid or not, and what was picked while it ran stays. A
+  move's duplicates, which stay in the Trash, were not taken and stay picked. After Select all it changes nothing: the
+  action took an excluded asset alone, or assets picked before Select all and settled after it, and unpicking those would
+  turn every loaded cell into a picked one, which the next Batch op takes with no confirmation.
+
+What a click on a cell's thumbnail box (`.drag-drop`) does, decided by one listener for the grid (`bindAssetSelection`),
+but for the detail:
+
+| Click | Picked assets | The all state |
+|---|---|---|
+| On the image | Opens Asset detail, by the image's own `hx-trigger`, which Shift turns off | The same |
+| On the image with Shift, or on the check | `toggle` | `toggle`: ends the all state, or puts an Exclusion back |
+| On an excluded cell's minus | There is none | `toggle`: puts the asset back |
+| Anywhere on the box with Shift and Ctrl or Cmd | `toggleExclusion`, which toggles the pick | `toggleExclusion` |
+
+- Either modifier counts on every platform. On a Mac the gesture is Shift+Cmd+click: a browser there turns Ctrl+click
+  into its context menu and reports no click.
+- The check and the minus are one element, `.checkmark`, drawn by `includes/search_results.css` under `selected` and
+  `excluded`: one disc in one place, `--theme-primary` with a check or `--warning-color` with a minus, the sign in
+  `--theme-on-primary` (the minus reads 4.9:1 on its disc in the light theme, 9.5:1 in the dark one). Neither has a label
+  or a title: a cell has no selection by keyboard. A drag hides the dragged thumbnail's, and a move in flight
+  (`move-pending`) an excluded cell's, or the minus would blink back on a cell about to leave the grid.
 
 ### 3. Coordination around native UI
 The `contextMenu` component (`alpine/components/context-menu.js`) wraps the explorer rows' ⋯ menus, the ⚙ View panel
@@ -1081,13 +1143,13 @@ op, the adds too, by `POST /htmx/batch/r/:repoId/dialogs/confirm`. The sort of a
 dialog**).
 
 - The request is a JSON body of texts (why its `htmx.ajax` names a source: **HTMX 4 conventions**): the op by its API value
-  (`op`, `Const.batchOps`), the search params store's `countedParams()`, the Exclusions (`exceptIds`) and `targetId`, a
+  (`op`, `Const.batchOps`), the search whose results are on show (`countedParams()`), the Exclusions (`exceptIds`) and `targetId`, a
   move's folder or, when one is already chosen, an add's album or Location. A member may ask; the server refuses an op the
   account lacks the Permission for.
-- `countedParams()` is the search as the results' total counts it, so the dialog counts what the page says: the
-  parameters the search request sends, by name, but for the map area in map layout. There the area narrows the
-  crowded-pin panel alone and the total behind it is the whole search's, while the dialog route narrows by a `bbox`
-  whenever one is sent, so the store leaves it out. On the grid the area narrows the results and is sent.
+- `countedParams()` of the `searchParams` store is the search as the results' total counts it, so the dialog counts what
+  the page says, and the op takes what the Selection was made over (**Search parameters**, the search on show). Never
+  build the request from the rest of the store: with a search in flight, or after one failed, that is another search than
+  the grid's, whose Exclusions and "All 1234 selected" would then go with it.
 - One match on `BatchOp` in the template words every op: its title (`Const.UI`), what becomes of the assets, the action
   and its color (success for Move, Restore and Sort, warning for Recycle and the two removals, error for Purge). A new op
   is a case there, and a non-exhaustive match warning until it is one.
@@ -1130,7 +1192,7 @@ Triage's button (**Results title**) asks for it when there is no selection; a se
   back."). The action is "Move all 120 out of Triage" ("Move 1 out of Triage" for one), beside Cancel.
 - After a sort no control stands for the button that asked, which has left with the results.
 - The request is `js/listeners/triage.js`'s, into the general modal, with `countedParams()`, so the dialog counts what the
-  button's label names. Its source is the button, which carries `hx-json-enc` for it (`includes/search_results`).
+  button's label names, whatever was searched for since. Its source is the button, which carries `hx-json-enc` for it (`includes/search_results`).
 - A refusal of that request opens nothing and is reported as any failed open is (**Modals**): a description's 409 as a
   warning in the server's words, which the button never asks for, being hidden over a description with no selection;
   anything else (a count past the read time limit) as an error.
@@ -1166,7 +1228,8 @@ reopens the panel for the fragment's `data-results-bbox`. The map ignores `bbox`
 the map behind the panel keeps plotting the whole search.
 
 - `js/fragments/search-results.js` hydrates a fragment inside `#mapPanel` as the panel's grid. It writes the panel's
-  count and leaves the displayed map, the total store, the viewed scope and box selection alone.
+  count and leaves the displayed map, the total store, the search it counts (`countedParams()`), the viewed scope and box
+  selection alone.
 - The panel's continuations stay a plain grid (**Infinite scroll + lazy load**).
 - The server's `HX-Replace-Url` for a panel request says `layout=grid`. `js/listeners/map.js` puts `layout=map` back
   in `htmx:before:history:update` for requests issued from the panel.
@@ -1307,6 +1370,10 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   header the page brought with no cell left under it goes, unless it is the grid's last element holding the cursor for
   the rest of its group. A reloaded spacer's page is not deduplicated: it may overlap the page below, as the window
   allows. The page window's records skip the dropped nodes (`connectedElements`).
+- A page's cells are painted as they land, appended or reloaded into a spacer, on the same settle: selected, excluded or
+  neither, as the `selectedAssets` store holds them (`paintCells`, **Selection**). So a picked or excluded cell whose
+  page was folded or dropped comes back as it was, and after Select all every arriving cell is selected. Only the
+  arriving cells are painted, once the repeated ones are gone.
 - A continuation sends its fragment's `data-results-layout`, `data-results-group-by` and `data-results-group-direction`
   as transient parameters, so the crowded-pin panel's grid stays a plain grid while the store says map.
 - A rejected page shows in the snackbar like any failed request (`js/listeners/htmx-requests.js`). This matters here
@@ -1424,8 +1491,8 @@ lettered in `--success-color`; the style guide's Feedback section shows it in th
   off the `selectedAssets`, `resultsTotal` and `searchParams` stores. With a selection: "Move 12 selected out of
   Triage". With none: "Move all 120 out of Triage", "Move all 10000+ out of Triage" for a capped total and "Move 1 out
   of Triage" for one, the Sort dialog's wording (**Sort dialog**). With no selection it is hidden while the total is
-  zero (the grid's last cell has left) or the search has a description: a likeness ranking is never moved as a whole,
-  so a Describe search's results leave by selection alone.
+  zero (the grid's last cell has left) or the results on show are a description's (`countedParams()`): a likeness ranking
+  is never moved as a whole, so a Describe search's results leave by selection alone.
 - A click announces `Const.events.sortOutOfTriageRequested` (the component's `request`), which
   `js/listeners/triage.js` handles. The selection's sort can answer between two presses, and the button then offers the
   whole results, whose confirmation a press meant for the selection would ask for. So the later clicks of a double
@@ -1527,13 +1594,20 @@ group), so a weaker cell leaves two counts: `decrementDateGroupOf` also walks ba
 The checkbox (`initDateGroupSelectable()`, `js/alpine/components/date-group-selectable.js`):
 - Its set is the group's loaded cells, read off the DOM as the header's following siblings up to the next header. A group
   owns no element, which is what lets a continued group append cells without a header.
-- It selects through the `selectedAssets` store and never fetches unloaded pages. It is checked only when the whole group
-  is loaded and selected, indeterminate otherwise, so a group still scrolling in never reads as fully selected.
+- It selects through the `selectedAssets` store and never fetches unloaded pages. Over picked assets it is checked only
+  when the whole group is loaded and picked, indeterminate with some of it, so a group still scrolling in never reads as
+  fully selected.
+- In the all state (**Selection**) the cells not loaded are selected too: checked, for a group still scrolling in or
+  with no cell loaded as well, and indeterminate once one of its cells is excluded, every loaded one included while the
+  group has more to load. Unchecked means that all of the group is loaded and excluded. Checking it puts the group's
+  Exclusions back. Unchecking it (`deselect` of its loaded cells) ends the all state: the grid's cells stay picked, but
+  for the group's and the Exclusions of other groups.
 - `paint()` is the box's `x-effect`, and `change` calls it again after `toggle()`, since a click that changes neither
   count re-runs no effect. Do not cancel the click: the browser restores a cancelled checkbox's state after Alpine's
   effect microtask, so a `@click.prevent` box would show its pre-click state.
-- Its counts read the store's set and `gridVersion`, which every cell arrival or removal bumps (`noteGridChange()`), so it
-  repaints with no listener; Alpine batches effects, so a box selection repaints each header once.
+- Its counts read what the store holds and `gridVersion`, which every cell arrival or removal bumps
+  (`noteGridChange()`), so it repaints with no listener; Alpine batches effects, so a box selection repaints each header
+  once.
 
 Headers are never selectable (box selection targets `[data-asset-id]`) or draggable and carry no `img` or `.metadata`, so
 lazy loading and metadata visibility skip them. The results hydrator (`js/fragments/search-results.js`) binds every grid
@@ -1547,13 +1621,15 @@ cover a drop zone's share of it.
 panel). The vendored Viselect (`lib/viselect.esm.js`) owns the gesture: the rectangle (`.selection-area`), autoscrolling
 `#content` near its edges, and the list of thumbnails inside. It changes no state, and nothing visible changes during the
 drag. On release the box goes through the `selectedAssets` store only: `reset()` for a replacing box, then `select()` per
-thumbnail. The hit target is the `.drag-drop` div, and any overlap counts. Rules:
+thumbnail. So in the all state (**Selection**) a replacing box ends it, and an adding one puts back the Exclusions under
+it. The hit target is the `.drag-drop` div, and any overlap counts. Rules:
 - A plain drag from empty grid space (padding, gaps, a cell's metadata) replaces the selection; over a thumbnail it is
   an asset drag. A Shift-drag from anywhere adds; Shift is read on button down, and `dragdrop/assets.js` declines an
   asset drag while Shift is held (interact's `actionChecker`). A press under 10px of movement is a click.
-- Escape (consumed, so `global.js` closes nothing), window blur, a hidden page or a replaced grid discard the box
-  without touching the selection. The click after release or cancellation is swallowed (`click-suppression.js`, as asset
-  drags do).
+- Escape (consumed, so `global.js` closes nothing), the context menu, window blur, a hidden page or a replaced grid
+  discard the box without touching the selection. The menu matters before any movement too: on a Mac Ctrl+click opens it,
+  and it takes the release, so the box would follow the pointer once it closes. The click after release or cancellation
+  is swallowed (`click-suppression.js`, as asset drags do).
 - Candidates are snapshotted on release, so a page arriving afterwards changes nothing.
 
 Viselect 3.9.0 re-evaluates the rectangle, and starts its scroll loop, only on `mousemove`, so the controller replays
@@ -2747,8 +2823,9 @@ Folder operations (add, rename, move, delete) use `reloadFolderTree`, which rebu
 
 `js/assets/asset-actions.js` owns the move, recycle, sort, purge, restore and membership flows, and `js/dragdrop/` the
 interact.js bindings; listeners reach them through `app.assetActions` / `app.searchDetailCoordinator`, and `FrontendApp`
-is the composition root that wires them. A recycle and a sort out of Triage end the same way (`assetsLeftView`): the
-cells leave the grid, which lowers the total, the selection is cleared if it was what left, and every count reloads.
+is the composition root that wires them. A recycle, a purge and a sort out of Triage end the same way (`assetsLeftView`):
+the cells leave the grid, which lowers the total, the assets are no longer picked (`unpickTaken`, as after every action;
+**Selection**), and every count reloads.
 A sort (`sortAssets`, `PUT /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the
 snackbar reports ("Moved 12 assets out of Triage", "Moved 1 asset out of Triage"). It can be fewer than were asked,
 since an asset recycled or sorted meanwhile is left out; none of the asked ones is in Triage any longer, so every
@@ -2790,7 +2867,7 @@ The theme colors:
 - `--theme-primary`, the one hue (indigo): the selected tab, the focus ring, selection, drop targets, chips and pins, the
   brand gradient's start, the nav bar's tint. `--theme-primary-text`: the primary as text or a thin edge where the
   primary misses 4.5:1 (the filter chip). `--theme-on-primary`: text and glyphs on the primary fill, dark in the dark
-  theme.
+  theme, and on a semantic color used solid: an excluded cell's minus, Curation's Keep chip.
 - `--theme-secondary`: the supporting surface lifted off the page (a button, a hovered tab, row or menu action, a count
   pill; at 0.5 a toggle group's track).
 - `--theme-accent` (teal): where you are and what to do next: the current nav entry, Triage's stripes, tint and view
@@ -2801,8 +2878,8 @@ The theme colors:
   surface; `-3` lines and secondary text (4.5:1 on the page and the secondary surface); `-4` text. The dark side is out
   of lightness order and `-1` and `-4` hold one value there by design; the style guide flags neither.
 - `--theme-magenta`: the Tint track's magenta end, its one use.
-- Text on a semantic fill or over an image reads `--theme-neutral-4`; on the primary fill `--theme-on-primary`; on the
-  accent fill `--theme-on-accent`.
+- Text on a semantic fill or over an image reads `--theme-neutral-4`; on the primary fill, or a semantic color used
+  solid, `--theme-on-primary`; on the accent fill `--theme-on-accent`.
 
 The other colors:
 
@@ -2827,10 +2904,10 @@ Borders and shadows:
   `--theme-primary-text` at 0.4 around a chip; `--panel-border-color` around or inside a chrome panel;
   `--theme-secondary` on a list's double trace; `--theme-neutral-3` at 0.28 on a ghost cell's dashed hairline (the
   empty state).
-- The shadow tokens: `--drop-shadow` (a modal, a panel, a pin, the checkmark), `--float-shadow` (a floating surface),
-  `--field-focus-shadow`, `--crop-dim-shadow` (dims the stage outside the crop), `--text-shadow` (transparent on the light
-  side), `--box-shadow` (the light line under a panel's edge), and for buttons `--sheen-shadow` (every button's top
-  line), `--soft-shadow` (at rest) and `--lift-shadow` (hovered). A rule lists the ones it draws
+- The shadow tokens: `--drop-shadow` (a modal, a panel, a pin, the check and the minus), `--float-shadow` (a floating
+  surface), `--field-focus-shadow`, `--crop-dim-shadow` (dims the stage outside the crop), `--text-shadow` (transparent
+  on the light side), `--box-shadow` (the light line under a panel's edge), and for buttons `--sheen-shadow` (every
+  button's top line), `--soft-shadow` (at rest) and `--lift-shadow` (hovered). A rule lists the ones it draws
   (`box-shadow: var(--sheen-shadow), var(--soft-shadow)`).
 - No two border or shadow tokens hold one value: a rule writes the token that has the look, and a new value is a new
   look, described here.
@@ -2849,7 +2926,7 @@ Colors derived in a rule:
 - The Edit panel's slider tracks are `:root` gradient tokens (`--edit-track-*`): each end shows what it does to the
   picture, `--theme-neutral-3` at 0; the component sets `--edit-slider-track` on a slider to one.
 - Literals stay only in the SVG data URI of `htmx/view_image_detail_modal.css`, since a data URI cannot read a token;
-  the check of `includes/search_results.css` is a mask, colored by its element's background.
+  the check and the minus of `includes/search_results.css` are masks, colored by their element's background.
 
 Keyboard focus is the `:focus-visible` ring of `core.css`, inset (`outline-offset: -2px`) where a panel clips its rows.
 The browser withholds it after a pointer, including the focus a closing dialog returns, so no rule removes an outline
@@ -2994,12 +3071,29 @@ Every search request goes through **one** function, `runSearch` in `js/search-re
 the explorer, the Search input, the Sort, Group and layout menus, continuous scroll, the detail modal's page at the
 end of the grid. A caller passes only the parameter it knows; the `searchParams` store supplies the rest. Nothing else
 builds a URL for `/htmx/search/r/:repoId`; other URLs built from the store (the map's cells in `map-view.js`, a
-navigation to Browse, the Triage-only notice's link through `allResultsQueryString`) use its `toQueryString`, and the body
-of a request for a Batch op's dialog (`countedParams`) is read off it, so they carry the same parameters.
+navigation to Browse, the Triage-only notice's link through `allResultsQueryString`) use its `toQueryString`, so they carry
+the same parameters.
 
 `js/stores/search-params.js` owns the parameters (`DEFAULTS`, in serialization order) and every rule for combining
 them; its comments are the detailed spec. The store holds no position: a search starts at its first page, and a later
 page is one request's `after` cursor.
+
+**The search on show.** The store says what was last asked for, which is not always what the page shows: `runSearch` writes
+the parameters before it sends the request, so a search in flight, one that failed and one htmx dropped (it keeps one
+request waiting behind the one out) leave the store ahead of the grid and its total. `countedParams()` is the search whose
+results are on show, as their total counts it. Whatever acts on everything the total counts sends this one: the dialog of
+every Batch op on the whole results (**Batch op confirmation**), Triage's button (**Results title**).
+
+- It answers the parameters of the request that brought the results, by name, each a text, in an object of the caller's
+  own; nothing (`{}`) before the first results land.
+- `includes/search_results` writes that request's query string on the fragment (`data-results-request`), and the results
+  hydrator hands it to the store (`resultsLanded`) as it sets the `resultsTotal` store, so the two always speak of the
+  same results. It is never taken from the store as results land, which may describe a newer search by then.
+- Only a results fragment in the page's own pane sets it. A continuation and a reloaded page are no fragment, and the
+  crowded-pin panel's leaves it alone, as it leaves the total (**Crowded-pin panel**).
+- In map layout it has no `bbox`: the area narrows the crowded-pin panel alone and the total behind it is the whole
+  search's, while the Batch op routes narrow by a `bbox` whenever one is sent. On the grid the area narrows the results
+  and stays.
 
 **Places and `CLEARS`.** The five places (`PLACES`) are a folder, a person, an album, a Location and a Triage subset.
 Choosing one clears the other four, and a view clears all five. Search text (`q`) is one more place, the whole of the

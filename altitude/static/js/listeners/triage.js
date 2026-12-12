@@ -44,12 +44,13 @@ export function registerTriageListeners(app) {
                 return
             }
 
-            // The dialog counts the search the button's total counts, and its submit sends the
-            // search's filters back, so the server sorts what the search matches by then. A search
-            // the server will not sort whole (one with a description) opens no dialog: its refusal
-            // is reported as a failed open is. The button is the source, as it declares the JSON
-            // body (`hx-json-enc`) and holds no field: with no source htmx takes the target for it,
-            // and would send the fields of the dialog last opened there with these
+            // The dialog counts the search the button's total counts, whatever was asked for since,
+            // and its submit sends the search's filters back, so the server sorts what the search
+            // matches by then. A search the server will not sort whole (one with a description)
+            // opens no dialog: its refusal is reported as a failed open is. The button is the
+            // source, as it declares the JSON body (`hx-json-enc`) and holds no field: with no
+            // source htmx takes the target for it, and would send the fields of the dialog last
+            // opened there with these
             htmx.ajax(
                 "POST",
                 `/htmx/batch/r/${app.context.getRepoId()}/dialogs/confirm`,

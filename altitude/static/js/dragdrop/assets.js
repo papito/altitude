@@ -115,14 +115,6 @@ function onDragStart(event) {
     target.classList.add("dragging")
 
     if (!selectedAssetsStore.isEmpty && selectedAssetsStore.contains(assetId)) {
-        const checkmark = target.querySelector(".checkmark")
-
-        if (checkmark) {
-            checkmark.style.display = "none"
-            const cloneCheckmark = clone.querySelector(".checkmark")
-            cloneCheckmark.style.display = "flex"
-        }
-
         const countBadge = document.createElement("div")
         target.appendChild(countBadge)
 
@@ -137,7 +129,7 @@ function onDragStart(event) {
         countBadge.style.width = `${imgRect.width}px`
         countBadge.style.height = `${imgRect.height}px`
         countBadge.className = "drag-count-badge"
-        countBadge.textContent = selectedAssetsStore.size
+        countBadge.textContent = selectedAssetsStore.countLabel
 
         selectedAssetsStore.setDragging(true)
 
@@ -149,7 +141,6 @@ function onDragStart(event) {
 function onDragEnd(event) {
     const target = event.target
 
-    const assetId = event.target.getAttribute(Const.attributes.assetId)
     const imgElement = target.querySelector("img")
 
     imgElement.style.opacity = "1"
@@ -169,16 +160,8 @@ function onDragEnd(event) {
     imgElement.style.height = inlineSize?.height ?? ""
     ghostImageInlineSizes.delete(imgElement)
 
-    const checkmark = target.querySelector(".checkmark")
-    if (checkmark) {
-        checkmark.style.display = "block"
-    }
-
-    const selectedAssetsStore = Alpine.store(Const.state.selectedAssets)
-
-    if (selectedAssetsStore.contains(assetId)) {
-        selectedAssetsStore.setDragging(false)
-    }
+    // Whatever the Selection is by now: an earlier action can have unpicked the dragged asset meanwhile
+    Alpine.store(Const.state.selectedAssets).setDragging(false)
 
     target.classList.remove("dragging")
 

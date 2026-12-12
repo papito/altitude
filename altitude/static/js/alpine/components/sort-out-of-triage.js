@@ -19,10 +19,11 @@ export function sortOutOfTriage() {
                 return true
             }
 
-            return (
-                Alpine.store(Const.state.resultsTotal).count > 0 &&
-                Alpine.store(Const.state.searchParams).describe === null
-            )
+            const { describe } = Alpine.store(
+                Const.state.searchParams,
+            ).countedParams()
+
+            return Alpine.store(Const.state.resultsTotal).count > 0 && !describe
         },
 
         /** The whole results' wording is the confirmation dialog's (`htmx/batch_confirm_dialog`), a capped total with its "+" */

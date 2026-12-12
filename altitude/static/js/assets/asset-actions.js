@@ -100,15 +100,16 @@ export function createAssetActions({
     /**
      * The one place an asset's cells leave the grid on a user action (a page's repeated cells are dropped as
      * it lands, `dropRepeatedCells` in `infinite-scroll.js`). Each cell leaves its group's header count, but the footer
-     * total counts assets, so it drops by one per asset that had a cell. The next page's cursor stays in
-     * the grid when its cell leaves (`keepingCursor`); a grid left empty with pages still to load is
-     * searched again. So are results whose last match left: what the server renders for a search
-     * that finds nothing (the empty state among it) replaces a title, a toolbar and a
-     * Triage row that speak of assets no longer there.
+     * total counts assets, so it drops by one per asset that had a cell. The asset leaves the
+     * Selection with its cells, picked or excluded (`forget`): the search no longer matches it. The
+     * next page's cursor stays in the grid when its cell leaves (`keepingCursor`); a grid left empty
+     * with pages still to load is searched again. So are results whose last match left: what the
+     * server renders for a search that finds nothing (the empty state among it) replaces a title, a
+     * toolbar and a Triage row that speak of assets no longer there.
      */
     function removeAssetsFromGrid(assetIds) {
         const resultsTotal = Alpine.store(Const.state.resultsTotal)
-        let removedCount = 0
+        const removedIds = []
 
         const removeCells = () => {
             for (const assetId of assetIds) {
@@ -121,7 +122,7 @@ export function createAssetActions({
                     decrementDateGroupOf(cellEl)
                     cellEl.remove()
                 }
-                removedCount++
+                removedIds.push(assetId)
             }
         }
 
@@ -129,15 +130,16 @@ export function createAssetActions({
         const gridEl = document.getElementById("assets")
         const continues = !gridEl || keepingCursor(gridEl, removeCells)
 
-        if (removedCount > 0) {
+        if (removedIds.length > 0) {
+            selectedAssets().forget(removedIds)
             selectedAssets().noteGridChange()
-            resultsTotal.decrement(removedCount)
+            resultsTotal.decrement(removedIds.length)
         }
 
         // A capped total never reaches zero here: emptying more than the cap takes a whole-search
         // sort, which searches again itself
         const isEmptied =
-            removedCount > 0 &&
+            removedIds.length > 0 &&
             !resultsTotal.isCapped &&
             resultsTotal.count === 0
 
@@ -170,25 +172,25 @@ export function createAssetActions({
         return !destFolder.isDescendantOrSelf(viewedFolderId)
     }
 
-    function shouldResetSelectedAssets(assetIds) {
-        return (
-            assetIds.length > 1 ||
-            (assetIds.length === 1 && selectedAssets().contains(assetIds[0]))
-        )
+    /**
+     * What every action leaves of the Selection: the assets it took are no longer picked, with a cell
+     * in the grid or not, and what was picked while it ran stays. After Select all it changes nothing:
+     * the action took an excluded asset alone, or started on picked assets before Select all, and
+     * unpicking those would end it, leaving every loaded cell picked
+     */
+    function unpickTaken(assetIds) {
+        if (!selectedAssets().isAll) {
+            selectedAssets().deselect(assetIds)
+        }
     }
 
     /**
-     * What follows once assets have left the view the grid shows (a recycle, a sort out of Triage):
-     * their cells leave the grid, the selection is cleared if it was what left, and every count
-     * reloads
+     * What follows once assets have left the view the grid shows (a recycle, a purge, a sort out of
+     * Triage): their cells leave the grid, they are no longer picked, and every count reloads
      */
     function assetsLeftView(assetIds) {
         removeAssetsFromGrid(assetIds)
-
-        if (shouldResetSelectedAssets(assetIds)) {
-            selectedAssets().reset()
-        }
-
+        unpickTaken(assetIds)
         refreshCounts({ assetIds })
     }
 
@@ -227,11 +229,7 @@ export function createAssetActions({
             }
 
             // The duplicates stay in the trash and stay selected, to be dealt with next
-            if (duplicates.length > 0) {
-                moved.forEach((id) => selectedAssets().deselect(id))
-            } else if (shouldResetSelectedAssets(assetIds)) {
-                selectedAssets().reset()
-            }
+            unpickTaken(moved)
 
             // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
             refreshCounts({ assetIds: moved })
@@ -302,9 +300,7 @@ export function createAssetActions({
             } permanently deleted`
             showSuccessSnackBar(successMessage)
 
-            removeAssetsFromGrid(assetIds)
-            selectedAssets().reset()
-            refreshCounts({ assetIds })
+            assetsLeftView(assetIds)
         } catch (error) {
             showErrorSnackBar(
                 `Error purging assets: ${getHttpErrorMessage(error)}`,
@@ -327,7 +323,7 @@ export function createAssetActions({
             reportRestore(response.data)
 
             removeAssetsFromGrid(response.data.restored)
-            selectedAssets().reset()
+            unpickTaken(assetIds)
             refreshCounts({ assetIds: response.data.restored })
         } catch (error) {
             showErrorSnackBar(
@@ -372,10 +368,7 @@ export function createAssetActions({
             )
             reportAddedToAlbum({ albumId, added: response.data.added })
 
-            if (shouldResetSelectedAssets(assetIds)) {
-                selectedAssets().reset()
-            }
-
+            unpickTaken(assetIds)
             reloadAlbumCounts()
         } catch (error) {
             showErrorSnackBar(
@@ -398,7 +391,7 @@ export function createAssetActions({
             )
 
             removeAssetsFromGrid(assetIds)
-            selectedAssets().reset()
+            unpickTaken(assetIds)
             reloadAlbumCounts()
         } catch (error) {
             showErrorSnackBar(
@@ -439,9 +432,7 @@ export function createAssetActions({
             )
             reportAddedToLocation({ locationId, added: response.data.added })
 
-            if (shouldResetSelectedAssets(assetIds)) {
-                selectedAssets().reset()
-            }
+            unpickTaken(assetIds)
 
             // Their cells stay, in a Triage subset too: an asset in its first Location loses No Location
             reloadLocationCounts({ assetIds })
@@ -466,7 +457,7 @@ export function createAssetActions({
             )
 
             removeAssetsFromGrid(assetIds)
-            selectedAssets().reset()
+            unpickTaken(assetIds)
             reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(

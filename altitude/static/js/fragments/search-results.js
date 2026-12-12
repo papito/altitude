@@ -21,8 +21,9 @@ import { ensureViewSettingsControl } from "../search-results/view-settings-contr
  * map shell instead of `#assets`.
  *
  * The crowded-pin map panel loads the same fragment into `#mapPanelContent`: there it leaves the
- * displayed map, its total and the viewed scope alone, reports its count to the panel, scrolls in the
- * panel, and gets no box selection (the gesture is bound to the `#content` pane).
+ * displayed map, its total with the search that counts, and the viewed scope alone, reports its count to
+ * the panel, scrolls in the panel, and gets no box selection (the gesture is bound to the `#content`
+ * pane).
  */
 export function hydrateSearchResultsFragment({ fragmentEl }) {
     const contentElement = document.getElementById("content")
@@ -43,6 +44,9 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
         disposeMapView()
 
         Alpine.store(Const.state.resultsTotal).set(total, isTotalCapped)
+        Alpine.store(Const.state.searchParams).resultsLanded(
+            fragmentEl.dataset.resultsRequest,
+        )
         syncViewedScope(fragmentEl)
         ensureViewSettingsControl(fragmentEl)
         bindStickyOffsets({ fragmentEl })

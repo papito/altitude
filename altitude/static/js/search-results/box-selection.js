@@ -11,8 +11,9 @@ import {
  * Viselect owns the gesture (the rectangle, autoscroll of `#content`, the list of thumbnails inside)
  * but holds no selection state; on release this module commits its list through the `selectedAssets`
  * store. A plain drag from empty grid space replaces the selection; a Shift-drag from anywhere,
- * thumbnails included, adds to it, Shift being read when the button goes down. Escape, window blur, a
- * hidden page or a replaced grid discard the box. One controller exists per displayed grid.
+ * thumbnails included, adds to it, Shift being read when the button goes down. Escape, the context
+ * menu, window blur, a hidden page or a replaced grid discard the box. One controller exists per
+ * displayed grid.
  */
 
 const AUTOSCROLL_EDGE_PX = 32
@@ -130,6 +131,12 @@ function createBoxSelection({ assetsElement, contentElement }) {
                 endGesture()
             }
         })
+
+        // A press that opens the context menu (Ctrl+click on a Mac) may never see its `mouseup`, which
+        // the menu takes; the box would then follow the pointer once the menu closes
+        listen(document, "contextmenu", () =>
+            cancelGesture("context menu opened"),
+        )
     }
 
     function startDragging() {
@@ -271,10 +278,10 @@ function createBoxSelection({ assetsElement, contentElement }) {
         candidates.forEach((el) => store.select(el.dataset.assetId))
 
         console.debug(
-            "Box selection: %d thumbnails in the box, additive: %s, selected now: %d",
+            "Box selection: %d thumbnails in the box, additive: %s, now: %s",
             candidates.length,
             additive,
-            store.size,
+            store.label,
         )
     }
 

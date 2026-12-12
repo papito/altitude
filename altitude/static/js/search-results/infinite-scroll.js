@@ -29,6 +29,10 @@ import { runSearch } from "./search.js"
  * Sequence's first capture moved by a move, a merge or an Undo putting a Pick back, or a Pick Curation
  * cleared now matching under No sequence.
  *
+ * The server knows nothing of the Selection, so a page's cells are painted from its store as they land,
+ * appended or reloaded into a folded page's spacer: a picked or excluded cell that left with its page
+ * comes back as it was, and after Select all every new one arrives selected.
+ *
  * A continuation is sent with the layout and grouping its results fragment was rendered with, not the
  * store's: the crowded-pin panel's grid is a plain grid while the store says map.
  */
@@ -209,7 +213,8 @@ export function renderedGridParamsOf(cellEl) {
 
 /**
  * Watches the grid's last cell and those of the pages appended to it. A page arriving is the one
- * moment cells enter the grid, so the selection store is told then, for group headers to recount.
+ * moment cells enter the grid, so the selection store is told then: it paints them, and the group
+ * headers recount.
  */
 export function bindInfiniteScroll({ assetsElement }) {
     const observer = getNextPageObserver()
@@ -226,13 +231,18 @@ export function bindInfiniteScroll({ assetsElement }) {
             if (pendingPageLoads.has(event.target)) {
                 dropRepeatedCells(assetsElement, nodes)
             }
-            nodes
-                .filter((node) => node.isConnected)
-                .forEach((node) => {
-                    observeLastCell({ root: node, observer })
-                })
+            const landedEls = nodes.filter(
+                (node) => node instanceof Element && node.isConnected,
+            )
+            landedEls.forEach((el) => {
+                observeLastCell({ root: el, observer })
+            })
 
-            Alpine.store(Const.state.selectedAssets).noteGridChange()
+            const selectedAssets = Alpine.store(Const.state.selectedAssets)
+            selectedAssets.paintCells(
+                landedEls.filter((el) => el.classList.contains(CELL_CLASS)),
+            )
+            selectedAssets.noteGridChange()
         })
     }
 
@@ -292,10 +302,6 @@ export function observeContinuationCell(cellEl) {
  * cursor too, but the page it leads to is already there.
  */
 function observeLastCell({ root, observer }) {
-    if (!(root instanceof Element)) {
-        return
-    }
-
     const cellEls = root.matches(CONTINUATION_SELECTOR)
         ? [root]
         : root.querySelectorAll(CONTINUATION_SELECTOR)

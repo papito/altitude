@@ -431,9 +431,28 @@ export function serializeSearchParams(params, overrides = {}) {
     return query.toString()
 }
 
+/**
+ * The search `query` asked the results route for, as its results' total counts it: each parameter by
+ * name, its value a text. On the map the map area narrows the crowded-pin panel alone, the results
+ * behind it counting the whole search, so it is left out there; on the grid it narrows the results and
+ * stays.
+ */
+function countedParamsOf(query) {
+    const params = Object.fromEntries(new URLSearchParams(query))
+
+    if (params.layout === Const.search.layout.map) {
+        delete params.bbox
+    }
+
+    return params
+}
+
 export function createSearchParamsStore() {
     return {
         ...DEFAULTS,
+
+        // What `countedParams` answers, none until the first results land
+        counted: {},
 
         /**
          * The browser URL is authoritative exactly once, on page load; after that the store is. A
@@ -555,17 +574,22 @@ export function createSearchParamsStore() {
         },
 
         /**
-         * This search as the results count it, for what acts on everything the total counts (a
-         * Batch op's confirmation dialog): each parameter the search request sends, by name, its
-         * value a text, for a request whose body holds them. On the map the map area narrows the
-         * crowded-pin panel alone, the results behind it counting the whole search, so it is left
-         * out there; on the grid it narrows the results and stays.
+         * The results of the search `query` asked for are on show from now on. The results hydrator
+         * says so as it sets their total (`fragments/search-results.js`), with the query their
+         * fragment carries, since by then the store may describe a newer search.
+         */
+        resultsLanded(query) {
+            this.counted = countedParamsOf(query)
+        },
+
+        /**
+         * The search whose results are on show, as their total counts it, for what acts on everything
+         * the total counts (a Batch op's confirmation dialog) and a request whose body holds its
+         * parameters. The rest of the store is the search last asked for: the same one, but while a
+         * newer search is in flight and after one that failed.
          */
         countedParams() {
-            const query = this.toQueryString(
-                this.showsMap() ? { bbox: null } : {},
-            )
-            return Object.fromEntries(new URLSearchParams(query))
+            return { ...this.counted }
         },
 
         /**
