@@ -805,7 +805,8 @@ function actionsIn(view) {
 
 /**
  * Each action on given assets: the view it is taken in, its call, the server's answer, and whether the
- * cells of the assets it took leave the grid
+ * cells of the assets it took leave the grid. A purge's request is its dialog's, whose answer the listener
+ * hands to `assetsLeftView`
  */
 const ACTIONS = [
     {
@@ -841,7 +842,10 @@ const ACTIONS = [
     {
         name: "A purge",
         view: "trashbin",
-        act: (actions, assetIds) => actions.purgeAssets({ assetIds }),
+        act: async (actions, assetIds) => {
+            await request()
+            actions.assetsLeftView(assetIds)
+        },
         answer: () => ({}),
         leaves: true,
     },

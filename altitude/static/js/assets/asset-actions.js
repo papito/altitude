@@ -369,24 +369,6 @@ export function createAssetActions({
         }
     }
 
-    async function purgeAssets({ assetIds }) {
-        const payload = { assetIds }
-
-        try {
-            await http.delete(`/api/asset/r/${context.getRepoId()}/purge`, {
-                data: payload,
-            })
-
-            showSuccessSnackBar(purged(pickedAssets(assetIds)))
-
-            assetsLeftView(assetIds)
-        } catch (error) {
-            showErrorSnackBar(
-                `Error purging assets: ${getHttpErrorMessage(error)}`,
-            )
-        }
-    }
-
     /**
      * An asset whose content was imported again after it was recycled stays in the trash, so only
      * the restored cells leave the grid.
@@ -550,10 +532,10 @@ export function createAssetActions({
     return {
         refreshCounts,
         removeAssetsFromGrid,
+        assetsLeftView,
         moveAssets,
         recycleAssets,
         sortAssets,
-        purgeAssets,
         restoreAssets,
         addAssetsToAlbum,
         reportAddedToAlbum,

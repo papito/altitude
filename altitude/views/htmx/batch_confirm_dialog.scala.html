@@ -3,10 +3,15 @@
 @import altitude.core.RequestContext
 @import altitude.core.util.BatchOp
 
-@* The confirmation of a Batch op on everything a search matches but its Exclusions. `count` is how many assets that is now.
-   `assets` are the fields that say which they are, by name: the search's filters, which the submit sends back with the
-   Exclusions (`exceptIds`), so the server acts on what the search matches by then. `target` is the folder, album or Location
-   the op names; a move sends its folder back too, while a removal's album or Location is one of the filters.
+@* The confirmation of a Batch op on everything a search matches but its Exclusions, or of a purge of picked assets. `count` is
+   how many assets the op takes now. `assets` are the fields that say which they are, by name: the search's filters, which the
+   submit sends back with the Exclusions (`exceptIds`), so the server acts on what the search matches by then; or the IDs
+   (`assetIds`) of the picked assets the purge takes, which have no Exclusions. `target` is the folder, album or Location the op
+   names; a move sends its folder back too, while a removal's album or Location is one of the filters. `picked` is how many
+   assets were picked, none over a search: more than `count` where some are no longer in the Trash, which the dialog then says.
+
+   With none of the picked assets left there is nothing to submit, yet the results on show still hold them, picked, so closing
+   the dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).
 
    The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
    cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
@@ -19,7 +24,8 @@
   count: Int,
   assets: Seq[(String, String)],
   exceptIds: Set[String],
-  target: Option[BatchOp.Target] = None
+  target: Option[BatchOp.Target] = None,
+  picked: Option[Int] = None
 )
 
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
@@ -33,6 +39,20 @@
 
 @* What a move says besides when its search is of the Trash, and nothing otherwise *@
 @leaving(words: String) = @{ if (assets.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)) s" $words" else "" }
+
+@* What a purge says besides of the picked assets it leaves out, and nothing otherwise *@
+@leftOut = @{
+  picked.map(_ - count).filter(_ > 0).fold("") {
+    left => s" $left of the ${picked.get} you picked ${if (left == 1) "is" else "are"} no longer in the Trash."
+  }
+}
+
+@* What a purge says over no asset *@
+@nothingToPurge = @{ picked match {
+  case None => "There is nothing to delete."
+  case Some(1) => "The asset you picked is not in the Trash any more."
+  case _ => "None of the assets you picked is in the Trash any more."
+} }
 
 @* The success detail the dialog declares, which the submit's answer adds its numbers to: the op, and what its target is called, so
    the page can name it once the dialog is gone, whatever the explorer shows; nothing of the root folder's stored name *@
@@ -56,6 +76,7 @@
       data-app-dialog-kind="batch-confirm"
       data-app-success-event="BATCH_OP_DONE_EVENT"
       data-app-success-detail='@successDetail'
+      @if(count == 0 && picked.nonEmpty) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{ op.submitUrl(RequestContext.getRepository.persistedId) }"
@@ -107,9 +128,9 @@
   case BatchOp.Purge =>
     worded(
       title = Const.UI.PURGE_ASSETS_DIALOG_TITLE,
-      none = "There is nothing to delete.",
-      one = "1 asset is deleted permanently. Nothing brings it back.",
-      many = s"$count assets are deleted permanently. Nothing brings them back.",
+      none = nothingToPurge,
+      one = "1 asset is deleted permanently. Nothing brings it back." + leftOut,
+      many = s"$count assets are deleted permanently. Nothing brings them back." + leftOut,
       action = s"Delete $all permanently",
       color = "error")
   case BatchOp.RemoveFromAlbum =>

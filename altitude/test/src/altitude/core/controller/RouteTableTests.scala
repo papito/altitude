@@ -273,6 +273,17 @@ import scala.annotation.tailrec
     )
   }
 
+  /**
+   * The probe of a route of a purge with one of the other repository's recycled assets picked and no search, beside an asset of
+   * the first repository that is not in the Trash
+   */
+  private def pickedPurgeProbe(fx: Fixtures, named: Map[String, String] = Map.empty): Probe =
+    Probe(
+      200,
+      body = text(named + (Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}")),
+      why = "a purge of picked assets leaves out those that are not in the repository's Trash, and its dialog counts none"
+    )
+
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
 
   // Account management reaches every account, and gives Libraries of the whole instance
@@ -709,8 +720,8 @@ import scala.annotation.tailrec
           ))
     }.forMembers,
     probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
-    // Batch ops on a whole search. The dialog's Permission is that of the op the body names, which no decorator reads, so the
-    // gate is the member's and the route checks the op's Permissions itself (`BatchControllerTests`)
+    // Batch ops on a whole search, and a purge of picked assets. The dialog's Permission is that of the op the body names, which
+    // no decorator reads, so the gate is the member's and the route checks the op's Permissions itself (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
@@ -722,7 +733,8 @@ import scala.annotation.tailrec
             Probe(404, body = text(of(BatchOp.Move, Api.Field.TARGET_ID -> fx.folder))),
             Probe(404, body = text(of(BatchOp.AddToAlbum, Api.Field.TARGET_ID -> fx.album))),
             Probe(404, body = text(of(BatchOp.AddToLocation, Api.Field.TARGET_ID -> fx.location))),
-            Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category)))
+            Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
+            pickedPurgeProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue))
           )
     }.forMembers,
     probed(POST, "/htmx/batch/r/:repoId/move") {
@@ -734,7 +746,8 @@ import scala.annotation.tailrec
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/restore")(fx => wholeSearchProbes(fx, ofTrash))
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
-    probed(POST, "/htmx/batch/r/:repoId/purge")(fx => wholeSearchProbes(fx, ofTrash)).needs(Permission.Purge),
+    probed(POST, "/htmx/batch/r/:repoId/purge")(fx => wholeSearchProbes(fx, ofTrash) :+ pickedPurgeProbe(fx))
+      .needs(Permission.Purge),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
       fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),
@@ -1303,8 +1316,8 @@ import scala.annotation.tailrec
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
      * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
-     * does in a Batch op on a whole search, among its Exclusions too, and in its dialog, a folder move to a foreign parent (400),
-     * and pages that do not read the ID.
+     * does in a Batch op on a whole search, among its Exclusions too, and in its dialog, a purge of picked assets and its dialog,
+     * which take none of them, a folder move to a foreign parent (400), and pages that do not read the ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 

@@ -117,7 +117,8 @@ export const Const = {
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
         // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`) and `detail.name` its folder,
         // album or Location (none for the root folder), and the server adds how many assets it took (`detail.taken`) and how many
-        // it left in the Trash as duplicates (`detail.duplicates`)
+        // it left in the Trash as duplicates (`detail.duplicates`). What it was of is `detail.search`, or for a purge of picked
+        // assets their `detail.assetIds`
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",

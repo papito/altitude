@@ -108,10 +108,10 @@
       <div id="content"></div>
     </main>
 
-    @* The second copy of the Batch ops. htmx issues the request for their confirmation dialog from here, whatever started the
-       op (`requestBatchOpDialog` of js/assets/batch-op.js): the footer stays while the results and their controls come and go.
-       The body is JSON, and a request made while one is out takes its place. It holds no named field, which htmx would send
-       along with every such request *@
+    @* The second copy of the Batch ops. htmx issues every request for their confirmation dialog from here, over the results on
+       show and on picked assets alike, whatever started the op (`requestConfirmation` of js/assets/batch-op.js): the footer
+       stays while the results and their controls come and go. The body is JSON, and a request made while one is out takes its
+       place. It holds no named field, which htmx would send along with every such request *@
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
       @includes.html.batch_ops(view = current)
     </footer>

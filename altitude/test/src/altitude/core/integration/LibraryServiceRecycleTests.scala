@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
@@ -261,6 +262,62 @@ import altitude.core.util.SearchQuery
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(1, Seconds))) {
       testApp.service.asset.queryAll(new Query()).records.map(_.persistedId).toSet shouldBe search.left
     }
+  }
+
+  test("A purge of picked assets takes those of them in the Trash, answers how many, and names them beforehand as it acts") {
+
+    /**
+     * Setup:
+     *
+     * Three assets in the Trash, two of them picked, with a live asset, one already marked for purging, an ID of no asset and the
+     * asset a second repository holds in its Trash.
+     *
+     * Assertions:
+     *
+     * The picked assets a purge would take are named beforehand, the two in the Trash, which changes no row. The purge answers 2
+     * and takes those two out of the recycled stats, the asset that was not picked alone left there, and the purge queue deletes
+     * their rows. The live asset and the one not picked stay as they were, and so does every row of the second repository.
+     *
+     * Edge cases:
+     *
+     * Picked again, none of the two is named and a purge of them answers 0. So it is with each of the others by itself, and with
+     * a purge of no ID, which is not one of the whole Trash.
+     */
+    val first = testContext.repository
+    val List(picked, alsoPicked, notPicked, marked, live) = List.fill(5)(testContext.insertAsset().persistedId): @unchecked
+    testApp.service.library.recycleAssets(Set(picked, alsoPicked, notPicked, marked))
+    testApp.service.asset.updateById(marked, Map(FieldConst.Asset.IS_PURGED -> true))
+    testApp.service.stats.reconcile(): Unit
+
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(second)))
+    testApp.service.library.recycleAssets(Set(theirs.persistedId))
+    switchContextRepo(first)
+    val secondBefore = testContext.rowsOf(second)
+
+    def rowsOfOthers = List(notPicked, marked, live).map(testApp.service.asset.getById)
+    val othersBefore = rowsOfOthers
+    val inTheTrash = Set(picked, alsoPicked)
+    val leftOut = Set(live, marked, UUID.randomUUID.toString, theirs.persistedId)
+
+    val rowsBefore = testContext.rowsOf(first)
+    testApp.service.library.purgeable(inTheTrash ++ leftOut) shouldBe inTheTrash
+    testContext.rowsOf(first) shouldBe rowsBefore
+
+    testApp.service.library.purgeSelectedAssets(inTheTrash ++ leftOut) shouldBe 2
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
+    for (assetIds <- inTheTrash :: Set.empty[String] :: leftOut.map(Set(_)).toList) withClue(s"$assetIds: ") {
+      testApp.service.library.purgeable(assetIds) shouldBe Set.empty
+      testApp.service.library.purgeSelectedAssets(assetIds) shouldBe 0
+    }
+
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(1, Seconds))) {
+      testApp.service.asset.queryAll(new Query()).records.map(_.persistedId).toSet shouldBe Set(notPicked, marked, live)
+    }
+    rowsOfOthers shouldBe othersBefore
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
+    testContext.rowsOf(second) shouldBe secondBefore
   }
 
   test("A selection larger than a statement's parameter limit is recycled and moved back", Slow) {

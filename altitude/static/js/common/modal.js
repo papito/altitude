@@ -120,6 +120,23 @@ export function isModalOpenActive(openId) {
 }
 
 /**
+ * Calls `callback` once, when the open `openId` has closed or given way to another, however that came
+ * about. Every close and open changes the store, which is what this watches
+ */
+export function onModalClosed(openId, callback) {
+    const stop = Alpine.watch(
+        () => isModalOpenActive(openId),
+        (isActive, wasActive) => {
+            // Alpine calls back whenever what the answer read changes, the same answer included
+            if (wasActive && !isActive) {
+                stop()
+                callback()
+            }
+        },
+    )
+}
+
+/**
  * The active host's container when it traps focus, which hides the rest of the page from assistive
  * technology; null for none or the popover dialog.
  */

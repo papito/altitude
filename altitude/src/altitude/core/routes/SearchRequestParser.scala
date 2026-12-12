@@ -176,8 +176,7 @@ object SearchRequestParser:
    * of more assets, and so is one read in place of the assets picked.
    */
   def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
-    if form.value.contains(Api.Field.ASSET_IDS) then
-      throw ValidationException(s"${Api.Field.ASSET_IDS} and a search cannot be sent together")
+    if form.value.contains(Api.Field.ASSET_IDS) then throw pickedBesideASearch
 
     // A form sends every field as text; anything else is no dialog's
     def textOf(name: String): Option[String] =
@@ -202,6 +201,23 @@ object SearchRequestParser:
       exceptIds = textOf(Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),
       scope = parse(params).fold(message => throw ValidationException(message), identity)
     )
+
+  /**
+   * Whether a form names picked assets (`Api.Field.ASSET_IDS`) in place of a whole search. The one op whose dialog and submit
+   * take either, a purge, asks this before it reads anything else, and then reads the IDs or the [[wholeSearch]].
+   *
+   * The field tells by being there, whatever it holds, so an empty or a malformed list is refused as a list and never read as a
+   * search, which would take assets nobody picked. Beside it anything of a search, a filter or the Exclusions, whatever that
+   * holds, is a `ValidationException`: no form sends both, and neither can be passed over.
+   */
+  def namesPickedAssets(form: ujson.Obj): Boolean =
+    val picked = form.value.contains(Api.Field.ASSET_IDS)
+    val ofSearch = Api.Field.EXCEPT_IDS +: wholeSearchFilters.map((name, _) => name)
+    if picked && ofSearch.exists(form.value.contains) then throw pickedBesideASearch
+    picked
+
+  private def pickedBesideASearch: ValidationException =
+    ValidationException(s"${Api.Field.ASSET_IDS} and a search cannot be sent together")
 
   /** As the results' route reads it (cask's `Boolean` parameter), which refuses anything else too */
   private def triagedOf(value: String): Boolean =

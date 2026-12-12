@@ -448,7 +448,8 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    // The confirmations of a Batch op on everything the results hold, the adds' being their own dialogs above
+    // The confirmations of a Batch op on everything the results hold, and Purge's of one on picked assets too; the adds' are
+    // their own dialogs above
     val MOVE_ASSETS_DIALOG_TITLE = "Move to folder"
     val RECYCLE_ASSETS_DIALOG_TITLE = "Recycle assets"
     val RESTORE_ASSETS_DIALOG_TITLE = "Restore assets"

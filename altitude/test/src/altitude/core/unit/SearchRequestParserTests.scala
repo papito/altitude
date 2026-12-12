@@ -713,6 +713,50 @@ import altitude.core.util.SearchQuery
     }
   }
 
+  test("Picked assets stand in place of a whole search by their field alone, and are refused beside anything of one") {
+
+    /**
+     * Setup:
+     *
+     * A form with `assetIds` and the name of an op, its field holding an ID, nothing, a list and a null; the same forms with one
+     * thing of a search at a time: each parameter but the layout, and the Exclusions, with a value and empty; and forms with no
+     * `assetIds`.
+     *
+     * Assertions:
+     *
+     * The form names picked assets whatever its field holds, so what is wrong with the list is told by whoever reads it. Beside
+     * anything of a search it is refused, saying that both were sent.
+     *
+     * Edge cases:
+     *
+     * A form with no such field names none, with a search or without one. What narrows no search (the sort, the layout) is passed
+     * over, as the reader of a whole search passes over it.
+     */
+    val picked = UUID.randomUUID.toString
+    val ofSearch = Api.Field.EXCEPT_IDS :: SearchRequestParser.Params().productElementNames.filterNot(_ == fields.LAYOUT).toList
+    ofSearch should contain(fields.VIEW)
+
+    for (ids <- List[ujson.Value](picked, "", ujson.Arr(picked), ujson.Null)) withClue(s"$ids: ") {
+      def form = ujson.Obj(Api.Field.OP -> BatchOp.Purge.apiValue, Api.Field.ASSET_IDS -> ids)
+      SearchRequestParser.namesPickedAssets(form) shouldBe true
+
+      val laidOut = form
+      laidOut(fields.SORT) = "filename0"
+      laidOut(fields.LAYOUT) = Const.Search.Layout.GRID
+      SearchRequestParser.namesPickedAssets(laidOut) shouldBe true
+
+      for (name <- ofSearch; value <- List(picked, "")) withClue(s"beside $name [$value]: ") {
+        val both = form
+        both(name) = value
+        intercept[ValidationException](SearchRequestParser.namesPickedAssets(both)).message should startWith(
+          s"${Api.Field.ASSET_IDS} and a search")
+      }
+    }
+
+    for (form <- List(ujson.Obj(), ujson.Obj(fields.VIEW -> Const.Search.View.TRASHBIN, Api.Field.EXCEPT_IDS -> picked)))
+      SearchRequestParser.namesPickedAssets(form) shouldBe false
+  }
+
   test("A whole search is refused in a view that holds no asset its op takes") {
 
     /**

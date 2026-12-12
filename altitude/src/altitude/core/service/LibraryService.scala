@@ -595,17 +595,28 @@ class LibraryService(val app: Altitude):
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
-    purge(None)
+    purge(None): Unit
 
-  def purgeSelectedAssets(assetIds: Set[String]): Unit =
+  /**
+   * Purges the assets in the Trash among the IDs and answers how many it marked for purging. An ID that is not in the Trash, or
+   * is no asset of the Library, is left out, not refused; [[purgeable]] says beforehand which it would take.
+   */
+  def purgeSelectedAssets(assetIds: Set[String]): Int =
     logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
     purge(Some(assetIds))
 
-  /** Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed */
-  private def purge(assetIds: Option[Set[String]]): Unit =
+  /** The assets among the IDs that a purge of them would take now ([[purgeSelectedAssets]]), which its confirmation is of */
+  def purgeable(assetIds: Set[String]): Set[String] = app.service.asset.getIdsToPurge(assetIds)
+
+  /**
+   * Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed.
+   * Answers how many it marked.
+   */
+  private def purge(assetIds: Option[Set[String]]): Int =
     val assetsToPurge = txManager.withTransaction(markForPurging(assetIds))
     if assetsToPurge.nonEmpty then logger.info(s"Marked ${assetsToPurge.size} assets for purging")
     queueForPurging(assetsToPurge)
+    assetsToPurge.size
 
   /**
    * Purges every asset of the Trash a search matches as the purge runs ([[onMatching]]), as [[purgeSelectedAssets]] does a

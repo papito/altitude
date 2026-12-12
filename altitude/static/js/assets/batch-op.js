@@ -8,10 +8,11 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 
 /**
  * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
- * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, with no
- * confirmation. After Select all there are no IDs to name, so the server is asked to confirm the op
- * on everything the results hold instead (`requestBatchOpDialog`), and nothing changes until its dialog
- * is submitted.
+ * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
+ * with no confirmation, but for a purge, which asks for the op's dialog on them
+ * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
+ * confirm the op on everything the results hold instead (`requestBatchOpDialog`), and nothing changes
+ * until its dialog is submitted.
  */
 export function startBatchOp({ op, targetId, onPicked }) {
     if (selectedAssets().isAll) {
@@ -25,33 +26,51 @@ export function startBatchOp({ op, targetId, onPicked }) {
  * Opens the dialog that confirms an op (`Const.batchOps`) on the search whose results are on show, but
  * the Exclusions. `targetId` is the folder of a move, or the album or Location an add was dropped on;
  * a removal's is in the search itself. The op's own fields win over a parameter of the search with
- * their name, and one that is not set is left out, since the server refuses an empty target.
+ * their name.
+ */
+export function requestBatchOpDialog({ op, targetId }) {
+    return requestConfirmation(() => ({
+        ...searchParams().countedParams(),
+        op,
+        targetId,
+        exceptIds: selectedAssets().excludedIds().join(","),
+    }))
+}
+
+/**
+ * Opens the same dialog on the picked assets, for a purge alone, the one op with no way back: the server
+ * takes them for no other. The request names them by their IDs and has nothing of the search, since it
+ * refuses the two together.
+ */
+export function requestPickedBatchOpDialog({ op }) {
+    return requestConfirmation(() => ({
+        op,
+        assetIds: selectedAssets().toArray().join(","),
+    }))
+}
+
+/**
+ * Asks the server for the dialog that confirms a Batch op on what `fields` names, read as each request is
+ * made. One that is not set is left out, since the server refuses an empty target.
  *
  * The request's source is the page's footer, which holds the Batch ops and is there whatever started
  * the op: a button can leave with its results, and a drop has none. A refusal opens nothing and is
  * reported as any failed open is.
  */
-export function requestBatchOpDialog({ op, targetId }) {
-    return openWhileOnShow((options) => {
-        const fields = {
-            ...searchParams().countedParams(),
-            op,
-            targetId,
-            exceptIds: selectedAssets().excludedIds().join(","),
-        }
-
-        return htmx.ajax(
+function requestConfirmation(fields) {
+    return openWhileOnShow((options) =>
+        htmx.ajax(
             "POST",
             `/htmx/batch/r/${context.getRepoId()}/dialogs/confirm`,
             {
                 ...options,
                 source: "#batchOpRequests",
                 values: Object.fromEntries(
-                    Object.entries(fields).filter(([, value]) => value),
+                    Object.entries(fields()).filter(([, value]) => value),
                 ),
             },
-        )
-    })
+        ),
+    )
 }
 
 /**

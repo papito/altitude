@@ -4,12 +4,16 @@
  * the form in place is re-hydrated, which re-opens the same host. `data-app-dialog-kind` names a
  * dialog that needs wiring beyond its form.
  */
+import { Alpine } from "../lib/alpine.esm.min.js"
+import { Const } from "../constants.js"
 import {
     closeModal,
     isModalOpenActive,
     ModalHost,
+    onModalClosed,
     openModal,
 } from "../common/modal.js"
+import { isSearchOut, searchAgain } from "../search-results/search.js"
 import { hydrateAddToAlbumFragment } from "./add-to-album.js"
 import { hydrateAddToLocationFragment } from "./add-to-location.js"
 import { registerDialogKind } from "./dialog-operations.js"
@@ -55,5 +59,26 @@ export function hydrateModalFragment({ fragmentEl }) {
             ...parseFragmentDetail(fragmentEl.dataset.appSuccessDetail),
             ...fillSelectionField(fragmentEl),
         })
+
+        if (fragmentEl.dataset.appDialogSearchAgain === "true") {
+            searchAgainOnceClosed(openId)
+        }
     }
+}
+
+/**
+ * For a dialog that found nothing to act on where the results on show still hold assets: once it closes
+ * their search runs again, which shows what is there now. Not while it is open, since results landing under
+ * a dialog on the Selection close it (`assets/batch-op.js`), and not where others have landed meanwhile or
+ * are on their way.
+ */
+function searchAgainOnceClosed(openId) {
+    const onShow = () => Alpine.store(Const.state.searchParams).counted
+    const results = onShow()
+
+    onModalClosed(openId, () => {
+        if (onShow() === results && !isSearchOut()) {
+            searchAgain()
+        }
+    })
 }

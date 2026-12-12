@@ -66,6 +66,8 @@ class AssetController(using logger: Logger) extends BaseController:
       restoreResponse(App.altitude.service.library.restoreRecycledAssets(assetIdSet))
     }
 
+  // For API clients: the page does not call it, but confirms a purge of picked assets first, whose dialog submits to
+  // `BatchController.purge`. Nothing is asked here, and an ID that is not in the Trash of the Library is left out
   @requireLogin()
   @requirePermission(Permission.Purge)
   @cask.delete(f"/$prefix/r/:repoId/purge")

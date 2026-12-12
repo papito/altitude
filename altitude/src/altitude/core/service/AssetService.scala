@@ -290,6 +290,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getAssetsToPurge(assetIds)
     }
 
+  def getIdsToPurge(assetIds: Set[String]): Set[String] =
+    txManager.asReadOnly {
+      dao.getIdsToPurge(assetIds)
+    }
+
   def getIdsInFolders(folderIds: Set[String]): Set[String] =
     txManager.asReadOnly {
       dao.getIdsInFolders(folderIds)

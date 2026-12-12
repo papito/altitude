@@ -15,8 +15,9 @@ import altitude.core.models.Repository
 import altitude.core.util.BatchOp
 
 /**
- * The confirmation of a Batch op on everything a search matches, as `htmx/batch_confirm_dialog` renders it for each op it words:
- * its title, what it says by the count, the target and the Exclusions, its action, and what its form submits and where
+ * The confirmation of a Batch op on everything a search matches, and of a purge of picked assets, as `htmx/batch_confirm_dialog`
+ * renders it for each op it words: its title, what it says by the count, the target and the Exclusions, its action, and what its
+ * form submits and where
  */
 @DoNotDiscover class BatchConfirmDialogTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -122,9 +123,10 @@ import altitude.core.util.BatchOp
       op: BatchOp.Confirmed,
       count: Int = 12,
       assets: Seq[(String, String)] = ofBrowse,
-      exceptIds: Set[String] = Set.empty): String =
+      exceptIds: Set[String] = Set.empty,
+      picked: Option[Int] = None): String =
     RequestContext.repository.withValue(Some(library)) {
-      htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op)).body
+      htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op), picked).body
     }
 
   test("The confirmation dialog words every Batch op but the two adds, for one asset, for several and for none") {
@@ -290,6 +292,78 @@ import altitude.core.util.BatchOp
       hiddenFieldsOf(dialog(op, count = 0, assets = filters, exceptIds = Set("asset-1"))) shouldBe Nil
     }
     BatchOp.Move.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/move"
+  }
+
+  test("The confirmation of a purge of picked assets is that of a search's, carrying their IDs in place of one") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of a purge with the IDs of picked assets in place of a search, given a count of 12 and of one, with as many
+     * picked.
+     *
+     * Assertions:
+     *
+     * It has the words, the action, the route and the success detail of a purge of everything a search matches. Its one hidden
+     * field is `assetIds`, with the IDs separated by commas, so its submit names those assets and nothing of a search.
+     */
+    val assets = Seq(Api.Field.ASSET_IDS -> "asset-1,asset-2")
+    val page = dialog(BatchOp.Purge, assets = assets, picked = Some(12))
+    plain(page) shouldBe plain(dialog(BatchOp.Purge, assets = ofTrash))
+    plain(dialog(BatchOp.Purge, count = 1, assets = assets, picked = Some(1))) shouldBe
+      s"${words(BatchOp.Purge).one} ${words(BatchOp.Purge).doesOne} Cancel"
+    hiddenFieldsOf(page) shouldBe assets
+    page should include(s"""hx-post="${BatchOp.Purge.submitUrl("library-1")}"""")
+    successDetailOf(page) shouldBe Some(ujson.Obj("op" -> "purge"))
+  }
+
+  test("The confirmation of a purge says how many of the picked assets have left the Trash, or that all of them have") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of a purge of picked assets that takes 12 of 14 picked, 12 of 13, one of 3 and one of 2; then one that takes
+     * none, of 2 picked and of one.
+     *
+     * Assertions:
+     *
+     * Beside what becomes of the assets it takes it says how many of those picked are no longer in the Trash, in the singular for
+     * one. Where it takes none it says that none of them is there, has no field and no action, and has the page search again once
+     * it closes, since the results still show them.
+     *
+     * Edge cases:
+     *
+     * One picked asset alone is not "none of the assets". Over a search, which nobody picked from, a purge of nothing says that
+     * there is nothing to delete, and neither that nor a dialog with an action has the page search again.
+     */
+    val expected = words(BatchOp.Purge)
+    def leftOut(count: Int, picked: Int): String = plain(dialog(BatchOp.Purge, count = count, picked = Some(picked)))
+
+    leftOut(12, picked = 14) shouldBe
+      s"${expected.several} 2 of the 14 you picked are no longer in the Trash. ${expected.doesAll} Cancel"
+    leftOut(12, picked = 13) shouldBe
+      s"${expected.several} 1 of the 13 you picked is no longer in the Trash. ${expected.doesAll} Cancel"
+    leftOut(1, picked = 3) shouldBe
+      s"${expected.one} 2 of the 3 you picked are no longer in the Trash. ${expected.doesOne} Cancel"
+    leftOut(1, picked = 2) shouldBe s"${expected.one} 1 of the 2 you picked is no longer in the Trash. ${expected.doesOne} Cancel"
+
+    val searchesAgain = """data-app-dialog-search-again="true""""
+    val ofNone = Map(
+      2 -> "None of the assets you picked is in the Trash any more.",
+      1 -> "The asset you picked is not in the Trash any more.")
+    for ((picked, sentence) <- ofNone) withClue(s"$picked picked: ") {
+      val none = dialog(BatchOp.Purge, count = 0, picked = Some(picked))
+      plain(none) shouldBe sentence
+      hiddenFieldsOf(none) shouldBe Nil
+      none shouldNot include("<button")
+      none should include(searchesAgain)
+    }
+
+    plain(dialog(BatchOp.Purge, count = 0, assets = ofTrash)) shouldBe expected.none
+    for (op <- words.keys; count <- List(0, 12)) withClue(s"$op over $count: ") {
+      dialog(op, count = count) shouldNot include(searchesAgain)
+    }
+    dialog(BatchOp.Purge, count = 12, picked = Some(14)) shouldNot include(searchesAgain)
   }
 
   test("The confirmation's submit runs once and announces one event that names its op, and opening it cannot press its action") {

@@ -1,6 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { reportBatchOp } from "../assets/asset-actions.js"
-import { startBatchOp } from "../assets/batch-op.js"
+import { requestPickedBatchOpDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
@@ -76,10 +76,13 @@ export function registerAssetListeners(app) {
         })
     })
 
+    // Nothing brings a purged asset back, so a purge of picked assets is confirmed too
     document.body.addEventListener(Const.events.batchAssetsPurged, () => {
+        const op = Const.batchOps.purge
+
         startBatchOp({
-            op: Const.batchOps.purge,
-            onPicked: (assetIds) => app.assetActions.purgeAssets({ assetIds }),
+            op,
+            onPicked: () => requestPickedBatchOpDialog({ op }),
         })
     })
 
@@ -93,11 +96,20 @@ export function registerAssetListeners(app) {
 
     /**
      * A Batch op its dialog confirmed is done, any but an add, whose dialog announces an event of its own. The numbers reported are
-     * the server's, which can differ from the one the dialog stated.
+     * the server's, which can differ from the one the dialog stated. What the op was of says what follows: picked assets, which its
+     * detail names (`assetIds`, a purge's alone), leave the grid where they are, as after any action on them, and with them one the
+     * server left out, which had left the Trash already.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
+        const { assetIds } = event.detail
+
         reportBatchOp(event.detail)
-        wholeResultsTaken(event.detail)
+
+        if (assetIds) {
+            app.assetActions.assetsLeftView(assetIds)
+        } else {
+            wholeResultsTaken(event.detail)
+        }
     })
 
     /**
