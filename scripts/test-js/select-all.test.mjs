@@ -6,6 +6,7 @@
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
+import { standInForBrowser } from "./stand-ins.mjs"
 
 /** The document's listeners of a key down, as the page's own order has them */
 const onKeyDown = []
@@ -20,43 +21,32 @@ let announced = []
 const later = globalThis.setTimeout
 globalThis.setTimeout = (...args) => later(...args).unref()
 
-globalThis.window = globalThis
-globalThis.Element = class {}
-globalThis.MutationObserver = class {
-    observe() {}
-    disconnect() {}
-    takeRecords() {
-        return []
-    }
-}
-globalThis.CSS = { escape: (text) => text, supports: () => true }
-globalThis.localStorage = { getItem: () => null, setItem() {} }
-globalThis.axios = {
-    create: () => ({
-        defaults: {},
-        interceptors: { response: { use() {} } },
-    }),
-}
-globalThis.document = {
-    body: Object.assign(new EventTarget(), { dataset: {} }),
-    addEventListener(type, listener) {
-        if (type === "keydown") {
-            onKeyDown.push(listener)
-        }
+standInForBrowser({
+    page: {
+        addEventListener(type, listener) {
+            if (type === "keydown") {
+                onKeyDown.push(listener)
+            }
+        },
+        createElement: () => ({ remove() {} }),
+        getElementById: (id) => elements[id] ?? null,
+        querySelector(selector) {
+            const [, left] =
+                selector.match(/^:popover-open:not\(\.([\w-]+)\)$/) ?? []
+            return popovers.find((name) => left && name !== left) ?? null
+        },
+        // The page's polite announcer, the one live region these tests reach
+        querySelectorAll: (selector) =>
+            selector === '[data-app-snackbar-announcer="polite"]'
+                ? [
+                      {
+                          append: ({ textContent }) =>
+                              announced.push(textContent),
+                      },
+                  ]
+                : [],
     },
-    createElement: () => ({ remove() {} }),
-    getElementById: (id) => elements[id] ?? null,
-    querySelector(selector) {
-        const [, left] =
-            selector.match(/^:popover-open:not\(\.([\w-]+)\)$/) ?? []
-        return popovers.find((name) => left && name !== left) ?? null
-    },
-    // The page's polite announcer, the one live region these tests reach
-    querySelectorAll: (selector) =>
-        selector === '[data-app-snackbar-announcer="polite"]'
-            ? [{ append: ({ textContent }) => announced.push(textContent) }]
-            : [],
-}
+})
 
 const { Alpine } =
     await import("../../altitude/static/js/lib/alpine.esm.min.js")

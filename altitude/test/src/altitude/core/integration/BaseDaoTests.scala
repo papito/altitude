@@ -1,15 +1,9 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
-import java.lang.reflect.InvocationHandler
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
-import java.lang.reflect.Proxy
-import java.sql.Connection
-import java.sql.PreparedStatement
+import altitude.test.StatementCall
 import java.sql.SQLException
 import java.time.OffsetDateTime
-import java.util.concurrent.atomic.AtomicInteger
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.tagobjects.Slow
@@ -244,54 +238,26 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * The transaction's connection wrapped so it counts the calls of `getParameterMetaData` on the statements it prepares, and a
-     * hand-written read, write and batch, each binding a NULL, on PostgreSQL, where the call costs a describe round trip.
+     * A hand-written read, write and batch, each binding a NULL, on PostgreSQL, where a call of `getParameterMetaData` costs a
+     * describe round trip, with the calls of their statements watched (`StatementCall`).
      *
      * Assertions:
      *
      * None of them asks for the parameter metadata.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    val asked = new AtomicInteger()
-
-    def forward(target: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
-      try method.invoke(target, Option(args).getOrElse(Array.empty[AnyRef])*)
-      catch { case e: InvocationTargetException => throw e.getCause }
-
-    def proxy[A](interface: Class[A])(handle: (Method, Array[AnyRef]) => AnyRef): A =
-      Proxy
-        .newProxyInstance(
-          getClass.getClassLoader,
-          Array(interface),
-          new InvocationHandler {
-            override def invoke(self: AnyRef, method: Method, args: Array[AnyRef]): AnyRef = handle(method, args)
-          }
-        )
-        .asInstanceOf[A]
-
-    def counting(conn: Connection): Connection = proxy(classOf[Connection]) {
-      (method, args) =>
-        forward(conn, method, args) match {
-          case statement: PreparedStatement =>
-            proxy(classOf[PreparedStatement]) {
-              (method, args) =>
-                if (method.getName == "getParameterMetaData") asked.incrementAndGet()
-                forward(statement, method, args)
-            }
-          case other => other
-        }
-    }
-
     val dao = testApp.DAO.user
+
     withPairTable {
-      RequestContext.conn.withValue(Some(counting(RequestContext.getConn))) {
+      val calls = StatementCall.during {
         dao.updateByBySql("INSERT INTO pairs VALUES (?, ?)", List("a", null)) shouldBe 1
         dao.batchBySql("INSERT INTO pairs VALUES (?, ?)", List(List("b", null), List(null, "c"))) shouldBe Array(1, 1)
         dao.manyBySqlQuery("SELECT a FROM pairs WHERE a = ? AND b IS NOT DISTINCT FROM ?", List("a", null)) should have size 1
       }
-    }
 
-    asked.get shouldBe 0
+      calls.count(_.isRun) shouldBe 3
+      calls.map(_.method) should not contain "getParameterMetaData"
+    }
   }
 
   test("A read by query that finds nothing names the query's fields, never their values") {

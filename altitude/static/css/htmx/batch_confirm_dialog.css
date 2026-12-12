@@ -1,4 +1,7 @@
-#batchConfirm p {
+/* What a Batch op's dialog says of its assets, also where the two adds say it in their own (includes/added_assets) */
+#batchConfirm p,
+#addToAlbum p,
+#addToLocation p {
   margin: 0;
   line-height: var(--line-height-text);
 }

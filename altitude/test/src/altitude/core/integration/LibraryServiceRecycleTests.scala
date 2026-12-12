@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.StatementCall
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
@@ -237,6 +238,46 @@ import altitude.core.util.SearchQuery
     inTheTrash(all) shouldBe all
   }
 
+  test("A recycle of a whole search takes its assets out of their albums and Locations without reading what they leave") {
+
+    /**
+     * Setup:
+     *
+     * Two assets of Browse, each in one album and one Location: one is recycled by its ID, and then the whole of Browse is, with
+     * the statements of each recycle watched (`StatementCall`).
+     *
+     * Assertions:
+     *
+     * The recycle by ID answers the memberships it removed, which an Undo of a Curation recycling puts back, and reads them from
+     * both tables for it. The whole recycle, whose answer has none, reads neither, and leaves its asset in no album and no
+     * Location.
+     */
+    val List(byId, bySearch) = List.fill(2)(testContext.insertAsset().persistedId): @unchecked
+    val album = testApp.service.album.add("Best").persistedId
+    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
+    testApp.service.album.addAssets(album, Set(byId, bySearch))
+    testApp.service.location.addAssets(location, Set(byId, bySearch))
+
+    def membershipTablesReadBy(recycle: => Any): Set[String] =
+      testApp.txManager.withTransaction {
+        val reads = StatementCall.during(recycle).filter(_.isRun).map(_.sql.trim).filter(_.startsWith("SELECT"))
+        Set("album_asset", "location_asset").filter(table => reads.exists(_.contains(s"FROM $table")))
+      }
+
+    membershipTablesReadBy {
+      testApp.service.library.recycleAssets(Set(byId)).memberships shouldBe
+        Memberships(albums = Map(album -> Set(byId)), locations = Map(location -> Set(byId)))
+    } shouldBe Set("album_asset", "location_asset")
+
+    membershipTablesReadBy {
+      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 1
+    } shouldBe Set.empty
+
+    inTheTrash(Set(bySearch)) shouldBe Set(bySearch)
+    testApp.service.album.getMemberships(Set(bySearch)) shouldBe Map.empty
+    testApp.service.location.getMemberships(Set(bySearch)) shouldBe Map.empty
+  }
+
   test("A purge of a whole search of the Trash deletes every asset it matches as it runs, and no other") {
 
     /**
@@ -320,19 +361,20 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
-  test("A selection larger than a statement's parameter limit is recycled and moved back", Slow) {
+  test("A selection larger than a statement's parameter limit is recycled, restored and moved back", Slow) {
 
     /**
      * Setup:
      *
      * A Person with a Face on each of two assets, and 66,000 copies of the first asset, more than a PostgreSQL statement takes
      * parameters, with the stats reconciled to count them. Every asset is selected among 70,000 unknown IDs. The selection is
-     * recycled, moved into a folder, then its face counts recycled and restored directly, in one transaction that is rolled back.
+     * recycled, its assets restored by their own IDs, since a restore refuses an unknown one, and recycled again. The selection
+     * is then moved into a folder, and its face counts recycled and restored directly, in one transaction that is rolled back.
      *
      * Assertions:
      *
-     * Recycling puts every asset in the Trash and takes both Faces from the person; the move takes every asset out of it and
-     * gives the Faces back; the direct recycle and restore do the same.
+     * Recycling puts every asset in the Trash and takes both Faces from the person; the restore and the move each take every
+     * asset out of it and give the Faces back; the direct recycle and restore do the same.
      */
     val person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(person, assetCount = 2)
@@ -356,6 +398,11 @@ import altitude.core.util.SearchQuery
       numRecycled shouldBe 66002
       numOfFaces shouldBe 0
 
+      testApp.service.library.restoreRecycledAssets(assetIds).restored.size shouldBe 66002
+      numRecycled shouldBe 0
+      numOfFaces shouldBe 2
+
+      testApp.service.library.recycleAssets(selection)
       testApp.service.library.moveAssetsToFolder(selection, folder.persistedId)
       numRecycled shouldBe 0
       numOfFaces shouldBe 2

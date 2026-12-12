@@ -35,6 +35,9 @@ object Markup {
       .map(option => unescaped(option.group(1)) -> option.group(2).endsWith(" selected"))
       .toList
 
+  /** Whether a dialog has the page search again once it closes, as one with nothing to act on does */
+  def searchesAgain(html: String): Boolean = html.contains("""data-app-dialog-search-again="true"""")
+
   /** The JSON of a dialog's declared success detail, when it has one */
   def successDetailOf(html: String): Option[ujson.Value] =
     "data-app-success-detail='([^']*)'".r.findFirstMatchIn(html).map(found => ujson.read(unescaped(found.group(1))))

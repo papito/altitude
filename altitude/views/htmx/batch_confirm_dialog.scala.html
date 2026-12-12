@@ -10,8 +10,8 @@
    names; a move sends its folder back too, while a removal's album or Location is one of the filters. `picked` is how many
    assets were picked, none over a search: more than `count` where some are no longer in the Trash, which the dialog then says.
 
-   With none of the picked assets left there is nothing to submit, yet the results on show still hold them, picked, so closing
-   the dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).
+   Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
+   dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).
 
    The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
    cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
@@ -76,7 +76,7 @@
       data-app-dialog-kind="batch-confirm"
       data-app-success-event="BATCH_OP_DONE_EVENT"
       data-app-success-detail='@successDetail'
-      @if(count == 0 && picked.nonEmpty) {data-app-dialog-search-again="true"}
+      @if(count == 0) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{ op.submitUrl(RequestContext.getRepository.persistedId) }"

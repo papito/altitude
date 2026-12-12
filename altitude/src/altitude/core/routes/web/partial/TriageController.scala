@@ -12,7 +12,7 @@ import altitude.core.ValidationException
 import altitude.core.models.BatchCounts
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
-import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.BatchOpForm
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
@@ -66,7 +66,7 @@ class TriageController(using logger: Logger) extends BaseController:
   @cask.post(f"/$prefix/r/:repoId/sort")
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
-      val search = SearchRequestParser.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
+      val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
       batchOpResponse(BatchCounts(App.altitude.service.library.sortMatching(search.query, search.scope.description)))
     }
 

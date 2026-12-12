@@ -10,7 +10,7 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
  * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
  * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
  * with no confirmation, but for a purge, which asks for the op's dialog on them
- * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
+ * (`requestPickedPurgeDialog`). After Select all there are no IDs to name, so the server is asked to
  * confirm the op on everything the results hold instead (`requestBatchOpDialog`), and nothing changes
  * until its dialog is submitted.
  */
@@ -30,7 +30,7 @@ export function startBatchOp({ op, targetId, onPicked }) {
  */
 export function requestBatchOpDialog({ op, targetId }) {
     return requestConfirmation(() => ({
-        ...searchParams().countedParams(),
+        ...searchParams().shownParams(),
         op,
         targetId,
         exceptIds: selectedAssets().excludedIds().join(","),
@@ -38,13 +38,13 @@ export function requestBatchOpDialog({ op, targetId }) {
 }
 
 /**
- * Opens the same dialog on the picked assets, for a purge alone, since nothing brings its assets back: the
- * server takes them for no other op. The request names them by their IDs and has nothing of the search,
- * since the server refuses the two together.
+ * Opens the same dialog for a purge of the picked assets. It is the one op confirmed on them, since nothing
+ * brings its assets back: the server takes them for no other. The request names them by their IDs and has
+ * nothing of the search, since the server refuses the two together.
  */
-export function requestPickedBatchOpDialog({ op }) {
+export function requestPickedPurgeDialog() {
     return requestConfirmation(() => ({
-        op,
+        op: Const.batchOps.purge,
         assetIds: selectedAssets().toArray().join(","),
     }))
 }
@@ -75,7 +75,7 @@ function requestConfirmation(fields) {
 
 /**
  * Opens the dialog at `url` that picks the album or the Location picked assets are added to. Its form
- * is filled with their IDs as it opens (`fragments/selection-field.js`)
+ * is filled with their IDs as it opens (`fragments/dialog-subject.js`)
  */
 export function requestPickedAssetsDialog(url, values = {}) {
     return openWhileOnShow((options) =>
@@ -97,7 +97,7 @@ export function requestPickedAssetsDialog(url, values = {}) {
  */
 async function openWhileOnShow(request) {
     const asked = onShow()
-    const search = searchParams().countedParams()
+    const search = searchParams().shownParams()
     let cameTooLate = false
 
     await request({
@@ -135,7 +135,7 @@ function onShow() {
         : selectedAssets().toArray()
 
     return {
-        results: searchParams().counted,
+        results: searchParams().shown,
         form: isAll ? "all" : isEmpty ? "none" : "picked",
         assetIds: assetIds.sort().join(","),
     }

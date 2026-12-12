@@ -5,6 +5,7 @@ import altitude.test.Markup.chosenIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
+import altitude.test.Markup.searchesAgain
 import altitude.test.Markup.successDetailOf
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
@@ -193,8 +194,9 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * A search whose every match is excluded says there is nothing to do and has no action. The dialog's success detail names the
-     * op, so a listener can tell the ops apart, and the folder, album or Location of an op that has one, for the message.
+     * A search whose every match is excluded says there is nothing to do, has no action, and asks the page to search again once
+     * it closes, as any dialog over nothing does. The dialog's success detail names the op, so a listener can tell the ops apart,
+     * and the folder, album or Location of an op that has one, for the message.
      */
     testContext.persistRepository()
     login()
@@ -237,6 +239,8 @@ import altitude.core.util.TriageSubset
           nothing.statusCode shouldBe 200
           plain(nothing.text()) should startWith("There is nothing to ")
           nothing.text() shouldNot include("<button")
+          searchesAgain(nothing.text()) shouldBe true
+          searchesAgain(whole.text()) shouldBe false
         }
     }
   }
@@ -430,7 +434,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The sort's dialog counts what is live in Triage alone, and refuses a request of any other view or of none") {
+  test("The sort's dialog counts what is live in Triage alone") {
 
     /**
      * Setup:
@@ -442,11 +446,6 @@ import altitude.core.util.TriageSubset
      *
      * The dialog of the whole of Triage says 4 assets leave Triage and nothing puts them back, with the view for its one hidden
      * field, which the submit reads as any op's does. Over Trips it says 3 and carries the folder too.
-     *
-     * Edge cases:
-     *
-     * A request with no view, or naming Browse, the Trash or a view there is none of, is a plain-text 400: read as Triage's, a
-     * request that lost its search would sort the whole of Triage, which nothing undoes.
      */
     testContext.persistRepository()
     login()
@@ -464,10 +463,6 @@ import altitude.core.util.TriageSubset
         val inTrips = dialogOf(host, BatchOp.Sort.apiValue, ofTriage + fixture.inTrips).text()
         plain(inTrips) should startWith("3 assets leave Triage.")
         hiddenFieldsOf(inTrips) shouldBe ofTriage.toList :+ fixture.inTrips
-
-        for (view <- List(Map.empty, ofBrowse, ofTrash, Map(fields.VIEW -> "nowhere"))) withClue(s"$view: ") {
-          refused(dialogOf(host, BatchOp.Sort.apiValue, view + fixture.inTrips), 400)
-        }
     }
   }
 
@@ -695,8 +690,9 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * Over one asset it says so in the singular. With every match excluded it says there is nothing to add, with no field and no
-     * action. A second submit made while one is out is dropped, its button disabled meanwhile. The dialog of picked assets, which
-     * the add's own route serves, says nothing of a count and keeps its names.
+     * action, and asks the page to search again once it closes. A second submit made while one is out is dropped, its button
+     * disabled meanwhile. The dialog of picked assets, which the add's own route serves, says nothing of a count and keeps its
+     * names.
      */
     testContext.persistRepository()
     login()
@@ -753,6 +749,8 @@ import altitude.core.util.TriageSubset
           nothing should include(s"""data-app-modal-title="${title(op)}"""")
           plain(nothing) shouldBe "There is nothing to add."
           List("<button", "<select", "<input").foreach(control => nothing shouldNot include(control))
+          searchesAgain(nothing) shouldBe true
+          searchesAgain(whole) shouldBe false
 
           val picked =
             requests.get(s"$host/htmx/${ownDialog(op).format(repoId)}", cookies = testContext.cookies, check = false).text()
@@ -1076,15 +1074,14 @@ import altitude.core.util.TriageSubset
             "1 of the 2 you picked is no longer in the Trash. Delete 1 permanently Cancel"
         }
 
-        val searchesAgain = """data-app-dialog-search-again="true""""
-        List(page, amongOthers).foreach(_ shouldNot include(searchesAgain))
+        List(page, amongOthers).filter(searchesAgain) shouldBe Nil
         val nothing = dialog(unknown)
         plain(nothing) shouldBe "The asset you picked is not in the Trash any more."
         val nothingOfThree = dialog(notInTheTrash*)
         plain(nothingOfThree) shouldBe "None of the assets you picked is in the Trash any more."
         for (none <- List(nothing, nothingOfThree)) {
           List("<button", "<input", unknown).foreach(none shouldNot include(_))
-          none should include(searchesAgain)
+          searchesAgain(none) shouldBe true
         }
         for (assetId <- notInTheTrash) withClue(s"$assetId: ") {
           dialog(assetId) shouldBe nothing

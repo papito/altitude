@@ -15,9 +15,8 @@ import altitude.core.models.BatchCounts
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.routes.BaseController
-import altitude.core.routes.SearchRequestParser
-import altitude.core.routes.SearchRequestParser.CountedSearch
-import altitude.core.routes.SearchRequestParser.WholeSearch
+import altitude.core.routes.BatchOpForm
+import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
@@ -40,7 +39,7 @@ class BatchController(using logger: Logger) extends BaseController:
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
    * submit sends back as hidden fields, the search's filters and Exclusions and a move's folder. It only reads, and is a POST
    * because the Exclusions may be too many for a URL. The body names the op (`Api.Field.OP`), the search and its Exclusions
-   * (`SearchRequestParser.wholeSearch`), and a move's folder; a search's other parameters (sort, grouping, layout, paging) narrow
+   * (`BatchOpForm.wholeSearch`), and a move's folder; a search's other parameters (sort, grouping, layout, paging) narrow
    * nothing and are ignored, so the client sends its search parameters as they are. A map area (`bbox`) narrows whenever it is
    * sent, in either layout, unlike the map layout of the results, which counts the whole search behind the crowded-pin panel.
    *
@@ -106,7 +105,7 @@ class BatchController(using logger: Logger) extends BaseController:
       val purged = pickedIn(form) match
         case Some(assetIds) => library.purgeSelectedAssets(assetIds)
         case None =>
-          val search = SearchRequestParser.wholeSearch(form, BatchOp.Purge)
+          val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
           library.purgeMatching(search.query, search.scope.description)
       batchOpResponse(BatchCounts(purged))
     }
@@ -140,15 +139,15 @@ class BatchController(using logger: Logger) extends BaseController:
       request: Request): Response[String] =
     answering {
       val form = unscrubbedJson.get
-      batchOpResponse(run(form, SearchRequestParser.wholeSearch(form, op)))
+      batchOpResponse(run(form, BatchOpForm.wholeSearch(form, op)))
     }
 
   /**
    * The picked assets the form of a purge names in place of a search, each ID a UUID and at least one; none for a form with no
-   * such field, which names a search (`SearchRequestParser.namesPickedAssets`)
+   * such field, which names a search (`BatchOpForm.namesPickedAssets`)
    */
   private def pickedIn(form: ujson.Obj): Option[Set[String]] =
-    Option.when(SearchRequestParser.namesPickedAssets(form))(selectionIds(form))
+    Option.when(BatchOpForm.namesPickedAssets(form, BatchOp.Purge))(selectionIds(form))
 
   /**
    * The dialog of a purge of picked assets. It is of those in the Trash now: it states how many they are, hands their IDs alone
@@ -168,29 +167,22 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /** The dialog of an op over the whole search the form names */
   private def overSearch(op: BatchOp, form: ujson.Obj): Html =
-    val search = SearchRequestParser.wholeSearch(form, op)
+    val search = BatchOpForm.wholeSearch(form, op)
     search.refuseDescription()
+    // Before the count, so that a refused target counts nothing
+    val target = targetOf(op, form, search)
 
+    val over = search.counted
+    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets")
     op match
       case op: BatchOp.Confirmed =>
-        val target = targetOf(op, form, search)
-        htmx.html.batch_confirm_dialog(op, countFor(op, search), search.filters, search.exceptIds, target)
-      // An add's target is read to refuse it alone: the form offers every one and shows the one chosen
-      case BatchOp.AddToAlbum =>
-        addedTo(form).foreach(App.altitude.service.album.getById)
-        WholeSearchAdds.addToAlbumForm(CountedSearch(search, countFor(op, search)), form)
-      case BatchOp.AddToLocation =>
-        addedTo(form).foreach(App.altitude.service.location.requireLocation)
-        WholeSearchAdds.addToLocationForm(CountedSearch(search, countFor(op, search)), form)
-
-  /** How many assets an op takes now, which its dialog states */
-  private def countFor(op: BatchOp, search: WholeSearch): Int =
-    val count = App.altitude.service.library.count(search.query)
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: $count assets")
-    count
+        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target)
+      // An add's form offers every target and shows the one the request names as chosen
+      case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
+      case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)
 
   /** What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing */
-  private def targetOf(op: BatchOp.Confirmed, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
+  private def targetOf(op: BatchOp, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
     case BatchOp.Move =>
       val folder = folderOf(form)
       Some(BatchOp.Target(folder.persistedId, folder.name))
@@ -200,6 +192,12 @@ class BatchController(using logger: Logger) extends BaseController:
     case BatchOp.RemoveFromLocation =>
       val location = locationOf(search)
       Some(BatchOp.Target(location.persistedId, location.name))
+    case BatchOp.AddToAlbum =>
+      addedTo(form).map(App.altitude.service.album.getById).map(album => BatchOp.Target(album.persistedId, album.name))
+    case BatchOp.AddToLocation =>
+      addedTo(form)
+        .map(App.altitude.service.location.requireLocation)
+        .map(location => BatchOp.Target(location.persistedId, location.name))
     case BatchOp.Recycle | BatchOp.Restore | BatchOp.Purge | BatchOp.Sort => None
 
   /** The ID of the album or Location the request of an add's dialog names, if it names one: none is still to be picked */

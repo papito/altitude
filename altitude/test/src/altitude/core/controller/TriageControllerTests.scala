@@ -957,7 +957,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search is refused for a description, for any view but Triage, and for what a search of it refuses") {
+  test("A sort of a whole search is refused for a description, and for what a search of Triage refuses") {
 
     /**
      * Setup:
@@ -966,14 +966,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * A description is a plain-text 409 saying that a description's results are not acted on as a whole. Browse, the Trash, a
-     * view there is none of, an unknown subset, a blank description, a description beside a subset, a field that is no string and
-     * a body that is no JSON object are each a plain-text 400.
-     *
-     * Edge cases:
-     *
-     * A body that names no view, with a filter, with no field at all or empty, is a 400 too, not a sort of the whole of Triage:
-     * nothing puts a sorted asset back. No refusal sorts an asset: both stay in triage.
+     * A description is a plain-text 409 saying that a description's results are not acted on as a whole. An unknown subset, a
+     * blank description, a description beside a subset, a field that is no string and a body that is empty or no JSON object are
+     * each a plain-text 400. No refusal sorts an asset: both stay in triage.
      */
     testContext.persistRepository()
     login()
@@ -990,9 +985,6 @@ import altitude.core.util.TriageSubset
         refused(submitSort(host, Map("describe" -> "a dog on a beach")), 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
         val refusedBySearch = List[Map[String, ujson.Value]](
-          Map("view" -> "repository"),
-          Map("view" -> "trashbin"),
-          Map("view" -> "nowhere"),
           Map("subset" -> "everything"),
           Map("describe" -> " "),
           Map("describe" -> "a dog on a beach", "subset" -> TriageSubset.NoLocation.apiValue),
@@ -1000,7 +992,7 @@ import altitude.core.util.TriageSubset
         )
         for (fields <- refusedBySearch) withClue(fields)(refused(submitSort(host, fields), 400))
 
-        for (body <- List("""{"subset": "noFolder"}""", "{}", "", "[]")) withClue(s"[$body]: ") {
+        for (body <- List("", "[]")) withClue(s"[$body]: ") {
           refused(postSort(host, body), 400)
         }
 

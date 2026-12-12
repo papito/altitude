@@ -437,7 +437,7 @@ export function serializeSearchParams(params, overrides = {}) {
  * behind it counting the whole search, so it is left out there; on the grid it narrows the results and
  * stays.
  */
-function countedParamsOf(query) {
+function shownParamsOf(query) {
     const params = Object.fromEntries(new URLSearchParams(query))
 
     if (params.layout === Const.search.layout.map) {
@@ -447,7 +447,7 @@ function countedParamsOf(query) {
     return params
 }
 
-/** Each parameter by name, from texts such as `countedParamsOf` answers: one they say nothing of is its default */
+/** Each parameter by name, from texts such as `shownParamsOf` answers: one they say nothing of is its default */
 function paramsOf(texts) {
     return Object.fromEntries(
         PARAM_NAMES.map((name) => [name, normalize(name, texts[name])]),
@@ -458,8 +458,8 @@ export function createSearchParamsStore() {
     return {
         ...DEFAULTS,
 
-        // What `countedParams` answers, none until the first results land
-        counted: {},
+        // What `shownParams` answers, none until the first results land
+        shown: {},
 
         /**
          * The browser URL is authoritative exactly once, on page load; after that the store is. A
@@ -581,7 +581,7 @@ export function createSearchParamsStore() {
          * fragment carries, since by then the store may describe a newer search.
          */
         resultsLanded(query) {
-            this.counted = countedParamsOf(query)
+            this.shown = shownParamsOf(query)
         },
 
         /**
@@ -590,16 +590,16 @@ export function createSearchParamsStore() {
          * parameters. The rest of the store is the search last asked for: the same one, but while a
          * newer search is in flight and after one that failed.
          */
-        countedParams() {
-            return { ...this.counted }
+        shownParams() {
+            return { ...this.shown }
         },
 
         /**
-         * Whether the results on show are those of `search`, which `countedParams` answered earlier: the same
+         * Whether the results on show are those of `search`, which `shownParams` answered earlier: the same
          * search always has its parameters in the same order
          */
         shows(search) {
-            return JSON.stringify(search) === JSON.stringify(this.counted)
+            return JSON.stringify(search) === JSON.stringify(this.shown)
         },
 
         /**
@@ -608,8 +608,8 @@ export function createSearchParamsStore() {
          * of an open crowded-pin panel among it, since the total behind the panel counts the whole search.
          */
         returnToShown() {
-            const shown = paramsOf(this.counted)
-            const asked = paramsOf(countedParamsOf(this.toQueryString()))
+            const shown = paramsOf(this.shown)
+            const asked = paramsOf(shownParamsOf(this.toQueryString()))
 
             if (PARAM_NAMES.some((name) => shown[name] !== asked[name])) {
                 Object.assign(this, shown)
@@ -618,12 +618,12 @@ export function createSearchParamsStore() {
 
         /** The album the results on show are of, which the batch ops take the Selection out of; null for any other results */
         shownAlbumId() {
-            return this.counted.albumId ?? null
+            return this.shown.albumId ?? null
         },
 
         /** As `shownAlbumId`, the Location. None for a search of several, which the batch ops can take it out of none of */
         shownLocationId() {
-            return oneIdOf(this.counted.locationId)
+            return oneIdOf(this.shown.locationId)
         },
 
         /**

@@ -18,7 +18,7 @@ import { hydrateAddToAlbumFragment } from "./add-to-album.js"
 import { hydrateAddToLocationFragment } from "./add-to-location.js"
 import { registerDialogKind } from "./dialog-operations.js"
 import { parseFragmentDetail } from "./helpers.js"
-import { fillSelectionField } from "./selection-field.js"
+import { dialogSubject } from "./dialog-subject.js"
 
 // The open each fragment was displayed by
 const openIds = new WeakMap()
@@ -57,23 +57,28 @@ export function hydrateModalFragment({ fragmentEl }) {
         // The server wrote what the op is and where it goes; the page adds what it is of
         fragmentEl.dataset.appSuccessDetail = JSON.stringify({
             ...parseFragmentDetail(fragmentEl.dataset.appSuccessDetail),
-            ...fillSelectionField(fragmentEl),
+            ...dialogSubject(fragmentEl),
         })
+    }
 
-        if (fragmentEl.dataset.appDialogSearchAgain === "true") {
-            searchAgainOnceClosed(openId)
-        }
+    if (
+        fragmentEl.dataset.appDialogSearchAgain === "true" &&
+        !Alpine.store(Const.state.selectedAssets).isAllExcluded
+    ) {
+        searchAgainOnceClosed(openId)
     }
 }
 
 /**
  * For a dialog that found nothing to act on where the results on show still hold assets: once it closes
- * their search runs again, which shows what is there now. Not while it is open, since results landing under
- * a dialog on the Selection close it (`assets/batch-op.js`), and not where others have landed meanwhile or
- * are on their way.
+ * their search runs again, which shows what is there now. Without it the Selection would stand, and every
+ * further op on it would find nothing too. Where the Exclusions are all the results hold it is not asked
+ * for: nothing is left to take of results that are as they were. Not while the dialog is open, since results
+ * landing under a dialog on the Selection close it (`assets/batch-op.js`), and not where others have landed
+ * meanwhile or are on their way.
  */
 function searchAgainOnceClosed(openId) {
-    const onShow = () => Alpine.store(Const.state.searchParams).counted
+    const onShow = () => Alpine.store(Const.state.searchParams).shown
     const results = onShow()
 
     onModalClosed(openId, () => {

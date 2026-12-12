@@ -1,6 +1,5 @@
 package altitude.core.controller
 
-import altitude.test.Markup.chosenIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
@@ -748,11 +747,11 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and a search, told by its view, its target or its Exclusions,
-     * is a plain-text 400 that names both. A search that is malformed is a plain-text 400: no view, the Trash's, an unknown
-     * subset, a Location of no ID, an Exclusion that is no ID, and a target that is left out or no text. A description is a
-     * plain-text 409 that says why, not an error of the Location. A body with neither answers the form of picked assets, with the
-     * error.
+     * Each of these changes no row. A body with the picked assets and anything of a search (its view, its target, its Exclusions
+     * or a filter) is a plain-text 400 that names both. A search that is malformed is a plain-text 400: no view, the Trash's, an
+     * unknown subset, a Location of no ID, an Exclusion that is no ID, and a target that is left out or no text. A description is
+     * a plain-text 409 that says why, not an error of the Location. A body with neither is a search with no view, which is
+     * refused as one.
      *
      * Edge cases:
      *
@@ -782,7 +781,12 @@ import altitude.core.models.Folder
           Api.Field.ASSET_IDS -> picked.persistedId,
           search.TRIAGED -> "true")
         val ofSearch =
-          List[(String, ujson.Value)](ofTriage, Api.Field.TARGET_ID -> lisbon, Api.Field.EXCEPT_IDS -> picked.persistedId)
+          List[(String, ujson.Value)](
+            ofTriage,
+            Api.Field.TARGET_ID -> lisbon,
+            Api.Field.EXCEPT_IDS -> picked.persistedId,
+            search.FOLDER_ID -> trips.persistedId,
+            search.ALBUM_ID -> "")
         for (field <- ofSearch) withClue(s"beside $field: ") {
           refused(ofPicked + field, 400) should include(Api.Field.ASSET_IDS)
         }
@@ -802,11 +806,7 @@ import altitude.core.models.Folder
         refused(valid - search.FOLDER_ID + (search.DESCRIBE -> "a dog on a beach"), 409) shouldBe
           Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
-        val neither = putAssets(host, ujson.Obj.from(ofPicked - Api.Field.ASSET_IDS))
-        validation(neither, "addToLocation")
-        chosenIn(neither.text()) shouldBe Some(lisbon)
-        hiddenFieldsOf(neither.text()) shouldBe List(Api.Field.ASSET_IDS -> "", search.TRIAGED -> "true")
-        testContext.rowsOf(repo) shouldBe before
+        refused(ofPicked - Api.Field.ASSET_IDS, 400) should include(search.VIEW)
 
         // Nothing above was wrong with the rest of either body
         successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("added").num shouldBe 1

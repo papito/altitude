@@ -18,7 +18,8 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
-import altitude.core.routes.SearchRequestParser.WholeSearch
+import altitude.core.routes.BatchOpForm
+import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
@@ -207,7 +208,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * Adds the picked assets, or everything a search matches but its Exclusions (`WholeSearchAdds.searchToAdd`), to the chosen
+   * Adds the picked assets, or everything a search matches but its Exclusions (`BatchOpForm.namesPickedAssets`), to the chosen
    * Location. A field error answers the form that was sent, one over a search with the search's count as it is by then.
    */
   @requireLogin()
@@ -216,9 +217,8 @@ class LocationActionController(using logger: Logger) extends BaseController:
   def addAssets(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
-      WholeSearchAdds.searchToAdd(json, BatchOp.AddToLocation) match
-        case Some(search) => addMatching(json, search)
-        case None => addPicked(json)
+      if BatchOpForm.namesPickedAssets(json, BatchOp.AddToLocation) then addPicked(json)
+      else addMatching(json, WholeSearchAdds.searchToAdd(json, BatchOp.AddToLocation))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
@@ -238,7 +238,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => WholeSearchAdds.addToLocationForm(WholeSearchAdds.countedSearch(search), json, errors),
+      errors => WholeSearchAdds.addToLocationForm(search.counted, json, errors),
       target
     ) {
       validate(json, required = List(target), uuid = List(target))

@@ -248,10 +248,9 @@ templates it serves, and the contracts a directory listing does not show.
 - `assets/` — what an operation on assets does in the page: `asset-actions.js`, the axios flows on assets given by ID
   (**Nav refresh**) and the words every operation is reported in, and `batch-op.js`, where a Batch op on the Selection
   starts (**Batch ops**). `batch-op.js` is tested under Node (`scripts/test-js/batch-op.test.mjs`) through the listeners
-  that call it, on a stand-in for the page's body, and so is what follows a confirmed op: its words, the search and the
-  counts. Its dialog against a page that changes meanwhile has a suite of its own
-  (`scripts/test-js/batch-op-dialog.test.mjs`), which runs the dialogs' lifecycle too, on stand-ins for the general
-  modal.
+  that call it, on a stand-in for the page's body. Its dialog against a page that changes meanwhile has a suite of its
+  own (`scripts/test-js/batch-op-dialog.test.mjs`), which runs the dialogs' lifecycle too, on stand-ins for the general
+  modal, and so covers what follows a confirmed op: its words, the Selection, the search and the counts.
 - `search-results/` — the search, the grid and Asset detail, one behaviour per module. `search.js` is the single entry
   point for every search request: a caller passes only what it knows and the `searchParams` store supplies the rest.
   `cells.js` is tested under Node on stand-ins for the grid's elements (`scripts/test-js/grid-cursor.test.mjs`), so its
@@ -324,9 +323,9 @@ alone through `startNavPage()` (`js/nav-page.js`). Each page registers exactly o
 | Store key | Purpose |
 |---|---|
 | `Const.state.selectedAssets` | The Selection: the picked assets' IDs, or Select all's all state with its Exclusions; the one place it changes (see **Selection**) |
-| `Const.state.searchParams` | The complete search parameter set, the single source of truth for what is searched, and beside it the search whose results are on show (`countedParams()`; see **Search parameters**) |
+| `Const.state.searchParams` | The complete search parameter set, the single source of truth for what is searched, and beside it the search whose results are on show (`shownParams()`; see **Search parameters**) |
 | `Const.state.currentView` | `repository`, `triage` or `trashbin`. Derived from `searchParams.view` and written once at page load: the view changes only by navigating |
-| `Const.state.resultsTotal` | The toolbar total, set from the results fragment's `data-results-total` / `data-results-total-capped`. A capped total reads "10000+" and `decrement` leaves it alone, since it says only that there are more than the cap. The search it counts is the `searchParams` store's `countedParams()`, set with it, never the rest of that store, which may describe a newer search (**Search parameters**) |
+| `Const.state.resultsTotal` | The toolbar total, set from the results fragment's `data-results-total` / `data-results-total-capped`. A capped total reads "10000+" and `decrement` leaves it alone, since it says only that there are more than the cap. The search it counts is the `searchParams` store's `shownParams()`, set with it, never the rest of that store, which may describe a newer search (**Search parameters**) |
 | `Const.state.sequencesToCurate` | Sequences in Curation's queue (`js/stores/sequences-to-curate.js`). `count` is null until the first answer; only the count endpoint sets it (`refresh`), never client arithmetic, and an older answer never replaces a newer one (see **Curation**) |
 | `Const.state.modal` | The active dialog host, its title and the identity of the displayed open (`js/common/modal.js`, see **Modals**) |
 | `Const.state.imageDetailLoading` | `value`: whether asset detail is loading, which shows its spinner (`js/search-results/detail-navigator.js`) |
@@ -406,7 +405,7 @@ Domain event chains:
 - `assetMoved` / `assetTrashed` (`js/listeners/assets.js`) escalate to `batchAssetsMoved` / `batchAssetsRecycled` when
   the asset is in the Selection, as `assetAddedToAlbum` and `assetAddedToLocation` do to theirs. An excluded asset is
   not in it, so a drop of one moves, recycles or adds that asset alone, with no dialog. A recycle bin purge announces
-  `trashPurged`, which refreshes the counts.
+  `trashPurged`, which clears the Selection, as its message takes the results' place, and refreshes the counts.
 - `selectAllRequested` is a click on "Select all" or its key. Its listener cancels the event where the page takes it,
   the one event here that is answered, and `global.js` keeps the key from the browser by that answer (**Selection**).
 - The batch events (`batchAssets…`, and the two adds' `batchAddTo…Requested`), from a button or a drop, are handled by
@@ -559,6 +558,7 @@ It holds one of two forms (the glossary's **Selection**):
 | `label` | "12 selected" | "All 1234 selected", "All 1234 but 3 selected", "All 10000+ selected": the total is the `resultsTotal` store's |
 | `allLabel`, what follows "all" in `label` and on Triage's button (**Results title**) | "1234", the total | "1234", "1234 but 3", "10000+ but 3" |
 | `countLabel`, the drag's badge | "12" | "1234", "1231" with three Exclusions, "10000+" |
+| `isAllExcluded`, whether nothing is left for an op to take | False | Whether the Exclusions are as many as the total; false for a capped one, more matching than it counts |
 | `toggle(id)` | Picks or unpicks | Ends the all state, or puts an Exclusion back |
 | `deselect(ids)` | Unpicks them | Ends the all state, with no ID given too |
 | `select(id)` | Picks | Puts an Exclusion back; anything else is selected already |
@@ -712,22 +712,23 @@ A **dialog** is a server-rendered form that completes one user action, hydrated 
 **modal dialog** is shown in a modal host, a **popover dialog** in the popover host. What describes the dialog is
 `data-app-dialog-*` on the fragment root, whatever the presentation: autofocus selector and select-on-focus,
 return-focus selector (a control that survives the page update the dialog triggers), `kind`, for wiring beyond the form
-(Add to album, Add to location, the Batch op confirmation), and `search-again` (`"true"`), for a dialog whose close runs
-the search of the results on show again (**Batch op confirmation**). The host's one attribute is `data-app-modal-title`.
-The success event is declared like any request element's (`data-app-success-event`, `-detail`, `-detail-target-attr-*`);
-an outcome only the server knows arrives as JSON in the `App-Success-Detail` header
-(`BaseController.dialogSuccessResponse`; `Const.http.successDetailHeader` is the client's copy of
-`Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared detail. Single-field actions and small confirmations tied
-to a control (folder, album, Location and category actions, People rename, password and delete dialogs) are popover
-dialogs; dialogs that need room (Add location's map, Add to album, merge, the user and Watch folder forms) and the
-confirmations of what acts on a whole set (Purge recycle bin; a Batch op on everything the results hold and a purge of
-picked assets: **Batch op confirmation**) are modal. View settings is the one **inline dialog** fragment (**Inline
-dialogs**); the advanced search panel is no fragment kind (**Advanced search panel**).
+(Add to album, Add to location, the Batch op confirmation), and `search-again` (`"true"`), for a dialog that found
+nothing to act on, whose close runs the search of the results on show again (**Batch op confirmation**). The host's
+one attribute is `data-app-modal-title`. The success event is declared like any request element's
+(`data-app-success-event`, `-detail`, `-detail-target-attr-*`); an outcome only the server knows arrives as JSON in
+the `App-Success-Detail` header (`BaseController.dialogSuccessResponse`; `Const.http.successDetailHeader` is the
+client's copy of `Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared detail. Single-field actions and small
+confirmations tied to a control (folder, album, Location and category actions, People rename, password and delete
+dialogs) are popover dialogs; dialogs that need room (Add location's map, Add to album, merge, the user and Watch
+folder forms) and the confirmations of what acts on a whole set (Purge recycle bin; a Batch op on everything the
+results hold and a purge of picked assets: **Batch op confirmation**) are modal. View settings is the one **inline
+dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced search panel**).
 
 A dialog the page already holds needs no request: a button with `data-app-open-dialog="#id"` names a `<template>`
 holding a `modal` fragment, which `js/fragments/dialog-openers.js` copies into the general modal and hydrates like a
-fetched dialog. The confirmation of Purge recycle bin (`htmx/trashbin_header.scala.html`) is the app's one; `hx-confirm`
-is not used.
+fetched dialog. It takes the place of a dialog still on its way (`dropPendingOpen`), as the latest open asked for does,
+so it takes over nothing of that one's: not its opener, nor the `isStale` that would close it. The confirmation of Purge
+recycle bin (`htmx/trashbin_header.scala.html`) is the app's one; `hx-confirm` is not used.
 
 `js/fragments/modal.js` hydrates a `data-app-fragment="modal"` fragment by opening the host it was swapped into, so
 presentation follows the request's target and the template does not say which. `js/fragments/dialog-operations.js`
@@ -934,7 +935,7 @@ asset or the batch mover.
 - The viewed album follows `data-results-album-id` on the results fragment, as the folder scope does, and colors its
   row's icon green. Remove from album is in **Batch ops**.
 - Add to album (`batchAddToAlbumRequested` → `add_to_album_dialog` in the modal host): `js/fragments/add-to-album.js`
-  fills the hidden `assetIds` field (`fillSelectionField`, shared with Add to location) and keeps the success detail
+  fills the hidden `assetIds` field (`dialogSubject`, shared with Add to location) and keeps the success detail
   naming the chosen album, whose row may not be rendered. "New album…", the last option, has an empty value: the server
   then creates the album and adds the assets in one transaction (`AlbumService.addAssetsToNewAlbum`).
 - Over a whole search the same template renders another form (its `over` parameter), served by the dialog route of every
@@ -942,7 +943,7 @@ asset or the batch mover.
   in place of `assetIds`, and names its select `targetId`, since `albumId` is a filter. The option shown is the album
   the request named, if any. The hydration finds the select by its tag, so it is the same for both, and the success
   event and its detail are too, but for what is added: picked assets' IDs (`assetIds`) or the `search`
-  (`fillSelectionField`). Return in the name field submits either form.
+  (`dialogSubject`). Return in the name field submits either form.
 - The server's detail adds `added` and `created`. The `assetsAddedToAlbum` listener, the same for both forms, reports
   the server's number through `assetActions.reportAddedToAlbum`, the report a drop makes too ("Already in album" when
   nothing was new, and "No assets added" for an album just created, whose search matched nothing by then), takes what
@@ -1195,9 +1196,9 @@ ops**), the sort of a whole Triage search with nothing selected too (**Sort dial
 well, since nothing brings them back: no purge runs unasked.
 
 - `js/assets/batch-op.js` is the one place it is requested, into the general modal:
-  `requestBatchOpDialog({ op, targetId })` over the results on show, `requestPickedBatchOpDialog({ op })` on picked
-  assets. The first request is a JSON body of texts: the op by its API value (`op`, `Const.batchOps`), the search whose
-  results are on show (`countedParams()`), the Exclusions (`exceptIds`, left out when there are none) and `targetId`, a
+  `requestBatchOpDialog({ op, targetId })` over the results on show, `requestPickedPurgeDialog()` on picked assets. The
+  first request is a JSON body of texts: the op by its API value (`op`, `Const.batchOps`), the search whose
+  results are on show (`shownParams()`), the Exclusions (`exceptIds`, left out when there are none) and `targetId`, a
   move's folder or the album or Location an add was dropped on. An add asked for by its button names no target, and a
   removal's is in the search. The op's own three fields win over a parameter of the search with their name; the search
   has none (`batch-op.test.mjs`), which is why a target is not named `folderId`, `albumId` or `locationId`. A member may
@@ -1225,7 +1226,7 @@ well, since nothing brings them back: no purge runs unasked.
     asset away, close it, with a warning ("The results changed, so the dialog closed"). A press that reaches the closing
     dialog sends nothing (**Modals**). What it had already submitted goes on.
   - A page of the grid landing changes nothing of what is selected, so it neither cancels nor closes.
-- Build the request by the store's `countedParams()` alone, the search the results' total counts and the Selection was
+- Build the request by the store's `shownParams()` alone, the search the results' total counts and the Selection was
   made over. With a search in flight, or after one failed, the rest of the store is another search than the grid's,
   whose Exclusions would then go with it (**Search parameters**, the search on show).
 - One match on `BatchOp` in the template words every op: its title (`Const.UI`), what becomes of the assets, the action
@@ -1238,11 +1239,14 @@ well, since nothing brings them back: no purge runs unasked.
   they are; the number it states is without them. Of picked assets it is how many are in the Trash, which can be fewer
   than are picked: one restored or purged since it was picked is left out, and the dialog says how many are ("2 of the 3
   you picked are no longer in the Trash.").
-- Over no asset it is one sentence that there is nothing to do, with no field and no action. With none of the picked
-  assets in the Trash any more it says that, and declares `data-app-dialog-search-again`: the results on show still hold
-  them, picked, and without a new search every further Purge would say the same. `js/fragments/modal.js` runs it
-  (`searchAgain`, **Search parameters**, the search on show) once the dialog has closed, whatever closed it, since
-  results landing under an open dialog close it; it runs none where others have landed meanwhile or are on their way.
+- Over no asset it is one sentence that there is nothing to do, with no field and no action; with none of the picked
+  assets in the Trash any more it says that. Either way it declares `data-app-dialog-search-again`, and so do the adds'
+  dialogs over nothing: the results on show still hold what the op was asked for, and without a new search every further
+  one would say the same. `js/fragments/modal.js` runs it (`searchAgain`, **Search parameters**, the search on show)
+  once the dialog has closed, whatever closed it, since results landing under an open dialog close it. It runs none
+  where others have landed meanwhile or are on their way, nor where the Exclusions are all the results hold (`isAllExcluded`,
+  **Selection**): they alone explain that nothing is left, so the results and the Exclusions stay. The page tells, not
+  the server, which knows how many assets were excluded but not how many the results on show say there are.
 - It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it, from a drop or a
   key as well, cannot press the action; the click of a drop's release comes before any answer, and the drag swallows it.
   It names no return-focus selector either: Cancel returns focus to the control that had it as the dialog was asked for,
@@ -1252,7 +1256,7 @@ well, since nothing brings them back: no purge runs unasked.
   are taken, and a removal's album or Location is a filter itself). The sort, grouping, layout and paging are no fields.
   The form posts them as JSON (`hx-json-enc`) to the op's submit route (`BatchOp.submitUrl`). On picked assets the one
   field is `assetIds`, which the server writes with the IDs of those still in the Trash, the ones its number counts, and
-  the form posts to the same route. The page never writes it (`fillSelectionField` fills an empty field alone): a purge
+  the form posts to the same route. The page never writes it (`dialogSubject` fills an empty field alone): a purge
   of the Selection instead could take an asset the dialog left out.
 - The form declares `hx-sync="drop"`, so a submit made while one is out (a double click on the action, a held Enter) is
   dropped: queued, as htmx's default would have it, it would run the op a second time after a refusal. Its buttons are
@@ -1261,7 +1265,7 @@ well, since nothing brings them back: no purge runs unasked.
 - Its success event is `BATCH_OP_DONE_EVENT` (`Const.events.batchOpDone`) for every op. The dialog declares the detail's
   `op`, the op's API value (`Const.batchOps`), and `name`, what the folder, album or Location is called
   (`Api.Field.Batch.TARGET_NAME`), since the explorer may not show its row by then. The root folder has none: the name
-  it is stored under is shown nowhere. Its hydration adds the `search` the op is of (`fillSelectionField`), which the
+  it is stored under is shown nowhere. Its hydration adds the `search` the op is of (`dialogSubject`), which the
   page compares with the one on show once the op is done, or the picked `assetIds`: the Selection as the dialog opens,
   which is what it was asked for, with those the server left out. The IDs never come back from the server: a header
   cannot hold thousands. The submit's answer adds `taken`, how many assets the op took, and `duplicates`, how many a
@@ -1292,7 +1296,8 @@ well, since nothing brings them back: no purge runs unasked.
   Selection as it was.
 - What it says of the assets and the hidden fields that name them are `includes/batch_assets`: the sentence for one or
   for several, and that the Exclusions stay. A dialog of a Batch op over a whole search, or of a purge of picked assets,
-  writes them through it.
+  writes them through it. The paragraph's one rule, for the adds' dialogs too, is in
+  `static/css/htmx/batch_confirm_dialog.css`.
 - **The adds** are asked for by the same request and answered with `htmx/add_to_album_dialog` or
   `htmx/add_to_location_dialog` in their form over a search (**Albums**, **Locations**). `includes/added_assets` says it
   there: "All 120 assets of these results are added.", the Exclusions after it, and "There is nothing to add." alone,
@@ -1349,7 +1354,7 @@ the map behind the panel keeps plotting the whole search.
 
 - `js/fragments/search-results.js` hydrates a fragment inside `#mapPanel` as the panel's grid. It clears the Selection,
   as any results do, writes the panel's count and leaves the displayed map, the total store, the search it counts
-  (`countedParams()`), the viewed scope and box selection alone.
+  (`shownParams()`), the viewed scope and box selection alone.
 - The panel's continuations stay a plain grid (**Infinite scroll + lazy load**).
 - The server's `HX-Replace-Url` for a panel request says `layout=grid`. `js/listeners/map.js` puts `layout=map` back
   in `htmx:before:history:update` for requests issued from the panel.
@@ -1635,8 +1640,9 @@ lettered in `--success-color`; the style guide's Feedback section shows it in th
   - The wording is the Sort dialog's (**Sort dialog**), and "120 but 3" the one the Batch ops bar has (the store's
     `allLabel`, **Selection**). "Move 1" is for a total of one alone: with one of two excluded it reads "Move all 2 but 1
     out of Triage", since a "1" would not say that another stays.
-  - A capped total says that more match than it counts, so something is left to move whatever is excluded.
-  - A likeness ranking is never moved as a whole, so a Describe search's results (`countedParams()`) leave as picked
+  - A capped total says that more match than it counts, so something is left to move whatever is excluded (the store's
+    `isAllExcluded`).
+  - A likeness ranking is never moved as a whole, so a Describe search's results (`shownParams()`) leave as picked
     assets alone.
 - A click announces `Const.events.sortOutOfTriageRequested` (the component's `request`), which
   `js/listeners/triage.js` handles. A sort of picked assets can answer between two presses, and the button then offers the
@@ -3255,7 +3261,7 @@ page is one request's `after` cursor.
 
 **The search on show.** The store says what was last asked for, which is not always what the page shows: `runSearch`
 writes the parameters before it sends the request, so a search in flight, one that failed and one htmx dropped (it keeps
-one request waiting behind the one out) leave the store ahead of the grid and its total. `countedParams()` is the search
+one request waiting behind the one out) leave the store ahead of the grid and its total. `shownParams()` is the search
 whose results are on show, as their total counts it. Whatever acts on everything the total counts sends this one: the
 dialog of every Batch op on the whole results (**Batch op confirmation**), Triage's button (**Results title**).
 
@@ -3272,7 +3278,7 @@ dialog of every Batch op on the whole results (**Batch op confirmation**), Triag
   later search is one that failed, which could fail again, so the store goes back to the one on show first
   (`returnToShown`), as the URL never left it. Where the two are one search the store stays as it is, with the area of
   an open crowded-pin panel.
-- `shows(search)` tells whether the results on show are still those of a search `countedParams()` answered earlier, for
+- `shows(search)` tells whether the results on show are still those of a search `shownParams()` answered earlier, for
   what ends long after it began (**Batch op confirmation**).
 - Only a results fragment in the page's own pane sets it. A continuation and a reloaded page are no fragment, and the
   crowded-pin panel's leaves it alone, as it leaves the total (**Crowded-pin panel**).

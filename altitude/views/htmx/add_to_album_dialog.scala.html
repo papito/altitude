@@ -2,7 +2,7 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.models.Album
-@import altitude.core.routes.SearchRequestParser.CountedSearch
+@import altitude.core.routes.BatchOpForm.CountedSearch
 @import altitude.core.util.BatchOp
 
 @(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), over: Option[CountedSearch] = None)
@@ -10,8 +10,9 @@
 @* The form of picked assets, whose IDs js/fragments/add-to-album.js writes into the hidden assetIds from the selection, or,
    with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
    search instead, and its album is `targetId`, as `albumId` is a filter of the search. A submit made while one is out is
-   dropped there (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog. "New album…" has an empty
-   value: an empty album ID with a name creates the album. *@
+   dropped there (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog, and over nothing to add its
+   close searches again, as there. "New album…" has an empty value: an empty album ID with a name creates the album. *@
+@isOfNone = @{ over.exists(_.count == 0) }
 @albumField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Album.ALBUM_ID }
 @chosenId = @{ formJson.obj.get(albumField).flatMap(_.strOpt) }
 @creating = @{ albums.isEmpty || chosenId.contains("") }
@@ -21,10 +22,11 @@
       data-app-dialog-kind="add-to-album"
       data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else s"#field-$albumField"}"
       data-app-success-event="ASSETS_ADDED_TO_ALBUM_EVENT"
+      @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
       hx-put="@{BatchOp.AddToAlbum.submitUrl(RequestContext.getRepository.persistedId)}">
   @over.map(includes.html.added_assets(_))
-  @if(!over.exists(_.count == 0)) {
+  @if(!isOfNone) {
   @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   @* The title names the album, so the select has only an aria-label *@

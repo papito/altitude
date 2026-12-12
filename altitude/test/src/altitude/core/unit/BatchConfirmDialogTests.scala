@@ -2,6 +2,7 @@ package altitude.core.unit
 
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.plain
+import altitude.test.Markup.searchesAgain
 import altitude.test.Markup.successDetailOf
 import altitude.test.TestFocus
 import org.scalatest.DoNotDiscover
@@ -144,8 +145,9 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * Over no asset the dialog is one sentence that there is nothing to do, with no action. The adds are the only ops it does not
-     * word: their own dialogs confirm them.
+     * Over no asset the dialog is one sentence that there is nothing to do, with no action, and it has the page search again once
+     * it closes, since the results on show hold assets that are gone. The adds are the only ops it does not word: their own
+     * dialogs confirm them.
      */
     BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }.toSet shouldBe words.keySet
     BatchOp.values.toSet.diff(words.keySet.toSet[BatchOp]) shouldBe Set(BatchOp.AddToAlbum, BatchOp.AddToLocation)
@@ -156,6 +158,7 @@ import altitude.core.util.BatchOp
       plain(several) shouldBe s"${expected.several} ${expected.doesAll} Cancel"
       several should include(s"""data-app-modal-title="${expected.title}"""")
       several should include(s"""<button type="submit" class="action-button ${expected.color}">""")
+      searchesAgain(several) shouldBe false
 
       plain(dialog(op, count = 1)) shouldBe s"${expected.one} ${expected.doesOne} Cancel"
 
@@ -163,6 +166,7 @@ import altitude.core.util.BatchOp
       plain(none) shouldBe expected.none
       none should include(s"""data-app-modal-title="${expected.title}"""")
       none shouldNot include("<button")
+      searchesAgain(none) shouldBe true
     }
   }
 
@@ -334,7 +338,7 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * One picked asset alone is not "none of the assets". Over a search, which nobody picked from, a purge of nothing says that
-     * there is nothing to delete, and neither that nor a dialog with an action has the page search again.
+     * there is nothing to delete. A dialog that leaves some of the picked assets out does not have the page search again.
      */
     val expected = words(BatchOp.Purge)
     def leftOut(count: Int, picked: Int): String = plain(dialog(BatchOp.Purge, count = count, picked = Some(picked)))
@@ -347,7 +351,6 @@ import altitude.core.util.BatchOp
       s"${expected.one} 2 of the 3 you picked are no longer in the Trash. ${expected.doesOne} Cancel"
     leftOut(1, picked = 2) shouldBe s"${expected.one} 1 of the 2 you picked is no longer in the Trash. ${expected.doesOne} Cancel"
 
-    val searchesAgain = """data-app-dialog-search-again="true""""
     val ofNone = Map(
       2 -> "None of the assets you picked is in the Trash any more.",
       1 -> "The asset you picked is not in the Trash any more.")
@@ -356,14 +359,11 @@ import altitude.core.util.BatchOp
       plain(none) shouldBe sentence
       hiddenFieldsOf(none) shouldBe Nil
       none shouldNot include("<button")
-      none should include(searchesAgain)
+      searchesAgain(none) shouldBe true
     }
 
     plain(dialog(BatchOp.Purge, count = 0, assets = ofTrash)) shouldBe expected.none
-    for (op <- words.keys; count <- List(0, 12)) withClue(s"$op over $count: ") {
-      dialog(op, count = count) shouldNot include(searchesAgain)
-    }
-    dialog(BatchOp.Purge, count = 12, picked = Some(14)) shouldNot include(searchesAgain)
+    searchesAgain(dialog(BatchOp.Purge, count = 12, picked = Some(14))) shouldBe false
   }
 
   test("The confirmation's submit runs once and announces one event that names its op, and opening it cannot press its action") {

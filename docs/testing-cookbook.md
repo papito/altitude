@@ -125,6 +125,21 @@ withClue(plan) {
 
 A test that seeds at scale is tagged `Slow`.
 
+### The statements a piece of code runs
+
+`StatementCall.during(f)` (`altitude/test/src/altitude/test/`) answers every call `f` makes of the statements of the
+transaction it runs in, each with its method and its SQL; `isRun` tells the calls that run one. With it a test shows that
+the statements of an operation do not grow with its assets (`LibraryServiceRestoreTests`) or that it does not read a
+table (`LibraryServiceRecycleTests`):
+
+```scala
+testApp.txManager.withTransaction {
+  StatementCall.during(testApp.service.library.restoreRecycledAssets(assetIds)).count(_.isRun)
+}
+```
+
+`RequestContext.readQueryCount` counts the reads alone.
+
 ## Fixtures
 
 ### Creating assets
@@ -523,12 +538,13 @@ hash in a failed insert's lines, the transaction manager's included). Filter by 
 The browser's modules that need no DOM are tested under Node's built-in runner, in `scripts/test-js/<name>.test.mjs`,
 with no dependency installed. `make test-js` runs them. A module that reads a few elements is tested on stand-ins for
 them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
-effects at work; both are in `selection.test.mjs`. It also runs a module that writes through axios (`http/client.js`):
-`globalThis.axios` is set before the import to a stand-in whose requests wait, so a test changes something while one is
-out and then answers it. The listeners run on an `EventTarget` in place of `document.body`, with an app whose functions
-note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the lifecycle of a request
-is what is tested, `document` is an `EventTarget` too and `htmx.ajax` holds each request until the test answers it,
-telling of it by htmx's own events, with stand-ins for the modal hosts' elements (`batch-op-dialog.test.mjs`).
+effects at work. `standInForBrowser({ page, http })` (`stand-ins.mjs`) puts those globals in place, called before the
+first `import()` of a module of the page: `page` is what the suite's modules find in the document, `http` what the server
+answers the axios client (`http/client.js`). In `selection.test.mjs` those requests wait, so a test changes something
+while one is out and then answers it. `document` and its body are `EventTarget`s, so the listeners run on them, with an
+app whose functions note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the
+lifecycle of a request is what is tested, `htmx.ajax` holds each request until the test answers it, telling of it by
+htmx's own events, with stand-ins for the modal hosts' elements (`batch-op-dialog.test.mjs`).
 `global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
 (`select-all.test.mjs`).
 

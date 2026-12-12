@@ -7,8 +7,3 @@
     width: 100%;
     box-sizing: border-box;
 }
-
-#addToLocation p {
-    margin: 0;
-    line-height: var(--line-height-text);
-}

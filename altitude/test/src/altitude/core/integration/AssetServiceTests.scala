@@ -98,8 +98,8 @@ import altitude.core.util.Query
     val ids = Set(measured.persistedId, unmeasured.persistedId)
     check(ids.map(id => id -> (testApp.service.asset.getById(id): Asset)).toMap)
     check(testApp.service.asset.query(new Query()).records.map(asset => asset.persistedId -> asset).toMap)
-    check(
-      testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(ids)).map(asset => asset.persistedId -> asset).toMap)
+    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(ids, isRecycled = None))
+    check(locked.map(asset => asset.persistedId -> asset).toMap)
   }
 
   test("Getting asset by invalid ID should raise NotFoundException") {

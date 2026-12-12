@@ -16,7 +16,8 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
-import altitude.core.routes.SearchRequestParser.WholeSearch
+import altitude.core.routes.BatchOpForm
+import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
@@ -139,7 +140,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
   /**
-   * Adds the picked assets, or everything a search matches but its Exclusions (`WholeSearchAdds.searchToAdd`), to the chosen
+   * Adds the picked assets, or everything a search matches but its Exclusions (`BatchOpForm.namesPickedAssets`), to the chosen
    * album or, when none is chosen, to a new album by the submitted name, created in the same transaction. `added` counts only
    * assets that were not already members. A field error answers the form that was sent, one over a search with the search's count
    * as it is by then.
@@ -150,9 +151,8 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   def htmxAddAssets(repoId: String)(using request: Request): Response[String] =
     answering {
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-      WholeSearchAdds.searchToAdd(jsonIn, BatchOp.AddToAlbum) match
-        case Some(search) => addMatching(jsonIn, search)
-        case None => addPicked(jsonIn)
+      if BatchOpForm.namesPickedAssets(jsonIn, BatchOp.AddToAlbum) then addPicked(jsonIn)
+      else addMatching(jsonIn, WholeSearchAdds.searchToAdd(jsonIn, BatchOp.AddToAlbum))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
@@ -175,7 +175,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
     respondToAdd(
-      errors => WholeSearchAdds.addToAlbumForm(WholeSearchAdds.countedSearch(search), json, errors),
+      errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors),
       Api.Field.TARGET_ID) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
         case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)

@@ -332,7 +332,7 @@ test("what acts on everything the results count asks without the map area on the
 
     // The map's total is the whole search's: the area narrows the crowded-pin panel alone
     assert.equal(store.showsMap(), true)
-    assert.deepEqual(store.countedParams(), {
+    assert.deepEqual(store.shownParams(), {
         view: "triage",
         folderId: "trips",
         layout: "map",
@@ -347,7 +347,7 @@ test("what acts on everything the results count asks without the map area on the
     // "Show only these in the grid": the area narrows the grid's results, and so what is counted
     store.merge({ layout: "grid" })
     store.resultsLanded(store.toQueryString())
-    assert.deepEqual(store.countedParams(), {
+    assert.deepEqual(store.shownParams(), {
         view: "triage",
         folderId: "trips",
         bbox: "1,2,3,4",
@@ -358,19 +358,19 @@ test("what acts on everything the results count asks without the map area on the
     // With no area the two are one search
     store.merge({ bbox: null, layout: "map" })
     store.resultsLanded(store.toQueryString())
-    assert.deepEqual(store.countedParams(), sent(store.toQueryString()))
+    assert.deepEqual(store.shownParams(), sent(store.toQueryString()))
 })
 
-test("the parameters of the search that is counted are texts, with the view always among them and nothing that is not set", () => {
+test("the parameters of the search on show are texts, with the view always among them and nothing that is not set", () => {
     // The view is sent though it is the default; every other default is left to the server
-    assert.deepEqual(showing("").countedParams(), { view: "repository" })
+    assert.deepEqual(showing("").shownParams(), { view: "repository" })
 
     // As typed, whatever it holds, and a number as a text
     const store = showing(
         "view=repository&rpp=50&triaged=true&q=" +
             encodeURIComponent('"harbor <dawn>" & -dusk + 100%'),
     )
-    assert.deepEqual(store.countedParams(), {
+    assert.deepEqual(store.shownParams(), {
         view: "repository",
         q: '"harbor <dawn>" & -dusk + 100%',
         triaged: "true",
@@ -380,15 +380,15 @@ test("the parameters of the search that is counted are texts, with the view alwa
     // Several people are one text, as the search request sends them
     store.replaceFilters({ personId: "alice,bob", peopleMatch: "any" })
     store.resultsLanded(store.toQueryString())
-    assert.equal(store.countedParams().personId, "alice,bob")
-    assert.equal(store.countedParams().peopleMatch, "any")
+    assert.equal(store.shownParams().personId, "alice,bob")
+    assert.equal(store.shownParams().peopleMatch, "any")
 })
 
-test("what is counted is the search whose results are on show, through a newer one in flight, failed or not asked for", () => {
-    // No results yet, so nothing to count
+test("the search on show is the one whose results are, through a newer one in flight, failed or not asked for", () => {
+    // No results yet, so none is on show
     const loading = createSearchParamsStore()
     loading.seedFromLocation("?view=triage&folderId=trips")
-    assert.deepEqual(loading.countedParams(), {})
+    assert.deepEqual(loading.shownParams(), {})
 
     const store = showing("view=triage&folderId=trips&sort=filename0")
     const trips = { view: "triage", folderId: "trips", sort: "filename0" }
@@ -396,21 +396,21 @@ test("what is counted is the search whose results are on show, through a newer o
     // A search is in flight; one that fails brings nothing, and leaves it so
     store.merge({ subset: "noLocation" })
     const second = store.toQueryString()
-    assert.deepEqual(store.countedParams(), trips)
+    assert.deepEqual(store.shownParams(), trips)
 
     // Its results land while the store already describes a third: what is on show is the second's
     store.merge({ personId: "ann" })
     store.resultsLanded(second)
     assert.equal(store.personId, "ann")
-    assert.deepEqual(store.countedParams(), {
+    assert.deepEqual(store.shownParams(), {
         view: "triage",
         subset: "noLocation",
         sort: "filename0",
     })
 
     // What a caller adds to the answer stays its own
-    store.countedParams().op = "sort"
-    assert.equal("op" in store.countedParams(), false)
+    store.shownParams().op = "sort"
+    assert.equal("op" in store.shownParams(), false)
 })
 
 test("a search that failed gives way to the one whose results are on show, whole, and any other search stays as it is", () => {

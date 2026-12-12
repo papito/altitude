@@ -14,7 +14,6 @@ export function sortOutOfTriage() {
             return Alpine.store(Const.state.selectedAssets).size
         },
 
-        /** A capped total says that more match than it counts, so something is left whatever is excluded */
         get isOffered() {
             if (this.pickedCount > 0) {
                 return true
@@ -22,11 +21,11 @@ export function sortOutOfTriage() {
 
             const { describe } = Alpine.store(
                 Const.state.searchParams,
-            ).countedParams()
-            const { count, isCapped } = Alpine.store(Const.state.resultsTotal)
-            const { excludedCount } = Alpine.store(Const.state.selectedAssets)
+            ).shownParams()
+            const { count } = Alpine.store(Const.state.resultsTotal)
+            const { isAllExcluded } = Alpine.store(Const.state.selectedAssets)
 
-            return !describe && (isCapped || count > excludedCount)
+            return !describe && count > 0 && !isAllExcluded
         },
 
         /**

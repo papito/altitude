@@ -318,13 +318,15 @@ class LibraryService(val app: Altitude):
       AssetRules.requireRecycle(recycled, action = "restore")
 
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
-      refusingAContentImportedMeanwhile(restored.foreach(restoreRecycledAsset))
+      val restoredIds = restored.map(_.persistedId).toSet
 
       if restored.nonEmpty then
+        refusingAContentImportedMeanwhile(app.service.asset.setRecycled(restoredIds, None))
+        restoreFoldersOf(restored)
         app.service.stats.transition(before = restored, after = restored.map(_.copy(isRecycled = false)))
-        app.service.person.restoreFacesForAssets(restored.map(_.persistedId).toSet)
+        app.service.person.restoreFacesForAssets(restoredIds)
 
-      RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
+      RestoreResult(restored = restoredIds, duplicates = duplicates.map(_.persistedId).toSet)
     }
 
     logger.debug(s"Restored ${result.restored.size} assets; ${result.duplicates.size} left in the trash as duplicates")
@@ -377,17 +379,21 @@ class LibraryService(val app: Altitude):
     if unknown.nonEmpty then
       throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
 
-  private def restoreRecycledAsset(asset: Asset): Unit =
-    logger.debug(s"Restoring recycled asset [${asset.persistedId}]")
-    app.service.asset.setRecycled(Set(asset.persistedId), None)
-
+  /**
+   * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,
+   * however many of the assets are in it, in the order of the first of them, which can decide the names of two folders that come
+   * back under one name (`FolderService.restoreRecycled`).
+   */
+  private def restoreFoldersOf(assets: List[Asset]): Unit =
     // An asset recycled from Triage may have no folder; a triaged one moved into a folder has one, restored as a sorted one's is
-    if asset.folderId.nonEmpty then
-      // Its ancestors top-down (from the top-level folder to the parent), then its own folder, so the tree stays consistent
-      val ancestors: List[Folder] = app.service.folder.getAncestors(asset.folderId)
-      ancestors.foreach(ancestor => app.service.folder.restoreRecycled(ancestor): Unit)
+    assets.map(_.folderId).filter(_.nonEmpty).distinct.foreach {
+      folderId =>
+        // Its ancestors top-down (from the top-level folder to the parent), then the folder, so the tree stays consistent
+        val ancestors: List[Folder] = app.service.folder.getAncestors(folderId)
+        ancestors.foreach(ancestor => app.service.folder.restoreRecycled(ancestor): Unit)
 
-      app.service.folder.restoreRecycled(app.service.folder.getById(asset.folderId)): Unit
+        app.service.folder.restoreRecycled(app.service.folder.getById(folderId)): Unit
+    }
 
   /**
    * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only
@@ -563,6 +569,12 @@ class LibraryService(val app: Altitude):
    * them out of, which only the Undo of a Curation recycling puts back.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
+    recycle(assetIds) {
+      recycledIds => Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
+    }
+
+  /** The recycle of [[recycleAssets]]; `membershipsOf` reads what its answer says the assets left, before they leave it */
+  private def recycle(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): RecycleResult =
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
@@ -582,16 +594,18 @@ class LibraryService(val app: Altitude):
 
         // Albums and Locations only point at assets; a recycled asset leaves every one of them and a restore does not bring
         // it back. What it left is read first, for a Curation Undo to put back
-        val memberships =
-          Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
+        val memberships = membershipsOf(recycledIds)
         app.service.album.removeAssetsFromAllAlbums(recycledIds)
         app.service.location.removeAssetsFromAllLocations(recycledIds)
         RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
     }
 
-  /** [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled */
+  /**
+   * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled. No Undo
+   * puts them back, so the memberships they leave are not read.
+   */
   def recycleMatching(query: SearchQuery, description: Option[String]): Int =
-    onMatching("Recycle", query, description)(recycleAssets).recycled.size
+    onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).recycled.size
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")

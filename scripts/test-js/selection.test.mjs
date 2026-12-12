@@ -11,6 +11,7 @@
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
+import { standInForBrowser, turn } from "./stand-ins.mjs"
 
 /** What the grid holds, in order: headers and cells */
 let gridEls = []
@@ -24,40 +25,24 @@ const request = () =>
         requests.push(resolve)
     })
 
-globalThis.window = globalThis
-globalThis.Element = class {}
-globalThis.MutationObserver = class {
-    observe() {}
-    disconnect() {}
-    takeRecords() {
-        return []
-    }
-}
-globalThis.CSS = { escape: (text) => text }
-globalThis.axios = {
-    create: () => ({
-        defaults: {},
-        interceptors: { response: { use() {} } },
-        put: request,
-        delete: request,
-    }),
-}
-globalThis.document = {
-    body: { dispatchEvent() {} },
-    addEventListener() {},
-    createElement: () => ({}),
-    getElementById: (id) =>
-        id === "assets"
-            ? { children: gridEls, lastElementChild: gridEls.at(-1) }
-            : null,
-    querySelectorAll(selector) {
-        thumbnailQueries++
-        const assetId = selector.match(/="(.+)"/)?.[1]
-        return gridEls
-            .map((el) => el.thumbnailEl)
-            .filter((el) => el && (!assetId || el.dataset.assetId === assetId))
+standInForBrowser({
+    page: {
+        getElementById: (id) =>
+            id === "assets"
+                ? { children: gridEls, lastElementChild: gridEls.at(-1) }
+                : null,
+        querySelectorAll(selector) {
+            thumbnailQueries++
+            const assetId = selector.match(/="(.+)"/)?.[1]
+            return gridEls
+                .map((el) => el.thumbnailEl)
+                .filter(
+                    (el) => el && (!assetId || el.dataset.assetId === assetId),
+                )
+        },
     },
-}
+    http: { put: request, delete: request },
+})
 
 const { Alpine } =
     await import("../../altitude/static/js/lib/alpine.esm.min.js")
@@ -765,16 +750,15 @@ test("What shows the Selection follows the all state and its Exclusions", async 
     Alpine.effect(() =>
         shown.push(`${selection().label}, ${stateOf(component)}`),
     )
-    const effectsRun = () => new Promise((resolve) => setTimeout(resolve))
 
     selection().selectAll()
-    await effectsRun()
+    await turn()
     selection().toggleExclusion("A")
-    await effectsRun()
+    await turn()
     selection().forget(["A"])
-    await effectsRun()
+    await turn()
     selection().reset()
-    await effectsRun()
+    await turn()
 
     assert.deepEqual(shown, [
         "0 selected, unchecked",

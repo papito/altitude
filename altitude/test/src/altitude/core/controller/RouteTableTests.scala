@@ -746,8 +746,16 @@ import scala.annotation.tailrec
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/restore")(fx => wholeSearchProbes(fx, ofTrash))
       .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
-    probed(POST, "/htmx/batch/r/:repoId/purge")(fx => wholeSearchProbes(fx, ofTrash) :+ pickedPurgeProbe(fx))
-      .needs(Permission.Purge),
+    probed(POST, "/htmx/batch/r/:repoId/purge") {
+      fx =>
+        wholeSearchProbes(fx, ofTrash) ++ List(
+          pickedPurgeProbe(fx),
+          Probe(
+            400,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+            why = "a target is an op's on a search, refused beside picked assets before any is read")
+        )
+    }.needs(Permission.Purge),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
       fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),

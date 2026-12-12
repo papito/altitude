@@ -7,9 +7,9 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.ValidationException
 import altitude.core.models.LocationKind
-import altitude.core.routes.SearchRequestParser
-import altitude.core.routes.SearchRequestParser.CountedSearch
-import altitude.core.routes.SearchRequestParser.WholeSearch
+import altitude.core.routes.BatchOpForm
+import altitude.core.routes.BatchOpForm.CountedSearch
+import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.util.BatchOp
 
 /**
@@ -23,29 +23,18 @@ import altitude.core.util.BatchOp
 object WholeSearchAdds:
 
   /**
-   * The search an add's submit carries in place of picked assets; none for a body that names those (`Api.Field.ASSET_IDS`), or
-   * neither, which is then refused as an empty selection is (`BaseController.selectionIds`).
-   *
-   * A body carries a search when it has any field that only the form of one sends, whatever that field holds: the view, the
-   * target or the Exclusions. The filters tell nothing, as the forms of picked assets send `albumId`, `locationId` and `triaged`
-   * too. So a malformed search is refused as one and never taken for picked assets, and a body with both is refused
-   * (`SearchRequestParser.wholeSearch`). Each is a `ValidationException` with no field to show it at: no form sends either, so
-   * there is no form to answer again. A description is refused too, since a form answered again states a count.
+   * The search an add's submit carries, once its form is told to name no picked assets (`BatchOpForm.namesPickedAssets`). A
+   * malformed one, a body with neither among them, and one with no target are a `ValidationException` with no field to show it
+   * at: no form sends either, so there is no form to answer again. A description is refused too, since a form answered again
+   * states a count.
    */
-  def searchToAdd(form: ujson.Obj, op: BatchOp): Option[WholeSearch] =
-    val ofSearch = List(Api.Field.Search.VIEW, Api.Field.TARGET_ID, Api.Field.EXCEPT_IDS)
-    Option.when(ofSearch.exists(form.value.contains)) {
-      val search = SearchRequestParser.wholeSearch(form, op)
-      // The form's select always sends one, empty for a new album
-      if targetIn(form).isEmpty then throw ValidationException(s"${Api.Field.TARGET_ID} must be text")
+  def searchToAdd(form: ujson.Obj, op: BatchOp): WholeSearch =
+    val search = BatchOpForm.wholeSearch(form, op)
+    // The form's select always sends one, empty for a new album
+    if targetIn(form).isEmpty then throw ValidationException(s"${Api.Field.TARGET_ID} must be text")
 
-      search.refuseDescription()
-      search
-    }
-
-  /** The search with its count as it is now, for a form answered again: what the first one stated may be out of date */
-  def countedSearch(search: WholeSearch): CountedSearch =
-    CountedSearch(search, App.altitude.service.library.count(search.query))
+    search.refuseDescription()
+    search
 
   /** The Add to album form over a search; `form` holds the album chosen and a new one's name, as a request sends them */
   def addToAlbumForm(over: CountedSearch, form: ujson.Obj, errors: Map[String, String] = Map.empty): Html =

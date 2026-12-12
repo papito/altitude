@@ -28,7 +28,7 @@ function unpickTaken(assetIds) {
 
 /**
  * What an add its dialog confirmed leaves of the Selection, by what its detail says was added
- * (`fillSelectionField`). Picked assets are unpicked as by any action on them (`unpickTaken`). An add of
+ * (`dialogSubject`). Picked assets are unpicked as by any action on them (`unpickTaken`). An add of
  * everything a search matched ends the all state it was made in, and no other: the answer can come once the
  * dialog is closed, and what was selected since, on other results or by hand, stays.
  */

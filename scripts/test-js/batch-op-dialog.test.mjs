@@ -1,14 +1,16 @@
 /**
  * A Batch op's dialog against the page it was asked from: no dialog confirms an op on other assets than
  * the page shows as selected, whatever changes while the server answers (`js/assets/batch-op.js`) or while
- * the dialog is open (`js/common/modal.js`), and what an answer that comes once the dialog is closed leaves
- * of the page (`js/listeners/`). The modules are the page's own, the dialogs' lifecycle among them
- * (`js/listeners/dialogs.js`), on stand-ins for the document and for the elements of the modal host; the
- * stores are Alpine's own. The stand-in for htmx holds every request until a test answers it, and tells of
- * it by htmx's own events. Run by `make test-js`.
+ * the dialog is open (`js/common/modal.js`); and what follows an op it confirmed (`js/listeners/`): the
+ * message (`js/assets/asset-actions.js`), the Selection, the search run again
+ * (`js/search-results/search.js`) and the counts, also where the answer comes once the dialog is closed. The
+ * modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on stand-ins for
+ * the document and for the elements of the modal host; the stores are Alpine's own. The stand-in for htmx
+ * holds every request until a test answers it, and tells of it by htmx's own events. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
+import { standInForBrowser, turn } from "./stand-ins.mjs"
 
 /** The requests the server has not answered, oldest first, each `{ ctx, url, end }` */
 let out = []
@@ -20,25 +22,10 @@ let done = []
 let said = []
 /** The picked assets the server no longer finds in the Trash, which it leaves out of a purge's dialog */
 let leftTrash = []
-
-globalThis.window = globalThis
-globalThis.Element = class {}
-globalThis.MutationObserver = class {
-    observe() {}
-    disconnect() {}
-    takeRecords() {
-        return []
-    }
-}
-globalThis.CSS = { escape: (text) => text, supports: () => true }
-globalThis.localStorage = { getItem: () => null, setItem() {} }
-globalThis.getComputedStyle = () => ({ display: "grid" })
-globalThis.axios = {
-    create: () => ({
-        defaults: {},
-        interceptors: { response: { use() {} } },
-    }),
-}
+/** Whether the server finds no asset for an op on everything the results hold */
+let findsNone = false
+/** What the server calls the folder, album or Location of an op, none of one that names none */
+let targetName = null
 
 /** A stand-in for an element: the classes, the attributes and the focus the modules touch */
 function element(more = {}) {
@@ -60,6 +47,7 @@ function element(more = {}) {
         contains: () => false,
         matches: () => false,
         getAnimations: () => [],
+        replaceChildren() {},
         querySelector: () => null,
         querySelectorAll: () => [],
         focus() {},
@@ -76,15 +64,17 @@ const elements = {
     batchOpRequests: element(),
 }
 
-globalThis.document = Object.assign(new EventTarget(), {
-    body: Object.assign(new EventTarget(), { dataset: {} }),
-    activeElement: null,
-    fullscreenElement: null,
-    createElement: () => element({ append() {} }),
-    getElementById: (id) => elements[id] ?? null,
-    querySelector: () => null,
-    querySelectorAll: () => [],
+standInForBrowser({
+    page: {
+        activeElement: null,
+        fullscreenElement: null,
+        createElement: () => element({ append() {} }),
+        getElementById: (id) => elements[id] ?? null,
+    },
 })
+globalThis.Document = class {}
+globalThis.HTMLTemplateElement = class {}
+globalThis.getComputedStyle = () => ({ display: "grid" })
 
 const tellOf = (name, ctx) => {
     const event = new CustomEvent(name, { detail: { ctx }, cancelable: true })
@@ -111,6 +101,7 @@ function send(ctx, url) {
 }
 
 globalThis.htmx = {
+    process() {},
     ajax(method, url, { source, target, ...options }) {
         const id = (selector) => selector.slice(1)
         return send(
@@ -128,9 +119,6 @@ globalThis.htmx = {
     },
 }
 
-/** Lets what waits for an answer, and the effects of a change, go on */
-const turn = () => new Promise((resolve) => setTimeout(resolve))
-
 const { Alpine } =
     await import("../../altitude/static/js/lib/alpine.esm.min.js")
 const { Const } = await import("../../altitude/static/js/constants.js")
@@ -139,6 +127,8 @@ const { createModalStore, getActiveModalHost, closeModal } =
     await import("../../altitude/static/js/common/modal.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { bindDialogOpeners } =
+    await import("../../altitude/static/js/fragments/dialog-openers.js")
 const { hydrateModalFragment } =
     await import("../../altitude/static/js/fragments/modal.js")
 const { createSelectedAssetsStore } =
@@ -218,8 +208,8 @@ const dialogs = {
 
 /**
  * The form the server answers a request for a dialog with. Of picked assets it has the field for their IDs,
- * which holds those of a purge's request that are still in the Trash. With none of them there it has no
- * field, and says that the results are to be searched for again
+ * which holds those of a purge's request that are still in the Trash. Of no asset, picked or matched, it has
+ * no field, and says that the results are to be searched for again
  */
 function dialogFor({ values, url }) {
     const name = values?.op
@@ -231,13 +221,17 @@ function dialogFor({ values, url }) {
     const inTrash = values?.assetIds
         ?.split(",")
         .filter((id) => !leftTrash.includes(id))
-    const isOfNone = inTrash?.length === 0
+    const isOfNone = inTrash
+        ? inTrash.length === 0
+        : Boolean(values?.op) && findsNone
     const isOfPicked = !values?.op || (Boolean(inTrash) && !isOfNone)
     const fields = {
-        select: element({
-            value: "lisbon",
-            selectedOptions: [{ dataset: { name: "Lisbon" } }],
-        }),
+        select: isOfNone
+            ? null
+            : element({
+                  value: "lisbon",
+                  selectedOptions: [{ dataset: { name: "Lisbon" } }],
+              }),
         "#newAlbum": element(),
         'input[name="assetIds"]': isOfPicked
             ? { value: inTrash?.join(",") ?? "" }
@@ -253,7 +247,12 @@ function dialogFor({ values, url }) {
             appDialogKind: kind,
             appSuccessEvent: success,
             appSuccessDetail: JSON.stringify(
-                kind === "batch-confirm" ? { op: values?.op } : {},
+                kind === "batch-confirm"
+                    ? {
+                          op: values?.op,
+                          ...(targetName ? { name: targetName } : {}),
+                      }
+                    : {},
             ),
             ...(isOfNone ? { appDialogSearchAgain: "true" } : {}),
         },
@@ -302,6 +301,48 @@ function submit(formEl = opened.at(-1)) {
 /** Presses Recycle after Select all */
 const recycle = () => app.dispatch(events.batchAssetsRecycled)
 
+/** The ops after Select all, each with the event that asks for its dialog and what that carries */
+const asks = [
+    {
+        op: batchOps.move,
+        event: events.batchAssetsMoved,
+        detail: { folderId: "summer" },
+    },
+    { op: batchOps.recycle, event: events.batchAssetsRecycled },
+    { op: batchOps.restore, event: events.batchAssetsRestored },
+    { op: batchOps.purge, event: events.batchAssetsPurged },
+    { op: batchOps.removeFromAlbum, event: events.batchAssetsRemovedFromAlbum },
+    {
+        op: batchOps.removeFromLocation,
+        event: events.batchAssetsRemovedFromLocation,
+    },
+    {
+        op: batchOps.addToAlbum,
+        event: events.batchAssetsAddedToAlbum,
+        detail: { albumId: "best" },
+    },
+    { op: batchOps.addToAlbum, event: events.batchAddToAlbumRequested },
+    {
+        op: batchOps.addToLocation,
+        event: events.batchAssetsAddedToLocation,
+        detail: { locationId: "lisbon" },
+    },
+    { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
+    { op: batchOps.sort, event: events.sortOutOfTriageRequested },
+]
+
+/** The dialog of `op`, open over everything the results hold but the Exclusions there are */
+async function openWhole(op) {
+    const { event, detail } = asks.find((ask) => ask.op === op)
+    if (!selection().isAll) {
+        selection().selectAll()
+    }
+    app.dispatch(event, detail)
+    await answer()
+    assert.equal(isOpen(), true)
+    return opened.at(-1)
+}
+
 /** The searches sent since, each by its query, answered or not */
 const searches = () =>
     out
@@ -330,9 +371,11 @@ beforeEach(async () => {
     Alpine.store(Const.state.snackbar, {
         add: (type, message) => said.push([type, message]),
     })
-    searchParams().replaceFilters({})
+    Object.assign(searchParams(), createSearchParamsStore())
     at("view=repository")
     leftTrash = []
+    findsNone = false
+    targetName = null
     await turn()
     failAll()
     opened = []
@@ -643,17 +686,51 @@ test("A dialog asked for from anywhere else stays open whatever lands under it",
     assert.deepEqual(said, [])
 })
 
-/** The dialog of Recycle, open over everything the results hold */
-async function openRecycle() {
-    selection().selectAll()
-    recycle()
-    await answer()
-    assert.equal(isOpen(), true)
-    return opened.at(-1)
+/** Presses a button that opens a dialog the page holds, as Purge recycle bin does, with no request */
+function pressPageHeld() {
+    const template = new HTMLTemplateElement()
+    const formEl = dialogFor({ values: { op: "ofThePage" } })
+    template.content = { cloneNode: () => formEl }
+    const buttonEl = Object.assign(new Element(), {
+        dataset: { appOpenDialog: "#purgeRecycleBinDialog" },
+        matches: () => true,
+        querySelectorAll: () => [],
+        addEventListener: (name, press) => press(),
+    })
+    document.querySelector = (selector) =>
+        selector === "#purgeRecycleBinDialog" ? template : null
+    bindDialogOpeners({
+        root: buttonEl,
+        hydrate: () => hydrateModalFragment({ fragmentEl: formEl }),
+    })
+    document.querySelector = () => null
 }
 
+test("A dialog the page holds opens over a request still out and stays, whatever that one was asked for", async () => {
+    at("view=trashbin")
+    for (const change of [() => {}, () => selection().reset()]) {
+        selection().select("A")
+        app.dispatch(events.batchAssetsPurged)
+        change()
+
+        pressPageHeld()
+        await turn()
+        assert.equal(isOpen(), true)
+
+        // The answer it took the place of opens nothing, and is not asked for again
+        await answer()
+        selection().reset()
+        await turn()
+        assert.equal(isOpen(), true)
+        assert.deepEqual(opened, [])
+        assert.deepEqual(out, [])
+        assert.deepEqual(said, [])
+        closeModal()
+    }
+})
+
 test("A dialog is marked busy while what it submitted is out, and no longer once that is refused or lost", async () => {
-    const formEl = await openRecycle()
+    const formEl = await openWhole(batchOps.recycle)
     for (const ends of [
         (request) => answer(request, { status: 403 }),
         (request) => request.end(),
@@ -670,6 +747,149 @@ test("A dialog is marked busy while what it submitted is out, and no longer once
 
 const header = { taken: 1234, duplicates: 0 }
 
+/**
+ * What the user is told of each op its one dialog confirms: of one asset, of 1231 and of none, and for
+ * one that takes assets out of the Trash what it did not do to those left there
+ */
+const reports = [
+    {
+        op: batchOps.move,
+        name: "Summer",
+        one: 'Asset moved to folder "Summer"',
+        many: '1231 assets moved to folder "Summer"',
+        none: 'No assets moved to folder "Summer"',
+        left: "not moved",
+    },
+    // The root folder, which the dialog calls that too, has no name in the detail
+    {
+        op: batchOps.move,
+        one: "Asset moved to the root folder",
+        many: "1231 assets moved to the root folder",
+        none: "No assets moved to the root folder",
+        left: "not moved",
+    },
+    {
+        op: batchOps.recycle,
+        one: "Asset moved to the trash bin",
+        many: "1231 assets moved to the trash bin",
+        none: "No assets moved to the trash bin",
+    },
+    {
+        op: batchOps.restore,
+        one: "Asset restored",
+        many: "1231 assets restored",
+        none: "No assets restored",
+        left: "not restored",
+    },
+    {
+        op: batchOps.purge,
+        one: "Asset permanently deleted",
+        many: "1231 assets permanently deleted",
+        none: "No assets permanently deleted",
+    },
+    {
+        op: batchOps.removeFromAlbum,
+        name: `Ana's "best" <i>`,
+        one: `Asset removed from album "Ana's "best" <i>"`,
+        many: `1231 assets removed from album "Ana's "best" <i>"`,
+        none: `No assets removed from album "Ana's "best" <i>"`,
+    },
+    {
+        op: batchOps.removeFromLocation,
+        name: "Zürich 東京",
+        one: 'Asset removed from location "Zürich 東京"',
+        many: '1231 assets removed from location "Zürich 東京"',
+        none: 'No assets removed from location "Zürich 東京"',
+    },
+    {
+        op: batchOps.sort,
+        one: "Moved 1 asset out of Triage",
+        many: "Moved 1231 assets out of Triage",
+        none: "No assets moved out of Triage",
+    },
+]
+
+test("Every Batch op but the two adds, whose dialogs announce their own events, is reported by the one listener", () => {
+    const { addToAlbum, addToLocation, ...confirmed } = batchOps
+    assert.deepEqual(
+        new Set(reports.map(({ op }) => op)),
+        new Set(Object.values(confirmed)),
+    )
+    assert.ok(addToAlbum && addToLocation)
+})
+
+for (const { op, name, one, many, none, left } of reports) {
+    const target = name ? ` (${name})` : ""
+
+    test(`The server's numbers of ${op}${target} are reported once in its words, and none taken is no success`, async () => {
+        targetName = name
+        const confirm = async (taken, duplicates = 0) => {
+            await openWhole(op)
+            await answer(submit(), { header: { taken, duplicates } })
+            failAll()
+        }
+
+        await confirm(1)
+        await confirm(1231)
+        await confirm(0)
+        assert.deepEqual(said, [
+            ["success", one],
+            ["success", many],
+            ["warning", none],
+        ])
+
+        if (!left) {
+            return
+        }
+
+        // Nothing is said to be done where every asset stayed in the Trash
+        said = []
+        await confirm(1, 1)
+        await confirm(1231, 12)
+        await confirm(0, 12)
+        const why = "an asset with the same content exists"
+        assert.deepEqual(said, [
+            ["warning", `${one}; 1 ${left}: ${why}`],
+            ["warning", `${many}; 12 ${left}: ${why}`],
+            ["warning", `12 ${left}: ${why}`],
+        ])
+    })
+}
+
+for (const op of new Set(reports.map((report) => report.op))) {
+    test(`After ${op} the Selection is gone, its search runs again and every count reloads, reading no TODO row, also where none was taken`, async () => {
+        const query = "view=triage&folderId=trips&sort=filename0"
+        for (const taken of [1231, 0]) {
+            at(query)
+            selection().selectAll()
+            selection().toggleExclusion("A")
+            await openWhole(op)
+            await answer(submit(), { header: { taken, duplicates: 0 } })
+
+            assert.equal(selection().isEmpty, true)
+            assert.equal(selection().excludedCount, 0)
+            assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+            assert.deepEqual(searches(), [query])
+            done = []
+            failAll()
+        }
+    })
+}
+
+test("After an op the results on show are searched for again, not a later search that failed", async () => {
+    const query = "view=repository&folderId=trips&triaged=true"
+    at(query)
+    // A folder another account has deleted, say: asked for again, it would fail again and leave the old results
+    searchParams().merge({ folderId: "gone" })
+
+    await openWhole(batchOps.recycle)
+    await answer(submit(), { header })
+    assert.deepEqual(searches(), [query])
+
+    // What the user does next starts from what they see
+    assert.equal(searchParams().folderId, "trips")
+})
+
 test("An op's answer clears the Selection it took and searches again, its dialog open or closed meanwhile", async () => {
     for (const meanwhile of [
         () => {},
@@ -683,7 +903,7 @@ test("An op's answer clears the Selection it took and searches again, its dialog
     ]) {
         done = []
         failAll()
-        await openRecycle()
+        await openWhole(batchOps.recycle)
         const request = submit()
         meanwhile()
         await answer(request, { header })
@@ -703,7 +923,7 @@ test("An op's late answer keeps what was selected since on other results, with t
         done = []
         said = []
         at("view=repository")
-        await openRecycle()
+        await openWhole(batchOps.recycle)
         const request = submit()
         closeModal()
         at("view=repository&folderId=trips")
@@ -721,7 +941,7 @@ test("An op's late answer keeps what was selected since on other results, with t
 })
 
 test("An op's late answer searches again on other results where nothing is selected, and behind a search that is out", async () => {
-    await openRecycle()
+    await openWhole(batchOps.recycle)
     const request = submit()
     closeModal()
     at("view=repository&folderId=trips")
@@ -730,7 +950,7 @@ test("An op's late answer searches again on other results where nothing is selec
 
     failAll()
     at("view=repository")
-    await openRecycle()
+    await openWhole(batchOps.recycle)
     const second = submit()
     closeModal()
     at("view=repository&folderId=trips")
@@ -738,8 +958,11 @@ test("An op's late answer searches again on other results where nothing is selec
     // Its landing clears what is picked anyway, and it may have read the assets before the op took them
     searchParams().merge({ folderId: "summer" })
     elements.content.classList.add("htmx-request")
+    done = []
     await answer(second, { header })
     assert.deepEqual(searches(), ["view=repository&folderId=summer"])
+    assert.equal(searchParams().folderId, "summer")
+    assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
 })
 
 test("A purge of picked assets sends nothing to delete them until its dialog is submitted, and a refusal leaves them picked", async () => {
@@ -846,6 +1069,21 @@ test("A purge whose dialog left an asset out sends the others alone, and its ans
     assert.deepEqual(searches(), [])
 })
 
+test("A purge of picked assets that took one of them, or none, says the server's number, and every picked one leaves all the same", async () => {
+    for (const [taken, message] of [
+        [1, ["success", "Asset permanently deleted"]],
+        [0, ["warning", "No assets permanently deleted"]],
+    ]) {
+        said = []
+        await openPurge()
+        await answer(submit(), { header: { taken, duplicates: 0 } })
+
+        assert.deepEqual(said, [message])
+        assert.equal(selection().isEmpty, true)
+        assert.deepEqual(searches(), [])
+    }
+})
+
 test("A purge with none of the picked assets in the Trash any more searches for its results again once its dialog closes, and not before", async () => {
     leftTrash = ["A", "B"]
     // A later search that failed is not the one on show
@@ -895,9 +1133,76 @@ test("That search does not follow where other results landed or are on their way
     }
 })
 
-for (const [event, loses] of [
-    [events.batchAddToAlbumRequested, "reloadAlbumCounts"],
-    [events.batchAddToLocationRequested, "reloadLocationCounts"],
+test("Any op over results that hold nothing for it any more searches for them again once its dialog closes", async () => {
+    findsNone = true
+    for (const { event, detail } of asks) {
+        at("view=repository")
+        selection().selectAll()
+        app.dispatch(event, detail)
+        await answer()
+        assert.equal(isOpen(), true, event)
+        assert.deepEqual(searches(), [], event)
+
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), ["view=repository"], event)
+        failAll()
+    }
+    assert.deepEqual(said, [])
+})
+
+test("Where the Exclusions are all the results hold, a dialog of nothing leaves them and the results be", async () => {
+    findsNone = true
+    for (const [total, searchesAfter] of [
+        [{ count: 2, isCapped: false }, []],
+        // One more was there to take, and has gone, or more match than were counted
+        [{ count: 3, isCapped: false }, ["view=repository"]],
+        [{ count: 2, isCapped: true }, ["view=repository"]],
+    ]) {
+        at("view=repository")
+        Alpine.store(Const.state.resultsTotal, total)
+        selection().selectAll()
+        selection().toggleExclusion("A")
+        selection().toggleExclusion("B")
+        recycle()
+        await answer()
+        assert.equal(isOpen(), true)
+
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), searchesAfter)
+        assert.deepEqual(selection().excludedIds(), ["A", "B"])
+        failAll()
+    }
+})
+
+test("Once the recycle bin is purged nothing is selected, since the results have left the page with it", () => {
+    at("view=trashbin")
+    for (const select of [
+        () => selection().selectAll(),
+        () => selection().select("A"),
+    ]) {
+        select()
+        app.dispatch(events.trashPurged)
+        assert.equal(selection().isEmpty, true)
+    }
+})
+
+for (const { event, count, reloads, added } of [
+    {
+        event: events.batchAddToAlbumRequested,
+        count: "reloadAlbumCounts",
+        // An album membership changes no TODO row
+        reloads: () => undefined,
+        added: (what) => `${what} added to album "Lisbon"`,
+    },
+    {
+        event: events.batchAddToLocationRequested,
+        count: "reloadLocationCounts",
+        // Over a whole search none is named, where an empty list would read no row
+        reloads: (assetIds) => ({ assetIds }),
+        added: (what) => `${what} added to location "Lisbon"`,
+    },
 ]) {
     const openAdd = async () => {
         app.dispatch(event)
@@ -905,25 +1210,32 @@ for (const [event, loses] of [
         assert.equal(isOpen(), true)
         return submit()
     }
+    /** What the open dialog says it adds, for its answer */
+    const detail = () => JSON.parse(opened.at(-1).dataset.appSuccessDetail)
 
-    test(`An add by ${event} over a search ends the all state it was made in, and leaves what was selected since`, async () => {
+    test(`An add by ${event} over a search reports the server's number, ends the all state it was made in, and leaves what was selected since`, async () => {
+        at("view=repository&folderId=trips")
         selection().selectAll()
         const whole = await openAdd()
-        await answer(whole, { header: { added: 3 } })
+        assert.deepEqual(detail().search, {
+            view: "repository",
+            folderId: "trips",
+        })
+        assert.equal("assetIds" in detail(), false)
+        await answer(whole, { header: { added: 1231 } })
         assert.equal(selection().isEmpty, true)
-        assert.ok(done.some(([name]) => name === loses))
+        assert.deepEqual(said, [["success", added("1231 assets")]])
+        assert.deepEqual(done, [[count, reloads(undefined)]])
         assert.deepEqual(searches(), [])
 
         selection().selectAll()
         const late = await openAdd()
         closeModal()
-        at("view=repository&folderId=trips")
+        at("view=repository")
         selection().selectAll()
         await answer(late, { header: { added: 3 } })
         assert.equal(selection().isAll, true)
 
-        at("view=repository")
-        selection().selectAll()
         const second = await openAdd()
         closeModal()
         selection().reset()
@@ -932,14 +1244,20 @@ for (const [event, loses] of [
         assert.deepEqual(selection().toArray(), ["A"])
     })
 
-    test(`An add by ${event} of picked assets unpicks those alone, and changes nothing after Select all`, async () => {
+    test(`An add by ${event} of picked assets names and unpicks those alone, and changes nothing after Select all`, async () => {
         selection().select("A")
         selection().select("B")
         const request = await openAdd()
+        assert.deepEqual(detail().assetIds, ["A", "B"])
+        assert.equal("search" in detail(), false)
+
+        // Picked once the dialog was submitted and closed, before the answer
         closeModal()
         selection().select("C")
         await answer(request, { header: { added: 2 } })
         assert.deepEqual(selection().toArray(), ["C"])
+        assert.deepEqual(said, [["success", added("2 assets")]])
+        assert.deepEqual(done, [[count, reloads(["A", "B"])]])
 
         const late = await openAdd()
         closeModal()
@@ -951,24 +1269,12 @@ for (const [event, loses] of [
 
 test("Every op's dialog is asked for through the one check, whatever asks", async () => {
     at("view=repository&albumId=best&locationId=lisbon")
-    const asks = [
-        [events.batchAssetsMoved, { folderId: "summer" }],
-        [events.batchAssetsRecycled],
-        [events.batchAssetsRestored],
-        [events.batchAssetsPurged],
-        [events.batchAssetsRemovedFromAlbum],
-        [events.batchAssetsRemovedFromLocation],
-        [events.batchAssetsAddedToAlbum, { albumId: "best" }],
-        [events.batchAssetsAddedToLocation, { locationId: "lisbon" }],
-        [events.batchAddToAlbumRequested],
-        [events.batchAddToLocationRequested],
-        [events.sortOutOfTriageRequested],
-    ]
     const ops = new Set()
-    for (const [event, detail] of asks) {
+    for (const { op, event, detail } of asks) {
         selection().selectAll()
         app.dispatch(event, detail)
-        ops.add(out[0].ctx.values.op)
+        assert.equal(out[0].ctx.values.op, op)
+        ops.add(op)
         selection().reset()
         await answer()
         assert.deepEqual(opened, [], event)

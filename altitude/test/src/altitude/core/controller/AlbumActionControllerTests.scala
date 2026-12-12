@@ -531,11 +531,11 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and a search is a plain-text 400 that names both, whichever of
-     * the fields only a search has it carries: the view, the target or the Exclusions, and whatever they hold. A search that is
-     * malformed is a plain-text 400: no view, an unknown one, one that is no text, the Trash's, an unknown subset, a folder that
-     * is no text, a Person of no ID, an Exclusion that is no ID, and an album that is left out or no text. A description is a
-     * plain-text 409 that says why. A body with neither answers the form of picked assets, with the error.
+     * Each of these changes no row. A body with the picked assets and anything of a search is a plain-text 400 that names both:
+     * the view, the target, the Exclusions or a filter, and whatever they hold. A search that is malformed is a plain-text 400:
+     * no view, an unknown one, one that is no text, the Trash's, an unknown subset, a folder that is no text, a Person of no ID,
+     * an Exclusion that is no ID, and an album that is left out or no text. A description is a plain-text 409 that says why. A
+     * body with neither is a search with no view, which is refused as one.
      *
      * Edge cases:
      *
@@ -568,7 +568,10 @@ import altitude.core.models.Folder
           Api.Field.TARGET_ID -> holiday,
           Api.Field.TARGET_ID -> 5,
           Api.Field.EXCEPT_IDS -> picked.persistedId,
-          Api.Field.EXCEPT_IDS -> ""
+          Api.Field.EXCEPT_IDS -> "",
+          search.FOLDER_ID -> trips.persistedId,
+          search.LOCATION_ID -> "",
+          search.TRIAGED -> "true"
         )
         for (ids <- List(picked.persistedId, ""); (field, value) <- ofSearch) withClue(s"[$ids] beside $field=$value: ") {
           val both = named
@@ -599,10 +602,7 @@ import altitude.core.models.Folder
         val described: Map[String, ujson.Value] = valid - search.FOLDER_ID + (search.DESCRIBE -> "a dog on a beach")
         refused(ujson.Obj.from(described), 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
-        val neither = put(host, named)
-        validation(neither, "addToAlbum")
-        hiddenFieldsOf(neither.text()) shouldBe List(Api.Field.ASSET_IDS -> "")
-        testContext.rowsOf(repo) shouldBe before
+        refused(named, 400) should include(search.VIEW)
 
         for (body <- List("[]", "no JSON")) withClue(s"[$body]: ") {
           requests

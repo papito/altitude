@@ -527,6 +527,14 @@ export function settleModalOpenRequest(event, { onFailure }) {
     return true
 }
 
+/**
+ * Drops the open still on its way, for a dialog the page already holds, which opens in its place: its answer
+ * is then a superseded one, and the dialog takes over neither its opener nor its `isStale`.
+ */
+export function dropPendingOpen() {
+    pendingOpen = null
+}
+
 export function isModalOpenRequest(event) {
     return getModalOpenRequestHost(event) !== null
 }

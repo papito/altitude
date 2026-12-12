@@ -453,7 +453,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     ORDER BY ${FieldConst.ID}
          $forUpdate
     """
-    manyBySqlQuery(sql, values).map(makeModel)
+    // Each row's map goes as its asset is built: a whole search can match every asset of the Library
+    collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
 
   /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))

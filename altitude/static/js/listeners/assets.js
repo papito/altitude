@@ -1,6 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { reportBatchOp } from "../assets/asset-actions.js"
-import { requestPickedBatchOpDialog, startBatchOp } from "../assets/batch-op.js"
+import { requestPickedPurgeDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
@@ -78,11 +78,9 @@ export function registerAssetListeners(app) {
 
     // Nothing brings a purged asset back, so a purge of picked assets is confirmed too
     document.body.addEventListener(Const.events.batchAssetsPurged, () => {
-        const op = Const.batchOps.purge
-
         startBatchOp({
-            op,
-            onPicked: () => requestPickedBatchOpDialog({ op }),
+            op: Const.batchOps.purge,
+            onPicked: requestPickedPurgeDialog,
         })
     })
 
@@ -140,9 +138,10 @@ export function registerAssetListeners(app) {
         app.assetActions.refreshCounts({ assetIds: NONE })
     }
 
-    // The counts exclude recycled assets, but every asset mutation refreshes them, so the rule has no
-    // exceptions
+    // Purge recycle bin puts its message in place of the results, so nothing is left to be selected. The counts exclude
+    // recycled assets, but every asset mutation refreshes them, so the rule has no exceptions
     document.body.addEventListener(Const.events.trashPurged, () => {
+        selectedAssets().reset()
         app.reloadNav()
         app.reloadFolderCounts()
         app.reloadAlbumCounts()

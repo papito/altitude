@@ -39,7 +39,7 @@ trait AssetDao extends BaseDao[Asset]:
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset]
 
   /** The live and recycled assets among the IDs, or only those `isRecycled` says */
-  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean] = None): List[Asset]
+  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset]
 
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]

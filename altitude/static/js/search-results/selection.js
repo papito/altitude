@@ -79,6 +79,19 @@ export function createSelectedAssetsStore() {
             )
         },
 
+        /**
+         * Whether the Exclusions are everything the results hold, so nothing is left of it for an op to take.
+         * A capped total says that more match than it counts, so something is left whatever is excluded
+         */
+        get isAllExcluded() {
+            const { count, isCapped } = resultsTotal()
+            return (
+                this.excludedCount > 0 &&
+                !isCapped &&
+                this.excludedCount >= count
+            )
+        },
+
         /** "12 selected", "All 1234 selected", "All 1234 but 3 selected" */
         get label() {
             return this.isAll
