@@ -12,13 +12,77 @@ import { decrementDateGroupOf } from "../search-results/date-groups.js"
 import { keepingCursor } from "../search-results/infinite-scroll.js"
 import { runSearch } from "../search-results/search.js"
 
+const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
+
+/**
+ * What every action leaves of the Selection: the assets it took are no longer picked, with a cell
+ * in the grid or not, and what was picked while it ran stays. After Select all it changes nothing:
+ * the action took an excluded asset alone, or started on picked assets before Select all, and
+ * unpicking those would end it, leaving every loaded cell picked
+ */
+function unpickTaken(assetIds) {
+    if (!selectedAssets().isAll) {
+        selectedAssets().deselect(assetIds)
+    }
+}
+
+/**
+ * What an add its dialog confirmed leaves of the Selection, by what its detail says was added
+ * (`fillSelectionField`). Picked assets are unpicked as by any action on them (`unpickTaken`). An add of
+ * everything a search matched ends the all state it was made in, and no other: the answer can come once the
+ * dialog is closed, and what was selected since, on other results or by hand, stays.
+ */
+export function unselectAdded({ assetIds, search }) {
+    if (assetIds) {
+        unpickTaken(assetIds)
+    } else if (
+        selectedAssets().isAll &&
+        Alpine.store(Const.state.searchParams).shows(search)
+    ) {
+        selectedAssets().reset()
+    }
+}
+
+/** The assets a message speaks of, by the number the server answered */
+function countedAssets(count) {
+    if (count === 0) {
+        return "No assets"
+    }
+    return count === 1 ? "Asset" : `${count} assets`
+}
+
+/** The assets a message speaks of where an action takes every picked one or fails: the server answers no number */
+const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
+
+// What an action did to the `assets` it names, in the same words for picked assets and for everything the results held.
+// A move to the root folder has no `name`: the one it is stored under is shown nowhere, and "/" is its row's in the tree
+const moved = (assets, name) =>
+    `${assets} moved to ${name ? `folder "${name}"` : "the root folder"}`
+const recycled = (assets) => `${assets} moved to the trash bin`
+const purged = (assets) => `${assets} permanently deleted`
+const removedFromAlbum = (assets, name) =>
+    `${assets} removed from album "${name}"`
+const removedFromLocation = (assets, name) =>
+    `${assets} removed from location "${name}"`
+
+/** Nothing done is no success: the assets can have gone between the asking and the server's reading them */
+function reportDone(count, message) {
+    if (count > 0) {
+        showSuccessSnackBar(message)
+    } else {
+        showWarningSnackBar(message)
+    }
+}
+
 /** An asset whose content was imported again after it was recycled stays in the trash; the server names both */
 export function reportRestore({ restored, duplicates }) {
+    reportRestored(restored.length, duplicates.length)
+}
+
+function reportRestored(count, duplicates) {
     reportLeftInTrash({
-        doneMessage: `${
-            restored.length > 1 ? `${restored.length} assets` : "Asset"
-        } restored`,
-        doneCount: restored.length,
+        doneMessage: `${countedAssets(count)} restored`,
+        doneCount: count,
         duplicates,
         notDone: "not restored",
     })
@@ -26,16 +90,16 @@ export function reportRestore({ restored, duplicates }) {
 
 /**
  * Wherever assets leave the trash (a restore, a move), those whose content is live again stay
- * there: a success with none, else a warning naming how many stayed, after what was done if
- * anything was
+ * there, `duplicates` of them: what was done with none, else a warning saying how many stayed, after
+ * what was done if anything was
  */
 function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
-    if (duplicates.length === 0) {
-        showSuccessSnackBar(doneMessage)
+    if (duplicates === 0) {
+        reportDone(doneCount, doneMessage)
         return
     }
 
-    const skippedMessage = `${duplicates.length} ${notDone}: an asset with the same content exists`
+    const skippedMessage = `${duplicates} ${notDone}: an asset with the same content exists`
     showWarningSnackBar(
         doneCount > 0 ? `${doneMessage}; ${skippedMessage}` : skippedMessage,
     )
@@ -45,10 +109,44 @@ function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
  * The server's count of the assets it took out of Triage: those it still found there, among a
  * selection's or among everything a search matched as it was confirmed
  */
-export function reportSorted(sorted) {
-    showSuccessSnackBar(
-        `Moved ${sorted === 1 ? "1 asset" : `${sorted} assets`} out of Triage`,
+function reportSorted(count) {
+    reportDone(
+        count,
+        count > 0
+            ? `Moved ${count === 1 ? "1 asset" : `${count} assets`} out of Triage`
+            : "No assets moved out of Triage",
     )
+}
+
+const { batchOps } = Const
+
+const batchOpReports = {
+    [batchOps.move]: ({ name, taken, duplicates }) =>
+        reportLeftInTrash({
+            doneMessage: moved(countedAssets(taken), name),
+            doneCount: taken,
+            duplicates,
+            notDone: "not moved",
+        }),
+    [batchOps.recycle]: ({ taken }) =>
+        reportDone(taken, recycled(countedAssets(taken))),
+    [batchOps.restore]: ({ taken, duplicates }) =>
+        reportRestored(taken, duplicates),
+    [batchOps.purge]: ({ taken }) =>
+        reportDone(taken, purged(countedAssets(taken))),
+    [batchOps.removeFromAlbum]: ({ name, taken }) =>
+        reportDone(taken, removedFromAlbum(countedAssets(taken), name)),
+    [batchOps.removeFromLocation]: ({ name, taken }) =>
+        reportDone(taken, removedFromLocation(countedAssets(taken), name)),
+    [batchOps.sort]: ({ taken }) => reportSorted(taken),
+}
+
+/**
+ * What an op its dialog confirmed did, off the dialog's success detail: the numbers are the server's, and
+ * `name` is what the dialog called its folder, album or Location, which the explorer may not show
+ */
+export function reportBatchOp(detail) {
+    batchOpReports[detail.op](detail)
 }
 
 export function createAssetActions({
@@ -58,8 +156,6 @@ export function createAssetActions({
     reloadAlbumCounts,
     reloadLocationCounts,
 }) {
-    const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
-
     // After every successful mutation. Album and Location counts too: recycling drops an asset from
     // its albums and Locations. A sort out of Triage moves an asset from Triage's counts to the
     // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
@@ -173,18 +269,6 @@ export function createAssetActions({
     }
 
     /**
-     * What every action leaves of the Selection: the assets it took are no longer picked, with a cell
-     * in the grid or not, and what was picked while it ran stays. After Select all it changes nothing:
-     * the action took an excluded asset alone, or started on picked assets before Select all, and
-     * unpicking those would end it, leaving every loaded cell picked
-     */
-    function unpickTaken(assetIds) {
-        if (!selectedAssets().isAll) {
-            selectedAssets().deselect(assetIds)
-        }
-    }
-
-    /**
      * What follows once assets have left the view the grid shows (a recycle, a purge, a sort out of
      * Triage): their cells leave the grid, they are no longer picked, and every count reloads
      */
@@ -200,7 +284,10 @@ export function createAssetActions({
      * and stays selected
      */
     async function moveAssets({ folderId, assetIds }) {
-        const newParentFolderName = Folder.find(folderId)?.name() ?? folderId
+        const destFolder = Folder.find(folderId)
+        const destFolderName = destFolder?.isRoot
+            ? null
+            : (destFolder?.name() ?? folderId)
         const payload = { assetIds, folderId }
 
         // In the drop's synchronous turn, before the drag handler drops `.dragging` off the cell,
@@ -213,26 +300,24 @@ export function createAssetActions({
                 payload,
             )
             const { duplicates } = response.data
-            const moved = assetIds.filter((id) => !duplicates.includes(id))
+            const movedIds = assetIds.filter((id) => !duplicates.includes(id))
 
             reportLeftInTrash({
-                doneMessage: `${
-                    moved.length > 1 ? "Assets" : "Asset"
-                } moved to folder "${newParentFolderName}"`,
-                doneCount: moved.length,
-                duplicates,
+                doneMessage: moved(pickedAssets(movedIds), destFolderName),
+                doneCount: movedIds.length,
+                duplicates: duplicates.length,
                 notDone: "not moved",
             })
 
             if (shouldRemoveFromGrid(folderId)) {
-                removeAssetsFromGrid(moved)
+                removeAssetsFromGrid(movedIds)
             }
 
             // The duplicates stay in the trash and stay selected, to be dealt with next
-            unpickTaken(moved)
+            unpickTaken(movedIds)
 
             // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
-            refreshCounts({ assetIds: moved })
+            refreshCounts({ assetIds: movedIds })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets: ${getHttpErrorMessage(error)}`,
@@ -251,10 +336,7 @@ export function createAssetActions({
                 data: payload,
             })
 
-            const successMessage = `${
-                assetIds.length > 1 ? "Assets" : "Asset"
-            } moved to the trash bin`
-            showSuccessSnackBar(successMessage)
+            showSuccessSnackBar(recycled(pickedAssets(assetIds)))
 
             assetsLeftView(assetIds)
         } catch (error) {
@@ -295,10 +377,7 @@ export function createAssetActions({
                 data: payload,
             })
 
-            const successMessage = `${
-                assetIds.length > 1 ? "Assets" : "Asset"
-            } permanently deleted`
-            showSuccessSnackBar(successMessage)
+            showSuccessSnackBar(purged(pickedAssets(assetIds)))
 
             assetsLeftView(assetIds)
         } catch (error) {
@@ -340,21 +419,20 @@ export function createAssetActions({
     }
 
     /**
-     * The server skips assets already in the album, so nothing `added` is a warning. The dialog
-     * passes `name`: the album's row is not rendered under another explorer tab, nor yet for an
-     * album the dialog has just created.
+     * The server skips assets already in the album, so nothing `added` is a warning. An album the
+     * dialog has just `created` held none: what its search matched had gone by the time it was read. The
+     * dialog passes `name`: the album's row is not rendered under another explorer tab, nor yet for a
+     * created album.
      */
-    function reportAddedToAlbum({ albumId, added, name }) {
+    function reportAddedToAlbum({ albumId, added, name, created }) {
         const label = name ?? albumName(albumId)
 
-        if (added === 0) {
+        if (added === 0 && !created) {
             showWarningSnackBar(`Already in album "${label}"`)
             return
         }
 
-        showSuccessSnackBar(
-            `${added > 1 ? `${added} assets` : "Asset"} added to album "${label}"`,
-        )
+        reportDone(added, `${countedAssets(added)} added to album "${label}"`)
     }
 
     /** Albums only point at assets, so the grid does not change */
@@ -387,7 +465,7 @@ export function createAssetActions({
             })
 
             showSuccessSnackBar(
-                `${assetIds.length > 1 ? "Assets" : "Asset"} removed from album "${albumName(albumId)}"`,
+                removedFromAlbum(pickedAssets(assetIds), albumName(albumId)),
             )
 
             removeAssetsFromGrid(assetIds)
@@ -417,7 +495,7 @@ export function createAssetActions({
         }
 
         showSuccessSnackBar(
-            `${added > 1 ? `${added} assets` : "Asset"} added to location "${label}"`,
+            `${countedAssets(added)} added to location "${label}"`,
         )
     }
 
@@ -453,7 +531,10 @@ export function createAssetActions({
             })
 
             showSuccessSnackBar(
-                `${assetIds.length > 1 ? "Assets" : "Asset"} removed from location "${locationName(locationId)}"`,
+                removedFromLocation(
+                    pickedAssets(assetIds),
+                    locationName(locationId),
+                ),
             )
 
             removeAssetsFromGrid(assetIds)

@@ -2,7 +2,7 @@ package altitude.core.controller
 
 import cask.router.Decorator
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, include, regex, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, include, not, regex, should, shouldBe, startWith }
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -192,6 +192,61 @@ object DevApp extends cask.Main:
         page should include("""<div id="triageRow">""")
         page should include(
           """<button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>""")
+    }
+  }
+
+  test(
+    "The style guide shows Select all, the Batch ops bar after it, and a cell selected, excluded and plain, all of them inert") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The page holds the results toolbar's lead three times: with the "Select all" button alone, with the button hidden in its
+     * place before the bar that says "All 1234 selected", and with both, the bar saying "All 1234 but 3 selected". The bar shows
+     * no Curate Selected. Three grid cells wear the check, the minus and neither.
+     *
+     * Edge cases:
+     *
+     * Nothing there starts a Batch op or selects anything: the page has no `#selectAll`, which its key looks for, no element the
+     * confirmation's request is issued from, no Move handle, no thumbnail's box to drag, and no button announcing an op.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+        def count(text: String): Int = page.split(java.util.regex.Pattern.quote(text), -1).length - 1
+
+        page should include("""<div id="searchControl">""")
+        count(
+          """<button type="button" class="action-button small" title="Select everything these results hold (Ctrl+A)">Select all</button>""") shouldBe 2
+        count(
+          """<button type="button" class="action-button small invisible" title="Select everything these results hold (Ctrl+A)">Select all</button>""") shouldBe 1
+        count("""<div class="batch-ops">""") shouldBe 2
+        page should include("""<span class="selected-count">All 1234 selected</span>""")
+        page should include("""<span class="selected-count">All 1234 but 3 selected</span>""")
+        (page should not).include("Curate Selected</button>")
+        page should include("""<span class="sg-thumbnail selected"><span class="checkmark"></span></span>""")
+        page should include("""<span class="sg-thumbnail excluded"><span class="checkmark"></span></span>""")
+        page should include("""<span class="sg-thumbnail"><span class="checkmark"></span></span>""")
+
+        for (
+          live <- List(
+            """id="selectAll"""",
+            "batchOpRequests",
+            "batch-mover",
+            "drag-drop\"",
+            "data-asset-id",
+            "Const.events.batch")
+        ) {
+          withClue(s"[$live]: ")((page should not).include(live))
+        }
     }
   }
 

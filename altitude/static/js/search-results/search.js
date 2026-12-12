@@ -34,6 +34,29 @@ export function runSearch({
     })
 }
 
+/** Whether a search for the results pane is out: htmx marks the element a request is issued from, which for one is the pane */
+export function isSearchOut() {
+    return Boolean(
+        document.getElementById("content")?.classList.contains("htmx-request"),
+    )
+}
+
+/**
+ * Runs the search whose results are on show again, once a change to everything it matched has made them old. The store can
+ * describe a later search by then:
+ * - One that is still out is what the user asked to see, but the server may have read it before the change, so it runs again:
+ *   htmx sends this one once that one has landed.
+ * - One that failed left the old results on show, and asked for again it could fail again and leave them there. The store goes
+ *   back to the search they are of, which is the one the page and its URL show.
+ */
+export function searchAgain() {
+    if (!isSearchOut()) {
+        Alpine.store(Const.state.searchParams).returnToShown()
+    }
+
+    return runSearch()
+}
+
 /** Leaves the store untouched, so a continuation can ask for another page without moving the visible one */
 function currentSearchUrl(overrides = {}) {
     const query = Alpine.store(Const.state.searchParams).toQueryString(

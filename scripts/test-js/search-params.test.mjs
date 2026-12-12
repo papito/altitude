@@ -413,6 +413,36 @@ test("what is counted is the search whose results are on show, through a newer o
     assert.equal("op" in store.countedParams(), false)
 })
 
+test("a search that failed gives way to the one whose results are on show, whole, and any other search stays as it is", () => {
+    const url =
+        "view=repository&folderId=trips&personId=ann%2Cbob&peopleMatch=any&takenFrom=2024-06-01&q=beach" +
+        "&triaged=true&sort=filename0&groupBy=dateTaken&groupDirection=asc&rpp=100"
+    const store = showing(url)
+    const before = store.snapshot()
+
+    // Nothing was asked for since
+    store.returnToShown()
+    assert.deepEqual(store.snapshot(), before)
+
+    // One that failed changed the place, the filters, the sort and the layout
+    store.merge({ albumId: "best" })
+    store.merge({ sort: "filename1", layout: "map" })
+    store.returnToShown()
+    assert.deepEqual(store.snapshot(), before)
+    assert.equal(store.toQueryString(), url)
+
+    // The map area of an open crowded-pin panel narrows the panel alone, so it is no other search
+    const onMap = showing("view=repository&layout=map")
+    onMap.merge({ bbox: "1,2,3,4" })
+    onMap.returnToShown()
+    assert.equal(onMap.bbox, "1,2,3,4")
+
+    // Nor is the layout kept for the search after a description, which is on the grid
+    const described = showing("view=repository&describe=a+cactus&layout=map")
+    described.returnToShown()
+    assert.equal(described.layout, "map")
+})
+
 test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {
     const triage = seedSearchParams("?view=triage")
     const subsets = ["noFolder", "noLocation", "unknownPeople", "noDateTaken"]

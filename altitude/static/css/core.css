@@ -1739,6 +1739,19 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     text-transform: capitalize;
 }
 
+/* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,
+   so nothing moves as it comes */
+#modalContainer .busy {
+    visibility: hidden;
+    padding: 0 var(--space-5);
+    color: var(--theme-neutral-3);
+}
+
+#modalContainer:has([aria-busy="true"]) .busy {
+    visibility: visible;
+    transition: visibility 0s 1s;
+}
+
 /* The badge after Asset detail's title on an edited asset, drawn like the snackbar's count */
 .edit-badge {
     margin-left: var(--space-4);

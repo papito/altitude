@@ -302,16 +302,53 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Every op's dialog declares the same success event, with a detail that names the op by its API value, and drops a submit
-     * made while one is out. It names no field to focus, so opening it leaves focus off its action.
+     * made while one is out, its action and Cancel disabled meanwhile. It names no field to focus, so opening it leaves focus off
+     * its action.
      */
     for (op <- words.keys) withClue(s"$op: ") {
       val page = dialog(op)
       page should include("""data-app-success-event="BATCH_OP_DONE_EVENT"""")
-      successDetailOf(page) shouldBe Some(ujson.Obj("op" -> op.apiValue))
-      // htmx would otherwise queue a second submit behind the first and run the op again once it answered
+      successDetailOf(page).map(_("op")) shouldBe Some(ujson.Str(op.apiValue))
+      // htmx would otherwise queue a second submit behind the first and send it once that one was refused
       page should include("""hx-sync="drop"""")
+      page should include("""hx-disable="findAll button"""")
       page shouldNot include("data-app-dialog-autofocus-selector")
     }
+  }
+
+  test("The confirmation's success detail says what its folder, album or Location is called, whatever the name holds") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of each op it words, over 12 assets, the move to the folder "Summer & Sun" and the removals from "Portfolio" and
+     * "Lisbon". Then the dialogs of those three with a target whose name holds both kinds of quotation mark, angle brackets, a
+     * backslash and letters outside Latin-1, and a move's to the root folder, stored as "root".
+     *
+     * Assertions:
+     *
+     * The detail is the op and its target's name as it is stored, so the page can name it once the dialog is gone.
+     *
+     * Edge cases:
+     *
+     * An op with no target has no name there, and neither has the move to the root folder, whose stored name no page shows.
+     */
+    def detailOf(op: BatchOp.Confirmed, target: Option[BatchOp.Target]): Option[ujson.Value] =
+      RequestContext.repository.withValue(Some(library)) {
+        successDetailOf(htmx.html.batch_confirm_dialog(op, 12, ofBrowse, exceptIds = Set.empty, target).body)
+      }
+
+    for (op <- words.keys) withClue(s"$op: ") {
+      val name = targets.get(op).map(target => "name" -> ujson.Str(target.name))
+      detailOf(op, targets.get(op)) shouldBe Some(ujson.Obj.from(List("op" -> ujson.Str(op.apiValue)) ++ name))
+    }
+
+    val awkward = """Ana's "best" <Zürich 東京> \ & more"""
+    for (op <- targets.keys) withClue(s"$op: ") {
+      detailOf(op, targets.get(op).map(_.copy(name = awkward))) shouldBe Some(ujson.Obj("op" -> op.apiValue, "name" -> awkward))
+    }
+
+    detailOf(BatchOp.Move, Some(BatchOp.Target(library.rootFolderId, "root"))) shouldBe Some(ujson.Obj("op" -> "move"))
   }
 
   test("An op that names a target has no dialog without one") {

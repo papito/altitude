@@ -447,6 +447,13 @@ function countedParamsOf(query) {
     return params
 }
 
+/** Each parameter by name, from texts such as `countedParamsOf` answers: one they say nothing of is its default */
+function paramsOf(texts) {
+    return Object.fromEntries(
+        PARAM_NAMES.map((name) => [name, normalize(name, texts[name])]),
+    )
+}
+
 export function createSearchParamsStore() {
     return {
         ...DEFAULTS,
@@ -543,11 +550,6 @@ export function createSearchParamsStore() {
             return oneIdOf(this.personId)
         },
 
-        /** None for a search of several Locations, which the batch ops can remove a selection from none of */
-        viewedLocationId() {
-            return oneIdOf(this.locationId)
-        },
-
         /** A described search is on the grid, whatever layout the store keeps for the search after it */
         showsMap() {
             return (
@@ -590,6 +592,38 @@ export function createSearchParamsStore() {
          */
         countedParams() {
             return { ...this.counted }
+        },
+
+        /**
+         * Whether the results on show are those of `search`, which `countedParams` answered earlier: the same
+         * search always has its parameters in the same order
+         */
+        shows(search) {
+            return JSON.stringify(search) === JSON.stringify(this.counted)
+        },
+
+        /**
+         * Makes the search whose results are on show the store's again, where it holds another: one that
+         * failed, once none is in flight. What the two do not differ in stays as the store has it, the area
+         * of an open crowded-pin panel among it, since the total behind the panel counts the whole search.
+         */
+        returnToShown() {
+            const shown = paramsOf(this.counted)
+            const asked = paramsOf(countedParamsOf(this.toQueryString()))
+
+            if (PARAM_NAMES.some((name) => shown[name] !== asked[name])) {
+                Object.assign(this, shown)
+            }
+        },
+
+        /** The album the results on show are of, which the batch ops take the Selection out of; null for any other results */
+        shownAlbumId() {
+            return this.counted.albumId ?? null
+        },
+
+        /** As `shownAlbumId`, the Location. None for a search of several, which the batch ops can take it out of none of */
+        shownLocationId() {
+            return oneIdOf(this.counted.locationId)
         },
 
         /**

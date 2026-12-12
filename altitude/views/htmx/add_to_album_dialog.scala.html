@@ -10,9 +10,8 @@
 @* The form of picked assets, whose IDs js/fragments/add-to-album.js writes into the hidden assetIds from the selection, or,
    with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
    search instead, and its album is `targetId`, as `albumId` is a filter of the search. A submit made while one is out is
-   dropped there (`hx-sync`), as in htmx/batch_confirm_dialog: a held Enter in the name field would otherwise send a second
-   one, refused for the name the first has taken. "New album…" has an empty value: an empty album ID with a name creates the
-   album. *@
+   dropped there (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog. "New album…" has an empty
+   value: an empty album ID with a name creates the album. *@
 @albumField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Album.ALBUM_ID }
 @chosenId = @{ formJson.obj.get(albumField).flatMap(_.strOpt) }
 @creating = @{ albums.isEmpty || chosenId.contains("") }
@@ -22,7 +21,7 @@
       data-app-dialog-kind="add-to-album"
       data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else s"#field-$albumField"}"
       data-app-success-event="ASSETS_ADDED_TO_ALBUM_EVENT"
-      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop"}
+      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
       hx-put="@{BatchOp.AddToAlbum.submitUrl(RequestContext.getRepository.persistedId)}">
   @over.map(includes.html.added_assets(_))
   @if(!over.exists(_.count == 0)) {

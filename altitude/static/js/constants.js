@@ -32,6 +32,9 @@ export const Const = {
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
+        // "Select all" beside the results' total, or Ctrl/Cmd+A, whose event says in `detail.repeat` that the key is held. The
+        // listener cancels it where the page takes it, and `global.js` then keeps the key from the browser
+        selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
         assetMoved: "ASSET_MOVED_EVENT",
         assetTrashed: "ASSET_TRASHED_EVENT",
         trashPurged: "TRASH_PURGED_EVENT",
@@ -112,8 +115,9 @@ export const Const = {
         // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
         // everything the search matches
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
-        // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`), and the server adds how
-        // many assets it took (`detail.taken`) and how many it left in the Trash as duplicates (`detail.duplicates`)
+        // A Batch op its dialog confirmed was carried out; `detail.op` names it (`Const.batchOps`) and `detail.name` its folder,
+        // album or Location (none for the root folder), and the server adds how many assets it took (`detail.taken`) and how many
+        // it left in the Trash as duplicates (`detail.duplicates`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
@@ -378,9 +382,17 @@ export const Const = {
         },
     },
 
-    // The Batch ops, as the request for a confirmation dialog and the dialog's success detail name them: their server
+    // The Batch ops a dialog confirms, as the request for it and its success detail name them: their server
     // `BatchOp.apiValue`
     batchOps: {
+        move: "move",
+        recycle: "recycle",
+        restore: "restore",
+        purge: "purge",
+        removeFromAlbum: "removeFromAlbum",
+        removeFromLocation: "removeFromLocation",
+        addToAlbum: "addToAlbum",
+        addToLocation: "addToLocation",
         sort: "sort",
     },
 

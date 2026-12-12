@@ -30,6 +30,12 @@
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
+@* "Select all" beside the total, for an account holding a Batch op the view offers on everything the total counts; not over a
+   description, whose likeness ranking is acted on as picked assets alone. On the map it is the whole search too, not the area of
+   an open crowded-pin panel. The Ctrl/Cmd+A of js/global.js is this button's: the listener of the event both announce
+   (js/listeners/assets.js) looks for it by its ID *@
+@offersSelectAll = @{ !isDescribed && RequestContext.selectsAllIn(view) }
+
 @* Results that find nothing: the grid says so, in Triage in place of its row. The whole of Triage keeps its row, whose
    summary says it is empty. The map shows its own emptiness, so its results keep the row *@
 @isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
@@ -139,6 +145,16 @@
       @if(bbox.isDefined) {
         <button id="bboxScope" type="button" class="filter-chip" title="Showing the map area only" data-app-search="click" data-app-search-bbox="">Map area &times;</button>
       }
+      @* With nothing left to select it is invisible in its place, so the Batch ops after it, and their copy in the footer, stay
+         where they are. With Exclusions it shows, and clears them *@
+      @if(offersSelectAll) {
+        <button id="selectAll"
+                type="button"
+                class="action-button small"
+                :class="{ invisible: !$store.selectedAssets.canSelectAll }"
+                title="Select everything these results hold (Ctrl+A)"
+                @@click="$dispatch(window.Const.events.selectAllRequested)">Select all</button>
+      }
     </div>
     @includes.html.batch_ops(view = view)
   </div>
@@ -220,8 +236,7 @@
    The row starts, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
    rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
    total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
-   held key presses it once. That listener asks for the confirmation dialog with the button as the request's source, whose
-   body `hx-json-enc` makes JSON. *@
+   held key presses it once. *@
 @if(view == Const.Search.View.TRIAGE && !isEmpty) {
 <div id="triageRow">
   @if(RequestContext.holds(Permission.Organize) && total > 0) {
@@ -232,7 +247,6 @@
           x-data="sortOutOfTriage"
           x-show="isOffered"
           x-text="label"
-          hx-json-enc
           @@keydown="dropRepeat($event)"
           @@click="request($event)"></button>
   }

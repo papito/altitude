@@ -3,7 +3,7 @@ package altitude.core.controller
 import altitude.test.TestContext
 import java.net.URLEncoder
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, include, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ be, include, not, should, shouldBe, startWith }
 
 import altitude.core.Api
 import altitude.core.App
@@ -82,6 +82,37 @@ import altitude.core.models.Permissions
           val text = page(params)
           text should include("""id="imageDetailModalContent"""")
           text should include("""class="menu repository" aria-current="page"""")
+        }
+    }
+  }
+
+  test("The main page holds the element a Batch op's confirmation is asked for through, in every view") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository.
+     *
+     * Assertions:
+     *
+     * Browse, Triage and the Trash each hold one footer that htmx issues the request from: its body is JSON, one made while
+     * another is out replaces it, and no field is in it, since htmx would send that along with every request.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        for (view <- Seq("repository", "triage", "trashbin")) withClue(view) {
+          val page = requests.get(s"$host/r/$repoId", params = Map("view" -> view), cookies = testContext.cookies).text()
+
+          page.split("""id="batchOpRequests"""").length shouldBe 2
+          val footer = page.substring(page.indexOf("""<footer id="batchOpRequests""""), page.indexOf("</footer>"))
+          footer should include("""<div class="batch-ops"""")
+          val opening = footer.substring(0, footer.indexOf(">"))
+          opening should include(" hx-json-enc")
+          opening should include(""" hx-sync="replace"""")
+          (footer should not).include(" name=")
         }
     }
   }

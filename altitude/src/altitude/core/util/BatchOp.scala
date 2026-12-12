@@ -7,7 +7,8 @@ import altitude.core.models.Permission
  * A Batch op on everything a search matches but its Exclusions, which a dialog confirms first. The cases are every Batch op but
  * Curate Selected, which takes picked assets alone. Each has the name a request gives it (`apiValue`), the Permissions any one of
  * which allows it (`anyOf`), and the path of the route its dialog submits to, as the route declares it (`submitPath`). The two
- * adds submit to the routes their dialogs use for picked assets, each a PUT; every other op's is a POST.
+ * adds submit to the routes their dialogs use for picked assets, each a PUT; every other op's is a POST. `Const.batchOps` in
+ * `static/js/constants.js` repeats the API values, for the page to ask for an op's dialog and to tell which op is done.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle, a restore and a move out of the Trash

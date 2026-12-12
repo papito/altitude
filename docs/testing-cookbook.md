@@ -526,7 +526,11 @@ with no dependency installed. `make test-js` runs them. A module that reads a fe
 them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
 effects at work; both are in `selection.test.mjs`. It also runs a module that writes through axios (`http/client.js`):
 `globalThis.axios` is set before the import to a stand-in whose requests wait, so a test changes something while one is
-out and then answers it.
+out and then answers it. The listeners run on an `EventTarget` in place of `document.body`, with an app whose functions note
+their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the lifecycle of a request is what is tested,
+`document` is an `EventTarget` too and `htmx.ajax` holds each request until the test answers it, telling of it by htmx's own events,
+with stand-ins for the modal hosts' elements (`batch-op-dialog.test.mjs`). `global.js` runs on a `document` that keeps
+its `keydown` listeners, which a test calls with a key (`select-all.test.mjs`).
 
 ```js
 import { test } from "node:test"

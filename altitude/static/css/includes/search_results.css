@@ -10,19 +10,33 @@
   /* Three groups in a wrapping row. The lead (the total, the batch ops) and the trail (the trash view's Purge) grow from
      the same zero basis, so they split what the controls leave evenly and the controls sit at the bar's center whatever
      the sides hold. Neither side shrinks below its content, so the batch ops push the controls right, and once the lead
-     and the controls no longer fit one row the controls and the trail wrap */
+     and the controls no longer fit one row the controls and the trail wrap. A lead that no longer fits a row by itself
+     wraps the batch ops under the total, and batch ops wider than the row wrap in turn (includes/batch_ops.css) */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6) var(--space-9);
+  /* A lead alone on its row reaches past the bar's side padding with nothing but its margin (below) */
+  overflow-x: clip;
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
+/* At least as wide as its content, up to the bar: `min-width: auto` would let it wrap while the controls still could */
 #searchControl .lead {
   flex: 1 1 0;
+  min-width: fit-content;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-9);
+  row-gap: var(--space-6);
+  margin-right: calc(-1 * var(--space-9));
+}
+
+/* Each side group reaches over the gap beside the controls and what it holds keeps clear of it, so a group with nothing in it
+   takes no room: an empty trail would otherwise take a row of its own once the lead, the controls and two gaps did not fit one.
+   Both do, or the controls would stand half a gap off the center */
+#searchControl .lead > * {
+  margin-right: var(--space-9);
 }
 
 #searchControl .controls {
@@ -35,6 +49,11 @@
   flex: 1 1 0;
   display: flex;
   justify-content: flex-end;
+  margin-left: calc(-1 * var(--space-9));
+}
+
+#searchControl .trail > * {
+  margin-left: var(--space-9);
 }
 
 /* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
@@ -203,9 +222,14 @@
   height: 100%;
 }
 
-/* The "Map area" chip, the crowded-pin panel's bbox scope */
-#bboxScope {
+/* What follows the count: the "Map area" chip, the crowded-pin panel's bbox scope, and Select all */
+#searchControl .total button {
   margin-left: var(--space-5);
+}
+
+/* Select all with nothing left to select keeps its place, so the batch ops after it do not move as it comes and goes */
+#searchControl .total .invisible {
+  visibility: hidden;
 }
 
 /* Direct children only: a descendant selector would also match the View control's popover panel, and this ID selector
@@ -259,8 +283,8 @@
 
 /* A selected cell's check and an excluded cell's minus, one disc in one place: ::before is the disc, ::after the sign,
    drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one */
-#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::before,
-#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::after {
+#assets .cell :is(.selected, .excluded) .checkmark::before,
+#assets .cell :is(.selected, .excluded) .checkmark::after {
   content: '';
   position: absolute;
   top: var(--space-4);
@@ -269,31 +293,31 @@
   height: var(--marker-size);
 }
 
-#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::before {
+#assets .cell :is(.selected, .excluded) .checkmark::before {
   border-radius: 50%;
   box-shadow: var(--drop-shadow);
 }
 
-#assets .cell .drag-drop:is(.selected, .excluded) .checkmark::after {
+#assets .cell :is(.selected, .excluded) .checkmark::after {
   background-color: var(--theme-on-primary);
   mask-size: 16px 16px;
   mask-position: center;
   mask-repeat: no-repeat;
 }
 
-#assets .cell .drag-drop.selected .checkmark::before {
+#assets .cell .selected .checkmark::before {
   background: var(--theme-primary);
 }
 
-#assets .cell .drag-drop.selected .checkmark::after {
+#assets .cell .selected .checkmark::after {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E");
 }
 
-#assets .cell .drag-drop.excluded .checkmark::before {
+#assets .cell .excluded .checkmark::before {
   background: var(--warning-color);
 }
 
-#assets .cell .drag-drop.excluded .checkmark::after {
+#assets .cell .excluded .checkmark::after {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 11h14v2H5z'/%3E%3C/svg%3E");
 }
 

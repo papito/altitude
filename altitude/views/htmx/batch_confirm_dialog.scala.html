@@ -9,9 +9,11 @@
    the op names; a move sends its folder back too, while a removal's album or Location is one of the filters.
 
    The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
-   cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it and send it
-   once the first has answered, so a double click on the action would run the op a second time, on what the search matches by
-   then (a sort would take what arrived in Triage in between). The bare x-data serves Cancel's Alpine handler. *@
+   cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
+   click on the action would ask for the op again once the first was refused. The action and Cancel are disabled meanwhile
+   (`hx-disable`), since an op has no time limit and no way to stop it, and Cancel would look like one; the × and Escape still
+   close the dialog, and the op goes on. js/fragments/modal.js adds what the op is of to the success detail. The bare x-data
+   serves Cancel's Alpine handler. *@
 @(
   op: BatchOp.Confirmed,
   count: Int,
@@ -23,11 +25,22 @@
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
 @named = @{ target.getOrElse(throw IllegalArgumentException(s"$op is confirmed with its target")) }
 
-@* Where a move goes. The root folder is stored under a name that no page shows (the folder tree's row of it is "/") *@
-@destination = @{ if (named.id == RequestContext.getRepository.rootFolderId) "the root folder" else s"""folder "${named.name}"""" }
+@* Whether a move goes to the root folder, which is stored under a name that no page shows (the folder tree's row of it is "/") *@
+@isRoot(target: BatchOp.Target) = @{ target.id == RequestContext.getRepository.rootFolderId }
+
+@* Where a move goes *@
+@destination = @{ if (isRoot(named)) "the root folder" else s"""folder "${named.name}"""" }
 
 @* What a move says besides when its search is of the Trash, and nothing otherwise *@
 @leaving(words: String) = @{ if (assets.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)) s" $words" else "" }
+
+@* The success detail the dialog declares, which the submit's answer adds its numbers to: the op, and what its target is called, so
+   the page can name it once the dialog is gone, whatever the explorer shows; nothing of the root folder's stored name *@
+@successDetail = @{
+  val detail = ujson.Obj(Api.Field.OP -> op.apiValue)
+  target.filterNot(isRoot).foreach(it => detail(Api.Field.Batch.TARGET_NAME) = it.name)
+  detail
+}
 
 @* How many the action takes, as its label says it *@
 @all = @{ if (count == 1) "1" else s"all $count" }
@@ -40,13 +53,15 @@
       x-data
       data-app-fragment="modal"
       data-app-modal-title="@title"
+      data-app-dialog-kind="batch-confirm"
       data-app-success-event="BATCH_OP_DONE_EVENT"
-      data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> op.apiValue) }'
+      data-app-success-detail='@successDetail'
       hx-target="this"
       hx-swap="none"
       hx-post="@{ op.submitUrl(RequestContext.getRepository.persistedId) }"
       hx-trigger="submit"
       hx-sync="drop"
+      hx-disable="findAll button"
       hx-json-enc>
     @if(count == 0) {
     <p>@none</p>

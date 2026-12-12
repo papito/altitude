@@ -2,11 +2,12 @@
  * The Selection (`createSelectedAssetsStore` and the grid's click listener in
  * `altitude/static/js/search-results/selection.js`), picked assets and Select all's all state with
  * its Exclusions, a group header's checkbox over it
- * (`altitude/static/js/alpine/components/date-group-selectable.js`) and what the asset actions leave of
- * it (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's elements and the
- * server. The stores are the page's: Alpine's own, so what reads them reacts as it does there. Its
- * bundle and the actions' modules load behind the few globals they touch as they load, and
- * `constants.js` sets `window.Const`. Run by `make test-js`.
+ * (`altitude/static/js/alpine/components/date-group-selectable.js`), what Triage's button offers of it
+ * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it
+ * (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's elements and the server. The
+ * stores are the page's: Alpine's own, so what reads them reacts as it does there. Its bundle and the
+ * actions' modules load behind the few globals they touch as they load, and `constants.js` sets
+ * `window.Const`. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -67,8 +68,12 @@ const { bindAssetSelection, createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { initDateGroupSelectable } =
     await import("../../altitude/static/js/alpine/components/date-group-selectable.js")
+const { sortOutOfTriage } =
+    await import("../../altitude/static/js/alpine/components/sort-out-of-triage.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { createSearchParamsStore } =
+    await import("../../altitude/static/js/stores/search-params.js")
 
 function classList(...names) {
     const classes = new Set(names)
@@ -482,6 +487,31 @@ test("In the all state every arriving cell is painted selected, but an Exclusion
     assert.deepEqual(selection().excludedIds(), ["A"])
 })
 
+test("Select all is offered while the results hold something, and all of it is not selected yet", () => {
+    assert.equal(selection().canSelectAll, true)
+
+    selection().select("A")
+    assert.equal(selection().canSelectAll, true)
+
+    // Every match is picked: it still leads to the all state, whose ops are confirmed
+    setTotal(1)
+    assert.equal(selection().canSelectAll, true)
+
+    setTotal(1234)
+    selection().selectAll()
+    assert.equal(selection().canSelectAll, false)
+
+    // With Exclusions it clears them
+    selection().toggleExclusion("A")
+    assert.equal(selection().canSelectAll, true)
+    selection().selectAll()
+    assert.equal(selection().canSelectAll, false)
+
+    selection().reset()
+    setTotal(0)
+    assert.equal(selection().canSelectAll, false)
+})
+
 test("The label says what is selected, and the short one its number alone", () => {
     const labels = () => [selection().label, selection().countLabel]
 
@@ -570,6 +600,73 @@ test("An asset that left the grid is forgotten, picked or excluded, the others a
     assert.equal(selection().isAll, true)
     assert.deepEqual(selection().excludedIds(), ["B"])
     assert.equal(selection().label, "All 1234 but 1 selected")
+})
+
+/** What Triage's button reads over the results of `query`, or null where it is not offered */
+function sortOffered(query = "view=triage") {
+    Alpine.store(Const.state.searchParams, createSearchParamsStore())
+    Alpine.store(Const.state.searchParams).resultsLanded(query)
+    const button = sortOutOfTriage()
+    return button.isOffered ? button.label : null
+}
+
+test("Triage's button offers the picked assets, and everything the results hold with none picked and after Select all", () => {
+    const totals = [
+        [120, false, "Move all 120 out of Triage"],
+        [1, false, "Move 1 out of Triage"],
+        [10000, true, "Move all 10000+ out of Triage"],
+        [0, false, null],
+    ]
+
+    for (const [count, isCapped, offered] of totals) {
+        setTotal(count, isCapped)
+        assert.equal(sortOffered(), offered)
+        selection().selectAll()
+        assert.equal(sortOffered(), offered)
+        selection().reset()
+    }
+
+    setTotal(120)
+    selection().select("A")
+    assert.equal(sortOffered(), "Move 1 selected out of Triage")
+    selection().select("B")
+    assert.equal(sortOffered(), "Move 2 selected out of Triage")
+})
+
+test("Triage's button names the Exclusions as the Selection's label does, and is not offered once they are every match", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+
+    setTotal(1234)
+    assert.equal(selection().label, "All 1234 but 1 selected")
+    assert.equal(sortOffered(), "Move all 1234 but 1 out of Triage")
+    // One is left to move, but a "1" alone would not say that another stays
+    setTotal(2)
+    assert.equal(sortOffered(), "Move all 2 but 1 out of Triage")
+    setTotal(1)
+    assert.equal(sortOffered(), null)
+    ;["B", "C"].forEach((id) => selection().toggleExclusion(id))
+    setTotal(3)
+    assert.equal(sortOffered(), null)
+    // More match than were counted, so some are left
+    setTotal(3, true)
+    assert.equal(sortOffered(), "Move all 3+ but 3 out of Triage")
+
+    selection().selectAll()
+    setTotal(3)
+    assert.equal(sortOffered(), "Move all 3 out of Triage")
+})
+
+test("Over a description's results Triage's button offers the picked assets alone", () => {
+    const described = "view=triage&describe=dogs+on+a+beach"
+    assert.equal(sortOffered(described), null)
+
+    selection().selectAll()
+    assert.equal(sortOffered(described), null)
+
+    selection().reset()
+    selection().select("A")
+    assert.equal(sortOffered(described), "Move 1 selected out of Triage")
 })
 
 test("A group's checkbox is checked over picked assets once the whole group is loaded and picked", () => {

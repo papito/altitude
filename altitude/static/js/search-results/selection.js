@@ -68,15 +68,32 @@ export function createSelectedAssetsStore() {
             return this.exclusions.size
         },
 
-        /** "12 selected", "All 1234 selected", "All 1234 but 3 selected", a capped total with its "+" */
-        get label() {
-            if (!this.isAll) {
-                return `${this.size} selected`
-            }
+        /**
+         * Whether Select all has something to do: the results hold something, and not all of it is
+         * selected. Picked assets count as not all, even when they are every match
+         */
+        get canSelectAll() {
+            return (
+                resultsTotal().count > 0 &&
+                (!this.isAll || this.excludedCount > 0)
+            )
+        },
 
+        /** "12 selected", "All 1234 selected", "All 1234 but 3 selected" */
+        get label() {
+            return this.isAll
+                ? `All ${this.allLabel} selected`
+                : `${this.size} selected`
+        },
+
+        /**
+         * What follows "all" wherever everything the results hold is worded, in the all state or not:
+         * their total, a capped one with its "+", and the Exclusions if any. "1234", "1234 but 3"
+         */
+        get allLabel() {
             const but =
                 this.excludedCount > 0 ? ` but ${this.excludedCount}` : ""
-            return `All ${resultsTotal().label}${but} selected`
+            return `${resultsTotal().label}${but}`
         },
 
         /** How many the Selection holds, where only a number fits: "12", "1231", "10000+" */

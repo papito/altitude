@@ -1,4 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { unselectAdded } from "../assets/asset-actions.js"
+import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
     focusAddAlbumControlIfFocusLost,
@@ -7,7 +9,7 @@ import {
 import { showSuccessSnackBar } from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
-/** A single-asset drop escalates to a batch when that asset is among the selected ones */
+/** A single-asset drop escalates to a batch when that asset is in the Selection */
 export function registerAlbumListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
@@ -52,9 +54,13 @@ export function registerAlbumListeners(app) {
     document.body.addEventListener(
         Const.events.batchAssetsAddedToAlbum,
         (event) => {
-            app.assetActions.addAssetsToAlbum({
-                albumId: event.detail.albumId,
-                assetIds: selectedAssets().toArray(),
+            const { albumId } = event.detail
+
+            startBatchOp({
+                op: Const.batchOps.addToAlbum,
+                targetId: albumId,
+                onPicked: (assetIds) =>
+                    app.assetActions.addAssetsToAlbum({ albumId, assetIds }),
             })
         },
     )
@@ -62,33 +68,39 @@ export function registerAlbumListeners(app) {
     document.body.addEventListener(
         Const.events.batchAssetsRemovedFromAlbum,
         () => {
-            app.assetActions.removeAssetsFromAlbum({
-                albumId: app.context.getCurrentAlbumId(),
-                assetIds: selectedAssets().toArray(),
+            startBatchOp({
+                op: Const.batchOps.removeFromAlbum,
+                onPicked: (assetIds) =>
+                    app.assetActions.removeAssetsFromAlbum({
+                        albumId: Alpine.store(
+                            Const.state.searchParams,
+                        ).shownAlbumId(),
+                        assetIds,
+                    }),
             })
         },
     )
 
-    // The dialog's selection field is filled when it is hydrated (fragments/add-to-album.js)
+    // The dialog of picked assets has its selection field filled when it is hydrated
+    // (fragments/add-to-album.js)
     document.body.addEventListener(
         Const.events.batchAddToAlbumRequested,
         () => {
-            htmx.ajax(
-                "GET",
-                `/htmx/album/r/${app.context.getRepoId()}/dialogs/add-to-album`,
-                { swap: "innerHTML", target: "#modalContent" },
-            )
+            startBatchOp({
+                op: Const.batchOps.addToAlbum,
+                onPicked: () =>
+                    requestPickedAssetsDialog(
+                        `/htmx/album/r/${app.context.getRepoId()}/dialogs/add-to-album`,
+                    ),
+            })
         },
     )
 
-    // A new album (`created`) needs its row, so the list is reloaded; otherwise only the counts change
+    // What the dialog added, picked assets or a whole search: `added` is the server's count. A new album
+    // (`created`) needs its row, so the list is reloaded; otherwise only the counts change
     document.body.addEventListener(Const.events.assetsAddedToAlbum, (event) => {
-        // `added` is the server's count; without it, the selection the dialog submitted
-        app.assetActions.reportAddedToAlbum({
-            ...event.detail,
-            added: event.detail.added ?? selectedAssets().size,
-        })
-        selectedAssets().reset()
+        app.assetActions.reportAddedToAlbum(event.detail)
+        unselectAdded(event.detail)
 
         if (event.detail.created) {
             reloadAlbumList(app.context.getRepoId())

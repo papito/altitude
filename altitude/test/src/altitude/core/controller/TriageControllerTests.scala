@@ -888,9 +888,8 @@ import altitude.core.util.TriageSubset
      *
      * For the User holding Organize alone, the whole of Triage's results, on the grid and on the map, and the results narrowed to
      * Trips each hold the button, a small success action button, as the first thing in Triage's row: before the summary's host,
-     * or before the Triage-only notice. It declares the JSON body its request for the confirmation dialog has. For the User
-     * holding every Permission it precedes Curate All too. The User without Organize is shown the same rows with no button. The
-     * Guest is refused Triage, and Browse shows them none.
+     * or before the Triage-only notice. For the User holding every Permission it precedes Curate All too. The User without
+     * Organize is shown the same rows with no button. The Guest is refused Triage, and Browse shows them none.
      *
      * Edge cases:
      *
@@ -919,7 +918,6 @@ import altitude.core.util.TriageSubset
           val page = results(host, params, organizer)
           rowAfterSortButton(page) should include("""id="triageSummary"""")
           page should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
-          page should include.regex("""<button id="sortOutOfTriage"[^>]*\shx-json-enc\s""")
 
           rowAfterSortButton(results(host, params, holderOfAll)) should include("""id="curateSequences"""")
         }

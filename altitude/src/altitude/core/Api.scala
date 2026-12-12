@@ -125,6 +125,8 @@ object Api:
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
+      // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those
+      val TARGET_NAME = "name"
 
     object Curation:
       val KEEP_IDS = "keepIds"

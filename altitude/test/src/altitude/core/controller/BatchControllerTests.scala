@@ -167,7 +167,7 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * A search whose every match is excluded says there is nothing to do and has no action. The dialog's success detail names the
-     * op, so a listener can tell the ops apart.
+     * op, so a listener can tell the ops apart, and the folder, album or Location of an op that has one, for the message.
      */
     testContext.persistRepository()
     login()
@@ -183,6 +183,8 @@ import altitude.core.util.TriageSubset
       BatchOp.RemoveFromLocation -> (n => s"""$n assets leave Location "Lisbon". The assets themselves stay."""),
       BatchOp.Sort -> (n => s"$n assets leave Triage. Nothing puts them back.")
     )
+    val named: Map[BatchOp.Confirmed, String] =
+      Map(BatchOp.Move -> "Summer", BatchOp.RemoveFromAlbum -> "Portfolio", BatchOp.RemoveFromLocation -> "Lisbon")
     fixture.searches.keySet shouldBe confirmed.toSet
 
     withServer(App) {
@@ -194,7 +196,8 @@ import altitude.core.util.TriageSubset
           whole.statusCode shouldBe 200
           whole.text() should include("""data-app-fragment="modal"""")
           whole.text() should include(s"""hx-post="${op.submitUrl(repoId)}"""")
-          successDetailOf(whole.text()) shouldBe Some(ujson.Obj("op" -> op.apiValue))
+          successDetailOf(whole.text()) shouldBe
+            Some(ujson.Obj.from(List("op" -> ujson.Str(op.apiValue)) ++ named.get(op).map("name" -> ujson.Str(_))))
           plain(whole.text()) should startWith(says(op)(3))
           hiddenFieldsOf(whole.text()).toMap shouldBe search
 
@@ -665,8 +668,8 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * Over one asset it says so in the singular. With every match excluded it says there is nothing to add, with no field and no
-     * action. A second submit made while one is out is dropped. The dialog of picked assets, which the add's own route serves,
-     * says nothing of a count and keeps its names.
+     * action. A second submit made while one is out is dropped, its button disabled meanwhile. The dialog of picked assets, which
+     * the add's own route serves, says nothing of a count and keeps its names.
      */
     testContext.persistRepository()
     login()
@@ -703,6 +706,7 @@ import altitude.core.util.TriageSubset
           whole should include(s"""data-app-success-event="${event(op)}"""")
           whole should include(s"""hx-put="${op.submitUrl(repoId)}"""")
           whole should include("""hx-sync="drop"""")
+          whole should include("""hx-disable="findAll button"""")
           plain(whole) should startWith("All 3 assets of these results are added.")
           plain(whole) should endWith("Add")
           hiddenFieldsOf(whole) shouldBe search.toList

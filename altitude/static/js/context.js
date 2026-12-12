@@ -101,11 +101,6 @@ export const context = {
         return Alpine.store(Const.state.searchParams).albumId
     },
 
-    /** The Location being browsed, or null, also when an advanced search names several */
-    getCurrentLocationId: function () {
-        return Alpine.store(Const.state.searchParams).viewedLocationId()
-    },
-
     /**
      * Seeds the grid's metadata fields from localStorage: the fields shown, and the TODO row's unless
      * it was turned off (`search-results/metadata-fields.js`)

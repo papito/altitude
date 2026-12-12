@@ -1,4 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { unselectAdded } from "../assets/asset-actions.js"
+import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
     expandLocationCategory,
@@ -9,7 +11,7 @@ import { showSuccessSnackBar } from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
 /**
- * A single-asset drop escalates to a batch when that asset is among the selected ones. A list reload
+ * A single-asset drop escalates to a batch when that asset is in the Selection. A list reload
  * restores the expanded categories; an add also reveals the new Location's category, while a move
  * leaves a collapsed category collapsed.
  */
@@ -109,9 +111,16 @@ export function registerLocationListeners(app) {
     document.body.addEventListener(
         Const.events.batchAssetsAddedToLocation,
         (event) => {
-            app.assetActions.addAssetsToLocation({
-                locationId: event.detail.locationId,
-                assetIds: selectedAssets().toArray(),
+            const { locationId } = event.detail
+
+            startBatchOp({
+                op: Const.batchOps.addToLocation,
+                targetId: locationId,
+                onPicked: (assetIds) =>
+                    app.assetActions.addAssetsToLocation({
+                        locationId,
+                        assetIds,
+                    }),
             })
         },
     )
@@ -119,43 +128,43 @@ export function registerLocationListeners(app) {
     document.body.addEventListener(
         Const.events.batchAssetsRemovedFromLocation,
         () => {
-            app.assetActions.removeAssetsFromLocation({
-                locationId: app.context.getCurrentLocationId(),
-                assetIds: selectedAssets().toArray(),
+            startBatchOp({
+                op: Const.batchOps.removeFromLocation,
+                onPicked: (assetIds) =>
+                    app.assetActions.removeAssetsFromLocation({
+                        locationId: Alpine.store(
+                            Const.state.searchParams,
+                        ).shownLocationId(),
+                        assetIds,
+                    }),
             })
         },
     )
 
-    // The dialog's selection field is filled when it is hydrated (fragments/add-to-location.js).
-    // It offers the Triaged Locations where triaged assets are in scope
+    // The dialog of picked assets has its selection field filled when it is hydrated
+    // (fragments/add-to-location.js). It offers the Triaged Locations where triaged assets are in scope
     document.body.addEventListener(
         Const.events.batchAddToLocationRequested,
         () => {
-            htmx.ajax(
-                "GET",
-                `/htmx/location/r/${repoId()}/dialogs/add-to-location`,
-                {
-                    swap: "innerHTML",
-                    target: "#modalContent",
-                    values: app.context.triagedVals(),
-                },
-            )
+            startBatchOp({
+                op: Const.batchOps.addToLocation,
+                onPicked: () =>
+                    requestPickedAssetsDialog(
+                        `/htmx/location/r/${repoId()}/dialogs/add-to-location`,
+                        app.context.triagedVals(),
+                    ),
+            })
         },
     )
 
+    // What the dialog added: `added` is the server's count, and `assetIds` the picked assets it was of.
+    // Over a whole search it names none, so every loaded cell's TODO row is read again
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
-            // The selection the dialog submitted, read before it is cleared
-            const assetIds = selectedAssets().toArray()
-
-            // `added` is the server's count; without it, the selection's size
-            app.assetActions.reportAddedToLocation({
-                ...event.detail,
-                added: event.detail.added ?? assetIds.length,
-            })
-            selectedAssets().reset()
-            app.reloadLocationCounts({ assetIds })
+            app.assetActions.reportAddedToLocation(event.detail)
+            unselectAdded(event.detail)
+            app.reloadLocationCounts({ assetIds: event.detail.assetIds })
         },
     )
 }

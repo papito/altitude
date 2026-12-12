@@ -69,6 +69,8 @@
          x-trap.inert.noscroll.noreturn.noautofocus="$store.modal.isActive('general')">
         <div class="modal-toolbar">
             <div class="modal-title" id="modalTitle" x-text="$store.modal.title"></div>
+            @* What the dialog submitted has been out a second; the form's `aria-busy` says so to assistive technology *@
+            <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
             <button type="button"
                     class="close-modal"
                     aria-label="Close"

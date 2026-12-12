@@ -1,0 +1,123 @@
+import { Alpine } from "../lib/alpine.esm.min.js"
+import { Const } from "../constants.js"
+import { context } from "../context.js"
+import { isSearchOut } from "../search-results/search.js"
+
+const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
+const searchParams = () => Alpine.store(Const.state.searchParams)
+
+/**
+ * A Batch op on the Selection, from whatever started it: a button, a drop of the Move handle or a drop
+ * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, with no
+ * confirmation. After Select all there are no IDs to name, so the server is asked to confirm the op
+ * on everything the results hold instead (`requestBatchOpDialog`), and nothing changes until its dialog
+ * is submitted.
+ */
+export function startBatchOp({ op, targetId, onPicked }) {
+    if (selectedAssets().isAll) {
+        requestBatchOpDialog({ op, targetId })
+    } else {
+        onPicked(selectedAssets().toArray())
+    }
+}
+
+/**
+ * Opens the dialog that confirms an op (`Const.batchOps`) on the search whose results are on show, but
+ * the Exclusions. `targetId` is the folder of a move, or the album or Location an add was dropped on;
+ * a removal's is in the search itself. The op's own fields win over a parameter of the search with
+ * their name, and one that is not set is left out, since the server refuses an empty target.
+ *
+ * The request's source is the page's footer, which holds the Batch ops and is there whatever started
+ * the op: a button can leave with its results, and a drop has none. A refusal opens nothing and is
+ * reported as any failed open is.
+ */
+export function requestBatchOpDialog({ op, targetId }) {
+    return openWhileOnShow((options) => {
+        const fields = {
+            ...searchParams().countedParams(),
+            op,
+            targetId,
+            exceptIds: selectedAssets().excludedIds().join(","),
+        }
+
+        return htmx.ajax(
+            "POST",
+            `/htmx/batch/r/${context.getRepoId()}/dialogs/confirm`,
+            {
+                ...options,
+                source: "#batchOpRequests",
+                values: Object.fromEntries(
+                    Object.entries(fields).filter(([, value]) => value),
+                ),
+            },
+        )
+    })
+}
+
+/**
+ * Opens the dialog at `url` that picks the album or the Location picked assets are added to. Its form
+ * is filled with their IDs as it opens (`fragments/selection-field.js`)
+ */
+export function requestPickedAssetsDialog(url, values = {}) {
+    return openWhileOnShow((options) =>
+        htmx.ajax("GET", url, { ...options, values }),
+    )
+}
+
+/**
+ * Opens a dialog on the Selection, and keeps it for as long as the page shows what it was asked for:
+ * the server can take its time, and the user and the page go on meanwhile. `request` sends for the dialog
+ * with the options it is given, whose `isStale` `common/modal.js` asks as the answer lands, which then opens
+ * nothing, and while the dialog is open, which then closes. It tells of any change to the results or the
+ * Selection, and as the answer lands of a search still out, whose results would close the dialog at once.
+ *
+ * A dialog that came too late is asked for again, for what is selected by then, where the Selection still
+ * has the form it had over the same search: only an Exclusion or a pick came or went, or the results were
+ * read anew, so the press that asked still stands. Otherwise it does not: the user has cleared the
+ * Selection or made another, or is on the way to other results.
+ */
+async function openWhileOnShow(request) {
+    const asked = onShow()
+    const search = searchParams().countedParams()
+    let cameTooLate = false
+
+    await request({
+        swap: "innerHTML",
+        target: "#modalContent",
+        isStale: () => {
+            // The stores first: the effect that asks while the dialog is open follows what this reads of them
+            const now = onShow()
+            return (
+                Object.keys(asked).some((key) => now[key] !== asked[key]) ||
+                isSearchOut()
+            )
+        },
+        onStale: () => (cameTooLate = true),
+    })
+
+    if (
+        cameTooLate &&
+        !isSearchOut() &&
+        searchParams().shows(search) &&
+        onShow().form === asked.form
+    ) {
+        await openWhileOnShow(request)
+    }
+}
+
+/**
+ * What an op would take as the page shows it: the results on show, which are others each time a search
+ * lands, the form of the Selection, and the assets picked or excluded
+ */
+function onShow() {
+    const { isAll, isEmpty } = selectedAssets()
+    const assetIds = isAll
+        ? selectedAssets().excludedIds()
+        : selectedAssets().toArray()
+
+    return {
+        results: searchParams().counted,
+        form: isAll ? "all" : isEmpty ? "none" : "picked",
+        assetIds: assetIds.sort().join(","),
+    }
+}

@@ -48,6 +48,31 @@
   </div>
 }
 
+@* The lead of the results toolbar (includes/search_results): the total, Select all, or its empty place, and while anything is
+   selected the Batch ops bar (includes/batch_ops) with its `label`. What shows is set here rather than by the stores, the
+   button has no ID, so the Select all key finds none, and Move is no drag handle: nothing binds to a lead, and no press or key
+   starts a Batch op *@
+@resultsLead(showsSelectAll: Boolean, label: Option[String]) = {
+            <div class="lead">
+              <div class="total">
+                <strong>Total:</strong> <span class="results-total">1234</span>
+                <button type="button" class="action-button small@if(!showsSelectAll) { invisible}" title="Select everything these results hold (Ctrl+A)">Select all</button>
+              </div>
+              @if(label.isDefined) {
+              <div class="batch-ops">
+                <div class="actions">
+                  <button type="button" class="action-button success"><i class="fas fa-truck-moving"></i>Move</button>
+                  <button type="button" class="action-button warning"><i class="fas fa-trash"></i>Recycle</button>
+                  <button type="button" class="action-button"><i class="fas fa-images"></i>Add to album</button>
+                  <button type="button" class="action-button"><i class="fas fa-map-marker-alt"></i>Add to location</button>
+                </div>
+                <span class="selected-count">@label.get</span>
+                <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all"><i class="fas fa-times"></i></button>
+              </div>
+              }
+            </div>
+}
+
 <!DOCTYPE html>
 
 <html lang="en">
@@ -663,6 +688,22 @@
             </div>
             <span>.toggle-group</span>
           </div>
+          <p>The results toolbar opens with the total, then Select all, a small action button <code>--space-5</code> after the
+             count, or after the Map area chip. While anything is selected the Batch ops bar follows
+             (<code>.batch-ops</code>, <code>includes/batch_ops</code>), its buttons at the small size and the regular
+             weight, then what is selected, in tabular digits, and Deselect all, its icon alone. The text reads "12 selected",
+             "All 1234 selected" after Select all and "All 1234 but 3 selected" with three excluded, a capped total keeping its
+             "+". Curate Selected is gone after Select all, since it takes picked assets alone. Select all is
+             <code>.invisible</code> while there is nothing left to select, holding its place so the bar does not move, nor its
+             copy in the footer, which is anchored to it; with assets excluded it shows again, and clears them.</p>
+          @* Nothing selected, everything, and everything but three *@
+          <div class="sg-results-toolbar">
+            <div id="searchControl">
+            @resultsLead(showsSelectAll = true, label = None)
+            @resultsLead(showsSelectAll = false, label = Some("All 1234 selected"))
+            @resultsLead(showsSelectAll = true, label = Some("All 1234 but 3 selected"))
+            </div>
+          </div>
         </section>
 
         <section id="forms">
@@ -1006,8 +1047,8 @@
              it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it starts with the button that
              moves assets out of Triage (<code>#sortOutOfTriage</code>), a small success button. The small size's fill,
              <code>--theme-neutral-2</code>, overrides the success tint, so it is the page surface edged and lettered in
-             <code>--success-color</code>. It reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" with a
-             selection. In the app the row sticks under the toolbar and paints Triage's tint; the specimen stays in place,
+             <code>--success-color</code>. It reads "Move all 120 out of Triage", "Move all 120 but 3 out of Triage" with
+             three excluded after Select all, or "Move 12 selected out of Triage" with assets picked. In the app the row sticks under the toolbar and paints Triage's tint; the specimen stays in place,
              on the page surface, over narrowed results.
              Narrowed Triage results that find nothing on the grid have no row: the grid holds the empty state
              (<code>#emptyResults</code>, <code>includes/search_results</code>), a status, which Browse and the Trash show
@@ -1203,9 +1244,15 @@
              to-do has no row, and with no other field shown no strip, as the third cell. The "Triage To-dos" switch of View
              settings, offered only in Triage and on until turned off, shows the rows; Browse and the Trash never render one.
              In the app the strip sits over Triage's stripes; the specimen is on the page surface.</p>
-          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip, inside #assets with
-             the Preview box the server sets there and the row's field shown. A stand-in takes the thumbnail's place, and the
-             cells carry no drag-drop box or asset ID, so nothing binds to them *@
+          <p>A thumbnail wears its part in the Selection at its top right (<code>.checkmark</code>), one disc of
+             <code>--marker-size</code> with its sign in <code>--theme-on-primary</code>: a check on
+             <code>--theme-primary</code> on a selected cell (<code>.selected</code>), a minus on
+             <code>--warning-color</code> on one excluded after Select all (<code>.excluded</code>), and nothing on any other.
+             The last three cells are selected, excluded and plain.</p>
+          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip of the first three,
+             inside #assets with the Preview box the server sets there and the row's field shown. A stand-in takes the
+             thumbnail's place, and its box's classes in the last three, and the cells carry no drag-drop box or asset ID, so
+             nothing binds to them *@
           <div id="assets" class="show-triageTodos" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
             <div class="cell">
               <span class="sg-thumbnail"></span>
@@ -1218,6 +1265,15 @@
             <div class="cell">
               <span class="sg-thumbnail"></span>
               <div class="metadata">@includes.html.todo_row(Nil)</div>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail selected"><span class="checkmark"></span></span>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail excluded"><span class="checkmark"></span></span>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail"><span class="checkmark"></span></span>
             </div>
           </div>
           <p>Curation's rail says what is wrong with a set's frames. A notice (<code>.notice</code>, Feedback) is what the set

@@ -10,7 +10,7 @@
    with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
    search instead, and its Location is `targetId`, as `locationId` is a filter of the search. The search says by itself
    whether the Triaged Locations are offered, so only the form of picked assets carries the triaged field. A submit made while
-   one is out is dropped over a search (`hx-sync`), as in htmx/batch_confirm_dialog. *@
+   one is out is dropped over a search (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog. *@
 @locationField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Location.LOCATION_ID }
 @chosenId = @{ formJson.obj.get(locationField).flatMap(_.strOpt) }
 
@@ -19,7 +19,7 @@
       data-app-dialog-kind="add-to-location"
       data-app-dialog-autofocus-selector="#field-@locationField"
       data-app-success-event="ASSETS_ADDED_TO_LOCATION_EVENT"
-      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop"}
+      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
       hx-put="@{BatchOp.AddToLocation.submitUrl(RequestContext.getRepository.persistedId)}">
   @over.map(includes.html.added_assets(_))
   @if(!over.exists(_.count == 0)) {

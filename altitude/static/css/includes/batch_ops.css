@@ -1,5 +1,5 @@
 /* Rendered twice, in the search toolbar and in the footer. Sizes are set here rather than inherited, so the footer copy,
-   placed at the toolbar copy's left edge, holds each button directly below its twin */
+   placed at the toolbar copy's left edge, holds each button directly below its twin while the toolbar copy fits one line */
 .batch-ops,
 .batch-ops .actions {
     display: flex;
@@ -43,18 +43,39 @@
     cursor: move;
 }
 
-/* The toolbar copy names the anchor the footer copy is placed by */
+/* The toolbar copy names the anchor the footer copy is placed by. In a pane too narrow for it on a line of its own its
+   buttons wrap, the count and Deselect all after the last of them, so nothing runs past the pane's edge */
 #searchControl .batch-ops {
     anchor-name: --batch-ops;
+    flex-wrap: wrap;
+}
+
+#searchControl .batch-ops .actions {
+    display: contents;
 }
 
 /* The footer copy is fixed in the footer's row at the toolbar copy's left edge, so it follows the toolbar wherever the
    layout puts it. Only the left edge is read, so scrolling the results does not move it; with no toolbar on screen it
    falls back to the side padding. A fixed box's containing block is the viewport, which makes the toolbar copy, outside
-   the footer, a valid anchor */
+   the footer, a valid anchor. The footer holds one line, so a copy that would run past the window's edge ends at the side
+   padding instead, with the room under the explorer to its left. In a window too narrow for all of it the last buttons
+   are cut off, which the toolbar copy shows, and the count and Deselect all stay */
 footer .batch-ops {
     position: fixed;
     bottom: 0;
     height: var(--footer-height);
+    max-width: calc(100vw - 2 * var(--space-8));
     left: anchor(--batch-ops left, var(--space-8));
+    position-try-fallbacks: --batch-ops-from-right;
+}
+
+footer .batch-ops .actions {
+    min-width: 0;
+    overflow-x: clip;
+    overflow-clip-margin: var(--space-4);
+}
+
+@position-try --batch-ops-from-right {
+    left: auto;
+    right: var(--space-8);
 }

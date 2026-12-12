@@ -1,9 +1,13 @@
+import { Alpine } from "../lib/alpine.esm.min.js"
 import {
     bindPopoverHost,
+    closeModal,
+    isOpenStale,
     settleModalOpenRequest,
     trackModalOpenRequest,
 } from "../common/modal.js"
 import { reportRequestFailure } from "../common/request-failure.js"
+import { showWarningSnackBar } from "../common/snackbar.js"
 import {
     finalizeDialogOperationRequest,
     settleDialogOperation,
@@ -17,6 +21,15 @@ import {
  */
 export function registerDialogListeners(app) {
     bindPopoverHost()
+
+    // What a dialog was asked for can change under it with nobody pressing anything: results that a listener
+    // searched for land, or an action settles that takes an asset away. It closes in the turn of the change,
+    // so no later press confirms it (`trackDialogOperationRequest`); what it had submitted goes on
+    Alpine.watch(isOpenStale, (isStale) => {
+        if (isStale && closeModal()) {
+            showWarningSnackBar("The results changed, so the dialog closed")
+        }
+    })
 
     document.addEventListener(
         "htmx:finally:request",

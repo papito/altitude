@@ -3,11 +3,12 @@
 @import altitude.core.models.Permission
 
 @* The batch ops, shown while assets are selected. Rendered twice, in the search toolbar and in the footer, where CSS
-   anchor positioning keeps each button directly below its toolbar twin. Move is a drag handle; a click on it explains that.
+   anchor positioning keeps each button directly below its toolbar twin while that copy fits a line. Move is a drag handle; a click on it explains that.
    Each button follows the Permission its action needs in the page's `view`, the server checking each asset: Organize for
    Move and the album and Location buttons; a Curate Permission for Curate Selected, with Recycle outside Triage, since the
    frames not picked are recycled; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by
-   `RequestContext.restores`. *@
+   `RequestContext.restores`. The two removals show by the album or Location of the results on show, what the selection was made
+   over, whatever is being searched for since. *@
 @(view: String)
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
@@ -23,16 +24,18 @@
             @if(organizes) {
             <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAddToAlbumRequested)"><i class="fas fa-images"></i>Add to album</button>
             @* Takes the selection out of the viewed album; the assets themselves are untouched *@
-            <template x-if="$store.searchParams.albumId">
+            <template x-if="$store.searchParams.shownAlbumId()">
                 <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromAlbum)"><i class="fas fa-minus-circle"></i>Remove from album</button>
             </template>
             <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAddToLocationRequested)"><i class="fas fa-map-marker-alt"></i>Add to location</button>
             @* Only while one Location is viewed, not an advanced search's several *@
-            <template x-if="$store.searchParams.viewedLocationId()">
+            <template x-if="$store.searchParams.shownLocationId()">
                 <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)"><i class="fas fa-minus-circle"></i>Remove from location</button>
             </template>
             }
             @if(RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) && (view == Const.Search.View.TRIAGE || RequestContext.holds(Permission.Recycle))) {
+            @* For two picked assets or more. After Select all none is picked, so `size` is 0 and it is hidden: Curation takes its
+               assets by their IDs *@
             <button type="button" class="action-button curate" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-check-double"></i>Curate Selected</button>
             }
         </div>
@@ -47,6 +50,7 @@
             }
         </div>
     </template>
-    <span class="selected-count"><span x-text="$store.selectedAssets.size"></span> selected</span>
+    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 but 3 selected" *@
+    <span class="selected-count" x-text="$store.selectedAssets.label"></span>
     <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
 </div>

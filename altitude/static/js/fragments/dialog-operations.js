@@ -3,7 +3,8 @@
  * while its dialog is still in the DOM, and settled at `htmx:after:request` even when the dialog has
  * since closed or been replaced: the success event always fires, its declared detail merged with the
  * server's `App-Success-Detail` header, but only the still active initiating dialog is closed or has
- * its form replaced by the response.
+ * its form replaced by the response. While it is out the fragment is `aria-busy`, which shows the general
+ * modal's spinner after a second (`core.css`).
  */
 import { Const } from "../constants.js"
 import {
@@ -28,12 +29,14 @@ export function registerDialogKind(fragmentName, { createHandle }) {
 
 /**
  * `htmx:before:request` hook: captures an operation issued from a dialog fragment, or drops the
- * request when that fragment already has one pending. Returns whether it came from a dialog.
+ * request when that fragment already has one pending, or is of a dialog that has closed: the browser
+ * draws it a moment longer, and a press that lands then would confirm what the close took back.
+ * Returns whether it came from a dialog.
  *
- * A second request from the same element is not dropped here: htmx queues it behind the first (its
- * default `hx-sync`) and issues it once the first has settled, when nothing is pending any longer,
- * so it runs as an operation of its own. An element whose operation must not run twice declares
- * `hx-sync="drop"`.
+ * A second request from the same element gets here only once the first has settled, since htmx queues it
+ * behind that one (its default `hx-sync`). It is dropped if the first closed the dialog, and after a
+ * refusal it runs as an operation of its own. An element whose operation must not be sent again by a press
+ * made while it is out declares `hx-sync="drop"`.
  */
 export function trackDialogOperationRequest(event) {
     const ctx = event.detail.ctx
@@ -49,22 +52,39 @@ export function trackDialogOperationRequest(event) {
         return true
     }
 
-    const createHandle = dialogKinds.get(fragmentEl.dataset.appFragment)
+    const dialog = dialogKinds.get(fragmentEl.dataset.appFragment)(fragmentEl)
+
+    if (!dialog.isActive()) {
+        console.debug("Dropping a submission of a dialog that has closed")
+        event.preventDefault()
+        return true
+    }
 
     pendingOperations.set(ctx, {
-        dialog: createHandle(fragmentEl),
+        dialog,
         fragmentEl,
         successEvent: readSuccessEvent(fragmentEl, ctx.sourceElement),
     })
+    fragmentEl.setAttribute("aria-busy", "true")
 
     return true
 }
 
 /** Clear unfinished operations even when a network failure skipped `htmx:after:request`. */
 export function finalizeDialogOperationRequest(event) {
-    if (pendingOperations.delete(event.detail.ctx)) {
+    if (takeOperation(event.detail.ctx)) {
         showErrorSnackBar("The request did not complete. Please try again.")
     }
+}
+
+/** The operation `ctx` was pending as, no longer pending; undefined for any other request */
+function takeOperation(ctx) {
+    const operation = pendingOperations.get(ctx)
+
+    pendingOperations.delete(ctx)
+    operation?.fragmentEl.removeAttribute("aria-busy")
+
+    return operation
 }
 
 export function isDialogOperationRequest(event) {
@@ -76,14 +96,12 @@ export function isDialogOperationRequest(event) {
  * one. Runs before htmx swaps, so cancelling the event keeps a stale response from a newer dialog.
  */
 export function settleDialogOperation(event, { dispatch }) {
-    const ctx = event.detail.ctx
-    const operation = pendingOperations.get(ctx)
+    const operation = takeOperation(event.detail.ctx)
 
     if (!operation) {
         return false
     }
 
-    pendingOperations.delete(ctx)
     const stillActive = operation.dialog.isActive()
 
     if (!isRequestSuccessful(event)) {
