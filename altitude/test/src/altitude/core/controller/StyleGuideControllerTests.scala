@@ -263,14 +263,17 @@ object DevApp extends cask.Main:
      *
      * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it and the
      * Triaged folder Inbox marked as one, under the filter box, which is labelled and empty, a click anywhere in it going to the
-     * field. It is as a form answered again: first in Trips is the row of a new folder Lisbon, the one choice checked, its name
-     * refused, with the reason under it, and the focus goes to that name. The Destination says it by its path. The New folder
-     * button submits nothing, and has an empty row to copy in a template of the dialog's own.
+     * field. Above the box are three Recent destinations, as the dialog's script writes them: a folder by its path, with the
+     * folder above it apart, the Triaged folder marked as one, and the root folder. Each submits the ID of a folder of the tree,
+     * which the script finds it by. The dialog is as a form answered again: first in Trips is the row of a new folder Lisbon, the
+     * one choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by
+     * its path. The New folder button submits nothing, and has an empty row to copy in a template of the dialog's own.
      *
      * Edge cases:
      *
      * The form names no route and its submit is stopped, so its action sends nothing. The filter box has no name, as in the
-     * dialog itself. Every ID of the page, the templates' too, is there once.
+     * dialog itself. The root folder is "/" in the tree and "The root folder" among the Recent destinations. Every ID of the
+     * page, the templates' too, is there once.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -283,20 +286,34 @@ object DevApp extends cask.Main:
         page should include("""<template id="styleGuideMoveToFolderDialog">""")
         val form = """(?s)<form id="moveToFolder".*?</form>""".r.findFirstIn(page).get
         val dialog = shown(form)
-        radiosIn(dialog) shouldBe List("root", "archive", "scans", "inbox", "trips", "trips", "iceland", "lisbon")
+        val recents = divIn(dialog, """<div class="recents" role="group"""")
+        val tree = divIn(dialog, """<div class="tree"""")
+        radiosIn(tree) shouldBe List("root", "archive", "scans", "inbox", "trips", "trips", "iceland", "lisbon")
         valuesOf(dialog, "aria-label") shouldBe
           List(
+            "Recent destinations",
             "Filter folders",
             "Folders",
             "Subfolders of Archive",
             "Subfolders of Trips",
             "New folder",
             "New folder name",
-            "Take the new folder away")
+            "Take the new folder away"
+          )
         valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
         val List(filterBox) = """<input type="search"[^>]*>""".r.findAllIn(dialog).toList: @unchecked
         for (attribute <- List("name", "value")) withClue(s"[$attribute]: ")(valuesOf(filterBox, attribute) shouldBe Nil)
         (dialog should include).regex(s"""<label class="box">\\s*<i [^>]*></i>\\s*\\Q$filterBox\\E\\s*</label>""")
+        (dialog should include).regex(s"""<label>Recent</label>\\s*\\Q$recents\\E\\s*</div>\\s*<label class="box">""")
+        radiosIn(recents) shouldBe List("lisbon", "inbox", "root")
+        radiosIn(dialog) shouldBe radiosIn(recents) ++ radiosIn(tree)
+        plain(recents) shouldBe "Trips / Lisbon Inbox, Triaged folder The root folder"
+        valuesOf(recents, "title") shouldBe List("Trips / Lisbon", "Inbox", "The root folder")
+        valuesOf(recents, "data-name") shouldBe List("Lisbon", "Inbox", "The root folder")
+        recents should include("""<span class="folders-above">Trips / </span><span class="name" data-name="Lisbon">""")
+        (recents should include).regex(
+          """<label title="Inbox" data-is-triaged="true"><i class="fas fa-folder" [^>]*></i><input """)
+        for (marker <- List("<i ", "data-is-triaged")) withClue(s"[$marker]: ")(recents.split(marker, -1) should have size 2)
         dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
         dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
         dialog should include("""<div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">""")

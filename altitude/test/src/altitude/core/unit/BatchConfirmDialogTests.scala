@@ -438,7 +438,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation's success detail says what its folder, album or Location is called, whatever the name holds") {
+  test("The confirmation's success detail says what its folder, album or Location is called, and a move's which folder it is") {
 
     /**
      * Setup:
@@ -449,28 +449,37 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The detail is the op and its target's name as it is stored, so the page can name it once the dialog is gone.
+     * The detail is the op and its target's name as it is stored, so the page can name it once the dialog is gone, and of a move
+     * its folder's ID, so the page knows where the assets went.
      *
      * Edge cases:
      *
-     * An op with no target has no name there, and neither has the move to the root folder, whose stored name no page shows.
+     * An op with no target has no name there, and neither has the move to the root folder, whose stored name no page shows. The
+     * move says the root folder's ID as any other's.
      */
     def detailOf(op: BatchOp.Confirmed, target: Option[BatchOp.Target]): Option[ujson.Value] =
       RequestContext.repository.withValue(Some(library)) {
         successDetailOf(htmx.html.batch_confirm_dialog(op, 12, ofBrowse, exceptIds = Set.empty, target).body)
       }
 
+    /** What it says of `op` with a target called `name` */
+    def saying(op: BatchOp.Confirmed, name: Option[String]): Option[ujson.Value] = {
+      val folderId = Option.when(op == BatchOp.Move)("targetId" -> "folder-1")
+      val detail = Map("op" -> op.apiValue) ++ name.map("name" -> _) ++ folderId
+      Some(ujson.Obj.from(detail.view.mapValues(ujson.Str(_))))
+    }
+
     for (op <- words.keys) withClue(s"$op: ") {
-      val name = targets.get(op).map(target => "name" -> ujson.Str(target.name))
-      detailOf(op, targets.get(op)) shouldBe Some(ujson.Obj.from(List("op" -> ujson.Str(op.apiValue)) ++ name))
+      detailOf(op, targets.get(op)) shouldBe saying(op, targets.get(op).map(_.name))
     }
 
     val awkward = """Ana's "best" <Zürich 東京> \ & more"""
     for (op <- targets.keys) withClue(s"$op: ") {
-      detailOf(op, targets.get(op).map(_.copy(name = awkward))) shouldBe Some(ujson.Obj("op" -> op.apiValue, "name" -> awkward))
+      detailOf(op, targets.get(op).map(_.copy(name = awkward))) shouldBe saying(op, Some(awkward))
     }
 
-    detailOf(BatchOp.Move, Some(BatchOp.Target(library.rootFolderId, "root"))) shouldBe Some(ujson.Obj("op" -> "move"))
+    detailOf(BatchOp.Move, Some(BatchOp.Target(library.rootFolderId, "root"))) shouldBe
+      Some(ujson.Obj("op" -> "move", "targetId" -> library.rootFolderId))
   }
 
   test("An op that names a target has no dialog without one") {

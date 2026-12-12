@@ -256,7 +256,8 @@ import altitude.core.util.TriageSubset
      *
      * A search whose every match is excluded says there is nothing to do, has no action, and asks the page to search again once
      * it closes, as any dialog over nothing does. The dialog's success detail names the op, so a listener can tell the ops apart,
-     * and the folder, album or Location of an op that has one, for the message.
+     * and the folder, album or Location of an op that has one, for the message. A move's says its folder's ID besides, which no
+     * other op's does.
      */
     testContext.persistRepository()
     login()
@@ -292,8 +293,9 @@ import altitude.core.util.TriageSubset
           whole.statusCode shouldBe 200
           whole.text() should include("""data-app-fragment="modal"""")
           whole.text() should include(s"""hx-post="${op.submitUrl(repoId)}"""")
-          successDetailOf(whole.text()) shouldBe
-            Some(ujson.Obj.from(List("op" -> ujson.Str(op.apiValue)) ++ named.get(op).map("name" -> ujson.Str(_))))
+          val detail = Map("op" -> op.apiValue) ++ named.get(op).map("name" -> _) ++
+            search.get(Api.Field.TARGET_ID).map("targetId" -> _)
+          successDetailOf(whole.text()) shouldBe Some(ujson.Obj.from(detail.view.mapValues(ujson.Str(_))))
           plain(whole.text()) should startWith(says(op)(3))
           hiddenFieldsOf(whole.text()).toMap shouldBe search ++ counted(op, matched)
 

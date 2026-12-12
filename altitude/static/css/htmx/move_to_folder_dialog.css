@@ -7,20 +7,28 @@
     row-gap: var(--space-6);
 }
 
-/* Scrolls past about ten rows, and sideways where a branch is so deep that its names have no room left. Under a filter it
-   keeps the height it had (`--held-height`, set by the script), its rows at the top of it, and takes a longer list up to about
-   five rows alone, for a tree that had fewer */
+/* Scrolls past about ten rows, or five in a short window that has the Recent destinations to show too, and sideways where a
+   branch is so deep that its names have no room left. Under a filter it keeps the height it had (`--held-height`, set by the
+   script), its rows at the top of it, and takes a longer list up to about five rows alone, for a tree that had fewer */
 #moveToFolder .tree {
     display: grid;
     align-content: start;
     min-height: var(--held-height, 0);
-    max-height: max(var(--held-height, 19.5rem), 9.75rem);
+    max-height: max(var(--held-height, var(--tree-height, 19.5rem)), 9.75rem);
     overflow: auto;
     padding: var(--space-3);
     border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
     border-radius: var(--radius-small);
     background: var(--field-background-color);
     line-height: var(--line-height-text);
+}
+
+/* What is left of the window by the rest of the dialog where that is tallest: after Select all, with the Exclusions in its
+   sentence, the Recent destinations on five lines, the most they take, and a Destination of two. The tree scrolls by itself, so
+   it gives its rows up before the dialog is taller than the window and the buttons are out of sight. Where that would leave it
+   fewer than five, the dialog scrolls */
+#moveToFolder:has(.recents) .tree {
+    --tree-height: min(19.5rem, 100dvh - 34.5rem);
 }
 
 /* Scoped to the shown state, since a display of its own would override the `hidden` attribute */
@@ -37,12 +45,12 @@
     border-radius: var(--radius-small);
 }
 
-#moveToFolder .controls:hover {
+#moveToFolder :is(.controls, .recents label):hover {
     background: hsl(from var(--theme-neutral-3) h s l / 0.14);
 }
 
 /* What is chosen, under the pointer too */
-#moveToFolder .controls:has(:checked) {
+#moveToFolder :is(.controls, .recents label):has(:checked) {
     background: hsl(from var(--theme-accent) h s l / 0.18);
 }
 
@@ -58,13 +66,13 @@
     color: var(--theme-accent);
 }
 
-#moveToFolder :checked + .name {
+#moveToFolder :checked ~ .name {
     font-weight: var(--font-weight-semibold);
 }
 
-/* A folder's name, a new one's icon, or the filter box around its icon and input. None is the small caps label of a field, as a
-   dialog's labels are */
-#moveToFolder :is(.controls label, .box) {
+/* A folder's name, a new one's icon, a Recent destination, or the filter box around its icon and input. None is the small caps
+   label of a field, as a dialog's labels are */
+#moveToFolder :is(.controls label, .recents label, .box) {
     margin: 0;
     color: inherit;
     font: inherit;
@@ -72,22 +80,23 @@
     text-transform: inherit;
 }
 
-#moveToFolder .controls label {
+#moveToFolder :is(.controls, .recents) label {
     position: relative;
     display: flex;
     align-items: baseline;
     column-gap: var(--space-3);
+    border-radius: var(--radius-small);
 }
 
 /* A folder's name, and the field of a new one's, go up to the row's end. A long name is cut: the containment keeps it from
    widening the tree, and the least width from vanishing in a deep branch */
-#moveToFolder :is(label:has(.name), [type="text"]) {
+#moveToFolder .controls :is(label:has(.name), [type="text"]) {
     flex: 1;
     min-width: calc(6 * var(--list-indent));
     contain: inline-size;
 }
 
-#moveToFolder .name {
+#moveToFolder :is(.name, .folders-above) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -102,8 +111,48 @@
     width: 100%;
     height: 100%;
     margin: 0;
-    border-radius: var(--radius-small);
+    border-radius: inherit;
     cursor: pointer;
+}
+
+/* The Recent destinations: chips over the filter box, each the folder's name after the folders above it */
+#moveToFolder .recents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    contain: inline-size;
+}
+
+#moveToFolder .recents label {
+    min-width: 0;
+    column-gap: var(--space-2);
+    padding: var(--chip-padding);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+    border-radius: var(--chip-border-radius);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-text);
+}
+
+/* Cut first, down to its first letter. It shrinks by so much more than the name that the name does not lose the fraction of a
+   pixel that would cut it too */
+#moveToFolder .folders-above {
+    flex-shrink: 100000;
+    min-width: 1.5em;
+    color: var(--theme-neutral-3);
+}
+
+/* Keeps the room the name takes once chosen, in semibold, so that a choice does not widen its chip and wrap the others anew */
+#moveToFolder .recents .name::after {
+    content: attr(data-name) / "";
+    display: block;
+    height: 0;
+    visibility: hidden;
+    font-weight: var(--font-weight-semibold);
+}
+
+/* A Triaged folder is marked by its icon's color, as in the tree. No other chip has an icon */
+#moveToFolder .recents i {
+    color: var(--theme-accent);
 }
 
 /* Under a filter: the part of a name that matches, and the folders above a match that are none themselves */

@@ -39,5 +39,25 @@ export function standInForBrowser({ page = {}, http = {} } = {}) {
     })
 }
 
+/** A `localStorage` that keeps what is set, empty to begin with, where a suite is of what the page remembers */
+export function keepingStorage() {
+    const kept = new Map()
+    return {
+        getItem: (key) => kept.get(key) ?? null,
+        setItem: (key, value) => kept.set(key, String(value)),
+        get length() {
+            return kept.size
+        },
+    }
+}
+
+/** A `localStorage` that fails every read and write, as a browser that keeps nothing for the page has it */
+export function refusingStorage() {
+    const refuse = () => {
+        throw new Error("The browser refused")
+    }
+    return { getItem: refuse, setItem: refuse }
+}
+
 /** Lets what waits for an answer, and the effects of a change, go on */
 export const turn = () => new Promise((resolve) => setTimeout(resolve))

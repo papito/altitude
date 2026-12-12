@@ -3,7 +3,9 @@ import {
     bindFoldersOnShow,
     EXPAND_CTRL,
     FOLDER,
+    folderOf,
     pathTo,
+    wordsOf,
 } from "./folders-on-show.js"
 import {
     isNameField,
@@ -13,20 +15,25 @@ import {
     showRow,
     submitNameIfChosen,
 } from "./new-folder-row.js"
+import { listRecentDestinations } from "./recent-destinations-list.js"
 
 const CHOICE = 'input[type="radio"]'
 
 /**
  * The Move to folder dialog, for picked assets or over a whole search, which has no tree where it matches nothing to move. The
  * tree's branches and the filter box over it say which folders are on show (`folders-on-show.js`). What is chosen, still chosen
- * once a branch is closed over it, is written into the Destination and enables Move: a folder, or the row of a new one
- * (`new-folder-row.js`), which needs a name besides.
+ * once a branch is closed over it, is written into the Destination and enables Move: a folder of the tree, a Recent destination
+ * listed above the box (`recent-destinations-list.js`), or the row of a new folder (`new-folder-row.js`), which needs a name
+ * besides.
  *
- * The keys between the choices are the browser's, but of them all Tab stops at the chosen one alone, and can pass every name by
- * while a closed branch hides that one. So up and down on a branch's button lead to a choice, and down in the filter box to the
- * first match: they focus it and do not choose it. Enter then does, as Space does, since the browser would press Move for the
- * folder chosen, which over a whole search confirms the move, while the focus is on another. On the choice itself Enter is the
- * browser's and presses Move. A key still held does neither: each takes a new press. In a text field Enter does nothing.
+ * The keys between the choices are the browser's, but of them all Tab stops at the chosen one alone, or with none chosen at the
+ * first it comes to, forwards or backwards, and at that one alone once it has had the focus. It passes the Recent destinations by
+ * while the choice is in the tree, and every name of the tree while the choice is above it, as it can while a closed branch hides
+ * the choice. So up and down on a branch's button lead to a choice, and in the filter box down to the first match and up to the
+ * latest Recent destination: they focus it and do not choose it. Enter then does, as Space does, since the browser would press
+ * Move for the folder chosen, which over a whole search confirms the move, while the focus is on another. On the choice itself
+ * Enter is the browser's and presses Move. A key still held does neither: each takes a new press. In a text field Enter does
+ * nothing.
  *
  * The success detail says what is moved (`dialogSubject`) and where: the IDs of the folders from the root folder's down to the
  * chosen one's (`folderPath`), off the dialog's own tree, since the explorer's is not rendered under another explorer tab. For a
@@ -47,7 +54,9 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
     const moveEl = fragmentEl.querySelector('[type="submit"]')
     const filterEl = fragmentEl.querySelector('[type="search"]')
     const foldersOnShow = bindFoldersOnShow({ treeEl, filterEl })
-    const chosen = () => treeEl.querySelector(":checked")
+    const chosen = () => fragmentEl.querySelector(":checked")
+    // By the ID it submits: a Recent destination is outside the tree, and the row of a new folder submits its parent's
+    const pathOf = (inputEl) => pathTo(folderOf(treeEl, inputEl.value))
 
     const allowMove = () => {
         // While a submit is out the buttons are htmx's, which has disabled every one
@@ -57,7 +66,7 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
     }
 
     const choiceChanged = () => {
-        const path = pathTo(chosen())
+        const path = pathOf(chosen())
 
         submitNameIfChosen(treeEl)
         writeDestination(destinationEl, path, newNameOf(chosen()))
@@ -71,7 +80,7 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
     }
 
     const startNewFolder = () => {
-        const path = pathTo(chosen() ?? treeEl.querySelector(CHOICE))
+        const path = pathOf(chosen() ?? treeEl.querySelector(CHOICE))
         foldersOnShow.openDownTo(path.at(-1))
 
         const nameEl = placeRow({
@@ -98,14 +107,17 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
         parentEl.focus()
     }
 
-    // A radio chosen, or a name typed
-    treeEl.addEventListener("input", ({ target }) => {
+    // A radio chosen, in the tree or above it, or a name typed. What is typed in the filter box chooses nothing
+    fragmentEl.addEventListener("input", ({ target }) => {
+        if (target === filterEl) {
+            return
+        }
         if (isNameField(target)) {
             nameTyped(target)
         }
         choiceChanged()
     })
-    treeEl.addEventListener("keydown", (event) => {
+    fragmentEl.addEventListener("keydown", (event) => {
         const isDown = event.key === "ArrowDown"
         const ctrlEl = event.target.closest(EXPAND_CTRL)
         if (ctrlEl && (isDown || event.key === "ArrowUp")) {
@@ -128,12 +140,18 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
         }
     })
     filterEl.addEventListener("keydown", (event) => {
+        const isDown = event.key === "ArrowDown"
         if (event.key === "Enter") {
             event.preventDefault()
-        } else if (event.key === "ArrowDown" && !event.isComposing) {
-            // It moves the caret to the end of the text otherwise
-            event.preventDefault()
-            firstChoice(treeEl).focus()
+        } else if ((isDown || event.key === "ArrowUp") && !event.isComposing) {
+            const choiceEl = isDown
+                ? firstChoice(treeEl)
+                : fragmentEl.querySelector(`.recents ${CHOICE}`)
+            if (choiceEl) {
+                // They move the caret to an end of the text otherwise
+                event.preventDefault()
+                choiceEl.focus()
+            }
         }
     })
     fragmentEl.addEventListener("click", ({ target }) => {
@@ -151,6 +169,7 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
         queueMicrotask(allowMove),
     )
 
+    listRecentDestinations({ treeEl, filterEl })
     if (chosen()) {
         choiceChanged()
         showRow(treeEl)
@@ -159,7 +178,7 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
 
 /**
  * In the markup the template writes, built as text, since a name can hold markup. `newName` is that of a new folder in the last
- * of the path. The root folder is "/" in the tree alone.
+ * of the path
  */
 function writeDestination(destinationEl, path, newName) {
     if (newName === "") {
@@ -167,16 +186,11 @@ function writeDestination(destinationEl, path, newName) {
         return
     }
 
-    const [, ...names] = path.map(
-        (folderEl) => folderEl.querySelector(".name").textContent,
-    )
+    const { above, name } = wordsOf(path, newName)
     const strongEl = document.createElement("strong")
-    strongEl.textContent = newName ?? names.pop() ?? "The root folder"
+    strongEl.textContent = name
 
-    destinationEl.replaceChildren(
-        names.map((name) => `${name} / `).join(""),
-        strongEl,
-    )
+    destinationEl.replaceChildren(above, strongEl)
 }
 
 /** The radio of the first match on show, and with none that of the tree's first name */

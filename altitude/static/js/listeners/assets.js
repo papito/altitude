@@ -136,7 +136,8 @@ export function registerAssetListeners(app) {
 
     /**
      * The move the Move to folder dialog confirmed is done. Picked assets are followed up as after a drop, and everything a search
-     * matched as after any op on it. The detail names no op, since the dialog is of no other.
+     * matched as after any op on it, whose detail names the op and the folder. This one names no op, since the dialog is of no
+     * other, and the folder by its path.
      *
      * The path of a folder the move added ends at its parent, as the dialog had no ID for it. The one the server answers is put
      * on it here, before anything reads it, so the path of any move ends in the folder the assets are in. The page announces that
@@ -156,8 +157,13 @@ export function registerAssetListeners(app) {
             if (moved.assetIds) {
                 app.assetActions.assetsMoved(moved)
             } else {
-                reportBatchOp({ ...moved, op: Const.batchOps.move })
-                wholeResultsTaken(moved)
+                const detail = {
+                    ...moved,
+                    op: Const.batchOps.move,
+                    targetId: moved.folderPath.at(-1),
+                }
+                reportBatchOp(detail)
+                wholeResultsTaken(detail)
             }
 
             if (newFolder) {
@@ -181,11 +187,16 @@ export function registerAssetListeners(app) {
     }
 
     /**
-     * What follows an op on everything `search` matched. No cell is taken off the grid, which holds only some of what the op took:
-     * the search shows what is left, also where the op found nothing to take, since the results on show were then out of date
-     * already. What is selected on other results the user has selected since.
+     * What follows an op on everything `search` matched. The folder a move took any of it to (`targetId`) is kept as a Recent
+     * destination. No cell is taken off the grid, which holds only some of what the op took: the search shows what is left, also
+     * where the op found nothing to take, since the results on show were then out of date already. What is selected on other
+     * results the user has selected since.
      */
-    function wholeResultsTaken({ search }) {
+    function wholeResultsTaken({ op, search, targetId, taken }) {
+        if (op === Const.batchOps.move) {
+            app.assetActions.recordDestination(targetId, taken)
+        }
+
         showWhatIsLeft({
             isSelectedSince:
                 !Alpine.store(Const.state.searchParams).shows(search) &&

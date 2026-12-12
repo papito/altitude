@@ -9,7 +9,9 @@
  * could hide what is typed for, and open, it would push the matches apart. With nothing typed the tree is as the dialog opens
  * with it, every branch closed but those down to the row of a new folder.
  *
- * Kept on show whatever is typed are the chosen folder and the one a new folder is to go in. A choice draws nothing, and the
+ * Kept on show whatever is typed are the folder chosen in the tree and the one a new folder is to go in. Not the folder of a Recent
+ * destination chosen above the box: that is highlighted in its own list, which the filter leaves as it is
+ * (`recent-destinations-list.js`), and its row in the tree would say nothing of the choice. A choice draws nothing, and the
  * folders kept are only added to until the text changes, so no row leaves from under the pointer, and a branch closed over one
  * has it again as it opens.
  */
@@ -28,7 +30,7 @@ const NO_MATCH = "No folders match"
 
 /**
  * Binds the filter box `filterEl`, and answers what opens and closes the branches: `toggle`, the branch of the button it is given,
- * and `openDownTo`, every branch from the top down to that of the folder an element is in
+ * and `openDownTo`, every branch from the top down to that of the folder an element is in, which is on show then under any filter
  */
 export function bindFoldersOnShow({ treeEl, filterEl }) {
     const folders = [...treeEl.querySelectorAll(FOLDER)].map((folderEl) => {
@@ -76,11 +78,21 @@ export function bindFoldersOnShow({ treeEl, filterEl }) {
         setOpen(ctrlEl, true)
     }
 
-    const openDownTo = (el) =>
-        pathTo(el)
-            .map(ownExpandCtrl)
+    const openDownTo = (el) => {
+        const path = pathTo(el)
+        const folderEl = path.at(-1)
+        keptIds.add(idOf(folderEl))
+
+        // The filter can have left out one that is not chosen in the tree, with folders above it, and a branch open already shows
+        // what it was opened with
+        for (const leftOutEl of path.filter(({ hidden }) => hidden)) {
+            leftOutEl.hidden = false
+            leftOutEl.classList.toggle("above", leftOutEl !== folderEl)
+        }
+        path.map(ownExpandCtrl)
             .filter((ctrlEl) => ctrlEl && !isBranchOpen(ctrlEl))
             .forEach(open)
+    }
 
     const toggle = (ctrlEl) => {
         if (isBranchOpen(ctrlEl)) {
@@ -149,6 +161,26 @@ export function pathTo(el) {
     }
 
     return path
+}
+
+/** The tree's node of the folder whose ID is `id`, null where the tree does not have it */
+export function folderOf(treeEl, id) {
+    return treeEl.querySelector(
+        `[${Const.attributes.folderId}="${CSS.escape(id)}"]`,
+    )
+}
+
+/**
+ * What the last folder of a `path` from the root folder's is called, or the new one `newName` in it, and the names of those
+ * `above` it, each followed by a " / ". The root folder is "/" in the tree alone, and above another it goes without saying.
+ */
+export function wordsOf(path, newName) {
+    const [, ...names] = path.map(
+        (folderEl) => folderEl.querySelector(".name").textContent,
+    )
+    const name = newName ?? names.pop() ?? "The root folder"
+
+    return { above: names.map((above) => `${above} / `).join(""), name }
 }
 
 function idOf(folderEl) {

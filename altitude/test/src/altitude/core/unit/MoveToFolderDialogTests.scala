@@ -643,7 +643,8 @@ import altitude.core.util.BatchOp
      *
      * Each names the kind its script is bound by and the one success event both share, and drops a submit made while one is out,
      * its action and Cancel disabled meanwhile. As it opens it names its filter box as the field to focus, so opening the dialog
-     * chooses no folder. Answered again it names the new folder's text field, and with its parent gone, the tree's first name.
+     * chooses no folder. Answered again it names the new folder's text field, and with its parent gone, the tree's first name,
+     * which is not the dialog's first once its script lists the Recent destinations above.
      *
      * Edge cases:
      *
@@ -665,7 +666,7 @@ import altitude.core.util.BatchOp
     val byName = answeredAgain("New", "trips", Api.Field.Folder.NAME -> "Taken")
     byName.foreach(focused(_) shouldBe List(".pending [type=text]"))
     val byParent = answeredAgain("New", "gone", Api.Field.TARGET_ID -> "Gone")
-    byParent.foreach(focused(_) shouldBe List("[name=targetId]"))
+    byParent.foreach(focused(_) shouldBe List(".tree [name=targetId]"))
     val refused = Map(Api.Field.TARGET_ID -> "trips", Api.Field.Folder.NAME -> "New")
     List(overSearch(count = 0), overSearch(count = 0, submitted = refused)).foreach(focused(_) shouldBe Nil)
   }

@@ -3,15 +3,21 @@
  * the page shows as selected, whatever changes while the server answers (`js/assets/batch-op.js`) or while
  * the dialog is open (`js/common/modal.js`); and what follows an op it confirmed (`js/listeners/`): the
  * message (`js/assets/asset-actions.js`), the Selection, the search run again
- * (`js/search-results/search.js`), the counts and the announcement of a folder a move added, also where the
- * answer comes once the dialog is closed. The modules are the page's own, the dialogs' lifecycle among them
- * (`js/listeners/dialogs.js`), on stand-ins for the document and for the elements of the modal host, the grid
- * and the explorer; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
+ * (`js/search-results/search.js`), the counts, the announcement of a folder a move added and the Recent
+ * destination a move makes (`js/assets/recent-destinations.js`), also where the answer comes once the dialog is
+ * closed. The modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on
+ * stand-ins for the document, for the elements of the modal host, the grid and the explorer, and for the
+ * browser's storage; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
  * it, and tells of it by htmx's own events. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { standInForBrowser, turn } from "./stand-ins.mjs"
+import {
+    keepingStorage,
+    refusingStorage,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
 
 /** The requests the server has not answered, oldest first, each `{ ctx, url, end }` */
 let out = []
@@ -33,6 +39,8 @@ let grid = []
 let explorer = {}
 /** What fails each request for the folder tree, oldest first */
 let failTree = []
+/** The folders the Move to folder dialog's tree has as it opens, each as its path, the IDs from the root folder's down to it */
+let treeHas = []
 
 /** A stand-in for an element: the classes, the attributes and the focus the modules touch */
 function element(more = {}) {
@@ -89,7 +97,12 @@ standInForBrowser({
     page: {
         activeElement: null,
         fullscreenElement: null,
-        createElement: () => element({ append() {} }),
+        createElement: () =>
+            element({
+                append(...children) {
+                    this.children.push(...children)
+                },
+            }),
         getElementById: elementOf,
         querySelectorAll(selector) {
             const [isThumbnail, assetId] =
@@ -167,6 +180,8 @@ const { createModalStore, getActiveModalHost, closeModal } =
     await import("../../altitude/static/js/common/modal.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { readRecentDestinations, recordRecentDestination } =
+    await import("../../altitude/static/js/assets/recent-destinations.js")
 const { bindDialogOpeners } =
     await import("../../altitude/static/js/fragments/dialog-openers.js")
 const { hydrateModalFragment } =
@@ -293,15 +308,25 @@ function dialogFor({ values, url }) {
         ...(kind === "move-to-folder" && !isOfNone
             ? {
                   '[role="radiogroup"]': element({
+                      nodes: new Map(
+                          treeHas.map((path) => [path.at(-1), nodeOf(path)]),
+                      ),
                       querySelector(selector) {
+                          const [, folderId] =
+                              selector.match(/^\[data-folder-id="(.*)"]$/) ?? []
                           return (
-                              { ":checked": this.chosen, ".pending": this.row }[
-                                  selector
-                              ] ?? null
+                              (folderId
+                                  ? this.nodes.get(folderId)
+                                  : { ".pending": this.row }[selector]) ?? null
                           )
                       },
                   }),
-                  '[type="search"]': element(),
+                  '[type="search"]': element({
+                      closest: () => ({
+                          before: ({ children: [labelEl, listEl] }) =>
+                              (formEl.recent = { labelEl, listEl }),
+                      }),
+                  }),
                   output: element({
                       replaceChildren(...nodes) {
                           this.says = nodes
@@ -319,7 +344,14 @@ function dialogFor({ values, url }) {
     const formEl = element({
         asked: values,
         fields,
-        querySelector: (selector) => fields[selector] ?? null,
+        querySelector(selector) {
+            const found = {
+                ":checked": this.chosen,
+                '.recents input[type="radio"]':
+                    this.recent?.listEl.children[0].radioEl,
+            }
+            return fields[selector] ?? found[selector] ?? null
+        },
         dataset: {
             appFragment: "modal",
             appModalTitle: kind,
@@ -330,6 +362,9 @@ function dialogFor({ values, url }) {
                     ? {
                           op: values?.op,
                           ...(targetName ? { name: targetName } : {}),
+                          ...(values?.op === batchOps.move
+                              ? { targetId: values.targetId }
+                              : {}),
                       }
                     : {},
             ),
@@ -380,44 +415,86 @@ function submit(formEl = opened.at(-1)) {
 /** The tree of the open Move to folder dialog */
 const treeOpen = () => opened.at(-1).fields['[role="radiogroup"]']
 
-/** The radio of the folder `path` ends in, or of the row `rowEl` of a new one there; `path` holds the IDs from the root folder's */
-function radioOf(path, rowEl = null) {
-    const nodeEl = path.reduce(
+/** The node the tree has of the folder `path` ends in, the IDs from the root folder's down to it. A folder is called by its ID */
+function nodeOf(path) {
+    return path.reduce(
         (parentEl, folderId) => ({
             dataset: { folderId },
             parentElement: { closest: () => parentEl },
-            querySelector: () => ({ textContent: folderId }),
+            closest() {
+                return this
+            },
+            hasAttribute: () => false,
+            querySelector: (selector) =>
+                ({
+                    ".name": { textContent: folderId },
+                    label: { cloneNode: () => chipOf(folderId) },
+                })[selector],
         }),
         null,
     )
+}
+
+/** A copy of the label of the folder `folderId`, with its radio and its name, in which `says` is what comes to be written there */
+function chipOf(folderId) {
+    const nameEl = {
+        dataset: {},
+        textContent: folderId,
+        before: (aboveEl) => (chipEl.aboveEl = aboveEl),
+    }
+    const chipEl = {
+        radioEl: radioFor(folderId),
+        querySelector: () => nameEl,
+        get says() {
+            return (this.aboveEl?.textContent ?? "") + nameEl.textContent
+        },
+    }
+    return chipEl
+}
+
+/** A radio that submits the ID of the folder `folderId`: that of its name or its chip, or of the row `rowEl` of a new one in it */
+function radioFor(folderId, rowEl = null) {
     return {
-        closest: (selector) => (selector === ".pending" ? rowEl : nodeEl),
+        value: folderId,
+        closest: (selector) => (selector === ".pending" ? rowEl : null),
         matches: (selector) => selector === 'input[type="radio"]',
         get checked() {
-            return treeOpen().chosen === this
+            return opened.at(-1).chosen === this
         },
         set checked(_) {
-            treeOpen().chosen = this
+            opened.at(-1).chosen = this
+        },
+        focus() {
+            opened.at(-1).focused = this
         },
         click() {
             if (!this.checked) {
                 this.checked = true
-                tellTree("input", this)
+                tellForm("input", this)
             }
         },
     }
 }
 
-/** An event of the tree, from the element `target` in it, with what `more` says of it; answers whether nothing prevented it */
-function tellTree(name, target, more = {}) {
-    const event = new Event(name, { cancelable: true })
-    Object.defineProperty(event, "target", { value: target })
-    return treeOpen().dispatchEvent(Object.assign(event, more))
+/** The radio of the folder `path` ends in, which the tree has from here on, or of the row `rowEl` of a new one there */
+function radioOf(path, rowEl) {
+    treeOpen().nodes.set(path.at(-1), nodeOf(path))
+    return radioFor(path.at(-1), rowEl)
 }
 
-/** Presses Enter on the element `target` of the tree; answers whether the browser is left to submit the form */
+/** The Recent destinations the open dialog lists, as their chips */
+const chips = () => opened.at(-1).recent?.listEl.children ?? []
+
+/** An event that reaches the dialog's form from the element `target` in it; answers whether nothing prevented it */
+function tellForm(name, target, more = {}) {
+    const event = new Event(name, { cancelable: true })
+    Object.defineProperty(event, "target", { value: target })
+    return opened.at(-1).dispatchEvent(Object.assign(event, more))
+}
+
+/** Presses Enter on the element `target` of the form; answers whether the browser is left to submit the form */
 const pressEnter = (target, more) =>
-    tellTree("keydown", target, { key: "Enter", ...more })
+    tellForm("keydown", target, { key: "Enter", ...more })
 
 /** Chooses the folder `path` ends in, by its name in the open Move to folder dialog's tree */
 function choose(...path) {
@@ -436,7 +513,7 @@ function newFolderIn(...path) {
     const nameEl = element({ matches: () => true, closest: () => rowEl })
     const type = (name) => {
         nameEl.value = name
-        tellTree("input", nameEl)
+        tellForm("input", nameEl)
     }
     treeOpen().row = rowEl
     return { radioEl, nameEl, type }
@@ -508,6 +585,7 @@ function at(query) {
 beforeEach(async () => {
     closeModal()
     failAll()
+    globalThis.localStorage = keepingStorage()
     Alpine.store(Const.context.repoId, "library")
     Alpine.store(Const.state.resultsTotal, {
         count: 1234,
@@ -530,6 +608,7 @@ beforeEach(async () => {
     grid = []
     explorer = {}
     failTree = []
+    treeHas = []
     await turn()
     failAll()
     opened = []
@@ -1310,6 +1389,149 @@ test("The dialog a move's folder is chosen in has its action enabled for a new f
     }
 })
 
+/** Opens the dialog a move's folder is chosen in for each form of the Selection, and calls `check` with it open */
+async function inEitherForm(check) {
+    for (const select of [
+        () => selection().select("A"),
+        () => selection().selectAll(),
+    ]) {
+        select()
+        app.dispatch(events.batchMoveToFolderRequested)
+        await answer()
+        await check(opened.at(-1))
+        closeModal()
+        selection().reset()
+    }
+}
+
+test("The dialog a move's folder is chosen in lists the Recent destinations its tree has, the latest first, by their paths there, and nothing where it has none", async () => {
+    for (const folderId of ["kyoto", "gone", "root", "summer"]) {
+        recordRecentDestination("library", folderId)
+    }
+    recordRecentDestination("other", "trips")
+
+    await inEitherForm((formEl) => assert.equal(formEl.recent, undefined))
+    treeHas = [["root", "trips"]]
+    await inEitherForm((formEl) => assert.equal(formEl.recent, undefined))
+
+    treeHas = [
+        ["root"],
+        ["root", "trips"],
+        ["root", "trips", "japan", "kyoto"],
+        ["root", "summer"],
+    ]
+    await inEitherForm(({ recent, fields }) => {
+        const paths = ["summer", "The root folder", "trips / japan / kyoto"]
+        assert.equal(recent.labelEl.textContent, "Recent")
+        assert.deepEqual(
+            chips().map(({ says }) => says),
+            paths,
+        )
+        assert.deepEqual(
+            chips().map(({ title }) => title),
+            paths,
+        )
+        // Listed, none of them is chosen
+        assert.equal(fields['[type="submit"]'].disabled, true)
+    })
+    assert.equal(readRecentDestinations("library").length, 4)
+})
+
+test("A Recent destination is one choice with the names of the tree: where the assets go, and what a new folder's row is not sent beside", async () => {
+    recordRecentDestination("library", "kyoto")
+    treeHas = [["root", "trips", "kyoto"]]
+
+    await inEitherForm(async ({ dataset, fields }) => {
+        const { '[type="submit"]': moveEl, output } = fields
+        const folderPath = () => JSON.parse(dataset.appSuccessDetail).folderPath
+        const [{ radioEl }] = chips()
+
+        radioEl.click()
+        assert.equal(moveEl.disabled, false)
+        assert.equal(output.says, "trips / kyoto")
+        assert.deepEqual(folderPath(), ["root", "trips", "kyoto"])
+
+        choose("root", "summer")
+        assert.equal(radioEl.checked, false)
+        assert.equal(output.says, "summer")
+        assert.deepEqual(folderPath(), ["root", "summer"])
+
+        const { nameEl, type } = newFolderIn("root", "summer")
+        type("")
+        assert.equal(moveEl.disabled, true)
+        assert.equal(nameEl.getAttribute("name"), "name")
+        radioEl.click()
+        assert.equal(moveEl.disabled, false)
+        assert.equal(output.says, "trips / kyoto")
+        assert.equal(nameEl.hasAttribute("name"), false)
+    })
+})
+
+test("The up key in the filter box goes to the latest Recent destination and chooses nothing: Enter on it then does, and submits only on the one chosen", async () => {
+    const pressUp = ({ fields }) => {
+        const pressed = new Event("keydown", { cancelable: true })
+        pressed.key = "ArrowUp"
+        fields['[type="search"]'].dispatchEvent(pressed)
+        return pressed
+    }
+    // With none listed the key is the text's
+    await inEitherForm((formEl) => {
+        assert.equal(pressUp(formEl).defaultPrevented, false)
+        assert.equal(formEl.focused, undefined)
+    })
+
+    recordRecentDestination("library", "trips")
+    recordRecentDestination("library", "kyoto")
+    treeHas = [
+        ["root", "trips"],
+        ["root", "trips", "kyoto"],
+    ]
+    await inEitherForm((formEl) => {
+        const { output } = formEl.fields
+        const [{ radioEl }] = chips()
+        choose("root", "trips")
+        assert.equal(pressUp(formEl).defaultPrevented, true)
+        assert.equal(formEl.focused, radioEl)
+        assert.equal(output.says, "trips")
+
+        assert.equal(pressEnter(radioEl, { repeat: true }), false)
+        assert.equal(output.says, "trips")
+        assert.equal(pressEnter(radioEl), false)
+        assert.equal(output.says, "trips / kyoto")
+        assert.equal(pressEnter(radioEl, { repeat: true }), false)
+        assert.equal(pressEnter(radioEl), true)
+        assert.deepEqual(out, [])
+    })
+})
+
+test("What is typed in the filter box of the dialog a move's folder is chosen in is no choice: none is made by it, and the one made is not said again", async () => {
+    recordRecentDestination("library", "kyoto")
+    treeHas = [["root", "trips", "kyoto"]]
+
+    await inEitherForm(({ dataset, fields }) => {
+        const {
+            '[type="submit"]': moveEl,
+            '[type="search"]': filterEl,
+            output,
+        } = fields
+        const { appSuccessDetail } = dataset
+        tellForm("input", filterEl)
+        assert.equal(moveEl.disabled, true)
+        assert.equal(output.says, undefined)
+        assert.equal(dataset.appSuccessDetail, appSuccessDetail)
+
+        const [{ radioEl }] = chips()
+        radioEl.click()
+        assert.equal(output.says, "trips / kyoto")
+        // A screen reader reads the Destination out each time it is written
+        output.says = "Nothing since"
+        tellForm("input", filterEl)
+        assert.equal(output.says, "Nothing since")
+        assert.equal(radioEl.checked, true)
+        assert.equal(moveEl.disabled, false)
+    })
+})
+
 test("Once a move by its dialog is refused its action is enabled as the choice has it by then, not as htmx leaves it", async () => {
     selection().selectAll()
     app.dispatch(events.batchMoveToFolderRequested)
@@ -1456,10 +1678,10 @@ test("A move over a search by its dialog, answered late, keeps what was selected
     ])
 })
 
-/** What the server answers a move of two assets to Lisbon, a folder added with it, or a Triaged one `adopted` */
-const toNewLisbon = (adopted = false) => ({
+/** What the server answers a move of `taken` assets to Lisbon, a folder added with it, or a Triaged one `adopted` */
+const toNewLisbon = (adopted = false, taken = 2) => ({
     header: {
-        taken: 2,
+        taken,
         duplicates: 0,
         name: "Lisbon",
         newFolder: { id: "lisbon", adopted },
@@ -1544,6 +1766,120 @@ for (const [form, openMove] of [
         ])
         assert.deepEqual(selection().toArray(), ["C"])
         assert.deepEqual(searches(), [])
+    })
+
+    test(`A folder added or adopted with a move of ${form} is a Recent destination, not its parent, and none where nothing moved`, async () => {
+        for (const adopted of [false, true]) {
+            globalThis.localStorage = keepingStorage()
+            for (const [taken, expected] of [
+                [0, []],
+                [2, ["lisbon"]],
+            ]) {
+                await answer(
+                    await submitToNewLisbon(),
+                    toNewLisbon(adopted, taken),
+                )
+                assert.deepEqual(readRecentDestinations("library"), expected)
+                failAll()
+            }
+        }
+    })
+}
+
+test("Of everything done to a whole search a move alone makes a Recent destination, its folder, by either of its dialogs, where it took any asset", async () => {
+    for (const ask of asks) {
+        globalThis.localStorage = keepingStorage()
+        const destinations = ask.op === batchOps.move ? ["summer"] : []
+        for (const [count, expected] of [
+            [0, []],
+            [3, destinations],
+        ]) {
+            at("view=repository")
+            await openWhole(ask.op, ask)
+            await answer(submit(), {
+                header: { taken: count, added: count, duplicates: 0 },
+            })
+            assert.deepEqual(
+                readRecentDestinations("library"),
+                expected,
+                ask.event,
+            )
+            failAll()
+        }
+    }
+})
+
+/** The ways to move assets to a folder by a dialog, each opening it with the folder `path` ends in as the one moved to */
+const movesByDialog = {
+    "a drop after Select all": (...path) =>
+        openWhole(batchOps.move, {
+            event: events.batchAssetsMoved,
+            detail: { folderId: path.at(-1) },
+        }),
+    "the dialog of a whole search": async (...path) => {
+        await openWhole(batchOps.move, {
+            event: events.batchMoveToFolderRequested,
+        })
+        choose(...path)
+    },
+    "the dialog of picked assets": async (...path) => {
+        await openMoveOfPicked()
+        choose(...path)
+    },
+}
+
+test("The folders moved to by any of the dialogs are their Library's Recent destinations, the last one first, the root folder as any other", async () => {
+    const [byDrop, bySearch, byPicked] = Object.values(movesByDialog)
+    for (const [open, path, expected] of [
+        [byPicked, ["root", "trips"], ["trips"]],
+        [byDrop, ["root", "summer"], ["summer", "trips"]],
+        [bySearch, ["root"], ["root", "summer", "trips"]],
+        [byPicked, ["root", "summer"], ["summer", "root", "trips"]],
+        [byDrop, ["root"], ["root", "summer", "trips"]],
+        [bySearch, ["root", "trips"], ["trips", "root", "summer"]],
+        [byPicked, ["root"], ["root", "trips", "summer"]],
+    ]) {
+        await open(...path)
+        await answer(submit(), { header: { taken: 1, duplicates: 0 } })
+        assert.deepEqual(readRecentDestinations("library"), expected)
+        failAll()
+    }
+
+    Alpine.store(Const.context.repoId, "other")
+    await byDrop("root", "harbor")
+    await answer(submit(), { header: { taken: 1, duplicates: 0 } })
+    assert.deepEqual(readRecentDestinations("other"), ["harbor"])
+    assert.deepEqual(readRecentDestinations("library"), [
+        "root",
+        "trips",
+        "summer",
+    ])
+})
+
+for (const [way, open] of Object.entries(movesByDialog)) {
+    test(`A move by ${way} makes a Recent destination once it is done: not as its folder is chosen, nor where it is refused, and also where its dialog has closed`, async () => {
+        await open("root", "summer")
+        await answer(submit(), { status: 409 })
+        assert.equal(isOpen(), true)
+        assert.deepEqual(readRecentDestinations("library"), [])
+
+        const request = submit()
+        closeModal()
+        assert.deepEqual(readRecentDestinations("library"), [])
+        await answer(request, { header: { taken: 1, duplicates: 0 } })
+        assert.deepEqual(readRecentDestinations("library"), ["summer"])
+    })
+
+    test(`What follows a move by ${way} goes on where the browser keeps no Recent destination`, async () => {
+        await open("root", "summer")
+        globalThis.localStorage = refusingStorage()
+        done = []
+        await answer(submit(), toSummer(1))
+
+        assert.equal(isOpen(), false)
+        assert.equal(selection().isEmpty, true)
+        assert.deepEqual(said, [["success", 'Asset moved to folder "Summer"']])
+        assert.ok(done.length > 0)
     })
 }
 

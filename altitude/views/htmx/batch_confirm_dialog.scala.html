@@ -63,10 +63,12 @@
 
 @* The success detail the dialog declares, which the submit's answer adds its numbers to, and a move's what its folder is called
    by then: the op, and what its target is called, so the page can name it once the dialog is gone, whatever the explorer shows;
-   nothing of the root folder's stored name *@
+   nothing of the root folder's stored name. A move's says its folder's ID too, the root folder's as any other's, for the page to
+   remember the folder by *@
 @successDetail = @{
   val detail = ujson.Obj(Api.Field.OP -> op.apiValue)
   target.filterNot(isRoot).foreach(it => detail(Api.Field.Batch.TARGET_NAME) = it.name)
+  if (op == BatchOp.Move) detail(Api.Field.TARGET_ID) = named.id
   detail
 }
 

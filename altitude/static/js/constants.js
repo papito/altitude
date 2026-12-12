@@ -127,11 +127,12 @@ export const Const = {
         // sort of everything the search matches but the Exclusions
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
         // A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) was carried out; `detail.op` names it
-        // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder). The server adds how many
-        // assets it took (`detail.taken`), how many it left in the Trash as duplicates (`detail.duplicates`) and, of a move, what
-        // its folder is called by then. What the op was of is `detail.search`, or for a purge or a restore of picked assets their
-        // `detail.assetIds`. The dialogs a folder, an album or a Location is chosen in announce events of their own
-        // (`assetsMovedToFolder`, `assetsAddedToAlbum`, `assetsAddedToLocation`)
+        // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
+        // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
+        // left in the Trash as duplicates (`detail.duplicates`) and, of a move, what its folder is called by then. What the op was
+        // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
+        // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
+        // `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
@@ -348,6 +349,8 @@ export const Const = {
         // Asset detail's view: the Detail panel's open state, Face highlights and dock, and the Edit panel's open state
         // (`editOpen`) and dock (`editDock`)
         assetDetailView: "assetDetailView",
+        // The Recent destinations: under each Library's ID, the IDs of the folders last moved into, most recent first
+        recentDestinations: "recentDestinations",
     },
 
     sessionStore: {

@@ -5,14 +5,20 @@
  * (`altitude/static/js/search-results/box-selection.js`), a group header's checkbox over it
  * (`altitude/static/js/alpine/components/date-group-selectable.js`), what Triage's button offers of it
  * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it,
- * and a move of the grid (`altitude/static/js/assets/asset-actions.js`), on stand-ins for the grid's
- * elements, the explorer's folders and the server. The stores are the page's: Alpine's own, so what reads
- * them reacts as it does there. Its bundle and the actions' modules load behind the few globals they touch
- * as they load, and `constants.js` sets `window.Const`. Run by `make test-js`.
+ * and a move of the grid and of the Recent destinations (`altitude/static/js/assets/asset-actions.js`), on
+ * stand-ins for the grid's elements, the explorer's folders, the server and the browser's storage. The stores
+ * are the page's: Alpine's own, so what reads them reacts as it does there. Its bundle and the actions'
+ * modules load behind the few globals they touch as they load, and `constants.js` sets `window.Const`. Run by
+ * `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { standInForBrowser, turn } from "./stand-ins.mjs"
+import {
+    keepingStorage,
+    refusingStorage,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
 
 /** What the grid holds, in order: headers and cells */
 let gridEls = []
@@ -22,6 +28,8 @@ let thumbnailQueries = 0
 let requests = []
 /** The folders the explorer lists, each ID with its parent's: none while another of its tabs is open */
 let explorer = {}
+/** The assets the actions reloaded every count for, a list each time */
+let countsReloaded = []
 
 const request = () =>
     new Promise((resolve) => {
@@ -77,6 +85,8 @@ const { sortOutOfTriage } =
     await import("../../altitude/static/js/alpine/components/sort-out-of-triage.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { readRecentDestinations } =
+    await import("../../altitude/static/js/assets/recent-destinations.js")
 const { createSearchParamsStore } =
     await import("../../altitude/static/js/stores/search-params.js")
 
@@ -191,7 +201,9 @@ function stateOf(component) {
 }
 
 beforeEach(() => {
+    globalThis.localStorage = keepingStorage()
     requests = []
+    countsReloaded = []
     show("A", "B", "C", "D")
     setTotal(1234)
     explorer = {}
@@ -854,15 +866,15 @@ test("What shows the Selection follows the all state and its Exclusions", async 
     ])
 })
 
-/** The page's asset actions in `view`, over the stores and the stand-in server */
-function actionsIn(view) {
+/** The page's asset actions in `view` of the Library, over the stores and the stand-in server */
+function actionsIn(view, repoId = "library") {
     Alpine.store(Const.state.currentView, {
         isTrashBinView: () => view === Const.views.trashbin,
     })
     Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
     return createAssetActions({
-        context: { getRepoId: () => "library" },
-        reloadNav() {},
+        context: { getRepoId: () => repoId },
+        reloadNav: ({ assetIds }) => countsReloaded.push(assetIds),
         reloadFolderCounts() {},
         reloadAlbumCounts() {},
         reloadLocationCounts() {},
@@ -879,10 +891,10 @@ async function moveByDialog(actions, assetIds) {
 }
 
 /**
- * Each action on given assets: the view it is taken in, its call, the server's answer, and whether the
- * cells of the assets it took leave the grid. The request of a purge and of a restore is its dialog's, whose
- * answer the listener hands to `assetsLeftView`, but for a restore that left some in the Trash
- * (`batch-op-dialog.test.mjs`)
+ * Each action on given assets: the view it is taken in, its call, the server's answer, whether the cells of
+ * the assets it took leave the grid, and for a move the folder it is to. The request of a purge and of a
+ * restore is its dialog's, whose answer the listener hands to `assetsLeftView`, but for a restore that left
+ * some in the Trash (`batch-op-dialog.test.mjs`)
  */
 const ACTIONS = [
     {
@@ -892,6 +904,7 @@ const ACTIONS = [
             actions.moveAssets({ folderId: "summer", assetIds }),
         answer: () => ({ duplicates: [] }),
         leaves: true,
+        destination: "summer",
     },
     {
         name: "A move in Browse",
@@ -900,6 +913,7 @@ const ACTIONS = [
             actions.moveAssets({ folderId: "summer", assetIds }),
         answer: () => ({ duplicates: [] }),
         leaves: false,
+        destination: "summer",
     },
     {
         name: "A move by its dialog",
@@ -907,6 +921,7 @@ const ACTIONS = [
         act: moveByDialog,
         answer: (assetIds) => ({ taken: assetIds.length, duplicates: 0 }),
         leaves: false,
+        destination: "summer",
     },
     {
         name: "A recycle",
@@ -969,8 +984,20 @@ const ACTIONS = [
     },
 ]
 
-for (const { name, view, act, answer, leaves } of ACTIONS) {
+for (const { name, view, act, answer, leaves, destination } of ACTIONS) {
     const taken = ["A", "B"]
+
+    test(`${name} ${destination ? "makes its folder a" : "makes no"} Recent destination`, async () => {
+        const acting = act(actionsIn(view), taken)
+        assert.deepEqual(readRecentDestinations("library"), [])
+        requests.shift()({ data: answer(taken) })
+        await acting
+
+        assert.deepEqual(
+            readRecentDestinations("library"),
+            destination ? [destination] : [],
+        )
+    })
 
     test(`${name} unpicks the assets it took, one on a page folded away included, and nothing picked meanwhile`, async () => {
         const assetIds = [...taken, "folded"]
@@ -1062,22 +1089,26 @@ function at(query) {
     searchParams().resultsLanded(query)
 }
 
-/** The two ways to move picked assets to summer, each with the server's answer once it took them all */
+/** The two ways to move picked A and B to summer, each with the server's answer once it took both, one or neither */
 const MOVES = [
     {
         way: "a drop",
         move: (actions, assetIds) =>
             actions.moveAssets({ folderId: "summer", assetIds }),
         answer: { duplicates: [] },
+        tookOne: { duplicates: ["A"] },
+        tookNone: { duplicates: ["A", "B"] },
     },
     {
         way: "its dialog",
         move: moveByDialog,
         answer: { taken: 2, duplicates: 0 },
+        tookOne: { taken: 1, duplicates: 0 },
+        tookNone: { taken: 0, duplicates: 0 },
     },
 ]
 
-for (const { way, move, answer } of MOVES) {
+for (const { way, move, answer, tookOne, tookNone } of MOVES) {
     /** Moves A and B, picked over the results of `query`, to summer, `meanwhile` happening before the answer */
     const moveFrom = async (query, meanwhile = () => {}) => {
         show("A", "B", "C", "D")
@@ -1150,11 +1181,67 @@ for (const { way, move, answer } of MOVES) {
         assert.deepEqual(await moveFrom(viewing("trips"), closeTree), STAY)
         assert.deepEqual(await moveFrom(viewing("winter"), closeTree), LEFT)
     })
+
+    test(`A move by ${way} that took neither asset makes no Recent destination, and one that took either does`, async () => {
+        const actions = actionsIn(Const.views.trashbin)
+        for (const [data, expected] of [
+            [tookNone, []],
+            [tookOne, ["summer"]],
+        ]) {
+            const moving = move(actions, ["A", "B"])
+            requests.shift()({ data })
+            await moving
+            assert.deepEqual(readRecentDestinations("library"), expected)
+        }
+    })
+
+    test(`What follows a move by ${way} goes on where the browser keeps no Recent destination`, async () => {
+        const refuse = () => (globalThis.localStorage = refusingStorage())
+        assert.deepEqual(
+            await moveFrom("view=repository&folderId=winter", refuse),
+            LEFT,
+        )
+        assert.deepEqual(countsReloaded, [["A", "B"]])
+    })
 }
 
-test("A drop on a folder the explorer does not list takes the cells off any folder's results, and off no others", async () => {
+test("The folders dropped on are their Library's Recent destinations, the last one first, the root folder as any other, and a failed drop changes nothing", async () => {
+    explorer = { root: null, trips: "root", summer: "trips" }
+    const drop = async (folderId, { answered, repoId } = {}) => {
+        const moving = actionsIn(Const.views.repository, repoId).moveAssets({
+            folderId,
+            assetIds: ["A"],
+        })
+        requests.shift()(answered ?? { data: { duplicates: [] } })
+        await moving
+        return readRecentDestinations(repoId ?? "library")
+    }
+
+    assert.deepEqual(await drop("summer"), ["summer"])
+    assert.deepEqual(await drop("root"), ["root", "summer"])
+    // One the explorer does not list
+    assert.deepEqual(await drop("gone"), ["gone", "root", "summer"])
+    assert.deepEqual(await drop("summer"), ["summer", "gone", "root"])
+
+    const refused = Promise.reject(new Error("The folder is in the Trash"))
+    assert.deepEqual(await drop("trips", { answered: refused }), [
+        "summer",
+        "gone",
+        "root",
+    ])
+
+    assert.deepEqual(await drop("harbor", { repoId: "other" }), ["harbor"])
+    assert.deepEqual(readRecentDestinations("library"), [
+        "summer",
+        "gone",
+        "root",
+    ])
+})
+
+test("A drop on a folder the explorer does not list takes the cells off any other folder's results, and off no others", async () => {
     for (const [query, expected] of [
         ["view=repository&folderId=trips", ["B", "C", "D"]],
+        ["view=repository&folderId=summer", ["A", "B", "C", "D"]],
         ["view=repository", ["A", "B", "C", "D"]],
     ]) {
         show("A", "B", "C", "D")
@@ -1165,7 +1252,7 @@ test("A drop on a folder the explorer does not list takes the cells off any fold
         })
         requests.shift()({ data: { duplicates: [] } })
         await moving
-        assert.deepEqual(painted(), expected)
+        assert.deepEqual(painted(), expected, query)
     }
 })
 

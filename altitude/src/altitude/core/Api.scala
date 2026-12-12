@@ -40,7 +40,8 @@ object Api:
     // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
     val EXCEPT_IDS = "exceptIds"
     // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
-    // like, so a target under one of those names would be read as a filter
+    // like, so a target under one of those names would be read as a filter. The success detail of a move's confirmation dialog
+    // names its folder by it too
     val TARGET_ID = "targetId"
     // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
     val CONFIRMED_DIGEST = "confirmedDigest"

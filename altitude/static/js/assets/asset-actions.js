@@ -11,6 +11,7 @@ import { cellsOf } from "../search-results/cells.js"
 import { decrementDateGroupOf } from "../search-results/date-groups.js"
 import { keepingCursor } from "../search-results/infinite-scroll.js"
 import { runSearch } from "../search-results/search.js"
+import { recordRecentDestination } from "./recent-destinations.js"
 
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
@@ -279,12 +280,20 @@ export function createAssetActions({
         refreshCounts({ assetIds })
     }
 
+    /** Keeps the folder a move took `taken` assets to as the Library's latest Recent destination, where it took any */
+    function recordDestination(folderId, taken) {
+        if (taken > 0) {
+            recordRecentDestination(context.getRepoId(), folderId)
+        }
+    }
+
     /**
      * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
-     * message, their cells off a grid they have left, the assets no longer picked, and every count
-     * reloaded. `folderPath` holds the IDs of the folders from the root folder's down to the destination's,
-     * fixed as the folder was chosen, but for the ID of one added with the move, which its answer gives. What
-     * the grid shows is read here alone: a move has no time limit, so other results can have landed since.
+     * message, the folder kept as a Recent destination, their cells off a grid they have left, the assets no
+     * longer picked, and every count reloaded. `folderPath` holds the IDs of the folders from the root folder's
+     * down to the destination's, fixed as the folder was chosen, but for the ID of one added with the move,
+     * which its answer gives, and the destination's alone where the explorer does not list it. What the grid
+     * shows is read here alone: a move has no time limit, so other results can have landed since.
      *
      * To the dialog the server answers the number it moved, `taken`, which the message says. One recycled
      * since it was picked stays in the Trash and is not counted. The answer does not name it, so it is
@@ -292,15 +301,18 @@ export function createAssetActions({
      * every one of `assetIds` has moved. `duplicates` counts those left in the Trash beside them.
      */
     function assetsMoved({ assetIds, folderPath, name, taken, duplicates }) {
+        const movedCount = taken ?? assetIds.length
+
         reportMoved({
             assets:
                 taken === undefined
                     ? pickedAssets(assetIds)
                     : countedAssets(taken),
             name,
-            taken: taken ?? assetIds.length,
+            taken: movedCount,
             duplicates,
         })
+        recordDestination(folderPath.at(-1), movedCount)
 
         if (moveLeavesView(folderPath)) {
             removeAssetsFromGrid(assetIds)
@@ -320,10 +332,10 @@ export function createAssetActions({
         const destFolder = Folder.find(folderId)
         if (!destFolder) {
             console.debug(
-                `Destination folder ${folderId} not in DOM, assuming outside any viewed folder`,
+                `Destination folder ${folderId} not in DOM, assuming outside any other viewed folder`,
             )
         }
-        const folderPath = destFolder?.path() ?? []
+        const folderPath = destFolder?.path() ?? [folderId]
         const destFolderName = destFolder?.isRoot
             ? null
             : (destFolder?.name() ?? folderId)
@@ -537,6 +549,7 @@ export function createAssetActions({
         refreshCounts,
         removeAssetsFromGrid,
         assetsLeftView,
+        recordDestination,
         assetsMoved,
         moveAssets,
         recycleAssets,
