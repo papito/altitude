@@ -1,0 +1,2909 @@
+<!doctype html>
+<!--
+  A playground for the Add folder dialog of plans/todo/folder-improvements.md (Group 3), in one file with nothing to load.
+  The preview is an iframe of its own (the #appDoc script below), so the dialog is placed against a window as in the app. It holds
+  a copy of the app's core.css, tabs.css, pages/index.css and htmx/folders.css and answers a form by the plan's rules. Nothing is sent.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add folder dialog playground</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce; --warn: #ebb16b;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+header { display: flex; align-items: center; gap: 8px 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+header h1 { font-size: 14px; margin: 0; font-weight: 600; }
+.presets { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.presets > span { color: var(--fg2); font-size: 12px; }
+.presets button { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+.presets button:hover { border-color: var(--fg2); }
+.presets button[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
+
+.shell { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+aside { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 14px 30px; }
+details { border-bottom: 1px solid var(--line); padding: 9px 0; }
+summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 6px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; color: var(--fg2); width: 8px; transition: rotate 120ms; }
+details[open] > summary::before { rotate: 90deg; }
+summary .count { margin-left: auto; color: var(--acc); font-weight: 400; font-size: 12px; }
+
+.ctl { margin: 11px 0; border: 0; padding: 0; min-width: 0; }
+.ctl > legend, .ctl > .lbl { display: block; padding: 0; font-size: 12px; color: var(--fg2); margin-bottom: 4px; }
+.ctl.changed > legend, .ctl.changed > .lbl, .ctl.changed > .switch > span { color: var(--acc); }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg label { flex: 1 1 auto; position: relative; text-align: center; background: var(--bg3); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
+.seg label:hover { border-color: var(--fg2); }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg label:has(:checked) { background: var(--acc); border-color: var(--acc); color: #06201f; font-weight: 600; }
+.seg label:has(:focus-visible) { outline: 2px solid var(--fg); outline-offset: 1px; }
+.seg.stack label { flex-basis: 100%; text-align: left; }
+.range { display: grid; grid-template-columns: 1fr 92px; gap: 8px; align-items: center; }
+.range input { accent-color: var(--acc); width: 100%; margin: 0; }
+.range output { font: 11px var(--mono); color: var(--fg2); text-align: right; white-space: nowrap; }
+.switch { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.switch input { accent-color: var(--acc); margin: 0; width: 15px; height: 15px; flex: none; }
+.ctl input[type="text"] { width: 100%; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit; }
+.departs { margin: 5px 0 0; font-size: 11px; color: var(--warn); }
+
+.right { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; min-width: 0; }
+.scenebar { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 14px; align-items: center; }
+.scenebar fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 7px; }
+.scenebar legend { float: left; padding: 0; color: var(--fg2); font-size: 12px; }
+.scenebar .seg { flex-wrap: nowrap; }
+.scenebar .seg label { white-space: nowrap; }
+.stage { min-height: 0; padding: 0 14px; }
+iframe { display: block; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #353639; }
+/* Two lines at all times, so that what it says never resizes the preview */
+.status { margin: 0; padding: 6px 16px; color: var(--fg2); font-size: 12px; line-height: 17px; height: 46px; overflow: auto; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; max-height: 25vh; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+.promptbox button { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; position: sticky; top: 0; min-width: 104px; }
+
+@media (width < 860px) {
+  body { overflow: auto; height: auto; }
+  .shell { grid-template-columns: 1fr; }
+  .right { order: -1; grid-template-rows: auto 70vh auto auto; }
+  aside { border-right: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Add folder dialog</h1>
+  <div class="presets" id="presets"><span>Presets</span></div>
+</header>
+<div class="shell">
+  <aside id="controls" aria-label="Look"></aside>
+  <div class="right">
+    <div class="scenebar" id="scenebar"></div>
+    <div class="stage"><iframe id="stage" title="Preview"></iframe></div>
+    <p class="status" id="status" role="status"></p>
+    <div class="promptbox"><pre id="prompt" tabindex="0" aria-label="Prompt"></pre><button type="button" id="copy">Copy prompt</button></div>
+  </div>
+</div>
+
+<script type="text/plain" id="appDoc">
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-dock-side="left">
+<head>
+<meta charset="utf-8">
+<title>Altitude, a mock of the main page</title>
+<style>
+/* ---------- the app's own stylesheets, as they stood when this file was built ---------- */
+/* core.css */
+:root {
+    color-scheme: dark;
+    --theme-primary: light-dark(#4159d4, #005bff);
+    --theme-primary-text: light-dark(#4057c2, #a4bbfe);
+    --theme-on-primary: light-dark(#f7f8fa, #12161f);
+    --theme-secondary: light-dark(#dfe1e6, #484b52);
+    --theme-accent: light-dark(#1e7777, #3bcfce);
+    --theme-on-accent: light-dark(#f5f9f8, #0a1919);
+    --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa);
+    --theme-neutral-2: light-dark(#f4f5f7, #353639);
+    --theme-neutral-3: light-dark(#565b66, #babdc5);
+    --theme-neutral-4: light-dark(#12161f, #f7f8fa);
+    --theme-magenta: light-dark(#a3329a, #e07ad8);
+    --shadow-color: light-dark(#000, #000);
+    --border-hairline: 1px solid;
+    --border-heavy-width: 2px;
+    --border-heavy: var(--border-heavy-width) solid;
+    --border-double: 2px double;
+    --border-band: 3px solid;
+    --border-dashed: var(--border-heavy-width) dashed;
+    --border-hairline-dashed: 1px dashed;
+    --border-hairline-dotted: 1px dotted;
+    --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
+    --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
+    --nav-separator-color: hsl(from var(--theme-neutral-3) h s l / 0.35);
+    --dashed-border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
+    --radius: 0.3125rem;
+    --radius-small: 0.1875rem;
+    --radius-large: 0.5rem;
+    --radius-xl: 0.75rem;
+    --drop-shadow: 0 1px 6px hsl(from var(--shadow-color) h s l / 0.6);
+    --text-shadow: light-dark(hsl(from var(--shadow-color) h s l / 0), hsl(from var(--shadow-color) h s l / 0.75)) 0 1px;
+    --box-shadow: hsl(from var(--theme-neutral-4) h s l / 0.07) 0 1px 0;
+    --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / 0.08);
+    --soft-shadow: 0 1px 2px hsl(from var(--shadow-color) h s l / 0.25), 0 2px 6px hsl(from var(--shadow-color) h s l / 0.15);
+    --lift-shadow: 0 4px 12px hsl(from var(--shadow-color) h s l / 0.3);
+    --float-shadow: 0 12px 32px hsl(from var(--shadow-color) h s l / 0.45);
+    --crop-dim-shadow: 0 0 0 200vmax hsl(from var(--shadow-color) h s l / 0.6);
+    --field-focus-shadow: 0 0 0 2px hsl(from var(--theme-accent) h s l / 0.15);
+    --asset-detail-backdrop-color: hsl(from var(--shadow-color) h s l / 0.9);
+    --scrim-color: hsl(from var(--shadow-color) h s l / 0.45);
+    --popover-background-color: hsl(from var(--theme-neutral-2) h s l / 0.84);
+    --popover-backdrop-filter: blur(10px) saturate(200%);
+    --search-panel-background-color: hsl(from var(--theme-neutral-2) h s l / 0.81);
+    --search-panel-backdrop-filter: blur(15px) saturate(200%);
+    --field-background-color: hsl(from var(--shadow-color) h s l / 0.23);
+    --modal-content-width: 25rem;
+    --popover-form-width: 20rem;
+    --modal-content-padding: var(--space-6);
+    --viewport-gap: var(--space-5);
+    --popover-anchor-gap: 0rem;
+    --modal-toolbar-height: 1.875rem;
+    --space-1: 0.125rem;
+    --space-2: 0.25rem;
+    --space-3: 0.375rem;
+    --space-4: 0.5rem;
+    --space-5: 0.625rem;
+    --space-6: 1rem;
+    --space-7: 1.25rem;
+    --space-8: 1.5rem;
+    --space-9: 2.25rem;
+    --section-vertical-space: var(--space-9);
+    --control-vertical-space: var(--space-6);
+    --control-horizontal-space: var(--space-8);
+    --list-row-gap: var(--space-4);
+    --list-control-gap: var(--space-3);
+    --list-indent: var(--space-7);
+    --footer-height: 2.75rem;
+    --explorer-share: 25%;
+    --explorer-min-width: 6.25rem;
+    --explorer-min-height: 7.5rem;
+    --content-min-width: 18.75rem;
+    --content-min-height: 12.5rem;
+    --detail-panel-share: 30%;
+    --detail-panel-min-width: 12.5rem;
+    --detail-panel-min-height: 7.5rem;
+    --detail-stage-min-width: 12.5rem;
+    --detail-stage-min-height: 7.5rem;
+    --edit-panel-share: 28%;
+    --edit-panel-min-width: 18rem;
+    --edit-panel-min-height: 12rem;
+    --histogram-height: 4.25rem;
+    --edit-curve-max-size: 16rem;
+    --edit-column-width: 15rem;
+    --edit-crop-gutter: var(--space-9);
+    --edit-slider-field-width: 4.5rem;
+    --view-band-width: var(--space-9);
+    --nav-brand-width: 11rem;
+    --nav-cell-gap: var(--space-5);
+    --nav-separator-length: 30%;
+    --nav-search-width: 11.5rem;
+    --nav-search-focus-width: 15.5rem;
+    --library-name-max-width: 16rem;
+    --nav-browse-min-width: min(18.5rem, 18vw);
+    --snackbar-width: 31.25rem;
+    --snackbar-exit-duration: 150ms;
+    --person-avatar-size: 4rem;
+    --detail-cover-size: 2.5rem;
+    --listbox-max-height: 16rem;
+    --search-panel-width: 26rem;
+    --search-panel-chip-cover-size: 1.25rem;
+    --search-panel-option-cover-size: 1.75rem;
+    --search-panel-month-width: 13.5625rem;
+    --face-highlight-radius: 0.875rem;
+    --merge-arrow-column: 5rem;
+    --map-panel-width: min(60%, 43.75rem);
+    --location-editor-map-height: 18.75rem;
+    --marker-size-small: 1rem;
+    --marker-size: 1.25rem;
+    --play-badge-size: 2.75rem;
+    --curation-rail-width: 20rem;
+    --curation-sequence-rail-width: 11rem;
+    --curation-preview-size: 5rem;
+    --curation-crop-size: 4rem;
+    --curation-strip-max-height: 16rem;
+    --curation-kept-name-max-width: 20rem;
+    --curation-loupe-max-size: 20rem;
+    --users-page-max-width: 75rem;
+    --settings-page-max-width: 75rem;
+    --settings-label-width: 18rem;
+    --settings-field-width: 10rem;
+    --settings-wide-field-width: 44rem;
+    --settings-help-max-width: 44rem;
+    --settings-save-width: 16rem;
+    --import-page-max-width: 75rem;
+    --import-uploads-min-width: 18.75rem;
+    --import-history-min-width: 26.25rem;
+    --watch-folder-card-width: 16rem;
+    --watch-folder-form-width: 32rem;
+    --import-node-size: 0.625rem;
+    --import-bar-height: 0.625rem;
+    --account-card-width: 17rem;
+    --account-avatar-size: 2.5rem;
+    --account-username-max-width: 11rem;
+    --account-info-width: 22rem;
+    --login-form-width: 20rem;
+    --account-form-width: 66rem;
+    --account-form-body-max-height: calc(100dvh - 16rem);
+    --permission-column-width: 4.4rem;
+    --success-color: light-dark(#297612, #87d575);
+    --warning-color: light-dark(#976212, #ebb16b);
+    --error-color: light-dark(#be2229, #f88a81);
+    --info-color: light-dark(#0e6a9b, #69c1fb);
+    --success-background-color: light-dark(hsl(from var(--success-color) h calc(s * 0.7) 90%), hsl(from var(--success-color) h calc(s * 0.6) 35%));
+    --warning-background-color: light-dark(hsl(from var(--warning-color) h calc(s * 0.7) 90%), hsl(from var(--warning-color) h calc(s * 0.6) 35%));
+    --error-background-color: light-dark(hsl(from var(--error-color) h calc(s * 0.7) 90%), hsl(from var(--error-color) h calc(s * 0.6) 35%));
+    --info-background-color: light-dark(hsl(from var(--info-color) h calc(s * 0.7) 90%), hsl(from var(--info-color) h calc(s * 0.6) 35%));
+    --histogram-red: light-dark(#d5594b, #d5594b);
+    --histogram-green: light-dark(#6fbb63, #6fbb63);
+    --histogram-blue: light-dark(#5879f7, #5879f7);
+    --edit-track-exposure: linear-gradient(to right, var(--shadow-color), var(--theme-neutral-3), var(--theme-neutral-1));
+    --edit-track-temperature: linear-gradient(to right, var(--info-color), var(--theme-neutral-3), var(--warning-color));
+    --edit-track-tint: linear-gradient(to right, var(--success-color), var(--theme-neutral-3), var(--theme-magenta));
+    --edit-track-vibrance: linear-gradient(to right, var(--theme-neutral-3), var(--theme-neutral-3) 50%, var(--warning-color), var(--info-color));
+    --edit-track-saturation: linear-gradient(to right, var(--theme-neutral-3), var(--theme-neutral-3) 50%, var(--error-color), var(--warning-color), var(--success-color), var(--info-color));
+    --panel-padding: var(--space-5);
+    --dnd-dragging-background-color: hsl(from var(--theme-neutral-3) h s l / 0.48);
+    --chip-padding: var(--space-1) var(--space-4);
+    --chip-border-radius: 999rem;
+    --switch-width: 1.75rem;
+    --switch-height: 1rem;
+    --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+    --font-nav: ui-monospace,"SF Mono","JetBrains Mono","Fira Code","DejaVu Sans Mono",monospace;
+    --font-size-xs: 0.625rem;
+    --font-size-small: 0.75rem;
+    --font-size-base: 0.875rem;
+    --font-size-medium: 1rem;
+    --font-size-large: 1.3rem;
+    --font-size-xl: 1.5rem;
+    --font-size-display: 1.75rem;
+    --font-size-empty-state: 1.95rem;
+    --font-weight-bold: 700;
+    --font-weight-semibold: 600;
+    --font-weight-medium: 500;
+    --letter-spacing-medium: 0.05em;
+    --letter-spacing-wide: 0.1em;
+    --letter-spacing-band: 0.4em;
+    --line-height-text: 1.4;
+    --line-height-tight: 1.1;
+}
+@property --viewport-gap {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --explorer-share {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 25%;
+}
+@property --explorer-min-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --explorer-min-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --content-min-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --content-min-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --detail-panel-share {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 30%;
+}
+@property --detail-panel-min-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --detail-panel-min-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --detail-stage-min-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --detail-stage-min-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --edit-panel-share {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 28%;
+}
+@property --edit-panel-min-width {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+@property --edit-panel-min-height {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    font-size: var(--font-size-base);
+    margin: 0;
+    background-color: var(--theme-neutral-2);
+    color: var(--theme-neutral-4);
+    font-family: var(--font);
+    display: grid;
+    grid-template-rows: [header]  auto
+                        [content] 1fr
+                        [footer]  var(--footer-height);
+    min-height: 100vh;
+}
+:focus-visible {
+    outline: var(--border-heavy) var(--theme-primary);
+    outline-offset: 2px;
+}
+.action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
+    transition-property: background, border-color, color, box-shadow, translate, scale;
+    transition-duration: 160ms;
+    transition-timing-function: ease-out;
+}
+nav {
+    display: flex;
+    column-gap: var(--nav-cell-gap);
+    background: hsl(from var(--theme-primary) h s l / 0.1);
+    color: var(--theme-neutral-4);
+    align-items: center;
+    border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+nav a {
+    color: inherit;
+    text-decoration: none;
+}
+nav .brand {
+    flex: 0 0 var(--nav-brand-width);
+}
+.brand a {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+    gap: var(--space-3);
+    font-family: var(--font-nav);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-medium);
+    text-transform: lowercase;
+    background: linear-gradient(90deg, var(--theme-primary), var(--theme-accent));
+    background-clip: text;
+    color: transparent;
+    transition: filter 0.25s ease;
+}
+.brand a:hover {
+    filter: drop-shadow(0 0 8px hsl(from var(--theme-primary) h s l / 0.8));
+}
+.brand i {
+    color: var(--theme-accent);
+}
+nav > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+nav .menu, nav .menu > a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+nav .menu > a, nav .nav-menu-trigger, nav .theme-switch {
+    transition: filter 0.25s ease;
+}
+nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .theme-switch:hover {
+    filter: drop-shadow(0 0 8px hsl(from currentColor h s l / 0.8));
+}
+nav .menu {
+    flex: 1 1 0;
+    padding: var(--space-5) var(--space-3);
+    font-family: var(--font-nav);
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-medium);
+    text-transform: lowercase;
+    color: var(--theme-neutral-3);
+    white-space: nowrap;
+    cursor: pointer;
+}
+nav > :is(.search, .menu:not(.repository, .theme-switch)) {
+    position: relative;
+    align-self: stretch;
+    &::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: calc(var(--nav-cell-gap) / -2);
+        height: var(--nav-separator-length);
+        translate: 0 -50%;
+        border-left: var(--border-hairline) var(--nav-separator-color);
+        pointer-events: none;
+    }
+}
+nav .menu .count {
+    margin-left: var(--space-2);
+    padding: var(--chip-padding);
+    border-radius: var(--chip-border-radius);
+    background-color: var(--theme-secondary);
+    color: var(--theme-neutral-4);
+    font-size: var(--font-size-base);
+}
+nav .menu.triage {
+    color: var(--success-color);
+}
+nav .menu.trashbin {
+    color: var(--warning-color);
+}
+nav .menu.empty {
+    color: var(--theme-neutral-3);
+    cursor: default;
+}
+nav .theme-switch {
+    flex: 0 0 auto;
+    font-size: var(--font-size-large);
+    padding-right: var(--space-6);
+    border: none;
+    background: none;
+}
+:root:not([data-theme="light"]) nav .theme-switch .fa-moon,
+:root[data-theme="light"] nav .theme-switch .fa-sun {
+    display: none;
+}
+nav .menu[aria-current="page"] {
+    background-color: hsl(from var(--theme-accent) h s l / 0.16);
+    color: var(--theme-accent);
+    font-weight: var(--font-weight-bold);
+}
+nav .menu:has(> [data-choice-menu]) {
+    align-self: stretch;
+    min-width: var(--nav-browse-min-width);
+    padding: 0;
+    gap: 0;
+}
+nav .menu:has(> [data-choice-menu]) > a {
+    flex: 0 0 auto;
+    align-self: stretch;
+    padding: var(--space-5) 0 var(--space-5) var(--space-3);
+}
+nav .menu:has(> [data-choice-menu]):hover > a:not(:hover) {
+    filter: none;
+}
+nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
+    display: flex;
+    flex: 0 1 auto;
+    align-self: stretch;
+    min-width: 0;
+}
+nav .nav-menu-trigger {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-5) var(--space-3);
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+nav .nav-menu-trigger .choice {
+    max-width: var(--library-name-max-width);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-transform: none;
+    &::before {
+        content: "·" / "";
+        margin-right: var(--space-3);
+        color: hsl(from currentColor h s l / 0.6);
+    }
+}
+:is([data-account-type="Admin"], #popoverDialog:has([data-account-type="Admin"])) {
+    --account-type-color: var(--error-color);
+}
+:is([data-account-type="User"], #popoverDialog:has([data-account-type="User"])) {
+    --account-type-color: var(--success-color);
+}
+:is([data-account-type="Guest"], #popoverDialog:has([data-account-type="Guest"])) {
+    --account-type-color: var(--info-color);
+}
+nav .menu.account {
+    flex: 0 0 auto;
+    align-self: stretch;
+    padding: 0;
+}
+nav .menu.account .fa-user-circle {
+    font-size: var(--font-size-large);
+    color: var(--account-type-color);
+}
+nav .menu.account .username {
+    max-width: var(--account-username-max-width);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+nav .menu.account form {
+    display: none;
+}
+nav .context-menu {
+    color: var(--theme-neutral-4);
+    font-family: var(--font);
+    font-size: var(--font-size-base);
+    font-weight: normal;
+    text-transform: none;
+    white-space: normal;
+}
+nav .context-menu .actions a > span {
+    max-width: var(--library-name-max-width);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+nav .search {
+    flex: 1 1 0;
+    padding: 0 var(--space-3);
+    anchor-scope: --search-form;
+}
+nav .search > form {
+    anchor-name: --search-form;
+    display: flex;
+    align-items: center;
+    width: var(--nav-search-width);
+    padding: var(--space-4);
+    color: var(--theme-neutral-4);
+    transition: width 0.2s ease, box-shadow 0.2s ease;
+}
+nav .search > form:focus-within:not(:has(.filters:focus)) {
+    width: var(--nav-search-focus-width);
+    box-shadow: 0 0 0 1px var(--theme-accent), 0 0 14px hsl(from var(--theme-accent) h s l / 0.55);
+}
+nav .search > form i {
+    color: rgb(from var(--theme-neutral-4) r g b / 0.6);
+}
+nav .search > form input {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 var(--space-3);
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--font-nav);
+    font-size: var(--font-size-base);
+    text-align: center;
+}
+nav .search > form input:focus-visible {
+    outline: none;
+}
+nav .search > form input::placeholder {
+    color: rgb(from var(--theme-neutral-4) r g b / 0.6);
+}
+nav .search > form input::-webkit-search-cancel-button {
+    display: none;
+}
+nav .search > form .clear {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    line-height: 1;
+}
+nav .search > form:has(input:placeholder-shown) .clear {
+    display: none;
+}
+nav .search > form .filters {
+    position: relative;
+    margin-left: var(--space-3);
+    padding: var(--space-2);
+    border: 0;
+    border-radius: 50%;
+    background: hsl(from var(--theme-accent) h s l / 0.2);
+    color: var(--theme-accent);
+    font-size: var(--font-size-base);
+    line-height: 1;
+    cursor: pointer;
+}
+nav .search > form .filters i {
+    color: inherit;
+}
+nav .search > form .filters span {
+    position: absolute;
+    top: calc(-1 * var(--space-2));
+    right: calc(-1 * var(--space-3));
+    min-width: calc(var(--font-size-xs) * var(--line-height-text));
+    padding: 0 var(--space-2);
+    border-radius: var(--chip-border-radius);
+    background: var(--theme-accent);
+    color: var(--theme-on-accent);
+    font-family: var(--font);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-text);
+}
+nav .search > form .filters span:empty {
+    display: none;
+}
+@media (width < 98rem) {
+    nav .brand {
+        flex-basis: auto;
+        padding-left: var(--space-3);
+    }
+    nav .brand span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    nav .menu.account .username {
+        display: none;
+    }
+}
+@media (width < 82rem) {
+    nav .menu .label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    nav .menu .count {
+        margin-left: 0;
+    }
+}
+#content:is(.triage, .trashbin) {
+    padding-left: var(--view-band-width);
+    background: repeating-linear-gradient(135deg, var(--view-tint) 0 var(--space-8), var(--view-stripe) var(--space-8) calc(var(--space-8) * 2));
+}
+#content.triage {
+    --view-tint: hsl(from var(--theme-accent) h s l / 0.14);
+    --view-stripe: hsl(from var(--theme-accent) h s l / 0.11);
+}
+#content.trashbin {
+    --view-tint: rgb(from var(--warning-color) r g b / 0.05);
+    --view-stripe: rgb(from var(--warning-color) r g b / 0.02);
+}
+footer {
+    padding: var(--space-3);
+    color: var(--theme-neutral-4);
+    bottom: 0;
+    display: grid;
+    font-size: var(--font-size-small);
+    align-items: center;
+    background: var(--theme-neutral-2);
+    border-top: var(--border-hairline) var(--panel-border-color);
+    box-shadow: var(--box-shadow);
+}
+:where(body:not(.setup) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"],
+                                      [type="submit"]), textarea, select):not(nav *)) {
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+    border-radius: var(--radius-small);
+    color: var(--theme-neutral-4);
+    background-color: var(--field-background-color);
+    font-size: var(--font-size-medium);
+    caret-color: var(--theme-accent);
+    &:focus-visible {
+        outline: none;
+        border-color: var(--theme-accent);
+        box-shadow: var(--field-focus-shadow);
+    }
+}
+:where(body:not(.setup)) form :is(input, select).error {
+    background-color: var(--error-background-color);
+    border-color: var(--error-color);
+    &:focus-visible {
+        border-color: var(--error-color);
+        box-shadow: none;
+    }
+}
+:where(body:not(.setup)) form div.error {
+    margin-top: var(--space-2);
+    color: var(--error-color);
+    font-size: var(--font-size-small);
+}
+:is(#popoverContent, #modalContent, #loginForm) label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-wide);
+    color: hsl(from currentColor h s l / 0.6);
+}
+@supports (appearance: base-select) {
+    :where(body:not(.setup) select) {
+        appearance: base-select;
+        &::picker(select) {
+            appearance: base-select;
+            margin-top: var(--space-2);
+            padding: var(--space-2);
+            background: var(--popover-background-color);
+            backdrop-filter: var(--popover-backdrop-filter);
+            border: var(--border-hairline) var(--popover-border-color);
+            border-radius: var(--radius-large);
+            box-shadow: var(--sheen-shadow), var(--float-shadow);
+        }
+        &::picker-icon {
+            color: hsl(from currentColor h s l / 0.6);
+        }
+    }
+    :where(body:not(.setup) select) option {
+        padding: var(--space-3) var(--space-5);
+        border-radius: var(--radius-small);
+        &:hover {
+            background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+        }
+        &:checked {
+            background: hsl(from var(--theme-accent) h s l / 0.2);
+        }
+    }
+}
+.action-button {
+    --button-fill: var(--theme-secondary);
+    background: var(--button-fill);
+    font-weight: var(--font-weight-semibold);
+    color: var(--theme-neutral-4);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.45);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--soft-shadow);
+    cursor: pointer;
+    padding: var(--space-4) var(--space-6);
+    text-decoration: none;
+    font-size: var(--font-size-base);
+}
+.action-button:hover:not(:disabled) {
+    background: oklch(from var(--button-fill) calc(l + 0.04) c h);
+    box-shadow: var(--sheen-shadow), var(--lift-shadow);
+}
+.action-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.action-button.success {
+    --button-fill: hsl(from var(--success-color) h s l / 0.16);
+    border-color: var(--success-color);
+    color: var(--success-color);
+}
+.action-button.warning {
+    --button-fill: hsl(from var(--warning-color) h s l / 0.16);
+    border-color: var(--warning-color);
+    color: var(--warning-color);
+}
+.action-button.error {
+    --button-fill: hsl(from var(--error-color) h s l / 0.16);
+    border-color: var(--error-color);
+    color: var(--error-color);
+}
+.action-button.primary {
+    --button-fill: var(--theme-accent);
+    border-color: var(--theme-accent);
+    color: var(--theme-on-accent);
+}
+.action-button.small {
+    --button-fill: var(--theme-neutral-2);
+    padding: var(--space-4) var(--space-5);
+    font-size: var(--font-size-small);
+    box-shadow: var(--sheen-shadow);
+}
+.action-button.small:hover:not(:disabled) {
+    box-shadow: var(--sheen-shadow), var(--soft-shadow);
+}
+.action-button.small span {
+    margin-left: var(--space-3);
+}
+.action-button.curate {
+    --curate-color: hsl(from var(--theme-primary) h s l / 0.32);
+    --button-fill: var(--curate-color);
+    --curate-face: var(--button-fill);
+    background: var(--curate-face) padding-box;
+    border-color: var(--button-fill);
+    color: light-dark(var(--theme-primary-text), var(--theme-neutral-1));
+    font-weight: normal;
+}
+.action-button.curate.lit {
+    --curate-color: var(--theme-primary);
+    --curate-face: linear-gradient(hsl(from var(--button-fill) h s calc(l + 6)), var(--button-fill));
+    color: var(--theme-neutral-1);
+}
+.action-button.curate:hover:not(:disabled) {
+    --button-fill: oklch(from var(--curate-color) calc(l + 0.04) c h);
+    background: var(--curate-face) padding-box;
+}
+.toggle-group {
+    display: flex;
+    padding: var(--space-1);
+    border-radius: var(--radius-large);
+    background: hsl(from var(--theme-secondary) h s l / 0.5);
+}
+.toggle-group button {
+    padding: var(--space-3) var(--space-5);
+    border: none;
+    border-radius: calc(var(--radius-large) - var(--space-1));
+    background: none;
+    color: var(--theme-neutral-3);
+    cursor: pointer;
+}
+.toggle-group button:hover {
+    background: hsl(from currentColor h s l / 0.06);
+}
+.toggle-group button[aria-pressed="true"] {
+    color: var(--theme-neutral-4);
+    background-color: var(--theme-neutral-2);
+    box-shadow: var(--soft-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .action-button:hover:not(:disabled) {
+        translate: 0 -1px;
+    }
+    .action-button:active:not(:disabled), .toggle-group button:active, .filter-chip:active {
+        translate: none;
+        scale: 0.97;
+    }
+}
+.filter-chip, :is(.search-panel, .results-title) .chip {
+    --chip-fill: linear-gradient(in oklch 180deg, hsl(from var(--theme-primary) h s l / 0.12), var(--theme-neutral-2));
+}
+.filter-chip {
+    padding: var(--space-4) var(--space-7);
+    border: var(--border-hairline) hsl(from var(--theme-primary-text) h s l / 0.4);
+    border-radius: var(--chip-border-radius);
+    background: var(--chip-fill);
+    color: var(--theme-primary-text);
+    font-size: var(--font-size-small);
+    cursor: pointer;
+}
+.filter-chip:hover {
+    background: linear-gradient(hsl(from var(--theme-neutral-1) h s l / 0.08) 0 0), var(--chip-fill);
+}
+:is(.search-panel, .results-title) .chip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 100%;
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+    border-radius: var(--radius);
+    background: var(--chip-fill);
+    font-size: var(--font-size-small);
+    white-space: nowrap;
+    cursor: default;
+}
+:is(.search-panel, .results-title) .chip.person {
+    padding-left: var(--space-1);
+}
+:is(.search-panel, .results-title) .chip .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+:is(.search-panel, .results-title) .chip button {
+    display: grid;
+    place-items: center;
+    padding: var(--space-1);
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-xs);
+    line-height: 1;
+    cursor: pointer;
+}
+:is(.search-panel, .results-title) .chip button:hover {
+    background: hsl(from var(--theme-neutral-3) h s l / 0.25);
+    color: var(--theme-neutral-4);
+}
+:is(.search-panel, .results-title) .chip .cover {
+    flex: none;
+    width: var(--search-panel-chip-cover-size);
+    height: var(--search-panel-chip-cover-size);
+    border-radius: 50%;
+    object-fit: cover;
+    font-size: var(--font-size-xs);
+}
+.switch {
+    display: inline-grid;
+    align-items: center;
+    width: var(--switch-width);
+    height: var(--switch-height);
+    padding: var(--space-1);
+    border: none;
+    border-radius: var(--chip-border-radius);
+    background: hsl(from var(--theme-neutral-3) h s l / 0.3);
+    vertical-align: middle;
+    cursor: pointer;
+}
+.switch::before {
+    content: "";
+    width: calc(var(--switch-height) - 2 * var(--space-1));
+    height: calc(var(--switch-height) - 2 * var(--space-1));
+    border-radius: 50%;
+    background: var(--theme-neutral-1);
+    box-shadow: var(--soft-shadow);
+}
+.switch[aria-checked="true"] {
+    background: var(--theme-primary);
+}
+.switch[aria-checked="true"]::before {
+    translate: calc(var(--switch-width) - var(--switch-height));
+}
+.edit-slider {
+    display: grid;
+    gap: var(--space-1);
+    --edit-slider-fill: 50%;
+    --edit-slider-track: linear-gradient(to right, var(--theme-primary) 0 var(--edit-slider-fill), hsl(from var(--theme-neutral-3) h s l / 0.35) var(--edit-slider-fill) 100%);
+}
+.edit-slider-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--font-size-base);
+}
+.edit-slider-head label {
+    margin-right: auto;
+    color: var(--theme-neutral-3);
+    user-select: none;
+}
+.edit-slider.changed label {
+    color: var(--theme-neutral-4);
+    font-weight: var(--font-weight-bold);
+}
+.edit-slider input[type="number"] {
+    width: var(--edit-slider-field-width);
+    padding: var(--space-1) var(--space-2);
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--theme-neutral-3);
+    font-family: var(--font-nav);
+    font-size: var(--font-size-base);
+    text-align: right;
+    appearance: textfield;
+    &:hover {
+        border-color: hsl(from var(--theme-neutral-3) h s l / 0.25);
+    }
+    &:focus-visible {
+        background-color: var(--field-background-color);
+        color: var(--theme-neutral-4);
+    }
+    &::-webkit-inner-spin-button {
+        appearance: none;
+    }
+}
+.edit-slider input[type="range"] {
+    width: 100%;
+    height: var(--space-6);
+    margin: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+    &::-webkit-slider-runnable-track {
+        height: var(--space-2);
+        border-radius: var(--radius-small);
+        background: var(--edit-slider-track);
+    }
+    &::-moz-range-track {
+        height: var(--space-2);
+        border-radius: var(--radius-small);
+        background: var(--edit-slider-track);
+    }
+    &::-webkit-slider-thumb {
+        width: var(--space-5);
+        height: var(--space-5);
+        margin-top: calc((var(--space-2) - var(--space-5)) / 2);
+        border: var(--border-heavy) var(--theme-neutral-2);
+        border-radius: 50%;
+        background: var(--theme-neutral-4);
+        box-shadow: var(--soft-shadow);
+        appearance: none;
+    }
+    &::-moz-range-thumb {
+        width: var(--space-4);
+        height: var(--space-4);
+        border: var(--border-heavy) var(--theme-neutral-2);
+        border-radius: 50%;
+        background: var(--theme-neutral-4);
+        box-shadow: var(--soft-shadow);
+    }
+}
+.asset-count {
+    justify-self: start;
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-small);
+    white-space: nowrap;
+}
+.crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+}
+.crumb {
+    color: var(--theme-neutral-3);
+    font-weight: normal;
+    text-decoration: none;
+}
+a.crumb:hover {
+    color: var(--theme-neutral-4);
+}
+.crumbs .sep {
+    font-size: var(--font-size-small);
+    color: var(--theme-neutral-3);
+    opacity: 0.4;
+}
+.no-cover {
+    display: grid;
+    place-items: center;
+    background-color: var(--theme-secondary);
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-xl);
+}
+.divider {
+    position: relative;
+    color: var(--theme-neutral-3);
+    touch-action: none;
+}
+.divider::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: var(--space-3);
+    height: var(--space-9);
+    background-image: radial-gradient(circle closest-side, currentColor 50%, transparent 60%);
+    background-size: var(--space-3) var(--space-3);
+    background-repeat: repeat-y;
+    background-position: center;
+}
+.divider:hover,
+.divider[data-dragging] {
+    color: var(--theme-primary);
+}
+.divider.vertical,
+html:is([data-dock-side="left"], [data-dock-side="right"]) .divider:not(.vertical, .horizontal) {
+    width: var(--space-3);
+    cursor: col-resize;
+}
+.divider.horizontal,
+html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertical, .horizontal) {
+    height: var(--space-3);
+    cursor: row-resize;
+}
+.divider.horizontal::before,
+html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertical, .horizontal)::before {
+    width: var(--space-9);
+    height: var(--space-3);
+    background-repeat: repeat-x;
+}
+.menu-ctrl {
+    display: grid;
+    place-items: center;
+}
+.menu-trigger {
+    padding: var(--space-1) var(--space-3);
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    font: inherit;
+    font-size: var(--font-size-large);
+    line-height: 1;
+    color: var(--theme-neutral-4);
+    cursor: pointer;
+}
+.menu-trigger:hover {
+    background: hsl(from currentColor h s l / 0.12);
+}
+.context-menu {
+    position: fixed;
+    margin: 0;
+    inset: auto;
+    width: max-content;
+    padding: var(--space-2);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    color: inherit;
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+    text-shadow: none;
+    grid-template-columns: 1fr;
+    gap: 0;
+    overflow-y: auto;
+}
+.context-menu:popover-open {
+    display: grid;
+}
+.context-menu.dialog-only:not(:has(.dialog:not([hidden]))) {
+    visibility: hidden;
+}
+.context-menu .actions :is(button, a) {
+    display: grid;
+    grid-template-columns: var(--space-6) 1fr;
+    align-items: center;
+    padding: var(--space-5) var(--space-6) var(--space-5) var(--space-4);
+    cursor: pointer;
+    border: none;
+    border-radius: var(--radius-small);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--font-size-base);
+    text-align: left;
+    text-decoration: none;
+    transition-duration: 120ms;
+    transition-timing-function: ease;
+}
+.context-menu .actions :is(button, a)::before {
+    content: "";
+    font-size: var(--font-size-small);
+}
+.context-menu .actions :is(button, a)[aria-checked="true"] {
+    background: hsl(from var(--theme-accent) h s l / 0.2);
+}
+.context-menu .actions :is(button, a)[aria-checked="true"]::before {
+    content: "✓";
+}
+.context-menu .actions :is(button, a):hover {
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+.context-menu .actions :is(button, a) + :is(button, a) {
+    border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+.choice-menu-ctrl .choice-name {
+    color: hsl(from currentColor h s l / 0.6);
+}
+.menu-caret {
+    margin-left: var(--space-3);
+    color: hsl(from currentColor h s l / 0.6);
+}
+[data-choice-menu] > :is(button, a, hr) {
+    display: none;
+}
+.context-menu .actions hr {
+    margin: var(--space-2) 0;
+    border: none;
+    border-top: var(--border-hairline) var(--popover-border-color);
+}
+.choice-menu-ctrl .compact {
+    display: inline-grid;
+    place-items: center;
+    padding: var(--space-3);
+    line-height: 1;
+}
+.choice-menu-ctrl .compact .glyph {
+    width: 1.25em;
+    height: 1.25em;
+}
+.context-menu .actions button:has(> .glyph) {
+    grid-template-columns: var(--space-6) auto 1fr;
+    column-gap: var(--space-3);
+}
+.context-menu .actions button .glyph {
+    width: 1em;
+    height: 1em;
+}
+.context-menu .actions {
+    display: grid;
+}
+.context-menu .actions :is(button, a):focus-visible {
+    outline-offset: -2px;
+}
+.context-menu .dialog {
+    padding: var(--modal-content-padding);
+}
+#serverError {
+    color: var(--theme-neutral-4);
+    background-color: var(--theme-neutral-2);
+    border: 1px solid var(--error-color);
+    padding: var(--space-4);
+    font-size: var(--font-size-medium);
+}
+.snackbar-stack {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+    color: inherit;
+    width: min(var(--snackbar-width), 100% - 2 * var(--viewport-gap));
+    pointer-events: none;
+}
+.snackbar-stack:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+#snackbarErrors {
+    top: 50px;
+    inset-inline: 0;
+    margin-inline: auto;
+}
+#snackbarNotices {
+    left: var(--viewport-gap);
+    bottom: var(--viewport-gap);
+}
+.snackbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    color: var(--theme-neutral-4);
+    line-height: var(--line-height-text);
+    border: var(--border-hairline) var(--theme-neutral-4);
+    border-radius: var(--radius);
+    box-shadow: var(--soft-shadow);
+    pointer-events: auto;
+}
+.snackbar.success {
+    background-color: var(--success-background-color);
+}
+.snackbar.warning {
+    background-color: var(--warning-background-color);
+}
+.snackbar.error {
+    background-color: var(--error-background-color);
+}
+.snackbar.leaving {
+    pointer-events: none;
+}
+.snackbar-message {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.snackbar-count {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-small);
+    background-color: var(--theme-secondary);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+}
+.snackbar-dismiss {
+    padding: 0 var(--space-2);
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    color: inherit;
+    font: inherit;
+    font-size: var(--font-size-large);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .snackbar {
+        transition: opacity var(--snackbar-exit-duration) ease-out, translate var(--snackbar-exit-duration) ease-out;
+    }
+    .snackbar.leaving {
+        opacity: 0;
+    }
+    @starting-style {
+        #snackbarErrors .snackbar {
+            opacity: 0;
+            translate: 0 calc(-1 * var(--space-4));
+        }
+        #snackbarNotices .snackbar {
+            opacity: 0;
+            translate: 0 var(--space-4);
+        }
+    }
+}
+.notice {
+    margin: 0;
+    padding: var(--space-3) var(--space-5);
+    line-height: var(--line-height-text);
+    background-color: var(--info-background-color);
+    border-radius: var(--radius);
+}
+.notice.warning {
+    background-color: var(--warning-background-color);
+}
+.dragging {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+    border: var(--border-hairline) var(--theme-neutral-3);
+    border-radius: var(--radius);
+    background-color: var(--dnd-dragging-background-color);
+}
+.drop-target {
+    border-radius: var(--radius);
+    background-color: var(--theme-primary);
+    color: var(--theme-on-primary);
+}
+#trash.drop-target {
+    background-color: var(--warning-background-color);
+    color: var(--theme-neutral-4);
+}
+.draggable {
+    cursor: move;
+}
+.drag-count-badge {
+    display: flex;
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-bold);
+    border-radius: var(--radius);
+    pointer-events: none;
+}
+.location-pin {
+    color: var(--theme-primary);
+    font-size: var(--font-size-display);
+    line-height: 1;
+    text-align: center;
+    text-shadow: var(--drop-shadow);
+}
+#modalContainer {
+    position: fixed;
+    z-index: 4;
+    padding-top: 100px;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: var(--scrim-color);
+}
+#modalContent {
+    box-sizing: border-box;
+    width: calc(var(--modal-content-width) + 2 * var(--modal-content-padding));
+    max-width: calc(100vw - 2 * (var(--viewport-gap) + var(--border-heavy-width)));
+    padding: var(--modal-content-padding);
+}
+#modalContent:has(.dialog-body) {
+    padding: 0;
+}
+.dialog-body {
+    padding: var(--modal-content-padding);
+}
+.modal-box {
+    display: grid;
+    grid-template-rows: var(--modal-toolbar-height) auto;
+    background-color: var(--theme-neutral-2);
+    margin: auto;
+    width: fit-content;
+    border: var(--border-double) var(--theme-secondary);
+    border-radius: var(--radius);
+    box-shadow: var(--drop-shadow);
+}
+.modal-toolbar {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    background-color: var(--theme-neutral-2);
+    border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+.close-modal {
+    background: none;
+    border: 0;
+    color: var(--theme-neutral-4);
+    font: inherit;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    padding: 0 var(--space-4) 0 0;
+    cursor: pointer;
+}
+.toolbar-toggle {
+    background: none;
+    border: 0;
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-medium);
+    line-height: 1;
+    padding: 0 var(--space-5);
+    cursor: pointer;
+}
+.toolbar-toggle:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--theme-neutral-4);
+}
+.toolbar-toggle[aria-pressed="true"] {
+    color: var(--theme-accent);
+}
+.toolbar-toggle:is(:disabled, [aria-disabled="true"]) {
+    color: hsl(from var(--theme-neutral-3) h s l / 0.4);
+    cursor: default;
+}
+.modal-title {
+    padding-left: var(--space-5);
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-bold);
+    text-transform: capitalize;
+}
+#modalContainer .busy {
+    visibility: hidden;
+    padding: 0 var(--space-5);
+    color: var(--theme-neutral-3);
+}
+#modalContainer:has([aria-busy="true"]) .busy {
+    visibility: visible;
+    transition: visibility 0s 1s;
+}
+.edit-badge {
+    margin-left: var(--space-4);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-small);
+    background-color: var(--theme-secondary);
+    font-size: var(--font-size-small);
+    vertical-align: middle;
+}
+#imageDetailModalContainer {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--asset-detail-backdrop-color);
+}
+#imageDetailModalContainer .modal-box {
+    --fit-width: min(var(--asset-width) * 1px, 100dvw - 10px,
+                     (100dvh - var(--modal-toolbar-height)) * var(--asset-width) / var(--asset-height));
+    --fit-height: calc(var(--fit-width) * var(--asset-height) / var(--asset-width) + var(--modal-toolbar-height));
+    grid-template-rows: var(--modal-toolbar-height) minmax(0, 1fr);
+    border: none;
+    width: var(--fit-width, 100%);
+    height: var(--fit-height, 100%);
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+}
+#imageDetailModalContainer:not(:fullscreen) .modal-box:has(#imageDetailView:is([data-app-detail-panel-open], [data-app-edit-panel-open])) {
+    width: calc(100dvw - var(--viewport-gap));
+    height: 100dvh;
+}
+#imageDetailModalContainer:fullscreen .modal-toolbar {
+    display: none;
+}
+#imageDetailModalContainer:fullscreen .modal-box {
+    grid-template-rows: minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+}
+#imageDetailModalContent {
+    display: grid;
+    min-height: 0;
+}
+#imageDetailModalContent img[src=""] {
+    visibility: hidden;
+}
+.media-spinner {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 3em;
+    color: var(--theme-neutral-3);
+    pointer-events: none;
+}
+#popoverDialog {
+    inset: auto;
+    position-area: bottom;
+    margin-block: var(--popover-anchor-gap) var(--viewport-gap);
+    margin-inline: var(--viewport-gap);
+    position-try-fallbacks: flip-block, --popover-capped, --popover-capped-above;
+    position-try-order: most-height;
+    position-visibility: anchors-visible;
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--viewport-gap));
+    overflow: auto;
+}
+@position-try --popover-capped {
+    position-area: bottom;
+    max-height: calc(100% - var(--popover-anchor-gap) - var(--viewport-gap));
+}
+@position-try --popover-capped-above {
+    position-area: top;
+    margin-block: var(--viewport-gap) var(--popover-anchor-gap);
+    max-height: calc(100% - var(--popover-anchor-gap) - var(--viewport-gap));
+}
+#popoverDialog:popover-open {
+    display: grid;
+    grid-template-rows: auto 1fr;
+}
+#popoverDialog[data-unanchored] {
+    position-area: none;
+    position-try-fallbacks: none;
+    position-visibility: always;
+    inset: 100px var(--viewport-gap) auto;
+    margin: 0 auto;
+    max-height: calc(100% - 100px - var(--viewport-gap));
+}
+#popoverDialog {
+    padding: 0;
+    color: inherit;
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+#popoverDialog .popover-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: var(--modal-content-padding) 0 0 var(--modal-content-padding);
+}
+#popoverDialog .modal-title {
+    padding-left: 0;
+}
+#popoverDialog .close-modal {
+    font-size: var(--font-size-large);
+    color: hsl(from currentColor h s l / 0.6);
+}
+#popoverContent {
+    padding: var(--space-4) var(--modal-content-padding) var(--modal-content-padding);
+    overflow-wrap: anywhere;
+}
+#popoverContent form {
+    width: var(--popover-form-width);
+    max-width: 100%;
+}
+#popoverContent :is(input, select) {
+    width: 100%;
+}
+#popoverContent form > button {
+    margin-top: var(--space-5);
+}
+@media (prefers-reduced-motion: no-preference) {
+    #popoverDialog {
+        transition: opacity 150ms ease-out, display 150ms allow-discrete, overlay 150ms allow-discrete;
+    }
+    #popoverDialog:not(:popover-open) {
+        opacity: 0;
+    }
+    @starting-style {
+        #popoverDialog:popover-open {
+            opacity: 0;
+        }
+    }
+}
+[x-cloak] {
+    display: none !important;
+}
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.svg-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+/* tabs.css */
+[role="tablist"] {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-1);
+    overflow: visible;
+    border-bottom: var(--border-hairline) var(--panel-border-color);
+    padding: 0 var(--panel-padding);
+}
+[role="tab"] {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    margin: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--theme-neutral-3);
+    text-decoration: none;
+    text-transform: capitalize;
+    letter-spacing: var(--letter-spacing-wide);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+[role="tab"]:hover {
+    color: var(--theme-neutral-4);
+    background: var(--theme-secondary);
+}
+[role="tab"][aria-selected="true"] {
+    color: var(--theme-neutral-4);
+    border-bottom: 2px solid var(--theme-primary);
+    background: transparent;
+}
+[role="tabpanel"] {
+    position: relative;
+    padding: var(--panel-padding);
+}
+/* pages/index.css */
+body:where(.index) {
+  display: grid;
+  grid-template-rows: auto 1fr var(--footer-height);
+  height: 100vh;
+  margin: 0;
+}
+:where(body.index) main {
+  height: 100%;
+  overflow: hidden;
+  display: grid;
+}
+html[data-dock-side="left"] main {
+  grid-template-columns: minmax(min-content, var(--explorer-share)) auto minmax(var(--content-min-width), 1fr);
+  grid-template-areas: "explorer gutter content";
+}
+html[data-dock-side="right"] main {
+  grid-template-columns: minmax(var(--content-min-width), 1fr) auto minmax(min-content, var(--explorer-share));
+  grid-template-areas: "content gutter explorer";
+}
+html[data-dock-side="top"] main {
+  grid-template-rows: minmax(var(--explorer-min-height), var(--explorer-share)) auto minmax(var(--content-min-height), 1fr);
+  grid-template-areas: "explorer" "gutter" "content";
+}
+html[data-dock-side="bottom"] main {
+  grid-template-rows: minmax(var(--content-min-height), 1fr) auto minmax(var(--explorer-min-height), var(--explorer-share));
+  grid-template-areas: "content" "gutter" "explorer";
+}
+:where(body.index) main:has(> #content.trashbin) {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: "content";
+}
+:where(body.index) main:has(> #content.trashbin) > #explorer,
+:where(body.index) main:has(> #content.trashbin) > #explorerDivider {
+  display: none;
+}
+#explorer {
+  grid-area: explorer;
+  min-width: var(--explorer-min-width);
+  min-height: 0;
+  box-shadow: var(--box-shadow);
+  text-shadow: var(--text-shadow);
+  padding-top: var(--control-vertical-space);
+}
+#content {
+  grid-area: content;
+  min-width: 0;
+  min-height: 0;
+  box-shadow: var(--box-shadow);
+  text-shadow: var(--text-shadow);
+  overflow-y: scroll;
+}
+html[data-dock-side="left"] #explorer { border-right: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="left"] #content { border-left: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="right"] #explorer { border-left: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="right"] #content { border-right: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="top"] #explorer { border-bottom: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="top"] #content { border-top: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="bottom"] #explorer { border-top: var(--border-hairline) var(--panel-border-color); }
+html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) var(--panel-border-color); }
+#explorerHeader {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+#explorerHeader [role="tablist"] {
+  border-bottom: 0;
+}
+#dockSideMenuHost {
+  align-self: center;
+  padding-inline-end: var(--panel-padding);
+}
+#explorerViews {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  text-shadow: var(--text-shadow);
+}
+#explorerPanelContent {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  contain: inline-size;
+}
+:where(body.index) main:has(> #content.triage) > #explorer {
+  background-color: hsl(from var(--theme-accent) h s l / 0.17);
+}
+:where(body.index) main:has(> #content:is(.triage, .trashbin)) {
+  position: relative;
+}
+:where(body.index) main:has(> #content.triage)::after {
+  content: "Triage" / "";
+  --band-color: var(--theme-accent);
+}
+:where(body.index) main:has(> #content.trashbin)::after {
+  content: "Trash" / "";
+  --band-color: var(--warning-color);
+}
+:where(body.index) main:has(> #content:is(.triage, .trashbin))::after {
+  position: absolute;
+  z-index: 1;
+  grid-area: content;
+  inset: anchor(--results-toolbar bottom, 0) auto 0 0;
+  width: var(--view-band-width);
+  display: grid;
+  place-items: center;
+  writing-mode: vertical-rl;
+  border: var(--border-heavy) var(--band-color);
+  background-color: hsl(from var(--band-color) h s l / 0.28);
+  backdrop-filter: var(--popover-backdrop-filter);
+  opacity: 0.8;
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  letter-spacing: var(--letter-spacing-band);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+:where(body.index) #content:is(.triage, .trashbin) :is(.results-title, #searchControl) {
+  margin-left: calc(-1 * var(--view-band-width));
+}
+:where(body.index) main:has(> #content.triage) #explorer .asset-count,
+:where(body.index) main:has(> #content.triage) #people .cell .count {
+  display: none;
+}
+:where(body.index) main:has(> #content.triage) #rootFolderList .folder.root > .controls > :is(.folder-name, .folder-icon) {
+  cursor: default;
+}
+:where(body.index) main:has(> #content.repository) :is([data-is-triaged] > .controls :is(.folder-name, .location-name, label), .recents [data-is-triaged])::after {
+  content: " (triage)" / "";
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+#explorerDivider {
+  grid-area: gutter;
+}
+:where(body.index) main:has(> .divider[data-dragging]) {
+  user-select: none;
+}
+/* htmx/folders.css */
+#rootFolderList .folder.root, .folder-list .children {
+    display: grid;
+    grid-auto-rows: auto;
+    grid-row-gap: var(--list-row-gap);
+}
+#rootFolderList .folder .children {
+    position: relative;
+}
+#rootFolderList .folder {
+    display: grid;
+    align-items: center;
+    grid-auto-columns: auto;
+    grid-row-gap: var(--list-row-gap);
+}
+#rootFolderList .folder .controls {
+    display: grid;
+    column-gap: var(--list-control-gap);
+    align-items: center;
+    touch-action: none;
+}
+#rootFolderList .folder.root > .controls {
+    grid-template-columns: max-content max-content 1fr;
+}
+#rootFolderList .folder:not(.root) > .controls {
+    grid-template-columns: max-content max-content max-content auto 1fr;
+}
+#rootFolderList .folder:not(.root)[data-expanded] {
+    margin-block: var(--list-row-gap);
+}
+#rootFolderList .folder[data-expanded] + .folder:not(.root)[data-expanded] {
+    margin-top: 0;
+}
+#rootFolderList .folder:not(.root)[data-expanded]:last-child {
+    margin-bottom: 0;
+}
+#rootFolderList .trace {
+    width: calc(var(--depth) * var(--list-indent) - var(--list-control-gap));
+    border-top: var(--border-double) var(--theme-secondary);
+}
+:is(#rootFolderList, #moveToFolder) .folder i {
+    font-size: var(--font-size-medium);
+}
+:is(#rootFolderList, #moveToFolder) .folder.root i {
+    color: var(--theme-neutral-3);
+}
+:is(#rootFolderList, #moveToFolder) .folder:not(.root) i {
+    color: var(--theme-neutral-4);
+}
+:is(#rootFolderList, #moveToFolder) .folder .expand-ctrl {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+#rootFolderList [data-is-triaged] > .controls .folder-icon {
+    color: var(--theme-accent);
+}
+#rootFolderList .folder[data-viewed-scope] .folder-icon {
+    color: var(--success-color);
+}
+#rootFolderList .folder-name, #rootFolderList .folder.root i {
+    cursor: pointer;
+}
+#folderActions:not([hidden]) {
+    display: grid;
+    justify-items: center;
+    margin-bottom: var(--control-vertical-space);
+}
+#folderActions .action-button span {
+    margin-left: var(--space-3);
+}
+#deleteFolder .notice {
+    max-width: var(--popover-form-width);
+    margin-bottom: var(--space-5);
+}
+
+</style>
+<style>
+/* ---------- what is being designed: each --pg-* value is a control's ---------- */
+:root { interpolate-size: allow-keywords; }
+
+#addFolder { width: var(--pg-width); }
+#addFolder .where { margin: 0 0 var(--space-4); color: var(--theme-neutral-3); }
+#addFolder .where strong { color: var(--theme-neutral-4); font-weight: var(--font-weight-semibold); }
+
+/* A field's row: what stands before it, the field, what stands after it, and its error on a line of its own */
+#addFolder .name-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }
+#addFolder .name-row + .name-row { margin-top: var(--pg-gap); }
+#addFolder .name-row input { flex: 1 1 0; min-width: 0; }
+#addFolder .name-row div.error { flex: 1 0 100%; }
+#addFolder .lead { flex: 0 0 var(--space-6); text-align: center; color: var(--theme-neutral-3); font-variant-numeric: tabular-nums; }
+#addFolder .name-row.filled .lead { color: var(--theme-neutral-4); }
+#addFolder .name-row:has(.lead) div.error { padding-left: calc(var(--space-6) + var(--space-4)); }
+#addFolder .return-mark { position: absolute; right: var(--space-4); padding: var(--space-1) var(--space-3); border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3); border-radius: var(--radius-small); color: var(--theme-neutral-3); font: inherit; font-size: var(--font-size-small); line-height: 1; pointer-events: none; }
+#addFolder .name-row:has(.return-mark) input { padding-right: var(--space-9); }
+
+#addFolder.toned input::placeholder { color: var(--theme-neutral-3); }
+
+#addFolder.compact input { padding: var(--space-3) var(--space-4); font-size: var(--font-size-base); }
+
+/* An added field that is empty recedes until it is typed in */
+#addFolder.recede .name-row.extra:not(.filled) input:not(:focus-visible, .pg-focus, .error) { border: var(--border-hairline-dashed) var(--dashed-border-color); background: none; }
+
+/* The fields as one box: its edge and ring are the box's, and the row typed in is tinted */
+#addFolder .names.joined { border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25); border-radius: var(--radius-small); background: var(--field-background-color); overflow: hidden; }
+#addFolder .names.joined .name-row + .name-row { margin-top: 0; border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25); }
+#addFolder .names.joined .name-row input { border: 0; border-radius: 0; background: none; box-shadow: none; }
+#addFolder .names.joined .lead { margin-left: var(--space-4); margin-right: calc(-1 * var(--space-4)); }
+#addFolder .names.joined .name-row > button { margin: var(--space-2); }
+#addFolder .names.joined div.error { margin: 0; padding: 0 var(--space-5) var(--space-3); }
+#addFolder.compact .names.joined div.error { padding-left: var(--space-4); }
+#addFolder .names.joined .name-row:has(.lead) div.error { padding-left: calc(var(--space-6) + var(--space-4) + var(--space-5)); }
+#addFolder.compact .names.joined .name-row:has(.lead) div.error { padding-left: calc(var(--space-6) + 2 * var(--space-4)); }
+#addFolder .names.joined:has(:focus-visible, .pg-focus) { border-color: var(--theme-accent); box-shadow: var(--field-focus-shadow); }
+#addFolder .names.joined .name-row:not(:only-child):has(input:not(.error):is(:focus-visible, .pg-focus)) { background: hsl(from var(--theme-accent) h s l / 0.08); }
+#addFolder .names.joined .name-row:has(input.error) { background: hsl(from var(--error-color) h s l / 0.14); }
+
+#addFolder.ring-errors input.error:is(:focus-visible, .pg-focus) { box-shadow: 0 0 0 2px hsl(from var(--error-color) h s l / 0.35) !important; }
+#addFolder.ring-errors .names.joined input.error:is(:focus-visible, .pg-focus) { box-shadow: inset 0 0 0 2px hsl(from var(--error-color) h s l / 0.55) !important; }
+
+/* The error mark without the fill */
+#addFolder.edge-alone input.error { background-color: var(--field-background-color); }
+#addFolder.edge-alone .names.joined .name-row:has(input.error) { background: none; }
+#addFolder.edge-alone .names.joined input.error { background: none; box-shadow: inset var(--border-heavy-width) 0 0 var(--error-color); }
+
+.link-button { padding: 0; border: 0; background: none; color: var(--pg-link-color); font: inherit; font-size: var(--pg-link-size); text-underline-offset: 0.2em; cursor: pointer; }
+.link-button.underline-hover:hover, .link-button.underline-always { text-decoration: underline; }
+.link-button i { margin-right: var(--space-3); font-size: 0.85em; }
+
+#addFolder .more { display: flex; margin-top: var(--pg-link-gap); justify-content: var(--pg-link-side); }
+#addFolder .submit { display: flex; gap: var(--space-3); margin-top: var(--pg-button-gap); justify-content: var(--pg-button-side); }
+#addFolder .submit.full > button { flex: 1; }
+#addFolder .foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--pg-button-gap); }
+#addFolder .foot > div { margin: 0; }
+#addFolder .foot.reversed { flex-direction: row-reverse; }
+
+#addFolder .refused-note { margin: 0; color: var(--error-color); line-height: var(--line-height-text); }
+#addFolder .refused-note.above { margin-bottom: var(--space-4); }
+#addFolder .refused-note.below { margin-top: var(--space-5); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .arriving.fade { animation: pg-fade var(--pg-duration) ease-out backwards; }
+  .arriving.unfold { animation: pg-fade var(--pg-duration) ease-out backwards, pg-unfold var(--pg-duration) ease-out backwards; overflow: clip; }
+  .arriving { animation-delay: calc(var(--i) * 25ms) !important; }
+}
+@keyframes pg-fade { from { opacity: 0; } }
+@keyframes pg-unfold { from { height: 0; margin-top: 0; } }
+</style>
+<style>
+/* ---------- the mock alone ---------- */
+@font-face { font-family: "FA"; font-weight: 900; src: url("data:font/woff2;base64,d09GMgABAAAAAAY8AAwAAAAADQwAAAXrAUsCDAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYGYACBLBEICpEEjVgBNgIkA0YLJgAEIAWDAgcgG2MKUZQuTh/gR0J12wXTMTOu4eG4lQllpel0MzkaD9/283nZ+xllmFT+bReZ8k8hZpGZClgAWUEn+CSc9kgGnv/f37fP/WMnZLNbCQqJagBCFvKsPo2+M07zLm3/S8CTd2gOU+uZOUFEStEs+C545HuFeiVi73nF8NP9Smd2L7qFlvxE/n8/Z2Yz6CoSE7hEuqjC9EASD4hOx3DPYsJQ350BAeg4tKUQBGd8tpn8adyDOaA0VAcA6TjrGzgxZ2MKcxNUN+SrU2tghlY/K+S6cZ0guUcekFI2oDi0B2MPQEksI7aICY6WM+XxAvd/E6Ub6fa6m96od+l9+pU+0f/vvZ9O3/8+9r6oz/c/FYYEwEPlKnP8tT843jnOOy5zXOyYzpgYrWGug7/BVs/rdbos9SmEpgQyDKBg1hWegCYHUTdhsiwHhGBG1VopboGgMAHSm9kv5UPH0g70BDtrmmZoW4OOdaU5FXcwO2rWXqw1S2sdaWv8j0zYvtZqNchgh8Rx/k1gHgqUYx2zJIV5KkAes3qtVfenmQ5Tro9jHerdAsf50yGTTIcXY1zHqTXQdYrr+GimDyffmsih48f5lvFk8FQfPh9t1aT6bll6CS/wmd5pGfq6yOBNzqFj6r2XAV0JV0VytBwrk7V0g8PEBkShTIVbUgLFtjTOLrrcLjJXOwxxUZlpo1WJnDZm77GwgC/gJT3X/7AaSTH6zjV37w64JfE0eZMp5xzFodD5CU1MLr/qljZ62ZHSgKpVdHlobVK6qn41ByFkDDJitJRRxPmxFfqtf+EfWG21imJr8kxxLuE6pomDEj6MU0+VVkXZS+3NraXrhAxUuQId56ngpQSKzAsU/pnAIDCdZFz+G40ZK+3adAw7r1sSLKq6C59foZzOYh7+4y/9m/5CkdKaHwLVZRzgBH7rtPbKr2Ydz+Va5YMDusHO4SZe1zcoYoEkTkUznIrv5u++qWmo4U/aHlV1Va9uZ4cZzD8pE9zRDxVzcEKgYWgrJXmWQlX4khPclbbefT/Nqm3rLsmdqqvrNOxwhnlw8HCzlznjXBtN3a9m9VlZxTvAuyNHjPICc/f+qy4mzcyG4pXC5LJXnG0ukHNzRDwBi5SwOT6yeeZA42xx6tRXfknvpy1Y+HFz65lul2zf1pecyQw3bh13+9vSTtti8fWZPj4sdUjDY1vY9hb467Fc4oqhdWt0zNFRnaoT6kjdxo2viaDi9E31Ch7OTIZslxTjDhIbPAsRFseGiXO9R6qz4BzfXkmTIj9O8XdeVZKYKLp6VZKkJOIWA3VT9FIzacxju7PGDnLBe18twRncDaUXB2bMEFhhhl4gwuCix+wKWTT+zyQ7XUnJhGMDnPTk+5dHCg5r7NeUBuBq44fRtTiwNNI+M6C0Gq/+H+dbXRpgj4r8sBofUJoZJE12VF29SzC2hQ8zVQsssXTwbGBhlteuWP42YuCj+R+VTjg2G7ZXmw/M2sZ0MS2zGp10mzpD7EldcP3efguGNh6cP19UdCUZwc0tjvc9GZH8nGAZSePSiAyT55z1ZG0v2c6QGLqzj/ze+x3L10q4Ij6Zu1RvllxOKjoslv7++Sfqx/fDociuGMtqtefGICu+vX37znbeiruxrlbHWLoanW0+PIETPhvWlftOCl+X8IREnJaJFgkJG8xcAFyUMlgpcuC1qFxmAEjXFMghTsaRaH6AOfFySVJBRaFEIjAkjhehG9xgmfEYAZRK6W52Z9uXMzHfWthSAAA8b0AOnxIoPRun1Vq5D0BD8SH4y7uhOqYgGP9/GmylJOllVYKPIJm5PqkDEFZJPInj0wz4+o4aRkR3a+EBA2ShciZwGKqiBBlipv4Xi+F8IYyQfIUN1fkmUuiYbcbLNyeN4+9lQQB/IZl2Ohiki0bqaaAHDEc1RjBptNOmbZtIP7V0d6QVT8rmw4R6kq4w9GRavaqFRmpC0+1P/K11AZgIRpj4gjHVPkJEficZK+krSZeONbJw1JjYjEbv8TpTaE50/W0yDqVJL/AGAAAA") format("woff2"); }
+.fas { display: inline-block; font-family: "FA"; font-weight: 900; font-style: normal; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; }
+.fa-plus::before { content: "\f067"; } .fa-folder::before { content: "\f07b"; } .fa-folder-plus::before { content: "\f65e"; } .fa-folder-minus::before { content: "\f65d"; }
+.fa-images::before { content: "\f302"; } .fa-users::before { content: "\f0c0"; } .fa-map-marker-alt::before { content: "\f3c5"; } .fa-search::before { content: "\f002"; }
+.fa-chevron-up::before { content: "\f077"; } .fa-inbox::before { content: "\f01c"; } .fa-plus-square::before { content: "\f0fe"; } .fa-sliders-h::before { content: "\f1de"; }
+.fa-trash::before { content: "\f1f8"; } .fa-cog::before { content: "\f013"; } .fa-user-circle::before { content: "\f2bd"; } .fa-caret-down::before { content: "\f0d7"; }
+button { font-family: inherit; }
+nav, #explorerHeader { user-select: none; }
+nav a, [role="tab"]:not([aria-selected="true"]) { pointer-events: none; }
+
+/* A field keeps its focused look while the focus is on the playground's controls */
+input.pg-focus { outline: none; border-color: var(--theme-accent) !important; box-shadow: var(--field-focus-shadow) !important; }
+form input.error.pg-focus { border-color: var(--error-color) !important; box-shadow: none !important; }
+#addFolder .names.joined input.pg-focus { box-shadow: none !important; }
+#addFolder.edge-alone .names.joined input.error.pg-focus { box-shadow: inset var(--border-heavy-width) 0 0 var(--error-color) !important; }
+
+.mock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-4); padding: var(--space-6); }
+.mock-grid div { aspect-ratio: 4 / 3; border-radius: var(--radius); box-shadow: var(--soft-shadow); }
+
+#board { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: var(--space-5); background: var(--theme-neutral-2); display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--space-5); }
+#board[hidden] { display: none; }
+#board > div { display: grid; align-content: start; row-gap: var(--space-6); }
+#board figure { margin: 0; display: grid; align-content: start; row-gap: var(--space-4); }
+#board figcaption { color: var(--theme-neutral-3); font-size: var(--font-size-small); }
+#popoverDialog.specimen:not(:popover-open) { position: static; display: grid; grid-template-rows: auto 1fr; margin: 0; opacity: 1; transition: none; color: var(--theme-neutral-4); }
+</style>
+</head>
+<body class="index">
+<nav>
+  <div class="brand"><a href="#"><i class="fas fa-chevron-up"></i><span>Altitude</span></a></div>
+  <div class="menu repository" aria-current="page"><a href="#">Browse</a></div>
+  <div class="search"><form role="search" onsubmit="return false"><i class="fas fa-search"></i><input type="search" placeholder="quick search" aria-label="Quick search" tabindex="-1"><button type="button" class="filters" tabindex="-1" aria-label="Advanced search"><i class="fas fa-sliders-h"></i></button></form></div>
+  <div class="menu triage"><a href="#"><i class="fas fa-inbox"></i><span><span class="label">Triage</span><span class="count">38</span></span></a></div>
+  <div class="menu import"><a href="#"><i class="fas fa-plus-square"></i><span class="label">Import</span></a></div>
+  <div class="menu settings"><a href="#"><i class="fas fa-cog"></i><span class="label">Settings</span></a></div>
+  <div class="menu trashbin"><a href="#"><i class="fas fa-trash"></i><span><span class="label">Trash</span><span class="count">12</span></span></a></div>
+</nav>
+<main>
+  <dialog id="popoverDialog" popover="auto" tabindex="-1" aria-labelledby="popoverTitle">
+    <div class="popover-toolbar">
+      <div class="modal-title" id="popoverTitle"></div>
+      <button type="button" class="close-modal" aria-label="Close">&times;</button>
+    </div>
+    <div id="popoverContent"></div>
+  </dialog>
+  <div id="explorer">
+    <div id="explorerViews">
+      <div id="explorerHeader">
+        <div role="tablist">
+          <a role="tab" aria-selected="true"><i class="fas fa-folder"></i> Folders</a>
+          <a role="tab" aria-selected="false"><i class="fas fa-images"></i> Albums</a>
+          <a role="tab" aria-selected="false"><i class="fas fa-users"></i> People</a>
+          <a role="tab" aria-selected="false"><i class="fas fa-map-marker-alt"></i> Locations</a>
+        </div>
+      </div>
+      <div id="explorerPanelContent" role="tabpanel" class="tab-content">
+        <div id="folderActions"><button type="button" id="addFolderBtn" class="action-button small" style="anchor-name: --addFolderBtn"><i class="fas fa-plus" aria-hidden="true"></i><span>Add folder</span></button></div>
+        <div id="rootFolderList" class="folder-list"></div>
+      </div>
+    </div>
+  </div>
+  <div id="explorerDivider" class="divider"></div>
+  <div id="content" class="repository"><div class="mock-grid"></div></div>
+</main>
+<footer></footer>
+<div id="board" hidden></div>
+
+<script>
+const MAX_FIELDS = 5
+const ERR = {
+  required: "This field is required",
+  exists: "Folder name already exists at this level",
+  repeated: "This name is already in the list",
+}
+const ROOT = "root"
+const popoverEl = document.getElementById("popoverDialog")
+const contentEl = document.getElementById("popoverContent")
+const panelEl = document.getElementById("explorerPanelContent")
+
+let look = null // what the controls say
+let scene = null // which dialog is on show, and from where
+let model = null // what the form holds
+let tree = null
+let expanded = null
+let triggerId = null
+
+const tell = (message) => parent.postMessage(message, "*")
+const el = (tag, className, text) => {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+// ---------- the folders ----------
+
+function freshTree() {
+  const folder = (name, count, children = [], state = "live") => ({ id: name.toLowerCase().replace(/\W+/g, "-"), name, count, children, state })
+  return {
+    id: ROOT, name: "/", state: "live",
+    children: [
+      folder("Archive", 312, [folder("Negatives", 140), folder("Slides", 172)]),
+      folder("Birthdays", 41), folder("Concerts", 66),
+      folder("Family", 128, [folder("Grandparents", 22), folder("School", 36)]),
+      folder("Garden", 17), folder("House", 33), folder("Macro", 58), folder("Pets", 91), folder("Portraits", 74), folder("Recipes", 9),
+      folder("Scans", 203), folder("Street", 119), folder("Theatre", 12),
+      folder("Trips", 486, [folder("Iceland", 164), folder("Lisbon", 97)]),
+      folder("Wallpapers", 20), folder("Weddings", 245), folder("Winter", 31), folder("Work", 55),
+      // Neither is listed: one is in the Trash, and Browse hides the other
+      folder("Scans 2019", 0, [], "deleted"), folder("Inbox", 14, [], "triaged"),
+    ],
+  }
+}
+const nameKey = (name) => name.trim().normalize("NFC").toLowerCase()
+const listed = (folder) => folder.children.filter((child) => child.state === "live").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+function find(id, from = tree) {
+  if (from.id === id) return from
+  for (const child of from.children) {
+    const found = find(id, child)
+    if (found) return found
+  }
+  return null
+}
+
+function renderTree() {
+  const host = document.getElementById("rootFolderList")
+  host.replaceChildren(renderFolder(tree, 0))
+}
+
+function renderFolder(folder, depth) {
+  const isRoot = depth === 0
+  const isOpen = isRoot || expanded.has(folder.id)
+  const children = listed(folder)
+  const folderEl = el("div", isRoot ? "folder root" : "folder")
+  folderEl.style.setProperty("--depth", depth)
+  if (isOpen && children.length > 0) folderEl.dataset.expanded = "true"
+
+  const controlsEl = el("div", "controls")
+  controlsEl.append(buildMenu(folder, isRoot))
+  if (isRoot) {
+    controlsEl.append(el("i", "fas fa-folder folder-icon"))
+  } else {
+    controlsEl.append(el("span", "trace"))
+    const expandEl = el("button", "expand-ctrl")
+    expandEl.type = "button"
+    expandEl.setAttribute("aria-label", `Subfolders of ${folder.name}`)
+    expandEl.append(el("i", `fas ${children.length === 0 ? "fa-folder" : isOpen ? "fa-folder-minus" : "fa-folder-plus"} folder-icon`))
+    expandEl.addEventListener("click", () => {
+      expanded.has(folder.id) ? expanded.delete(folder.id) : expanded.add(folder.id)
+      renderTree()
+    })
+    controlsEl.append(expandEl)
+  }
+  controlsEl.append(el("span", "folder-name", folder.name))
+  if (!isRoot) controlsEl.append(el("span", "asset-count", folder.count > 0 ? `(${folder.count})` : ""))
+  folderEl.append(controlsEl)
+
+  const childrenEl = el("div", "children")
+  if (!isOpen || children.length === 0) childrenEl.style.display = "none"
+  else children.forEach((child) => childrenEl.append(renderFolder(child, depth + 1)))
+  folderEl.append(childrenEl)
+  return folderEl
+}
+
+function buildMenu(folder, isRoot) {
+  const cellEl = el("div", "menu-ctrl")
+  const btnEl = el("button", "menu-trigger", "⋯")
+  btnEl.type = "button"
+  btnEl.id = `folderMenuCtrl-${folder.id}`
+  btnEl.style.anchorName = `--${btnEl.id}`
+  btnEl.setAttribute("aria-label", `Actions for folder ${isRoot ? "Root" : folder.name}`)
+  const menuEl = el("div", "context-menu")
+  menuEl.popover = "auto"
+  menuEl.tabIndex = -1
+  btnEl.popoverTargetElement = menuEl
+  const actionsEl = el("div", "actions")
+  const action = (label, run) => {
+    const actionEl = el("button", "", label)
+    actionEl.type = "button"
+    actionEl.addEventListener("click", () => { menuEl.hidePopover(); run?.() })
+    actionsEl.append(actionEl)
+  }
+  if (!isRoot) {
+    action("Search here")
+    actionsEl.append(el("hr"))
+  }
+  action("Add folder", () => openByHand(btnEl.id, folder.id))
+  if (!isRoot) {
+    action("Rename")
+    action("Delete")
+  }
+  menuEl.append(actionsEl)
+  menuEl.addEventListener("toggle", (event) => {
+    if (event.newState !== "open") return
+    const box = btnEl.getBoundingClientRect()
+    menuEl.style.left = `${box.left}px`
+    menuEl.style.top = `${Math.min(box.bottom, innerHeight - menuEl.offsetHeight - 10)}px`
+    actionsEl.querySelector("button").focus()
+  })
+  cellEl.append(btnEl, menuEl)
+  return cellEl
+}
+
+// ---------- the form ----------
+
+const emptyModel = (parentId) => ({ parentId, names: Array(MAX_FIELDS).fill(""), isMany: false, errors: {}, focus: 0 })
+
+function modelOf(step, parentId) {
+  const base = emptyModel(parentId)
+  const taken = listed(find(parentId)).at(-5)?.name ?? listed(find(parentId))[0]?.name
+  if (step === "many") return { ...base, isMany: true, names: ["Norway 2024", "Oslo", "", "", ""], focus: 2 }
+  if (step === "refused") {
+    const names = taken ? ["Norway 2024", taken, "norway 2024", "Oslo", ""] : ["Norway 2024", "norway 2024", "Oslo", "", ""]
+    const made = { ...base, isMany: true, names }
+    made.errors = refusalsOf(made)
+    made.focus = Number(Object.keys(made.errors)[0] ?? 0)
+    return made
+  }
+  return base
+}
+
+/** How many fields are on show: all five at once, or one past the last one filled */
+function shownOf(it) {
+  if (!it.isMany) return 1
+  if (look.arrive === "together") return MAX_FIELDS
+  return Math.min(MAX_FIELDS, Math.max(2, it.names.findLastIndex((name) => name.trim()) + 2, it.shown ?? 0))
+}
+
+/** What the server answers each name: the rules of the plan's Group 3 */
+function refusalsOf(it) {
+  const errors = {}
+  const seen = new Set()
+  const parentFolder = find(it.parentId)
+  it.names.forEach((name, i) => {
+    const key = nameKey(name)
+    if (!key) {
+      if (i === 0) errors[i] = ERR.required
+      return
+    }
+    if (seen.has(key)) errors[i] = ERR.repeated
+    else if (parentFolder.children.some((child) => child.state === "live" && nameKey(child.name) === key)) errors[i] = ERR.exists
+    seen.add(key)
+  })
+  return errors
+}
+
+const placeholderOf = (i) => {
+  if (i === 0) return "New folder name"
+  return { same: "New folder name", numbered: `Folder name ${i + 1}`, optional: "Optional", none: " " }[look.placeholder]
+}
+
+const filledCount = (it) => it.names.filter((name) => name.trim()).length
+
+function buttonLabel(it) {
+  if (look.label === "add") return "Add"
+  if (!it.isMany) return "Add folder"
+  const count = filledCount(it)
+  if (look.label === "count" && count > 0) return `Add ${count} folder${count === 1 ? "" : "s"}`
+  return "Add folders"
+}
+
+function buildField(it, i) {
+  const rowEl = el("div", "name-row")
+  rowEl.classList.toggle("extra", i > 0)
+  rowEl.classList.toggle("filled", it.names[i].trim() !== "")
+  rowEl.style.setProperty("--i", i - 1)
+  if (look.lead === "number" && it.isMany) rowEl.append(el("span", "lead", i + 1))
+  if (look.lead === "folder") rowEl.append(el("i", "fas fa-folder lead"))
+
+  const inputEl = el("input", it.errors[i] ? "error" : "")
+  inputEl.type = "text"
+  inputEl.name = i === 0 ? "name" : `name${i + 1}`
+  inputEl.autocomplete = "off"
+  inputEl.maxLength = 250
+  inputEl.placeholder = placeholderOf(i)
+  inputEl.setAttribute("aria-label", i === 0 ? "Folder name" : `Folder name ${i + 1}`)
+  inputEl.value = it.names[i]
+  rowEl.append(inputEl)
+
+  if (!it.isMany && look.submit === "hint") rowEl.append(el("kbd", "return-mark", "⏎"))
+  if (!it.isMany && look.submit === "inline") rowEl.append(buildSubmit(it))
+  if (it.errors[i]) rowEl.append(el("div", "error", it.errors[i]))
+  return rowEl
+}
+
+function buildSubmit(it) {
+  const btnEl = el("button", look.buttonColor === "accent" ? "action-button primary" : "action-button", buttonLabel(it))
+  btnEl.type = "submit"
+  return btnEl
+}
+
+function buildForm(it) {
+  const formEl = el("form")
+  formEl.id = "addFolder"
+  formEl.action = "#"
+  formEl.noValidate = true
+  formEl.classList.toggle("compact", look.size === "compact")
+  formEl.classList.toggle("recede", look.recede && look.set === "apart")
+  formEl.classList.toggle("toned", look.tone)
+  formEl.classList.toggle("edge-alone", look.mark === "edge")
+  formEl.classList.toggle("ring-errors", look.errorFocus)
+
+  if (look.where) {
+    const whereEl = el("p", "where")
+    const parentFolder = find(it.parentId)
+    if (it.parentId === ROOT) whereEl.append("In the root folder")
+    else whereEl.append("In ", el("strong", "", parentFolder.name))
+    formEl.append(whereEl)
+  }
+
+  const refused = Object.keys(it.errors).length
+  const noteEl = () => {
+    const note = el("p", `refused-note ${look.note}`, `Nothing was added: ${refused === 1 ? "1 name is" : `${refused} names are`} refused.`)
+    note.setAttribute("role", "alert")
+    return note
+  }
+  const hasNote = it.isMany && refused > 0
+  if (hasNote && look.note === "above") formEl.append(noteEl())
+
+  const namesEl = el("div", look.set === "joined" ? "names joined" : "names")
+  for (let i = 0; i < shownOf(it); i++) namesEl.append(buildField(it, i))
+  formEl.append(namesEl)
+
+  if (hasNote && look.note === "below") formEl.append(noteEl())
+
+  let moreEl = null
+  if (!it.isMany) {
+    moreEl = el("div", "more")
+    const linkEl = el("button", `link-button underline-${look.underline}`)
+    linkEl.type = "button"
+    if (look.linkIcon) linkEl.append(el("i", "fas fa-plus"))
+    linkEl.append(look.linkText || "Add multiple")
+    moreEl.append(linkEl)
+  }
+  let submitEl = null
+  if (it.isMany || look.submit === "below") {
+    submitEl = el("div", look.buttonSide === "full" ? "submit full" : "submit")
+    submitEl.append(buildSubmit(it))
+    if (look.cancel) {
+      const cancelEl = el("button", "action-button cancel", "Cancel")
+      cancelEl.type = "button"
+      submitEl.append(cancelEl)
+    }
+  }
+  // The link and the button share a line where each has a side of its own
+  const sides = [look.linkSide, look.buttonSide]
+  if (moreEl && submitEl && sides.includes("left") && sides.includes("right")) {
+    const footEl = el("div", look.linkSide === "right" ? "foot reversed" : "foot")
+    footEl.append(moreEl, submitEl)
+    formEl.append(footEl)
+  } else {
+    if (moreEl) formEl.append(moreEl)
+    if (submitEl) formEl.append(submitEl)
+  }
+  return formEl
+}
+
+/** The dialog as it is in the app today, after views/htmx/add_folder_dialog.scala.html */
+function buildTodayForm() {
+  const formEl = el("form")
+  formEl.innerHTML = `<div><input type="text" class="pg-focus" autocomplete="off" aria-label="Folder name" placeholder="New folder name"></div>`
+  return formEl
+}
+
+const titleOf = (it) => (it.isMany && look.plural ? "Add folders" : "Add folder")
+
+// ---------- the dialog, live ----------
+
+const inputs = () => Array.from(contentEl.querySelectorAll(".name-row input"))
+
+function readNames() {
+  inputs().forEach((inputEl, i) => { model.names[i] = inputEl.value })
+}
+
+/** Takes the real focus only for what is done in the mock, so a control of the playground keeps its own */
+function placeFocus(isByHand) {
+  const target = inputs()[Math.min(model.focus, inputs().length - 1)]
+  contentEl.querySelectorAll(".pg-focus").forEach((inputEl) => inputEl.classList.remove("pg-focus"))
+  if (isByHand) target?.focus()
+  else target?.classList.add("pg-focus")
+}
+
+function renderForm({ isByHand = false, arrivingFrom = null } = {}) {
+  document.getElementById("popoverTitle").textContent = titleOf(model)
+  const formEl = buildForm(model)
+  contentEl.replaceChildren(formEl)
+  if (arrivingFrom !== null) arrive(Array.from(formEl.querySelectorAll(".name-row")).slice(arrivingFrom).concat(formEl.querySelector(".submit") ?? []))
+  placeFocus(isByHand)
+}
+
+function arrive(els) {
+  if (look.motion === "none") return
+  els.forEach((node) => {
+    node.classList.add("arriving", look.motion)
+    node.addEventListener("animationend", () => node.classList.remove("arriving", look.motion), { once: true })
+  })
+}
+
+function showDialog(anchorId, isByHand) {
+  triggerId = anchorId
+  popoverEl.style.positionAnchor = `--${anchorId}`
+  renderForm()
+  if (popoverEl.matches(":popover-open")) popoverEl.hidePopover()
+  popoverEl.showPopover({ source: document.getElementById(anchorId) })
+  placeFocus(isByHand)
+}
+
+function openByHand(anchorId, parentId) {
+  model = emptyModel(parentId)
+  showDialog(anchorId, true)
+  tell({ type: "step", step: "one" })
+  tell({ type: "status", text: "" })
+}
+
+/** Opens the dialog the playground asks for, over folders as they were at first */
+function openScene() {
+  tree = freshTree()
+  expanded = new Set(["trips"])
+  renderTree()
+  const parentId = { button: ROOT, row: "trips", low: "work" }[scene.from]
+  const anchorId = scene.from === "button" ? "addFolderBtn" : `folderMenuCtrl-${parentId}`
+  panelEl.scrollTop = scene.from === "low" ? panelEl.scrollHeight : 0
+  if (scene.from === "row") document.getElementById(anchorId).scrollIntoView({ block: "center" })
+  model = modelOf(scene.step, parentId)
+  showDialog(anchorId, false)
+}
+
+function addFields() {
+  readNames()
+  model.isMany = true
+  model.errors = {}
+  const firstEmpty = model.names.findIndex((name) => !name.trim())
+  model.focus = firstEmpty === -1 ? 1 : firstEmpty
+  renderForm({ isByHand: true, arrivingFrom: 1 })
+  tell({ type: "step", step: "many" })
+}
+
+const inWords = (names) => new Intl.ListFormat("en").format(names.map((name) => `"${name}"`))
+
+function submit() {
+  readNames()
+  model.shown = inputs().length
+  model.errors = refusalsOf(model)
+  const refused = Object.keys(model.errors)
+  if (refused.length > 0) {
+    model.focus = Number(refused[0])
+    renderForm({ isByHand: true })
+    tell({ type: "step", step: model.isMany ? "refused" : "one" })
+    tell({ type: "status", text: `Refused, so no folder was added: ${refused.length} of ${Math.max(1, filledCount(model))} ${filledCount(model) > 1 ? "names" : "name"}.` })
+    return
+  }
+  const parentFolder = find(model.parentId)
+  const outcome = { added: [], deleted: [], triaged: [] }
+  model.names.map((name) => name.trim()).filter(Boolean).forEach((name) => {
+    const held = parentFolder.children.find((child) => nameKey(child.name) === nameKey(name))
+    if (held) {
+      outcome[held.state].push(held.name)
+      held.state = "live"
+    } else {
+      outcome.added.push(name)
+      parentFolder.children.push({ id: `new-${Date.now()}-${name.replace(/\W+/g, "-")}`, name, count: 0, children: [], state: "live" })
+    }
+  })
+  expanded.add(parentFolder.id)
+  popoverEl.hidePopover()
+  renderTree()
+  document.getElementById(triggerId)?.focus()
+  const said = []
+  if (outcome.added.length) said.push(`Added ${inWords(outcome.added)}. The app says nothing: the tree shows it.`)
+  if (outcome.deleted.length) said.push(`Restored ${inWords(outcome.deleted)} from the Trash, empty.`)
+  if (outcome.triaged.length) said.push(`The snackbar would say: Triaged folder${outcome.triaged.length > 1 ? "s" : ""} ${inWords(outcome.triaged)} already existed and ${outcome.triaged.length > 1 ? "are" : "is"} now in Browse.`)
+  tell({ type: "status", text: said.join(" ") })
+}
+
+document.getElementById("addFolderBtn").addEventListener("click", () => openByHand("addFolderBtn", ROOT))
+contentEl.addEventListener("click", (event) => { if (event.target.closest(".cancel")) popoverEl.hidePopover() })
+popoverEl.querySelector(".close-modal").addEventListener("click", () => popoverEl.hidePopover())
+popoverEl.addEventListener("toggle", (event) => { if (event.newState === "closed" && !popoverEl.matches(":popover-open")) tell({ type: "step", step: null }) })
+contentEl.addEventListener("click", (event) => { if (event.target.closest(".link-button")) addFields() })
+contentEl.addEventListener("submit", (event) => { event.preventDefault(); submit() })
+
+contentEl.addEventListener("input", (event) => {
+  const rows = Array.from(contentEl.querySelectorAll(".name-row"))
+  event.target.closest(".name-row").classList.toggle("filled", event.target.value.trim() !== "")
+  readNames()
+  const submitBtn = contentEl.querySelector("button[type=submit]")
+  if (submitBtn) submitBtn.textContent = buttonLabel(model)
+  // One by one: the next field comes as the last one is typed in
+  if (model.isMany && look.arrive === "grow" && rows.length < MAX_FIELDS && rows.at(-1).contains(event.target) && event.target.value.trim()) {
+    const rowEl = buildField(model, rows.length)
+    rowEl.style.setProperty("--i", 0)
+    rows.at(-1).after(rowEl)
+    arrive([rowEl])
+  }
+})
+
+contentEl.addEventListener("paste", (event) => {
+  const lines = event.clipboardData.getData("text").split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (!look.paste || lines.length < 2) return
+  event.preventDefault()
+  readNames()
+  const first = inputs().indexOf(event.target)
+  const room = MAX_FIELDS - first
+  lines.slice(0, room).forEach((line, i) => { model.names[first + i] = line })
+  model.focus = Math.min(MAX_FIELDS, first + lines.length) - 1
+  const before = inputs().length
+  model.isMany = true
+  renderForm({ isByHand: true, arrivingFrom: before })
+  tell({ type: "step", step: "many" })
+  tell({ type: "status", text: lines.length > room ? `The list had ${lines.length} names, and only the first ${room} fit.` : `${lines.length} names filled in.` })
+})
+
+contentEl.addEventListener("focusin", (event) => {
+  contentEl.querySelectorAll(".pg-focus").forEach((inputEl) => inputEl.classList.remove("pg-focus"))
+  const index = inputs().indexOf(event.target)
+  if (index >= 0) model.focus = index
+})
+addEventListener("blur", () => {
+  if (popoverEl.matches(":popover-open")) inputs()[model.focus]?.classList.add("pg-focus")
+})
+
+// ---------- every state, side by side ----------
+
+function renderBoard() {
+  tree = freshTree()
+  const parentId = scene.from === "button" ? ROOT : "trips"
+  const specimen = (caption, title, formEl, focus) => {
+    const figureEl = el("figure")
+    const dialogEl = el("dialog", "specimen")
+    dialogEl.id = "popoverDialog"
+    dialogEl.open = true
+    dialogEl.inert = true
+    dialogEl.innerHTML = `<div class="popover-toolbar"><div class="modal-title"></div><button type="button" class="close-modal">&times;</button></div><div id="popoverContent"></div>`
+    dialogEl.querySelector(".modal-title").textContent = title
+    dialogEl.querySelector("#popoverContent").append(formEl)
+    if (focus !== undefined) formEl.querySelectorAll(".name-row input")[focus]?.classList.add("pg-focus")
+    figureEl.append(el("figcaption", "", caption), dialogEl)
+    return figureEl
+  }
+  const state = (caption, step) => {
+    const it = modelOf(step, parentId)
+    return specimen(caption, titleOf(it), buildForm(it), it.focus)
+  }
+  const firstColumnEl = el("div")
+  firstColumnEl.append(specimen("Today", "Add folder", buildTodayForm()), state("One field", "one"))
+  document.getElementById("board").replaceChildren(firstColumnEl, state("Several fields", "many"), state("Refused", "refused"))
+}
+
+// ---------- from the playground ----------
+
+function applyLook() {
+  const sides = { left: "flex-start", center: "center", right: "flex-end", full: "stretch" }
+  const values = {
+    "--pg-width": `${look.width}rem`,
+    "--pg-gap": `var(--${look.gap})`,
+    "--pg-link-gap": `var(--${look.linkGap})`,
+    "--pg-link-size": `var(--font-size-${look.linkSize})`,
+    "--pg-link-color": `var(--${{ link: "theme-primary-text", accent: "theme-accent", muted: "theme-neutral-3" }[look.linkColor]})`,
+    "--pg-link-side": sides[look.linkSide],
+    "--pg-button-side": sides[look.buttonSide],
+    "--pg-button-gap": `var(--${look.buttonGap})`,
+    "--pg-duration": `${look.duration}ms`,
+  }
+  Object.entries(values).forEach(([name, value]) => document.documentElement.style.setProperty(name, value))
+}
+
+addEventListener("message", ({ data }) => {
+  if (data?.type !== "show") return
+  look = data.look
+  scene = data.scene
+  applyLook()
+  document.documentElement.dataset.theme = scene.theme
+  document.documentElement.style.colorScheme = scene.theme
+  const isBoard = scene.view === "board"
+  document.getElementById("board").hidden = !isBoard
+  document.getElementById("board").replaceChildren()
+  if (isBoard) {
+    popoverEl.hidePopover()
+    renderBoard()
+  } else if (data.isNewScene || !popoverEl.matches(":popover-open")) {
+    openScene()
+  } else {
+    readNames()
+    renderForm({ arrivingFrom: data.isReplay && model.isMany ? 1 : null })
+  }
+  tell({ type: "shown" })
+})
+
+document.querySelector(".mock-grid").innerHTML = Array.from({ length: 60 }, (_, i) => {
+  const hue = (i * 47) % 360
+  return `<div style="background: linear-gradient(${(i * 31) % 180}deg, hsl(${hue} 22% ${34 + (i % 4) * 6}%), hsl(${(hue + 40) % 360} 26% ${52 + (i % 3) * 7}%))"></div>`
+}).join("")
+
+tell({ type: "ready" })
+<\/script>
+</body>
+</html>
+</script>
+
+<script>
+"use strict"
+
+// ---------- what can be chosen ----------
+
+const STEPS = ["space-1", "space-2", "space-3", "space-4", "space-5", "space-6", "space-7"]
+/** With one field, the link and the button share a line where each has a side of its own */
+const sharesLine = (s) => s.submit === "below" && [s.linkSide, s.buttonSide].sort().join() === "left,right"
+const SIDES = [["left", "Left"], ["center", "Center"], ["right", "Right"]]
+
+/** `departs` says where a choice goes against the plan. The first group opens with the page. */
+const GROUPS = [
+  ["One field", [
+    { key: "submit", label: "Submitted by", type: "seg", stack: true,
+      options: [["return", "Return alone, as today"], ["hint", "Return, with a ⏎ mark in the field"], ["inline", "An Add button beside the field"], ["below", "An Add button below"]],
+      departs: (v) => ["inline", "below"].includes(v) && "The plan leaves the one field without a button." },
+    { key: "where", label: "Say which folder it goes in", type: "toggle" },
+  ]],
+  ["The link", [
+    { key: "linkText", label: "Words", type: "text", departs: (v) => v !== "Add multiple" && "The plan words it “Add multiple”." },
+    { key: "linkColor", label: "Color", type: "seg", options: [["link", "Link blue"], ["accent", "Accent"], ["muted", "Muted"]] },
+    { key: "underline", label: "Underline", type: "seg", options: [["hover", "On hover"], ["always", "Always"], ["never", "Never"]] },
+    { key: "linkSize", label: "Size", type: "seg", options: [["small", "Small"], ["base", "Base"]] },
+    { key: "linkSide", label: "Side", type: "seg", options: SIDES },
+    { key: "linkGap", label: "Below the field by", type: "steps", when: (s) => !sharesLine(s) },
+    { key: "linkIcon", label: "Plus before the words", type: "toggle" },
+  ]],
+  ["The fields", [
+    { key: "arrive", label: "A click on the link brings", type: "seg", stack: true,
+      options: [["together", "4 more fields at once"], ["grow", "One more, then the next as you type"]],
+      departs: (v) => v === "grow" && "The plan adds all 4 at once. The limit of 5 stays." },
+    { key: "set", label: "Set as", type: "seg", options: [["apart", "Separate fields"], ["joined", "One box"]] },
+    { key: "gap", label: "Apart by", type: "steps", when: (s) => s.set === "apart" },
+    { key: "size", label: "Size", type: "seg", options: [["today", "As today"], ["compact", "Compact"]] },
+    { key: "lead", label: "Before each field", type: "seg", options: [["none", "Nothing"], ["number", "Number"], ["folder", "Folder icon"]] },
+    { key: "placeholder", label: "Placeholder of the added ones", type: "seg",
+      options: [["same", "New folder name"], ["numbered", "Folder name 2"], ["optional", "Optional"], ["none", "None"]] },
+    { key: "tone", label: "Placeholders in the text gray, as in Move to folder", type: "toggle" },
+    { key: "recede", label: "Added fields recede while empty", type: "toggle", when: (s) => s.set === "apart" },
+    { key: "paste", label: "A pasted list fills one field per line", type: "toggle", departs: (v) => v && "Not in the plan." },
+  ]],
+  ["The Add button", [
+    { key: "buttonColor", label: "Color", type: "seg", options: [["accent", "Accent"], ["neutral", "Neutral"]] },
+    { key: "buttonSide", label: "Side", type: "seg", options: [...SIDES, ["full", "Full width"]] },
+    { key: "label", label: "Label, with several fields", type: "seg", options: [["add", "Add"], ["folders", "Add folders"], ["count", "Add 3 folders"]],
+      departs: (v) => v !== "add" && "The plan words it “Add”." },
+    { key: "buttonGap", label: "Below the fields by", type: "steps" },
+    { key: "cancel", label: "Cancel beside it, as in New library", type: "toggle" },
+  ]],
+  ["When names are refused", [
+    { key: "mark", label: "The field", type: "seg", options: [["fill", "Filled, as today"], ["edge", "Edge alone"]] },
+    { key: "errorFocus", label: "A ring on the refused field with the focus", type: "toggle" },
+    { key: "note", label: "Say that nothing was added", type: "seg", options: [["none", "No"], ["above", "Above the fields"], ["below", "Below them"]],
+      departs: (v) => v !== "none" && "Not in the plan, which has the errors under the fields alone." },
+  ]],
+  ["The dialog", [
+    { key: "width", label: "Width", type: "range", min: 16, max: 28, step: 0.5, unit: "rem" },
+    { key: "plural", label: "Title becomes “Add folders” with several", type: "toggle" },
+    { key: "motion", label: "The fields arrive", type: "seg", options: [["none", "At once"], ["fade", "Fade in"], ["unfold", "Unfold"]] },
+    { key: "duration", label: "In", type: "range", min: 80, max: 400, step: 10, unit: "ms", when: (s) => s.motion !== "none" },
+  ]],
+]
+
+const DEFAULTS = {
+  submit: "return", where: false,
+  linkText: "Add multiple", linkColor: "link", underline: "hover", linkSize: "base", linkSide: "left", linkGap: "space-4", linkIcon: false,
+  arrive: "together", set: "apart", gap: "space-4", size: "today", lead: "none", placeholder: "same", tone: false, recede: false, paste: false,
+  buttonColor: "accent", buttonSide: "left", label: "add", buttonGap: "space-5", cancel: false,
+  mark: "fill", errorFocus: false, note: "none",
+  width: 20, plural: false, motion: "none", duration: 150,
+}
+
+const PRESETS = {
+  "As planned": {},
+  "Quiet": { linkColor: "muted", linkSize: "small", linkGap: "space-3", set: "joined", size: "compact", buttonColor: "neutral", buttonSide: "right", motion: "fade" },
+  "Like the tree": { where: true, lead: "folder", size: "compact", gap: "space-3", linkIcon: true, linkColor: "muted", arrive: "grow", motion: "unfold" },
+  "Spelled out": { submit: "hint", where: true, linkIcon: true, lead: "number", placeholder: "optional", recede: true, label: "count", buttonSide: "full", note: "above", errorFocus: true, plural: true, motion: "unfold", duration: 180 },
+  "Always a button": { submit: "below", linkSide: "left", buttonSide: "right", cancel: false, plural: true, label: "folders" },
+}
+
+const SCENES = [
+  { key: "view", label: "Show", options: [["app", "In the app"], ["board", "All states"]] },
+  { key: "step", label: "Dialog", options: [["one", "One field"], ["many", "Several"], ["refused", "Refused"]], when: (s) => s.view === "app" },
+  { key: "from", label: "Opened from", options: [["button", "Add folder button"], ["row", "Trips ⋯"], ["low", "Last row ⋯"]], when: (s) => s.view === "app" },
+  { key: "theme", label: "Theme", options: [["dark", "Dark"], ["light", "Light"]] },
+]
+
+const HINT = "The preview is live. Trips and Scans are taken, Scans 2019 is in the Trash, and Inbox is a Triaged folder that Browse hides."
+
+let look = { ...DEFAULTS, ...readHash() }
+const scene = { view: "app", step: "one", from: "button", theme: "dark" }
+
+const $ = (id) => document.getElementById(id)
+const stage = $("stage")
+const ITEMS = GROUPS.flatMap(([, items]) => items)
+const isOn = (item) => !item.when || item.when(look)
+const isChanged = (item) => isOn(item) && look[item.key] !== DEFAULTS[item.key]
+
+/** A look is kept in the page's address, so a reload or a bookmark brings it back */
+function readHash() {
+  try {
+    const kept = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}")
+    return Object.fromEntries(Object.entries(kept).filter(([key, value]) => key in DEFAULTS && typeof value === typeof DEFAULTS[key]))
+  } catch {
+    return {}
+  }
+}
+
+// ---------- the controls ----------
+
+const radios = (name, options, value) => options.map(([v, text]) =>
+  `<label><input type="radio" name="${name}" value="${v}"${v === value ? " checked" : ""}>${text}</label>`).join("")
+
+function controlHtml({ key, label, type, options, stack, min, max, step }) {
+  if (type === "seg") return `<fieldset class="ctl" data-key="${key}"><legend>${label}</legend><div class="seg${stack ? " stack" : ""}">${radios(key, options, look[key])}</div><p class="departs" hidden></p></fieldset>`
+  if (type === "toggle") return `<div class="ctl" data-key="${key}"><label class="switch"><input type="checkbox" name="${key}"><span>${label}</span></label><p class="departs" hidden></p></div>`
+  if (type === "text") return `<div class="ctl" data-key="${key}"><label class="lbl" for="c-${key}">${label}</label><input type="text" id="c-${key}" name="${key}" maxlength="40"><p class="departs" hidden></p></div>`
+  const range = type === "steps" ? `min="0" max="${STEPS.length - 1}" step="1"` : `min="${min}" max="${max}" step="${step}"`
+  return `<div class="ctl" data-key="${key}"><label class="lbl" for="c-${key}">${label}</label><div class="range"><input type="range" id="c-${key}" name="${key}" ${range}><output></output></div></div>`
+}
+
+$("controls").innerHTML = GROUPS.map(([title, items], i) =>
+  `<details${i < 3 ? " open" : ""}><summary>${title}<span class="count"></span></summary>${items.map(controlHtml).join("")}</details>`).join("")
+$("presets").insertAdjacentHTML("beforeend", Object.keys(PRESETS).map((name) => `<button type="button" data-preset="${name}">${name}</button>`).join(""))
+$("scenebar").innerHTML = SCENES.map(({ key, label, options }) =>
+  `<fieldset data-key="${key}"><legend>${label}</legend><div class="seg">${radios(`scene-${key}`, options, scene[key])}</div></fieldset>`).join("")
+
+function showControls() {
+  document.querySelectorAll("#controls .ctl").forEach((ctl) => {
+    const item = ITEMS.find(({ key }) => key === ctl.dataset.key)
+    const value = look[item.key]
+    ctl.hidden = !isOn(item)
+    ctl.classList.toggle("changed", isChanged(item))
+    ctl.querySelectorAll("input").forEach((input) => {
+      if (input.type === "radio") input.checked = input.value === value
+      else if (input.type === "checkbox") input.checked = value
+      else if (item.type === "steps") input.value = STEPS.indexOf(value)
+      else if (input !== document.activeElement || input.type === "range") input.value = value
+    })
+    const output = ctl.querySelector("output")
+    if (output) output.textContent = item.type === "steps" ? `--${value}` : `${value} ${item.unit}`
+    const departs = ctl.querySelector(".departs")
+    if (departs) {
+      departs.textContent = (item.departs?.(value)) || ""
+      departs.hidden = !departs.textContent
+    }
+  })
+  document.querySelectorAll("#controls details").forEach((details, i) => {
+    const count = GROUPS[i][1].filter(isChanged).length
+    details.querySelector(".count").textContent = count > 0 ? `${count} changed` : ""
+  })
+  document.querySelectorAll("#presets button").forEach((button) => {
+    const preset = { ...DEFAULTS, ...PRESETS[button.dataset.preset] }
+    button.setAttribute("aria-pressed", Object.keys(DEFAULTS).every((key) => preset[key] === look[key]))
+  })
+  SCENES.forEach(({ key, when }) => {
+    const fieldset = document.querySelector(`#scenebar [data-key="${key}"]`)
+    fieldset.hidden = Boolean(when && !when(scene))
+    fieldset.querySelectorAll("input").forEach((input) => { input.checked = input.value === scene[key] })
+  })
+}
+
+// ---------- the prompt ----------
+
+const token = (step) => `\`--${step}\``
+const sideWord = { left: "on the left", center: "centered", right: "on the right", full: "over the full width" }
+const colorWord = { link: "`--theme-primary-text`", accent: "`--theme-accent`", muted: "`--theme-neutral-3`" }
+
+/** What each choice asks for, in words. Those left at the default are summed up by `unchanged`. */
+const SAY = {
+  submit: { hint: "With one field, show a small ⏎ mark at the field's right end, in `--theme-neutral-3`, to say that Return submits it. There is still no button.",
+            inline: "With one field, put an Add button beside it on the same line.",
+            below: "With one field, show the Add button too, below the field." },
+  where: () => "Under the title, say where the folder goes: “In Trips”, or “In the root folder”, in `--theme-neutral-3` with the name semibold in `--theme-neutral-4`.",
+  linkText: (v) => `Word the link “${v || "Add multiple"}”.`,
+  linkColor: (v) => `Color the link ${colorWord[v]}.`,
+  underline: { always: "Underline the link at all times.", never: "Never underline the link, on hover either." },
+  linkSize: () => "Set the link in `--font-size-small`.",
+  linkSide: (v) => `Put the link ${sideWord[v]}.`,
+  linkGap: (v) => `Put the link ${token(v)} below the field.`,
+  linkIcon: () => "Start the link with the `fa-plus` icon.",
+  arrive: () => "A click on the link brings one more field, and typing in the last field brings the next, up to 5 in all.",
+  set: () => "Draw the fields as one box: one hairline edge, `--radius-small` and a hairline between two rows, with no gaps. The box takes the accent edge and `--field-focus-shadow` while a field in it has the focus, and the row typed in is tinted with `--theme-accent` at 0.08. A refused row is tinted with `--error-color` at 0.14, unless another mark is asked for below. Its error is inside the box.",
+  gap: (v) => `Set the fields ${token(v)} apart.`,
+  size: () => "Make the fields compact: `--space-3` by `--space-4` of padding, in `--font-size-base`. This holds for the one field too.",
+  lead: { number: "Number the fields 1 to 5 in `--theme-neutral-3`, once there are several, with each error in line with its field.",
+          folder: "Put a folder icon before every field, as the Move to folder dialog's new folder has, in `--theme-neutral-3` until the field is filled. Errors are in line with the field." },
+  placeholder: { numbered: "Give the additional fields the placeholders “Folder name 2” to “Folder name 5”.",
+                 optional: "Give the additional fields the placeholder “Optional”.", none: "Give the additional fields no placeholder." },
+  tone: () => "Set the placeholders in `--theme-neutral-3`, as the Move to folder dialog does, since the browser's own gray is too faint on a field in the light theme.",
+  recede: () => "Let an additional field recede while it is empty and not focused: no fill, and a `--border-hairline-dashed` edge in `--dashed-border-color`.",
+  paste: () => "Where a list of several lines is pasted, put each line in a field of its own, from the field pasted into on. Show the additional fields if they are not there yet, and say how many lines did not fit.",
+  buttonColor: () => "Make Add the neutral `.action-button`, not `.primary`.",
+  buttonSide: (v) => `Put the Add button ${sideWord[v]}.`,
+  label: { folders: "Label the button “Add folders” once there are several fields.",
+           count: "Label the button with the number of names typed, as they are typed: “Add 3 folders”, or “Add folders” while there are none." },
+  buttonGap: (v) => `Put the button ${token(v)} below the fields.`,
+  cancel: () => "Put a Cancel button after Add, `--space-3` from it, as the New library dialog has.",
+  mark: () => "Mark a refused field by its `--error-color` edge alone, without the fill.",
+  errorFocus: () => "Give a refused field that has the focus a ring of its own, 2px of `--error-color` at 0.35, as a shadow token beside `--field-focus-shadow`. Today it has none, so among several refused fields only the caret shows which one has the focus.",
+  note: (v) => `When names are refused, say so ${v === "above" ? "above" : "below"} the fields too, in \`--error-color\`: “Nothing was added: 2 names are refused.”`,
+  width: (v) => `Make this dialog's form ${v}rem wide. Other popover dialogs keep \`--popover-form-width\`.`,
+  plural: () => "Once there are several fields, the dialog's title is “Add folders”.",
+  motion: { fade: "The additional fields and the button fade in", unfold: "The additional fields and the button unfold from no height as they fade in" },
+}
+
+function say(item) {
+  const value = look[item.key]
+  if (item.key === "duration") return ""
+  if (item.key === "submit" && sharesLine(look)) return `With one field, show the Add button too, on one line with the link: the link ${sideWord[look.linkSide]}, the button ${sideWord[look.buttonSide]}.`
+  if (item.key === "mark" && look.set === "joined") return "Mark a refused row by a 2px bar of `--error-color` at the left of its field, not by a tint."
+  const words = typeof SAY[item.key] === "function" ? SAY[item.key](value) : SAY[item.key][value]
+  return item.key === "motion" ? `${words} over ${look.duration} ms, each 25 ms after the one before, and not under reduced motion.` : words
+}
+
+/** The looks the plan leaves open, as the preview has them while they are not changed */
+function unchanged() {
+  const kept = (...keys) => keys.every((key) => look[key] === DEFAULTS[key])
+  return [
+    kept("linkColor") && "the link's color is `--theme-primary-text`",
+    kept("linkSize") && "the link's size is `--font-size-base`",
+    kept("underline") && "the link is underlined on hover",
+    !sharesLine(look) && kept("linkSide", "linkGap") && "the link is on the left, `--space-4` below the field",
+    kept("set", "gap") && "the fields are `--space-4` apart",
+    kept("placeholder") && "every field has the placeholder “New folder name”",
+    kept("buttonColor") && "Add is `.action-button.primary`",
+    kept("buttonSide", "buttonGap") && "Add is on the left, `--space-5` below the fields",
+    kept("plural") && "the title stays “Add folder”",
+    kept("motion") && "the fields appear at once",
+  ].filter(Boolean)
+}
+
+function promptText() {
+  const changed = ITEMS.filter(isChanged)
+  const lines = [
+    "Settle the look and feel of the Add folder dialog in Group 3 of `plans/todo/folder-improvements.md`, as chosen in `plans/todo/folder-improvements-playground.html`. Write it into the plan: the dialog, the link's look and the style guide's entry. The template is `altitude/views/htmx/add_folder_dialog.scala.html`, and the styles are in `altitude/static/css/core.css`. Do not write the code yet.",
+  ]
+  if (changed.length === 0) lines.push("The dialog stays as the plan describes it.")
+  GROUPS.forEach(([title, items]) => {
+    const said = items.filter(isChanged).map(say).filter(Boolean)
+    if (said.length > 0) lines.push(`${title}:\n${said.map((sentence) => `- ${sentence}`).join("\n")}`)
+  })
+  const departures = changed.map((item) => item.departs?.(look[item.key]) && item).filter(Boolean)
+  if (departures.length > 0) {
+    lines.push(`These go against the plan as it stands, so change its decisions, its changes and its tests with them: ${departures.map((item) => DEPARTURES[item.key]).join("; ")}.`)
+  }
+  const rest = unchanged()
+  if (rest.length > 0) lines.push(`Where the plan names no look, write down what the preview has: ${rest.join("; ")}.`)
+  return lines.join("\n\n")
+}
+
+const DEPARTURES = {
+  submit: "a button with one field", linkText: "the link's words", arrive: "the fields coming one by one", paste: "the pasted list",
+  label: "the button's label", note: "the line that says nothing was added",
+}
+
+// ---------- the preview ----------
+
+let isReady = false
+let focusToKeep = null
+
+function showStage({ isNewScene = false, isReplay = false } = {}) {
+  if (!isReady) return
+  focusToKeep = document.activeElement
+  stage.contentWindow.postMessage({ type: "show", look, scene, isNewScene, isReplay }, "*")
+}
+
+addEventListener("message", ({ data, source }) => {
+  if (source !== stage.contentWindow) return
+  if (data.type === "ready") {
+    isReady = true
+    showStage({ isNewScene: true })
+  } else if (data.type === "shown") {
+    // Opening the dialog takes the focus into the preview
+    if (focusToKeep === document.body) stage.blur()
+    else if (focusToKeep !== document.activeElement) focusToKeep.focus({ preventScroll: true })
+  } else if (data.type === "step") {
+    scene.step = data.step
+    showControls()
+  } else if (data.type === "status") {
+    $("status").textContent = data.text || HINT
+  }
+})
+
+function update(options) {
+  showControls()
+  $("prompt").textContent = promptText()
+  const changed = Object.fromEntries(Object.entries(look).filter(([key, value]) => value !== DEFAULTS[key]))
+  history.replaceState(null, "", Object.keys(changed).length > 0 ? `#${encodeURIComponent(JSON.stringify(changed))}` : location.pathname + location.search)
+  showStage(options)
+}
+
+/** A choice about several fields, or about a refusal, is shown on a dialog that has them */
+const STEP_OF = { arrive: "many", set: "many", gap: "many", lead: "many", placeholder: "many", tone: "many", recede: "many", plural: "many", motion: "many", duration: "many",
+                  label: "many", mark: "refused", errorFocus: "refused", note: "refused",
+                  submit: "one", linkText: "one", linkColor: "one", underline: "one", linkSize: "one", linkSide: "one", linkGap: "one", linkIcon: "one" }
+const BUTTON_KEYS = ["buttonColor", "buttonSide", "buttonGap", "cancel"]
+
+function stepFor(key) {
+  if (BUTTON_KEYS.includes(key)) return scene.step && scene.step !== "one" ? scene.step : look.submit === "below" ? "one" : "many"
+  const wanted = STEP_OF[key]
+  if (!wanted) return scene.step ?? "one"
+  return wanted === "many" && scene.step === "refused" ? "refused" : wanted
+}
+
+$("controls").addEventListener("input", ({ target }) => {
+  const key = target.name
+  const item = ITEMS.find((it) => it.key === key)
+  look[key] = target.type === "checkbox" ? target.checked : item.type === "steps" ? STEPS[target.value] : item.type === "range" ? Number(target.value) : target.value
+  const step = stepFor(key)
+  const isNewScene = step !== scene.step
+  scene.step = step
+  $("status").textContent = HINT
+  update({ isNewScene, isReplay: ["motion", "duration", "arrive"].includes(key) })
+})
+
+$("scenebar").addEventListener("input", ({ target }) => {
+  const key = target.name.replace("scene-", "")
+  scene[key] = target.value
+  scene.step ??= "one"
+  $("status").textContent = HINT
+  showControls()
+  showStage({ isNewScene: key !== "theme" })
+})
+// A click on the step on show opens it afresh
+$("scenebar").addEventListener("click", ({ target }) => {
+  if (target.name === "scene-step" && target.value === scene.step) showStage({ isNewScene: true })
+})
+
+$("presets").addEventListener("click", ({ target }) => {
+  if (!target.dataset.preset) return
+  look = { ...DEFAULTS, ...PRESETS[target.dataset.preset] }
+  scene.step ??= "one"
+  update()
+})
+
+$("copy").addEventListener("click", async () => {
+  const text = $("prompt").textContent
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    getSelection().selectAllChildren($("prompt"))
+    document.execCommand("copy")
+    getSelection().removeAllRanges()
+  }
+  $("copy").textContent = "Copied!"
+  setTimeout(() => { $("copy").textContent = "Copy prompt" }, 1400)
+})
+
+$("status").textContent = HINT
+update()
+stage.srcdoc = $("appDoc").textContent.trim().replaceAll("<\\/script>", "</" + "script>")
+</script>
+</body>
+</html>

@@ -48,6 +48,7 @@ Each was put as a question during the planning session; the answer is the one ch
 | D17 | Does the grid tell External assets apart? | Yes: an eye badge on every External asset's cell, slashed while its original cannot be read. |
 | D18 | What are the states called? | Available ("Scanning now" during a scan), Paused, Unavailable, and On hold, the glossary's **Removal hold**. The Setting is "External folder removal limit (files)". |
 | D19 | An Admin edits the path of a relocated directory. | The same tree at a new place: the index is kept, files are matched by their path below the directory with size and modified time, and the rest by content. A wrong path leads to a Removal hold, never to a removal. |
+| D20 | "Folder Path" in View settings shows each asset's folder path under its thumbnail, led by a folder icon (planned in `folder-improvements.md`). What leads the path of an External folder? | The External folder's icon, as on its row in the explorer (D13): the folder with the eye badge over it, slashed while the folder is Unavailable. |
 
 ## Settled from the code
 
@@ -274,15 +275,23 @@ No behavior changes in this group: `WatchFolderServiceTests` stays as it is and 
     it lists the first files gone and offers "Remove N assets", which never has the initial focus. *Why:* D16, D18.
 38. **The Delete dialog.** It says how many assets leave the Library, with what is attached to them, and that the
     files in the directory are not touched. *Why:* the goal's last point.
-39. **The grid's badge.** A results cell of an External asset carries the eye, slashed where its folder is Unavailable
-    or its file is `gone`; a page of results reads which of its assets those are in one read. *Why:* D17.
+39. **The grid's badge and its folder path.** A results cell of an External asset carries the eye, slashed where its
+    folder is Unavailable or its file is `gone`; a page of results reads which of its assets those are in one read.
+    *Why:* D17.
+    - Its Folder Path row leads with the External folder's icon, one look shared with the explorer's row (task 35), and
+      a screen reader hears "External folder:" in place of "Folder:". Every folder of the mirrored tree has it, not the
+      top one alone. *Why:* D20.
+    - The page's read of the paths says which are in an External folder and whether that folder is Unavailable. A loaded
+      cell takes its path from the tree's JSON after a change, and so its icon too, from what task 12 adds.
+    - The badge stays with the field on: it is on the thumbnail, the field is off by default, and only the badge tells
+      that a single file is `gone`.
 40. **Asset detail of an unavailable original.** The Preview on the stage with a notice, no video playback, and the
     Edit panel refused with that reason, as it is for a missing original today. *Why:* D6.
 41. **The Batch ops' words.** The confirmation and the snackbar of a Move and a Recycle add the number left in External
     folders, as they add the Exclusions'; a Selection of External assets alone has nothing to move or recycle.
     *Why:* D15.
-42. **The style guide.** Specimens of an External row in each state, the cell's badge and the three dialogs.
-    *Why:* the frontend guide requires a specimen with each new primitive.
+42. **The style guide.** Specimens of an External row in each state, the cell's badge, the Folder Path row with its
+    icon in each state, and the three dialogs. *Why:* the frontend guide requires a specimen with each new primitive.
 
 ### H. File events
 
