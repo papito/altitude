@@ -91,6 +91,10 @@ starts.
   ⋯ menu's actions are.
 - Both copies of the bar hold the menu. The footer's opens upwards, which the menus' placement already does.
 - The dialog shows no asset counts, unless the playground says otherwise.
+- The app styles every label inside the general modal as a field's small caps label, so the labels of the tree's
+  names and of the Recent destinations reset that. The playground found it.
+- The look is the playground's to settle: the prompt it writes names every value by its token, and says where a
+  choice made there changes one of these assumptions.
 - A move of picked assets from the dialog is held to the assets out of the Trash, so one recycled since it was picked
   stays there. The dialog is never offered in the Trash; a drop keeps moving assets out of it.
 - A new folder is created even where the whole search matches nothing by the time the move runs, as a new album is.
@@ -212,9 +216,10 @@ Deletions alone, once Group 2 has left both without a user.
     `view` joins the fields allowed beside picked assets; a search says its own. The answer says the folder was
     created or adopted, with its ID.
 18. **The dialog** (template and script): a New folder control puts a pending row with a name field under the chosen
-    folder, or under the root with none chosen, opening the branch. The pending row is the destination until it is
-    taken away, which gives the choice back to its parent. A dialog answered again opens the branches above what it
-    holds chosen.
+    folder, or under the root with none chosen, opening the branch. The pending row is one more choice of the tree's
+    group, chosen as it appears: choosing another folder leaves it in place, not chosen, and then no folder is
+    created; typing in its name chooses it again; taking it away gives the choice back to its parent. A dialog
+    answered again opens the branches above what it holds chosen.
 19. **What follows.** The page announces the folder as an add in the explorer does (`Const.events.folderAdded`, which
     reloads the tree, opens the parent and says when a Triaged folder was adopted), then goes on as after any move.
 20. **Tests and docs.** `BatchControllerTests` for the submit's new cases; `views/AGENTS.md` (the dialog's section),

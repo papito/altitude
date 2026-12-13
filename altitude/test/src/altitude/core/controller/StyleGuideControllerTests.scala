@@ -263,11 +263,12 @@ object DevApp extends cask.Main:
      *
      * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it and the
      * Triaged folder Inbox marked as one, under the filter box, which is labelled and empty, a click anywhere in it going to the
-     * field. Above the box are three Recent destinations, as the dialog's script writes them: a folder by its path, with the
-     * folder above it apart, the Triaged folder marked as one, and the root folder. Each submits the ID of a folder of the tree,
-     * which the script finds it by. The dialog is as a form answered again: first in Trips is the row of a new folder Lisbon, the
-     * one choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by
-     * its path. The New folder button submits nothing, and has an empty row to copy in a template of the dialog's own.
+     * field, and beside the New folder button, which submits nothing and has an empty row to copy in a template of the dialog's
+     * own. Above the box are three Recent destinations, as the dialog's script writes them: a folder by its path, with the folder
+     * above it apart, the Triaged folder marked as one, and the root folder. Each submits the ID of a folder of the tree, which
+     * the script finds it by. The dialog is as a form answered again: first in Trips is the row of a new folder Lisbon, the one
+     * choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by its
+     * path.
      *
      * Edge cases:
      *
@@ -303,21 +304,24 @@ object DevApp extends cask.Main:
         valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
         val List(filterBox) = """<input type="search"[^>]*>""".r.findAllIn(dialog).toList: @unchecked
         for (attribute <- List("name", "value")) withClue(s"[$attribute]: ")(valuesOf(filterBox, attribute) shouldBe Nil)
-        (dialog should include).regex(s"""<label class="box">\\s*<i [^>]*></i>\\s*\\Q$filterBox\\E\\s*</label>""")
-        (dialog should include).regex(s"""<label>Recent</label>\\s*\\Q$recents\\E\\s*</div>\\s*<label class="box">""")
+        (dialog should include).regex(
+          s"""<label class="box">\\s*<i [^>]*></i>\\s*\\Q$filterBox\\E\\s*</label>""" +
+            """\s*<button type="button" class="action-button small new-folder">""")
+        (dialog should include).regex(
+          s"""<label>Recent</label>\\s*\\Q$recents\\E\\s*</div>\\s*<div class="filter-row">\\s*<label class="box">""")
         radiosIn(recents) shouldBe List("lisbon", "inbox", "root")
         radiosIn(dialog) shouldBe radiosIn(recents) ++ radiosIn(tree)
-        plain(recents) shouldBe "Trips / Lisbon Inbox, Triaged folder The root folder"
-        valuesOf(recents, "title") shouldBe List("Trips / Lisbon", "Inbox", "The root folder")
+        plain(recents) shouldBe "Trips › Lisbon Inbox, Triaged folder The root folder"
+        valuesOf(recents, "title") shouldBe List("Trips › Lisbon", "Inbox", "The root folder")
         valuesOf(recents, "data-name") shouldBe List("Lisbon", "Inbox", "The root folder")
-        recents should include("""<span class="folders-above">Trips / </span><span class="name" data-name="Lisbon">""")
+        recents should include("""<span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">""")
         (recents should include).regex(
           """<label title="Inbox" data-is-triaged="true"><i class="fas fa-folder" [^>]*></i><input """)
         for (marker <- List("<i ", "data-is-triaged")) withClue(s"[$marker]: ")(recents.split(marker, -1) should have size 2)
         dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
         dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
-        dialog should include("""<div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">""")
-        plain(dialog) should include("Destination Trips / Lisbon New folder Cancel Move")
+        dialog should include("""<div class="folder" data-folder-id="inbox" data-is-triaged="true">""")
+        plain(dialog) should include("Destination Trips › Lisbon Cancel Move")
 
         val row = """<div class="folder pending""""
         val refused = divIn(divIn(dialog, """<div class="folder" data-folder-id="trips""""), row)
@@ -327,7 +331,6 @@ object DevApp extends cask.Main:
         refused should include("""<div class="error">Folder name already exists at this level</div>""")
         valuesOf(dialog, "data-app-dialog-autofocus-selector") shouldBe List(".pending [type=text]")
 
-        dialog should include("""<button type="button" class="action-button small new-folder"""")
         divIn("(?s)<template>(.*?)</template>".r.findFirstMatchIn(form).get.group(1), row) should include("""value="" checked""")
 
         dialog should include("x-on:submit.prevent=")

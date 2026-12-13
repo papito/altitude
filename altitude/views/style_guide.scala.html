@@ -975,23 +975,26 @@
             </div>
           </template>
           <p>The dialog a move's folder is chosen in (<code>#moveToFolder</code>, <code>htmx/move_to_folder_dialog</code>),
-             which the Move to menu's Folder opens, has the confirmation's look and its two buttons, its parts
-             <code>--space-6</code> apart. The folder tree sits in a well of <code>--field-background-color</code> under a
-             hairline, which scrolls past about ten rows. Its rows are the explorer's: the trace indents them, a branch opens
-             and closes by its icon, and <code>--theme-accent</code> on the icon marks a Triaged folder. A folder is chosen by
-             its name, the label of a radio that is not drawn. The row chosen is filled with <code>--theme-accent</code> at
-             0.18 and ends with a check, its icon in the accent and its name semibold; a row under the pointer is filled with
-             <code>--theme-neutral-3</code> at 0.14. The Destination says the chosen folder by its path, the folders above it
-             in <code>--theme-neutral-3</code>, and "Choose a folder" while there is none, when Move is disabled.</p>
+             which the Move to menu's Folder opens, has the look of any dialog of the modal host, with the confirmation's width,
+             padding and darkened page, and its two buttons. Its parts are <code>--space-6</code> apart, the buttons
+             <code>--space-5</code> more. The folder tree has no box around it and scrolls past about eleven rows. A row is padded
+             by <code>--space-1</code> and <code>--space-2</code> from the next. Each level is indented by
+             <code>--list-indent</code>, along a hairline of <code>--theme-neutral-3</code> at 0.3 from under the icon of the folder
+             it is in. A branch opens and closes by its icon, and <code>--theme-accent</code> on the icon marks a Triaged folder,
+             both as in the explorer. A folder is chosen by its name, the label of a radio that is not drawn. The name chosen, and
+             not its row, is filled with <code>--theme-accent</code> at 0.18 and semibold, its icon in the accent, and the row ends
+             with a check; a name under the pointer is filled with <code>--theme-neutral-3</code> at 0.14. The Destination says the
+             chosen folder by its path, the folders above it in <code>--theme-neutral-3</code>, each followed by " › ", and "Choose a
+             folder" while there is none, when Move is disabled. In a short window the tree gives up its rows first, down to about
+             three, so the buttons stay in sight.</p>
           <p>Above the filter box are the Recent destinations, the folders last moved into from this browser, the latest first:
              chips that wrap, <code>--space-3</code> apart, under the small caps label Recent. A chip is a hairline of
              <code>--theme-neutral-3</code> at 0.3 around the folder's path in <code>--font-size-small</code>, the folders above
              it in <code>--theme-neutral-3</code>. Where the path is wider than the dialog those are cut first, down to their
              first letter, and then the folder's own name; the chip's title has the path whole. A Triaged folder's chip starts
              with a folder icon in <code>--theme-accent</code>, and no other has an icon. The chips and the names of the tree are
-             one choice: the chip chosen is filled as a row is and its name is semibold, with no check, and the folder's row in
-             the tree is not filled, nor brought into view. In a short window that has the list, the tree scrolls past fewer
-             rows, down to about five. With no Recent destination there is no list.</p>
+             one choice: the chip chosen is filled as a name is and its name is semibold, with no check, and the folder's name in
+             the tree is not filled, nor brought into view. With no Recent destination there is no list.</p>
           <p>The filter box over the tree, which has the focus as the dialog opens, is drawn as a field of the advanced search
              panel is: the field style around a search icon and the text, the icon and the placeholder in
              <code>--theme-neutral-3</code>, with the accent edge and <code>--field-focus-shadow</code> while it has the focus.
@@ -999,18 +1002,17 @@
              that matches is semibold in <code>--theme-accent</code>, with no fill. A folder above another on show and no match
              itself has its name in <code>--theme-neutral-3</code>, unless it is the one chosen. The folder chosen in the tree and
              the one a new folder goes in stay on show whatever is typed, and the Recent destinations are not filtered. Where
-             nothing matches the tree ends with "No folders match", in <code>--theme-neutral-3</code> too. While it is filtered
-             the tree keeps its height, its rows at the top, so the box stays in place under what is typed; only a tree shorter
-             than about five rows grows, up to that, for a longer list.
+             nothing matches the tree ends with "No folders match", in <code>--theme-neutral-3</code> too. The tree is as tall as
+             its list, up to the height it scrolls at, and the box above it stays in place under what is typed.
              Typing <code>an</code> in the specimen's box shows a filtered tree: the letters are marked in Scans and in Iceland,
              Archive and Trips are dimmed above them, and Trips keeps the row of its new folder.</p>
-          <p>New folder, a small button with a plus on a line of its own, puts the row of a new folder first in the folder
-             chosen: an icon, the field of its name and an × that takes it away. It is one more choice of the tree and is
-             filled as one, but ends with the × alone, since a check beside it would read as a second button. The field has no
-             fill of its own, the well having a field's already, and its placeholder is <code>--theme-neutral-4</code> at 0.6.
-             The Destination ends with the new name, or says "Name the new folder" until there is one, when Move is disabled. A
-             name that is refused has the fill and the edge of a field in error, with the reason under it. The button opens one
-             that moves nothing, as it is after such a refusal, with the focus in that name.</p>
+          <p>New folder, a small button with a plus beside the filter box, <code>--space-4</code> from it, puts the row of a new
+             folder first in the folder chosen: an icon, the field of its name and an × that takes it away. It is one more choice of
+             the tree, and while it is the one made its icon is in the accent, with no fill and no check, which beside the × would
+             read as a second button. The field's placeholder is in <code>--theme-neutral-3</code>, as the filter box's. The
+             Destination ends with the new name, or says "Name the new folder" until there is one, when Move is disabled. A name
+             that is refused has the fill and the edge of a field in error, with the reason under it. The button opens one that
+             moves nothing, as it is after such a refusal, with the focus in that name.</p>
           @* The real one's markup, as the server answers a form whose new folder has a name that is taken. It is a form, since the
              rules of a field in error are a form's, but names no route, and a submit closes it as a move that is done does. Its
              script is bound by its kind, so the filter box, the branches, the choice and the New folder button are live. The
@@ -1033,15 +1035,18 @@
               <div>
                 <label>Recent</label>
                 <div class="recents" role="group" aria-label="Recent destinations">
-                  <label title="Trips / Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="folders-above">Trips / </span><span class="name" data-name="Lisbon">Lisbon</span></label>
+                  <label title="Trips › Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">Lisbon</span></label>
                   <label title="Inbox" data-is-triaged="true"><i class="fas fa-folder" aria-hidden="true"></i><input type="radio" name="targetId" value="inbox"><span class="name" data-name="Inbox">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
                   <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name" data-name="The root folder">The root folder</span></label>
                 </div>
               </div>
-              <label class="box">
-                @includes.html.search_filter_icon("search-text")
-                <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
-              </label>
+              <div class="filter-row">
+                <label class="box">
+                  @includes.html.search_filter_icon("search-text")
+                  <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
+                </label>
+                <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
+              </div>
               <div class="tree" role="radiogroup" aria-label="Folders">
                 <div class="folder root" data-folder-id="root">
                   <div class="controls">
@@ -1049,38 +1054,33 @@
                     <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name">/</span></label>
                   </div>
                   <div id="moveToFolder-children-root" class="children">
-                    <div class="folder" data-folder-id="archive" style="--depth: 1">
+                    <div class="folder" data-folder-id="archive">
                       <div class="controls">
-                        <span class="trace"></span>
                         <button type="button" class="expand-ctrl" aria-label="Subfolders of Archive" aria-controls="moveToFolder-children-archive" aria-expanded="false"><i class="fas fa-folder-plus folder-icon" aria-hidden="true"></i></button>
                         <label title="Archive"><input type="radio" name="targetId" value="archive"><span class="name">Archive</span></label>
                       </div>
                       <div id="moveToFolder-children-archive" class="children" hidden>
-                        <div class="folder" data-folder-id="scans" style="--depth: 2">
+                        <div class="folder" data-folder-id="scans">
                           <div class="controls">
-                            <span class="trace"></span>
                             <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
                             <label title="Scans"><input type="radio" name="targetId" value="scans"><span class="name">Scans</span></label>
                           </div>
                         </div>
                       </div>
                     </div>
-                    <div class="folder" data-folder-id="inbox" style="--depth: 1" data-is-triaged="true">
+                    <div class="folder" data-folder-id="inbox" data-is-triaged="true">
                       <div class="controls">
-                        <span class="trace"></span>
                         <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
                         <label title="Inbox"><input type="radio" name="targetId" value="inbox"><span class="name">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
                       </div>
                     </div>
-                    <div class="folder" data-folder-id="trips" style="--depth: 1">
+                    <div class="folder" data-folder-id="trips">
                       <div class="controls">
-                        <span class="trace"></span>
                         <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-controls="moveToFolder-children-trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
                         <label title="Trips"><input type="radio" name="targetId" value="trips"><span class="name">Trips</span></label>
                       </div>
-                      <div class="folder pending" style="--depth: 2">
+                      <div class="folder pending">
                         <div class="controls">
-                          <span class="trace"></span>
                           <label><input type="radio" name="targetId" value="trips" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
                           <input type="text" name="name" value="Lisbon" class="error" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
                           <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
@@ -1088,16 +1088,14 @@
                         <div class="error">Folder name already exists at this level</div>
                       </div>
                       <div id="moveToFolder-children-trips" class="children">
-                        <div class="folder" data-folder-id="iceland" style="--depth: 2">
+                        <div class="folder" data-folder-id="iceland">
                           <div class="controls">
-                            <span class="trace"></span>
                             <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
                             <label title="Iceland"><input type="radio" name="targetId" value="iceland"><span class="name">Iceland</span></label>
                           </div>
                         </div>
-                        <div class="folder" data-folder-id="lisbon" style="--depth: 2">
+                        <div class="folder" data-folder-id="lisbon">
                           <div class="controls">
-                            <span class="trace"></span>
                             <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
                             <label title="Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="name">Lisbon</span></label>
                           </div>
@@ -1108,9 +1106,8 @@
                 </div>
               </div>
               <template>
-                <div class="folder pending" style="--depth: 1">
+                <div class="folder pending">
                   <div class="controls">
-                    <span class="trace"></span>
                     <label><input type="radio" name="targetId" value="" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
                     <input type="text" name="name" value="" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
                     <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
@@ -1119,9 +1116,8 @@
               </template>
               <div>
                 <label for="moveToFolder-destination">Destination</label>
-                <output id="moveToFolder-destination">Trips / <strong>Lisbon</strong></output>
+                <output id="moveToFolder-destination">Trips › <strong>Lisbon</strong></output>
               </div>
-              <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
               <div class="actions">
                 <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
                 <button type="submit" class="action-button primary">Move</button>

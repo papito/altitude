@@ -63,8 +63,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     shadow offsets and server-set pixel sizes (`--face-box`, `--preview-box`) stay in px. A token JS reads as pixels is
     registered with `@property` as a `<length>`, so it computes to px (`--viewport-gap`).
   - Radii: `--radius` for a rectangular box or control; `--radius-large` for a floating surface (a menu panel, the
-    popover dialog, the Batch op confirmation, the Move to folder dialog), a button and a toggle group's track (a
-    segment inside it `calc(var(--radius-large) - var(--space-1))`); `--radius-small` for a badge; the pill
+    popover dialog, the Batch op confirmation), a button and a toggle group's track (a segment inside it
+    `calc(var(--radius-large) - var(--space-1))`); `--radius-small` for a badge; the pill
     `--chip-border-radius` for a chip and a switch's track, except a chosen filter's chip (advanced search panel,
     filtered results title), a rectangular box with `--radius`; `--radius-xl` for the advanced search panel. Only a
     circle, a switch's knob or an avatar writes a radius in a rule, as a percentage.
@@ -713,9 +713,10 @@ element. `modal.js` owns:
 The modal hosts bind visibility to the Alpine `modal` store (`x-show`) and trap focus with
 `x-trap.inert.noscroll.noreturn.noautofocus` (vendored `@alpinejs/focus`, registered by `registerHtmlCommonBindings()`
 in `js/stores/html-common.js`, local patches in `js/lib/README.md`); `noreturn` and `noautofocus` leave focus to
-`modal.js`. A general dialog that needs more room overrides `--modal-content-width` in its own CSS. Two alone restyle the
-host around them, by the same rules (`#modalContainer:has(#batchConfirm, #moveToFolder)`): the **Batch op confirmation**
-and the **Move to folder dialog**.
+`modal.js`. A general dialog that needs more room overrides `--modal-content-width` in its own CSS. One alone restyles the
+host around it, the **Batch op confirmation**. The **Move to folder dialog** shares its width, its padding and its darker
+scrim (`#modalContainer:has(#batchConfirm, #moveToFolder)`), and caps the box at the window's height, so that its tree gives
+way before its buttons leave the window.
 
 Escape (`global.js`, whose header documents the order) closes one thing per press and consumes the key, so the
 browser's own Escape handling of the popover and menus never runs a second time and a background inline edit
@@ -932,9 +933,9 @@ An expanded branch and its visible descendants form a **group**: the space betwe
 Root is not a group. `static/css/htmx/folders.css` implements it in CSS alone, from `data-expanded`. Indentation: each
 non-root node's `--depth` times `--list-indent` (`core.css`, shared with the Location list) sizes the `.trace` grid cell
 (`folders.css`), which indents the icon and name while `.menu-ctrl` stays flush left; the root row has no trace cell.
-Keep the renderer's markup and these grid rules in sync. The rules of the trace, the icons, the branch button and the
-Triaged folder's marker draw the rows of the **Move to folder dialog** too (`:is(#rootFolderList, #moveToFolder)`), whose
-template writes the same classes.
+Keep the renderer's markup and these grid rules in sync. The rules of the icons, the branch button and the Triaged folder's
+marker draw the rows of the **Move to folder dialog** too (`:is(#rootFolderList, #moveToFolder)`), whose template writes the
+same classes. Its rows have no trace and no `--depth`: there a level is indented by its nesting.
 
 Green marks the **viewed scope**: the folder whose results are displayed and all its descendants, because the results
 cover that subtree. It has nothing to do with expansion. `js/common/viewed-folder-scope.js` marks that one node with
@@ -1307,11 +1308,11 @@ on a folder, asks nothing.
   assets and the target's name in its quotation marks are `strong`, the root folder, the Exclusions and the picked
   assets left out are not. A new op is a case there, and a non-exhaustive match warning until it is one.
 - It has a look of its own in the general modal, which `batch_confirm_dialog.css` gives the host while it holds
-  `#batchConfirm` or the **Move to folder dialog** (`#moveToFolder`), so every other dialog there keeps the shared one
-  of `core.css`. The box is the popover dialog's frosted surface (hairline, `--radius-large`, `--float-shadow`),
-  centered in the window; one taller than the window starts at its top and scrolls. The host's tokens are set again on
-  it for the width, the padding (`--space-8`), the title bar's height and a darker scrim, `--shadow-color` at 0.55. The
-  title and the × line up with the text. Cancel comes first and the action last, in the markup too, so Tab reaches them
+  `#batchConfirm`, so every other dialog there keeps the shared one of `core.css`. The box is the popover dialog's
+  frosted surface (hairline, `--radius-large`, `--float-shadow`), centered in the window; one taller than the window
+  starts at its top and scrolls. The host's tokens are set again on it for the title bar's height, and for the width,
+  the padding (`--space-8`) and a darker scrim, `--shadow-color` at 0.55, which the **Move to folder dialog** takes too.
+  The title and the × line up with the text. Cancel comes first and the action last, in the markup too, so Tab reaches them
   in that order, and the two share the width equally, but for a label that needs more than its half ("Delete all 2431
   permanently"): it stays on one line and takes the rest from Cancel. In a window too narrow for both the action goes
   under Cancel. The style guide opens a specimen that confirms nothing.
@@ -1428,31 +1429,36 @@ a filter of the search:
 | Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), the `view` it was opened in, and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
 | The action | "Move" | "Move all 1234", or "Move 1" for one |
 
-From its top, under what it says of the assets, the dialog has the Recent destinations, the filter box, the folder tree,
-the Destination, which states the choice in words, the New folder button, and Cancel and the action.
+From its top, under what it says of the assets, the dialog has the Recent destinations, the filter box with the New folder
+button beside it, the folder tree, the Destination, which states the choice in words, and Cancel and the action.
 
 - After Select all it is the move's confirmation. Over nothing it says "There is nothing to move." and has none of those
   parts, and the search runs again once it closes. Both forms follow the rules of the **Batch op confirmation**: each
   opens, and stays open, only while the page shows what it was asked for (`openWhileOnShow`); a submit made while one is
   out is dropped, the buttons disabled meanwhile; and a refused one is the snackbar's, the dialog staying open with its
-  choice, but for a refused new folder, which answers the form again (below). The same rules draw the look around it,
-  and the style guide opens a specimen that moves nothing.
+  choice, but for a refused new folder, which answers the form again (below). The style guide opens a specimen that
+  moves nothing.
+- **The look** around it is the general modal's shared one, under the title bar of any dialog and 100 px from the window's
+  top, at the width, the padding and the scrim of the confirmation, whose rules also draw its sentence and its two
+  buttons. The box is never taller than the window has room for: the tree is the one part that gives way, from about
+  eleven rows down to about three, so the buttons stay in sight. No length is kept for the rest of the dialog, which can
+  be a line of chips or five. In a window too short for that too, the content scrolls under the title bar.
 - **The focus** opens on the filter box, which chooses nothing. In a form answered again it opens on the field in error
   (below), and over nothing, where there is no field, on the × (**Modals**).
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
   find a row by its ID (`#folder-<id>`), which the same folder has on the same page, so no ID of the dialog is one of
   the explorer's. The root folder is "/", first and always open, and every branch starts closed, whatever the results
-  show or the explorer has open. The rows wear the explorer's classes, and its rules draw them (**Folder tree expansion
-  and viewed scope**); they have no count and no ⋯ menu, and none is marked as viewed. The tree scrolls past about ten
-  rows. With Recent destinations listed, a short window leaves it fewer, down to about five (`--tree-height`, in the
-  stylesheet): it scrolls by itself, so it gives its rows up before the dialog is taller than the window and the buttons
-  are out of sight. The length kept for the rest of the dialog is what that takes at its tallest: after Select all, with
-  the Exclusions in its sentence, five lines of chips and a Destination of two. A window too short for that and five
-  rows scrolls the dialog.
+  show or the explorer has open. The rows wear the explorer's classes, whose rules draw the icons, the branch button and the
+  Triaged folder's marker (**Folder tree expansion and viewed scope**); they have no count and no ⋯ menu, and none is
+  marked as viewed. A level is indented by its nesting: the subfolders, and the row of a new folder, are padded by
+  `--list-indent` in their parent's node, along a hairline from under its icon. The gap between two rows is padding of the
+  lower one's node, so no hairline is broken. The tree has no box around it.
 - **A folder is chosen by its name**, the label of a radio that is not drawn but covers the name, so the focus ring goes
-  around it. That makes the choice native: the form submits the one chosen, the arrow keys go from one name on show to
-  the next, a screen reader hears one choice of many, and the highlight is CSS off `:checked`, with no script. These
-  labels reset the small caps of a dialog's (**Forms**).
+  around it, inset, since the tree clips its rows. The label goes on to the row's end, so a press beside the name chooses
+  it too, but the highlight, the tint under the pointer and the ring are of the name alone. That makes the choice native:
+  the form submits the one chosen, the arrow keys go from one name on show to the next, a screen reader hears one choice of
+  many, and the highlight is CSS off `:checked`, with no script. These labels reset the small caps of a dialog's
+  (**Forms**).
 - **The Recent destinations** (the glossary's) are a list of chips above the filter box, the latest first: of the
   folders this browser last moved assets into in the Library, those the dialog's tree has. The server knows nothing of
   them, so the template has no list. `js/fragments/recent-destinations-list.js` puts it there as the dialog is bound, in
@@ -1461,9 +1467,9 @@ the Destination, which states the choice in words, the New folder button, and Ca
     chips and the names of the tree are one choice, and one entry of the two lists together is chosen. What the script
     makes of it goes by the ID: the Destination, the success detail's path and the folder a new one goes in are the same
     for the chip and for the name.
-  - A chip chosen is highlighted as a row is, in its own list alone. The tree does not move: no branch opens for the
+  - A chip chosen is highlighted as a name is, in its own list alone. The tree does not move: no branch opens for the
     folder, nothing scrolls, and its row has no highlight.
-  - It is worded by the folder's path as the Destination words it (`wordsOf`), "Trips / 2024 / Lisbon", or "The root
+  - It is worded by the folder's path as the Destination words it (`wordsOf`), "Trips › 2024 › Lisbon", or "The root
     folder", read off the tree, so a folder renamed or moved since is listed as it is now. The folders above are dimmed.
     A path wider than the dialog has those cut first, down to their first letter, and then the name; the chip's title
     has it whole.
@@ -1475,8 +1481,9 @@ the Destination, which states the choice in words, the New folder button, and Ca
 - **The keys reach every choice on show**, whatever is chosen. To the browser the chips and the names of the tree are
   one group of radios, and the keys between them are its own: the arrow keys go from the last chip to the root folder
   and back, and choose the one they go to. Tab stops at one choice alone, the one made. With none made it stops at the
-  first it comes to: from the filter box at the root folder, and backwards at the last chip; from the × at the latest
-  Recent destination; and backwards from the New folder button at the tree's last name on show. The one that has had the
+  first it comes to: from the New folder button, which follows the filter box, at the root folder; backwards from the
+  filter box at the last chip; from the × at the latest Recent destination; and backwards from Cancel at the tree's last
+  name on show. The one that has had the
   focus is then the only one it stops at. Where a closed branch hides the one made, a browser can do the same, or stop
   at no choice. So Tab passes the chips by while the choice is in the tree, and the names of the tree while it is a
   chip. The script leads to them from where Tab always stops, the filter box and the button of every branch:
@@ -1521,9 +1528,8 @@ the Destination, which states the choice in words, the New folder button, and Ca
     kept. Each change of the text scrolls the tree to its top, or as far down as its first match takes.
   - A screen reader is told how many folders match ("3 folders match") once typing has paused for a second
     (`announcePolitely`, **Snackbar**): not at each letter, nor once the box is cleared or the dialog has closed.
-  - The tree holds the height it has as typing starts until the box is cleared (`--held-height`, which the script sets):
-    the dialog is centered in the window, so a tree as tall as each list would move the box under what is typed. One
-    shorter than about five rows alone still grows, up to that, for a list that needs it.
+  - The tree is as tall as the list each change leaves, up to the height it scrolls at. The dialog hangs from its top, so
+    the box stays in place under what is typed, and only what is below the tree moves.
   - The tree has a row for every folder it lists, thousands in a large Library. So the names are folded once, as the
     dialog opens, a name marked already is changed in place (`writeName`), and the focus plugin is patched so that a Tab
     does not go through the whole tree for each of its radios (`js/lib/README.md`).
@@ -1550,7 +1556,7 @@ the Destination, which states the choice in words, the New folder button, and Ca
   - A parent that is gone by then, deleted since the tree was read, leaves no row to show: the reason is under the
     Destination until something is chosen, no folder is chosen, the focus is on the tree's first name, and the name
     typed is lost.
-- **The Destination** states what is chosen by its path, "Trips / 2024 / Lisbon", or "The root folder"; a new folder
+- **The Destination** states what is chosen by its path, "Trips › 2024 › Lisbon", or "The root folder"; a new folder
   ends the path of its parent. While nothing is chosen it reads "Choose a folder", and while a new folder's name is
   empty or blank "Name the new folder": in both the action is disabled. htmx enables every button as a submit ends, so
   the script sets the action again then, by the choice there is. The Destination is there because the highlight can be
@@ -1723,9 +1729,8 @@ every page except the setup screen. On focus, the field shows the accent edge an
   tree, a Recent destination, and its filter box. The labels that head its Recent destinations and its Destination are
   small caps as any. A one-field dialog whose title names the field shows no label, and its field carries an
   `aria-label`.
-- The name of a new folder in that tree has no fill of its own unless it is in error. The tree has a field's already
-  (`--field-background-color`), and one over the other would leave what is typed too little contrast in the light theme,
-  and the placeholder none.
+- The placeholder of a new folder's name in that tree is `--theme-neutral-3`, as the filter box's is: the browser's own gray
+  is too faint on a field in the light theme.
 - A select is a customizable select (`appearance: base-select` behind `@supports`), with the native select as the
   fallback. The toolbar's Group and Sort are choice menus, not selects (**Context menus**).
 - A setting that applies as it is flipped is a `.switch` (SWITCH section): a `button[role="switch"]` before its

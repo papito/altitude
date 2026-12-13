@@ -14,7 +14,7 @@
    only the form of picked assets carries the view and the triaged field.
 
    A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
-   from one name on show to the next, and the stylesheet highlights the row by the radio's checked state. Every branch is
+   from one name on show to the next, and the stylesheet highlights the name by the radio's checked state. Every branch is
    rendered closed, its subfolders `hidden` inside its own node, which takes their radios and buttons out of the keys' reach.
    js/fragments/move-to-folder.js opens and closes them by the branch's button, whose up and down keys lead to a name: Tab stops
    at the chosen one alone, and can pass every name by while a closed branch hides it. Enter on a name they lead to chooses it,
@@ -23,10 +23,10 @@
    is one of the explorer's, which can list the same folders on the same page.
 
    A form that sends a folder's name too asks for a new folder, in the one of `targetId`. Its row (`newFolder`) is one more choice
-   of the tree, first in its parent, whose ID its radio submits. The New folder button has the script put one there, a copy of
-   what the template element holds, which is no part of the form, and the script leaves the name out of the form while the row is
-   not the choice. Only a new folder that is refused answers a form again: `formJson` is then what was sent and `fieldErrors`
-   says why, and the row is rendered with them, chosen, every branch down to it open.
+   of the tree, first in its parent, whose ID its radio submits. The New folder button beside the filter box has the script put
+   one there, a copy of what the template element holds, which is no part of the form, and the script leaves the name out of the
+   form while the row is not the choice. Only a new folder that is refused answers a form again: `formJson` is then what was sent
+   and `fieldErrors` says why, and the row is rendered with them, chosen, every branch down to it open.
 
    The filter box over the tree narrows it to the folders whose name holds what is typed and those above them, which is the
    script's work alone (js/fragments/folders-on-show.js). It has no name, so it is no part of what the form submits, and it is
@@ -73,14 +73,13 @@
 @destination = @{ newName.filter(_ => parentPath.nonEmpty) match {
   case None => html"Choose a folder"
   case Some("") => html"Name the new folder"
-  case Some(name) => html"${parentPath.tail.map(_.name + " / ").mkString}<strong>$name</strong>"
+  case Some(name) => html"${parentPath.tail.map(_.name + " › ").mkString}<strong>$name</strong>"
 } }
 
-@* The row a new folder is named in, at the level `depth` under the folder `parentId` *@
-@newFolder(parentId: String, depth: Int, name: String, error: Option[String]) = {
-  <div class="folder pending" style="--depth: @depth">
+@* The row a new folder is named in, in the node of the folder `parentId` *@
+@newFolder(parentId: String, name: String, error: Option[String]) = {
+  <div class="folder pending">
     <div class="controls">
-      <span class="trace"></span>
       <label><input type="radio" name="@Api.Field.TARGET_ID" value="@parentId" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
       <input type="text" name="@Api.Field.Folder.NAME" value="@name" @if(error.isDefined) {class="error"} autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
       <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
@@ -89,26 +88,25 @@
   </div>
 }
 
-@* A folder's row and, below it, its subfolders', a level deeper. The root folder is "/" and always open, with no button, and the
-   folders on the way to a new one (`path`, their IDs) are open too. That one's row follows its parent's, outside the subfolders,
-   so a parent needs none in it to have the row *@
-@node(folder: Folder, depth: Int, path: List[String]) = {
-  <div class="folder@if(depth == 0) { root}" data-folder-id="@folder.persistedId" @if(depth > 0) {style="--depth: @depth"} @if(folder.isTriaged) {data-is-triaged="true"}>
+@* A folder's row and, below it, its subfolders', inside its node, by which the stylesheet indents them. The root folder is "/" and
+   always open, with no button, and the folders on the way to a new one (`path`, their IDs) are open too. That one's row follows
+   its parent's, outside the subfolders, so a parent needs none in it to have the row *@
+@node(folder: Folder, isRoot: Boolean, path: List[String]) = {
+  <div class="folder@if(isRoot) { root}" data-folder-id="@folder.persistedId" @if(folder.isTriaged) {data-is-triaged="true"}>
     <div class="controls">
-      @if(depth > 0) {<span class="trace"></span>}
-      @if(depth > 0 && folder.children.nonEmpty) {
+      @if(!isRoot && folder.children.nonEmpty) {
       <button type="button" class="expand-ctrl" aria-label="Subfolders of @folder.name" aria-controls="moveToFolder-children-@folder.persistedId" aria-expanded="@path.contains(folder.persistedId)"><i class="fas fa-folder-@{if (path.contains(folder.persistedId)) "minus" else "plus"} folder-icon" aria-hidden="true"></i></button>
       } else {
       <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
       }
-      <label title="@if(depth == 0) {The root folder} else {@folder.name}"><input type="radio" name="@Api.Field.TARGET_ID" value="@folder.persistedId"><span class="name">@if(depth == 0) {/} else {@folder.name}</span>@if(folder.isTriaged) {<span class="visually-hidden">, Triaged folder</span>}</label>
+      <label title="@if(isRoot) {The root folder} else {@folder.name}"><input type="radio" name="@Api.Field.TARGET_ID" value="@folder.persistedId"><span class="name">@if(isRoot) {/} else {@folder.name}</span>@if(folder.isTriaged) {<span class="visually-hidden">, Triaged folder</span>}</label>
     </div>
     @if(path.lastOption.contains(folder.persistedId)) {
-    @newFolder(folder.persistedId, depth + 1, newName.getOrElse(""), fieldErrors.get(Api.Field.Folder.NAME))
+    @newFolder(folder.persistedId, newName.getOrElse(""), fieldErrors.get(Api.Field.Folder.NAME))
     }
     @if(folder.children.nonEmpty) {
-    <div id="moveToFolder-children-@folder.persistedId" class="children" @if(depth > 0 && !path.contains(folder.persistedId)) {hidden}>
-      @folder.children.map(node(_, depth + 1, path))
+    <div id="moveToFolder-children-@folder.persistedId" class="children" @if(!isRoot && !path.contains(folder.persistedId)) {hidden}>
+      @folder.children.map(node(_, isRoot = false, path))
     </div>
     }
   </div>
@@ -142,20 +140,22 @@
   @includes.html.view_field(fromTriage)
   @includes.html.triaged_field(offersTriaged)
   }
-  <label class="box">
-    @includes.html.search_filter_icon("search-text")
-    <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
-  </label>
-  <div class="tree" role="radiogroup" aria-label="Folders">
-    @node(root, 0, parentPath.map(_.persistedId))
+  <div class="filter-row">
+    <label class="box">
+      @includes.html.search_filter_icon("search-text")
+      <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
+    </label>
+    <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
   </div>
-  <template>@newFolder("", 1, "", None)</template>
+  <div class="tree" role="radiogroup" aria-label="Folders">
+    @node(root, isRoot = true, parentPath.map(_.persistedId))
+  </div>
+  <template>@newFolder("", "", None)</template>
   <div>
     <label for="moveToFolder-destination">Destination</label>
     <output id="moveToFolder-destination">@destination</output>
     @for(why <- parentError) {<div class="error">@why</div>}
   </div>
-  <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
   <div class="actions">
     <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
     <button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count)}")</button>

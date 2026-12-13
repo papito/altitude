@@ -1271,7 +1271,7 @@ test("The dialog a move's folder is chosen in has its action disabled until one 
 
         choose("root", "trips", "summer")
         assert.equal(moveEl.disabled, false)
-        assert.equal(output.says, "trips / summer")
+        assert.equal(output.says, "trips › summer")
         choose("root")
         assert.equal(output.says, "The root folder")
 
@@ -1312,7 +1312,7 @@ test("Enter on a name of the dialog a move's folder is chosen in chooses it, and
         // With none chosen, then with another
         for (const [path, says] of [
             [["root", "summer"], "summer"],
-            [["root", "trips", "kyoto"], "trips / kyoto"],
+            [["root", "trips", "kyoto"], "trips › kyoto"],
         ]) {
             const radioEl = radioOf(path)
             const before = output.says
@@ -1370,7 +1370,7 @@ test("The dialog a move's folder is chosen in has its action enabled for a new f
         }
         type(" Lisbon ")
         assert.equal(moveEl.disabled, false)
-        assert.equal(output.says, "trips / Lisbon")
+        assert.equal(output.says, "trips › Lisbon")
         assert.deepEqual(folderPath(), ["root", "trips"])
         assert.equal(nameEl.getAttribute("name"), "name")
 
@@ -1424,7 +1424,7 @@ test("The dialog a move's folder is chosen in lists the Recent destinations its 
         ["root", "summer"],
     ]
     await inEitherForm(({ recent, fields }) => {
-        const paths = ["summer", "The root folder", "trips / japan / kyoto"]
+        const paths = ["summer", "The root folder", "trips › japan › kyoto"]
         assert.equal(recent.labelEl.textContent, "Recent")
         assert.deepEqual(
             chips().map(({ says }) => says),
@@ -1451,7 +1451,7 @@ test("A Recent destination is one choice with the names of the tree: where the a
 
         radioEl.click()
         assert.equal(moveEl.disabled, false)
-        assert.equal(output.says, "trips / kyoto")
+        assert.equal(output.says, "trips › kyoto")
         assert.deepEqual(folderPath(), ["root", "trips", "kyoto"])
 
         choose("root", "summer")
@@ -1465,7 +1465,7 @@ test("A Recent destination is one choice with the names of the tree: where the a
         assert.equal(nameEl.getAttribute("name"), "name")
         radioEl.click()
         assert.equal(moveEl.disabled, false)
-        assert.equal(output.says, "trips / kyoto")
+        assert.equal(output.says, "trips › kyoto")
         assert.equal(nameEl.hasAttribute("name"), false)
     })
 })
@@ -1500,7 +1500,7 @@ test("The up key in the filter box goes to the latest Recent destination and cho
         assert.equal(pressEnter(radioEl, { repeat: true }), false)
         assert.equal(output.says, "trips")
         assert.equal(pressEnter(radioEl), false)
-        assert.equal(output.says, "trips / kyoto")
+        assert.equal(output.says, "trips › kyoto")
         assert.equal(pressEnter(radioEl, { repeat: true }), false)
         assert.equal(pressEnter(radioEl), true)
         assert.deepEqual(out, [])
@@ -1525,7 +1525,7 @@ test("What is typed in the filter box of the dialog a move's folder is chosen in
 
         const [{ radioEl }] = chips()
         radioEl.click()
-        assert.equal(output.says, "trips / kyoto")
+        assert.equal(output.says, "trips › kyoto")
         // A screen reader reads the Destination out each time it is written
         output.says = "Nothing since"
         tellForm("input", filterEl)

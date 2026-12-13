@@ -87,7 +87,6 @@ export function hydrateMoveToFolderFragment({ fragmentEl }) {
             treeEl,
             templateEl: fragmentEl.querySelector("template"),
             parentEl: path.at(-1),
-            depth: path.length,
         })
         choiceChanged()
         nameEl.focus()

@@ -24,11 +24,11 @@ export function isNameField(el) {
 }
 
 /**
- * Puts the row first in the folder of the tree's node `parentEl`, at the level `depth`, as the choice, and answers its name field.
- * A row the tree has already is moved there with the name typed so far, but not with the reason that name was refused: it was
- * taken in another folder.
+ * Puts the row first in the folder of the tree's node `parentEl`, as the choice, and answers its name field. A row the tree has
+ * already is moved there with the name typed so far, but not with the reason that name was refused: it was taken in another
+ * folder.
  */
-export function placeRow({ treeEl, templateEl, parentEl, depth }) {
+export function placeRow({ treeEl, templateEl, parentEl }) {
     const rowEl =
         treeEl.querySelector(ROW) ??
         templateEl.content.querySelector(ROW).cloneNode(true)
@@ -38,7 +38,6 @@ export function placeRow({ treeEl, templateEl, parentEl, depth }) {
     if (radioEl.value !== parentId) {
         clearError(rowEl)
         radioEl.value = parentId
-        rowEl.style.setProperty("--depth", depth)
         parentEl.querySelector(".controls").after(rowEl)
     }
     radioEl.checked = true

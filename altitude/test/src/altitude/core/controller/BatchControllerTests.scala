@@ -400,7 +400,7 @@ import altitude.core.util.TriageSubset
         whole should include("""data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"""")
         whole should include(s"""hx-post="${BatchOp.Move.submitUrl(repoId)}"""")
         plain(whole) should startWith("All 3 assets of these results move to the folder you choose.")
-        plain(whole) should endWith("Choose a folder New folder Cancel Move all 3")
+        plain(whole) should endWith("Choose a folder Cancel Move all 3")
         hiddenFieldsOf(whole) shouldBe search.toList
         whole shouldNot include(Api.Field.ASSET_IDS)
         radiosIn(whole) shouldBe library.rootFolderId :: List(summer, trips, inside).map(_.persistedId)

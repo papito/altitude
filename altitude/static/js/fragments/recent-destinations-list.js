@@ -31,7 +31,7 @@ export function listRecentDestinations({ treeEl, filterEl }) {
 
     const partEl = document.createElement("div")
     partEl.append(labelEl, listEl)
-    filterEl.closest(".box").before(partEl)
+    filterEl.closest(".filter-row").before(partEl)
 }
 
 /**

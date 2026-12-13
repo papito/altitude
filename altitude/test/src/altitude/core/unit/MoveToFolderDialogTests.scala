@@ -136,9 +136,9 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Every folder has one row, the root folder's first and those in a folder below it, a level deeper, inside its own node. Its
-     * name, also its title, is the label of a radio that submits its ID as `targetId`. The subfolders of Drafts, of Trips and of
-     * 2024 are hidden, and a button named after the folder, which tells that they are, points at them.
+     * Every folder has one row, the root folder's first and those in a folder below it, inside its own node, which is what
+     * indents them. Its name, also its title, is the label of a radio that submits its ID as `targetId`. The subfolders of
+     * Drafts, of Trips and of 2024 are hidden, and a button named after the folder, which tells that they are, points at them.
      *
      * Edge cases:
      *
@@ -164,7 +164,6 @@ import altitude.core.util.BatchOp
         "lisbon" -> "Lisbon")
       rowsOf(page).map(_.words).mkString(" ") shouldBe treeInWords
       page shouldNot include("stored root")
-      valuesOf(shown(page), "style") shouldBe List(1, 2, 1, 1, 2, 3).map(depth => s"--depth: $depth")
 
       for ((id, below) <- inIt) withClue(s"$id: ") {
         val subfolders = divIn(page, s"""<div id="moveToFolder-children-$id"""")
@@ -189,7 +188,7 @@ import altitude.core.util.BatchOp
      *
      * Each has one search field, before the tree and after what the form over a search says of the assets. It is labelled, since
      * its placeholder goes as the user types, and the browser offers nothing typed into it before. The box drawn around it and
-     * its icon is a label, so a click anywhere in that goes to the field.
+     * its icon is a label, so a click anywhere in that goes to the field. The New folder button is beside the box and not in it.
      *
      * Edge cases:
      *
@@ -209,7 +208,8 @@ import altitude.core.util.BatchOp
           "value" -> Nil)
       ) withClue(s"$attribute: ")(valuesOf(box, attribute) shouldBe values)
       (page should include).regex(
-        s"""<label class="box">\\s*<i class="fas fa-search" aria-hidden="true"></i>\\s*\\Q$box\\E\\s*</label>""")
+        s"""<div class="filter-row">\\s*<label class="box">\\s*<i class="fas fa-search" aria-hidden="true"></i>\\s*\\Q$box\\E\\s*""" +
+          """</label>\s*<button type="button" class="action-button small new-folder">""")
       page.indexOf(box) should be < page.indexOf("""<div class="tree"""")
     }
     val whole = overSearch()
@@ -262,7 +262,7 @@ import altitude.core.util.BatchOp
     rowsOf(page).tail shouldBe List(Row("ana", above, above), Row("tokyo", below, below))
     valuesOf(page, "aria-label") should contain(s"Subfolders of $above")
     valuesOf(textFieldIn(newRowIn(page).get), "value") shouldBe List(typed)
-    destinationOf(page) shouldBe s"$above / $below / $typed"
+    destinationOf(page) shouldBe s"$above › $below › $typed"
     strongIn(page) shouldBe List(typed)
     List("<b>", "<s>", "<i>").foreach(page shouldNot include(_))
   }
@@ -326,17 +326,17 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The tree has one row for it, right below its parent's and before the folders in that, a level deeper. Its radio is the one
-     * checked and has the parent's ID, as `targetId` is the folder a new one is made in. Its text field is named as a folder's
-     * name is sent, holds the name as it was sent, has the bounds of one and is marked as refused; the error is under it, in the
-     * row. A button beside it takes the new folder away.
+     * The tree has one row for it, in its parent's node, right below the parent's row and before the folders in that. Its radio
+     * is the one checked and has the parent's ID, as `targetId` is the folder a new one is made in. Its text field is named as a
+     * folder's name is sent, holds the name as it was sent, has the bounds of one and is marked as refused; the error is under
+     * it, in the row. A button beside it takes the new folder away.
      *
      * Edge cases:
      *
      * No folder of the tree is checked, the parent neither, and each has the row it has in a form as it opens.
      */
     for (
-      (parentId, depth) <- List("root" -> 1, "trips" -> 2, "2024" -> 3, "lisbon" -> 4);
+      parentId <- List("root", "trips", "2024", "lisbon");
       page <- answeredAgain("Summer", parentId, Api.Field.Folder.NAME -> "Taken")
     ) withClue(s"$parentId: ") {
       val row = newRowIn(page).get
@@ -345,7 +345,6 @@ import altitude.core.util.BatchOp
       radiosIn(parent).take(2) shouldBe List(parentId, parentId)
       val controls = divIn(parent, """<div class="controls">""")
       parent.substring(parent.indexOf(controls) + controls.length).trim should startWith(newRow)
-      valuesOf(row, "style") shouldBe List(s"--depth: $depth")
 
       radiosIn(row) shouldBe List(parentId)
       checkedIn(shown(page)) shouldBe List(parentId)
@@ -425,7 +424,7 @@ import altitude.core.util.BatchOp
     for ((parentId, above) <- List("lisbon" -> List("Trips", "2024", "Lisbon"), "summer" -> List("Summer"), "root" -> Nil))
       withClue(s"$parentId: ") {
         for (page <- answeredAgain("New", parentId, Api.Field.Folder.NAME -> "Taken")) {
-          destinationOf(page) shouldBe (above :+ "New").mkString(" / ")
+          destinationOf(page) shouldBe (above :+ "New").mkString(" › ")
           strongIn(page).last shouldBe "New"
           canMove(page) shouldBe true
         }
@@ -480,8 +479,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each has one template, which holds one row: that of the form answered again, but for the parent's ID and the level, which
-     * the script sets. A browser keeps it out of the form, so nothing of it is submitted before it is copied.
+     * Each has one template, which holds one row: that of the form answered again, but for the parent's ID, which the script
+     * sets. A browser keeps it out of the form, so nothing of it is submitted before it is copied.
      *
      * Edge cases:
      *
@@ -497,8 +496,7 @@ import altitude.core.util.BatchOp
       val held = heldBy(page)
       divIn(held, newRow) shouldBe held
       for (again <- answeredAgain("", "trips")) {
-        held.replace("--depth: 1", "--depth: 2").replace("""value="" checked""", """value="trips" checked""") shouldBe
-          newRowIn(again).get
+        held.replace("""value="" checked""", """value="trips" checked""") shouldBe newRowIn(again).get
         heldBy(again) shouldBe held
       }
     }
@@ -516,12 +514,12 @@ import altitude.core.util.BatchOp
      *
      * Over a search the dialog says above the tree how many assets of the results move to the folder chosen, the number alone set
      * off, and its action says how many it moves, in the singular for one. Both forms have the title of a move, the New folder
-     * button, which submits nothing, then Cancel and, after it, an action in the color of a move.
+     * button over the tree, which submits nothing, and under it the Destination, then Cancel and, after it, an action in the
+     * color of a move.
      *
      * Edge cases:
      *
-     * The form of picked assets states no number, since the page fills in which they are: it opens with the tree and its action
-     * is "Move".
+     * The form of picked assets states no number, since the page fills in which they are: its action is "Move".
      */
     def says(page: String): String = {
       page should include("""data-app-modal-title="Move to folder"""")
@@ -529,7 +527,7 @@ import altitude.core.util.BatchOp
       page should include("""<button type="submit" class="action-button primary"""")
       plain(page)
     }
-    val choice = s"$treeInWords Destination Choose a folder New folder Cancel"
+    val choice = s"New folder $treeInWords Destination Choose a folder Cancel"
 
     says(ofPicked()) shouldBe s"$choice Move"
     says(overSearch(count = 1)) shouldBe s"1 asset of these results moves to the folder you choose. $choice Move 1"
@@ -552,10 +550,10 @@ import altitude.core.util.BatchOp
      */
     val all = "All 12 assets of these results move to the folder you choose."
 
-    plain(overSearch(exceptIds = ids(1))) should startWith(s"$all The 1 you excluded stays as it is. $treeInWords")
-    plain(overSearch(exceptIds = ids(3))) should startWith(s"$all The 3 you excluded stay as they are. $treeInWords")
+    plain(overSearch(exceptIds = ids(1))) should startWith(s"$all The 1 you excluded stays as it is. New folder $treeInWords")
+    plain(overSearch(exceptIds = ids(3))) should startWith(s"$all The 3 you excluded stay as they are. New folder $treeInWords")
     plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(
-      s"1 asset of these results moves to the folder you choose. The 3 you excluded stay as they are. $treeInWords")
+      s"1 asset of these results moves to the folder you choose. The 3 you excluded stay as they are. New folder $treeInWords")
   }
 
   test("The Move to folder dialog over a search with nothing to move says so, and offers no folder and no action") {
