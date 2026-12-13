@@ -113,6 +113,9 @@ object App extends cask.Main:
     // Before anything is offered to the import queue: what is pending now was cut off when the server last stopped
     instance.service.imports.startup()
     instance.service.library.pruneDanglingAssets()
+    // After the interrupted Imports are closed, which keep their destinations until then, and before the requeued purges, which
+    // run in the background: the folders those leave empty go with the next daily run
+    instance.service.library.deleteSpentFolders()
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.library.reconcileStats()

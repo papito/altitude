@@ -140,12 +140,14 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   /**
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
-   * restores, folder adds, moves and renames, moves of assets into folders, sorts out of Triage and every operation on a whole
-   * search (`LibraryService.onMatching`), a recycle, a purge or an album or Location membership change among them, which take no
-   * turn for a selection. Each takes it before reading, so the second sees what the first committed: a completion, an add, a move
-   * or an asset move finds its destination in the Trash, a rename its folder there or under its new parent, a delete recycles
-   * what the first put there, a move sees another's new parent, and an operation on a whole search matches what a restore brought
-   * back.
+   * restores, folder adds, moves and renames, moves of assets into folders, sorts out of Triage, the sweep of spent folders
+   * ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is opened, a Watch folder added or edited)
+   * and every operation on a whole search (`LibraryService.onMatching`), a recycle, a purge or an album or Location membership
+   * change among them, which take no turn for a selection. Each takes it before reading, so the second sees what the first
+   * committed: a completion, an add, a move, an asset move, an Import or a Watch folder finds its destination in the Trash, a
+   * rename its folder there or under its new parent, a delete recycles what the first put there, a move sees another's new
+   * parent, a sweep leaves a folder a restore or an add brought back and one that was made a destination, and an operation on a
+   * whole search matches what a restore brought back.
    */
   def lockTree(): Unit =
     txManager.withTransaction {
@@ -282,8 +284,8 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * is of the children listed. `showTriaged` decides the counts too, as `triaged=true` decides a Person's on the People list:
    * without it a folder counts its sorted assets, with it its triaged ones as well, so a count is what clicking the folder finds
    * in Browse with "Show triaged items" in that position. A Triaged folder holds no sorted asset, so one left out adds nothing to
-   * the folders above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]]) takes no such
-   * choice.
+   * the folders above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]], [[getPaths]])
+   * takes no such choice.
    */
   def getTree(showTriaged: Boolean = false): Folder =
     txManager.asReadOnly {
@@ -350,11 +352,42 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       dao.getPath(folderId)
     }
 
+  /** Each folder's [[getPath]] by its ID, read in one statement; no entry for an ID that names no folder of the repository */
+  def getPaths(folderIds: Set[String]): Map[String, List[Folder]] =
+    txManager.asReadOnly {
+      dao.getPaths(folderIds)
+    }
+
   override def deleteById(id: String): Int =
     throw NotImplementedError("Deleting a folder is handled by the library service")
 
   override def deleteByQuery(query: Query): Int =
     throw NotImplementedError("Cannot delete folders by query")
+
+  /**
+   * Deletes the repository's spent folders for good and answers how many: the recycled ones that nothing needs any more, no
+   * asset, Watch folder or Import in progress, nor a folder below them that one needs (`FolderDao.getSpent`). Each closed Import
+   * that went into one keeps its path instead (`ImportService.releaseDestinations`). It is a sweep, never a user's request.
+   *
+   * It takes the tree's turn first ([[lockTree]]), so nothing is about to use a folder it deletes: no restore, add, move or
+   * import completion, and no Import or Watch folder that is given it as its destination. It then deletes them at once, a tree
+   * whole, so that it locks every Import it writes in one pass in ID order, as whatever else writes closed Imports does (**Lock
+   * order**): a pass for each level of the tree would not. A reference it did not ask about fails the whole of it on the foreign
+   * key, and nothing is lost.
+   */
+  def deleteSpent(): Int =
+    val deleted = txManager.withTransaction {
+      dao.lockTree()
+      val spent = dao.getSpent()
+      if spent.isEmpty then 0
+      else
+        app.service.imports.releaseDestinations(spent)
+        dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(spent.toSet[Any])))
+    }
+
+    if deleted > 0 then logger.info(s"Deleted $deleted spent folders. Repo: ${contextRepo.name}")
+    else logger.debug(s"No spent folder to delete. Repo: ${contextRepo.name}")
+    deleted
 
   /**
    * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash and a move into the folder itself or

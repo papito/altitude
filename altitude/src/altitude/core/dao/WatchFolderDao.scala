@@ -22,9 +22,10 @@ trait WatchFolderDao extends BaseDao[WatchFolder]:
 
   /**
    * The Watch folder as it is committed, its row locked until the transaction ends (`FOR NO KEY UPDATE`: its key stays, so an
-   * Import or a file of it referencing it waits for nothing); none when it is not in the context repository
+   * Import or a file of it referencing it waits for nothing); none when it is not in the context repository. With `toDelete` the
+   * lock is its delete's (`FOR UPDATE`), so no Import of it is opened before it is gone.
    */
-  def lock(id: String): Option[WatchFolder]
+  def lock(id: String, toDelete: Boolean = false): Option[WatchFolder]
 
   /** By name, in the natural order the Libraries are listed in (`SortKey`), then by ID */
   def all(): List[WatchFolder]

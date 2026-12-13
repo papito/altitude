@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory
 import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
+import scala.util.control.NonFatal
 
 import altitude.core.{ Const => _, _ }
 import altitude.core.dao.AssetDao
@@ -784,6 +785,20 @@ class LibraryService(val app: Altitude):
             discardImport(asset)
         }
     }
+
+  /**
+   * Deletes every repository's spent folders ([[FolderService.deleteSpent]]), for startup and the daily schedule, which a failed
+   * sweep must not stop: a failure is logged, not thrown, and one repository's does not keep the next one's from running
+   */
+  def deleteSpentFolders(): Unit =
+    try
+      forEachRepository {
+        repository =>
+          try app.service.folder.deleteSpent(): Unit
+          catch case NonFatal(e) => logger.error(s"Deleting the spent folders failed. Repo: ${repository.name}", e)
+      }
+    // What is left to fail is the read of the repositories
+    catch case NonFatal(e) => logger.error("Deleting the spent folders of every repository failed", e)
 
   /**
    * Runs the operation in each repository's context, restoring the caller's after. The operation opens its own transactions, so

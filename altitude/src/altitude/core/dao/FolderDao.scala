@@ -6,6 +6,9 @@ import altitude.core.models.Folder
 trait FolderDao extends BaseDao[Folder]:
   def getAncestors(folderId: String): List[Folder]
   def getPath(folderId: String): List[Folder]
+
+  /** Each folder's [[getPath]] by its ID, in one statement; no entry for an ID that names no folder of the repository */
+  def getPaths(folderIds: Set[String]): Map[String, List[Folder]]
   def getChildrenRecursive(parentId: String): List[Folder]
 
   /** The folder under `parentId` whose name has the key, live or recycled; never the root, which is its own parent */
@@ -18,8 +21,9 @@ trait FolderDao extends BaseDao[Folder]:
   def lockName(parentId: String, nameKey: String): Unit
 
   /**
-   * Makes an import sorting a file into the folder tree and a folder delete take turns (`BaseDao.advisoryLock`). Row locks do
-   * not: a delete only marks its folders, which nothing waits for, and could read the tree before the import commits to it.
+   * Makes an import sorting a file into the folder tree, a folder delete and a sweep of spent folders take turns, among the
+   * others `FolderService.lockTree` names (`BaseDao.advisoryLock`). Row locks do not: a delete only marks its folders, which
+   * nothing waits for, and could read the tree before the import commits to it.
    */
   def lockTree(): Unit
 
@@ -28,3 +32,12 @@ trait FolderDao extends BaseDao[Folder]:
    * wrote
    */
   def clearTriaged(folderIds: Set[String]): Int
+
+  /**
+   * The IDs of the context repository's spent folders: the recycled ones that no asset (one marked for purging included), Watch
+   * folder or Import in progress refers to, and no folder below them that is not spent itself; never the root. So they can be
+   * deleted at once, a tree whole. Each foreign key to a folder is asked here, so that deleting one fails on none
+   * (`FolderServiceTests` reads them from the database's catalog). The closed Imports into a spent folder let go of it first
+   * (`ImportDao.releaseDestinations`).
+   */
+  def getSpent(): Set[String]

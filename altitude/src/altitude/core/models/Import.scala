@@ -13,9 +13,11 @@ object ImportSource:
 
 /**
  * One delivery of files to a Library: a browser upload, or one scan of a Watch folder that found files. `name` is the uploaded
- * folder's or Watch folder's name, none for an upload of files; `destFolderId` is none for Triage. It is in progress until
- * closed, which happens once it is marked complete (no more files will be added) and none of its files is pending.
- * `expectedFiles` is how many files it was opened to hold, if told, and counts only while it still takes files.
+ * folder's or Watch folder's name, none for an upload of files. `destFolderId` is the folder its files are sorted into and
+ * `destPath` the path of one deleted since it closed (`FolderService.deleteSpent`): an Import has one or the other, and neither
+ * for Triage. It is in progress until closed, which happens once it is marked complete (no more files will be added) and none of
+ * its files is pending. `expectedFiles` is how many files it was opened to hold, if told, and counts only while it still takes
+ * files.
  */
 case class Import(
     id: Option[String] = None,
@@ -24,6 +26,7 @@ case class Import(
     watchFolderId: Option[String] = None,
     accountId: Option[String] = None,
     destFolderId: Option[String] = None,
+    destPath: Option[String] = None,
     expectedFiles: Option[Int] = None,
     isComplete: Boolean = false,
     closedAt: Option[LocalDateTime] = None,

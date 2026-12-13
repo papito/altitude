@@ -1,12 +1,18 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
+import altitude.test.StatementCall
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
 import java.util.Locale
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.concurrent.Signaler
 import org.scalatest.concurrent.TimeLimits.failAfter
 import org.scalatest.matchers.must.Matchers.contain
 import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe, shouldEqual, shouldNot }
 import org.scalatest.tagobjects.Slow
+import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
@@ -16,6 +22,7 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.DuplicateException
+import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -24,7 +31,9 @@ import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.ImportSource
 import altitude.core.models.Repository
+import altitude.core.models.WatchFolderSpec
 import altitude.core.util.NameKey
 
 @DoNotDiscover class FolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
@@ -68,6 +77,9 @@ import altitude.core.util.NameKey
 
   /** The names of the context repository's Triaged folders, live or recycled */
   private def triaged: Set[String] = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name).toSet
+
+  /** The names of the context repository's folders in the Trash */
+  private def recycled: Set[String] = testApp.service.folder.getAll.filter(_.isRecycled).map(_.name).toSet
 
   test("Invalid folder names should fail") {
 
@@ -1487,6 +1499,51 @@ import altitude.core.util.NameKey
     folders.getPath(java.util.UUID.randomUUID.toString) shouldEqual Nil
   }
 
+  test("The paths of several folders are read in one statement") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon and Porto, and Work beside Trips. Porto is deleted.
+     *
+     * Assertions:
+     *
+     * Asked for Trips, Lisbon, Porto, Work and the root, one statement answers each one's path by its ID, the top-level folder
+     * first and the folder itself last: Lisbon's and Porto's both go through Trips and 2024, and Porto's is there though it is in
+     * the Trash. The root's is the root alone.
+     *
+     * Edge cases:
+     *
+     * An ID that names no folder has no entry, and no ID at all runs no statement.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val List(lisbon, porto) = List("Lisbon", "Porto").map(folders.add(_, year.id)): @unchecked
+    val work = folders.add("Work")
+    testApp.service.library.deleteFolderById(porto.persistedId)
+    val root = testContext.repository.rootFolderId
+    val asked = Set(root) ++ List(trips, lisbon, porto, work).map(_.persistedId)
+
+    val (paths, calls) = testApp.txManager.asReadOnly {
+      var read = Map.empty[String, List[Folder]]
+      val calls = StatementCall.during { read = folders.getPaths(asked + java.util.UUID.randomUUID.toString) }
+      (read, calls)
+    }
+
+    calls.count(_.isRun) shouldBe 1
+    def named(path: Folder*) = path.toList.map(folder => (folder.persistedId, folder.name))
+    paths.view.mapValues(named(_*)).toMap shouldBe Map(
+      root -> List((root, FieldConst.Folder.Name.ROOT)),
+      trips.persistedId -> named(trips),
+      lisbon.persistedId -> named(trips, year, lisbon),
+      porto.persistedId -> named(trips, year, porto),
+      work.persistedId -> named(work)
+    )
+
+    testApp.txManager.asReadOnly(StatementCall.during(folders.getPaths(Set.empty) shouldBe Map())).count(_.isRun) shouldBe 0
+  }
+
   test("Ensuring a path reuses the folders that exist, restores the recycled ones and adds the missing ones") {
 
     /**
@@ -1661,8 +1718,8 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * Alpha's ancestors are Beta, its path Beta and then Alpha, and its folders all the way down Beta and Alpha, each once: every
-     * read stops where the cycle closes.
+     * Alpha's ancestors are Beta, its path Beta and then Alpha, alone and read with Beta's, and its folders all the way down Beta
+     * and Alpha, each once: every read stops where the cycle closes.
      */
     val folders = testApp.service.folder
     val alpha = folders.add("Alpha")
@@ -1674,6 +1731,8 @@ import altitude.core.util.NameKey
     try {
       ending(folders.getAncestors(alpha.persistedId)).map(_.persistedId) shouldBe List(beta.persistedId)
       ending(folders.getPath(alpha.persistedId)).map(_.persistedId) shouldBe List(beta.persistedId, alpha.persistedId)
+      ending(folders.getPaths(Set(alpha.persistedId, beta.persistedId))).view.mapValues(_.map(_.name)).toMap shouldBe
+        Map(alpha.persistedId -> List("Beta", "Alpha"), beta.persistedId -> List("Alpha", "Beta"))
       ending(folders.getChildrenRecursive(alpha.persistedId)).map(_.persistedId).sorted shouldBe
         List(alpha.persistedId, beta.persistedId).sorted
     } finally parentOfAlpha(alpha.parentId)
@@ -2051,6 +2110,411 @@ import altitude.core.util.NameKey
     testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
 
     folders.getById(trips.persistedId).name shouldBe longKeyName(60) + "x" * 16 + " (2)"
+  }
+
+  test("A deleted folder is deleted for good once its assets are purged") {
+
+    /**
+     * Setup:
+     *
+     * A folder Trips holding 10 assets, deleted, and the Trash then purged, the purge queue deleting every asset of it.
+     *
+     * Assertions:
+     *
+     * The purge leaves the folder recycled. The sweep of spent folders then deletes it and answers one: its ID is not found.
+     *
+     * Edge cases:
+     *
+     * A second sweep finds nothing to delete.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val assets = List.fill(10)(testContext.insertAsset(testContext.makeAsset(folder = Some(trips))))
+
+    deleteAndPurge(trips)
+
+    assets.foreach(asset => intercept[NotFoundException](testApp.service.asset.getById(asset.persistedId)))
+    folders.getById(trips.persistedId).isRecycled shouldBe true
+
+    folders.deleteSpent() shouldBe 1
+
+    intercept[NotFoundException](folders.getById(trips.persistedId))
+    folders.deleteSpent() shouldBe 0
+  }
+
+  test("A folder that was empty when it was deleted is deleted for good") {
+
+    /**
+     * Setup:
+     *
+     * A folder Trips with nothing in it, deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes it.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    testApp.service.library.deleteFolderById(trips.persistedId)
+
+    folders.deleteSpent() shouldBe 1
+
+    intercept[NotFoundException](folders.getById(trips.persistedId))
+  }
+
+  test("A deleted folder tree whose assets are purged is deleted for good in one sweep") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon and Porto, with an asset in each folder but Porto. Trips is deleted and the Trash
+     * purged.
+     *
+     * Assertions:
+     *
+     * One sweep deletes all four folders, though Trips and 2024 each hold a folder when it starts: the root alone is left.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val lisbon = folders.add("Lisbon", year.id)
+    folders.add("Porto", year.id)
+    for (folder <- List(trips, year, lisbon)) testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
+    deleteAndPurge(trips)
+
+    folders.deleteSpent() shouldBe 4
+
+    folders.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
+  }
+
+  test("A deleted folder is kept while an asset is in it, marked for purging included, and so are the folders above it") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon and Porto, with one asset each, and Faro, which is empty. Trips is deleted, and Porto's asset is then
+     * marked for purging, as a purge leaves it until the purge queue takes it.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Faro alone: Lisbon has an asset in the Trash, Porto one still to be purged, and Trips is above both. Once
+     * Porto's asset is purged, the sweep deletes Porto alone.
+     *
+     * Edge cases:
+     *
+     * Restoring Lisbon's asset after the two sweeps brings back Lisbon and Trips, the same folders, with the asset in Lisbon.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips")
+    val List(lisbon, porto, faro) = List("Lisbon", "Porto", "Faro").map(folders.add(_, trips.id)): @unchecked
+    val List(inLisbon, inPorto) =
+      List(lisbon, porto).map(folder => testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))): @unchecked
+    library.deleteFolderById(trips.persistedId)
+    testApp.service.asset.updateById(inPorto.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+
+    folders.deleteSpent() shouldBe 1
+    recycled shouldBe Set("Trips", "Lisbon", "Porto")
+    intercept[NotFoundException](folders.getById(faro.persistedId))
+
+    library.deletePurgedAsset(inPorto.persistedId)
+
+    folders.deleteSpent() shouldBe 1
+    recycled shouldBe Set("Trips", "Lisbon")
+
+    library.restoreRecycledAssets(Set(inLisbon.persistedId))
+
+    for (folder <- List(trips, lisbon)) folders.getById(folder.persistedId).isRecycled shouldBe false
+    testApp.service.asset.getById(inLisbon.persistedId).folderId shouldBe lisbon.persistedId
+    folders.deleteSpent() shouldBe 0
+  }
+
+  test("A deleted folder a Watch folder imports into is kept, with the folders above it, until the Watch folder is removed") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Scans, the destination of a Watch folder, and Lisbon. Trips is deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Lisbon alone. Once the Watch folder is removed, it deletes Scans and Trips.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val scans = folders.add("Scans", trips.id)
+    folders.add("Lisbon", trips.id)
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-watched")
+
+    try {
+      val watchFolder = testApp.service.watchFolder.add(WatchFolderSpec("Scanner", directory.toString, scans.id))
+      testApp.service.library.deleteFolderById(trips.persistedId)
+
+      folders.deleteSpent() shouldBe 1
+      recycled shouldBe Set("Trips", "Scans")
+
+      testApp.service.watchFolder.remove(watchFolder.persistedId)
+
+      folders.deleteSpent() shouldBe 2
+      recycled shouldBe Set()
+    } finally Files.delete(directory)
+  }
+
+  test("The sweep of spent folders leaves every live folder, an empty one and the root included") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon, with an asset, and Porto, empty; Notes, an empty Triaged folder; and Gone, deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Gone alone. Every other folder, and the root, is as it was.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    folders.add("Porto", trips.id)
+    folders.add("Notes", fromTriage = true)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(lisbon)))
+    def stored = folders.getAll.map(folder => (folder.name, folder.persistedId, folder.isRecycled, folder.isTriaged)).toSet
+    val live = stored
+    testApp.service.library.deleteFolderById(folders.add("Gone").persistedId)
+
+    folders.deleteSpent() shouldBe 1
+
+    stored shouldBe live
+    live.map(_._1) shouldBe Set(FieldConst.Folder.Name.ROOT, "Trips", "Lisbon", "Porto", "Notes")
+  }
+
+  test("The name of a folder deleted for good makes a new folder when it is added again, a Triaged one in Triage") {
+
+    /**
+     * Setup:
+     *
+     * Trips and Work, added in Browse, both deleted and then deleted for good by the sweep. Trips is added again in Browse, and
+     * Work in Triage.
+     *
+     * Assertions:
+     *
+     * Each is a new folder, with an ID of its own, and not adopted. Trips is a folder of Browse, and Work a Triaged folder, as
+     * any other folder added in Triage, where a deleted folder of Browse would come back as one.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    for (folder <- List(trips, work)) testApp.service.library.deleteFolderById(folder.persistedId)
+    folders.deleteSpent() shouldBe 2
+
+    val tripsAgain = folders.addOrAdopt("Trips")
+    val workAgain = folders.addOrAdopt("Work", fromTriage = true)
+
+    folders.getAll.map(_.persistedId).toSet.intersect(Set(trips.persistedId, work.persistedId)) shouldBe Set()
+    (tripsAgain.adopted, tripsAgain.row.isTriaged) shouldBe (false, false)
+    (workAgain.adopted, workAgain.row.isTriaged) shouldBe (false, true)
+    triaged shouldBe Set("Work")
+  }
+
+  test("The sweep of one Library's spent folders leaves another's") {
+
+    /**
+     * Setup:
+     *
+     * A deleted folder Trips with nothing in it in each of two Libraries, the second one's also the destination of a closed
+     * Import.
+     *
+     * Assertions:
+     *
+     * The sweep of the first Library deletes its Trips and leaves every row of the second as it was. The sweep of the second then
+     * deletes that one's.
+     */
+    val folders = testApp.service.folder
+    val first = testContext.repository
+    testApp.service.library.deleteFolderById(folders.add("Trips").persistedId)
+
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val theirs = folders.add("Trips")
+    testApp.service.imports.close(testApp.service.imports.open(ImportSource.Upload, destFolderId = theirs.id).persistedId)
+    testApp.service.library.deleteFolderById(theirs.persistedId)
+    val before = testContext.rowsOf(second)
+
+    switchContextRepo(first)
+    folders.deleteSpent() shouldBe 1
+
+    testContext.rowsOf(second) shouldBe before
+    switchContextRepo(second)
+    folders.deleteSpent() shouldBe 1
+    folders.getAll.map(_.persistedId) shouldBe List(second.rootFolderId)
+  }
+
+  test("The sweep of every Library's spent folders goes on past a Library whose sweep fails, and does not throw") {
+
+    /**
+     * Setup:
+     *
+     * Three Libraries, beside those that other tests left, each with a deleted folder Trips with nothing in it. The database
+     * refuses to delete the one of the second Library in the order they are swept in.
+     *
+     * Assertions:
+     *
+     * The sweep of them all returns. Trips is gone from the first Library and from the third, and still in the Trash of the
+     * second, whose failure is one ERROR line that names the Library. The context is the Library it was.
+     *
+     * Edge cases:
+     *
+     * Once the database allows the delete, the next sweep of them all deletes the second's too.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val caller = testContext.repository
+    val three = List(caller, testContext.persistRepository(), testContext.persistRepository()).map(_.persistedId)
+    val swept = testApp.service.repository.getAll.filter(repository => three.contains(repository.persistedId))
+    val spent = swept.map {
+      repository =>
+        switchContextRepo(repository)
+        val trips = folders.add("Trips")
+        library.deleteFolderById(trips.persistedId)
+        trips.persistedId
+    }
+    switchContextRepo(caller)
+    def left: List[Set[String]] = swept.map {
+      repository =>
+        switchContextRepo(repository)
+        try recycled
+        finally switchContextRepo(caller)
+    }
+    left shouldBe List(Set("Trips"), Set("Trips"), Set("Trips"))
+
+    val allowDeleting = refuse("DELETE", "folder", spent(1))
+    val lines =
+      try LoggedLine.during(library.deleteSpentFolders())
+      finally allowDeleting()
+
+    left shouldBe List(Set(), Set("Trips"), Set())
+    lines.filter(line => line.level == Level.ERROR && line.message.contains("spent folders")).map(_.message) shouldBe
+      List(s"Deleting the spent folders failed. Repo: ${swept(1).name}")
+    RequestContext.getRepository.persistedId shouldBe caller.persistedId
+
+    library.deleteSpentFolders()
+
+    left shouldBe List(Set(), Set(), Set())
+  }
+
+  test("A sweep of spent folders runs as many statements for a wide or a deep tree as for one folder") {
+
+    /**
+     * Setup:
+     *
+     * A folder with a closed Import into it, deleted and swept. Then the same with a folder that holds 20 others, and with one at
+     * the top of a tree 10 folders deep, a closed Import into each folder.
+     *
+     * Assertions:
+     *
+     * Each of the three sweeps runs as many statements, none of them a batch, which would run one for each of its rows: the
+     * tree's turn, which imports and moves wait for, is held while they run.
+     */
+    val folders = testApp.service.folder
+    def sweeping(tree: List[Folder]): Seq[StatementCall] = {
+      for (folder <- tree)
+        testApp.service.imports.close(testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id).persistedId)
+      testApp.service.library.deleteFolderById(tree.head.persistedId)
+      testApp.txManager.withTransaction {
+        StatementCall.during(folders.deleteSpent() shouldBe tree.size).filter(_.isRun)
+      }
+    }
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    val wide = work :: List.tabulate(20)(n => folders.add(s"Work $n", work.id))
+    val deep = List.iterate(folders.add("Deep"), 10)(above => folders.add("Deeper", above.id))
+
+    val sweeps = List(List(trips), wide, deep).map(sweeping)
+
+    sweeps.map(_.size).distinct.size shouldBe 1
+    sweeps.flatten.count(_.method == "executeBatch") shouldBe 0
+  }
+
+  test("The tables that refer to a folder are the four the sweep of spent folders asks") {
+
+    /**
+     * Setup:
+     *
+     * The foreign keys to `folder` in the database's own catalog, each by its table and its column beside `repository_id`.
+     *
+     * Assertions:
+     *
+     * They are an asset's folder, a folder's parent, and the destinations of a Watch folder and of an Import: those
+     * `FolderDao.getSpent` asks before a folder is deleted. A new reference to a folder fails here, and has to be asked there,
+     * rather than fail the sweep.
+     */
+    val keys = testApp.dataSourceType match {
+      case Const.DbEngineName.POSTGRES =>
+        """SELECT c.conrelid::regclass::text AS referring, a.attname::text AS key_column
+          |  FROM pg_constraint c
+          |  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+          | WHERE c.contype = 'f' AND c.confrelid = 'folder'::regclass""".stripMargin
+      case _ =>
+        """SELECT m.name AS referring, k."from" AS key_column
+          |  FROM sqlite_master m
+          |  JOIN pragma_foreign_key_list(m.name) k
+          | WHERE m.type = 'table' AND k."table" = 'folder'""".stripMargin
+    }
+
+    val references = testApp.txManager.asReadOnly(query(keys)).map(row => s"${row("referring")}.${row("key_column")}")
+
+    references.filterNot(_.endsWith(s".${FieldConst.REPO_ID}")).sorted shouldBe
+      List("asset.folder_id", "folder.parent_id", "import.dest_folder_id", "import_watch_folder.dest_folder_id")
+  }
+
+  test("The sweep of spent folders waits for a restore under way, and keeps the folder it brought back") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, Trips and Work, both empty and deleted. An add of Trips, which restores it, is held open until a sweep waits
+     * on it. Then an asset is put in Trips, which is deleted, and a restore of the asset is held open until a sweep waits on it.
+     *
+     * Assertions:
+     *
+     * The first sweep deletes Work alone, the second nothing: Trips is live after both, the same folder, with its asset in it.
+     *
+     * Edge cases:
+     *
+     * Without the sweep taking the tree's turn, the first would read Trips as spent before the add commits, wait on its row and
+     * then delete the folder the add had brought back; the second would end without waiting.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    for (folder <- List(trips, work)) library.deleteFolderById(folder.persistedId)
+
+    whileHolding(folders.add("Trips"): Unit)(() => folders.deleteSpent() shouldBe 1)
+
+    folders.getById(trips.persistedId).isRecycled shouldBe false
+    intercept[NotFoundException](folders.getById(work.persistedId))
+
+    val asset = testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+    library.deleteFolderById(trips.persistedId)
+
+    whileHolding(library.restoreRecycledAssets(Set(asset.persistedId)): Unit)(() => folders.deleteSpent() shouldBe 0)
+
+    folders.getById(trips.persistedId).isRecycled shouldBe false
+    testApp.service.asset.getById(asset.persistedId).folderId shouldBe trips.persistedId
+  }
+
+  /**
+   * Deletes the folder and purges the Trash, as its own button does, then waits until the purge queue has deleted every asset
+   * that was marked for purging
+   */
+  private def deleteAndPurge(folder: Folder): Unit = {
+    testApp.service.library.deleteFolderById(folder.persistedId)
+    testApp.service.library.purgeRecycleBin()
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
+      testApp.service.asset.getPurgePending.size shouldBe 0
+    }
   }
 
   /**

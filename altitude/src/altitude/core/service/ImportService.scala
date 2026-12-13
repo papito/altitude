@@ -80,6 +80,10 @@ class ImportService(val app: Altitude):
    * folder's name, stored with its control characters replaced (`Util.withControlCharactersReplaced`: PostgreSQL refuses a NUL,
    * and the history shows the name); `destFolderId` is none for Triage; `expectedFiles` is how many files are coming, when the
    * opener knows.
+   *
+   * A destination is read under `FolderService.lockTree`, held until the Import is committed: a delete of the folder at the same
+   * time is seen here and refuses the Import, or waits, and the sweep of spent folders after it sees the Import in progress. The
+   * caller holds no row yet (**Lock order**).
    */
   def open(
       source: ImportSource,
@@ -93,6 +97,7 @@ class ImportService(val app: Altitude):
     txManager.withTransaction {
       destFolderId.foreach {
         folderId =>
+          app.service.folder.lockTree()
           if app.service.folder.getById(folderId).isRecycled then
             throw IllegalOperationException(Const.Msg.Err.DESTINATION_IN_TRASH)
       }
@@ -147,8 +152,8 @@ class ImportService(val app: Altitude):
     }
 
   /**
-   * Why the Import's files can no longer be sorted: its destination was recycled. A folder is never deleted, only recycled, so
-   * there is no other way to lose one.
+   * Why the Import's files can no longer be sorted: its destination was recycled. There is no other way to lose one, since a
+   * folder is deleted for good only once no Import in progress goes into it (`FolderService.deleteSpent`).
    */
   private def lostDestination(anImport: Import): Option[String] =
     anImport.destFolderId
@@ -338,9 +343,26 @@ class ImportService(val app: Altitude):
     if asset.isTriaged then ImportService.TRIAGE else pathOf(asset.folderId)
 
   /** A folder's path joined by `separator`, or the Library's top level for the root */
-  def pathOf(folderId: String, separator: String = RelPath.SEPARATOR): String =
-    if app.service.folder.isRootFolder(folderId) then ImportService.TOP_LEVEL
-    else app.service.folder.getPath(folderId).map(_.name).mkString(separator)
+  def pathOf(folderId: String, separator: String = RelPath.SEPARATOR): String = pathsOf(Set(folderId), separator)(folderId)
+
+  /** Each folder's [[pathOf]] by its ID, all read in one statement; joined as the Import history shows a path by default */
+  private def pathsOf(folderIds: Set[String], separator: String = NamedPath.SEPARATOR): Map[String, String] =
+    app.service.folder.getPaths(folderIds).map {
+      (folderId, path) =>
+        val isRoot = app.service.folder.isRootFolder(folderId)
+        folderId -> (if isRoot then ImportService.TOP_LEVEL else path.map(_.name).mkString(separator))
+    }
+
+  /**
+   * Has the closed Imports into the folders keep each folder's path, as the Import history shows it, in place of the folder,
+   * which is about to be deleted (`FolderService.deleteSpent`): called once, while the folders above them are still there, so the
+   * Imports are locked in one pass
+   */
+  def releaseDestinations(folderIds: Set[String]): Unit =
+    txManager.withTransaction {
+      val released = importDao.releaseDestinations(pathsOf(folderIds))
+      if released > 0 then logger.debug(s"$released closed Imports keep the path of a folder that is deleted")
+    }
 
   /**
    * Marks the Import complete: no more files will be added. It closes at once when none is pending, otherwise when the last one
@@ -414,15 +436,15 @@ class ImportService(val app: Altitude):
 
   /**
    * The context repository's first `shown` Imports (in progress first, then the newest), each with its account's name, its
-   * destination's path, and whether a restart failed files of it (asked only of closed Imports with failures)
+   * destination's path (as it is now, or as it was last for a folder deleted for good), and whether a restart failed files of it
+   * (asked only of closed Imports with failures)
    */
   def history(shown: Int): ImportHistory =
     txManager.asReadOnly {
       val listed = importDao.list(shown)
       val names =
         app.DAO.user.getByIds(listed.records.flatMap(_.accountId).toSet).map(account => account.persistedId -> account.name).toMap
-      val destinations =
-        listed.records.flatMap(_.destFolderId).distinct.map(folderId => folderId -> pathOf(folderId, NamedPath.SEPARATOR)).toMap
+      val destinations = pathsOf(listed.records.flatMap(_.destFolderId).toSet)
       val interrupted = fileDao.havingReason(
         listed.records.filter(anImport => !anImport.isInProgress && anImport.failed > 0).map(_.persistedId).toSet,
         ImportOutcome.Failed,
@@ -434,7 +456,7 @@ class ImportService(val app: Altitude):
             anImport,
             openedAt = anImport.createdAt.map(Util.instantOf),
             deliveredBy = anImport.accountId.flatMap(names.get),
-            destination = anImport.destFolderId.map(destinations),
+            destination = anImport.destPath.orElse(anImport.destFolderId.map(destinations)),
             isInterrupted = interrupted.contains(anImport.persistedId)
           )
       }

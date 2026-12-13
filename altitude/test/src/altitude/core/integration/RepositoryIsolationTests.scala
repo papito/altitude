@@ -646,9 +646,10 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * From the first repository, the folders all the way down and the ancestors of the second repository's folders, its root
-     * included, read as none. Renaming its folder, moving it, and moving its root folder are `NotFoundException`; moving the
-     * first repository's folder into either of them is refused as a move into a folder that does not exist
-     * (`ValidationException`); deleting its folder is `NotFoundException`. Every row of both repositories is as it was.
+     * included, read as none, and so does the path of one, alone or asked for with the first repository's folder, which alone has
+     * its path then. Renaming its folder, moving it, and moving its root folder are `NotFoundException`; moving the first
+     * repository's folder into either of them is refused as a move into a folder that does not exist (`ValidationException`);
+     * deleting its folder is `NotFoundException`. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val theirs = idOf(repos, "folder")
@@ -668,6 +669,7 @@ import altitude.core.util.SearchQuery
     }
     testApp.service.folder.getAncestors(theirChild.persistedId) shouldBe empty
     testApp.service.folder.getPath(theirChild.persistedId) shouldBe empty
+    testApp.service.folder.getPaths(Set(theirChild.persistedId, mine.persistedId)).keySet shouldBe Set(mine.persistedId)
 
     intercept[NotFoundException](testApp.service.folder.rename(theirs, "changed"))
     intercept[NotFoundException](testApp.service.folder.move(theirs, mine.persistedId))

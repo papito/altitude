@@ -266,7 +266,7 @@ CREATE TABLE asset (
   extracted_metadata TEXT,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  -- No delete action: a folder is recycled, never deleted on its own
+  -- No delete action: a deleted folder is recycled, and its row goes only once no asset is in it (FolderDao.getSpent)
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
 );
 
@@ -475,7 +475,7 @@ CREATE TABLE folder (
   name VARCHAR(255) NOT NULL,
   name_key TEXT NOT NULL,
   -- The root folder is its own parent, which its insert satisfies: the key is checked once the row is in. No delete action: a
-  -- folder is recycled, never deleted on its own.
+  -- deleted folder is recycled, and its row goes only once nothing refers to it (FolderDao.getSpent).
   parent_id CHAR(36) NOT NULL,
   is_recycled TINYINT NOT NULL DEFAULT 0,
   -- Whether it is a Triaged folder (CONTEXT.md)
@@ -683,7 +683,8 @@ CREATE TABLE import_watch_folder (
   updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  -- No delete action: a folder is recycled, never deleted on its own
+  -- No delete action: a deleted folder is recycled, and its row goes only once no Watch folder imports into it
+  -- (FolderDao.getSpent)
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 );
 
@@ -742,8 +743,10 @@ CREATE TABLE import (
   watch_folder_id CHAR(36) REFERENCES import_watch_folder (id) ON DELETE SET NULL,
   -- The account that delivered it; NULL once that account is deleted
   account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
-  -- The folder its files are sorted into; NULL = Triage
+  -- The folder its files are sorted into; NULL for Triage, and once that folder is deleted (dest_path)
   dest_folder_id CHAR(36),
+  -- The path the folder had when it was deleted, as the Import history shows one; NULL while it is there, and for Triage
+  dest_path TEXT,
   -- The files the upload or scan announced; NULL when not told. Read only while it takes files, to show those yet to come
   expected_files INT CHECK (expected_files >= 0),
   -- No more files will be added: the upload closed it, or the scan offered its last file
@@ -758,8 +761,11 @@ CREATE TABLE import (
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
+  -- A folder, or the path of one deleted, never both
+  CHECK (dest_folder_id IS NULL OR dest_path IS NULL),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  -- No delete action: a folder is recycled, never deleted on its own
+  -- No delete action: a deleted folder is recycled, and its row goes only once no Import in progress goes into it
+  -- (FolderDao.getSpent) and the closed ones have let go of it (dest_path)
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 );
 
@@ -776,6 +782,9 @@ CREATE INDEX import_02 ON import (watch_folder_id) WHERE watch_folder_id IS NOT 
 CREATE INDEX import_03 ON import (repository_id, created_at) WHERE closed_at IS NULL;
 -- An account's Imports in every Library, for the key's delete action when the account is deleted
 CREATE INDEX import_04 ON import (account_id) WHERE account_id IS NOT NULL;
+-- The Imports into a folder: the closed ones let go of it before it is deleted (ImportDao.releaseDestinations), one in progress
+-- keeps it (FolderDao.getSpent), and the key is checked as the folder is deleted
+CREATE INDEX import_05 ON import (dest_folder_id) WHERE dest_folder_id IS NOT NULL;
 
 -- An Import file: one file of an Import with its outcome. rel_path is the file's path as it was delivered, its name for an
 -- upload of files.

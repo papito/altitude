@@ -1985,6 +1985,141 @@ import altitude.core.util.Sha256
     (kept.name, kept.accountId) shouldBe (watchFolder.name, admin.persistedId)
   }
 
+  test("A Watch folder given a destination as it is deleted keeps it from the sweep of spent folders") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, the empty folders Trips and Home, and Work, which is deleted. A Watch folder into Trips is added and its
+     * transaction held open until Trips is deleted, and the spent folders then swept, on another thread. Then the same with an
+     * edit of the Watch folder, which gives it the destination Home. Then a delete of Last, another folder, is held open until an
+     * add and an edit with that destination (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Each delete waits for the write, so each sweep sees the Watch folder's destination: the first deletes Work alone, the
+     * second Trips, which the edit let go of, and Home stays in the Trash as the destination. The add and the edit into Last wait
+     * for its delete and are refused, their destination in the Trash, and write nothing.
+     *
+     * Edge cases:
+     *
+     * An add or an edit without the tree's turn would be seen by neither the delete nor the sweep, which would take its
+     * destination for spent and fail on the Watch folder's key to it.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val List(trips, home, last, work) = List("Trips", "Home", "Last", "Work").map(folders.add(_)): @unchecked
+    library.deleteFolderById(work.persistedId)
+    val dir = directory()
+    def recycled = folders.getAll.filter(_.isRecycled).map(_.name)
+    def edit(destination: Folder): Unit =
+      watchFolders.update(
+        watchFolders.cards().head.watchFolder.persistedId,
+        WatchFolderSpec("Edited", dir.toString, destination.id)): Unit
+
+    whileHolding(watch(dir, destination = Some(trips)): Unit) {
+      () =>
+        library.deleteFolderById(trips.persistedId)
+        folders.deleteSpent() shouldBe 1
+    }
+    recycled shouldBe List("Trips")
+
+    whileHolding(edit(home)) {
+      () =>
+        library.deleteFolderById(home.persistedId)
+        folders.deleteSpent() shouldBe 1
+    }
+    recycled shouldBe List("Home")
+
+    val inTrash = Map(F.DEST_FOLDER_ID -> E.DESTINATION_IN_TRASH)
+    whileHolding(library.deleteFolderById(last.persistedId))(
+      () => refusal(watch(directory(), destination = Some(last))) shouldBe inTrash,
+      () => refusal(edit(last)) shouldBe inTrash
+    )
+    watchFolders.cards().map(_.watchFolder.destFolderId) shouldBe List(home.id)
+  }
+
+  test("An edit of a Watch folder that waits for the folder tree's turn holds no row meanwhile") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a Watch folder with no destination. The folder tree's turn is held while an edit giving the Watch folder a
+     * destination starts, and waits for it; then its editor's account and the Watch folder are each locked for a write, and let
+     * go, before the turn is (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither lock waits, so the edit holds neither row; once it has the turn, it commits.
+     *
+     * Edge cases:
+     *
+     * A turn comes before any row (**Lock order**): an import's completion holds its owner's row as it waits for the same turn,
+     * and an account's write can wait on rows that a holder of the turn has.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val trips = testApp.service.folder.add("Trips")
+    val dir = directory()
+    val watchFolder = watch(dir)
+    def locking(table: String, id: String) = ends(query(s"SELECT id FROM $table WHERE id = ? FOR UPDATE", id): Unit)
+
+    whileHolding(testApp.service.folder.lockTree())(
+      () => watchFolders.update(watchFolder.persistedId, WatchFolderSpec("Edited", dir.toString, trips.id)): Unit,
+      locking("account", admin.persistedId),
+      locking("import_watch_folder", watchFolder.persistedId)
+    )
+
+    watchFolders.getById(watchFolder.persistedId).destFolderId shouldBe trips.id
+  }
+
+  test("The removal of a Watch folder and a scan recording a file it cannot read at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a Watch folder that remembers one file, with a scan's Import in progress. A third transaction holds the
+     * remembered file while the Watch folder is removed, which waits on it; then the file is recorded as one the scan could not
+     * read, failed in the Import and then in the memory, and waits; then the file is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails. The Watch folder is gone with its memory, and the Import stays, naming no Watch folder, with its failed
+     * file.
+     *
+     * Edge cases:
+     *
+     * A removal that reached the Import only after the memory, as the keys of its row would, would wait on it with the file the
+     * scan waits for: a deadlock.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val dir = directory()
+    image(dir, "a.png")
+    val watchFolder = watch(dir)
+    scanAndSettle(watchFolder)
+    val List(remembered) = testContext.watchFolderMemory(watchFolder.persistedId): @unchecked
+    val opened = imports.open(ImportSource.WatchFolder, watchFolderId = watchFolder.id)
+
+    whileHolding(query("SELECT id FROM watch_folder_file WHERE id = ? FOR UPDATE", remembered.persistedId): Unit)(
+      () => watchFolders.remove(watchFolder.persistedId),
+      () => {
+        val file = imports.addFile(opened.persistedId, remembered.relPath, remembered.sizeBytes)
+        imports.settle(file.persistedId, ImportOutcome.Failed, reason = Some(Const.WatchFolder.UNREADABLE_FILE))
+        testApp.DAO.watchFolderFile.failed(
+          watchFolder.persistedId,
+          remembered.relPath,
+          remembered.sizeBytes,
+          remembered.modifiedAt,
+          Const.WatchFolder.MAX_ATTEMPTS): Unit
+      }
+    )
+
+    intercept[NotFoundException](watchFolders.getById(watchFolder.persistedId))
+    memory(watchFolder) shouldBe empty
+    val kept = imports.getById(opened.persistedId)
+    (kept.watchFolderId, kept.failed) shouldBe (None, 1)
+  }
+
   test("An edit makes the editor the owner, a new path forgets the old one's files, and a removal leaves files and Imports") {
 
     /**

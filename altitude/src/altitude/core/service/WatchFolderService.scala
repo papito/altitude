@@ -281,9 +281,9 @@ class WatchFolderService(val app: Altitude):
   def update(id: String, spec: WatchFolderSpec): WatchFolder =
     txManager.withTransaction {
       dao.lockPaths()
-      lockEditor()
       val stored = dao.getById(id)
       val valid = validated(spec, Some(stored))
+      lockEditor()
       val edited = stored.copy(
         name = valid.name,
         path = valid.path,
@@ -308,11 +308,15 @@ class WatchFolderService(val app: Altitude):
   /**
    * Removes a Watch folder and its memory; its directory's files and its Imports stay. A file still in the pipeline is imported
    * but not deleted.
+   *
+   * The row's delete clears the Watch folder from its Imports, which are locked first (`ImportDao.lockOfWatchFolder`), and after
+   * the row itself, as an account's delete writes its Watch folders before its Imports (**Lock order**).
    */
   def remove(id: String): Unit =
     txManager.withTransaction {
-      val stored = dao.getById(id)
-      BaseService.requireFound(dao.tableName, id, dao.deleteById(id)): Unit
+      val stored = locked(id, toDelete = true)
+      app.DAO.imports.lockOfWatchFolder(id)
+      dao.deleteById(id): Unit
       notScanned.remove(id): Unit
       logger.info(s"Removed Watch folder [$id] \"${stored.name}\" at ${stored.path}; its files and its Imports stay")
       changed()
@@ -347,9 +351,10 @@ class WatchFolderService(val app: Altitude):
 
   /**
    * Share-locks the context account (`UserService.lockActor`), which an edit or a resume may make the owner, before the Watch
-   * folder's row: an account write locks the accounts first and then pauses or passes on Watch folders, so the two take turns.
-   * After `lockPaths`, as an add's insert share-locks its owner after it. An editor deactivated, deleted or demoted by then is
-   * refused, since a Watch folder's owner must be an active Admin.
+   * folder's row: an account write locks the accounts first and then pauses or passes on Watch folders, so the two take turns. An
+   * edit takes it once its turns are taken, the paths' and the tree's ([[validated]]), as an add's insert share-locks its owner
+   * after them. An editor deactivated, deleted or demoted by then is refused, since a Watch folder's owner must be an active
+   * Admin.
    */
   private def lockEditor(): Unit =
     app.service.user.lockActor(RequestContext.getAccount.persistedId, mustBeAdmin = true): Unit
@@ -358,8 +363,8 @@ class WatchFolderService(val app: Altitude):
    * The Watch folder as its row lock finds it (`WatchFolderDao.lock`), or `NotFoundException`. A write of its files takes it
    * first, as an edit, a removal and a scan's `remember` write the row before the files (**Lock order**).
    */
-  private def locked(id: String): WatchFolder =
-    dao.lock(id).getOrElse(throw NotFoundException(s"Cannot find record in '${dao.tableName}' with ID [$id]"))
+  private def locked(id: String, toDelete: Boolean = false): WatchFolder =
+    dao.lock(id, toDelete).getOrElse(throw NotFoundException(s"Cannot find record in '${dao.tableName}' with ID [$id]"))
 
   /**
    * Makes the Watch folder's failed files (final, to retry and parked) read again, as never tried; returns how many. It locks the
@@ -483,7 +488,12 @@ class WatchFolderService(val app: Altitude):
 
   // -- The path rules --------------------------------------------------------------------------------------------------------
 
-  // The spec as stored, or a `ValidationException` naming every refused field
+  /**
+   * The spec as stored, or a `ValidationException` naming every refused field. A destination is read last, under the tree's turn
+   * (`FolderService.lockTree`), which is held until the Watch folder is written: a delete of the folder at the same time is seen
+   * here, or waits and then finds it a destination, as the sweep of spent folders does. So the caller holds no row yet (**Lock
+   * order**), and the turn, which imports and moves wait for, is not held while the directories are read.
+   */
   private def validated(spec: WatchFolderSpec, self: Option[WatchFolder]): WatchFolderSpec =
     val refused = ValidationException()
 
@@ -505,9 +515,12 @@ class WatchFolderService(val app: Altitude):
         }
         Some(path)
 
-    // Not found, for a folder that is not the repository's
-    spec.destFolderId.map(app.service.folder.getById).filter(_.isRecycled).foreach {
-      _ => refused.errors += F.DEST_FOLDER_ID -> Const.Msg.Err.DESTINATION_IN_TRASH
+    spec.destFolderId.foreach {
+      folderId =>
+        app.service.folder.lockTree()
+        // Not found, for a folder that is not the repository's
+        if app.service.folder.getById(folderId).isRecycled then
+          refused.errors += F.DEST_FOLDER_ID -> Const.Msg.Err.DESTINATION_IN_TRASH
     }
 
     refused.trigger()

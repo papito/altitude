@@ -16,6 +16,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
   final override type Row[T[_]] = FolderRow[T]
   final override protected def table: Table[Row] = FolderRow
 
+  private val PATH_OF = "path_of"
+
   // `numOfChildren` is computed only by the hand-written queries
   override protected def toModel(row: FolderRow[Sc]): Folder =
     Folder(
@@ -85,23 +87,25 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     folder.copy(id = Some(id))
 
   /** Every folder above `folderId` short of the repository root (its own parent), the top-level folder first */
-  def getAncestors(folderId: String): List[Folder] = pathFrom(folderId, firstLevel = 1)
+  def getAncestors(folderId: String): List[Folder] = getPath(folderId).dropRight(1)
 
   /** The folder's ancestors and then the folder itself, so the root's path is the root alone; empty for an unknown ID */
-  def getPath(folderId: String): List[Folder] = pathFrom(folderId, firstLevel = 0)
+  def getPath(folderId: String): List[Folder] = getPaths(Set(folderId)).getOrElse(folderId, Nil)
 
-  /** The folders from `folderId` up, short of the root above it, highest first; `firstLevel` 1 skips the folder itself */
-  private def pathFrom(folderId: String, firstLevel: Int): List[Folder] =
+  override def getPaths(folderIds: Set[String]): Map[String, List[Folder]] =
+    if folderIds.isEmpty then return Map.empty
+
+    // From each folder up, short of the root above it, every row naming the folder whose path it is of
     val sql = s"""
       WITH RECURSIVE ancestors AS (
-        SELECT *, 0 AS level ${Acyclic.anchorColumn}
+        SELECT *, id AS $PATH_OF, 0 AS level ${Acyclic.anchorColumn}
           FROM folder
-         WHERE id = ?
+         WHERE id $inIdSet
            AND repository_id = ?
 
         UNION ALL
 
-        SELECT f.*, a.level + 1 AS level ${Acyclic.armColumn("a")}
+        SELECT f.*, a.$PATH_OF, a.level + 1 AS level ${Acyclic.armColumn("a")}
           FROM folder f
           JOIN ancestors a
             ON f.id = a.parent_id
@@ -111,14 +115,12 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       ) ${Acyclic.clause}
       SELECT *
         FROM ancestors
-       WHERE level >= ?
-         AND ${Acyclic.kept}
+       WHERE ${Acyclic.kept}
        ORDER BY level DESC
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    val recs: List[Map[String, AnyRef]] = manyBySqlQuery(sql, List(folderId, repositoryId, repositoryId, firstLevel))
-    recs.map(makeModel)
+    manyBySqlQuery(sql, List(idSet(folderIds), repositoryId, repositoryId)).groupMap(_(PATH_OF).toString)(makeModel)
 
   override def getChild(parentId: String, nameKey: String): Option[Folder] =
     val sql = s"""
@@ -164,6 +166,41 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
     val repositoryId = RequestContext.getRepository.persistedId
     updateByBySql(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
+
+  override def getSpent(): Set[String] =
+    // The folders needed, and every folder above each: the rest are spent. The climb is a `UNION`, as in `clearTriaged`, so it
+    // ends at the root and in a cycle. Each reference is a foreign key over the repository and the ID, so a folder's ID alone
+    // finds its rows, by its index
+    val sql = s"""
+      WITH RECURSIVE needed AS (
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+         WHERE f.${FieldConst.REPO_ID} = ?
+           AND (f.${FieldConst.Folder.IS_RECYCLED} = ?
+             OR EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID})
+             OR EXISTS (
+                  SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
+             OR EXISTS (
+                  SELECT 1 FROM import i
+                   WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}
+                     AND i.${FieldConst.Import.CLOSED_AT} IS NULL))
+
+        UNION
+
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+          JOIN needed n
+            ON f.${FieldConst.ID} = n.${FieldConst.Folder.PARENT_ID}
+         WHERE f.${FieldConst.REPO_ID} = ?
+      )
+      SELECT ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} NOT IN (SELECT ${FieldConst.ID} FROM needed)
+    """
+
+    val repositoryId = RequestContext.getRepository.persistedId
+    manyBySqlQuery(sql, List(repositoryId, nativeBool(false), repositoryId, repositoryId)).map(_(FieldConst.ID).toString).toSet
 
   /** Every live folder below `parentId`, never the root; does not return the child counts */
   def getChildrenRecursive(parentId: String): List[Folder] =

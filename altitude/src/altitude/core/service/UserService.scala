@@ -429,6 +429,9 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
       val moved = app.DAO.asset.reassignOwner(accountId, actorId)
       app.service.watchFolder.passOn(accountId, actorId)
+      // The row's delete clears the account from its Imports, so they are locked first: after the Watch folders, as a removal of
+      // one locks its own (**Lock order**)
+      app.DAO.imports.lockDeliveredBy(accountId)
       dao.deleteById(accountId)
       app.service.audit.record(
         AuditEventType.AccountDeleted,

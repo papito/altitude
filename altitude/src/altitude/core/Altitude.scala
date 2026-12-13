@@ -359,9 +359,14 @@ class Altitude(
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // Also run at startup. It logs a failure rather than throwing: a scheduled task that throws is not run again
-  private val importHistoryPruning: Cancellable =
-    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(() => service.imports.pruneOrLog())(actorSystem.executionContext)
+  // The prune of the Import history, then the sweep of spent folders, so no folder's path is written onto an Import about to go.
+  // Both also run at startup. Each logs a failure rather than throwing: a scheduled task that throws is not run again
+  private val dailyPruning: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
+      () => {
+        service.imports.pruneOrLog()
+        service.library.deleteSpentFolders()
+      })(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while
   // this instance runs, on either engine (`NativeLibraries`). None where the start unpacked nothing.
@@ -462,7 +467,7 @@ class Altitude(
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    importHistoryPruning.cancel(): Unit
+    dailyPruning.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())
