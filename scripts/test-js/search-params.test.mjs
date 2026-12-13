@@ -2,22 +2,16 @@
  * The search parameters' rules for a description, for the map area in what the results count, and for
  * the Triage subsets (`altitude/static/js/stores/search-params.js`).
  * The store's module is loaded as the browser runs it: `constants.js` publishes itself on `window`,
- * and the store reads remembered choices from `localStorage`, so a stand-in for each is in place
- * before the module is loaded. Run by `make test-js`.
+ * and the store reads remembered choices from `localStorage` and the tab's own from `sessionStorage`,
+ * so a stand-in for each is in place before the module is loaded. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-
-const remembered = new Map()
+import { standInForStorage } from "./stand-ins.mjs"
 
 globalThis.window = globalThis
-Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-        getItem: (key) => remembered.get(key) ?? null,
-        setItem: (key, value) => remembered.set(key, String(value)),
-    },
-})
+/** What the browser remembers, and the tab's `sessionStorage`: cleared, it is a new tab */
+const { localStorage: remembered, sessionStorage: tab } = standInForStorage()
 
 const {
     applySearchFilters,
@@ -29,7 +23,10 @@ const {
     serializeSearchParams,
 } = await import("../../altitude/static/js/stores/search-params.js")
 
-beforeEach(() => remembered.clear())
+beforeEach(() => {
+    remembered.clear()
+    tab.clear()
+})
 
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))

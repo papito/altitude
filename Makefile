@@ -86,9 +86,10 @@ test-unit:
 test-controllers:
 	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ControllerSuiteBundle --show-output -- $(SKIP_SLOW)
 
-# The client modules' tests, under Node's built-in runner with no dependencies
+# The client modules' tests, under Node's built-in runner with no dependencies. Node's own localStorage and sessionStorage
+# are off (a global from Node 25 on), so a module that reads a storage no suite stood in fails here as on any Node
 test-js:
-	node --test 'scripts/test-js/*.test.mjs'
+	node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
 
 # The dev and test databases of a server run from the sources; compose.yaml is Altitude itself under Docker
 db:

@@ -6,24 +6,11 @@
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-
-const remembered = new Map()
-/** The tab's `sessionStorage`: cleared, it is a new tab */
-const tab = new Map()
+import { standInForStorage } from "./stand-ins.mjs"
 
 globalThis.window = globalThis
-for (const [name, kept] of [
-    ["localStorage", remembered],
-    ["sessionStorage", tab],
-]) {
-    Object.defineProperty(globalThis, name, {
-        configurable: true,
-        value: {
-            getItem: (key) => kept.get(key) ?? null,
-            setItem: (key, value) => kept.set(key, String(value)),
-        },
-    })
-}
+/** What the browser remembers, and the tab's `sessionStorage`: cleared, it is a new tab */
+const { localStorage: remembered, sessionStorage: tab } = standInForStorage()
 
 const {
     applySearchFilters,

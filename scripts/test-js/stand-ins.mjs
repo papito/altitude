@@ -21,7 +21,11 @@ export function standInForBrowser({ page = {}, http = {} } = {}) {
         }
     }
     globalThis.CSS = { escape: (text) => text, supports: () => true }
-    globalThis.localStorage = { getItem: () => null, setItem() {} }
+    // Both of the browser's storages, holding nothing and dropping what is written. `make test-js` turns Node's own
+    // off, so a module finds only what a suite puts in place
+    for (const storage of ["localStorage", "sessionStorage"]) {
+        globalThis[storage] = { getItem: () => null, setItem() {} }
+    }
     globalThis.axios = {
         create: () => ({
             defaults: {},
@@ -39,9 +43,27 @@ export function standInForBrowser({ page = {}, http = {} } = {}) {
     })
 }
 
-/** A `localStorage` that keeps what is set, empty to begin with, where a suite is of what the page remembers */
-export function keepingStorage() {
-    const kept = new Map()
+/**
+ * Stand-ins for `localStorage` and `sessionStorage`, for a suite of a module that needs no more of the browser than
+ * the two (`standInForBrowser` puts its own in place). Called before the module's `import()`. Answers what each
+ * keeps, by key, as a `Map` the suite sets, reads and clears: with both cleared, a new tab of a browser that
+ * remembers nothing.
+ */
+export function standInForStorage() {
+    const kept = { localStorage: new Map(), sessionStorage: new Map() }
+
+    for (const [name, map] of Object.entries(kept)) {
+        globalThis[name] = keepingStorage(map)
+    }
+
+    return kept
+}
+
+/**
+ * A `localStorage` or a `sessionStorage` that keeps what is set, in `kept`, empty unless the suite gives its own,
+ * where a suite is of what the page remembers
+ */
+export function keepingStorage(kept = new Map()) {
     return {
         getItem: (key) => kept.get(key) ?? null,
         setItem: (key, value) => kept.set(key, String(value)),

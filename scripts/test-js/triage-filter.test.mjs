@@ -2,29 +2,15 @@
  * The search parameters' rules for the triage filter (`altitude/static/js/stores/search-params.js`):
  * what Browse shows of the triaged items, the choice remembered in `localStorage`, the tab's own
  * choice in `sessionStorage`, and what a URL, a Guest and another view make of it. The module loads
- * behind the same stand-ins as in `search-params.test.mjs`, and one for `sessionStorage`. Run by
- * `make test-js`.
+ * behind the same stand-ins as in `search-params.test.mjs`. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-
-const remembered = new Map()
-/** The tab's `sessionStorage`: cleared, it is a new tab */
-const tab = new Map()
+import { standInForStorage } from "./stand-ins.mjs"
 
 globalThis.window = globalThis
-for (const [name, kept] of [
-    ["localStorage", remembered],
-    ["sessionStorage", tab],
-]) {
-    Object.defineProperty(globalThis, name, {
-        configurable: true,
-        value: {
-            getItem: (key) => kept.get(key) ?? null,
-            setItem: (key, value) => kept.set(key, String(value)),
-        },
-    })
-}
+/** What the browser remembers, and the tab's `sessionStorage`: cleared, it is a new tab */
+const { localStorage: remembered, sessionStorage: tab } = standInForStorage()
 
 const {
     applySearchFilters,

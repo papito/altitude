@@ -548,11 +548,22 @@ htmx's own events, with stand-ins for the modal hosts' and the grid's elements (
 `global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
 (`select-all.test.mjs`).
 
-`standInForBrowser` puts a `localStorage` in place that holds nothing and drops what is written. A suite of what the page
-remembers sets one of the two others of `stand-ins.mjs` as `globalThis.localStorage`: `keepingStorage()` in its
-`beforeEach`, a new one that keeps what is written to it, so nothing is left for the next test, and `refusingStorage()` in
-a test, whose every read and write throws, as a browser that keeps nothing for the page has it. Set that one as late as the
-test allows: every module that reads the storage gets it from there on (`selection.test.mjs`, `batch-op-dialog.test.mjs`).
+`standInForBrowser` puts a `localStorage` and a `sessionStorage` in place that hold nothing and drop what is written. A
+suite of what the page remembers sets one of the two others of `stand-ins.mjs` as `globalThis.localStorage`:
+`keepingStorage()` in its `beforeEach`, a new one that keeps what is written to it, so nothing is left for the next test,
+and `refusingStorage()` in a test, whose every read and write throws, as a browser that keeps nothing for the page has it.
+Set that one as late as the test allows: every module that reads the storage gets it from there on (`selection.test.mjs`,
+`batch-op-dialog.test.mjs`).
+
+A suite of a module that needs no more of the browser than its storage calls `standInForStorage()` before the module's
+`import()`. It puts both storages in place and answers what each keeps as a `Map`, which the suite sets and reads in a
+test and clears in its `beforeEach` (`search-params.test.mjs`, `triage-filter.test.mjs`, `search-in.test.mjs`).
+
+A module reads a storage only behind a stand-in. Node has a `localStorage` and a `sessionStorage` of its own from
+version 25 on and none before, and its own keeps what one test wrote for the next, so a suite that left one to Node
+would pass on one version and throw a `ReferenceError` on another. `make test-js` and the jars workflow run Node with
+`--no-experimental-webstorage`, which turns them off: a module that reads a storage no suite put in place throws on
+every version. The workflow's Node is the `node-version` of `jars.yml`.
 
 ```js
 import { test } from "node:test"

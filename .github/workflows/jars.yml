@@ -101,7 +101,7 @@ jobs:
       # The JS tests run under Node's built-in runner with no dependency installed
       - uses: actions/setup-node@v5
         with:
-          node-version: "24"
+          node-version: "26"
 
       # OpenCV and FFmpeg's libraries link GTK 2, ALSA and XCB on Linux, as in the image; ffmpeg makes the smoke run's video
       - name: System packages
@@ -153,7 +153,7 @@ jobs:
 
       # make test-js
       - name: JS tests
-        run: node --test 'scripts/test-js/*.test.mjs'
+        run: node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
 
       # make smoke-jar: the jar the build step wrote, started from a scratch folder
       - name: Smoke run
