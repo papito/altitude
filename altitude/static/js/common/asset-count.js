@@ -19,7 +19,7 @@ export function setAssetCount(el, numOfAssets) {
 /**
  * A list's JSON as text with every `numOfAssets` left out. Two answers of the same shape differ in
  * their counts alone, which a count refresh patches in place; any other difference (a row come or
- * gone, a flag, a name) is the list's to render again.
+ * gone, a flag, a name, the status of an External folder) is the list's to render again.
  */
 export function shapeOf(listJson) {
     return JSON.stringify(listJson, (key, value) =>

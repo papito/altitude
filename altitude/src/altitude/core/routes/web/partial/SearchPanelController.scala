@@ -21,7 +21,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
   /**
    * In the folder tree's order; the root is no option. A folder is one where a search of it in the panel's `view` and `triaged`
    * scope finds something, as a Person is. A field that picks a destination folder, which no scope bears on, says so
-   * (`picksDestination`) and is offered every folder but the Triaged ones.
+   * (`picksDestination`) and is offered every folder but the Triaged ones and those of an External folder.
    */
   @requireLogin()
   @cask.get(Urls.Search.folderOptions.path)

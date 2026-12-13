@@ -437,19 +437,21 @@ import altitude.core.models.Repository
     }
   }
 
-  test("A Guest's Folder and Locations fields offer those with a sorted asset, and a destination field every folder") {
+  test(
+    "A Guest's Folder and Locations fields offer those with a sorted asset, and a destination field the folders to put one in") {
 
     /**
      * Setup:
      *
      * A Guest logged in to a repository with the folders Work, with a sorted asset, Notes, with a triaged asset alone, and Empty,
-     * and Drafts, added in Triage, with a triaged asset; and the Locations Rome, with a sorted asset, Alba, with a triaged one,
-     * and Pisa, with none.
+     * and Drafts, added in Triage, with a triaged asset; the External folder Archive holding Summer, with an asset; and the
+     * Locations Rome, with a sorted asset, Alba, with a triaged one, and Pisa, with none.
      *
      * Assertions:
      *
-     * The Guest's panel asks for its options with no parameter of its form and nothing in the routes' URLs, and is offered Work
-     * and Rome alone. Asked for a destination (`picksDestination=true`) the folder route offers every folder but the Triaged one.
+     * The Guest's panel asks for its options with no parameter of its form and nothing in the routes' URLs, and is offered Work,
+     * Archive, Summer in it and Rome alone. Asked for a destination (`picksDestination=true`) the folder route offers every
+     * folder but the Triaged one and the External folder's two.
      *
      * Edge cases:
      *
@@ -462,6 +464,8 @@ import altitude.core.models.Repository
     testContext.insertAssetIn(folders.add("Notes"), isTriaged = true)
     folders.add("Empty")
     testContext.insertAssetIn(folders.add("Drafts", fromTriage = true), isTriaged = true)
+    val archive = addExternalFolder("Archive")
+    testContext.insertAssetIn(folders.ensurePath(archive.folderId, Seq("Summer"), archive.id))
     val locations = testApp.service.location
     testContext.insertAssetAt(locations.addLocation("Rome", 41.9, 12.5))
     testContext.insertAssetAt(locations.addLocation("Alba", 44.7, 8.0), isTriaged = true)
@@ -474,7 +478,7 @@ import altitude.core.models.Repository
           panel should include(s"""data-options-url="/htmx/search/r/$repoId/options/$kind"""")
         (panel should not).include("data-options-params")
 
-        options(host, repoId, "folders").map(_.label) shouldBe List("Work")
+        options(host, repoId, "folders").map(_.label) shouldBe List("Archive", "Archive › Summer", "Work")
         options(host, repoId, "folders", Some("notes")) shouldBe empty
         options(host, repoId, "locations").map(_.label) shouldBe List("Rome")
 
@@ -482,7 +486,8 @@ import altitude.core.models.Repository
           get(host, repoId, "options/folders", Map(fields.PICKS_DESTINATION -> value) ++ params)
         carriedIn(destinations("true").text()).map(_.label) shouldBe List("Empty", "Notes", "Work")
         carriedIn(destinations("true", fields.QUERY_TEXT -> "emp").text()).map(_.label) shouldBe List("Empty")
-        carriedIn(destinations("false").text()).map(_.label) shouldBe List("Work")
+        carriedIn(destinations("true", fields.QUERY_TEXT -> "summer").text()) shouldBe empty
+        carriedIn(destinations("false").text()).map(_.label) shouldBe List("Archive", "Archive › Summer", "Work")
         destinations("maybe").statusCode shouldBe 400
         destinations("true", "triaged" -> "true").statusCode shouldBe 403
     }

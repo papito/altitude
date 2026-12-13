@@ -1,7 +1,7 @@
 /**
  * The ⋯ menu of a folder's row (`js/common/folder-tree.js`): which of its actions are disabled, for whom, and that
  * they follow the folder's count while the menu stays as it was built (`js/common/context-menu-markup.js`,
- * `js/models/folder.js`). The modules are the page's own, on stand-ins for the document and its elements; a menu
+ * `js/models/folder.js`), and when the rows are built again (`js/common/asset-count.js`). The modules are the page's own, on stand-ins for the document and its elements; a menu
  * opens by the event the browser tells its panel of. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
@@ -46,8 +46,11 @@ const { recountIfEmpty, refreshFolderCounts, reloadFolderTree } = await import(
 
 const { organize, recycle } = Const.permission
 
-/** The tree of the folders Trips and, in it, Lisbon, with as many assets in each, those below it counted */
-const treeOf = ({ trips, lisbon = 0 }) => ({
+/**
+ * The tree of the folders Trips and, in it, Lisbon, with as many assets in each, those below it counted; with a
+ * `status`, Trips is the top folder of an External folder of that status
+ */
+const treeOf = ({ trips, lisbon = 0, status }) => ({
     id: "root",
     name: "Root",
     isRoot: true,
@@ -60,6 +63,10 @@ const treeOf = ({ trips, lisbon = 0 }) => ({
             parentId: "root",
             numOfChildren: 1,
             numOfAssets: trips,
+            ...(status && {
+                externalFolderId: "external",
+                externalFolderStatus: status,
+            }),
             children: [
                 {
                     id: "lisbon",
@@ -162,6 +169,19 @@ test("A folder is empty at a count of 0 and not at 1, and follows a count patche
     assert.equal(countOf("lisbon"), "(12)")
     // The very row, patched and not rendered again
     assert.equal(elementOf("folder-trips"), rowEl)
+})
+
+test("A count refresh keeps the rows whose counts alone changed, and builds them again for a changed status of an External folder", async () => {
+    await render({ trips: 3, status: "available" })
+    const rowEl = elementOf("folder-trips")
+
+    await patch({ trips: 2, status: "available" })
+    assert.equal(elementOf("folder-trips"), rowEl)
+    assert.equal(countOf("trips"), "(2)")
+
+    await patch({ trips: 2, status: "unavailable" })
+    assert.notEqual(elementOf("folder-trips"), rowEl)
+    assert.equal(countOf("trips"), "(2)")
 })
 
 test("Results that found something in a folder counted empty refresh the counts once, and no others ask", async () => {

@@ -25,7 +25,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       name = row.name,
       parentId = row.parentId,
       isRecycled = row.isRecycled,
-      isTriaged = row.isTriaged
+      isTriaged = row.isTriaged,
+      externalFolderId = row.externalFolderId
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Folder =
@@ -35,6 +36,7 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       parentId = rec(FieldConst.Folder.PARENT_ID).asInstanceOf[String],
       isRecycled = getBooleanField(rec(FieldConst.Folder.IS_RECYCLED)),
       isTriaged = getBooleanField(rec(FieldConst.Folder.IS_TRIAGED)),
+      externalFolderId = Option(rec(FieldConst.Folder.EXTERNAL_FOLDER_ID)).map(_.toString),
       numOfChildren = rec.get(FieldConst.Folder.NUM_OF_CHILDREN).map(getIntField).getOrElse(0)
     )
 
@@ -70,9 +72,9 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     val sql = s"""
         INSERT INTO $tableName (
                       ${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Folder.NAME}, ${FieldConst.Folder.NAME_KEY}, ${FieldConst.Folder.PARENT_ID},
-                      ${FieldConst.Folder.IS_TRIAGED}
+                      ${FieldConst.Folder.IS_TRIAGED}, ${FieldConst.Folder.EXTERNAL_FOLDER_ID}
                     )
-             VALUES (?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
     """
 
     val sqlVals: List[Any] = List(
@@ -81,7 +83,9 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
       folder.name,
       folder.nameKey,
       folder.parentId,
-      nativeBool(folder.isTriaged))
+      nativeBool(folder.isTriaged),
+      folder.externalFolderId.orNull
+    )
 
     addRecord(sql, sqlVals)
     folder.copy(id = Some(id))
@@ -180,6 +184,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
              OR EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID})
              OR EXISTS (
                   SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
+             OR EXISTS (
+                  SELECT 1 FROM external_folder e WHERE e.${FieldConst.ExternalFolder.FOLDER_ID} = f.${FieldConst.ID})
              OR EXISTS (
                   SELECT 1 FROM import i
                    WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}

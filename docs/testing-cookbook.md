@@ -272,6 +272,28 @@ Media made at test time, so no binary lives in git:
   a little more each frame, so the checksums differ and the hashes are near; `importFrame(bytes)` imports one with a
   camera and a capture time.
 
+### Directories on the server
+
+A suite whose subject is a directory that the server scans mixes in `ServerDirectories`. `directory()` makes a fresh, empty
+one under a temporary directory that goes with the suite. Every test acts as an Admin, `admin`, and the Watch folders and
+External folders it added are deleted after it:
+
+```scala
+val dir = directory()
+val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", dir.toString))
+```
+
+`refusal(write)` answers the errors a refused add or edit names, by field, and `asAdmin(repository)(work)` runs the work
+as that Admin on another thread.
+
+No test can make a directory hang, so `hangingAt(directory, release, limit)(asked)` makes the `RealPaths` of a file system
+in which that one does, until the test counts `release` down. A service built over it stands in for the app's:
+
+```scala
+val hanging = hangingAt(dir, release, limit = 100.millis)(())
+val service = new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
+```
+
 ## Accounts and Permissions
 
 ### A second account or Library
@@ -328,6 +350,9 @@ withServer(App) {
   checked with `maxRedirects = 0`.
 * An HTML answer is checked with `response.text() should include(...)`; an htmx header with
   `response.headers.get("hx-redirect")`.
+* `addExternalFolder(name)` adds an External folder to the Library, on an empty directory made for it, whatever account the
+  test acts as: its owner is an Admin. A folder below its top one is
+  `folder.ensurePath(added.folderId, Seq("2026"), added.id)`, as a scan makes it.
 * `FolderControllerTests` is a short example to copy.
 
 ## Settings

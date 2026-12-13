@@ -41,6 +41,7 @@ import altitude.core.unit.PersonModelTests
 import altitude.core.unit.PipelineUtilsTests
 import altitude.core.unit.RangeStreamingTests
 import altitude.core.unit.ReadingFormatTests
+import altitude.core.unit.RealPathsTests
 import altitude.core.unit.RowColumnTests
 import altitude.core.unit.ScanRoundsTests
 import altitude.core.unit.SceneEmbedderTests
@@ -112,6 +113,7 @@ abstract class AllUnitTestSuites
     new ImportStatusTests,
     new ImportStatusWsActorTests,
     new ScanRoundsTests,
+    new RealPathsTests,
     new VideoServiceTests,
     new ImageUtilTests,
     new ImageMeasurementTests,

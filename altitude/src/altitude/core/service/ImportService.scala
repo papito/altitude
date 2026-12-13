@@ -58,6 +58,9 @@ object ImportService:
   private val TOP_LEVEL = "Top level"
   // Why a file still pending when the server starts is failed, and one a stop cut off in the pipeline (`PipelineUtils.dropReason`)
   val INTERRUPTED = "Interrupted by a restart"
+
+  /** Why a file is failed whose folder would have the name of an External folder, before it is read or at its completion */
+  val EXTERNAL_IN_THE_WAY: String = Const.Msg.Err.DESTINATION_FOLDER_NAME.format(Const.Msg.Err.FOLDER_NAME_EXTERNAL)
   // Why a file the page could not send is failed
   private val UPLOAD_FAILED = "Upload failed"
   private val MAX_LOGGED_PATH_LENGTH = 512
@@ -82,8 +85,8 @@ class ImportService(val app: Altitude):
    * opener knows.
    *
    * A destination is read under `FolderService.lockTree`, held until the Import is committed: a delete of the folder at the same
-   * time is seen here and refuses the Import, or waits, and the sweep of spent folders after it sees the Import in progress. The
-   * caller holds no row yet (**Lock order**).
+   * time is seen here and refuses the Import, or waits, and the sweep of spent folders after it sees the Import in progress. One
+   * of an External folder is refused too (`FolderService.requireDestination`). The caller holds no row yet (**Lock order**).
    */
   def open(
       source: ImportSource,
@@ -98,8 +101,7 @@ class ImportService(val app: Altitude):
       destFolderId.foreach {
         folderId =>
           app.service.folder.lockTree()
-          if app.service.folder.getById(folderId).isRecycled then
-            throw IllegalOperationException(Const.Msg.Err.DESTINATION_IN_TRASH)
+          app.service.folder.requireDestination(folderId)
       }
       // The Import's key to its Watch folder is a single column, so the Watch folder's repository is checked here
       watchFolderId.foreach(app.service.watchFolder.getById)
@@ -191,9 +193,10 @@ class ImportService(val app: Altitude):
     }
 
   /**
-   * Fails a file by its path and size alone when it cannot be imported whatever its content: its path holds a NUL, or the
-   * upload's destination is in the Trash, so the rest of such an upload is recorded without staging or queuing anything. None
-   * otherwise; [[upload]] then fails the file the same way should the destination be lost by then.
+   * Fails a file by its path and size alone when it cannot be imported whatever its content: its path holds a NUL, the upload's
+   * destination is in the Trash, or an External folder has the name of the file's folder there ([[externalInTheWay]]). So the
+   * files of such an upload, or of such a folder, are recorded without staging or queuing anything. None otherwise; [[upload]]
+   * then fails the file the same way should it come to that by then.
    */
   def failOnArrival(importId: String, relPath: String, sizeBytes: Long): Option[ImportFile] =
     RelPath.segments(relPath): Unit
@@ -203,7 +206,26 @@ class ImportService(val app: Altitude):
 
   // Why the Import's file under the path fails before its content is read, if it does
   private def failedOnArrival(anImport: Import, relPath: String): Option[String] =
-    Option.when(relPath.contains('\u0000'))(Const.Msg.Err.PATH_HOLDS_NUL).orElse(lostDestination(anImport))
+    Option
+      .when(relPath.contains('\u0000'))(Const.Msg.Err.PATH_HOLDS_NUL)
+      .orElse(lostDestination(anImport))
+      .orElse(externalInTheWay(anImport.destFolderId, RelPath.segments(relPath).init))
+
+  /**
+   * Why a file in the folders `folderPath` cannot be sorted into the destination: the first of them has the name of an External
+   * folder there, which takes no file of an import. The first alone is asked about, since an External folder is at the top level
+   * and no folder of the Library's own is in one. None otherwise, and for Triage, where a file gets no folder.
+   *
+   * It is asked before anything of the file is read, so that no file goes through the pipeline to be refused at its end. The
+   * completion is the one that decides (`FolderService.ensurePath`), for a name that is taken or freed meanwhile.
+   */
+  def externalInTheWay(destFolderId: Option[String], folderPath: Seq[String]): Option[String] =
+    for
+      destination <- destFolderId
+      first <- folderPath.headOption
+      // Cleaned as the completion cleans it
+      if app.service.folder.isNameOfExternal(destination, Util.withControlCharactersReplaced(first))
+    yield ImportService.EXTERNAL_IN_THE_WAY
 
   /**
    * Adds a file to the Import and fails it with the reason, in the caller's transaction. A path holding a NUL, which PostgreSQL
@@ -223,9 +245,10 @@ class ImportService(val app: Altitude):
    * Takes one staged upload of an Import under its relative path: adds it to the Import, pending, describes it and offers it to
    * the import queue with its origin, waiting while the queue is full. The staged file is then the pipeline's.
    *
-   * A file refused before it is added is unstaged and the call throws. A file of an Import whose destination is in the Trash is
-   * added and failed at once, never queued. Once added, nothing else settles the file until the pipeline has it, so a failure to
-   * describe or queue it fails it here, returned as failed rather than thrown: the file was delivered and recorded.
+   * A file refused before it is added is unstaged and the call throws. A file that cannot be imported whatever its content
+   * ([[failOnArrival]]) is added and failed at once, never queued. Once added, nothing else settles the file until the pipeline
+   * has it, so a failure to describe or queue it fails it here, returned as failed rather than thrown: the file was delivered and
+   * recorded.
    */
   def upload(
       importId: String,

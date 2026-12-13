@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.models.Asset
 
 @DoNotDiscover class AssetControllerTests extends ControllerTestCore {
@@ -397,6 +398,46 @@ import altitude.core.models.Asset
 
         testContext.rowsOf(repo) shouldBe ownBefore
         testContext.rowsOf(otherRepo) shouldBe othersBefore
+    }
+  }
+
+  test("Assets are not moved into an External folder: a JSON refusal in its words, and nothing changes") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with a sorted asset and one in the Trash, and the External folder "Archive" with the folder
+     * "Scans" in it.
+     *
+     * Assertions:
+     *
+     * Moving the assets into Archive or into Scans answers the JSON 400 of a refused operation, saying that an External folder
+     * cannot be changed here. No row changes.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val assets = List.fill(2)(testContext.insertAsset().persistedId)
+        testApp.service.library.recycleAssets(Set(assets.last))
+        val external = addExternalFolder("Archive")
+        val scans = testApp.service.folder.ensurePath(external.folderId, Seq("Scans"), external.id)
+        val before = testContext.rowsOf(repo)
+
+        for (folderId <- List(external.folderId, scans.persistedId)) withClue(s"[$folderId]: ") {
+          val response = requests.put(
+            s"$host/api/asset/r/${repo.persistedId}/move",
+            cookies = testContext.cookies,
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.FOLDER_ID -> folderId, Api.Field.ASSET_IDS -> assets)),
+            check = false
+          )
+
+          response.statusCode shouldBe 400
+          ujson.read(response.text())(Api.Field.ERROR).str shouldBe Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY
+          testContext.rowsOf(repo) shouldBe before
+        }
     }
   }
 

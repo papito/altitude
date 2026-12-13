@@ -1,18 +1,18 @@
 package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
-import java.time.OffsetDateTime
 import scalasql.Sc
 import scalasql.Table
 
 import altitude.core.FieldConst
-import altitude.core.RequestContext
-import altitude.core.dao.WatchFolderDao.Placed
 import altitude.core.dao.sql.tables.WatchFolderRow
 import altitude.core.models.WatchFolder
 import altitude.core.util.SortKey
 
-abstract class WatchFolderDao(override val config: Config) extends BaseDao[WatchFolder] with altitude.core.dao.WatchFolderDao:
+abstract class WatchFolderDao(override val config: Config)
+  extends BaseDao[WatchFolder]
+  with ScannedDirectoryDao[WatchFolder]
+  with altitude.core.dao.WatchFolderDao:
 
   final override val tableName = "import_watch_folder"
 
@@ -23,9 +23,8 @@ abstract class WatchFolderDao(override val config: Config) extends BaseDao[Watch
 
   // `update` binds the key itself; a generic write of the name writes it too
   override protected val sortKeyColumns: Map[String, String] = Map(F.NAME -> F.NAME_SORT)
-  private val REPOSITORY_NAME = "repository_name"
 
-  private def repositoryId: String = RequestContext.getRepository.persistedId
+  override protected def nameSql: String = s"d.${F.NAME}"
 
   override protected def toModel(row: WatchFolderRow[Sc]): WatchFolder =
     WatchFolder(
@@ -85,27 +84,9 @@ abstract class WatchFolderDao(override val config: Config) extends BaseDao[Watch
 
   override def lockPaths(): Unit = advisoryLock(tableName)
 
-  override def lock(id: String, toDelete: Boolean): Option[WatchFolder] =
-    val lock = if toDelete then forUpdate else forNoKeyUpdate
-    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.ID} = ? AND ${FieldConst.REPO_ID} = ? $lock"
-    manyBySqlQuery(sql, List(id, repositoryId)).headOption.map(makeModel)
-
   override def all(): List[WatchFolder] =
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? ORDER BY ${F.NAME_SORT}, ${FieldConst.ID}"
     manyBySqlQuery(sql, List(repositoryId)).map(makeModel)
-
-  // Across Libraries: a Watch folder's directory may overlap no other's, in any Library
-  override def everywhere(): List[Placed] =
-    val sql = s"""
-      SELECT w.*, r.name AS $REPOSITORY_NAME
-        FROM $tableName w
-        JOIN repository r ON r.${FieldConst.ID} = w.${FieldConst.REPO_ID}
-       ORDER BY w.${F.PATH}
-    """
-
-    manyBySqlQuery(sql).map {
-      rec => Placed(makeModel(rec), rec(FieldConst.REPO_ID).asInstanceOf[String], rec(REPOSITORY_NAME).asInstanceOf[String])
-    }
 
   override def targeting(folderIds: Set[String]): List[WatchFolder] =
     if folderIds.isEmpty then return Nil
@@ -142,75 +123,3 @@ abstract class WatchFolderDao(override val config: Config) extends BaseDao[Watch
         repositoryId
       )
     )
-
-  override def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.IS_PAUSED} = ?, ${F.STATUS_REASON} = ?
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-    """
-
-    updateByBySql(sql, List(nativeBool(isPaused), reason.orNull, id, repositoryId))
-
-  override def pauseForOwner(id: String, accountId: String, reason: String): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.IS_PAUSED} = ?, ${F.STATUS_REASON} = ?
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-         AND ${F.ACCOUNT_ID} = ?
-         AND ${F.IS_PAUSED} = ?
-    """
-
-    updateByBySql(sql, List(nativeBool(true), reason, id, repositoryId, accountId, nativeBool(false)))
-
-  override def setOwner(id: String, accountId: String): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.ACCOUNT_ID} = ?
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-    """
-
-    updateByBySql(sql, List(accountId, id, repositoryId))
-
-  // The row decides, not the scan's earlier read of it, so a pause committed since keeps its reason
-  override def setStatusReason(id: String, reason: Option[String]): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.STATUS_REASON} = ?
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-         AND ${F.IS_PAUSED} = ?
-         AND ${F.STATUS_REASON} IS DISTINCT FROM ?
-    """
-
-    updateByBySql(sql, List(reason.orNull, id, repositoryId, nativeBool(false), reason.orNull))
-
-  // The path as the scan read it: an edit that moved the Watch folder meanwhile forgot the files the scan walked
-  override def scanned(id: String, at: OffsetDateTime, path: String): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.LAST_SCAN_AT} = ?
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-         AND ${F.PATH} = ?
-    """
-
-    updateByBySql(sql, List(nativeUtcTimestamp(at), id, repositoryId, path))
-
-  // Across Libraries, by the account, when it is deactivated or demoted
-  override def pauseOwnedBy(accountId: String, reason: String): Int =
-    val sql = s"""
-      UPDATE $tableName
-         SET ${F.IS_PAUSED} = ?, ${F.STATUS_REASON} = ?
-       WHERE ${F.ACCOUNT_ID} = ?
-    """
-
-    updateByBySql(sql, List(nativeBool(true), reason, accountId))
-
-  // Across Libraries, by the account, when it is deleted
-  override def reassignOwner(fromAccountId: String, toAccountId: String): Int =
-    val sql = s"UPDATE $tableName SET ${F.ACCOUNT_ID} = ? WHERE ${F.ACCOUNT_ID} = ?"
-    updateByBySql(sql, List(toAccountId, fromAccountId))

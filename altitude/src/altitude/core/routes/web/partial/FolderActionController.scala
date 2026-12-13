@@ -59,8 +59,9 @@ class FolderActionController(using logger: Logger) extends BaseController:
 
   /**
    * The Move to folder dialog in its form of picked assets; over a whole search `BatchController.confirmDialog` answers it. It
-   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]). Its form
-   * carries the view back to the move: a new folder made in Triage is a Triaged folder.
+   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]), and never
+   * an External folder, which nothing is moved into. Its form carries the view back to the move: a new folder made in Triage is a
+   * Triaged folder.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -70,7 +71,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
     val showTriaged = offersTriaged(view, triaged)
     htmlResponse(
       htmx.html.move_to_folder_dialog(
-        App.altitude.service.folder.getTree(showTriaged),
+        App.altitude.service.folder.getDestinationTree(showTriaged),
         offersTriaged = showTriaged,
         fromTriage = openedInTriage(view)))
 
@@ -82,9 +83,9 @@ class FolderActionController(using logger: Logger) extends BaseController:
 
   /**
    * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is
-   * no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409. The folders are
-   * Triaged folders when the form's view is Triage's. In any other view a name a Triaged folder holds there adds nothing and
-   * takes that folder into Browse, which the success detail says (`FolderForm.adoptedNames`).
+   * no folder of the repository, one in the Trash, or one of an External folder is a form error, as a refused name is, not a 404
+   * or 409. The folders are Triaged folders when the form's view is Triage's. In any other view a name a Triaged folder holds
+   * there adds nothing and takes that folder into Browse, which the success detail says (`FolderForm.adoptedNames`).
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -105,7 +106,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
         )
         dialogFormValidationResponse(payload)
 
-  /** The root folder is a 409 */
+  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Folder.rename.path)
@@ -140,7 +141,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
           responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)), folderId = folderId)
     }
 
-  /** A destination that is not the repository's is a 400, not a 404 */
+  /** A destination that is not the repository's is a 400, not a 404. A folder of an External folder at either end is a 409. */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
@@ -159,7 +160,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
           cask.Response(FolderForm.nameTaken(ex), 409, Seq(("Content-Type", "text/html")))
     }
 
-  /** The root folder is a 409 */
+  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Folder.delete.path)

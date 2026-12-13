@@ -165,10 +165,11 @@ class SearchService(val app: Altitude):
 
   /**
    * The folders offered for the typed text as the destination of an import, each by its path, in folder-tree order: every one,
-   * since an empty folder is as good a destination, but the Triaged folders
+   * since an empty folder is as good a destination, but the Triaged folders and those of an External folder, which refuses one
+   * (`FolderService.requireDestination`)
    */
   def destinationOptions(typed: String): List[NamedPath] =
-    foldersOffered(typed)(_.filterNot(_.isTriaged))
+    foldersOffered(typed)(_.filterNot(folder => folder.isTriaged || folder.isExternal))
 
   /** Of the folders `among` leaves, never the root or a recycled one, those offered for the typed text, each by its path */
   private def foldersOffered(typed: String)(among: Seq[SearchName] => Seq[SearchName]): List[NamedPath] =

@@ -81,8 +81,9 @@ let _countsOnShow = 0
 /**
  * Patches each row's asset count in place, leaving expansion, focus and open menus alone, and
  * stands down if a full reload started meanwhile. A tree that differs in more than its counts is
- * rendered in full: restoring assets can un-recycle their folders, and a Triaged folder that comes
- * to hold a sorted asset (a sort, a move) enters Browse with the folders above it.
+ * rendered in full: restoring assets can un-recycle their folders, a Triaged folder that comes to
+ * hold a sorted asset (a sort, a move) enters Browse with the folders above it, and an External
+ * folder can have been paused, or found unavailable, since.
  */
 export async function refreshFolderCounts(repoId) {
     const seq = ++_countsSeq

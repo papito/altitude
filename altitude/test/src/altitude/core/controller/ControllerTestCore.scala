@@ -13,6 +13,7 @@ import java.net.HttpCookie
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
 import org.scalatest.matchers.should.Matchers.shouldBe
 import org.slf4j.LoggerFactory
@@ -27,7 +28,17 @@ import scala.util.Using
 
 import altitude.core.{ Altitude, App, RequestContext }
 import altitude.core.Const as C
-import altitude.core.models.{ AccountType, Asset, Permissions, Repository, SceneEmbedding, SceneEmbeddings, User }
+import altitude.core.models.{
+  AccountType,
+  Asset,
+  ExternalFolder,
+  ExternalFolderSpec,
+  Permissions,
+  Repository,
+  SceneEmbedding,
+  SceneEmbeddings,
+  User
+}
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
 import altitude.core.util.Util
@@ -122,6 +133,22 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
       case AccountType.Guest => testContext.grant(account, library, Permissions.none)
     }
     library
+  }
+
+  /**
+   * An External folder of the context Library on a fresh, empty directory of its own, which goes as the tests end. It is the
+   * context account's, or a new Admin's where that is none, since only an Admin may own one.
+   */
+  def addExternalFolder(name: String): ExternalFolder = {
+    val directory = Files.createTempDirectory("altitude-external-folder")
+    directory.toFile.deleteOnExit()
+    // Added past the test context, which answers its one account only while there is one
+    val owner =
+      if (RequestContext.getAccount.accountType == AccountType.Admin) RequestContext.getAccount
+      else testApp.service.user.add(testContext.makeAdminUser(), TestContext.USER_PASSWORD)
+    RequestContext.account.withValue(Some(owner)) {
+      testApp.service.externalFolder.add(ExternalFolderSpec(name, directory.toString))
+    }
   }
 
   /**

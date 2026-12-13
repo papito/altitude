@@ -52,5 +52,6 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new ImportServiceTests(testApp),
     new ImportPipelineServiceTests(testApp),
     new WatchFolderServiceTests(testApp),
+    new ExternalFolderServiceTests(testApp),
     new PurgePipelineServiceTests(testApp)
   )

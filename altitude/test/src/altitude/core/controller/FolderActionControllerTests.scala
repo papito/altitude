@@ -124,9 +124,9 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Trips" and "Lisbon" in it, the folder "Summer", the Triaged folder "Drafts"
-     * and, in the Trash, the folder "Gone". The dialog is opened with no view, with Browse's and with Triage's, and with the
-     * triaged items shown and hidden.
+     * A logged-in user's repository with the folder "Trips" and "Lisbon" in it, the folder "Summer", the Triaged folder "Drafts",
+     * the External folder "Archive" with a folder "Scans" in it and, in the Trash, the folder "Gone". The dialog is opened with
+     * no view, with Browse's and with Triage's, and with the triaged items shown and hidden.
      *
      * Assertions:
      *
@@ -137,8 +137,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * Gone is never offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is a 400. The view carried is
-     * Browse's for any view but Triage's, and for none.
+     * Neither Gone, Archive nor Scans is ever offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is
+     * a 400. The view carried is Browse's for any view but Triage's, and for none.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -151,6 +151,8 @@ import altitude.core.util.BatchOp
         val lisbon = folders.add("Lisbon", trips.id)
         val summer = folders.add("Summer")
         val drafts = folders.add("Drafts", fromTriage = true)
+        val archive = addExternalFolder("Archive")
+        folders.ensurePath(archive.folderId, Seq("Scans"), archive.id)
         testApp.service.library.deleteFolderById(folders.add("Gone").persistedId)
 
         def dialog(params: (String, String)*): requests.Response =
@@ -475,9 +477,9 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder Rome and, in the Trash, the folder Trips. The Add folder form is submitted
-     * with an empty first name and no other field, with all five fields empty, and with Rome's name and two additional fields,
-     * one of them filled.
+     * A logged-in user's repository with the folder Rome, the External folder Archive and, in the Trash, the folder Trips. The
+     * Add folder form is submitted with an empty first name and no other field, with all five fields empty, and with Rome's name
+     * and two additional fields, one of them filled.
      *
      * Assertions:
      *
@@ -487,8 +489,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * A parent that is refused, in the Trash or no folder of the repository, has its reason in the form once, at no name, with
-     * the focus in the first field; a name refused beside it has its own.
+     * A parent that is refused, in the Trash, of an External folder or no folder of the repository, has its reason in the form
+     * once, at no name, with the focus in the first field; a name refused beside it has its own.
      */
     val repo = testContext.persistRepository()
     login()
@@ -500,6 +502,7 @@ import altitude.core.util.BatchOp
         testApp.service.folder.add("Rome")
         val trips = testApp.service.folder.add("Trips")
         testApp.service.library.deleteFolderById(trips.persistedId)
+        val archive = addExternalFolder("Archive")
         val before = testContext.rowsOf(repo)
         def answered(names: List[String], parentId: String = repo.rootFolderId): AddForm =
           AddForm.again(addNames(host, repo.persistedId, parentId, names))
@@ -521,7 +524,9 @@ import altitude.core.util.BatchOp
 
         val parents = List(
           trips.persistedId -> Const.Msg.Err.PARENT_FOLDER_IN_TRASH,
-          java.util.UUID.randomUUID.toString -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND)
+          archive.folderId -> Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY,
+          java.util.UUID.randomUUID.toString -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND
+        )
         for ((parentId, why) <- parents) withClue(s"$why: ") {
           val refused = answered(List("Athens", "Oslo"), parentId)
           refused.errors shouldBe List(why)
@@ -992,6 +997,81 @@ import altitude.core.util.BatchOp
 
         testContext.rowsOf(repo) shouldBe ownBefore
         testContext.rowsOf(otherRepo) shouldBe othersBefore
+    }
+  }
+
+  test("The explorer's routes refuse a write of an External folder's folder as a 409 in its words, and its name in the form") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the External folder "Archive" and the folder "Scans" in it, and the folder "Trips" with
+     * a folder "Archive" in it.
+     *
+     * Assertions:
+     *
+     * A rename of Archive or of Scans, a move of either to the top level or into Trips, a move of Trips into either, and a delete
+     * of either are each a plain-text 409, which the client shows as a warning, saying that an External folder cannot be changed
+     * here.
+     *
+     * Edge cases:
+     *
+     * Archive's name is taken at the top level: an add of it, alone and beside another name, answers the add form, and a rename
+     * of Trips to it the rename form, with the words that an External folder has it at the name's field; a move of Trips' folder
+     * to the top level is a 409 with the same words. No row changes.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val external = addExternalFolder("Archive")
+        val scans = folders.ensurePath(external.folderId, Seq("Scans"), external.id).persistedId
+        val trips = folders.add("Trips").persistedId
+        val nested = folders.add("Archive", Some(trips)).persistedId
+        val before = testContext.rowsOf(repo)
+
+        def rename(id: String, name: String): requests.Response =
+          folderRoute(
+            requests.put,
+            host,
+            repoId,
+            "rename",
+            body = Some(ujson.Obj(Api.Field.Folder.NAME -> name, Api.Field.ID -> id)))
+        def move(movedId: String, destId: String): requests.Response =
+          folderRoute(
+            requests.put,
+            host,
+            repoId,
+            "move",
+            Map(Api.Field.Folder.MOVED_FOLDER_ID -> movedId, Api.Field.Folder.NEW_PARENT_ID -> destId))
+
+        for (id <- List(external.folderId, scans)) withClue(s"[$id]: ") {
+          val answers = List(
+            rename(id, "Renamed"),
+            move(id, trips),
+            move(id, repo.rootFolderId),
+            move(trips, id),
+            folderRoute(requests.delete, host, repoId, "", Map("id" -> id)))
+          for (answer <- answers) {
+            answer.statusCode shouldBe 409
+            answer.headers("content-type") shouldBe Seq("text/plain")
+            answer.text() shouldBe Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY
+          }
+        }
+
+        val taken = Const.Msg.Err.FOLDER_NAME_EXTERNAL
+        for ((names, errors) <- List(List("archive") -> List(Some(taken)), List("Oslo", "archive") -> List(None, Some(taken))))
+          AddForm.again(addNames(host, repoId, repo.rootFolderId, names)).fields.map(_.error).take(names.size) shouldBe errors
+        val renamed = rename(trips, "Archive")
+        renamed.headers("hx-retarget") shouldBe Seq("this")
+        errorsIn(renamed.text()) shouldBe List(taken)
+        val moved = move(nested, repo.rootFolderId)
+        (moved.statusCode, moved.text()) shouldBe (409, taken)
+
+        testContext.rowsOf(repo) shouldBe before
     }
   }
 

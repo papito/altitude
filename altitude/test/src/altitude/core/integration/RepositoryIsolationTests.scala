@@ -46,8 +46,8 @@ import altitude.core.util.SearchQuery
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
-   * folder that remembers a file, an imported image with a saved Edit, and a stat of its own. The context is the first repository
-   * again when it returns.
+   * folder that remembers a file, an External folder, an imported image with a saved Edit, and a stat of its own. The context is
+   * the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -67,6 +67,7 @@ import altitude.core.util.SearchQuery
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
+    val externalFolder = unscannedExternalFolder("their archive")
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     // Imported, as an Edit reads the original's orientation
     val edited = testContext.persistAsset(repository = Some(second))
@@ -128,6 +129,11 @@ import altitude.core.util.SearchQuery
         FieldConst.WatchFolderFile.REL_PATH -> "changed",
         Some(FieldConst.WatchFolderFile.ATTEMPTS)
       ),
+      ScopedRow(
+        "external_folder",
+        testApp.DAO.externalFolder,
+        FieldConst.ID -> externalFolder.persistedId,
+        FieldConst.ExternalFolder.PATH -> "changed"),
       ScopedRow("stats", testApp.DAO.stats, FieldConst.Stat.DIMENSION -> isolationDimension, FieldConst.Stat.DIM_VAL -> 7L),
       ScopedRow(
         "asset_edit",
@@ -158,6 +164,18 @@ import altitude.core.util.SearchQuery
         modifiedAt = 1)
       testApp.DAO.watchFolderFile.addAll(Seq(file), java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC))
       (watchFolder, file)
+    }
+
+  /** An External folder of the context repository, written through its DAO: its path is on no disk, so nothing can scan it */
+  private def unscannedExternalFolder(name: String): ExternalFolder =
+    testApp.txManager.withTransaction {
+      val externalFolder = testApp.DAO.externalFolder.add(
+        ExternalFolder(
+          folderId = BaseDao.genId,
+          path = s"/nonexistent/external-folder-${UUID.randomUUID}",
+          accountId = testContext.user.persistedId))
+      testApp.service.folder.addExternal(externalFolder, name)
+      externalFolder
     }
 
   /** The ID of the second repository's row of the table */
@@ -386,6 +404,34 @@ import altitude.core.util.SearchQuery
             }
         }
     }
+
+    testContext.rowsOf(repos.second) shouldEqual before
+  }
+
+  test("Another repository's External folder is neither read, listed, edited, paused nor resumed") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the second holding an External folder, and an Admin.
+     *
+     * Assertions:
+     *
+     * From the first repository, the External folder service's read, edit, pause and resume of the second repository's are
+     * `NotFoundException`, its DAO locks no row of it, and the list is empty. Every row of the second repository is as it was.
+     */
+    val repos = twoRepositories()
+    val before = testContext.rowsOf(repos.second)
+    val id = idOf(repos, "external_folder")
+    switchContextUser(testContext.persistAdmin())
+    val externalFolders = testApp.service.externalFolder
+
+    intercept[NotFoundException](externalFolders.getById(id))
+    intercept[NotFoundException](externalFolders.update(id, ExternalFolderSpec("changed", "/nonexistent/changed")))
+    intercept[NotFoundException](externalFolders.pause(id))
+    intercept[NotFoundException](externalFolders.resume(id))
+    testApp.txManager.withTransaction(testApp.DAO.externalFolder.lock(id)) shouldBe None
+    externalFolders.all() shouldBe empty
 
     testContext.rowsOf(repos.second) shouldEqual before
   }
@@ -774,7 +820,7 @@ import altitude.core.util.SearchQuery
   /**
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
-   * folder that remembers a file, and a saved Edit of the asset. Its IDs by table.
+   * folder that remembers a file, an External folder, and a saved Edit of the asset. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -792,6 +838,7 @@ import altitude.core.util.SearchQuery
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "mine.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
+    val externalFolder = unscannedExternalFolder("my archive")
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
@@ -807,7 +854,8 @@ import altitude.core.util.SearchQuery
       "import" -> opened.persistedId,
       "import_file" -> importFile.persistedId,
       "import_watch_folder" -> watchFolder.persistedId,
-      "watch_folder_file" -> watchFolderFile.persistedId
+      "watch_folder_file" -> watchFolderFile.persistedId,
+      "external_folder" -> externalFolder.persistedId
     )
   }
 
@@ -823,9 +871,9 @@ import altitude.core.util.SearchQuery
      * A hand-written update of a row of the first repository that points one of its references at the second repository's row is
      * refused by a foreign key violation, one per reference: a Face's asset and Person, an album membership's album and asset, a
      * Location membership's Location and asset, a metadata value's asset and field, a Search document's asset, a Location's
-     * category, a folder's parent, an asset's folder, an Import file's Import, an Import's destination folder, a remembered
-     * file's Watch folder, a Watch folder's destination folder, and an Edit's and its step's asset. Every row of both
-     * repositories is as it was.
+     * category, a folder's parent and External folder, an asset's folder, an Import file's Import, an Import's destination
+     * folder, a remembered file's Watch folder, a Watch folder's destination folder, an External folder's top folder (at the
+     * commit, as that key is deferred), and an Edit's and its step's asset. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -860,6 +908,8 @@ import altitude.core.util.SearchQuery
       "UPDATE import_watch_folder SET dest_folder_id = ? WHERE id = ?",
       idOf(repos, "folder"),
       mine("import_watch_folder"))
+    foreignKey("UPDATE external_folder SET folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("external_folder"))
+    foreignKey("UPDATE folder SET external_folder_id = ? WHERE id = ?", idOf(repos, "external_folder"), mine("folder"))
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore

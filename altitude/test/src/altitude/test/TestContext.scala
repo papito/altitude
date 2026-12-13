@@ -155,6 +155,7 @@ object TestContext {
     "import_file",
     "import_watch_folder",
     "watch_folder_file",
+    "external_folder",
     "asset_edit"
   )
 }

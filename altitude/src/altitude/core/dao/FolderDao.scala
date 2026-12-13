@@ -35,9 +35,9 @@ trait FolderDao extends BaseDao[Folder]:
 
   /**
    * The IDs of the context repository's spent folders: the recycled ones that no asset (one marked for purging included), Watch
-   * folder or Import in progress refers to, and no folder below them that is not spent itself; never the root. So they can be
-   * deleted at once, a tree whole. Each foreign key to a folder is asked here, so that deleting one fails on none
-   * (`FolderServiceTests` reads them from the database's catalog). The closed Imports into a spent folder let go of it first
-   * (`ImportDao.releaseDestinations`).
+   * folder, Import in progress or External folder (of which it is the top folder) refers to, and no folder below them that is not
+   * spent itself; never the root. So they can be deleted at once, a tree whole. Each foreign key to a folder is asked here, so
+   * that deleting one fails on none (`FolderServiceTests` reads them from the database's catalog). The closed Imports into a
+   * spent folder let go of it first (`ImportDao.releaseDestinations`).
    */
   def getSpent(): Set[String]

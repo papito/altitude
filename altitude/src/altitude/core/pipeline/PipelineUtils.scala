@@ -69,8 +69,8 @@ object PipelineUtils:
     case Some(_: QueueRefusedException) => "Import queue unavailable"
     // A fixed text (Const.Msg.Err.IMPORTER_GONE or IMPORTER_DEACTIVATED)
     case Some(unavailable: ImporterUnavailableException) => unavailable.getMessage
-    // A fixed text (Const.Msg.Err.DESTINATION_IN_TRASH), or DESTINATION_FOLDER_NAME around the folder rule's, which names a
-    // length at most
+    // A fixed text (Const.Msg.Err.DESTINATION_IN_TRASH), or DESTINATION_FOLDER_NAME around another (FOLDER_NAME_EXTERNAL) or
+    // around the folder rule's, which names a length at most
     case Some(destination: ImportDestinationException) => destination.getMessage
     // The server stopped under the file: it reads as the files the stop left pending do after the next start
     case Some(_: SceneEmbedderClosedException) => ImportService.INTERRUPTED

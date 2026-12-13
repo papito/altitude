@@ -22,6 +22,8 @@ import altitude.core.service.Added
 object FolderForm:
   private val NAME = Api.Field.Folder.NAME
   private val PARENT_ID = Api.Field.Folder.PARENT_ID
+  // Why an add refuses the parent as no place for a folder: the two refusals of `FolderService.parentOfAdd` that are so worded
+  private val NO_PARENT = Set(Const.Msg.Err.PARENT_FOLDER_IN_TRASH, Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
   private val nameScrubber = DataScrubber(trim = NAME :: Api.Field.Folder.ADDITIONAL_NAMES)
 
   /** The form itself, its names trimmed */
@@ -40,9 +42,12 @@ object FolderForm:
       uuid = uuid
     ).validate(form)
 
-  /** Why a name that a folder there holds is refused; the holder being a Triaged folder has words of its own */
+  /**
+   * Why a name that a folder there holds is refused; a Triaged folder and an External folder as the holder have words of their
+   * own
+   */
   def nameTaken(refused: DuplicateException): String =
-    refused.message.getOrElse("Folder name already exists at this level")
+    refused.message.getOrElse(Const.Msg.Err.FOLDER_NAME_EXISTS)
 
   /**
    * What `add` answers for the name and the parent of the form, a scrubbed one, whose parent is under `parentField`. Where the
@@ -79,7 +84,8 @@ object FolderForm:
 
   /**
    * What `add` answers, or the errors of the form it refuses, by field: of the names, which it was given in the order of
-   * `nameFields`, or of a parent that is no folder of the repository or is in the Trash. Any other failure is the caller's.
+   * `nameFields`, or of a parent that is no folder of the repository, is in the Trash or is of an External folder. Any other
+   * failure is the caller's.
    */
   private def orErrors[T](parentField: String, nameFields: List[String])(add: => T): Either[Map[String, String], T] =
     try Right(add)
@@ -92,8 +98,7 @@ object FolderForm:
           case (place, taken: DuplicateException) => nameFields(place) -> nameTaken(taken)
         })
       case _: NotFoundException => Left(Map(parentField -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND))
-      case refused: IllegalOperationException if refused.msg == Const.Msg.Err.PARENT_FOLDER_IN_TRASH =>
-        Left(Map(parentField -> refused.msg))
+      case refused: IllegalOperationException if NO_PARENT.contains(refused.msg) => Left(Map(parentField -> refused.msg))
 
   /**
    * The field of a success detail that names the Triaged folders an add took into Browse in place of adding some of their names,

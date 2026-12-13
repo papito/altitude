@@ -71,8 +71,8 @@ trait SearchDao:
 
   /**
    * The ID and name of every candidate of each source asked for, keyed by source even when empty. People are the named, visible,
-   * live ones; folders leave out the recycled ones and the root. A Triaged folder and a Triaged Location are candidates like any
-   * other, each carrying its flag. The Search document is no name source.
+   * live ones; folders leave out the recycled ones and the root. A Triaged folder, a Triaged Location and a folder of an External
+   * folder are candidates like any other, each saying that it is one. The Search document is no name source.
    */
   def searchNames(sources: Set[SearchSource]): Map[SearchSource, Seq[SearchName]]
 

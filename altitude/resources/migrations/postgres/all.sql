@@ -195,6 +195,9 @@ CREATE TABLE folder (
   is_recycled BOOLEAN NOT NULL DEFAULT FALSE,
   -- Whether it is a Triaged folder (CONTEXT.md)
   is_triaged BOOLEAN NOT NULL DEFAULT FALSE,
+  -- The External folder it is in, as its top folder or one of those that mirror its directory; NULL for one of the Library's own.
+  -- No delete action: the folders of an External folder go before it does. The key follows that table (folder_external_folder)
+  external_folder_id CHAR(36) COLLATE "C",
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, parent_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
@@ -205,6 +208,8 @@ CREATE TRIGGER folder_updated_at BEFORE UPDATE ON folder FOR EACH ROW EXECUTE FU
 CREATE UNIQUE INDEX folder_02 ON folder (repository_id, parent_id, name_key);
 -- A folder's children, live or recycled
 CREATE INDEX folder_03 ON folder (parent_id, is_recycled);
+-- The folders of an External folder: the key's check when it is deleted
+CREATE INDEX folder_04 ON folder (external_folder_id) WHERE external_folder_id IS NOT NULL;
 
 -- toast_tuple_target: the jsonb metadata columns move out of line once a row passes 128 bytes, so the heap row a search reads
 -- stays narrow
@@ -630,6 +635,43 @@ CREATE TRIGGER watch_folder_file_updated_at BEFORE UPDATE ON watch_folder_file F
 
 -- A Watch folder's memory, which a scan reads whole, and a file of it by its path; the cascade from a removed Watch folder
 CREATE UNIQUE INDEX watch_folder_file_01 ON watch_folder_file (watch_folder_id, rel_path);
+
+-- An External folder (CONTEXT.md): a directory on the server that one Library shows as it is, as a folder at its top level. Its
+-- files are read where they are, and never written, moved or deleted.
+CREATE TABLE external_folder (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  -- Its top folder, which has its name. The two rows refer to each other, so this key is checked at the commit: this row is
+  -- inserted first and deleted last
+  folder_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The absolute path as entered. Unique in the Library, as another one may show the same directory; the code also refuses an
+  -- overlap by real path, with an External folder of the Library or a Watch folder of any
+  path TEXT COLLATE "C" NOT NULL,
+  -- Paused by an Admin, or because its owner was deactivated or is no Admin any more
+  is_paused BOOLEAN NOT NULL DEFAULT FALSE,
+  -- The Admin who added or last edited it, who owns the assets its scans add. No delete action: a deleted Admin's External
+  -- folders pass to the deleting Admin first, as its assets do
+  account_id CHAR(36) COLLATE "C" NOT NULL REFERENCES account (id),
+  -- Why it is paused, when its owner is why; otherwise why its directory is unavailable, as its last scan found it
+  status_reason TEXT,
+  -- When its directory was last walked; NULL until the first scan that finds it available
+  last_scan_at TIMESTAMP WITH TIME ZONE,
+  UNIQUE (id, repository_id),
+  FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id) DEFERRABLE INITIALLY DEFERRED
+) INHERITS (_core);
+
+CREATE TRIGGER external_folder_updated_at BEFORE UPDATE ON external_folder FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Each refers to the other, so one key is added once both tables are there
+ALTER TABLE folder ADD CONSTRAINT folder_external_folder
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id);
+
+-- A Library's External folders, by their paths: its list, and the cascade from a deleted Library
+CREATE UNIQUE INDEX external_folder_01 ON external_folder (repository_id, path);
+-- An Admin's External folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
+CREATE INDEX external_folder_02 ON external_folder (account_id);
+-- The External folder a folder is the top of, one at most: the key is checked as the folder is deleted (FolderDao.getSpent)
+CREATE UNIQUE INDEX external_folder_03 ON external_folder (folder_id);
 
 -- One delivery of files to a Library: a browser upload, or a Watch folder scan that found files. The five counters count its
 -- files by outcome, kept by the write that sets an outcome, so a listing reads no file.

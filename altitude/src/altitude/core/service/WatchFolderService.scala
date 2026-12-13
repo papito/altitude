@@ -69,6 +69,7 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.OwnDirectories
 import altitude.core.service.scan.OwnerRules
 import altitude.core.service.scan.PathRules
+import altitude.core.service.scan.RealPaths
 import altitude.core.service.scan.ScanRounds
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.RelPath
@@ -114,7 +115,7 @@ object WatchFolderService:
 
   // The state a file's memory takes once the file settles in the pipeline
   private enum Settled:
-    case Handled, Final, Failed, Untouched
+    case Handled, Final, Failed, Waiting, Untouched
 
   // A remembered file's last-seen stamp is refreshed only once it is this old, so a scan that finds nothing new writes no file
   // rows; forgetting absent files allows for it
@@ -158,6 +159,9 @@ class WatchFolderService(val app: Altitude):
   // Scan work runs on the import dispatcher, as the pipeline's stages do; nothing blocks there waiting for the queue
   private given ExecutionContext = app.importDispatcher
 
+  /** Where the directories a path may not overlap really are */
+  protected def realPaths: RealPaths = app.realPaths
+
   // The rules of a Watch folder's owner, who owns the assets it imports
   private val owners = OwnerRules(app, dao, "Watch folder")
 
@@ -181,13 +185,17 @@ class WatchFolderService(val app: Altitude):
 
   /**
    * Adds a Watch folder to the context repository, owned by the context account. The path must be an absolute, readable directory
-   * (writable when it deletes imported files) that overlaps neither the app's own directories nor another Watch folder of any
-   * Library, by real path; the destination must not be in the Trash. A `ValidationException` names every refused field.
+   * (writable when it deletes imported files) that overlaps neither the app's own directories nor another Watch folder or an
+   * External folder of any Library, by real path; the destination must not be in the Trash. A `ValidationException` names every
+   * refused field. An account that is no active Admin by then is refused (`OwnerRules.lockEditor`), since an owner must be one.
    */
   def add(spec: WatchFolderSpec): WatchFolder =
+    // Not in the transaction, which would stay open while it waits for a directory that hangs
+    realPaths.askAhead(inUse(self = None))
     txManager.withTransaction {
       dao.lockPaths()
       val valid = validated(spec, self = None)
+      owners.lockEditor()
       val added = dao.add(
         WatchFolder(
           name = valid.name,
@@ -213,6 +221,7 @@ class WatchFolderService(val app: Altitude):
    * the next scan to find again; the edit writes no pause, so one paused or resumed meanwhile stays as that left it.
    */
   def update(id: String, spec: WatchFolderSpec): WatchFolder =
+    realPaths.askAhead(inUse(Some(id)))
     txManager.withTransaction {
       dao.lockPaths()
       val stored = dao.getById(id)
@@ -420,34 +429,33 @@ class WatchFolderService(val app: Altitude):
       try Validators.validName(name, F.NAME, Api.Constraints.MAX_WATCH_FOLDER_NAME_LENGTH): Unit
       catch case invalid: ValidationException => refused.errors ++= invalid.errors
 
-    val path = PathRules.parsed(spec.path) match
-      case Left(error) =>
-        refused.errors += F.PATH -> error
-        None
-      case Right(path) =>
-        pathProblem(path, spec.deletesImported, inUse(self.flatMap(_.id)), OwnDirectories.of(app)).foreach {
-          problem => refused.errors += F.PATH -> problem.error
-        }
-        Some(path)
+    val path = PathRules.accepted(spec.path) {
+      pathProblem(_, spec.deletesImported, inUse(self.flatMap(_.id)), OwnDirectories.of(app))
+    }
+    path.left.foreach(error => refused.errors += F.PATH -> error)
 
     spec.destFolderId.foreach {
       folderId =>
         app.service.folder.lockTree()
         // Not found, for a folder that is not the repository's
-        if app.service.folder.getById(folderId).isRecycled then
-          refused.errors += F.DEST_FOLDER_ID -> Const.Msg.Err.DESTINATION_IN_TRASH
+        try app.service.folder.requireDestination(folderId): Unit
+        catch case noDestination: IllegalOperationException => refused.errors += F.DEST_FOLDER_ID -> noDestination.msg
     }
 
     refused.trigger()
-    spec.copy(name = name, path = path.get.toString)
+    spec.copy(name = name, path = path.toOption.get)
 
-  /** The directories in use that a Watch folder's may not overlap: every other one, in any Library (`self` is left out) */
+  /**
+   * The directories in use that a Watch folder's may not overlap, in any Library: every other Watch folder's (`self` is left out)
+   * and every External folder's, whose files nothing may delete
+   */
   private def inUse(self: Option[String]): List[PathRules.InUse] =
-    val context = RequestContext.getRepository.persistedId
-    dao.everywhere().filterNot(placed => self.contains(placed.watchFolder.persistedId)).map {
-      placed =>
-        val library = Option.unless(placed.repositoryId == context)(placed.repositoryName)
-        PathRules.InUse(placed.watchFolder.path, placed.watchFolder.name, library, OVERLAP_WORDS)
+    directories(self) ::: app.service.externalFolder.directories()
+
+  /** The directory of every Watch folder of every Library but `except`, which no other that the app scans may overlap */
+  def directories(except: Option[String] = None): List[PathRules.InUse] =
+    txManager.asReadOnly {
+      dao.everywhere().filterNot(placed => except.contains(placed.id)).map(PathRules.InUse.of(_, OVERLAP_WORDS))
     }
 
   /**
@@ -464,7 +472,7 @@ class WatchFolderService(val app: Altitude):
       .orElse(Option.when(deletesImported && !Files.isWritable(path)) {
         PathRules.PathProblem(Const.Msg.Err.WATCH_PATH_UNWRITABLE, Const.WatchFolder.PATH_UNWRITABLE)
       })
-      .orElse(PathRules.overlap(path, own, inUse))
+      .orElse(PathRules.overlap(path, own, inUse, realPaths))
 
   // -- Scanning --------------------------------------------------------------------------------------------------------------
 
@@ -626,8 +634,10 @@ class WatchFolderService(val app: Altitude):
    * Records what a walk found, in the caller's transaction, and returns the files to read, in path order. A changed size or
    * modified time makes a new file, whatever became of it before. A remembered file is read when it is to be retried, or when it
    * is seen and has rested: last seen at least `REST` before `walkStarted`, so the two looks are that far apart however long the
-   * walks took. A file still in the pipeline is not read again. The status reason becomes `problem` unless it is paused by then;
-   * the memory is read streamed into a map, and the changed files are written in one batch.
+   * walks took. One to be retried is passed over while an External folder has the name of its folder, as it would only be refused
+   * again, in an Import of every scan ([[take]]). A file still in the pipeline is not read again. The status reason becomes
+   * `problem` unless it is paused by then; the memory is read streamed into a map, and the changed files are written in one
+   * batch.
    *
    * The Watch folder's row is written first, as an edit and a removal of it write it first, so the two take turns instead of each
    * holding rows the other waits on, and only while its path is the one walked. Otherwise nothing is remembered, and the reason
@@ -655,6 +665,14 @@ class WatchFolderService(val app: Altitude):
     val foundAgain = mutable.ListBuffer[String]()
     val toRead = mutable.ListBuffer[Found]()
 
+    // Asked once for each directory directly under the watched one, the only ones that can meet an External folder
+    val inTheWay = mutable.Map[Option[String], Boolean]()
+    def waits(file: Found): Boolean =
+      val folders = foldersOf(file)
+      inTheWay.getOrElseUpdate(
+        folders.headOption,
+        app.service.imports.externalInTheWay(watchFolder.destFolderId, folders).isDefined)
+
     found.foreach {
       file =>
         val modifiedAt = file.modifiedAt.toMillis
@@ -670,8 +688,10 @@ class WatchFolderService(val app: Altitude):
           case Some(known) =>
             val lastSeen = known.lastSeenAt.map(Util.instantOf)
             if lastSeen.forall(_.isBefore(stale)) then foundAgain += file.relPath
-            val isDue = known.state == WatchFileState.Retry ||
-              (known.state == WatchFileState.Seen && lastSeen.forall(!_.isAfter(restedBy)))
+            val isDue = known.state match
+              case WatchFileState.Retry => !waits(file)
+              case WatchFileState.Seen => lastSeen.forall(!_.isAfter(restedBy))
+              case _ => false
             if isDue && !flying.contains(file.relPath) then toRead += file
     }
 
@@ -712,7 +732,8 @@ class WatchFolderService(val app: Altitude):
    * Stages one file as the Watch folder's owner and adds it to the scan's Import; the file is never moved, so its source is the
    * retry. The scan ends if the server is stopping or the Watch folder changed since the scan read it. A file that is gone or
    * changed since the walk, or while being copied, is left for a later scan; one that cannot be read fails in the Import and
-   * counts as an attempt.
+   * counts as an attempt. One whose folder has the name of an External folder fails in the Import unread
+   * (`ImportService.externalInTheWay`), which counts as none: it is to be retried, by the first scan that finds the name free.
    */
   private def take(run: Run, file: Found): Taken =
     asOwner(run) {
@@ -721,22 +742,30 @@ class WatchFolderService(val app: Altitude):
       else
         var staged: Option[Path] = None
         try
-          staged = Some(Using.resource(Files.newInputStream(file.path, LinkOption.NOFOLLOW_LINKS))(app.service.staging.stage))
-          if Files.size(staged.get) != file.sizeBytes || !isAsFound(file) then
-            logger.debug(s"${file.path} changed while it was copied: left for a later scan")
-            staged.foreach(app.service.staging.discard)
-            Taken.Skipped
-          else
-            val names = file.relPath.split(RelPath.SEPARATOR).toList
-            val described = app.service.library.stagedFileToAsset(names.last, staged.get)
-            val importFile = app.service.imports.addFile(importOf(run).persistedId, file.relPath, file.sizeBytes)
-            inFlight.put(
-              importFile.persistedId,
-              InFlight(run.watchFolder.persistedId, file.relPath, file.path, file.sizeBytes, file.modifiedAt)): Unit
-            val origin = ImportOrigin(importFile.persistedId, names.init, Some(file.path))
-            Taken.Staged(
-              (described.copy(origin = Some(origin)), PipelineContext(run.repository, Some(run.owner), Permissions.all)),
-              importFile.persistedId)
+          val folders = foldersOf(file)
+          app.service.imports.externalInTheWay(run.watchFolder.destFolderId, folders) match
+            case Some(reason) =>
+              logger.info(
+                s"A file of Watch folder [${run.watchFolder.persistedId}] is not read, as an External folder has the name of its " +
+                  s"folder: ${Util.printable(file.relPath, Const.ScannedDirectory.MAX_PATH_BYTES)}")
+              unread(run, file, reason)(fileDao.setState(_, _, _, _, WatchFileState.Retry))
+              Taken.Skipped
+            case None =>
+              staged = Some(Using.resource(Files.newInputStream(file.path, LinkOption.NOFOLLOW_LINKS))(app.service.staging.stage))
+              if Files.size(staged.get) != file.sizeBytes || !isAsFound(file) then
+                logger.debug(s"${file.path} changed while it was copied: left for a later scan")
+                staged.foreach(app.service.staging.discard)
+                Taken.Skipped
+              else
+                val described = app.service.library.stagedFileToAsset(file.path.getFileName.toString, staged.get)
+                val importFile = app.service.imports.addFile(importOf(run).persistedId, file.relPath, file.sizeBytes)
+                inFlight.put(
+                  importFile.persistedId,
+                  InFlight(run.watchFolder.persistedId, file.relPath, file.path, file.sizeBytes, file.modifiedAt)): Unit
+                val origin = ImportOrigin(importFile.persistedId, folders, Some(file.path))
+                Taken.Staged(
+                  (described.copy(origin = Some(origin)), PipelineContext(run.repository, Some(run.owner), Permissions.all)),
+                  importFile.persistedId)
         catch
           case _: NoSuchFileException =>
             staged.foreach(app.service.staging.discard)
@@ -778,19 +807,24 @@ class WatchFolderService(val app: Altitude):
   // Whether the file is still the regular file the walk found, not a symbolic link
   private def isAsFound(file: Found): Boolean = DirectoryWalk.isUnchanged(file.path, file.sizeBytes, file.modifiedAt)
 
+  // The names of the folders the file is in under the watched directory, the outermost first
+  private def foldersOf(file: Found): List[String] = file.relPath.split(RelPath.SEPARATOR).toList.init
+
   // A file that could not be staged or described: failed in the scan's Import and counted as an attempt
   private def unreadable(run: Run, file: Found, failure: Throwable): Unit =
     logger.warn(s"Cannot read ${file.path} of Watch folder [${run.watchFolder.persistedId}]", failure)
+    unread(run, file, Const.WatchFolder.UNREADABLE_FILE)(fileDao.failed(_, _, _, _, Const.WatchFolder.MAX_ATTEMPTS))
+
+  /**
+   * Records a file that never gets to the pipeline as failed in the scan's Import, and what the memory keeps of it: `remember`
+   * takes the Watch folder's ID, the file's path, size and modified time, as the writes of `WatchFolderFileDao` do
+   */
+  private def unread(run: Run, file: Found, reason: String)(remember: (String, String, Long, Long) => Int): Unit =
     val anImport = importOf(run)
     txManager.withTransaction {
       val importFile = app.service.imports.addFile(anImport.persistedId, file.relPath, file.sizeBytes)
-      app.service.imports.settle(importFile.persistedId, ImportOutcome.Failed, reason = Some(Const.WatchFolder.UNREADABLE_FILE))
-      fileDao.failed(
-        run.watchFolder.persistedId,
-        file.relPath,
-        file.sizeBytes,
-        file.modifiedAt.toMillis,
-        Const.WatchFolder.MAX_ATTEMPTS): Unit
+      app.service.imports.settle(importFile.persistedId, ImportOutcome.Failed, reason = Some(reason))
+      remember(run.watchFolder.persistedId, file.relPath, file.sizeBytes, file.modifiedAt.toMillis): Unit
     }
 
   // A file the queue refused: its Import file is failed, since nothing else would settle it, and its memory is untouched, so a
@@ -808,7 +842,8 @@ class WatchFolderService(val app: Altitude):
    * Records what became of a Watch folder's file, called by the pipeline's last working stage once its import or drop has
    * committed (`cause` is why it was dropped). Imported files and duplicates of a completed asset are handled; files that can
    * never import are final until they change; failures that are the Watch folder's fault rather than the file's leave the memory
-   * untouched; any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
+   * untouched; one whose folder's name an External folder took meanwhile is to be retried once the name is free, with no attempt
+   * counted, as [[take]] has it; any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
    *
    * After commit, a handled file is deleted if the Watch folder deletes imported files. One removed meanwhile records nothing; a
    * paused one that deletes leaves the memory as is, so the file is read again and deleted once it resumes.
@@ -832,6 +867,9 @@ class WatchFolderService(val app: Altitude):
               Option.when(watchFolder.deletesImported)(watchFolder)
             case Settled.Final =>
               fileDao.setState(file.watchFolderId, file.relPath, file.sizeBytes, modifiedAt, WatchFileState.Final): Unit
+              None
+            case Settled.Waiting =>
+              fileDao.setState(file.watchFolderId, file.relPath, file.sizeBytes, modifiedAt, WatchFileState.Retry): Unit
               None
             case Settled.Failed =>
               fileDao.failed(file.watchFolderId, file.relPath, file.sizeBytes, modifiedAt, Const.WatchFolder.MAX_ATTEMPTS): Unit
@@ -857,6 +895,7 @@ class WatchFolderService(val app: Altitude):
       case Some(_: UnsupportedMediaTypeException | _: ImageException | _: VideoException) => Settled.Final
       case Some(_: ImporterUnavailableException) => Settled.Untouched
       case Some(lost: ImportDestinationException) if lost.getMessage == Const.Msg.Err.DESTINATION_IN_TRASH => Settled.Untouched
+      case Some(refused: ImportDestinationException) if refused.getMessage == ImportService.EXTERNAL_IN_THE_WAY => Settled.Waiting
       case Some(_) => Settled.Failed
 
   /**

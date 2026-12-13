@@ -155,6 +155,7 @@ object FieldConst:
     val CHILDREN = "children"
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
 
     object Name:
       val ROOT = "root"
@@ -191,16 +192,20 @@ object FieldConst:
     val ASSET_ID = "asset_id"
     val SIZE_BYTES = "size_bytes"
 
-  object WatchFolder:
-    val NAME = "name"
-    val NAME_SORT = "name_sort"
+  // The columns the table of every kind of scanned directory has (`ScannedDirectoryDao`)
+  object ScannedDirectory:
     val PATH = "path"
-    val DEST_FOLDER_ID = "dest_folder_id"
-    val DELETES_IMPORTED = "deletes_imported"
     val IS_PAUSED = "is_paused"
     val ACCOUNT_ID = "account_id"
     val STATUS_REASON = "status_reason"
     val LAST_SCAN_AT = "last_scan_at"
+
+  object WatchFolder:
+    export ScannedDirectory.*
+    val NAME = "name"
+    val NAME_SORT = "name_sort"
+    val DEST_FOLDER_ID = "dest_folder_id"
+    val DELETES_IMPORTED = "deletes_imported"
 
   object WatchFolderFile:
     val WATCH_FOLDER_ID = "watch_folder_id"
@@ -210,6 +215,12 @@ object FieldConst:
     val STATE = "state"
     val ATTEMPTS = "attempts"
     val LAST_SEEN_AT = "last_seen_at"
+
+  object ExternalFolder:
+    export ScannedDirectory.*
+    // No column of it: its top folder has the name. It is the field a refused one is named by
+    val NAME = "name"
+    val FOLDER_ID = "folder_id"
 
   object Location:
     val CATEGORY_ID = "category_id"

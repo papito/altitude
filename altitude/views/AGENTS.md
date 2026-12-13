@@ -168,8 +168,8 @@ HTMX partials (`views/htmx/`):
   `data-options-params`, the form inputs an options request carries (a member's Folder, People and Locations fields
   name `view` and `triaged`, so the options follow the pick; a Guest's name none, and follow Library). A field that
   picks a destination folder says so in its options URL (`picksDestination=true`, `Api.Field.Search.PICKS_DESTINATION`)
-  and names none: it is offered every folder, an empty one too, but a Triaged folder. The People label's row is as tall
-  as the people match switch, so nothing moves when the switch appears.
+  and names none: it is offered every folder, an empty one too, but a Triaged folder and an External folder's. The
+  People label's row is as tall as the people match switch, so nothing moves when the switch appears.
 - `includes/search_chip` is the one chip, the panel's and a filtered search's results title's (**Results title**);
   scripts find its parts by `data-option-name` and `data-chip-remove`. `includes/search_filter_icon` is the one place a
   filter kind's icon is named. The server names the chips: an ID that names nothing in the Library has no chip and no
@@ -1012,9 +1012,12 @@ counts too.
 The answer also gives the grid's cells their folder paths (**Folder path row**), so it is read and used whichever explorer
 tab is on show. With another one there are no rows to patch, and the cells are all it changes.
 It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
-(`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, or a flag cleared,
-as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it. So a sort
-needs no reload of its own, and every other mutation patches counts alone.
+(`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, a flag cleared,
+as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it, or the status of
+an External folder changed. So a sort needs no reload of its own, and every other mutation patches counts alone.
+A folder of an External folder names it in the tree JSON (`externalFolderId`), and its top folder has its status there
+(`externalFolderStatus`: `available`, `paused` or `unavailable`; **External folders** in `altitude/AGENTS.md`). No row
+shows either yet.
 Assets also come with no mutation of the page's own: by a Watch folder, or from another tab or account. So results that
 land for a folder with something found while its row counts nothing ask for the counts too (`recountIfEmpty`, called by
 `js/fragments/search-results.js`), or its Search here would stay disabled over the assets on screen. It is once per
@@ -1491,13 +1494,17 @@ button beside it, the folder tree, the Destination, which states the choice in w
   too short for that too, everything but the buttons, its `.dialog-body` (**Modals**), scrolls under the title bar.
 - **The focus** opens on the filter box, which chooses nothing. In a form answered again it opens on the field in error
   (below), and over nothing, where there is no field, on the × (**Modals**).
-- **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
-  find a row by its ID (`#folder-<id>`), which the same folder has on the same page, so no ID of the dialog is one of
-  the explorer's. The root folder is "/", first and always open, and every branch starts closed, whatever the results
-  show or the explorer has open. The rows wear the explorer's classes, whose rules draw the icons and the branch button
-  (**Folder tree expansion and viewed scope**); they have no count and no ⋯ menu, and none is marked as viewed. A level is indented by its nesting: the subfolders, and the row of a new folder, are padded by
-  `--list-indent` in their parent's node, along a hairline from under its icon. The gap between two rows is padding of the
-  lower one's node, so no hairline is broken. The tree has no box around it.
+- **The tree** comes with the dialog, from `FolderService.getDestinationTree`: the explorer's folders but for the
+  External folders, which nothing is moved into, in both forms and in one answered again. A new folder that is to have
+  the name of an External folder at the top level is refused in words that say so, since the tree does not show it.
+  The explorer's renderer is not used: it and `Folder` find a row by its ID (`#folder-<id>`), which the same folder
+  has on the same page, so no ID of the dialog is one of the explorer's. The root folder is "/", first and always
+  open, and every branch starts closed, whatever the results show or the explorer has open. The rows wear the
+  explorer's classes, whose rules draw the icons and the branch button (**Folder tree expansion and viewed scope**);
+  they have no count and no ⋯ menu, and none is marked as viewed. A level is indented by its nesting: the subfolders,
+  and the row of a new folder, are padded by `--list-indent` in their parent's node, along a hairline from under its
+  icon. The gap between two rows is padding of the lower one's node, so no hairline is broken. The tree has no box
+  around it.
 - **A folder is chosen by its name**, the label of a radio that is not drawn but covers the name, so the focus ring goes
   around it, inset, since the tree clips its rows. The label goes on to the row's end, so a press beside the name chooses
   it too, but the highlight, the tint under the pointer and the ring are of the name alone. That makes the choice native:
@@ -1518,11 +1525,12 @@ button beside it, the folder tree, the Destination, which states the choice in w
     folder", read off the tree, so a folder renamed or moved since is listed as it is now. The folders above are dimmed.
     A path wider than the dialog has those cut first, down to their first letter, and then the name; the chip's title
     has it whole.
-  - `js/assets/recent-destinations.js` keeps them, under `Const.localStore.recentDestinations`: the IDs alone, for each
-    Library apart, the latest first, none twice, five at most. Storage that is refused, or that holds something else,
-    reads as none. A folder the tree does not have (deleted, or a Triaged folder where those are not listed) is not
-    shown and stays among the five, until later moves push it out, since another opening's tree can have it. So the list
-    can show fewer than are kept. Which moves are kept is below, under **What follows**.
+  - `js/assets/recent-destinations.js` keeps them, under `Const.localStore.recentDestinations`: the IDs alone, for
+    each Library apart, the latest first, none twice, five at most. Storage that is refused, or that holds something
+    else, reads as none. A folder the tree does not have (deleted, or a Triaged folder where those are not listed) is
+    not shown and stays among the five, until later moves push it out, since another opening's tree can have it. So
+    the list can show fewer than are kept. An External folder's is never kept, as no move into one goes through. Which
+    moves are kept is below, under **What follows**.
 - **The keys reach every choice on show**, whatever is chosen. To the browser the chips and the names of the tree are
   one group of radios, and the keys between them are its own: the arrow keys go from the last chip to the root folder
   and back, and choose the one they go to. Tab stops at one choice alone, the one made. With none made it stops at the

@@ -54,7 +54,7 @@ case class ImporterUnavailableException(msg: String) extends Exception(msg)
 
 /**
  * A file of an Import cannot be sorted into its folder: the Import's destination is in the Trash, or a folder of the file's path
- * has a name the folder rule refuses. The file fails with this, saying which.
+ * has a name the folder rule refuses or an External folder has. The file fails with this, saying which.
  */
 case class ImportDestinationException(msg: String) extends Exception(msg)
 

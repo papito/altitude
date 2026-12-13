@@ -140,16 +140,19 @@ class LibraryService(val app: Altitude):
    * Sorts a just-completed asset into the folder `folderPath` names under `destination` (`FolderService.ensurePath`, which takes
    * the folder and every folder above it into Browse), out of Triage and so in no Sequence. A directory's name may hold control
    * characters, which the folder rule refuses: each is replaced by U+FFFD (`Util.withControlCharactersReplaced`, as an Import's
-   * shown name is), so the file lands in a folder of the cleaned name rather than fail for its directory's.
+   * shown name is), so the file lands in a folder of the cleaned name rather than fail for its directory's. It does fail under a
+   * name that an External folder has there, which takes no file of an import: the reason says so. Such a file is refused before
+   * it is read (`ImportService.externalInTheWay`), so one that fails here had the name taken while it was imported.
    */
   private def sortInto(asset: Asset, destination: Folder, folderPath: Seq[String]): Asset =
     val folder =
       try app.service.folder.ensurePath(destination.persistedId, folderPath.map(Util.withControlCharactersReplaced))
       catch
         case refused: ValidationException => throw uncreatable(refused.message)
-        // A name taken meanwhile past the turn-taking, or held by the root. Never left a DuplicateException, which would settle
-        // the file as a duplicate of content in the Library
-        case _: DuplicateException => throw uncreatable(altitude.core.Const.Msg.Err.FOLDER_NAME_TAKEN)
+        // A name an External folder has, which the message says; or with none one taken meanwhile past the turn-taking, or held by
+        // the root. Never left a DuplicateException, which would settle the file as a duplicate of content in the Library
+        case taken: DuplicateException =>
+          throw uncreatable(taken.message.getOrElse(altitude.core.Const.Msg.Err.FOLDER_NAME_TAKEN))
 
     app.service.asset.updateById(
       asset.persistedId,
@@ -282,8 +285,9 @@ class LibraryService(val app: Altitude):
     }
 
   /**
-   * Deletes a folder (never the root) and its descendants, recycling their assets, so a folder holding any takes Recycle. It
-   * takes its turn with imports sorting into the tree (`FolderService.lockTree`), so no import leaves anything live under it.
+   * Deletes a folder (never the root, nor one of an External folder: `FolderService.requireManaged`) and its descendants,
+   * recycling their assets, so a folder holding any takes Recycle. It takes its turn with imports sorting into the tree
+   * (`FolderService.lockTree`), so no import leaves anything live under it.
    */
   def deleteFolderById(id: String): Unit =
     if app.service.folder.isRootFolder(id) then throw IllegalOperationException("Cannot delete the root folder")
@@ -291,7 +295,7 @@ class LibraryService(val app: Altitude):
     txManager.withTransaction {
       // Before any read: an import sorting into these folders has committed by then, so what it created is recycled here
       app.service.folder.lockTree()
-      val folder: Folder = app.service.folder.getById(id)
+      val folder: Folder = app.service.folder.requireManaged(app.service.folder.getById(id))
       logger.debug(s"Deleting folder $folder")
 
       val children = app.service.folder.getChildrenRecursive(id)
@@ -384,17 +388,20 @@ class LibraryService(val app: Altitude):
   /**
    * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,
    * however many of the assets are in it, in the order of the first of them, which can decide the names of two folders that come
-   * back under one name (`FolderService.restoreRecycled`).
+   * back under one name (`FolderService.restoreRecycled`). A folder of an External folder refuses the restore whole
+   * (`FolderService.requireManaged`), as anything else put into one.
    */
   private def restoreFoldersOf(assets: List[Asset]): Unit =
     // An asset recycled from Triage may have no folder; a triaged one moved into a folder has one, restored as a sorted one's is
     assets.map(_.folderId).filter(_.nonEmpty).distinct.foreach {
       folderId =>
+        val folder = app.service.folder.requireManaged(app.service.folder.getById(folderId))
+
         // Its ancestors top-down (from the top-level folder to the parent), then the folder, so the tree stays consistent
         val ancestors: List[Folder] = app.service.folder.getAncestors(folderId)
         ancestors.foreach(ancestor => app.service.folder.restoreRecycled(ancestor): Unit)
 
-        app.service.folder.restoreRecycled(app.service.folder.getById(folderId)): Unit
+        app.service.folder.restoreRecycled(folder): Unit
     }
 
   /**
@@ -403,10 +410,11 @@ class LibraryService(val app: Altitude):
    * enters Browse with every folder above it (`FolderService.enterBrowse`); triaged assets alone leave it triaged. An asset moved
    * out of the Trash is restored, taking what recycling it would; as in [[restoreRecycledAssets]], one whose content is live
    * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). A destination in
-   * the Trash is refused (`IllegalOperationException`), as a stale folder picker may still offer one. It takes the tree's turn
-   * first, as a restore and a folder delete do, so of two restores or moves of copies of one content the second sees the first's,
-   * and a delete of the destination at the same time is seen done. Answers the destination, read whether or not there is anything
-   * to move, the assets it moved and, of the recycled ones, which it restored and which stayed.
+   * the Trash, as a stale folder picker may still offer one, or of an External folder is refused (`IllegalOperationException`,
+   * `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder delete do, so of two restores
+   * or moves of copies of one content the second sees the first's, and a delete of the destination at the same time is seen done.
+   * Answers the destination, read whether or not there is anything to move, the assets it moved and, of the recycled ones, which
+   * it restored and which stayed.
    *
    * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
    * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
@@ -419,8 +427,7 @@ class LibraryService(val app: Altitude):
     val result = txManager.withTransaction {
       // Before the reads and row locks (**Lock order**)
       app.service.folder.lockTree()
-      val destination = app.service.folder
-        .requireLive(app.service.folder.getById(destFolderId), altitude.core.Const.Msg.Err.DESTINATION_IN_TRASH)
+      val destination = app.service.folder.requireDestination(destFolderId)
       val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRecycle(recycled, action = "restore")
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)

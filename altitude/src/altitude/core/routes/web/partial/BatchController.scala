@@ -7,7 +7,6 @@ import play.twirl.api.Html
 
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators
@@ -281,7 +280,7 @@ class BatchController(using logger: Logger) extends BaseController:
    */
   private def moveForm(over: CountedSearch, errors: Map[String, String] = Map.empty, form: ujson.Obj = ujson.Obj()): Html =
     htmx.html.move_to_folder_dialog(
-      App.altitude.service.folder.getTree(showTriaged = over.search.reachesTriaged),
+      App.altitude.service.folder.getDestinationTree(showTriaged = over.search.reachesTriaged),
       fieldErrors = errors,
       formJson = form,
       over = Some(over))
@@ -290,11 +289,12 @@ class BatchController(using logger: Logger) extends BaseController:
   private def moveFormOfPicked(form: ujson.Obj, errors: Map[String, String]): Html =
     val showTriaged = submittedOfferingTriaged(form)
     htmx.html.move_to_folder_dialog(
-      App.altitude.service.folder.getTree(showTriaged),
+      App.altitude.service.folder.getDestinationTree(showTriaged),
       fieldErrors = errors,
       formJson = form,
       offersTriaged = showTriaged,
-      fromTriage = submittedInTriage(form))
+      fromTriage = submittedInTriage(form)
+    )
 
   /**
    * What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing, and for a move
@@ -322,12 +322,11 @@ class BatchController(using logger: Logger) extends BaseController:
     Option.when(form.value.contains(Api.Field.TARGET_ID))(uuidOf(form, Api.Field.TARGET_ID))
 
   /**
-   * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash is refused as the
-   * move refuses it. With none, it is to be chosen in the dialog for that.
+   * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash or of an External
+   * folder is refused as the move refuses it. With none, it is to be chosen in the dialog for that.
    */
   private def folderOfMove(form: ujson.Obj): Option[Folder] =
-    val folders = App.altitude.service.folder
-    targetIdIn(form).map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
+    targetIdIn(form).map(App.altitude.service.folder.requireDestination)
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =

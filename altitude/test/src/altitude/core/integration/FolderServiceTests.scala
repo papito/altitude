@@ -35,6 +35,7 @@ import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.CountedAssets
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
 import altitude.core.models.Repository
@@ -2589,6 +2590,35 @@ import altitude.core.util.SearchQuery
     } finally Files.delete(directory)
   }
 
+  test("The sweep of spent folders keeps the top folder of an External folder, and deletes an empty one below it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder whose top folder holds an empty folder of it. Both folders are in the Trash, as a write of their rows
+     * leaves them.
+     *
+     * Assertions:
+     *
+     * The sweep deletes the folder below alone, as the External folder refers to its top folder.
+     */
+    val folders = testApp.service.folder
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-external")
+
+    try {
+      val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", directory.toString))
+      val below = folders.add(Folder(name = "Lisbon", parentId = archive.folderId, externalFolderId = archive.id))
+      testApp.txManager.withTransaction {
+        for (folder <- List(below.persistedId, archive.folderId))
+          testApp.DAO.folder.updateById(folder, Map(FieldConst.Folder.IS_RECYCLED -> true)) shouldBe 1
+      }
+
+      folders.deleteSpent() shouldBe 1
+      recycled shouldBe Set("Archive")
+    } finally Files.delete(directory)
+  }
+
   test("The sweep of spent folders leaves every live folder, an empty one and the root included") {
 
     /**
@@ -2763,7 +2793,7 @@ import altitude.core.util.SearchQuery
     sweeps.flatten.count(_.method == "executeBatch") shouldBe 0
   }
 
-  test("The tables that refer to a folder are the four the sweep of spent folders asks") {
+  test("The tables that refer to a folder are the five the sweep of spent folders asks") {
 
     /**
      * Setup:
@@ -2772,9 +2802,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * They are an asset's folder, a folder's parent, and the destinations of a Watch folder and of an Import: those
-     * `FolderDao.getSpent` asks before a folder is deleted. A new reference to a folder fails here, and has to be asked there,
-     * rather than fail the sweep.
+     * They are an asset's folder, a folder's parent, the destinations of a Watch folder and of an Import, and the top folder of
+     * an External folder: those `FolderDao.getSpent` asks before a folder is deleted. A new reference to a folder fails here, and
+     * has to be asked there, rather than fail the sweep.
      */
     val keys = testApp.dataSourceType match {
       case Const.DbEngineName.POSTGRES =>
@@ -2791,8 +2821,12 @@ import altitude.core.util.SearchQuery
 
     val references = testApp.txManager.asReadOnly(query(keys)).map(row => s"${row("referring")}.${row("key_column")}")
 
-    references.filterNot(_.endsWith(s".${FieldConst.REPO_ID}")).sorted shouldBe
-      List("asset.folder_id", "folder.parent_id", "import.dest_folder_id", "import_watch_folder.dest_folder_id")
+    references.filterNot(_.endsWith(s".${FieldConst.REPO_ID}")).sorted shouldBe List(
+      "asset.folder_id",
+      "external_folder.folder_id",
+      "folder.parent_id",
+      "import.dest_folder_id",
+      "import_watch_folder.dest_folder_id")
   }
 
   test("The sweep of spent folders waits for a restore under way, and keeps the folder it brought back") {

@@ -1,0 +1,111 @@
+package altitude.core.dao.jdbc
+
+import java.time.OffsetDateTime
+
+import altitude.core.FieldConst
+import altitude.core.RequestContext
+import altitude.core.dao.ScannedDirectoryDao.Placed
+import altitude.core.models.BaseModel
+
+/** The statements every kind of scanned directory shares, written once over the table of each */
+trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitude.core.dao.ScannedDirectoryDao[Model]:
+  private val C = FieldConst.ScannedDirectory
+  private val NAME = "name"
+  private val REPOSITORY_NAME = "repository_name"
+
+  /** The name of a directory of the table as SQL, `d` naming its row */
+  protected def nameSql: String
+
+  protected def repositoryId: String = RequestContext.getRepository.persistedId
+
+  override def lock(id: String, toDelete: Boolean): Option[Model] =
+    val lock = if toDelete then forUpdate else forNoKeyUpdate
+    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.ID} = ? AND ${FieldConst.REPO_ID} = ? $lock"
+    manyBySqlQuery(sql, List(id, repositoryId)).headOption.map(makeModel)
+
+  // Across Libraries: a directory may overlap none of certain others, in any Library
+  override def everywhere(): List[Placed] =
+    val sql = s"""
+      SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME
+        FROM $tableName d
+        JOIN repository r ON r.${FieldConst.ID} = d.${FieldConst.REPO_ID}
+       ORDER BY d.${C.PATH}, d.${FieldConst.ID}
+    """
+
+    manyBySqlQuery(sql).map {
+      rec =>
+        def text(field: String): String = rec(field).toString
+        Placed(text(FieldConst.ID), text(C.PATH), text(NAME), text(FieldConst.REPO_ID), text(REPOSITORY_NAME))
+    }
+
+  override def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.IS_PAUSED} = ?, ${C.STATUS_REASON} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+    """
+
+    updateByBySql(sql, List(nativeBool(isPaused), reason.orNull, id, repositoryId))
+
+  override def pauseForOwner(id: String, accountId: String, reason: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.IS_PAUSED} = ?, ${C.STATUS_REASON} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${C.ACCOUNT_ID} = ?
+         AND ${C.IS_PAUSED} = ?
+    """
+
+    updateByBySql(sql, List(nativeBool(true), reason, id, repositoryId, accountId, nativeBool(false)))
+
+  override def setOwner(id: String, accountId: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.ACCOUNT_ID} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+    """
+
+    updateByBySql(sql, List(accountId, id, repositoryId))
+
+  // The row decides, not the scan's earlier read of it, so a pause committed since keeps its reason
+  override def setStatusReason(id: String, reason: Option[String]): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.STATUS_REASON} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${C.IS_PAUSED} = ?
+         AND ${C.STATUS_REASON} IS DISTINCT FROM ?
+    """
+
+    updateByBySql(sql, List(reason.orNull, id, repositoryId, nativeBool(false), reason.orNull))
+
+  // The path as the scan read it: what was walked is not the directory an edit moved to meanwhile
+  override def scanned(id: String, at: OffsetDateTime, path: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.LAST_SCAN_AT} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${C.PATH} = ?
+    """
+
+    updateByBySql(sql, List(nativeUtcTimestamp(at), id, repositoryId, path))
+
+  // Across Libraries, by the account, when it is deactivated or demoted
+  override def pauseOwnedBy(accountId: String, reason: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${C.IS_PAUSED} = ?, ${C.STATUS_REASON} = ?
+       WHERE ${C.ACCOUNT_ID} = ?
+    """
+
+    updateByBySql(sql, List(nativeBool(true), reason, accountId))
+
+  // Across Libraries, by the account, when it is deleted
+  override def reassignOwner(fromAccountId: String, toAccountId: String): Int =
+    val sql = s"UPDATE $tableName SET ${C.ACCOUNT_ID} = ? WHERE ${C.ACCOUNT_ID} = ?"
+    updateByBySql(sql, List(toAccountId, fromAccountId))

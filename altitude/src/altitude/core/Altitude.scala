@@ -36,6 +36,7 @@ import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.EditRenderService
+import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.FolderService
@@ -64,6 +65,7 @@ import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
+import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.DescribeEmbedder
@@ -291,6 +293,12 @@ class Altitude(
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
+    val externalFolder: dao.ExternalFolderDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFolderDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFolderDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
     val setting: dao.SettingDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
@@ -354,6 +362,12 @@ class Altitude(
   final val editRenderDispatcher: ExecutionContextExecutor =
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.edit-render-dispatcher"))
 
+  /**
+   * Where each directory that the app scans really is, as the path rules of every feature that scans ask it: one for them all, so
+   * a directory that never answers is asked once, whoever asks
+   */
+  final val realPaths: RealPaths = RealPaths()
+
   // SQLite planner statistics, refreshed hourly and at cleanup
   private val sqliteOptimizing: Option[Cancellable] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
@@ -411,6 +425,7 @@ class Altitude(
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
+    val externalFolder: ExternalFolderService = ExternalFolderService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val urlService: UrlService = UrlService()

@@ -5,12 +5,13 @@
 @import altitude.core.util.BatchOp
 @import play.twirl.api.StringInterpolation
 
-@* The dialog a move's folder is chosen in, from the whole tree (`FolderService.getTree`, `root` being the root folder). It has
-   two forms: of picked assets, whose IDs the page writes into the hidden assetIds from the Selection as the dialog opens, or,
-   with `over`, of everything a search matches but its Exclusions. That one is the move's confirmation as well, so it states how
-   many assets move and carries the search instead. Both submit to the same route, the folder as `targetId`, since `folderId` is
-   a filter of the search. The search says by itself whether the Triaged folders are listed and whether a new folder is one, so
-   only the form of picked assets carries the view and the triaged field.
+@* The dialog a move's folder is chosen in, from the tree of the folders that take assets (`FolderService.getDestinationTree`,
+   `root` being the root folder), so no External folder is in it. It has two forms: of picked assets, whose IDs the page writes
+   into the hidden assetIds from the Selection as the dialog opens, or, with `over`, of everything a search matches but its
+   Exclusions. That one is the move's confirmation as well, so it states how many assets move and carries the search instead.
+   Both submit to the same route, the folder as `targetId`, since `folderId` is a filter of the search. The search says by itself
+   whether the Triaged folders are listed and whether a new folder is one, so only the form of picked assets carries the view and
+   the triaged field.
 
    A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
    from one name on show to the next, and the stylesheet highlights the name by the radio's checked state. Every branch is

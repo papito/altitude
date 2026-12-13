@@ -28,10 +28,10 @@ class OwnerRules(app: Altitude, dao: AdminOwnedDao, named: String):
   private val txManager: TransactionManager = app.txManager
 
   /**
-   * Share-locks the context account (`UserService.lockActor`), which an edit or a resume may make the owner, so either takes its
-   * turn with a write of that account. Called before the row is locked or written, and after every turn (`advisoryLock`) the edit
-   * takes, as an add's insert share-locks its owner after them. An editor deactivated, deleted or demoted by then is refused,
-   * since an owner must be an active Admin.
+   * Share-locks the context account (`UserService.lockActor`), which an add makes the owner and an edit or a resume may, so each
+   * takes its turn with a write of that account. Called before the row is locked or written, and after every turn
+   * (`advisoryLock`) the add or the edit takes. An editor deactivated, deleted or demoted by then is refused, since an owner must
+   * be an active Admin.
    */
   def lockEditor(): Unit =
     app.service.user.lockActor(RequestContext.getAccount.persistedId, mustBeAdmin = true): Unit

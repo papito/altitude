@@ -15,6 +15,9 @@ import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
+
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -190,6 +193,70 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
+  test("A Watch folder's card says that its path overlaps another directory, and names that one to nobody") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, and a User who holds Import alone in a Library with two Watch folders, each on a symbolic link to an empty
+     * directory. In another Library, which the User cannot open, the External folder "Divorce papers" and the Watch folder "Court
+     * scans". Each link is then made to lead to the directory of one of those, and both Watch folders are scanned.
+     *
+     * Assertions:
+     *
+     * The cards, on the Import page and alone, show the User both Watch folders as unavailable, for a path that overlaps an
+     * External folder and for one that overlaps another Watch folder. Neither the names, nor the directories, nor the other
+     * Library is named, and the stored reasons name them no more than the cards, the Admin's too.
+     *
+     * Edge cases:
+     *
+     * The Admin, who may set the path, is told by the form which External folder it overlaps, and in which Library.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val mine = testContext.repository
+    val theirs = addLibrary(TestContext.nextRepositoryName(), testContext.user)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val papers = addExternalFolder("Divorce papers")
+    val court = watch("Court scans")
+    testApp.service.repository.switchContextToRepository(mine)
+    val links = List("Phone sync", "Scanner").map {
+      name =>
+        val link = Files.createSymbolicLink(directory().resolve("link"), directory())
+        (watchFolders.add(WatchFolderSpec(name, link.toString)), link)
+    }
+    for (((watchFolder, link), target) <- links.zip(List(papers.path, court.path))) {
+      Files.delete(link)
+      Files.createSymbolicLink(link, Path.of(target))
+      Await.result(watchFolders.scan(watchFolder.persistedId), 60.seconds)
+    }
+    val reasons = List(Const.ExternalFolder.PATH_OVERLAPS, Const.WatchFolder.PATH_OVERLAPS)
+    val List(phoneSync, scanner) = links.map(_._1): @unchecked
+
+    withServer(App) {
+      host =>
+        val importer = userCookies(host, mine, Permissions.of(Permission.Import))
+        for (
+          cookies <- List(importer, testContext.cookies); url <- List(s"$host/pipeline/r/$repoId", route(host, repoId, "list"))
+        ) {
+          val shown = get(url, cookies).text()
+          for ((watchFolder, reason) <- List(phoneSync, scanner).zip(reasons)) {
+            val card = cardOf(shown, watchFolder)
+            card should include("""<span class="status-chip unavailable">Unavailable</span>""")
+            card should include(reason)
+            for (named <- List(papers.path, court.path, "Divorce papers", "Court scans", theirs.name))
+              (card should not).include(named)
+          }
+        }
+        List(phoneSync, scanner).map(watchFolder => watchFolders.getById(watchFolder.persistedId).statusReason) shouldBe
+          reasons.map(Some(_))
+
+        val body = ujson.Obj.from(form("Phone sync", phoneSync.path).value ++ named(phoneSync.persistedId).value)
+        val refused = send("PUT", route(host, repoId, "edit"), body)
+        refused.headers("hx-retarget") shouldBe List("this")
+        for (told <- List("Divorce papers", theirs.name)) refused.text() should include(told)
+    }
+  }
+
   test("Every write of a Watch folder, and each of its dialogs, is an Admin's") {
 
     /**
@@ -239,15 +306,16 @@ import altitude.core.models.WatchFolderSpec
     /**
      * Setup:
      *
-     * An Admin logged in to a Library with the folder "Scans", and an empty directory on the server.
+     * An Admin logged in to a Library with the folder "Scans" and the External folder "Archive", and an empty directory on the
+     * server.
      *
      * Assertions:
      *
      * The Add dialog opens with both switches off and states the scan interval as set, in minutes and hours. An add with a
-     * relative path, or keeping the folder structure with no folder chosen, comes back as the form with the error under its field
-     * and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and owned by the
-     * Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An edit that
-     * renames it and turns both switches off is stored with no destination.
+     * relative path, or keeping the folder structure with no folder chosen or with Archive, comes back as the form with the error
+     * under its field and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and
+     * owned by the Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An
+     * edit that renames it and turns both switches off is stored with no destination.
      *
      * Edge cases:
      *
@@ -255,6 +323,7 @@ import altitude.core.models.WatchFolderSpec
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val scans = testApp.service.folder.add("Scans")
+    val archive = addExternalFolder("Archive")
     val dir = directory()
 
     withServer(App) {
@@ -279,12 +348,18 @@ import altitude.core.models.WatchFolderSpec
         relative.headers("hx-retarget") shouldBe List("this")
         relative.text() should include("""value="Phone sync"""")
         relative.text() should include("""value="relative/path"""")
-        relative.text() should include(Const.Msg.Err.WATCH_PATH_RELATIVE)
+        relative.text() should include(Const.Msg.Err.SERVER_PATH_RELATIVE)
 
         val noFolder = send("POST", at("add"), form("Phone sync", dir.toString, keepsStructure = true))
         noFolder.headers("hx-retarget") shouldBe List("this")
         noFolder.text() should include(Const.Msg.Err.DESTINATION_REQUIRED)
         noFolder.text() should include("""data-app-keeps-structure="true"""")
+
+        val intoArchive =
+          send("POST", at("add"), form("Phone sync", dir.toString, keepsStructure = true, destFolderId = archive.folderId))
+        intoArchive.headers("hx-retarget") shouldBe List("this")
+        intoArchive.text() should include(Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
+        intoArchive.text() should include(s"""name="${F.DEST_FOLDER_ID}" value="${archive.folderId}"""")
         watchFolders.cards() shouldBe empty
 
         send(

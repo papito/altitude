@@ -437,8 +437,8 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in Triage, the empty folder
-     * "Summer", and the Triaged folder "Drafts" with the Triaged folder "Scans" in it. A move's dialog is asked for over Trips
-     * with no folder, in Browse and in Triage.
+     * "Summer", the External folder "Archive", and the Triaged folder "Drafts" with the Triaged folder "Scans" in it. A move's
+     * dialog is asked for over Trips with no folder, in Browse and in Triage.
      *
      * Assertions:
      *
@@ -447,13 +447,14 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * `triaged=false` in Browse lists what none does. The hidden fields are the search's alone, so `triaged` is there once, as
-     * the request gave it, and not where it gave none.
+     * Archive is listed over none of them. `triaged=false` in Browse lists what none does. The hidden fields are the search's
+     * alone, so `triaged` is there once, as the request gave it, and not where it gave none.
      */
     val library = testContext.persistRepository()
     login()
     val fixture = new Trips
     import fixture.*
+    addExternalFolder("Archive")
     val drafts = testApp.service.folder.add("Drafts", fromTriage = true)
     val scans = testApp.service.folder.add("Scans", drafts.id, fromTriage = true)
 
@@ -776,9 +777,9 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, and, in
-     * the Trash, the folder "Gone". Also the Category "Portugal", and a second repository of the user's with a folder, an album
-     * and a Location.
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, the
+     * External folder "Archive" and, in the Trash, the folder "Gone". Also the Category "Portugal", and a second repository of
+     * the user's with a folder, an album and a Location.
      *
      * Assertions:
      *
@@ -787,7 +788,8 @@ import altitude.core.util.TriageSubset
      * empty one among them, and an add to one that is none; a removal whose search names no album or Location, several Locations,
      * or an ID that is none. A 404: a folder, an album or a Location of the second repository, or one there is none of, as a
      * move's, an add's or a removal's. A 409: a description, with the reason its submit is refused for, also for a move that
-     * names no folder; a folder in the Trash; a Category in a Location's place.
+     * names no folder; a folder in the Trash; an External folder, with the reason its submit is refused for; a Category in a
+     * Location's place.
      *
      * Edge cases:
      *
@@ -800,6 +802,7 @@ import altitude.core.util.TriageSubset
     val fixture = new Trips
     val gone = testApp.service.folder.add("Gone")
     testApp.service.library.deleteFolderById(gone.persistedId)
+    val archive = addExternalFolder("Archive").folderId
     val portugal = testApp.service.location.addCategory("Portugal")
 
     val theirs = testContext.persistRepository()
@@ -848,6 +851,7 @@ import altitude.core.util.TriageSubset
       "a removal from their Location" -> removeFromLocation(theirLocation) -> 404,
       "a removal from an unknown Location" -> removeFromLocation(unknown) -> 404,
       "a move to a folder in the Trash" -> moveTo(gone.persistedId) -> 409,
+      "a move to an External folder" -> moveTo(archive) -> 409,
       "an add to a Category" -> toTarget(AddToLocation, portugal.persistedId) -> 409,
       "a removal from a Category" -> removeFromLocation(portugal.persistedId) -> 409,
       "a description" -> (Recycle.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
@@ -866,6 +870,7 @@ import altitude.core.util.TriageSubset
           countsDuring {
             val why = refused(dialogOf(host, op, search), status)
             if (search.contains(fields.DESCRIBE)) why shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+            if (search.get(Api.Field.TARGET_ID).contains(archive)) why shouldBe Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY
             why shouldNot include("Theirs")
           } shouldBe 0
         }
@@ -1443,9 +1448,10 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and, in the Trash, the folder "Gone",
-     * and a second repository of the user's with a folder. A move to a new folder is submitted for picked assets and over a
-     * search of Trips, to be made in Gone, in a folder there is none of and in the second repository's.
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, the External folder "Archive" and, in
+     * the Trash, the folder "Gone", and a second repository of the user's with a folder. A move to a new folder is submitted for
+     * picked assets and over a search of Trips, to be made in Gone, in Archive, in a folder there is none of and in the second
+     * repository's.
      *
      * Assertions:
      *
@@ -1454,7 +1460,8 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * Another repository's folder is said to be none, as an unknown one is, and not by its name.
+     * Another repository's folder is said to be none, as an unknown one is, and not by its name. A new folder named as Archive at
+     * the top level answers the form with the words that an External folder has the name, since the tree does not show it.
      */
     val mine = testContext.persistRepository()
     login()
@@ -1462,6 +1469,7 @@ import altitude.core.util.TriageSubset
     import fixture.*
     val gone = testApp.service.folder.add("Gone")
     testApp.service.library.deleteFolderById(gone.persistedId)
+    val archive = addExternalFolder("Archive")
     val theirs = testContext.persistRepository()
     testApp.service.repository.switchContextToRepository(theirs)
     val theirFolder = testApp.service.folder.add("Theirs")
@@ -1475,6 +1483,7 @@ import altitude.core.util.TriageSubset
           form <- forms;
           (parentId, why) <- List(
             gone.persistedId -> Const.Msg.Err.PARENT_FOLDER_IN_TRASH,
+            archive.folderId -> Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY,
             UUID.randomUUID.toString -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND,
             theirFolder.persistedId -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND
           )
@@ -1485,6 +1494,11 @@ import altitude.core.util.TriageSubset
           checkedIn(page) shouldBe Nil
           hiddenFieldsOf(page).toMap shouldBe form
           page shouldNot include("Theirs")
+          (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
+        }
+        for (form <- forms) withClue(s"as Archive, of $form: ") {
+          val page = answeredAgain(submit(host, BatchOp.Move, form ++ toNew("archive", mine.rootFolderId)))
+          errorsIn(page) shouldBe List(Const.Msg.Err.FOLDER_NAME_EXTERNAL)
           (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
         }
     }
@@ -2060,23 +2074,23 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * A Library with the folder "Trips" holding three assets in Browse, in an album and a Location, three in Triage and three in
-     * the Trash, the folder "Gone" in the Trash and the Category "Portugal". A User holds Organize and Recycle in it, and no
-     * Curate Permission.
+     * the Trash, the folder "Gone" in the Trash, the External folder "Archive" and the Category "Portugal". A User holds Organize
+     * and Recycle in it, and no Curate Permission.
      *
      * Assertions:
      *
      * Each of these is refused in plain text and changes no row. A 403, one asset of the search being one the account may not
      * recycle: a recycle of Triage, and a restore of a search of the Trash that holds an asset recycled from Triage. A 404: a
-     * folder, an album or a Location there is none of. A 409: a description, a folder in the Trash, whose refusal says so, a
-     * Category in a Location's place. A 400: a search with no view, a sort's among them, an Exclusion that is no ID, a move to no
-     * folder or to one that is no ID, and a removal from no album, from no Location and from several. A move of a picked asset is
-     * refused for its folder as one of a search is, and a move of an empty list of them is a 400.
+     * folder, an album or a Location there is none of. A 409: a description, a folder in the Trash and an External folder, whose
+     * refusals say so, a Category in a Location's place. A 400: a search with no view, a sort's among them, an Exclusion that is
+     * no ID, a move to no folder or to one that is no ID, and a removal from no album, from no Location and from several. A move
+     * of a picked asset is refused for its folder as one of a search is, and a move of an empty list of them is a 400.
      *
      * Edge cases:
      *
      * An unknown album is a 404 though its search matches nothing to take out of it, as an unknown Location's, and so is a move
-     * to an unknown folder, or a 409 one to a folder in the Trash, when every match is excluded or the one asset picked is in the
-     * Trash. A body that is no JSON object is a 400.
+     * to an unknown folder, or a 409 one to a folder in the Trash or to an External folder, when every match is excluded or the
+     * one asset picked is in the Trash. A body that is no JSON object is a 400.
      */
     val library = testContext.persistRepository()
     val fixture = new Trips
@@ -2085,6 +2099,7 @@ import altitude.core.util.TriageSubset
     testApp.service.library.recycleAssets(Set(fromTriage.persistedId))
     val gone = testApp.service.folder.add("Gone")
     testApp.service.library.deleteFolderById(gone.persistedId)
+    val archive = addExternalFolder("Archive").folderId
     val portugal = testApp.service.location.addCategory("Portugal")
 
     import BatchOp.*
@@ -2106,6 +2121,8 @@ import altitude.core.util.TriageSubset
       (Recycle, ofBrowse + (fields.DESCRIBE -> "a dog on a beach"), 409),
       (Move, moveTo(gone.persistedId), 409),
       (Move, moveTo(gone.persistedId) + ofNothing, 409),
+      (Move, moveTo(archive), 409),
+      (Move, moveTo(archive) + ofNothing, 409),
       (RemoveFromLocation, ofLocation(portugal.persistedId), 409),
       (Recycle, Map(inTrips), 400),
       (Sort, Map(inTrips), 400),
@@ -2116,6 +2133,8 @@ import altitude.core.util.TriageSubset
       (Move, movePicked(unknown, inTrash.head.persistedId), 404),
       (Move, movePicked(gone.persistedId), 409),
       (Move, movePicked(gone.persistedId, inTrash.head.persistedId), 409),
+      (Move, movePicked(archive), 409),
+      (Move, movePicked(archive, inTrash.head.persistedId), 409),
       (Move, picking(browsed.head.persistedId), 400),
       (Move, movePicked("not-an-id"), 400),
       (Move, movePicked(summer.persistedId, assetId = ""), 400),
@@ -2133,7 +2152,10 @@ import altitude.core.util.TriageSubset
           val why = refused(submit(host, op, search, cookies), status)
           if (status == 403) why should include("of these assets")
           if (search.contains(fields.DESCRIBE)) why shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
-          if (op == Move && status == 409) why shouldBe Const.Msg.Err.DESTINATION_IN_TRASH
+          if (op == Move && status == 409) {
+            val isExternal = search(Api.Field.TARGET_ID) == archive
+            why shouldBe (if (isExternal) Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY else Const.Msg.Err.DESTINATION_IN_TRASH)
+          }
           testContext.rowsOf(library) shouldBe before
         }
         for (body <- List("[]", "no JSON")) withClue(s"[$body]: ") {

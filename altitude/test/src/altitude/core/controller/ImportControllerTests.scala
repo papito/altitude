@@ -376,25 +376,27 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page's destination folder fields are offered every folder, an empty one too, but a Triaged one") {
+  test("The Import page's destination folder fields are offered every folder, but a Triaged one and an External folder's") {
 
     /**
      * Setup:
      *
      * A User holding Import and Organize in a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox,
-     * added in Triage, at the top level.
+     * added in Triage, at the top level, and the External folder Archive with the folder Summer in it.
      *
      * Assertions:
      *
      * Each upload section's destination field names the folder options route asked for a destination, and no form input to send
      * with it. Asked as the field asks it, with the typed text alone added, the route offers Scans, which holds nothing, and no
-     * other, also for text that names Drafts or Inbox.
+     * other, also for text that names Drafts, Inbox, Archive or Summer.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
     val folders = testApp.service.folder
     val scans = folders.add("Scans")
     folders.add("Drafts", scans.id, fromTriage = true)
     folders.add("Inbox", fromTriage = true)
+    val archive = addExternalFolder("Archive")
+    folders.ensurePath(archive.folderId, Seq("Summer"), archive.id)
 
     withServer(App) {
       host =>
@@ -409,8 +411,7 @@ object ImportControllerTests {
           """data-option-label="([^"]*)"""".r.findAllMatchIn(options.text()).map(_.group(1)).toList
         }
         offered("") shouldBe List("Scans")
-        offered("drafts") shouldBe empty
-        offered("inbox") shouldBe empty
+        for (typed <- List("drafts", "inbox", "archive", "summer")) withClue(s"[$typed]: ")(offered(typed) shouldBe empty)
     }
   }
 
@@ -539,7 +540,8 @@ object ImportControllerTests {
     /**
      * Setup:
      *
-     * A Library with a folder Sorted and a deleted folder Gone. A User with Import alone, and a User with Import and Organize.
+     * A Library with a folder Sorted, a deleted folder Gone and the External folder Archive. A User with Import alone, and a User
+     * with Import and Organize.
      *
      * Assertions:
      *
@@ -549,9 +551,9 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * An unknown destination is a 404 for either User, and a destination in the Trash a 400 saying so; neither opens an Import.
-     * The User with Import alone gets a 403 for sending a file to, recording a failure for, or closing the other User's Import,
-     * which holds only its opener's file.
+     * An unknown destination is a 404 for either User, and a destination in the Trash or an External folder a 400 saying so; none
+     * of them opens an Import. The User with Import alone gets a 403 for sending a file to, recording a failure for, or closing
+     * the other User's Import, which holds only its opener's file.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val importer = testContext.cookies
@@ -560,6 +562,7 @@ object ImportControllerTests {
     val sorted = testApp.service.folder.add("Sorted")
     val gone = testApp.service.folder.add("Gone")
     testApp.service.library.deleteFolderById(gone.persistedId)
+    val archive = addExternalFolder("Archive")
     val unknown = java.util.UUID.randomUUID.toString
     def into(folderId: String) = ujson.Obj(Api.Field.Import.DEST_FOLDER_ID -> folderId)
 
@@ -572,9 +575,15 @@ object ImportControllerTests {
 
         testContext.cookies = cookiesOf(host, organizer)
         openImport(host, repoId, into(unknown)).statusCode shouldBe 404
-        val inTrash = openImport(host, repoId, into(gone.persistedId))
-        inTrash.statusCode shouldBe 400
-        ujson.read(inTrash.text())(Api.Field.ERROR).str shouldBe Const.Msg.Err.DESTINATION_IN_TRASH
+        for (
+          (folderId, why) <- List(
+            gone.persistedId -> Const.Msg.Err.DESTINATION_IN_TRASH,
+            archive.folderId -> Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
+        ) {
+          val refused = openImport(host, repoId, into(folderId))
+          refused.statusCode shouldBe 400
+          ujson.read(refused.text())(Api.Field.ERROR).str shouldBe why
+        }
         testContext.imports.size shouldBe 1
 
         val importId = openedImport(host, repoId, into(sorted.persistedId))
@@ -647,6 +656,61 @@ object ImportControllerTests {
         val closed = imports.getById(importId)
         (closed.pending, closed.failed) shouldBe (0, 2)
         closed.closedAt should not be empty
+    }
+  }
+
+  test(
+    "An uploaded folder of an External folder's name is failed file by file, the Import history saying why, and stays out of it") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import and Organize in a Library with the External folder "Archive", and an Import into the root
+     * folder. Three images are sent to it: "archive/sea.jpg", "archive/2026/sand.jpg" and "Beach/shell.jpg".
+     *
+     * Assertions:
+     *
+     * The first two are answered as failed as they arrive, saying that a folder of their path cannot be created as an External
+     * folder has the name, and none of them is staged; the files of the Import list them so. Archive has no folder in it.
+     *
+     * Edge cases:
+     *
+     * The third is imported and sorted into a new folder Beach.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
+    val folders = testApp.service.folder
+    val archive = addExternalFolder("Archive")
+    val why = Const.Msg.Err.DESTINATION_FOLDER_NAME.format(Const.Msg.Err.FOLDER_NAME_EXTERNAL)
+    def stagedFiles: Int = Option(App.altitude.service.staging.dir.toFile.listFiles).fold(0)(_.length)
+
+    withServer(App) {
+      host =>
+        val importId =
+          openedImport(host, repoId, ujson.Obj(Api.Field.Import.DEST_FOLDER_ID -> testContext.repository.rootFolderId))
+        val stagedBefore = stagedFiles
+        for (path <- List("archive/sea.jpg", "archive/2026/sand.jpg")) {
+          val sent = sendFile(host, repoId, importId, path, imageBytes())
+          sent.statusCode shouldBe 200
+          val answer = ujson.read(sent.text())
+          (answer(Api.Field.Import.OUTCOME).str, answer(Api.Field.Import.REASON).str) shouldBe ("failed", why)
+        }
+        stagedFiles shouldBe stagedBefore
+        sendFile(host, repoId, importId, "Beach/shell.jpg", imageBytes()).statusCode shouldBe 200
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+        eventually(testApp.service.imports.getById(importId).closedAt should not be empty)
+
+        val files = testContext.importFiles(importId)
+        files.map(file => (file.relPath, file.outcome, file.reason)) shouldBe List(
+          ("archive/2026/sand.jpg", ImportOutcome.Failed, Some(why)),
+          ("archive/sea.jpg", ImportOutcome.Failed, Some(why)),
+          ("Beach/shell.jpg", ImportOutcome.Imported, None)
+        )
+        occurrences(partial(host, s"$repoId/imports/$importId/files").text(), why) shouldBe 2
+
+        val shell = testApp.service.asset.getById(files.last.assetId.get)
+        folders.getPath(shell.folderId).map(_.name) shouldBe List("Beach")
+        folders.getChildrenRecursive(archive.folderId) shouldBe empty
+        testContext.rowsOf(testContext.repository)("asset").size shouldBe 1
     }
   }
 

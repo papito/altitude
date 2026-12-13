@@ -326,9 +326,6 @@ class UserService(val app: Altitude) extends BaseService[User]:
         throw fieldError(FieldConst.User.ACCOUNT_TYPE, Const.Msg.Err.OWN_ACCOUNT)
 
       whileKeysFree(dao.update(account))
-      // An account that is no Admin any more owns no Watch folder's assets: its Watch folders pause until an Admin takes them
-      if typeChanged && stored.accountType == AccountType.Admin then
-        app.service.watchFolder.pauseOwnedBy(stored.persistedId, Const.WatchFolder.OWNER_DEMOTED)
       // Bumps the account's version once committed, so the update needs no bump of its own
       app.service.repository.replaceGrants(stored.persistedId, accountGrants)
 
@@ -336,6 +333,9 @@ class UserService(val app: Altitude) extends BaseService[User]:
       if snapshot != AccountSnapshot.of(stored) then
         val rewritten = app.DAO.asset.rewriteImporterRecords(snapshot)
         logger.debug(s"Rewrote the importer record of [$rewritten] assets of account [${stored.persistedId}]")
+
+      if typeChanged && stored.accountType == AccountType.Admin then
+        pauseScannedFor(stored.persistedId, Const.ScannedDirectory.OWNER_DEMOTED)
 
       def record(event: AuditEventType, detail: ujson.Obj): Unit =
         app.service.audit.record(event, actor = Some(actor), target = Some(account), detail = detail, clientIp = clientIp): Unit
@@ -404,7 +404,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
       if target.isActive != active then
         dao.setActive(accountId, active)
-        if !active then app.service.watchFolder.pauseOwnedBy(accountId, Const.WatchFolder.OWNER_DEACTIVATED)
+        if !active then pauseScannedFor(accountId, Const.ScannedDirectory.OWNER_DEACTIVATED)
         app.service.audit.record(
           if active then AuditEventType.AccountReactivated else AuditEventType.AccountDeactivated,
           actor = Some(actor),
@@ -416,9 +416,18 @@ class UserService(val app: Altitude) extends BaseService[User]:
     }
 
   /**
-   * An Admin deletes an account for good: every asset it owns, in every Library, becomes the Admin's, and the row's delete takes
-   * its grants and clears the creator of the accounts it created. Importer records stay as they are. Refused for the actor's own
-   * account ([[refuseRemoval]]). Returns how many assets moved.
+   * Pauses the Watch folders and the External folders of an account that can own none any more, in every Library, until an Admin
+   * takes each over: their owner, whose the assets they bring in are, must be an active Admin. Called after the account's assets
+   * are written, as a delete passes the assets on before them, and in this order (**Lock order** in `altitude/AGENTS.md`).
+   */
+  private def pauseScannedFor(accountId: String, reason: String): Unit =
+    app.service.watchFolder.pauseOwnedBy(accountId, reason)
+    app.service.externalFolder.pauseOwnedBy(accountId, reason)
+
+  /**
+   * An Admin deletes an account for good: every asset, Watch folder and External folder it owns, in every Library, becomes the
+   * Admin's, and the row's delete takes its grants and clears the creator of the accounts it created. Importer records stay as
+   * they are. Refused for the actor's own account ([[refuseRemoval]]). Returns how many assets moved.
    */
   def delete(actorId: String, accountId: String, clientIp: Option[String] = None): Int =
     txManager.withTransaction {
@@ -429,8 +438,9 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
       val moved = app.DAO.asset.reassignOwner(accountId, actorId)
       app.service.watchFolder.passOn(accountId, actorId)
+      app.service.externalFolder.passOn(accountId, actorId)
       // The row's delete clears the account from its Imports, so they are locked first: after the Watch folders, as a removal of
-      // one locks its own (**Lock order**)
+      // one locks its own, and the External folders (**Lock order**)
       app.DAO.imports.lockDeliveredBy(accountId)
       dao.deleteById(accountId)
       app.service.audit.record(
@@ -465,10 +475,11 @@ class UserService(val app: Altitude) extends BaseService[User]:
     }
 
   /**
-   * The acting account of a write that stores a reference to it (an Edit's saver, a Watch folder's owner), share-locked as
-   * [[lockImporter]] locks an importer. Taken before the write's first row: an account write locks the account before the rows it
-   * changes, so the two then take turns rather than each holding what the other waits on. An account deleted or deactivated since
-   * its login is refused, and with `mustBeAdmin` one that is no Admin by then (a Watch folder's owner must be an active Admin).
+   * The acting account of a write that stores a reference to it (an Edit's saver, the owner of a Watch folder or an External
+   * folder), share-locked as [[lockImporter]] locks an importer. Taken before the write's first row: an account write locks the
+   * account before the rows it changes, so the two then take turns rather than each holding what the other waits on. An account
+   * deleted or deactivated since its login is refused, and with `mustBeAdmin` one that is no Admin by then (as the owner of
+   * either folder must be).
    */
   def lockActor(accountId: String, mustBeAdmin: Boolean = false): User =
     txManager.withTransaction {

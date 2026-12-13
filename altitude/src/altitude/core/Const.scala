@@ -168,8 +168,9 @@ object Const:
   object ScannedDirectory:
     // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their unique indexes take on PostgreSQL.
     // A btree row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37
-    // and its padding) and 4 on the path's length, leaving 2652 for `rel_path`; `import_watch_folder.path`'s index leaves 2692.
-    // The index's compression is no bound to rely on, so the cap leaves a margin below both.
+    // and its padding) and 4 on the path's length, leaving 2652 for `rel_path`, as `external_folder_01` does for `path` beside the
+    // Library's ID; `import_watch_folder.path`'s index leaves 2692. The index's compression is no bound to rely on, so the cap
+    // leaves a margin below them all.
     val MAX_PATH_BYTES = 2600
 
     // Why one is paused for its owner, who must be an active Admin
@@ -210,13 +211,18 @@ object Const:
     val DESTINATION_LOST = "destination folder is in the Trash"
     // Why a Watch folder's directory alone is unavailable, as its card shows it
     val PATH_UNWRITABLE = "the path is not writable, so imported files cannot be deleted"
-    // Why a scanned directory that overlaps a Watch folder's is unavailable
-    val PATH_OVERLAPS = "the path overlaps the Watch folder \"%s\""
+    // Why a Watch folder whose directory overlaps another's is unavailable. Which one it is is not said, here or of an External
+    // folder: the reason is shown to every holder of Import, and the other may be of a Library they cannot open
+    val PATH_OVERLAPS = "the path overlaps another Watch folder"
     // Why a file of a Watch folder that could not be read failed
     val UNREADABLE_FILE = "Cannot read the file"
 
     def menuButtonId(watchFolderId: String): String = s"watchFolderMenuBtn-$watchFolderId"
     def menuId(watchFolderId: String): String = s"watchFolderMenu-$watchFolderId"
+
+  object ExternalFolder:
+    // Why a scanned directory that overlaps an External folder's is unavailable
+    val PATH_OVERLAPS = "the path overlaps an External folder"
 
   /** The shared nav's entries, by the key a page marks its own entry with: the main page's three views, then a page each */
   object NavEntry:
@@ -323,6 +329,8 @@ object Const:
       val CONTENT_IMPORTED_MEANWHILE =
         "An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again"
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
+      // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
+      val EXTERNAL_FOLDER_READ_ONLY = "An External folder shows a directory on the server as it is, so it cannot be changed here"
       // A sort of everything a search matches, asked of a search outside the Triage view
       val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
@@ -335,20 +343,25 @@ object Const:
       // That reason for a folder whose name another folder took by the time it is added
       val FOLDER_NAME_TAKEN = "its name is taken"
       // Why the path of a directory the app is to scan, a Watch folder's or any other, is refused, shown under its field
-      val WATCH_PATH_INVALID = "This is not a path"
-      val WATCH_PATH_RELATIVE = "Enter an absolute path, one that starts at the root of the file system"
-      val WATCH_PATH_TOO_LONG = "This path is longer than %d bytes"
-      val WATCH_PATH_MISSING = "There is no such directory on the server"
-      val WATCH_PATH_NOT_DIRECTORY = "This is not a directory"
-      val WATCH_PATH_UNREADABLE = "The server cannot read this directory"
-      val WATCH_PATH_OVERLAPS_DATA = "This path overlaps the app's data directory"
+      val SERVER_PATH_INVALID = "This is not a path"
+      val SERVER_PATH_RELATIVE = "Enter an absolute path, one that starts at the root of the file system"
+      val SERVER_PATH_TOO_LONG = "This path is longer than %d bytes"
+      val SERVER_PATH_MISSING = "There is no such directory on the server"
+      val SERVER_PATH_NOT_DIRECTORY = "This is not a directory"
+      val SERVER_PATH_UNREADABLE = "The server cannot read this directory"
+      val SERVER_PATH_OVERLAPS_DATA = "This path overlaps the app's data directory"
+      // Follows what such a path overlaps when that is of another Library
+      val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       // A Watch folder's alone, when it deletes imported files
       val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
       // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's
       val WATCH_PATH_SAME = "This path is the Watch folder \"%s\"%s"
       val WATCH_PATH_INSIDE = "This path is inside the Watch folder \"%s\" (%s)%s"
       val WATCH_PATH_CONTAINS = "The Watch folder \"%s\" (%s) is inside this path%s"
-      val WATCH_PATH_OTHER_LIBRARY = " of the Library \"%s\""
+      // Such a path against an External folder's: its name and path, then its Library when it is another one's
+      val EXTERNAL_PATH_SAME = "This path is the External folder \"%s\"%s"
+      val EXTERNAL_PATH_INSIDE = "This path is inside the External folder \"%s\" (%s)%s"
+      val EXTERNAL_PATH_CONTAINS = "The External folder \"%s\" (%s) is inside this path%s"
       // Keeping the folder structure with no folder chosen, in the Watch folder dialog and the upload sections
       val DESTINATION_REQUIRED = "Choose the folder to sort into"
       val WATCH_FOLDER_PAUSED = "The Watch folder is paused"
@@ -425,8 +438,12 @@ object Const:
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"
       // A folder added under a parent in the Trash, from a dialog opened before the delete
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
+      // A name refused because another folder beside it holds it
+      val FOLDER_NAME_EXISTS = "Folder name already exists at this level"
       // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
       val FOLDER_NAME_TRIAGED = "A Triaged folder already has this name at this level"
+      // A name refused because an External folder has it, which the Move to folder dialog does not list
+      val FOLDER_NAME_EXTERNAL = "An External folder already has this name at this level"
       // A name that an earlier field of the same add has
       val FOLDER_NAME_REPEATED = "This name is already in the list"
       val LOCATION_NAME_TRIAGED = "A Triaged Location already has this name"

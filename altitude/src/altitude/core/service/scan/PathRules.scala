@@ -8,6 +8,8 @@ import java.nio.file.Path
 import scala.util.Using
 
 import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.util.ServerPath
 
 /**
@@ -20,14 +22,28 @@ object PathRules:
   case class PathProblem(error: String, reason: String)
 
   /**
-   * How a refusal names a kind of directory the path overlaps. `same`, `inside` and `contains` are the errors of a path that is
-   * it, is inside it or holds it: they take its name, then its path (not `same`), then its Library's words or nothing. `reason`
-   * takes its name.
+   * How a refusal words an overlap with a kind of directory. `same`, `inside` and `contains` are the errors of a path that is it,
+   * is inside it or holds it: they take its name, then its path (not `same`), then its Library's words or nothing. `reason` names
+   * nothing, since a status is shown to more than the Admin who may set the path, whom the error tells which one it is.
    */
   case class OverlapWords(same: String, inside: String, contains: String, reason: String)
 
   /** A directory no other path may overlap, its path as stored. `library` names its Library, where that is not the context's. */
-  case class InUse(path: String, name: String, library: Option[String], words: OverlapWords)
+  case class InUse(path: String, name: String, library: Option[String], words: OverlapWords):
+    def directory: Path = Path.of(path)
+
+  object InUse:
+    /** A stored directory as the context's Library is told of it */
+    def of(placed: Placed, words: OverlapWords): InUse =
+      val isOfContext = placed.repositoryId == RequestContext.getRepository.persistedId
+      InUse(placed.path, placed.name, Option.unless(isOfContext)(placed.repositoryName), words)
+
+  /**
+   * The path an Admin typed for a directory to scan, as stored, or the error its field shows: one [[parsed]] refuses, or in which
+   * `problem`, the rules of the feature that scans it, finds one
+   */
+  def accepted(text: String)(problem: Path => Option[PathProblem]): Either[String, String] =
+    parsed(text).flatMap(path => problem(path).map(_.error).toLeft(path.toString))
 
   /** The path as typed: absolute, with no "." or ".." left in it, and within the bytes its unique index takes; or the error */
   def parsed(text: String): Either[String, Path] =
@@ -35,47 +51,55 @@ object PathRules:
     else
       try
         val path = Path.of(text.trim)
-        if !path.isAbsolute then Left(Const.Msg.Err.WATCH_PATH_RELATIVE)
+        if !path.isAbsolute then Left(Const.Msg.Err.SERVER_PATH_RELATIVE)
         else if ServerPath.isTooLong(path.normalize().toString) then
-          Left(Const.Msg.Err.WATCH_PATH_TOO_LONG.format(Const.ScannedDirectory.MAX_PATH_BYTES))
+          Left(Const.Msg.Err.SERVER_PATH_TOO_LONG.format(Const.ScannedDirectory.MAX_PATH_BYTES))
         else Right(path.normalize())
-      catch case _: InvalidPathException => Left(Const.Msg.Err.WATCH_PATH_INVALID)
+      catch case _: InvalidPathException => Left(Const.Msg.Err.SERVER_PATH_INVALID)
 
   /** What keeps the path from being read as a directory, if anything: it is missing, no directory, or cannot be listed */
   def unreadable(path: Path): Option[PathProblem] =
     val E = Const.Msg.Err
     val R = Const.ScannedDirectory
 
-    if !Files.exists(path) then Some(PathProblem(E.WATCH_PATH_MISSING, R.PATH_MISSING))
-    else if !Files.isDirectory(path) then Some(PathProblem(E.WATCH_PATH_NOT_DIRECTORY, R.PATH_NOT_DIRECTORY))
-    else if !isListable(realOrWritten(path)) then Some(PathProblem(E.WATCH_PATH_UNREADABLE, R.PATH_UNREADABLE))
+    if !Files.exists(path) then Some(PathProblem(E.SERVER_PATH_MISSING, R.PATH_MISSING))
+    else if !Files.isDirectory(path) then Some(PathProblem(E.SERVER_PATH_NOT_DIRECTORY, R.PATH_NOT_DIRECTORY))
+    else if !isListable(realOrWritten(path)) then Some(PathProblem(E.SERVER_PATH_UNREADABLE, R.PATH_UNREADABLE))
     else None
 
-  /** Which of the app's own directories or of those in use the path overlaps, if any, each compared by real path */
-  def overlap(path: Path, own: OwnDirectories, inUse: List[InUse]): Option[PathProblem] =
+  /**
+   * Which of the app's own directories or of those in use the path overlaps, if any, each compared by real path. Those in use are
+   * asked through `realPaths`, which waits for none for long. The caller has listed the path by then ([[unreadable]]), which is
+   * why it may go on without them ([[RealPaths]]).
+   */
+  def overlap(path: Path, own: OwnDirectories, inUse: List[InUse], realPaths: RealPaths): Option[PathProblem] =
     val real = realOrWritten(path)
 
     if own.overlaps(real) then
-      Some(PathProblem(Const.Msg.Err.WATCH_PATH_OVERLAPS_DATA, Const.ScannedDirectory.PATH_OVERLAPS_DATA))
+      Some(PathProblem(Const.Msg.Err.SERVER_PATH_OVERLAPS_DATA, Const.ScannedDirectory.PATH_OVERLAPS_DATA))
     else
+      val realOf = realPaths.of(inUse.map(_.directory))
       inUse.iterator
         .flatMap {
           other =>
-            val theirs = realOrWritten(Path.of(other.path))
-            val library = other.library.fold("")(Const.Msg.Err.WATCH_PATH_OTHER_LIBRARY.format(_))
+            val theirs = realOf(other.directory)
+            val library = other.library.fold("")(Const.Msg.Err.SERVER_PATH_OTHER_LIBRARY.format(_))
             val error =
               if real == theirs then Some(other.words.same.format(other.name, library))
               else if real.startsWith(theirs) then Some(other.words.inside.format(other.name, other.path, library))
               else if theirs.startsWith(real) then Some(other.words.contains.format(other.name, other.path, library))
               else None
-            error.map(PathProblem(_, other.words.reason.format(other.name)))
+            error.map(PathProblem(_, other.words.reason))
         }
         .nextOption()
 
   /** A path with its symbolic links resolved, or as it is written where it does not exist */
   private[scan] def realOrWritten(path: Path): Path =
     try path.toRealPath()
-    catch case _: IOException => path.toAbsolutePath.normalize()
+    catch case _: IOException => written(path)
+
+  /** A path as it is written, made absolute, with nothing of the file system read */
+  private[scan] def written(path: Path): Path = path.toAbsolutePath.normalize()
 
   // Whether the server can list the directory, which takes more than its permission bits say on some file systems
   private def isListable(directory: Path): Boolean =

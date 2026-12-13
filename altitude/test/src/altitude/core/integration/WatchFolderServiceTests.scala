@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.FileSystems
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,13 +38,13 @@ import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Folder
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Permissions
-import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.User
 import altitude.core.models.WatchFileState
@@ -52,51 +53,24 @@ import altitude.core.models.WatchFolderSpec
 import altitude.core.models.WatchFolderStatus
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.service.ImportPipelineService
+import altitude.core.service.WatchFolderService
 import altitude.core.service.WatchFolderService.ScanResult
+import altitude.core.service.scan.RealPaths
 import altitude.core.util.Sha256
 
 /**
  * Watch folders: the path rules, the scan and what it remembers, retries, statuses, owner rules and the deletion of imported
  * files. Every directory a test watches is a fresh one under the suite's own temporary directory.
  */
-@DoNotDiscover class WatchFolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class WatchFolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore with ServerDirectories {
 
   private def watchFolders = testApp.service.watchFolder
   private def imports = testApp.service.imports
   private val F = FieldConst.WatchFolder
   private val E = Const.Msg.Err
 
-  private var tempRoot: Path = scala.compiletime.uninitialized
-
-  // The Admin every test acts as
-  private var admin: User = scala.compiletime.uninitialized
-
-  override def beforeAll(): Unit = {
-    super.beforeAll()
-    tempRoot = Files.createTempDirectory("altitude-watch-folders")
-  }
-
-  override def afterAll(): Unit =
-    try FileUtils.deleteDirectory(tempRoot.toFile)
-    finally super.afterAll()
-
-  override def beforeEach(): Unit = {
-    super.beforeEach()
-    admin = testContext.persistAdmin()
-    switchContextUser(admin)
-  }
-
-  // A bundle's database keeps every test's Libraries, so no Watch folder outlives its test: a scan of every Watch folder then
-  // reads the test's own alone
-  override def afterEach(): Unit =
-    try testApp.txManager.withTransaction(update("DELETE FROM import_watch_folder"))
-    finally super.afterEach()
-
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
-
-  /** A fresh, empty directory under the suite's temporary directory */
-  private def directory(prefix: String = "watched"): Path = Files.createTempDirectory(tempRoot, prefix).toRealPath()
 
   /** A random image written at the path under the directory; `size` is its side in pixels */
   private def image(dir: Path, relPath: String, size: Int = 40): Path = {
@@ -119,10 +93,6 @@ import altitude.core.util.Sha256
       destination: Option[Folder] = None,
       deletesImported: Boolean = false): WatchFolder =
     watchFolders.add(WatchFolderSpec(name, dir.toString, destination.flatMap(_.id), deletesImported))
-
-  /** The errors a refused add or edit names, by field */
-  private def refusal(write: => Any): Map[String, String] =
-    intercept[ValidationException](write).errors.toMap
 
   /** One scan of the Watch folder, up to its last file's offer to the import queue */
   private def scan(watchFolder: WatchFolder, pipeline: ImportPipelineService = testApp.service.importPipeline): ScanResult =
@@ -195,17 +165,6 @@ import altitude.core.util.Sha256
       testApp.service.importPipeline.addToQueue(asset)
     }
   }
-
-  /** Runs the work in the test's repository as the test's Admin, on whatever thread calls it */
-  private def asAdmin[T](repository: Repository)(work: => T): T =
-    RequestContext.repository.withValue(Some(repository)) {
-      RequestContext.account.withValue(Some(admin)) {
-        RequestContext.permissions.withValue(Permissions.all)(work)
-      }
-    }
-
-  private def addLibrary(): Repository =
-    testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = Const.StorageEngineName.FS)
 
   /** An asset imported by a Watch folder of its own, so its stored file has the content its checksum names */
   private def importedAsset(): Asset = {
@@ -336,14 +295,14 @@ import altitude.core.util.Sha256
       assume(!Files.isReadable(unreadable) && !Files.isWritable(readOnly))
 
       refusal(add("  ")) shouldBe Map(F.PATH -> E.VALUE_REQUIRED)
-      refusal(add("relative/path")) shouldBe Map(F.PATH -> E.WATCH_PATH_RELATIVE)
-      refusal(add(dir.resolve("missing").toString)) shouldBe Map(F.PATH -> E.WATCH_PATH_MISSING)
-      refusal(add(file.toString)) shouldBe Map(F.PATH -> E.WATCH_PATH_NOT_DIRECTORY)
-      refusal(add(unreadable.toString)) shouldBe Map(F.PATH -> E.WATCH_PATH_UNREADABLE)
+      refusal(add("relative/path")) shouldBe Map(F.PATH -> E.SERVER_PATH_RELATIVE)
+      refusal(add(dir.resolve("missing").toString)) shouldBe Map(F.PATH -> E.SERVER_PATH_MISSING)
+      refusal(add(file.toString)) shouldBe Map(F.PATH -> E.SERVER_PATH_NOT_DIRECTORY)
+      refusal(add(unreadable.toString)) shouldBe Map(F.PATH -> E.SERVER_PATH_UNREADABLE)
       refusal(add(readOnly.toString, deletes = true)) shouldBe Map(F.PATH -> E.WATCH_PATH_UNWRITABLE)
       refusal(add(dir.toString, name = " ")) shouldBe Map(F.NAME -> E.VALUE_REQUIRED)
       refusal(add(dir.toString, destination = recycled.id)) shouldBe Map(F.DEST_FOLDER_ID -> E.DESTINATION_IN_TRASH)
-      refusal(add("relative", name = "")) shouldBe Map(F.NAME -> E.VALUE_REQUIRED, F.PATH -> E.WATCH_PATH_RELATIVE)
+      refusal(add("relative", name = "")) shouldBe Map(F.NAME -> E.VALUE_REQUIRED, F.PATH -> E.SERVER_PATH_RELATIVE)
       intercept[NotFoundException](add(dir.toString, destination = Some(java.util.UUID.randomUUID.toString)))
 
       watchFolders.cards() shouldBe empty
@@ -384,10 +343,10 @@ import altitude.core.util.Sha256
     }
 
     pathOf(max + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8).length shouldBe max + 1
-    val tooLong = Map(F.PATH -> E.WATCH_PATH_TOO_LONG.format(max))
+    val tooLong = Map(F.PATH -> E.SERVER_PATH_TOO_LONG.format(max))
     refusal(watchFolders.add(WatchFolderSpec("Long", pathOf(max + 1)))) shouldBe tooLong
     refusal(watchFolders.update(watchFolder.persistedId, WatchFolderSpec("Long", pathOf(max + 1)))) shouldBe tooLong
-    refusal(watchFolders.add(WatchFolderSpec("Long", pathOf(max)))) shouldBe Map(F.PATH -> E.WATCH_PATH_MISSING)
+    refusal(watchFolders.add(WatchFolderSpec("Long", pathOf(max)))) shouldBe Map(F.PATH -> E.SERVER_PATH_MISSING)
 
     for (name <- List("Phone\u0000sync", "Phone\nsync", "Phone\u202esync")) withClue(s"[${name.map(_.toInt)}]: ") {
       refusal(watchFolders.add(WatchFolderSpec(name, directory().toString))) shouldBe Map(F.NAME -> E.CONTROL_CHARACTERS)
@@ -437,10 +396,10 @@ import altitude.core.util.Sha256
       refusedAs(inside, E.WATCH_PATH_INSIDE.format("Phone sync", watched, library))
       refusedAs(linkInside, E.WATCH_PATH_INSIDE.format("Phone sync", watched, library))
       refusedAs(parent, E.WATCH_PATH_CONTAINS.format("Phone sync", watched, library))
-      refusedAs(data, E.WATCH_PATH_OVERLAPS_DATA)
-      refusedAs(linkToData, E.WATCH_PATH_OVERLAPS_DATA)
-      refusedAs(Files.createDirectories(data.resolve("staging")), E.WATCH_PATH_OVERLAPS_DATA)
-      refusedAs(data.getParent, E.WATCH_PATH_OVERLAPS_DATA)
+      refusedAs(data, E.SERVER_PATH_OVERLAPS_DATA)
+      refusedAs(linkToData, E.SERVER_PATH_OVERLAPS_DATA)
+      refusedAs(Files.createDirectories(data.resolve("staging")), E.SERVER_PATH_OVERLAPS_DATA)
+      refusedAs(data.getParent, E.SERVER_PATH_OVERLAPS_DATA)
     }
 
     refusedEverywhere(library = "")
@@ -449,10 +408,145 @@ import altitude.core.util.Sha256
     watchFolders.cards().map(_.watchFolder.path) shouldBe List(watched.toString)
 
     switchContextRepo(addLibrary())
-    refusedEverywhere(library = E.WATCH_PATH_OTHER_LIBRARY.format(firstLibrary.name))
+    refusedEverywhere(library = E.SERVER_PATH_OTHER_LIBRARY.format(firstLibrary.name))
     watchFolders.cards() shouldBe empty
     watch(sibling, name = "Sibling").path shouldBe sibling.toString
     switchContextRepo(firstLibrary)
+  }
+
+  test("No Watch folder overlaps an External folder of any Library") {
+
+    /**
+     * Setup:
+     *
+     * An External folder "Archive" on a directory that has a subdirectory, in the first Library, a Watch folder on another
+     * directory, and a second Library.
+     *
+     * Assertions:
+     *
+     * In either Library, a Watch folder on the External folder's directory, its subdirectory or its parent is refused on the
+     * path's field, naming "Archive" (and, from the second Library, the first). Nothing is added, and the deletion notice counts
+     * no files of such a path.
+     *
+     * Edge cases:
+     *
+     * A path reaching the directory through a symbolic link is refused the same way, and so is an edit that moves the Watch
+     * folder there. A sibling of the directory is taken.
+     */
+    val parent = directory("parent")
+    val shown = Files.createDirectory(parent.resolve("shown"))
+    val inside = Files.createDirectories(shown.resolve("2026/trip"))
+    val sibling = Files.createDirectory(parent.resolve("sibling"))
+    val link = Files.createSymbolicLink(parent.resolve("link"), shown)
+    val firstLibrary = testContext.repository
+    testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
+    val phoneSync = watch(directory())
+
+    def refusedEverywhere(library: String): Unit =
+      List(
+        shown -> E.EXTERNAL_PATH_SAME.format("Archive", library),
+        link -> E.EXTERNAL_PATH_SAME.format("Archive", library),
+        inside -> E.EXTERNAL_PATH_INSIDE.format("Archive", shown, library),
+        parent -> E.EXTERNAL_PATH_CONTAINS.format("Archive", shown, library)
+      ).foreach {
+        (path, expected) =>
+          withClue(s"[$path]: ") {
+            refusal(watch(path, name = "Another")) shouldBe Map(F.PATH -> expected)
+            watchFolders.fileCount(path.toString) shouldBe None
+          }
+      }
+
+    refusedEverywhere(library = "")
+    refusal(watchFolders.update(phoneSync.persistedId, WatchFolderSpec("Phone sync", link.toString))) shouldBe
+      Map(F.PATH -> E.EXTERNAL_PATH_SAME.format("Archive", ""))
+    watchFolders.cards().map(_.watchFolder.path) shouldBe List(phoneSync.path)
+
+    switchContextRepo(addLibrary())
+    refusedEverywhere(library = E.SERVER_PATH_OTHER_LIBRARY.format(firstLibrary.name))
+    watchFolders.cards() shouldBe empty
+    watch(sibling, name = "Sibling").path shouldBe sibling.toString
+    switchContextRepo(firstLibrary)
+  }
+
+  test("A Watch folder whose path comes to lead into an External folder is unavailable, and none of its files are read") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a symbolic link to an empty directory, and an External folder "Archive" on a
+     * directory with a file. The link is then made to lead to the External folder's directory.
+     *
+     * Assertions:
+     *
+     * Two scans a rest apart are blocked for the overlap, which the Watch folder keeps as its reason without the External
+     * folder's name, and the file stays where it is, with nothing imported or remembered.
+     */
+    val shown = directory()
+    val file = image(shown, "photo.png")
+    val link = Files.createSymbolicLink(directory().resolve("link"), directory())
+    val watchFolder = watch(link, deletesImported = true)
+    testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
+    Files.delete(link)
+    Files.createSymbolicLink(link, shown)
+
+    val overlaps = Const.ExternalFolder.PATH_OVERLAPS
+    scanTwice(watchFolder) shouldBe ScanResult.Blocked(overlaps)
+    watchFolders.getById(watchFolder.persistedId).statusReason shouldBe Some(overlaps)
+    memory(watchFolder) shouldBe empty
+    Files.exists(file) shouldBe true
+    assetOf(file) shouldBe None
+  }
+
+  test("A directory of an External folder that never answers holds up neither a scan nor an add of a Watch folder") {
+
+    /**
+     * Setup:
+     *
+     * The External folder "Archive", on a directory that never answers where it really is, and a Watch folder on an empty
+     * directory. The services of the test wait for a directory for a moment, or for long enough to look at what is written.
+     *
+     * Assertions:
+     *
+     * A scan of the Watch folder ends as scanned. An add of another Watch folder and an edit of the first commit. Each asks the
+     * directory before its transaction: while it waits, the paths' turn, and on SQLite the one write connection, is free, so
+     * another transaction takes them and finds nothing written yet.
+     *
+     * Edge cases:
+     *
+     * A Watch folder on a directory inside the one that does not answer is refused as before, by the path as it is written.
+     */
+    val hung = directory()
+    val inside = Files.createDirectory(hung.resolve("inside"))
+    testApp.service.externalFolder.add(ExternalFolderSpec("Archive", hung.toString))
+    val dir = directory()
+    val watchFolder = watch(dir)
+    val release = new CountDownLatch(1)
+    val written = new ConcurrentLinkedQueue[List[String]]()
+
+    def over(hanging: RealPaths): WatchFolderService =
+      new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
+    def waitingBriefly: WatchFolderService = over(hangingAt(hung, release, 100.millis)(()))
+
+    /** The Watch folders over a file system that notes which of them are written as the directory is asked, while they wait */
+    def noting: WatchFolderService = over(hangingAt(hung, release, 2.seconds) {
+      testApp.txManager.withTransaction {
+        testApp.DAO.watchFolder.lockPaths()
+        written.add(testApp.DAO.watchFolder.everywhere().map(_.name).sorted): Unit
+      }
+    })
+
+    try {
+      Await.result(waitingBriefly.scan(watchFolder.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
+
+      noting.add(WatchFolderSpec("Scanner", directory().toString))
+      written.asScala.toList shouldBe List(List("Phone sync"))
+      noting.update(watchFolder.persistedId, WatchFolderSpec("Edited", dir.toString))
+      written.asScala.toList shouldBe List(List("Phone sync"), List("Phone sync", "Scanner"))
+      watchFolders.cards().map(_.watchFolder.name) shouldBe List("Edited", "Scanner")
+
+      refusal(waitingBriefly.add(WatchFolderSpec("Inside", inside.toString))) shouldBe
+        Map(F.PATH -> E.EXTERNAL_PATH_INSIDE.format("Archive", hung, ""))
+    } finally release.countDown()
   }
 
   test(
@@ -482,7 +576,7 @@ import altitude.core.util.Sha256
       stored.startsWith(store) shouldBe true
 
       List(store, volume, stored.getParent.getParent).foreach {
-        path => refusal(watch(path)) shouldBe Map(F.PATH -> E.WATCH_PATH_OVERLAPS_DATA)
+        path => refusal(watch(path)) shouldBe Map(F.PATH -> E.SERVER_PATH_OVERLAPS_DATA)
       }
       watchFolders.cards() shouldBe empty
 
@@ -755,6 +849,100 @@ import altitude.core.util.Sha256
     assetOf(year).map(asset => (asset.folderId, placeOf(asset))) shouldBe Some((existing.persistedId, List("Archive", "2026")))
     assetOf(trip).map(placeOf) shouldBe Some(List("Archive", "2026", "Trip"))
     watchFolders.cards().head.destination shouldBe Some("Archive")
+  }
+
+  test("A file whose folder has the name of an External folder is refused once, unread, and read once the name is free") {
+
+    /**
+     * Setup:
+     *
+     * The External folder "Archive", and a Watch folder that keeps the folder structure in the root folder and deletes imported
+     * files, on a directory with the images "archive/2026/b.png", "archive/a.png" and "Beach/c.png".
+     *
+     * Assertions:
+     *
+     * Once the files have rested, a scan offers the third to the pipeline alone, which is imported. The other two are recorded
+     * failed in the scan's Import with the reason that an External folder has the name, are to be read again with no attempt
+     * counted, and stay where they are. The next scan offers nothing and records nothing more. Once the External folder is
+     * renamed, a scan imports both into a folder of the Library's own.
+     *
+     * Edge cases:
+     *
+     * After an Admin retries the failed files they are refused once more, in an Import of that scan.
+     */
+    val externalFolders = testApp.service.externalFolder
+    val shown = directory()
+    val archive = externalFolders.add(ExternalFolderSpec("Archive", shown.toString))
+    val dir = directory()
+    val refused = List("archive/2026/b.png", "archive/a.png")
+    val files = refused.map(image(dir, _))
+    val sea = image(dir, "Beach/c.png")
+    val root = testApp.service.folder.getById(testContext.repository.rootFolderId)
+    val watchFolder = watch(dir, destination = Some(root), deletesImported = true)
+    val why = E.DESTINATION_FOLDER_NAME.format(E.FOLDER_NAME_EXTERNAL)
+    val inOneImport = refused.map((_, ImportOutcome.Failed, Some(why)))
+    val seaContent = Sha256.hex(sea)
+    val contents = files.map(Sha256.hex(_))
+
+    scanTwice(watchFolder) shouldBe ScanResult.Scanned(1)
+    recorded(watchFolder) shouldBe inOneImport :+ ("Beach/c.png", ImportOutcome.Imported, None)
+    testApp.service.asset.getByChecksum(seaContent).map(placeOf) shouldBe Some(List("Beach"))
+    memory(watchFolder).filter((path, _) => refused.contains(path)) shouldBe refused.map(_ -> (WatchFileState.Retry, 0)).toMap
+    tree(dir) shouldBe Set("archive/", "archive/a.png", "archive/2026/", "archive/2026/b.png")
+
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    importsOf(watchFolder).size shouldBe 1
+
+    watchFolders.retryFailed(watchFolder.persistedId) shouldBe 2
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    recorded(watchFolder).drop(3) shouldBe inOneImport
+
+    externalFolders.update(archive.persistedId, ExternalFolderSpec("Old photos", shown.toString))
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(2)
+    contents.map(testApp.service.asset.getByChecksum(_).map(placeOf)) shouldBe
+      List(Some(List("archive", "2026")), Some(List("archive")))
+    tree(dir) shouldBe empty
+  }
+
+  test("A file whose folder's name an External folder takes while it is imported waits for the name, with no attempt counted") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that keeps the folder structure in the root folder, on a directory with the seen image "archive/a.png". The
+     * next scan runs through a pipeline that adds the External folder "Archive" at the scan's first offer.
+     *
+     * Assertions:
+     *
+     * The file fails at its completion, with the reason that an External folder has the name, and is to be read again with no
+     * attempt counted, as one refused before it was read. The next scan offers nothing. Once the External folder is renamed, a
+     * scan imports the file.
+     */
+    val externalFolders = testApp.service.externalFolder
+    val shown = directory()
+    val dir = directory()
+    val file = image(dir, "archive/a.png")
+    val root = testApp.service.folder.getById(testContext.repository.rootFolderId)
+    val watchFolder = watch(dir, destination = Some(root))
+    scanAndSettle(watchFolder)
+    val repository = testContext.repository
+    def archive = asAdmin(repository)(externalFolders.all().headOption)
+    val adding = pipelineThat(asAdmin(repository)(externalFolders.add(ExternalFolderSpec("Archive", shown.toString)): Unit))
+
+    try {
+      scan(watchFolder, adding) shouldBe ScanResult.Scanned(1)
+      settle(watchFolder)
+    } finally adding.shutdown()
+
+    val why = E.DESTINATION_FOLDER_NAME.format(E.FOLDER_NAME_EXTERNAL)
+    recorded(watchFolder) shouldBe List(("archive/a.png", ImportOutcome.Failed, Some(why)))
+    memory(watchFolder) shouldBe Map("archive/a.png" -> (WatchFileState.Retry, 0))
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    importsOf(watchFolder).size shouldBe 1
+
+    externalFolders.update(archive.get.persistedId, ExternalFolderSpec("Old photos", shown.toString))
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
+    assetOf(file).map(placeOf) shouldBe Some(List("archive"))
   }
 
   test("A file whose import fails is read by three scans in all and then parked, until an Admin retries the failed files") {
@@ -1942,6 +2130,47 @@ import altitude.core.util.Sha256
     testApp.txManager.asReadOnly(testApp.DAO.user.getAll).map(_.persistedId) should not contain editor.persistedId
     val kept = watchFolders.getById(watchFolder.persistedId)
     (kept.name, kept.accountId) shouldBe (watchFolder.name, admin.persistedId)
+  }
+
+  test("A Watch folder added by an Admin who is demoted, deactivated or deleted at that moment is refused") {
+
+    /**
+     * Setup:
+     *
+     * Three Admins. The suite's Admin demotes the first to a User, deactivates the second and deletes the third, and each time
+     * the transaction stays open while the Admin concerned adds a Watch folder.
+     *
+     * Assertions:
+     *
+     * Each add waits for the change of its account and is then refused, the act of an account that is no active Admin any more,
+     * and there is no Watch folder.
+     *
+     * Edge cases:
+     *
+     * An add that did not lock its account first would leave a Watch folder that runs for an owner who may not own one, or, for a
+     * deleted account, fail its foreign key, a raw `SQLException`.
+     */
+    val users = testApp.service.user
+    val grants = Map(testContext.repository.persistedId -> Permissions.all)
+    def demote(adder: User): Unit =
+      users.update(
+        admin.persistedId,
+        adder.copy(accountType = AccountType.User),
+        grants,
+        users.openForEdit(adder.persistedId).state): Unit
+    val changes: List[(String, User => Unit)] = List(
+      "demoted" -> demote,
+      "deactivated" -> (adder => users.deactivate(admin.persistedId, adder.persistedId)),
+      "deleted" -> (adder => users.delete(admin.persistedId, adder.persistedId): Unit)
+    )
+
+    for ((change, changed) <- changes) withClue(s"[$change]: ") {
+      val adder = testContext.persistAdmin()
+      intercept[ForbiddenException] {
+        contend(changed(adder), RequestContext.account.withValue(Some(adder))(watch(directory()): Unit))
+      }
+      watchFolders.cards() shouldBe empty
+    }
   }
 
   test("An edit of a Watch folder by an Admin being demoted is refused once the demotion commits") {

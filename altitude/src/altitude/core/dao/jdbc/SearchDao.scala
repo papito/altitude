@@ -305,8 +305,11 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
             folder =>
               (folder.repositoryId `=` repositoryId) && (folder.isRecycled `=` false) && (folder.id <> repository.rootFolderId)
           }
-          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged))
-        Db.read(dialect)(_.run(folders)).map((id, name, parentId, isTriaged) => SearchName(id, name, Some(parentId), isTriaged))
+          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged, folder.externalFolderId))
+        Db.read(dialect)(_.run(folders)).map {
+          (id, name, parentId, isTriaged, externalFolderId) =>
+            SearchName(id, name, Some(parentId), isTriaged, isExternal = externalFolderId.isDefined)
+        }
       case SearchSource.Album =>
         val albums = AlbumRow.select.filter(album => album.repositoryId `=` repositoryId).map(album => (album.id, album.name))
         Db.read(dialect)(_.run(albums)).map((id, name) => SearchName(id, name))

@@ -58,7 +58,10 @@ enum WatchFileState(val dbValue: String):
   /** Of an unsupported type, or an image or video that cannot be decoded: not read again until the file changes */
   case Final extends WatchFileState("final")
 
-  /** Failed, with attempts left: read again by a later scan */
+  /**
+   * Failed, with attempts left: read again by a later scan. One whose folder has the name of an External folder is not counted an
+   * attempt, and waits for the name to be free.
+   */
   case Retry extends WatchFileState("retry")
 
   /** Out of attempts: left alone until the file changes or an Admin retries the failed files */
