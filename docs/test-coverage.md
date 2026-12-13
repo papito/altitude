@@ -221,6 +221,7 @@ Sources: [IndexController](../altitude/src/altitude/core/routes/web/IndexControl
 
 Sources: [AssetService](../altitude/src/altitude/core/service/AssetService.scala). Evidence: [AssetServiceTests](../altitude/test/src/altitude/core/integration/AssetServiceTests.scala), [AssetQueryTests](../altitude/test/src/altitude/core/integration/AssetQueryTests.scala), [AssetImportServiceTests](../altitude/test/src/altitude/core/integration/AssetImportServiceTests.scala), [LibraryServiceRecycleTests](../altitude/test/src/altitude/core/integration/LibraryServiceRecycleTests.scala), [ImageUtilTests](../altitude/test/src/altitude/core/unit/ImageUtilTests.scala).
 
+- ✅ What stamps an asset's last update (`updated_at`), both engines: the completion of its import, a rename, a change of metadata, a move to a folder, a sort out of Triage, a recycle, a restore and a render's `edit_rev`; a Sequence joined or left, a rewritten importer record, another owner, and an album or a Location it is added to leave it.
 - ✅ Unknown asset and preview IDs raise `NotFoundException`.
 - ✅ Persist an `isRecycled` update; a plain asset query leaves recycled assets out while `queryAll` filtered on the recycled flag finds them; query an empty library and paginate ordinary results, including beyond the last page.
 - ✅ Rename an active asset and verify persistence; reject renaming a recycled asset.
@@ -688,6 +689,7 @@ Sources: [SearchService](../altitude/src/altitude/core/service/SearchService.sca
 - [ ] Reject malformed cursor field types, invalid dates, oversized tokens, and mismatched sort-value types with a domain error rather than leaking an internal exception. [EDGE]
 - ✅ Repository access: an authenticated grouped request for another user's repository, or for one that does not exist, is a 404 that shows none of its assets, and recycling another user's asset through its repository's API path is a JSON 404 that leaves the asset live.
 - ✅ A flat search walked by cursor reproduces the complete order for every sort field and direction, five and one asset a page, through the undated assets and every tie; under the Relevance sort it matches the unpaged order. A flat cursor is refused under another sort, with Search text and by a grouped search, and a grouped cursor by a flat one.
+- ✅ HTTP: the Sort menu offers Date Updated newest and oldest first, checks the one the results are in, and a page sorted by it continues by its cursor in either direction.
 
 ## Map cells, bounds and the geocoder
 

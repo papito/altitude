@@ -1161,15 +1161,16 @@ object SearchQueries:
 
   /**
    * What a search sorts by: the sort's column or the Relevance. The file name sorts by its stored `SortKey` (`filename_sort`), so
-   * both engines order it in the natural order (`SortKey`); the key is in no row class, so no asset read carries it
-   * ([[unmappedAssetColumn]]), and a cursor carries the file name, whose key the continuation binds ([[cursorSortValue]]). The
-   * similarity is not an expression of the asset's row and is read from `scored` ([[scoredCte]]).
+   * both engines order it in the natural order (`SortKey`), and a cursor carries the file name, whose key the continuation binds
+   * ([[cursorSortValue]]). Neither that key nor the last update is in a row class, so no asset read carries them
+   * ([[unmappedAssetColumn]]). The similarity is not an expression of the asset's row and is read from `scored` ([[scoredCte]]).
    */
   private def sortColumn(engine: SearchDialect, query: SearchQuery, row: AssetRow[Expr]): Expr[?] =
     val sort = query.searchSort.head
     if sort.isSimilarity then throw IllegalStateException("The similarity is read from the scored matches")
     if sort.isRelevance then relevance(engine, row, query.requireResolvedText)
     else if sort.field == FieldConst.Asset.FILENAME then unmappedAssetColumn(FieldConst.Asset.FILENAME_SORT)
+    else if sort.field == FieldConst.UPDATED_AT then unmappedAssetColumn(FieldConst.UPDATED_AT)
     else Columns.required(AssetRow, row, sort.field, engine.dialect)
 
   /**

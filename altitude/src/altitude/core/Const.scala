@@ -108,9 +108,11 @@ object Const:
     val SORT_FIELDS: Set[String] = Set(
       FieldConst.Asset.ORIGINAL_CREATED_AT,
       FieldConst.CREATED_AT,
+      FieldConst.UPDATED_AT,
       FieldConst.Asset.FILENAME,
       FieldConst.Asset.SIZE_BYTES,
-      FieldConst.Asset.AREA_SIZE)
+      FieldConst.Asset.AREA_SIZE
+    )
 
     // How well an asset matches the Search text, best first. The whole `sort` value, with no direction digit.
     val SORT_RELEVANCE = "relevance"

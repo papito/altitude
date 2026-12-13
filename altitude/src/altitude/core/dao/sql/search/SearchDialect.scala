@@ -71,8 +71,9 @@ trait SearchDialect:
   def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows
 
   /**
-   * Whether this timestamp column can be null: the capture time, when no metadata rung resolves one. The import time never is, on
-   * either engine.
+   * Whether this timestamp column can be null in a search's matches: the capture time, when no metadata rung resolves one. The
+   * import time never is, on either engine, nor is the last update, since the completion of an import, which a search requires,
+   * stamps it.
    */
   def isNullableTimestamp(field: String): Boolean = field == FieldConst.Asset.ORIGINAL_CREATED_AT
 
@@ -90,7 +91,7 @@ trait SearchDialect:
    */
   def readsAs(field: String, value: SortValue): Boolean =
     val ofKind: SortValue => Boolean = field match
-      case FieldConst.CREATED_AT | FieldConst.Asset.ORIGINAL_CREATED_AT => readsTimestampAs(field, _)
+      case FieldConst.CREATED_AT | FieldConst.UPDATED_AT | FieldConst.Asset.ORIGINAL_CREATED_AT => readsTimestampAs(field, _)
       case FieldConst.Asset.FILENAME => _.isInstanceOf[SortValue.Text]
       case FieldConst.Asset.SIZE_BYTES | FieldConst.Asset.AREA_SIZE | Const.Search.SORT_RELEVANCE =>
         _.isInstanceOf[SortValue.Num]

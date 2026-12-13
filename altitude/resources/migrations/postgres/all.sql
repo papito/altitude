@@ -18,7 +18,8 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE _core (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  -- When the row was last updated, whatever the update set; NULL until the first. Only the table's own trigger writes it
+  -- When the row was last updated, whatever the update set, but on asset (its trigger names its columns); NULL until the first.
+  -- Only the table's own trigger writes it
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
 
@@ -279,7 +280,13 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
-CREATE TRIGGER asset_updated_at BEFORE UPDATE ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
+-- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
+-- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
+-- left out: an account's change would otherwise stamp everything it imported at once.
+CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
+  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- One live asset per content in a repository; the recycle bin may hold any number of copies of it
 CREATE UNIQUE INDEX asset_01 ON asset (repository_id, checksum) WHERE NOT is_recycled;

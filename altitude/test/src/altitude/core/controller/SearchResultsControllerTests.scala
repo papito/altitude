@@ -1082,6 +1082,58 @@ import altitude.core.util.Util
     }
   }
 
+  test("The Sort menu offers the last update in both directions, and a page sorted by it continues by its cursor") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, the one imported first updated last, searched with no sort, then by last update one to a page, in both
+     * directions.
+     *
+     * Assertions:
+     *
+     * The menu offers Date Updated newest and oldest first, neither checked while the results are in another order. Sorted by it,
+     * that option is checked, the first page holds the asset its direction puts first, and its cursor continues to the other.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val updatedLast = persistDated("2026-09-05T10:00:00", "a.jpg")
+        val updatedFirst = persistDated("2026-09-06T10:00:00", "b.jpg")
+        testContext.setAssetUpdatedAt(updatedLast.persistedId, OffsetDateTime.parse("2026-10-02T00:00:00Z"))
+        testContext.setAssetUpdatedAt(updatedFirst.persistedId, OffsetDateTime.parse("2026-10-01T00:00:00Z"))
+        def option(sort: String): String = s"""data-app-search-sort="$sort""""
+
+        val unsorted = htmlSearch(host, repoId, Map()).text()
+        for (
+          (sort, label, order) <- List(
+            ("updated_at1", "Date Updated (Newest)", List(updatedLast, updatedFirst)),
+            ("updated_at0", "Date Updated (Oldest)", List(updatedFirst, updatedLast)))
+        )
+          withClue(s"$sort: ") {
+            unsorted should include(label)
+            unsorted should include(option(sort))
+            unsorted.contains(s"""${option(sort)} aria-checked="true"""") shouldBe false
+
+            val params = Map(Api.Field.Search.SORT -> sort, Api.Field.Search.RESULTS_PER_PAGE -> "1")
+            val first = htmlSearch(host, repoId, params).text()
+            first should include(s"""${option(sort)} aria-checked="true"""")
+            first should include(cell(order.head))
+            first.contains(cell(order.last)) shouldBe false
+
+            val next = htmlSearch(
+              host,
+              repoId,
+              params ++ Map(Api.Field.Search.AFTER -> cursorOf(first).head, Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true"))
+            next.statusCode shouldBe 200
+            next.text() should include(cell(order.last))
+          }
+    }
+  }
+
   test("Results carry the request they answer, and a continuation of them none") {
 
     /**

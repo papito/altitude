@@ -46,6 +46,14 @@ The date and time an asset was added to the library, distinct from when it was
 captured. Its calendar day is a day in the server's time zone.
 _Avoid_: Date Taken when referring to import time.
 
+**Date Updated**:
+The date and time an asset itself was last changed: renamed, given other
+metadata, moved to a folder, sorted out of Triage, put in the Trash or taken out
+of it, or its Edit rendered. An asset not changed since has the moment its
+import completed. Adding it to an album or a Location or naming a person in it
+is no change of the asset, nor is a change of its importer's account.
+_Avoid_: Date Modified, Last edited (an Edit is one change among these).
+
 **Import**:
 One delivery of files to a Library, kept as a record: one upload from a browser,
 of chosen files or of a whole folder tree, or one scan of a Watch folder that

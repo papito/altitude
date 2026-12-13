@@ -1,17 +1,23 @@
 package altitude.core.integration
 
+import java.time.OffsetDateTime
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.shouldBe
+import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
 import altitude.core.FieldConst
 import altitude.core.NotFoundException
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
+import altitude.core.models.FieldType
 import altitude.core.models.ImageQuality
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Repository
+import altitude.core.models.UserMetadata
+import altitude.core.models.UserMetadataField
 import altitude.core.util.Query
+import altitude.core.util.Util
 
 @DoNotDiscover class AssetServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
   test("A Video's duration is stored and read back, and an image has none") {
@@ -212,5 +218,78 @@ import altitude.core.util.Query
     testApp.service.asset.getIdsInFolders(Set(trips.persistedId, rome.persistedId, foreignTrips.persistedId)) shouldBe
       Set(inTrips.persistedId, inRome.persistedId)
     testApp.service.asset.getIdsInFolders(Set.empty) shouldBe Set.empty
+  }
+
+  test("A change to an asset stamps when it was last updated, and the app's own bookkeeping on its row does not") {
+
+    /**
+     * Setup:
+     *
+     * A triaged asset whose import has completed, and one whose import has not. Before each write the completed one's last update
+     * is set back to a fixed past moment.
+     *
+     * Assertions:
+     *
+     * The completion of an import stamps the asset, so every asset a search finds has a last update. So do a rename, a change of
+     * its metadata, a move to a folder, a sort out of Triage, a recycle, a restore, and a render of its Edit. What the app writes
+     * for itself leaves the moment as it was: a Sequence joined and left, the importer record rewritten when the importer's
+     * account changes, and the asset passed to another owner.
+     *
+     * Edge cases:
+     *
+     * An album and a Location hold their assets in tables of their own, so adding the asset to either leaves it too.
+     */
+    val past = OffsetDateTime.parse("2020-01-01T00:00:00Z")
+    val unfinished = testApp.service.asset.add(testContext.makeAsset()).persistedId
+    val asset = testContext.persistAsset(isTriaged = true)
+    val id = asset.persistedId
+
+    def lastUpdate(assetId: String): Option[AnyRef] =
+      testApp.txManager
+        .asReadOnly(query("SELECT updated_at FROM asset WHERE id = ?", assetId))
+        .head
+        .get("updated_at")
+        .filter(_ != null)
+    def isStampedBy(write: => Any): Boolean = {
+      testContext.setAssetUpdatedAt(id, past)
+      val before = lastUpdate(id)
+      before should not be None
+      write: Unit
+      lastUpdate(id) != before
+    }
+
+    lastUpdate(unfinished) shouldBe None
+    lastUpdate(id) should not be None
+
+    val assets = testApp.DAO.asset
+    val importer = testContext.user
+    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
+    val folder = testApp.service.folder.add("Trips")
+    val album = testApp.service.album.add("Trips")
+    val location = testApp.service.location.addLocation("Paris", 48.8566, 2.3522)
+    val otherOwner = testContext.persistAdmin()
+
+    val bookkeeping = List[(String, () => Any)](
+      "a Sequence joined" -> (() => testContext.setAssetSequence(List(asset), BaseDao.genId)),
+      "a Sequence left" -> (() => testApp.txManager.withTransaction(assets.clearSequence(Set(id)))),
+      "the importer record" -> (
+        () => testApp.txManager.withTransaction(assets.rewriteImporterRecords(AccountSnapshot.of(importer)))),
+      "the owner" -> (
+        () => testApp.txManager.withTransaction(assets.reassignOwner(importer.persistedId, otherOwner.persistedId))),
+      "an album" -> (() => testApp.service.album.addAssets(album.persistedId, Set(id))),
+      "a Location" -> (() => testApp.service.location.addAssets(location.persistedId, Set(id)))
+    )
+    for ((name, write) <- bookkeeping) withClue(s"$name: ")(isStampedBy(write()) shouldBe false)
+
+    val changes = List[(String, () => Any)](
+      "a rename" -> (() => testApp.service.asset.rename(id, "renamed.jpg")),
+      "metadata" -> (() => testApp.service.metadata.setMetadata(id, UserMetadata(Map(field.persistedId -> Set("beach"))))),
+      "a move" -> (() => testApp.service.library.moveAssetsToFolder(Set(id), folder.persistedId)),
+      "a sort out of Triage" -> (() => testApp.service.library.sortAssets(Set(id))),
+      "a recycle" -> (() => testApp.service.library.recycleAssets(Set(id))),
+      "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id))),
+      "a rendered Edit" -> (() => testApp.service.asset.updateById(id, Map(FieldConst.Asset.EDIT_REV -> 1)))
+    )
+    for ((name, write) <- changes) withClue(s"$name: ")(isStampedBy(write()) shouldBe true)
   }
 }

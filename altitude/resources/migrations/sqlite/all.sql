@@ -3,11 +3,11 @@
 -- UNIQUE (id, repository_id), led by the ID so it never competes with the indexes that lead with the repository. The exceptions
 -- are single columns: a person's cover, an Import file's asset and an Import's Watch folder.
 --
--- updated_at is when the row was last updated, whatever the update set; NULL until the first. Only the table's own trigger,
--- <table>_updated_at, writes it, with a second update of the row: SQLite has no trigger that changes a row as it is written. It
--- does not fire itself, recursive_triggers being off, SQLite's default, which no connection changes. Its text is the canonical
--- form SqliteOverrides.DATETIME_FORMATTER writes, a fraction with no trailing zeros, in milliseconds where PostgreSQL's stamp
--- has microseconds.
+-- updated_at is when the row was last updated, whatever the update set, but on asset (its trigger names its columns); NULL until
+-- the first. Only the table's own trigger, <table>_updated_at, writes it, with a second update of the row: SQLite has no trigger
+-- that changes a row as it is written. It does not fire itself, recursive_triggers being off, SQLite's default, which no
+-- connection changes. Its text is the canonical form SqliteOverrides.DATETIME_FORMATTER writes, a fraction with no trailing
+-- zeros, in milliseconds where PostgreSQL's stamp has microseconds.
 --
 -- Where this schema keeps less than PostgreSQL's, the code keeps it:
 -- - A created_at default (datetime('now'), UTC) is whole seconds at the statement's time, PostgreSQL's now() microseconds at
@@ -270,7 +270,13 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
 );
 
-CREATE TRIGGER asset_updated_at AFTER UPDATE ON asset BEGIN
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
+-- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
+-- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
+-- left out: an account's change would otherwise stamp everything it imported at once.
+CREATE TRIGGER asset_updated_at AFTER UPDATE OF
+  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
