@@ -978,11 +978,11 @@ import altitude.core.util.Sha256
   /** Every route `Urls` declares, read off its groups by reflection, so a route added to one is checked with no list to keep */
   private def declaredUrls: List[Urls.Route] =
     for {
-      group <- Urls.getClass.getDeclaredClasses.toList
-      instance <- group.getFields.find(_.getName == "MODULE$").map(_.get(null)).toList
+      group <- Urls.getClass.getFields.toList.map(_.getType)
       member <- group.getMethods
       if member.getParameterCount == 0 && classOf[Urls.Route].isAssignableFrom(member.getReturnType)
-    } yield member.invoke(instance).asInstanceOf[Urls.Route]
+      // The compiler leaves the group's field in `Urls` null; its instance is its own class's
+    } yield member.invoke(group.getField("MODULE$").get(null)).asInstanceOf[Urls.Route]
 
   private val pathParam: Regex = ":([A-Za-z]+)".r
 
@@ -1167,7 +1167,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `App.allRoutes`, every route `Urls` declares, read off its groups, and a Library in the request's context.
+     * The routes of `DevApp`, which are the app's and the style guide's, every route `Urls` declares, read off its groups, and a
+     * Library in the request's context.
      *
      * Assertions:
      *
@@ -1178,7 +1179,7 @@ import altitude.core.util.Sha256
      *
      * A route of a Library gives the URL in another Library when its ID is given.
      */
-    val registered = endpoints.map(_.path).toSet
+    val registered = DevApp.allRoutes.flatMap(_.caskMetadata.value).map(_.endpoint.path).toSet
     val library = testContext.persistRepository()
 
     def filled(path: String, values: String*): String = {

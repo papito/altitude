@@ -1,6 +1,6 @@
 /**
  * The content URLs the client builds (`altitude/static/js/common/content-urls.js`), which must
- * match the server's `Util.previewUrl` and content route, and the repointing of a grid cell's image
+ * match the server's `Urls.Content.preview` and content route, and the repointing of a grid cell's image
  * at a new Preview after a render. Run by `make test-js`.
  */
 import { test } from "node:test"

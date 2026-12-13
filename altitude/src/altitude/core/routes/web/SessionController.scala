@@ -33,13 +33,17 @@ object SessionController:
 
   def clearedAuthCookie: Cookie = authCookie("", Instant.EPOCH)
 
-  /** Whether a redirect URL is a same-site relative path, which prevents an open redirect */
+  /**
+   * Whether a redirect URL is a same-site relative path, which prevents an open redirect. A browser drops a tab or a line break
+   * from a URL, so `/<tab>/evil.com` would be another host; no control character is let through.
+   */
   def isValidRedirectUrl(url: String): Boolean =
     url.nonEmpty &&
       url.startsWith("/") &&
       !url.startsWith("//") &&
       !url.contains("://") &&
-      !url.contains("\\")
+      !url.contains("\\") &&
+      !url.exists(_.isControl)
 
 class SessionController(using logger: Logger) extends cask.Routes:
   @cask.get(Urls.Session.login.path)

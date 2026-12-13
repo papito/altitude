@@ -466,6 +466,10 @@ import altitude.core.util.Util
      *
      * Each request is sent to the login, whose form carries the page. Posting the form with the User's credentials redirects to
      * the path and query first requested, byte for byte, so the search is the one asked for.
+     *
+     * Edge cases:
+     *
+     * A page whose query is no valid encoding still logs the User in, and is returned to as it is.
      */
     val library = testContext.persistRepository()
     testContext.grant(testContext.user, library)
@@ -490,6 +494,16 @@ import altitude.core.util.Util
           login.statusCode shouldBe 302
           login.headers("location") shouldBe Seq(page)
         }
+
+        val malformed = s"/r/${library.persistedId}?q=%zz"
+        val login = requests.post(
+          s"$host/login",
+          maxRedirects = 0,
+          check = false,
+          data = Map("login" -> testContext.user.email, "password" -> TestContext.USER_PASSWORD, "redirect" -> malformed))
+        login.statusCode shouldBe 302
+        login.headers("location") shouldBe Seq(malformed)
+        login.cookies.contains(SessionController.AUTH_COOKIE_NAME) shouldBe true
     }
   }
 

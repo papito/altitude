@@ -3,7 +3,7 @@
  *
  * Edited images carry their revision (`?v=<rev>`, `asset.edit_rev`) as a cache key: each render
  * writes a revision never used before for the asset, so a page never builds a URL whose bytes it
- * has seen change. The original's Preview is at revision 0, as in `Util.previewUrl`.
+ * has seen change. The original's Preview is at revision 0, as in `Urls.Content.preview`.
  */
 
 function contentUrl(repoId, dataType, assetId) {

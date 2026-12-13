@@ -79,6 +79,29 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("\\evil.com") shouldBe false
   }
 
+  test("isValidRedirectUrl should reject URLs with control characters") {
+
+    /**
+     * Setup:
+     *
+     * A path whose second character is a tab, a line feed or a carriage return, before a slash and another host, and a path with
+     * a null character.
+     *
+     * Assertions:
+     *
+     * Each is rejected, since a browser drops a tab or a line break from a URL and would read the rest as another host.
+     *
+     * Edge cases:
+     *
+     * The same tab percent-encoded is an ordinary path, which a browser keeps as it is.
+     */
+    SessionController.isValidRedirectUrl("/\t/evil.com") shouldBe false
+    SessionController.isValidRedirectUrl("/\n/evil.com") shouldBe false
+    SessionController.isValidRedirectUrl("/\r/evil.com") shouldBe false
+    SessionController.isValidRedirectUrl("/r/1\u0000") shouldBe false
+    SessionController.isValidRedirectUrl("/%09/evil.com") shouldBe true
+  }
+
   test("isValidRedirectUrl should reject empty URLs") {
 
     /**

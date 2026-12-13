@@ -43,7 +43,7 @@ You will need:
 
 > [!WARNING]
 > The build does not run on an Intel Mac, for which ONNX Runtime ships no native libraries; Altitude runs
-there in Docker.
+> there in Docker.
 
 ### Environment
 
@@ -139,33 +139,30 @@ The Docker image:
 
     make docker
 
-It builds the image for this machine's architecture and loads it as `altitude:local`, the image `compose.yaml` runs;
-`DOCKER_PLATFORM=linux/arm64 make docker` (or `linux/amd64`) builds the other architecture's, which needs QEMU (the
-Makefile names the command). `make smoke-docker` then starts that image, imports into it and stops it mid-import,
-checking what the image promises; it needs `curl` and `ffmpeg` on the machine.
+It builds the image for this machine's architecture and loads it as `altitude:local`.
 
-What the image holds in `/app` is the build's dist output:
-
-    ./mill altitude.dist
-
-It writes `out/altitude/dist.dest/`: `lib/` (the dependency jars, without their native libraries), `altitude.jar`,
-`native/` (one platform's native libraries) and `jvm-options` (the JVM flags that load them from `/app/native`, the
-folder's place in the image). `ALTITUDE_PLATFORM` (`linux-x86_64`, `linux-arm64`, `macosx-arm64` or `windows-x86_64`)
-names the platform whose libraries `native/` holds; unset, it is the build machine's.
+### Native cross-platform builds
 
 The native jars, one per platform:
 
     make dist-jars
 
-It writes `out/dist-jars/altitude-<version>-<platform>.jar`, each jar holding one platform's native libraries alone;
-[README-NATIVE.md](README-NATIVE.md) says how they run. `./mill altitude.platformJar` builds this machine's alone,
-into `out/altitude/platformJar.dest/`. `make smoke-jar` then starts that jar (`JAR=<path>` names another) from a
-scratch folder, imports into it, stops it and starts it again, checking what the jar promises; it needs `curl` and
-`ffmpeg` on the machine, and `scripts/smoke-jar.sh`'s header lists the rest.
+A push to `trunk` starts the "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`). On each of the four
+platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar. Each jar that passes
+is uploaded as an artifact of the run, `altitude-<platform>`.
 
-## Design decisions and other resources
+To skip the workflow for one push, put `[skip ci]` in the message of the last commit pushed:
 
-These are covered in the [WIKI](https://github.com/papito/altitude/wiki)
+    git commit -m "Fix a typo [skip ci]"
+
+This skips the tests as well as the jars.
+
+> [!NOTE]
+> Pull requests do not start the workflow. 
+
+To run it on any branch, use Actions > Native jars > Run workflow, or:
+
+    gh workflow run jars.yml --ref <branch>
 
 ## Contacting the author
 If you have any questions about this project, please use [this form](https://renegadeotter.com/contact.html) to drop a line.
