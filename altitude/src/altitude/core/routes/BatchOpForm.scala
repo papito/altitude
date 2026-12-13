@@ -96,9 +96,9 @@ object BatchOpForm:
    *
    * Picked assets, whatever the field holds, a value that is no text, an Exclusion that is no UUID and a search the results
    * refuse are a `ValidationException`. So are three things the results take: no view or an unknown one, which they read as the
-   * repository's, a view that holds no asset the op takes (`BatchOp.actsIn`), and a `personId` or `locationId` of no ID, which
-   * they read as none. Nothing malformed is passed over, since a search read without its view, its filter or its Exclusion is one
-   * of more assets, and so is one read in place of the assets picked.
+   * repository's, a view the op does not act in (`BatchOp.actsIn`), and a `personId` or `locationId` of no ID, which they read as
+   * none. Nothing malformed is passed over, since a search read without its view, its filter or its Exclusion is one of more
+   * assets, and so is one read in place of the assets picked.
    */
   def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
     if form.value.contains(Api.Field.ASSET_IDS) then throw pickedBesideASearch
@@ -107,7 +107,7 @@ object BatchOpForm:
       .filter(VIEWS.contains)
       .getOrElse(throw ValidationException(s"${Api.Field.Search.VIEW} must be one of ${VIEWS.mkString(", ")}"))
 
-    if !op.actsIn(view) then throw ValidationException(s"${op.apiValue} takes no asset of the $view view")
+    if !op.actsIn(view) then throw ValidationException(s"${op.apiValue} does not act in the $view view")
 
     val named = wholeSearchFilters
       .filterNot((name, _) => name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)

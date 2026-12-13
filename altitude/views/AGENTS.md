@@ -1265,8 +1265,7 @@ dialog** for a move that names no folder, as the Move to menu asks for one (last
 the four dialogs is a `modal` fragment for the general modal, and `POST /htmx/batch/r/:repoId/dialogs/confirm` answers
 the one that confirms the op it is asked for. Every Batch op that is offered after Select all asks for its dialog then
 (**Batch ops**), the sort of a whole Triage search with nothing selected too (**Sort dialog**), and the Trash's own ops,
-a purge and a restore, on picked assets as well: neither runs unasked. A move of picked assets out of the Trash, a drop
-on a folder, asks nothing.
+a purge and a restore, on picked assets as well: neither runs unasked. A drop of picked assets on a folder asks nothing.
 
 - `js/assets/batch-op.js` is the one place it is requested, into the general modal:
   `requestBatchOpDialog({ op, targetId })` over the results on show, `requestPickedBatchOpDialog(op)` on picked assets.
@@ -1327,12 +1326,11 @@ on a folder, asks nothing.
 - It states the exact number the op takes, with no thousands separator, as the results' total has none, and in the
   singular for one ("1 asset leaves Triage. Nothing puts it back."). An op with a target names it (`BatchOp.Target`: the
   folder, album or Location) and is never rendered without one; the root folder, "/" in the tree, is "the root folder"
-  there. A move of a search of the Trash says besides that the assets leave it. With Exclusions it says how many stay as
-  they are; the number it states is without them. Of picked assets it is how many are in the Trash, which can be fewer
-  than are picked: one restored or purged since it was picked is left out, and a purge's dialog says how many are ("2 of
-  the 3 you picked are no longer in the Trash."). A restore's only asks ("Restore 189 assets?"): nothing of the
-  Exclusions, of those left out or of an asset whose content was imported again, which its message reports once it is
-  done.
+  there. With Exclusions it says how many stay as they are; the number it states is without them. Of picked assets it is
+  how many are in the Trash, which can be fewer than are picked: one restored or purged since it was picked is left out,
+  and a purge's dialog says how many are ("2 of the 3 you picked are no longer in the Trash."). A restore's only asks
+  ("Restore 189 assets?"): nothing of the Exclusions, of those left out or of an asset whose content was imported again,
+  which its message reports once it is done.
 - Over no asset it is one sentence that there is nothing to do, with no field and no action; with none of the picked
   assets in the Trash any more it says that. Either way it declares `data-app-dialog-search-again`, and so do the other
   three over nothing: the results on show still hold what the op was asked for, and without a new search every further
@@ -1368,8 +1366,8 @@ on a folder, asks nothing.
   hydration adds the `search` the op is of (`dialogSubject`), which the page compares with the one on show once the op
   is done, or the picked `assetIds`: the Selection as the dialog opens, which is what it was asked for, with those the
   server left out. The IDs never come back from the server: a header cannot hold thousands. The submit's answer adds
-  `taken`, how many assets the op took, and `duplicates`, how many a move or a restore left in the Trash
-  (`App-Success-Detail`, **Modals**), both for every op. A move's adds `name` as well, what its folder is called by
+  `taken`, how many assets the op took, and `duplicates`, how many a restore left in the Trash (`App-Success-Detail`,
+  **Modals**), both for every op. A move's adds `name` as well, what its folder is called by
   then, which takes the place of the one declared.
 - One listener of `js/listeners/assets.js` ends every op confirmed here, the sort too:
   - It reports the server's numbers, which can differ from the one the dialog stated, through `reportBatchOp`
@@ -1423,9 +1421,9 @@ on a folder, asks nothing.
 `js/fragments/move-to-folder.js`) is the dialog of the general modal a move's folder is chosen in, from the whole folder
 tree or from the folders last moved into. The Move to menu's Folder opens it, for either form of the Selection
 (`Const.events.batchMoveToFolderRequested`, whose listener in `js/listeners/assets.js` calls `startBatchOp`, **Batch
-ops**). A drop on a folder never does, as it names the folder. Nor is it offered in the Trash, whose bar has no Move to
-menu: it does not say that the assets leave the Trash, so the server refuses a move of a search of the Trash that names
-no folder.
+ops**). A drop on a folder never does, as it names the folder. No move is offered in the Trash, whose bar has no Move to
+menu and whose page has no explorer to drop on: a restore is the way out, and the server refuses a move of a search of
+the Trash (`BatchOp.actsIn`).
 
 It has two forms, which submit to one route (`BatchOp.Move.submitUrl`) and name the folder `targetId`, since `folderId` is
 a filter of the search:

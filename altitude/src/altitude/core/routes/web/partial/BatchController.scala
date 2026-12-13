@@ -54,7 +54,7 @@ class BatchController(using logger: Logger) extends BaseController:
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
    * the album or the Location too, as a drop on one does, which the form then shows chosen. A move that names no folder is
    * confirmed by the dialog its folder is chosen in too ([[moveForm]]), and one that names it, as a drop on a folder does, by the
-   * shared dialog. A move of a search of the Trash has to name it ([[refuseOfTrash]]).
+   * shared dialog.
    *
    * The Permission depends on the op, which no decorator reads, so it is checked here as the op's submit route checks it. What
    * the submit would refuse is refused here in the same words, before anything is counted: a description, which a count knows
@@ -193,7 +193,6 @@ class BatchController(using logger: Logger) extends BaseController:
     val library = App.altitude.service.library
     val (query, description) = (search.query, search.scope.description)
     if asksForNewFolder(form) then
-      refuseOfTrash(search)
       // The form answered again states a count, which knows nothing of a description
       search.refuseDescription()
       movedToNew(form, moveForm(search.counted, _, form)) {
@@ -302,7 +301,7 @@ class BatchController(using logger: Logger) extends BaseController:
    */
   private def targetOf(op: BatchOp, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
     case BatchOp.Move =>
-      folderOfMove(form, search).map(folder => BatchOp.Target(folder.persistedId, folder.name))
+      folderOfMove(form).map(folder => BatchOp.Target(folder.persistedId, folder.name))
     case BatchOp.RemoveFromAlbum =>
       val album = albumOf(search)
       Some(BatchOp.Target(album.persistedId, album.name))
@@ -323,21 +322,11 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /**
    * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash is refused as the
-   * move refuses it. With none, it is to be chosen in the dialog for that ([[refuseOfTrash]]).
+   * move refuses it. With none, it is to be chosen in the dialog for that.
    */
-  private def folderOfMove(form: ujson.Obj, search: WholeSearch): Option[Folder] =
+  private def folderOfMove(form: ujson.Obj): Option[Folder] =
     val folders = App.altitude.service.folder
-    val folderId = targetIdIn(form)
-    if folderId.isEmpty then refuseOfTrash(search)
-    folderId.map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
-
-  /**
-   * Refuses a search of the Trash to the dialog a move's folder is chosen in, and to a new folder, which that dialog alone asks
-   * for: it is not offered there, and does not say that the assets leave the Trash
-   */
-  private def refuseOfTrash(search: WholeSearch): Unit =
-    if search.filters.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN) then
-      throw ValidationException(s"A move of a search of the Trash must name a folder that exists (${Api.Field.TARGET_ID})")
+    targetIdIn(form).map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =

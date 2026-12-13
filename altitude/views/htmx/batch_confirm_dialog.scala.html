@@ -44,9 +44,6 @@
 @* Where a move goes *@
 @destination = @{ if (isRoot(named)) html"the root folder" else html"folder $nameOf" }
 
-@* What a move says besides when its search is of the Trash, and nothing otherwise *@
-@leaving(words: String) = @{ if (assets.contains(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)) s" $words" else "" }
-
 @* What a purge says besides of the picked assets it leaves out, and nothing otherwise *@
 @leftOut = @{
   picked.map(_ - count).filter(_ > 0).fold("") {
@@ -115,8 +112,8 @@
     worded(
       title = Const.UI.MOVE_ASSETS_DIALOG_TITLE,
       none = Const.UI.NOTHING_TO_MOVE,
-      one = html"$oneAsset moves to $destination.${leaving("It leaves the Trash. It stays if its content was imported again.")}",
-      many = html"$assetsOf move to $destination.${leaving("They leave the Trash. One whose content was imported again stays.")}",
+      one = html"$oneAsset moves to $destination.",
+      many = html"$assetsOf move to $destination.",
       action = s"Move $all",
       color = "primary")
   case BatchOp.Recycle =>

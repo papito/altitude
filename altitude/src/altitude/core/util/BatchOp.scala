@@ -15,8 +15,8 @@ import altitude.core.models.Permission
  * (`htmx/move_to_folder_dialog`). A drop on a folder moves picked assets with no dialog, and a search's after the confirmation.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
- * the op is the same one, on more assets. Holding one of them opens the route; a recycle, a restore and a move out of the Trash
- * are judged per asset as well (`AssetRules`).
+ * the op is the same one, on more assets. Holding one of them opens the route; a recycle and a restore are judged per asset as
+ * well (`AssetRules`).
  */
 enum BatchOp(val apiValue: String, val submitPath: String, val anyOf: Permission*):
   case Move extends BatchOp("move", "/htmx/batch/r/:repoId/move", Permission.Organize)
@@ -41,14 +41,14 @@ enum BatchOp(val apiValue: String, val submitPath: String, val anyOf: Permission
   case Sort extends BatchOp("sort", "/htmx/triage/r/:repoId/sort", Permission.Organize)
 
   /**
-   * Whether the results of a view can hold an asset the op takes. The ops leave every other asset as it is, so over another view
-   * a count of the search would promise what the op does not do: a restore and a purge take assets of the Trash alone, and a
-   * recycle and the album and Location ops none of them, since an asset in the Trash is in no album and no Location.
+   * Whether the op is one of a view's results. A restore and a purge take assets of the Trash alone, and a recycle and the album
+   * and Location ops none of them, since an asset in the Trash is in no album and no Location: they leave every other asset as it
+   * is, so over another view a count of the search would promise what the op does not do. A move could take an asset out of the
+   * Trash, but is not offered there, where a restore does.
    */
   def actsIn(view: String): Boolean = this match
-    case Move => true
     case Restore | Purge => view == Const.Search.View.TRASHBIN
-    case Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation => view != Const.Search.View.TRASHBIN
+    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation => view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
   /** The URL of the op's submit route in a Library */

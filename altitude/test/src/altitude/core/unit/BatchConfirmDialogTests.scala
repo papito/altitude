@@ -174,64 +174,32 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation of a move out of the Trash says the assets leave it, and that one imported again stays") {
-
-    /**
-     * Setup:
-     *
-     * The dialog of a move to the folder "Summer & Sun" over a search of the Trash, of Browse and of Triage, and of each other op
-     * over the Trash.
-     *
-     * Assertions:
-     *
-     * The move of the Trash's assets says beside the folder that they leave the Trash, and that one whose content was imported
-     * again stays there, in the singular for one asset.
-     *
-     * Edge cases:
-     *
-     * A move of a search of Browse or of Triage says neither. Every other op reads the same over the Trash as over Browse.
-     */
-    plain(dialog(BatchOp.Move, assets = ofTrash)) shouldBe
-      """12 assets move to folder "Summer & Sun". They leave the Trash. One whose content was imported again stays. """ +
-      "Cancel Move all 12"
-    plain(dialog(BatchOp.Move, count = 1, assets = ofTrash)) shouldBe
-      """1 asset moves to folder "Summer & Sun". It leaves the Trash. It stays if its content was imported again. Cancel Move 1"""
-
-    for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE)) withClue(s"$view: ") {
-      plain(dialog(BatchOp.Move, assets = searchOf(view))) should startWith(words(BatchOp.Move).several + " Cancel Move all 12")
-    }
-    for (op <- words.keys if op != BatchOp.Move) withClue(s"$op: ") {
-      plain(dialog(op, assets = ofTrash)) shouldBe s"${words(op).several} Cancel ${words(op).doesAll}"
-    }
-  }
-
   test("The confirmation of a move to the root folder calls it that, not by the name it is stored under") {
 
     /**
      * Setup:
      *
-     * The dialog of a move to the Library's root folder, stored as "root", over 12 assets of Browse and over one of the Trash.
+     * The dialog of a move to the Library's root folder, stored as "root", over 12 assets and over one.
      *
      * Assertions:
      *
-     * It says that the assets move to the root folder, with no name in quotation marks, and over the Trash that they leave it.
+     * It says that the assets move to the root folder, with no name in quotation marks.
      */
-    def toRoot(count: Int, assets: Seq[(String, String)]): String =
+    def toRoot(count: Int): String =
       RequestContext.repository.withValue(Some(library)) {
         plain(
           htmx.html
             .batch_confirm_dialog(
               BatchOp.Move,
               count,
-              assets,
+              ofBrowse,
               exceptIds = Set.empty,
               target = Some(BatchOp.Target(library.rootFolderId, "root")))
             .body)
       }
 
-    toRoot(12, ofBrowse) shouldBe "12 assets move to the root folder. Cancel Move all 12"
-    toRoot(1, ofTrash) shouldBe
-      "1 asset moves to the root folder. It leaves the Trash. It stays if its content was imported again. Cancel Move 1"
+    toRoot(12) shouldBe "12 assets move to the root folder. Cancel Move all 12"
+    toRoot(1) shouldBe "1 asset moves to the root folder. Cancel Move 1"
   }
 
   test("The confirmation sets off how many assets it takes and what its folder, album or Location is called") {

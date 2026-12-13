@@ -32,10 +32,11 @@ import altitude.core.util.Sha256
   // The view a form names, as every form must
   private val ofBrowse: (String, ujson.Value) = fields.VIEW -> Const.Search.View.DEFAULT
   private val ofTriage: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRIAGE
+  private val ofTrash: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRASHBIN
 
-  /** A form's fields as a Batch op on a whole search is sent them: a move, which takes any view the form names */
+  /** A form's fields as a Batch op on a whole search is sent them: one that acts in the view the form names */
   private def whole(form: (String, ujson.Value)*): WholeSearch =
-    BatchOpForm.wholeSearch(ujson.Obj.from(form), BatchOp.Move)
+    BatchOpForm.wholeSearch(ujson.Obj.from(form), if (form.contains(ofTrash)) BatchOp.Restore else BatchOp.Move)
 
   /** That a form is refused, its message or its field's error holding `why` */
   private def refused(form: (String, ujson.Value)*)(why: String): Assertion = {
@@ -264,7 +265,7 @@ import altitude.core.util.Sha256
     whole(ofBrowse, Api.Field.TARGET_ID -> picked).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
-  test("A whole search is refused in a view that holds no asset its op takes") {
+  test("A whole search is refused in a view its op does not act in") {
 
     /**
      * Setup:
@@ -273,14 +274,14 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * A move is taken in every view. A recycle, the adds and the removals are taken in Browse and Triage and refused in the
-     * Trash, whose assets are in no album and no Location; a restore and a purge are taken in the Trash and refused elsewhere,
-     * and a sort in Triage and refused elsewhere. The refusal names the op and the view.
+     * A move, a recycle, the adds and the removals are taken in Browse and Triage and refused in the Trash, whose assets are in
+     * no album and no Location and leave it by a restore; a restore and a purge are taken in the Trash and refused elsewhere, and
+     * a sort in Triage and refused elsewhere. The refusal names the op and the view.
      */
     import BatchOp.*
     import Const.Search.View.{ DEFAULT, TRASHBIN, TRIAGE }
     val taken = Map[BatchOp, Set[String]](
-      Move -> Set(DEFAULT, TRIAGE, TRASHBIN),
+      Move -> Set(DEFAULT, TRIAGE),
       Recycle -> Set(DEFAULT, TRIAGE),
       Restore -> Set(TRASHBIN),
       Purge -> Set(TRASHBIN),
