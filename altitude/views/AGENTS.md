@@ -2814,8 +2814,9 @@ altitude/AGENTS.md **Settings**.
     window.
   - The lines under a field (the restart notice, the note, the help) are at most `--settings-help-max-width` wide and
     break anywhere, since a default shown there can be one long word.
-  - Save is in `.actions`, the form's last child, which sticks to the bottom of the window. The inputs and Resets carry
-    a `scroll-margin-bottom` taller than that bar, or Tab would leave the focused one behind it.
+  - Save is in `.actions`, the form's last child, which sticks to the bottom of the window; the button is centered in it,
+    `--settings-save-width` wide. The inputs and Resets carry a `scroll-margin-bottom` taller than that bar, or Tab
+    would leave the focused one behind it.
 
 **Import page** — `pipeline.scala.html` (`/pipeline/r/:repoId`, for a holder of Import) is a nav page as **Template
 Layout** describes. Its module `js/upload-form-page.js` registers `importUploads` and `watchFolderForm` before

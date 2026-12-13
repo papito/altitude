@@ -82,11 +82,14 @@
   color: var(--warning-color);
 }
 
-/* Save stays in view, at the bottom of the window */
+/* Save stays in view, centered at the bottom of the window; the grid's one column is its width */
 #settingsForm .actions {
   position: sticky;
   bottom: 0;
-  padding: var(--space-5) 0;
+  display: grid;
+  grid-template-columns: minmax(0, var(--settings-save-width));
+  justify-content: center;
+  padding: var(--space-8) 0;
   background-color: var(--theme-neutral-2);
   border-top: var(--border-hairline) var(--panel-border-color);
 }
