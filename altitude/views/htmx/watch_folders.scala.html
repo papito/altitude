@@ -67,7 +67,7 @@
 <div id="watchFolderList" data-app-view-url="@Urls.WatchFolder.list()">
     @if(cards.isEmpty) {
     <p class="empty">
-        <i class="fas fa-eye" aria-hidden="true"></i>
+        <i class="fas fa-binoculars" aria-hidden="true"></i>
         No Watch folders. @if(isAdmin) {Add one to import everything that arrives in a folder on the server.} else {An Admin can add one.}
     </p>
     } else {
@@ -75,7 +75,7 @@
         @for(card <- cards) {
         <article class="watch-folder-card" data-watch-folder-id="@idOf(card)">
             <header>
-                <i class="fas fa-eye" aria-hidden="true"></i>
+                <i class="fas fa-binoculars" aria-hidden="true"></i>
                 <h3>@card.watchFolder.name</h3>
                 @if(isAdmin) {
                 @action(card, Urls.WatchFolder.scan, "Scan now", s"Scanning ${card.watchFolder.name}", scanButton(card))
