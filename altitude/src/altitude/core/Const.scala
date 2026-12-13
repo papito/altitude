@@ -164,30 +164,21 @@ object Const:
     def filesId(importId: String): String = s"importFiles-$importId"
     def fileListId(importId: String): String = s"importFileList-$importId"
 
-  object WatchFolder:
-    // How many times in all a file whose import fails is read before it is parked
-    val MAX_ATTEMPTS = 3
-    // The days a file absent from its directory stays remembered when the Import history is kept forever
-    // (`import.history.days` at 0); otherwise it stays as long as an Import does
-    val FORGET_AFTER_DAYS = 30
-    // A scan reads a file only when an earlier scan, at least this many seconds before, saw the same size and modified time.
-    // A shorter rest would take a file a slow copy is still writing.
-    val REST_SECONDS = 5
-    // The longest Watch folder path and file path under it, in UTF-8 bytes, that their unique indexes take on PostgreSQL. A btree
-    // row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37 and its
-    // padding) and 4 on the path's length, leaving 2652 for `rel_path`; `import_watch_folder.path`'s index leaves 2692. The
-    // index's compression is no bound to rely on, so the cap leaves a margin below both.
+  // A directory on the server that the app scans, whichever feature scans it (`service/scan`)
+  object ScannedDirectory:
+    // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their unique indexes take on PostgreSQL.
+    // A btree row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37
+    // and its padding) and 4 on the path's length, leaving 2652 for `rel_path`; `import_watch_folder.path`'s index leaves 2692.
+    // The index's compression is no bound to rely on, so the cap leaves a margin below both.
     val MAX_PATH_BYTES = 2600
 
-    // Why a Watch folder is paused, as its card shows it
-    val DESTINATION_LOST = "destination folder is in the Trash"
+    // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
-    // Why a Watch folder's directory is unavailable, as its card shows it
+    // Why one is unavailable
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
-    val PATH_UNWRITABLE = "the path is not writable, so imported files cannot be deleted"
     val PATH_OVERLAPS_DATA = "the path overlaps the app's data directory"
     val PATH_HOLDS_DATA = "the path holds a directory of the app's own data: %s"
     // The directories a scan could not read and went past: the one, or how many and the first
@@ -202,6 +193,24 @@ object Const:
     // or how many and the first, by its path's bytes percent-encoded
     val NAME_READS_AS_ANOTHER = "a file's name reads as another file's and is skipped, the rest is scanned: %s"
     val NAMES_READ_AS_OTHERS = "%d files' names read as other files' and are skipped, the rest is scanned; the first: %s"
+
+  object WatchFolder:
+    // How many times in all a file whose import fails is read before it is parked
+    val MAX_ATTEMPTS = 3
+    // The days a file absent from its directory stays remembered when the Import history is kept forever
+    // (`import.history.days` at 0); otherwise it stays as long as an Import does
+    val FORGET_AFTER_DAYS = 30
+    // A scan reads a file only when an earlier scan, at least this many seconds before, saw the same size and modified time.
+    // A shorter rest would take a file a slow copy is still writing.
+    val REST_SECONDS = 5
+    // The path limits of every scanned directory, and the reasons any is paused for its owner or unavailable, which a Watch
+    // folder's card shows as they are
+    export ScannedDirectory.*
+    // Why a Watch folder alone is paused, as its card shows it
+    val DESTINATION_LOST = "destination folder is in the Trash"
+    // Why a Watch folder's directory alone is unavailable, as its card shows it
+    val PATH_UNWRITABLE = "the path is not writable, so imported files cannot be deleted"
+    // Why a scanned directory that overlaps a Watch folder's is unavailable
     val PATH_OVERLAPS = "the path overlaps the Watch folder \"%s\""
     // Why a file of a Watch folder that could not be read failed
     val UNREADABLE_FILE = "Cannot read the file"
@@ -325,16 +334,17 @@ object Const:
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
       val FOLDER_NAME_TAKEN = "its name is taken"
-      // A Watch folder path the dialog refuses, shown under the path's field
+      // Why the path of a directory the app is to scan, a Watch folder's or any other, is refused, shown under its field
       val WATCH_PATH_INVALID = "This is not a path"
       val WATCH_PATH_RELATIVE = "Enter an absolute path, one that starts at the root of the file system"
       val WATCH_PATH_TOO_LONG = "This path is longer than %d bytes"
       val WATCH_PATH_MISSING = "There is no such directory on the server"
       val WATCH_PATH_NOT_DIRECTORY = "This is not a directory"
       val WATCH_PATH_UNREADABLE = "The server cannot read this directory"
-      val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
       val WATCH_PATH_OVERLAPS_DATA = "This path overlaps the app's data directory"
-      // The path against another Watch folder's: the other's name and path, then its Library when it is another one's
+      // A Watch folder's alone, when it deletes imported files
+      val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
+      // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's
       val WATCH_PATH_SAME = "This path is the Watch folder \"%s\"%s"
       val WATCH_PATH_INSIDE = "This path is inside the Watch folder \"%s\" (%s)%s"
       val WATCH_PATH_CONTAINS = "The Watch folder \"%s\" (%s) is inside this path%s"

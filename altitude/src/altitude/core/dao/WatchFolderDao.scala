@@ -13,7 +13,7 @@ object WatchFolderDao:
  * Scoped to the context repository, except [[everywhere]] (no two Watch folders of the instance may overlap) and [[pauseOwnedBy]]
  * and [[reassignOwner]], which serve an account write.
  */
-trait WatchFolderDao extends BaseDao[WatchFolder]:
+trait WatchFolderDao extends BaseDao[WatchFolder] with AdminOwnedDao:
   /**
    * Makes the transactions that add a Watch folder or change one's path take turns, so no two overlapping paths pass the check at
    * once (`BaseDao.advisoryLock`)
@@ -46,14 +46,6 @@ trait WatchFolderDao extends BaseDao[WatchFolder]:
   def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int
 
   /**
-   * Pauses it for the reason only while the account still owns it and it is not paused: a scan that read an owner who can no
-   * longer own it pauses nothing an Admin has since made theirs or paused. How many rows changed.
-   */
-  def pauseForOwner(id: String, accountId: String, reason: String): Int
-
-  def setOwner(id: String, accountId: String): Int
-
-  /**
    * Why its directory is unavailable, none when available, written only while it is not paused, since a paused one's reason is
    * its pause's, and only where it differs. How many rows changed.
    */
@@ -64,9 +56,3 @@ trait WatchFolderDao extends BaseDao[WatchFolder]:
    * many rows changed
    */
   def scanned(id: String, at: OffsetDateTime, path: String): Int
-
-  /** In every Library; how many it paused */
-  def pauseOwnedBy(accountId: String, reason: String): Int
-
-  /** In every Library; how many changed owner */
-  def reassignOwner(fromAccountId: String, toAccountId: String): Int

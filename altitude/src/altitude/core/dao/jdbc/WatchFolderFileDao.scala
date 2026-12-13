@@ -9,8 +9,8 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.tables.WatchFolderFileRow
 import altitude.core.models.WatchFileState
-import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderFile
+import altitude.core.util.ServerPath
 
 object WatchFolderFileDao:
   // How many rows one statement inserts: 7 values a row, well within what either engine binds
@@ -78,8 +78,8 @@ abstract class WatchFolderFileDao(override val config: Config)
 
   // A new file is `seen` and never tried, by the columns' defaults; several rows a statement, since a first scan may find many
   override def addAll(files: Seq[WatchFolderFile], seenAt: OffsetDateTime): Unit =
-    // A scan skips such a file (`WatchFolderService.walk`); PostgreSQL's index would refuse the whole statement
-    require(!files.exists(file => WatchFolder.isPathTooLong(file.relPath)), "A file path too long for the memory")
+    // A scan skips such a file (`DirectoryWalk.walk`); PostgreSQL's index would refuse the whole statement
+    require(!files.exists(file => ServerPath.isTooLong(file.relPath)), "A file path too long for the memory")
     files.grouped(WatchFolderFileDao.CHUNK).foreach {
       chunk =>
         val sql = s"""

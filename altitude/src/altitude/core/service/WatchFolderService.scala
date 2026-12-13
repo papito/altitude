@@ -3,22 +3,16 @@ package altitude.core.service
 import java.io.IOException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.Files
-import java.nio.file.FileVisitResult
-import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import org.apache.pekko.actor.Cancellable
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -27,7 +21,6 @@ import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
-import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 import scala.util.Failure
 import scala.util.Success
@@ -51,7 +44,6 @@ import altitude.core.Validators
 import altitude.core.VideoException
 import altitude.core.dao.WatchFolderDao
 import altitude.core.dao.WatchFolderFileDao
-import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Import
@@ -61,6 +53,7 @@ import altitude.core.models.ImportSource
 import altitude.core.models.NamedPath
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
+import altitude.core.models.Settings
 import altitude.core.models.User
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolder
@@ -71,8 +64,13 @@ import altitude.core.models.WatchFolderStatus
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.pipeline.PipelineUtils
+import altitude.core.service.scan.DirectoryWalk
+import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.OwnDirectories
+import altitude.core.service.scan.OwnerRules
+import altitude.core.service.scan.PathRules
+import altitude.core.service.scan.ScanRounds
 import altitude.core.transactions.TransactionManager
-import altitude.core.util.IgnoredFiles
 import altitude.core.util.RelPath
 import altitude.core.util.Util
 
@@ -90,81 +88,6 @@ object WatchFolderService:
 
     /** Not scanned, for the reason: paused, destination lost, directory unavailable, removed, or its path changed */
     case Blocked(reason: String)
-
-  /** Why a path cannot be a Watch folder's, or be scanned: `error` for the dialog's path field, `reason` for the card */
-  case class PathProblem(error: String, reason: String)
-
-  // A file as a walk found it; `relPath` is under the watched directory
-  private case class Found(relPath: String, path: Path, sizeBytes: Long, modifiedAt: FileTime)
-
-  /**
-   * A walk's result: files in path order; what it went past, each in path order, so the note it makes stays the same from scan to
-   * scan: the unreadable directories, the paths of the files too long to remember (`Const.WatchFolder.MAX_PATH_BYTES`) and those
-   * of the files whose names read as another's, by their bytes percent-encoded ([[onePerPath]]); and the app's own directory it
-   * stopped at, if any.
-   */
-  private case class Walked(
-      files: List[Found],
-      unreadable: List[Path],
-      tooLong: List[String],
-      sameName: List[String],
-      own: Option[Path]):
-    // The card's note on what the walk went past, if anything
-    def problem: Option[String] =
-      val W = Const.WatchFolder
-      val directories = unreadable match
-        case Nil => None
-        case List(directory) => Some(W.DIRECTORY_UNREADABLE.format(directory))
-        case first :: _ => Some(W.DIRECTORIES_UNREADABLE.format(unreadable.size, first))
-      val long = tooLong match
-        case Nil => None
-        case List(relPath) => Some(W.PATH_TOO_LONG.format(W.MAX_PATH_BYTES, shortened(relPath)))
-        case first :: _ => Some(W.PATHS_TOO_LONG.format(tooLong.size, W.MAX_PATH_BYTES, shortened(first)))
-      val named = sameName match
-        case Nil => None
-        case List(relPath) => Some(W.NAME_READS_AS_ANOTHER.format(shortened(relPath)))
-        case first :: _ => Some(W.NAMES_READ_AS_OTHERS.format(sameName.size, shortened(first)))
-      Option(List(directories, long, named).flatten.mkString("; ")).filter(_.nonEmpty)
-
-  // A path cut to what a card shows, by whole characters
-  private def shortened(relPath: String): String =
-    val shown = Const.WatchFolder.SHOWN_PATH_LENGTH
-    if relPath.codePointCount(0, relPath.length) <= shown then relPath
-    else relPath.substring(0, relPath.offsetByCodePoints(0, shown)) + "…"
-
-  /**
-   * The directories the app stores into (`paths`, real paths), which no Watch folder may read or delete from. A directory matches
-   * by path or by file key (`Files.isSameFile` where there is none), which also catches a second path no symbolic link explains,
-   * such as a volume mounted twice.
-   */
-  private class OwnDirectories(val paths: List[Path]):
-    private val keys: Set[AnyRef] = paths.flatMap(path => attributesOf(path).flatMap(read => Option(read.fileKey))).toSet
-
-    private def attributesOf(path: Path): Option[BasicFileAttributes] =
-      try Some(Files.readAttributes(path, classOf[BasicFileAttributes]))
-      catch case _: IOException => None
-
-    /** Whether the directory, read with these attributes, is one of them */
-    def has(directory: Path, attributes: BasicFileAttributes): Boolean =
-      Option(attributes.fileKey) match
-        case Some(key) => keys.contains(key)
-        case None =>
-          paths.exists {
-            path =>
-              try Files.isSameFile(directory, path)
-              catch case _: IOException => false
-          }
-
-    /** The first of them that is the path or a directory above it, if any */
-    def at(path: Path): Option[Path] =
-      Iterator.iterate(path)(_.getParent).takeWhile(_ != null).find(step => attributesOf(step).exists(has(step, _)))
-
-    /** Whether the real path is, lies inside or holds one of them, by path and by the identity of every directory above either */
-    def overlaps(real: Path): Boolean =
-      paths.exists(path => real.startsWith(path) || path.startsWith(real)) || at(real).isDefined || {
-        val candidate = OwnDirectories(List(real))
-        paths.exists(candidate.at(_).isDefined)
-      }
 
   // A file of a Watch folder that is in the import pipeline, as it was when its copy was staged
   private case class InFlight(watchFolderId: String, relPath: String, source: Path, sizeBytes: Long, modifiedAt: FileTime)
@@ -201,7 +124,13 @@ object WatchFolderService:
   // scan interval, so two scheduled scans always span it, and manual scans in quick succession cannot shorten it
   private val REST = java.time.Duration.ofSeconds(Const.WatchFolder.REST_SECONDS)
 
-  private val STOPPING = "the server is stopping"
+  // How a path that overlaps a Watch folder is refused
+  private val OVERLAP_WORDS = PathRules.OverlapWords(
+    same = Const.Msg.Err.WATCH_PATH_SAME,
+    inside = Const.Msg.Err.WATCH_PATH_INSIDE,
+    contains = Const.Msg.Err.WATCH_PATH_CONTAINS,
+    reason = Const.WatchFolder.PATH_OVERLAPS
+  )
 
   /** Why a scan of a Watch folder removed before or during it scans nothing */
   val REMOVED = "the Watch folder was removed"
@@ -229,8 +158,17 @@ class WatchFolderService(val app: Altitude):
   // Scan work runs on the import dispatcher, as the pipeline's stages do; nothing blocks there waiting for the queue
   private given ExecutionContext = app.importDispatcher
 
-  // Watch folders being scanned: one scan per Watch folder at a time
-  private val scanning = ConcurrentHashMap.newKeySet[String]()
+  // The rules of a Watch folder's owner, who owns the assets it imports
+  private val owners = OwnerRules(app, dao, "Watch folder")
+
+  private val rounds = ScanRounds(
+    "Watch folder",
+    Settings.WATCH_FOLDER_SCAN_INTERVAL,
+    interval = () => app.settings.current.watchFolderScanInterval.minutes,
+    scanAll = () => scanAll())
+
+  // The IDs of the Watch folders being scanned
+  private val scanning = rounds.scanning
 
   // Files in the import pipeline, by Import file ID: a scan does not offer one again, and [[settled]] finds it here. In memory,
   // as the pipeline is, so nothing is in flight at startup.
@@ -240,10 +178,6 @@ class WatchFolderService(val app: Altitude):
   private val notScanned = ConcurrentHashMap[String, String]()
 
   private val listeners = CopyOnWriteArrayList[String => Unit]()
-
-  // The next scheduled round
-  private val nextScan = AtomicReference[Option[Cancellable]](None)
-  private val isStopping = AtomicBoolean(false)
 
   /**
    * Adds a Watch folder to the context repository, owned by the context account. The path must be an absolute, readable directory
@@ -283,7 +217,7 @@ class WatchFolderService(val app: Altitude):
       dao.lockPaths()
       val stored = dao.getById(id)
       val valid = validated(spec, Some(stored))
-      lockEditor()
+      owners.lockEditor()
       val edited = stored.copy(
         name = valid.name,
         path = valid.path,
@@ -338,26 +272,12 @@ class WatchFolderService(val app: Altitude):
    */
   def resume(id: String): Unit =
     txManager.withTransaction {
-      lockEditor()
-      val stored = locked(id)
-      if !owns(app.DAO.user.getById(stored.accountId)) then
-        val owner = RequestContext.getAccount
-        dao.setOwner(id, owner.persistedId): Unit
-        logger.info(s"Watch folder [$id] is owned by account [${owner.persistedId}] from here on, who resumed it")
+      owners.lockEditor()
+      owners.takeOver(id, locked(id).accountId)
       dao.setPaused(id, isPaused = false, reason = None): Unit
       logger.info(s"Resumed Watch folder [$id]")
       changed()
     }
-
-  /**
-   * Share-locks the context account (`UserService.lockActor`), which an edit or a resume may make the owner, before the Watch
-   * folder's row: an account write locks the accounts first and then pauses or passes on Watch folders, so the two take turns. An
-   * edit takes it once its turns are taken, the paths' and the tree's ([[validated]]), as an add's insert share-locks its owner
-   * after them. An editor deactivated, deleted or demoted by then is refused, since a Watch folder's owner must be an active
-   * Admin.
-   */
-  private def lockEditor(): Unit =
-    app.service.user.lockActor(RequestContext.getAccount.persistedId, mustBeAdmin = true): Unit
 
   /**
    * The Watch folder as its row lock finds it (`WatchFolderDao.lock`), or `NotFoundException`. A write of its files takes it
@@ -426,27 +346,23 @@ class WatchFolderService(val app: Altitude):
    * Watch folder's (`self` is the one being edited)
    */
   def fileCount(path: String, self: Option[String] = None): Option[Int] =
-    val others = txManager.asReadOnly(dao.everywhere().filterNot(placed => self.contains(placed.watchFolder.persistedId)))
-    val own = ownDirectories()
-    parsed(path).toOption
+    val others = txManager.asReadOnly(inUse(self))
+    val own = OwnDirectories.of(app)
+    PathRules
+      .parsed(path)
+      .toOption
       .filter(pathProblem(_, deletesImported = false, others, own).isEmpty)
-      .map(path => walk(path.toRealPath(), own))
+      .map(path => DirectoryWalk.walk(path.toRealPath(), own))
       .filter(_.own.isEmpty)
       .map(_.files.size)
 
   /** Pauses every Watch folder the account owns, in every Library, in the transaction that deactivates or demotes it */
   def pauseOwnedBy(accountId: String, reason: String): Unit =
-    txManager.withTransaction {
-      val paused = dao.pauseOwnedBy(accountId, reason)
-      if paused > 0 then logger.info(s"Paused $paused Watch folders of account [$accountId]: $reason")
-    }
+    owners.pauseOwnedBy(accountId, reason)
 
   /** Gives every Watch folder of a deleted account, in every Library, to the Admin who deletes it, in that transaction */
   def passOn(fromAccountId: String, toAccountId: String): Unit =
-    txManager.withTransaction {
-      val passed = dao.reassignOwner(fromAccountId, toAccountId)
-      if passed > 0 then logger.info(s"$passed Watch folders of account [$fromAccountId] pass to account [$toAccountId]")
-    }
+    owners.passOn(fromAccountId, toAccountId)
 
   /**
    * Forgets, in every repository, remembered files absent for `days`. What a Watch folder's last scan found is never forgotten,
@@ -504,13 +420,12 @@ class WatchFolderService(val app: Altitude):
       try Validators.validName(name, F.NAME, Api.Constraints.MAX_WATCH_FOLDER_NAME_LENGTH): Unit
       catch case invalid: ValidationException => refused.errors ++= invalid.errors
 
-    val path = parsed(spec.path) match
+    val path = PathRules.parsed(spec.path) match
       case Left(error) =>
         refused.errors += F.PATH -> error
         None
       case Right(path) =>
-        val others = dao.everywhere().filterNot(placed => self.exists(_.id == placed.watchFolder.id))
-        pathProblem(path, spec.deletesImported, others, ownDirectories()).foreach {
+        pathProblem(path, spec.deletesImported, inUse(self.flatMap(_.id)), OwnDirectories.of(app)).foreach {
           problem => refused.errors += F.PATH -> problem.error
         }
         Some(path)
@@ -526,80 +441,30 @@ class WatchFolderService(val app: Altitude):
     refused.trigger()
     spec.copy(name = name, path = path.get.toString)
 
-  // The path as typed: absolute, with no "." or ".." left in it, and within the bytes its unique index takes
-  private def parsed(text: String): Either[String, Path] =
-    if text.trim.isEmpty then Left(Const.Msg.Err.VALUE_REQUIRED)
-    else
-      try
-        val path = Path.of(text.trim)
-        if !path.isAbsolute then Left(Const.Msg.Err.WATCH_PATH_RELATIVE)
-        else if WatchFolder.isPathTooLong(path.normalize().toString) then
-          Left(Const.Msg.Err.WATCH_PATH_TOO_LONG.format(Const.WatchFolder.MAX_PATH_BYTES))
-        else Right(path.normalize())
-      catch case _: InvalidPathException => Left(Const.Msg.Err.WATCH_PATH_INVALID)
-
-  // A path with its symbolic links resolved, or as it is written where it does not exist
-  private def realOrWritten(path: Path): Path =
-    try path.toRealPath()
-    catch case _: IOException => path.toAbsolutePath.normalize()
+  /** The directories in use that a Watch folder's may not overlap: every other one, in any Library (`self` is left out) */
+  private def inUse(self: Option[String]): List[PathRules.InUse] =
+    val context = RequestContext.getRepository.persistedId
+    dao.everywhere().filterNot(placed => self.contains(placed.watchFolder.persistedId)).map {
+      placed =>
+        val library = Option.unless(placed.repositoryId == context)(placed.repositoryName)
+        PathRules.InUse(placed.watchFolder.path, placed.watchFolder.name, library, OVERLAP_WORDS)
+    }
 
   /**
-   * The directories the app stores into, down to each Library's directory and the ones in it. Each is resolved on its own, since
-   * any may be a symbolic link out of the data directory (a store on another volume). Missing ones are left out, except the data
-   * directory, which is then taken as written.
+   * What keeps the path from being a Watch folder's, if anything: the rules of any directory the app scans, and of one whose
+   * imported files are deleted, that the server can write to it
    */
-  private def ownDirectories(): OwnDirectories =
-    val data = Path.of(app.dataPath)
-    val store = data.resolve(Const.DataStore.REPOSITORIES)
-    val libraries = directoriesIn(store)
-    val parts = app.service.staging.dir :: store :: libraries ::: libraries.flatMap(directoriesIn) ::: app.sqliteDir.toList
-
-    OwnDirectories((realOrWritten(data) :: parts.filter(Files.isDirectory(_)).map(realOrWritten)).distinct)
-
-  // The directories in a directory, a symbolic link to one included; none for a directory that cannot be listed
-  private def directoriesIn(directory: Path): List[Path] =
-    try Using.resource(Files.newDirectoryStream(directory))(_.asScala.filter(Files.isDirectory(_)).toList)
-    catch case _: IOException => Nil
-
-  /** What keeps the path from being a Watch folder's, if anything; overlap with `others` (any Library's) is by real path */
   private def pathProblem(
       path: Path,
       deletesImported: Boolean,
-      others: List[WatchFolderDao.Placed],
-      own: OwnDirectories): Option[PathProblem] =
-    val E = Const.Msg.Err
-    val R = Const.WatchFolder
-
-    if !Files.exists(path) then Some(PathProblem(E.WATCH_PATH_MISSING, R.PATH_MISSING))
-    else if !Files.isDirectory(path) then Some(PathProblem(E.WATCH_PATH_NOT_DIRECTORY, R.PATH_NOT_DIRECTORY))
-    else
-      val real = realOrWritten(path)
-      if !isListable(real) then Some(PathProblem(E.WATCH_PATH_UNREADABLE, R.PATH_UNREADABLE))
-      else if deletesImported && !Files.isWritable(real) then Some(PathProblem(E.WATCH_PATH_UNWRITABLE, R.PATH_UNWRITABLE))
-      else if own.overlaps(real) then Some(PathProblem(E.WATCH_PATH_OVERLAPS_DATA, R.PATH_OVERLAPS_DATA))
-      else
-        others.iterator
-          .flatMap {
-            placed =>
-              val other = placed.watchFolder
-              val theirs = realOrWritten(Path.of(other.path))
-              val library =
-                if placed.repositoryId == RequestContext.getRepository.persistedId then ""
-                else E.WATCH_PATH_OTHER_LIBRARY.format(placed.repositoryName)
-              val error =
-                if real == theirs then Some(E.WATCH_PATH_SAME.format(other.name, library))
-                else if real.startsWith(theirs) then Some(E.WATCH_PATH_INSIDE.format(other.name, other.path, library))
-                else if theirs.startsWith(real) then Some(E.WATCH_PATH_CONTAINS.format(other.name, other.path, library))
-                else None
-              error.map(PathProblem(_, R.PATH_OVERLAPS.format(other.name)))
-          }
-          .nextOption()
-
-  // Whether the server can list the directory, which takes more than its permission bits say on some file systems
-  private def isListable(directory: Path): Boolean =
-    Files.isReadable(directory) && Files.isExecutable(directory) &&
-      (try Using.resource(Files.newDirectoryStream(directory))(_ => true)
-      catch case _: IOException => false)
+      inUse: List[PathRules.InUse],
+      own: OwnDirectories): Option[PathRules.PathProblem] =
+    PathRules
+      .unreadable(path)
+      .orElse(Option.when(deletesImported && !Files.isWritable(path)) {
+        PathRules.PathProblem(Const.Msg.Err.WATCH_PATH_UNWRITABLE, Const.WatchFolder.PATH_UNWRITABLE)
+      })
+      .orElse(PathRules.overlap(path, own, inUse))
 
   // -- Scanning --------------------------------------------------------------------------------------------------------------
 
@@ -608,45 +473,12 @@ class WatchFolderService(val app: Altitude):
    * `watch_folder.scan_interval` minutes (a Live Setting, read as each round is scheduled). `schedule` defers a round; a caller
    * may drive the rounds itself.
    */
-  def start(schedule: (FiniteDuration, () => Unit) => Cancellable = onActorSystem): Unit =
-    warnOfFileNameEncoding()
-    logger.info(
-      s"Scanning the Watch folders, now and then every ${Util.minutesText(app.settings.current.watchFolderScanInterval)} " +
-        "(watch_folder.scan_interval)")
-    tick(schedule)
-
-  /**
-   * Warns when the JVM reads file names in an encoding other than UTF-8 (`sun.jnu.encoding`, from the locale it starts under: a
-   * start under the C or POSIX locale reads ASCII). Every name with a byte it cannot read then reads with U+FFFD in its place, so
-   * names that differ only there read as one and a scan skips all but one of them ([[onePerPath]]). Windows reads file names as
-   * UTF-16, whatever the property says.
-   */
-  private def warnOfFileNameEncoding(): Unit =
-    val encoding = System.getProperty("sun.jnu.encoding", "")
-    val isUtf8 = encoding.equalsIgnoreCase("UTF-8") || encoding.equalsIgnoreCase("UTF8")
-    if !isUtf8 && !System.getProperty("os.name", "").startsWith("Windows") then
-      logger.warn(
-        s"The JVM reads file names as $encoding, not UTF-8: a Watch folder's files whose names differ only in characters " +
-          s"$encoding cannot read are taken for one file, and all but one skipped. Start the server under a UTF-8 locale " +
-          "(LANG=C.UTF-8, or another UTF-8 one).")
-
-  // One round of scans, and the next one scheduled. A round that fails is logged, and the next one still comes
-  private def tick(schedule: (FiniteDuration, () => Unit) => Cancellable): Unit =
-    if !isStopping.get then
-      try scanAll()
-      catch case NonFatal(e) => logger.error("Scanning the Watch folders failed", e)
-
-      val interval = app.settings.current.watchFolderScanInterval.minutes
-      nextScan.set(Some(schedule(interval, () => tick(schedule))))
-
-  // A round put off on the actor system's scheduler, to run on the import dispatcher
-  private def onActorSystem(delay: FiniteDuration, round: () => Unit): Cancellable =
-    app.actorSystem.scheduler.scheduleOnce(delay, () => round())
+  def start(schedule: ScanRounds.Schedule = ScanRounds.onActorSystem(app.actorSystem)): Unit =
+    DirectoryWalk.warnOfFileNameEncoding()
+    rounds.start(schedule)
 
   /** No scan starts from here on, and a scan that is running hands no more files to the pipeline: the server is stopping */
-  def stop(): Unit =
-    isStopping.set(true)
-    nextScan.getAndSet(None).foreach(_.cancel())
+  def stop(): Unit = rounds.stop()
 
   /** Scans every Watch folder of every Library that is not paused; the scans run on, each on its own */
   def scanAll(): Unit =
@@ -674,20 +506,21 @@ class WatchFolderService(val app: Altitude):
    */
   def scan(id: String, pipeline: ImportPipelineService = app.service.importPipeline): Future[ScanResult] =
     val repository = RequestContext.getRepository
-    if isStopping.get || !scanning.add(id) then return Future.successful(ScanResult.NotStarted)
-    tell(repository.persistedId)
-
-    Future(prepare(repository, id, pipeline))
-      .flatMap {
+    val started = rounds.scan(id) {
+      tell(repository.persistedId)
+      Future(prepare(repository, id, pipeline)).flatMap {
         case Left(blocked) => Future.successful(blocked)
         case Right(run) => offerAll(run)
       }
-      .andThen {
+    }
+
+    started.fold(Future.successful(ScanResult.NotStarted)) {
+      _.andThen {
         case result =>
-          scanning.remove(id)
           result.failed.foreach(e => logger.error(s"The scan of Watch folder [$id] failed", e))
           tell(repository.persistedId)
       }
+    }
 
   // The repository as the context of a scan's work that is nobody's yet
   private def inRepository[A](repository: Repository)(work: => A): A =
@@ -696,9 +529,6 @@ class WatchFolderService(val app: Altitude):
   // The repository and the Watch folder's owner, with an Admin's Permissions, as the context of a scan's imports
   private def asOwner[A](run: Run)(work: => A): A =
     PipelineUtils.withContext(PipelineContext(run.repository, Some(run.owner), Permissions.all))(work)
-
-  // Whether the account may own a Watch folder, and so its assets
-  private def owns(account: User): Boolean = account.isActive && account.accountType == AccountType.Admin
 
   // A scan up to its walk: why the Watch folder is not scanned, or the scan with the files to hand to the pipeline
   private def prepare(repository: Repository, id: String, pipeline: ImportPipelineService): Either[ScanResult, Run] =
@@ -710,7 +540,7 @@ class WatchFolderService(val app: Altitude):
               watchFolder,
               app.DAO.user.getById(watchFolder.accountId),
               watchFolder.destFolderId.map(app.service.folder.getById),
-              dao.everywhere().filterNot(_.watchFolder.id == watchFolder.id))
+              inUse(watchFolder.id))
         }
       }
 
@@ -720,7 +550,12 @@ class WatchFolderService(val app: Altitude):
           // None when the owner it read can no longer own it, yet it is no longer theirs or theirs to pause either
           val heldBack: Option[Option[String]] =
             if watchFolder.isPaused then Some(Some(watchFolder.statusReason.getOrElse(WatchFolderStatus.Paused.label)))
-            else if !owns(owner) then pauseFor(watchFolder, owner).map(Some(_))
+            else if !OwnerRules.mayOwn(owner) then
+              owners.pauseFor(id, owner.persistedId).map {
+                reason =>
+                  changed()
+                  Some(reason)
+              }
             else if destination.exists(_.isRecycled) then Some(Some(Const.WatchFolder.DESTINATION_LOST))
             else Some(None)
 
@@ -737,7 +572,7 @@ class WatchFolderService(val app: Altitude):
             case Some(None) =>
               if notScanned.remove(id) != null then logger.info(s"Watch folder [$id] \"${watchFolder.name}\" is scanned again")
               val path = Path.of(watchFolder.path)
-              val own = ownDirectories()
+              val own = OwnDirectories.of(app)
 
               def unavailable(reason: String): Either[ScanResult, Run] =
                 available(watchFolder, Some(reason))
@@ -749,17 +584,18 @@ class WatchFolderService(val app: Altitude):
                   val root = path.toRealPath()
                   // Before the walk: no file of it is looked at earlier than this
                   val walkStarted = Instant.now()
-                  walk(root, own) match
+                  val walked = DirectoryWalk.walk(root, own)
+                  walked.own match
                     // Nothing of such a directory is remembered or read, the files beside the app's own included
-                    case Walked(_, _, _, _, Some(met)) => unavailable(Const.WatchFolder.PATH_HOLDS_DATA.format(met))
-                    case walked @ Walked(found, _, _, _, None) =>
-                      txManager.withTransaction(remember(watchFolder, found, walkStarted, walked.problem)) match
+                    case Some(met) => unavailable(Const.WatchFolder.PATH_HOLDS_DATA.format(met))
+                    case None =>
+                      txManager.withTransaction(remember(watchFolder, walked.files, walkStarted, walked.problem)) match
                         case Left(reason) =>
                           logger.info(s"Watch folder [$id] \"${watchFolder.name}\" is not scanned, as during its walk $reason")
                           Left(ScanResult.Blocked(reason))
                         case Right(files) =>
                           logger.debug(
-                            s"Watch folder [$id] \"${watchFolder.name}\": ${found.size} files found, ${files.size} to read")
+                            s"Watch folder [$id] \"${watchFolder.name}\": ${walked.files.size} files found, ${files.size} to read")
                           Right(Run(repository, watchFolder, owner, root, files, pipeline))
     }
 
@@ -767,25 +603,6 @@ class WatchFolderService(val app: Altitude):
   private def find(id: String): Option[WatchFolder] =
     try Some(dao.getById(id))
     catch case _: NotFoundException => None
-
-  /**
-   * Pauses a Watch folder whose owner can no longer own it, as the account change would have, and returns the reason. The owner
-   * is share-locked and read again first, before the Watch folder's row as the Lock order takes an account before its Watch
-   * folders, so an account write of it either committed and is read here or waits for the pause. None, pausing nothing, when the
-   * owner may own it again (reactivated, promoted), or when the Watch folder is no longer theirs or unpaused, as the scan read
-   * it: an Admin who edited or resumed it since owns it now, or one paused it.
-   */
-  private def pauseFor(watchFolder: WatchFolder, owner: User): Option[String] =
-    txManager.withTransaction {
-      val now = app.DAO.user.shareLock(owner.persistedId)
-      if now.exists(owns) then None
-      else
-        val reason = if now.exists(_.isActive) then Const.WatchFolder.OWNER_DEMOTED else Const.WatchFolder.OWNER_DEACTIVATED
-        Option.when(dao.pauseForOwner(watchFolder.persistedId, owner.persistedId, reason) > 0) {
-          changed()
-          reason
-        }
-    }
 
   /**
    * Stores and logs a change in the directory's availability: `problem` is why it is unavailable, in whole or in part
@@ -804,73 +621,6 @@ class WatchFolderService(val app: Altitude):
       problem match
         case Some(reason) => logger.warn(s"$named is unavailable: ${Util.printable(reason, reason.length * 6)}")
         case None => logger.warn(s"$named is available again")
-
-  /**
-   * The non-empty regular files under the directory, in path order, without symbolic links or names imports ignore. What cannot
-   * be read is left for a later scan and the walk goes on; a directory that cannot be opened, or whose listing fails midway (a
-   * stale network handle), is returned as unreadable, and a file whose path under the directory is too long to remember as too
-   * long. Of files whose paths read as one, one is kept and the others returned ([[onePerPath]]).
-   *
-   * The walk stops at one of the app's own directories, under whatever path it meets it, and the caller then reads nothing.
-   */
-  private def walk(root: Path, own: OwnDirectories): Walked =
-    val found = List.newBuilder[Found]
-    val unreadable = List.newBuilder[Path]
-    val tooLong = List.newBuilder[String]
-    var met: Option[Path] = None
-
-    // Symbolic links are not followed, which is the walk's default: a link is visited as a file that is one
-    Files.walkFileTree(
-      root,
-      new SimpleFileVisitor[Path]:
-        override def preVisitDirectory(directory: Path, attributes: BasicFileAttributes): FileVisitResult =
-          if own.has(directory, attributes) then
-            met = Some(directory)
-            FileVisitResult.TERMINATE
-          // The directory watched is the one the Admin named, whatever its name
-          else if directory != root && IgnoredFiles.ignores(directory.getFileName.toString) then FileVisitResult.SKIP_SUBTREE
-          else FileVisitResult.CONTINUE
-
-        override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult =
-          if attributes.isRegularFile && attributes.size > 0 && !IgnoredFiles.ignores(file.getFileName.toString) then
-            val relPath = relPathOf(root, file)
-            if WatchFolder.isPathTooLong(relPath) then tooLong += relPath
-            else found += Found(relPath, file, attributes.size, attributes.lastModifiedTime)
-          FileVisitResult.CONTINUE
-
-        // A directory that cannot be opened comes here too, rather than to the two visits of a directory
-        override def visitFileFailed(file: Path, failure: IOException): FileVisitResult =
-          logger.debug(s"Cannot read $file in a Watch folder: $failure")
-          if Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) then unreadable += file
-          FileVisitResult.CONTINUE
-
-        // `failure` ended the listing midway; the default rethrows it, which would end the walk, and the scan, at one bad
-        // directory
-        override def postVisitDirectory(directory: Path, failure: IOException): FileVisitResult =
-          if failure != null then
-            logger.debug(s"Cannot list all of $directory in a Watch folder: $failure")
-            unreadable += directory
-          FileVisitResult.CONTINUE
-    )
-
-    val (files, sameName) = onePerPath(root, found.result())
-    Walked(files, unreadable.result().sorted, tooLong.result().sorted, sameName, met)
-
-  /**
-   * The files in path order, one per path, and the paths of those left out. Two names whose bytes the JVM's file name encoding
-   * cannot read (invalid UTF-8) both read with U+FFFD in their place, as one path, and the memory keeps one file per path: the
-   * first by its name's bytes is kept, the same one every scan, and each other is left alone, its path under the directory given
-   * by its bytes, percent-encoded as a file URI spells them, so the card tells it from the one kept.
-   */
-  private def onePerPath(root: Path, found: List[Found]): (List[Found], List[String]) =
-    val sorted = found.sortBy(file => (file.relPath, file.path))
-    val kept = sorted.distinctBy(_.relPath)
-    val left = sorted.diff(kept).map(file => root.toUri.relativize(file.path.toUri).getRawPath)
-    (kept, left.sorted)
-
-  // A file's path under the directory, as an Import file's is written: its names separated by "/"
-  private def relPathOf(root: Path, file: Path): String =
-    root.relativize(file).iterator.asScala.map(_.toString).mkString(RelPath.SEPARATOR)
 
   /**
    * Records what a walk found, in the caller's transaction, and returns the files to read, in path order. A changed size or
@@ -966,7 +716,7 @@ class WatchFolderService(val app: Altitude):
    */
   private def take(run: Run, file: Found): Taken =
     asOwner(run) {
-      if isStopping.get || !isAsScanned(run) then Taken.Stop
+      if rounds.isStopping || !isAsScanned(run) then Taken.Stop
       else if !isAsFound(file) then Taken.Skipped
       else
         var staged: Option[Path] = None
@@ -1026,13 +776,7 @@ class WatchFolderService(val app: Altitude):
     }
 
   // Whether the file is still the regular file the walk found, not a symbolic link
-  private def isAsFound(file: Found): Boolean = isUnchanged(file.path, file.sizeBytes, file.modifiedAt)
-
-  private def isUnchanged(path: Path, sizeBytes: Long, modifiedAt: FileTime): Boolean =
-    try
-      val now = Files.readAttributes(path, classOf[BasicFileAttributes], LinkOption.NOFOLLOW_LINKS)
-      now.isRegularFile && now.size == sizeBytes && now.lastModifiedTime == modifiedAt
-    catch case _: IOException => false
+  private def isAsFound(file: Found): Boolean = DirectoryWalk.isUnchanged(file.path, file.sizeBytes, file.modifiedAt)
 
   // A file that could not be staged or described: failed in the scan's Import and counted as an attempt
   private def unreadable(run: Run, file: Found, failure: Throwable): Unit =
@@ -1139,9 +883,9 @@ class WatchFolderService(val app: Altitude):
       val parent = source.getParent
       if parent == null || source == root || !source.startsWith(root) || parent.toRealPath() != parent then
         logger.warn(s"$source is not in the directory of Watch folder [${watchFolder.persistedId}] any more: not deleted")
-      else if !isUnchanged(source, file.sizeBytes, file.modifiedAt) then
+      else if !DirectoryWalk.isUnchanged(source, file.sizeBytes, file.modifiedAt) then
         logger.info(s"$source changed since it was read, or is gone: not deleted")
-      else if ownDirectories().at(parent).isDefined then
+      else if OwnDirectories.of(app).at(parent).isDefined then
         logger.warn(
           s"$source is in a directory of the app's own data, which Watch folder [${watchFolder.persistedId}] reaches under " +
             "another path: not deleted")
