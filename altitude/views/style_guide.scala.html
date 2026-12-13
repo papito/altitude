@@ -1487,16 +1487,26 @@
              to-do has no row, and with no other field shown no strip, as the third cell. The "Triage To-dos" switch of View
              settings, offered only in Triage and on until turned off, shows the rows; Browse and the Trash never render one.
              In the app the strip sits over Triage's stripes; the specimen is on the page surface.</p>
+          <p>The folder path row (<code>.folderPath</code>, <code>includes/folder_path_row</code>) is led by
+             <code>fa-folder</code> where the other fields have a label, in the labels' <code>--theme-neutral-3</code> and the
+             row's <code>--font-size-small</code>, <code>--space-2</code> before the path. The icon is plain for a Triaged
+             folder too, whose cell has its "TRIAGE" marker. The folders above (<code>.ancestors</code>) are set back in
+             <code>--theme-neutral-3</code>, as in the advanced search's folder options, and the folder's own name
+             (<code>.name</code>) is in the row's <code>--theme-neutral-4</code> with the <code>›</code> before it, both
+             without the labels' tracking. A path that does not fit is cut in the folders above, down to none, and its own
+             name is cut, at its end, only once it does not fit alone: the fourth cell's path fits, the fifth's is cut and
+             the sixth's own name is. The whole path is the row's <code>title</code>, cut or not. An asset in no folder has
+             the row <code>hidden</code>, and with no other field shown no strip.</p>
           <p>A thumbnail wears its part in the Selection at its top right (<code>.checkmark</code>), one disc of
              <code>--marker-size</code> with its sign in <code>--theme-on-primary</code>: a check on
              <code>--theme-primary</code> on a selected cell (<code>.selected</code>), a minus on
              <code>--warning-color</code> on one excluded after Select all (<code>.excluded</code>), and nothing on any other.
              The last three cells are selected, excluded and plain.</p>
-          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip of the first three,
-             inside #assets with the Preview box the server sets there and the row's field shown. A stand-in takes the
-             thumbnail's place, and its box's classes in the last three, and the cells carry no drag-drop box or asset ID, so
-             nothing binds to them *@
-          <div id="assets" class="show-triageTodos" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
+          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip of the first three
+             and the real folder path row in those of the next three, inside #assets with the Preview box the server sets
+             there and the two rows' fields shown. A stand-in takes the thumbnail's place, and its box's classes in the last
+             three, and the cells carry no drag-drop box or asset ID, so nothing binds to them *@
+          <div id="assets" class="show-triageTodos show-folderPath" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
             <div class="cell">
               <span class="sg-thumbnail"></span>
               <div class="metadata">@includes.html.todo_row(TriageSubset.values.toSeq)</div>
@@ -1509,6 +1519,15 @@
               <span class="sg-thumbnail"></span>
               <div class="metadata">@includes.html.todo_row(Nil)</div>
             </div>
+            @for(path <- Seq(
+              List("Family", "2024", "Lisbon"),
+              List("Family", "Holidays 2024", "Portugal and Spain", "Lisbon"),
+              List("Family", "Everyone at the farmhouse near the lake"))) {
+            <div class="cell">
+              <span class="sg-thumbnail"></span>
+              <div class="metadata">@includes.html.folder_path_row(Some(NamedPath("styleGuidePath", path)))</div>
+            </div>
+            }
             <div class="cell">
               <span class="sg-thumbnail selected"><span class="checkmark"></span></span>
             </div>

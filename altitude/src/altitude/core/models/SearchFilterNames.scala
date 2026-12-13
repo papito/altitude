@@ -4,8 +4,8 @@ import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
 
 /**
- * A folder or a Location as the advanced search panel names it, `path` running from the top level down to its own name. A
- * folder's path leaves out the root; a Location's opens with its Category, when it has one.
+ * A folder or a Location as the advanced search panel names it, and a folder as a cell of the grid does, `path` running from the
+ * top level down to its own name. A folder's path leaves out the root; a Location's opens with its Category, when it has one.
  */
 case class NamedPath(id: String, path: List[String]):
 

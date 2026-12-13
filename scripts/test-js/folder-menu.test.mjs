@@ -6,63 +6,7 @@
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { standInForBrowser } from "./stand-ins.mjs"
-
-/** A stand-in for an element: its place in the page, its attributes, and the few properties the builders write */
-class StandInElement extends EventTarget {
-    attributes = new Map()
-    children = []
-    style = { setProperty() {} }
-    classList = { add() {}, remove() {}, toggle() {} }
-    disabled = false
-
-    // The page's attributes are written by name, or as `dataset` has them
-    dataset = new Proxy(this.attributes, {
-        get: (attributes, key) => attributes.get(dataName(key)),
-        set: (attributes, key, value) => attributes.set(dataName(key), value),
-    })
-
-    setAttribute(name, value) {
-        this.attributes.set(name, String(value))
-    }
-
-    getAttribute(name) {
-        return this.attributes.get(name) ?? null
-    }
-
-    appendChild(child) {
-        this.children.push(child)
-        return child
-    }
-
-    append(...children) {
-        this.children.push(...children)
-    }
-
-    set innerHTML(html) {
-        assert.equal(html, "")
-        this.children = []
-    }
-
-    contains() {
-        return false
-    }
-
-    querySelectorAll() {
-        return []
-    }
-
-    /** The element itself and all those below it, as the page has them */
-    *all() {
-        yield this
-        for (const child of this.children) {
-            if (child instanceof StandInElement) yield* child.all()
-        }
-    }
-}
-
-const dataName = (key) =>
-    `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+import { StandInElement, standInForBrowser } from "./stand-ins.mjs"
 
 const listEl = new StandInElement()
 listEl.id = "rootFolderList"

@@ -16,6 +16,7 @@ import altitude.core.SearchCursorException
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Location
+import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.models.SearchFilters
@@ -48,7 +49,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
    * Pages are continued by the `after` cursor the last cell carries, never by page number. The map layout renders bounds and a
    * total without fetching rows. A first page's total counts up to `SearchQuery.totalCap`.
    *
-   * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows.
+   * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows. In
+   * every view it reads its assets' folder paths once too.
    *
    * Results are HTML only: the detail modal walks the rendered grid, so a JSON request is refused.
    */
@@ -243,8 +245,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val todos =
-        try todosOf(view, results.assets)
+      val (todos, folderPaths) =
+        try (todosOf(view, results.assets), folderPathsOf(results.assets))
         catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
@@ -258,7 +260,12 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         if results.isEmpty then return noContentResponse
 
         return htmlResponse(
-          htmx.html.results_grid_grouped(results = results, isContinuousScroll = true, curatable = curatable, todos = todos))
+          htmx.html.results_grid_grouped(
+            results = results,
+            isContinuousScroll = true,
+            curatable = curatable,
+            todos = todos,
+            folderPaths = folderPaths))
 
       return htmlResponse(
         includes.html.search_results(
@@ -266,7 +273,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           totalCap = searchQuery.totalCap,
           sort = results.sort,
           grouping = Some(results.grouping),
-          grid = htmx.html.results_grid_grouped(results = results, curatable = curatable, todos = todos),
+          grid =
+            htmx.html.results_grid_grouped(results = results, curatable = curatable, todos = todos, folderPaths = folderPaths),
           person = person,
           folderPath = folderPath,
           album = album,
@@ -299,15 +307,16 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val todos =
-      try todosOf(view, results.records)
+    val (todos, folderPaths) =
+      try (todosOf(view, results.records), folderPathsOf(results.records))
       catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
       // The continuation ran dry: results are live, and the images past the cursor may be gone by now
       if results.isEmpty then return noContentResponse
 
-      return htmlResponse(htmx.html.results_grid(results = results, isContinuousScroll = true, todos = todos))
+      return htmlResponse(
+        htmx.html.results_grid(results = results, isContinuousScroll = true, todos = todos, folderPaths = folderPaths))
 
     htmlResponse(
       includes.html.search_results(
@@ -316,7 +325,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         totalCap = searchQuery.totalCap,
         sort = searchSort,
         grouping = None,
-        grid = htmx.html.results_grid(isContinuousScroll = false, results = results, todos = todos),
+        grid = htmx.html.results_grid(isContinuousScroll = false, results = results, todos = todos, folderPaths = folderPaths),
         person = person,
         folderPath = folderPath,
         album = album,
@@ -393,6 +402,17 @@ class SearchResultsController(using logger: Logger) extends BaseController:
   private def todosOf(view: String, assets: List[Asset]): Map[String, Seq[TriageSubset]] =
     if view != Const.Search.View.TRIAGE || assets.isEmpty then Map.empty
     else App.altitude.service.library.triageTodos(assets.map(_.persistedId).toSet)
+
+  /**
+   * The paths of the folders a page's assets are in by folder, for its cells' folder path rows: in one read whatever their
+   * number, and none for a page whose assets are all at the top level or in no folder. They are read in every view, and whether
+   * or not the browser shows the field, which the server does not know.
+   */
+  private def folderPathsOf(assets: List[Asset]): Map[String, NamedPath] =
+    val folders = App.altitude.service.folder
+    val folderIds = assets.map(_.folderId).toSet.filterNot(id => id.isEmpty || folders.isRootFolder(id))
+    if folderIds.isEmpty then Map.empty
+    else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
 
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"

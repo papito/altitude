@@ -3,6 +3,7 @@
  * few globals Alpine's bundle and the modules touch as they load. No suite itself: `make test-js` takes
  * `*.test.mjs` alone.
  */
+import assert from "node:assert/strict"
 
 /**
  * Puts them in place. Called before the first `import()` of a module of the page, whose static imports would
@@ -81,6 +82,65 @@ export function refusingStorage() {
     }
     return { getItem: refuse, setItem: refuse }
 }
+
+/**
+ * A stand-in for an element, for a suite whose modules build theirs: its place in the page, its attributes, and the few
+ * properties the builders write
+ */
+export class StandInElement extends EventTarget {
+    attributes = new Map()
+    children = []
+    style = { setProperty() {} }
+    classList = { add() {}, remove() {}, toggle() {} }
+    disabled = false
+
+    // The page's attributes are written by name, or as `dataset` has them
+    dataset = new Proxy(this.attributes, {
+        get: (attributes, key) => attributes.get(dataName(key)),
+        set: (attributes, key, value) => attributes.set(dataName(key), value),
+    })
+
+    setAttribute(name, value) {
+        this.attributes.set(name, String(value))
+    }
+
+    getAttribute(name) {
+        return this.attributes.get(name) ?? null
+    }
+
+    appendChild(child) {
+        this.children.push(child)
+        return child
+    }
+
+    append(...children) {
+        this.children.push(...children)
+    }
+
+    set innerHTML(html) {
+        assert.equal(html, "")
+        this.children = []
+    }
+
+    contains() {
+        return false
+    }
+
+    querySelectorAll() {
+        return []
+    }
+
+    /** The element itself and all those below it, as the page has them */
+    *all() {
+        yield this
+        for (const child of this.children) {
+            if (child instanceof StandInElement) yield* child.all()
+        }
+    }
+}
+
+const dataName = (key) =>
+    `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
 
 /** Lets what waits for an answer, and the effects of a change, go on */
 export const turn = () => new Promise((resolve) => setTimeout(resolve))

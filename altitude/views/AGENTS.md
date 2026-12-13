@@ -274,7 +274,9 @@ templates it serves, and the contracts a directory listing does not show.
   action leaves of the Selection, and a move of the grid and of the Recent destinations. `metadata-fields.js` (the shown
   fields as `localStorage` keeps them) and `todo-refresh.js` (the TODO rows' refresh queue) are DOM-free and tested
   under Node (`scripts/test-js/triage-todos.test.mjs`), so they stay free of DOM access; `todo-rows.js` reads the rows
-  and swaps them into the cells (**TODO row**).
+  and swaps them into the cells (**TODO row**). `folder-paths.js` writes the cells' folder paths from each folder tree the
+  page reads (**Folder path row**). It is tested under Node with `common/folder-tree.js` and a move's follow-up
+  (`scripts/test-js/folder-paths.test.mjs`); its `foldersOf`, which turns the tree into paths, reads no DOM and stays so.
 - `edit/` — Image editing in Asset detail (`htmx/view_image_detail_modal`, `includes/edit_panel`,
   `includes/edit_stage_tools`); see **Edit panel**. `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and
   `edit-session.js` are DOM-free and tested under Node (`scripts/test-js/`, `make test-js`), so they stay free of DOM
@@ -583,8 +585,8 @@ listener, box selection, the group headers' checkboxes and drags all change it t
 reactive, so code that adds or removes cells calls `noteGridChange()`, the counter the group headers read. The server
 renders every cell unpainted, so code that adds cells has the store paint them too, and them alone (`paintCells`): a
 page arriving is the one case (**Infinite scroll + lazy load**), since a new search's grid starts with nothing selected.
-Everything else that changes a loaded cell (a TODO row read again, an Edit's new Preview, a metadata field shown or
-hidden) leaves its thumbnail box, and so its paint, in place.
+Everything else that changes a loaded cell (a TODO row read again, a folder path written anew, an Edit's new Preview, a
+metadata field shown or hidden) leaves its thumbnail box, and so its paint, in place.
 
 It holds one of two forms (the glossary's **Selection**):
 
@@ -937,7 +939,11 @@ stable, so a rebuild restores focus and re-anchors an open dialog, and a dialog 
 - Fetches nothing while another explorer tab is shown: the folders tab fetches its tree when it opens.
 - Drops a superseded response, and snapshots the expanded folder IDs and the focused control only immediately before
   replacing the DOM, so a gesture made, or focus a dialog returned, during the fetch is not undone. A superseded reload
-  ends when the one that replaced it does, so what its caller does next to a row it does to the tree on show.
+  ends when the one that replaced it does, so what its caller does next to a row it does to the tree on show. A reload
+  also stands down, its failure too, once a count refresh asked for after it has answered before it: that one's tree is on
+  show, and is as new or newer.
+- Gives the grid's cells their paths from the answer, before it renders it (**Folder path row**). So a rename or a move of
+  a folder shows in the cells of every folder below it.
 - Re-expands a surviving branch only under an expanded parent, so a folder moved beneath a collapsed parent comes back
   collapsed. A folder the new tree leaves out (deleted, or a Triaged folder once "Show triaged items" is off) loses its
   expansion: listed again, it is collapsed. It reapplies the latest viewed scope independently of the snapshot, so a viewed
@@ -1001,7 +1007,10 @@ Permissions**). `FolderService.getTree` computes the counts on every fetch; noth
 `refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**), with the
 same `triaged` as the reload, and patches each `#folder-count-{id}`, and the number on its node, in place, keeping
 expansion, focus and open menus.
-It stands down where a reload of the tree starts before its answer is in, since that brings the counts too.
+It stands down where a reload of the tree, or another refresh, starts before its answer is in, since that brings the
+counts too.
+The answer also gives the grid's cells their folder paths (**Folder path row**), so it is read and used whichever explorer
+tab is on show. With another one there are no rows to patch, and the cells are all it changes.
 It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
 (`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, or a flag cleared,
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it. So a sort
@@ -1865,10 +1874,11 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   and drops the bottom page. Its scroll pane is `#mapPanelContent` for the panel's grid, else `#content`.
   `page-window.js` imports `infinite-scroll.js`, never the reverse (eslint forbids import cycles). A scrollbar jump can
   leave spacers between loaded pages, and since cursors are keyset positions a reloaded page can overlap the one below;
-  both are allowed. `pagesOf`, `foldPagesIfNeeded` and `isSpacer` are exported for tooling. Cells change height
-  outside its own folds too (a TODO row read again, **TODO row**), and with `overflow-anchor: none` on `#assets` the
-  content on screen would move: `keepingGridViewport(assetsElement, change)` notes the first cell on screen, makes the
-  change and scrolls by however far that cell moved, with an anchor of its own, so a page's swap under way keeps its.
+  both are allowed. `pagesOf`, `foldPagesIfNeeded` and `isSpacer` are exported for tooling. Cells change height outside
+  its own folds too (a TODO row read again, **TODO row**; a folder path come or gone, **Folder path row**), and with
+  `overflow-anchor: none` on `#assets` the content on screen would move: `keepingGridViewport(assetsElement, change)`
+  notes the first cell on screen, makes the change and scrolls by however far that cell moved, with an anchor of its
+  own, so a page's swap under way keeps its.
 - A spacer is not a `.cell` or `.result-group` and has no `data-asset-id`, `img` or `.metadata`, so selection, drag,
   lazy loading and metadata visibility never see it. The detail modal's walk reloads it (**Detail navigation**).
 
@@ -2822,15 +2832,71 @@ every click of a quick run, so three quick clicks on Next move three rows.
   hint, whose rules apply only inside the set (see **Style guide**).
 
 **Metadata field visibility** — Fields default to `display:none`. Use `window.ctx.addGridMetadataField(name)` /
-`removeGridMetadataField(name)`, which change the reactive `gridMetadataFields` set and persist it to `localStorage`. One
-reactive effect per displayed grid (`js/search-results/metadata-visibility.js`) keeps one `show-<field>` class per
+`removeGridMetadataField(name)`, which change the reactive `gridMetadataFields` set and persist it to `localStorage`.
+One reactive effect per displayed grid (`js/search-results/metadata-visibility.js`) keeps one `show-<field>` class per
 visible field on `#assets`, and `static/css/includes/search_results.css` shows the matching `.metadata > .<field>` rows:
-no per-cell work, nothing to re-apply for appended pages. A new field needs its class added to both lists of rules there:
-the one that opens every cell's strip and the one that shows its row. The TODO row's field (`triageTodos`) has rules of
-its own instead: it opens only a strip that holds a row (`:has(> .triageTodos)`), and its row is a flex row, not a
-block. What `localStorage` keeps is `search-results/metadata-fields.js`'s to read and write: the list of the fields
-shown (`Const.localStore.gridMetadataFields`), and for the TODO row's alone an opt-out of its own
-(`hideTriageTodos`), so it is on until turned off (**TODO row**).
+no per-cell work, nothing to re-apply for appended pages. A new field needs its class added to both lists of rules
+there: the one that opens every cell's strip and the one that shows its row. Two fields have rules of their own instead,
+as their rows are flex rows, not blocks, and an asset can have none to show: the TODO row's (`triageTodos`) opens only a
+strip that holds a row (`:has(> .triageTodos)`), and the folder path's (`folderPath`) only one whose row is not `hidden`
+(`:has(> .folderPath:not([hidden]))`). So with either alone, an asset with nothing to show has no empty strip. A strip
+starts at the top of its place under the thumbnail (`align-self: start`; the cell centers the thumbnail alone), so the
+strips of a row of cells start level, whatever rows each has. What `localStorage` keeps is
+`search-results/metadata-fields.js`'s to read and write: the list of the fields shown
+(`Const.localStore.gridMetadataFields`), and for the TODO row's alone an opt-out of its own (`hideTriageTodos`), so it
+is on until turned off (**TODO row**).
+
+**Folder path row** — After its file name each grid cell has the path of its asset's folder (`includes/folder_path_row`), in
+Browse, Triage and the Trash, where it is the folder a restore puts the asset back in, deleted or not. The "Folder Path"
+switch of View settings shows it, off until turned on.
+
+```html
+<div class="folderPath" title="Family › 2024 › Lisbon">
+    <i class="fas fa-folder" aria-hidden="true"></i><span class="visually-hidden">Folder: <span class="spoken">Family › 2024 › Lisbon</span></span>
+    <span class="path" aria-hidden="true"><span class="ancestors">Family › 2024</span><span class="name"> › Lisbon</span></span>
+</div>
+```
+
+- A folder icon stands where the other fields have a label, plain for a Triaged folder too, whose cell has its "TRIAGE"
+  marker. A screen reader hears "Folder:" instead.
+- A long path is cut in the folders above (`.ancestors`), which shrink to nothing before the folder's own name (`.name`) is
+  cut, at its end. The separator before the own name is part of `.name`, so it shows when the names above are gone. The
+  whole path is the row's `title`, cut or not, and `.spoken` has it in one piece for a screen reader and the clipboard,
+  since the two visible parts are boxes of a flex row, which read and copy as a line each.
+- An asset in no folder, or at the top level, has the row too, `hidden` and with nothing in it. So a move into a folder
+  fills a row that is there, and no script builds markup of its own.
+- The look is in `static/css/includes/search_results.css`, and the style guide's Badges & states holds the specimens: a path
+  that fits, one that is cut and one whose own name is.
+
+The server renders the rows with the page (**Folder paths** in `altitude/AGENTS.md`). After that the page keeps them current
+with no request of its own (`js/search-results/folder-paths.js`), since it reads the whole folder tree after everything it
+does that changes a path:
+
+- `assetsMoved` (**Nav refresh**) puts the destination in `data-folder-id` on every cell the moved assets still have
+  (`setFolderOf`). A Location grouping's cells of one asset all take it.
+- `js/common/folder-tree.js` hands every tree it reads to `showFolderPaths`, from a reload and from a count refresh, once no
+  later read has taken its place (**Folder tree expansion and viewed scope**, **Folder asset counts**). The path of every
+  loaded cell whose folder the tree lists is written from it, and the row of one at the top level is emptied and hidden.
+- A folder the tree leaves out (one just deleted, a Triaged one while Browse hides the triaged items) leaves its cells as
+  they are. So does a tree read while an asset is in no folder: its row stays hidden.
+- It runs with the field off too, so turning the field on reads nothing.
+- A row that has the path already is not written to, as nearly all are when a tree is read for its counts.
+- A row that comes or goes changes its cell's height, so the cells on screen are kept where they are
+  (`keepingGridViewport`).
+- Names are written as text, never as markup. The separator is `Const.pathSeparator`, the client's one copy of the server's
+  `NamedPath.SEPARATOR`, which the Move to folder dialog and the map's pins write too.
+
+Some changes do not show at once:
+
+- A rename or a move of a folder made elsewhere (another browser tab, another account), or answered once another explorer
+  tab is on show, shows with the next tree read.
+- Results the server rendered before a rename or a move of a folder can land after the tree read that follows it. Their
+  cells have the old path until the next tree read or search.
+- An asset moved elsewhere keeps its old folder in its cell's `data-folder-id`, so a tree read gives it that folder's path
+  again. Its new one shows with the next search.
+- A move of everything a search matched that ends after the user has selected something on other results leaves those as
+  they are (**Batch op confirmation**): the page cannot name the assets it moved, so a cell of one keeps its old path until
+  the next search.
 
 **Login page** — `login.scala.html` (`GET /login` and a refused `POST /login`, `SessionController`) is a plain form
 post: no htmx, no page module, no nav; `header_common` gives it the remembered theme, `static/css/pages/login.css` its
@@ -3426,7 +3492,9 @@ the Move to folder dialog. Each hands it the path of the folder the assets went 
 and it decides once the answer is in whether the cells leave, by the folder of the results on show (`shownParams()`,
 **Search parameters**): others can have landed since the choice. A drop reads the path off the explorer's tree. Of a
 folder that tree does not list it is that folder's ID alone, so the cells leave the results of any other. The function
-also keeps the folder the path ends in as a Recent destination, where any asset moved (**Move to folder dialog**).
+also keeps the folder the path ends in as a Recent destination, where any asset moved (**Move to folder dialog**), and puts
+it on the cells that stay, before the counts reload: the folder tree read for the counts then gives them its path
+(**Folder path row**).
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press
@@ -3554,7 +3622,7 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
   conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
   explorer lists' viewed and triaged rows, the results toolbar's Select all and Batch ops bar, the Add folder dialog,
   the Batch op confirmation, the Move to folder dialog, a selected and an excluded cell, Triage's row, the TODO row, the
-  empty state, the advanced search panel and more). Specimens use the real classes;
+  folder path row, the empty state, the advanced search panel and more). Specimens use the real classes;
   `static/css/pages/style_guide.css` (`sg-` classes, bare elements under `body.style-guide`) only lays the page out,
   from the `:root` variables. A specimen of a scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
@@ -3583,9 +3651,10 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     by which the script finds the folder, so they are live as well. A second template for another state would repeat its
     IDs, so the notes say what to type to see the tree filtered. The script reads every part of the dialog as it binds,
     so a part the template gains is added here too, and so is a change to the markup of a Recent destination.
-  - The TODO row's cells hold the real `includes/todo_row`, which binds nothing; a stand-in (`.sg-thumbnail`) takes the
-    thumbnail's place, and the cells carry no drag-drop box or asset ID. The selected, excluded and plain cells after
-    them wear the grid's `selected` and `excluded` on that stand-in.
+  - The TODO row's cells hold the real `includes/todo_row` and the folder path row's the real
+    `includes/folder_path_row`, which bind nothing; a stand-in (`.sg-thumbnail`) takes the thumbnail's place, and the
+    cells carry no drag-drop box or asset ID. The selected, excluded and plain cells after them wear the grid's
+    `selected` and `excluded` on that stand-in.
   - A real include is bound to the `styleGuide` component or to nothing: the Edit panel's Histogram draws a sample with
     the real `channelPaths`; the advanced search panel's real form has its submit stopped by the wrapper; the Results
     title's real filter chips are bound only by the results hydrator, which the page does not run.

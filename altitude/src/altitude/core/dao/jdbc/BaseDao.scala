@@ -295,7 +295,10 @@ abstract class BaseDao[Model <: BaseModel]:
 
   private def runUpdate(sql: String, values: Seq[Any]): Int = runStatement(sql, values)(_.executeUpdate(), _.executeUpdate(sql))
 
-  /** Reads the result of `sql` with `read`, fetching `fetchSize` rows at a time when it is positive (the driver's default when 0) */
+  /**
+   * Reads the result of `sql` with `read`, fetching `fetchSize` rows at a time when it is positive (the driver's default when 0).
+   * Cancelled at its time limit, it is a `QueryTimeoutException`, as a typed read is ([[Db.withinTimeLimit]]).
+   */
   private def runQuery[T](sql: String, values: Seq[Any], fetchSize: Int = 0)(read: ResultSet => T): T =
     def reading(statement: Statement)(execute: => ResultSet): T =
       if fetchSize > 0 then statement.setFetchSize(fetchSize)
@@ -303,9 +306,10 @@ abstract class BaseDao[Model <: BaseModel]:
       try read(rs)
       finally rs.close()
 
-    runStatement(sql, values)(
-      statement => reading(statement)(statement.executeQuery()),
-      statement => reading(statement)(statement.executeQuery(sql)))
+    Db.withinTimeLimit(
+      runStatement(sql, values)(
+        statement => reading(statement)(statement.executeQuery()),
+        statement => reading(statement)(statement.executeQuery(sql))))
 
   protected def getDataSourceType: String = config.getString(C.Conf.DB_ENGINE)
 
@@ -445,8 +449,8 @@ abstract class BaseDao[Model <: BaseModel]:
 
   /**
    * A read whose rows are judged as they are fetched and mostly dropped: `f` sees each row as [[manyBySqlQuery]] would return it,
-   * and only what it keeps stays in memory, however large the result. A failure is rethrown as the other raw statements' are,
-   * naming the statement and not its values.
+   * and only what it keeps stays in memory, however large the result. A failure is rethrown as [[manyBySqlQuery]]'s is, naming
+   * the statement and not its values.
    */
   def collectBySqlQuery[T](sql: String, values: List[Any] = List())(f: Map[String, AnyRef] => Option[T]): BaseDao.Collected[T] =
     val kept = List.newBuilder[T]

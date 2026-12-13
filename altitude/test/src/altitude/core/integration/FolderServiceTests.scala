@@ -28,6 +28,7 @@ import altitude.core.FieldConst
 import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.dao.sql.Db
@@ -37,8 +38,10 @@ import altitude.core.models.CountedAssets
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
 import altitude.core.models.Repository
+import altitude.core.models.Settings
 import altitude.core.models.WatchFolderSpec
 import altitude.core.util.NameKey
+import altitude.core.util.SearchQuery
 
 @DoNotDiscover class FolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
@@ -1799,7 +1802,7 @@ import altitude.core.util.NameKey
      *
      * Asked for Trips, Lisbon, Porto, Work and the root, one statement answers each one's path by its ID, the top-level folder
      * first and the folder itself last: Lisbon's and Porto's both go through Trips and 2024, and Porto's is there though it is in
-     * the Trash. The root's is the root alone.
+     * the Trash. The root's is the root alone. Each is the path `getPath` gives for that folder alone.
      *
      * Edge cases:
      *
@@ -1829,8 +1832,44 @@ import altitude.core.util.NameKey
       porto.persistedId -> named(trips, year, porto),
       work.persistedId -> named(work)
     )
+    for (id <- asked) paths(id) shouldBe folders.getPath(id)
 
     testApp.txManager.asReadOnly(StatementCall.during(folders.getPaths(Set.empty) shouldBe Map())).count(_.isRun) shouldBe 0
+  }
+
+  test("A read of the folders past PostgreSQL's time limit is a query timeout") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL alone: the folder "Trips" holding "Lisbon", a read statement timeout of one second, and another connection
+     * holding the `folder` table under an exclusive lock.
+     *
+     * Assertions:
+     *
+     * The read of Lisbon's path is cancelled at the time limit and fails with a `QueryTimeoutException`, which the results answer
+     * as a search that took too long. So does a search of Trips, which reads the folders below it first.
+     */
+    // Only PostgreSQL cancels a read at its time limit
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val trips = testApp.service.folder.add("Trips")
+    val lisbon = testApp.service.folder.add("Lisbon", trips.id)
+
+    withSetting(Settings.DB_POSTGRES_READ_STATEMENT_TIMEOUT, "1") {
+      testApp.txManager.withConnection(readOnly = false) {
+        locking =>
+          try {
+            val stmt = locking.createStatement()
+            try stmt.execute("LOCK TABLE folder IN ACCESS EXCLUSIVE MODE")
+            finally stmt.close()
+
+            intercept[QueryTimeoutException](testApp.service.folder.getPaths(Set(lisbon.persistedId)))
+            intercept[QueryTimeoutException] {
+              testApp.service.library.search(new SearchQuery(folderIds = Set(trips.persistedId)))
+            }
+          } finally locking.rollback()
+      }
+    }
   }
 
   test("Ensuring a path reuses the folders that exist, restores the recycled ones and adds the missing ones") {

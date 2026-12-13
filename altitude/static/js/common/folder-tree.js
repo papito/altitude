@@ -12,6 +12,9 @@
  * none, since the nav carries the repository total. A branch's icon button expands and collapses
  * it; a leaf's is a search trigger, as the name is. Indentation is the `--depth` custom property,
  * from which the CSS sizes the `.trace` cell between the ⋯ button and the icon.
+ *
+ * Every tree read, unless a later read has taken its place, also gives the grid's cells their folder paths
+ * (`search-results/folder-paths.js`), whichever explorer tab is on show.
  */
 import { Const } from "../constants.js"
 import { context } from "../context.js"
@@ -26,6 +29,7 @@ import {
 import { showErrorSnackBar } from "./snackbar.js"
 import { markTriagedRow } from "./triaged-row.js"
 import { applyViewedFolderScope } from "./viewed-folder-scope.js"
+import { showFolderPaths } from "../search-results/folder-paths.js"
 import { openSearchPanel } from "../search-results/search-panel.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
@@ -49,14 +53,20 @@ export async function reloadFolderTree(repoId) {
 }
 
 async function _reload(repoId, seq) {
+    const countsSeqAtStart = _countsSeq
+
     try {
         const response = await _fetchTree(repoId)
         if (seq !== _reloadSeq) return _latestReload
+        // A count refresh asked for after it has answered before it, with a tree as new or newer
+        if (_countsOnShow > countsSeqAtStart) return
 
+        showFolderPaths(response.data)
         _renderTree(response.data, repoId)
     } catch (error) {
         // A newer reload superseded this one - let it report its own outcome
         if (seq !== _reloadSeq) return _latestReload
+        if (_countsOnShow > countsSeqAtStart) return
 
         console.error("Failed to load folder tree", error)
         showErrorSnackBar("Failed to load folder tree")
@@ -65,6 +75,8 @@ async function _reload(repoId, seq) {
 
 // Same guard for count refreshes, which never replace the DOM unless they have to
 let _countsSeq = 0
+// The latest of them whose answer is on show, which an older reload still out must not write over
+let _countsOnShow = 0
 
 /**
  * Patches each row's asset count in place, leaving expansion, focus and open menus alone, and
@@ -79,6 +91,9 @@ export async function refreshFolderCounts(repoId) {
     try {
         const response = await _fetchTree(repoId)
         if (seq !== _countsSeq || reloadSeqAtStart !== _reloadSeq) return
+
+        _countsOnShow = seq
+        showFolderPaths(response.data)
 
         // Another explorer tab is active: the next render of the folders tab fetches fresh counts
         if (!document.getElementById("rootFolderList")) return
@@ -162,10 +177,10 @@ function _renderTree(treeData, repoId) {
  * render is still to come
  */
 function _patchAssetCounts(folder) {
-    if (!folder.isRoot) {
-        const folderEl = document.getElementById(`folder-${folder.id}`)
-        if (!folderEl) return false
+    const folderEl = document.getElementById(`folder-${folder.id}`)
+    if (!folderEl) return false
 
+    if (!folder.isRoot) {
         folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
         setAssetCount(
             document.getElementById(`folder-count-${folder.id}`),

@@ -106,7 +106,7 @@ Above the photos:
 
 - **Grid** and **Map** switch between a grid of photos and a map of where they are.
 - **Group** arranges the grid by day or by Location. **Sort** sets the order.
-- **⚙ View** chooses which details show under each photo, such as the file name or the date.
+- **⚙ View** chooses which details show under each photo, such as the file name, the folder it is in or the date.
 
 Click a photo to open it at full size. The arrow keys step to the previous and next photo, **M** opens its details,
 and **F** goes fullscreen.

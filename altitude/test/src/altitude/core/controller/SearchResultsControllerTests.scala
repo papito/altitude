@@ -1,12 +1,15 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
+import altitude.test.LoggedLine
 import altitude.test.Markup.batchEventsIn
+import altitude.test.Markup.cellsOf
+import altitude.test.Markup.divIn
 import altitude.test.TestContext
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ empty, include, not, should, shouldBe, startWith }
 
 import altitude.core.Api
 import altitude.core.App
@@ -107,6 +110,216 @@ import altitude.core.util.Util
         clipCell should include("""data-media-type="video"""")
         clipCell should include("play-badge")
         clipCell should include("<span>Duration:</span> 1:05")
+    }
+  }
+
+  /**
+   * A cell's folder path row as read from its markup: its tooltip, what is spoken after the icon's label, and its two visible
+   * parts
+   */
+  private case class PathRow(title: String, spoken: String, ancestors: String, name: String, isHidden: Boolean)
+
+  /** The row of an asset in no folder */
+  private val noPath = PathRow("", "", "", "", isHidden = true)
+
+  /** The row of a folder under the names above it, as the cell shows them: the separator is the own name's, when one is above it */
+  private def pathRow(names: String*): PathRow = {
+    val path = names.mkString(" › ")
+    PathRow(
+      title = path,
+      spoken = path,
+      ancestors = names.init.mkString(" › "),
+      name = (if (names.size > 1) " › " else "") + names.last,
+      isHidden = false)
+  }
+
+  /**
+   * The folder path row of a cell, which has one and no more, after its file name and led by its icon, with every text as the
+   * markup escapes it
+   */
+  private def pathRowOf(cell: String): PathRow = {
+    "class=\"folderPath\"".r.findAllMatchIn(cell).size shouldBe 1
+    val row = divIn(cell, """<div class="folderPath"""")
+    val fileName = divIn(cell, """<div class="fileName"""")
+    cell.substring(cell.indexOf(fileName) + fileName.length).trim should startWith(row)
+    row should include("""<i class="fas fa-folder" aria-hidden="true"></i><span class="visually-hidden">Folder: """)
+
+    def textOf(part: String): String = {
+      val text = s"""<span class="$part">([^<]*)</span>""".r.findAllMatchIn(row).map(_.group(1)).toList
+      withClue(s"The $part in: $row\n")(text.size shouldBe 1)
+      text.head
+    }
+    val opening = row.substring(0, row.indexOf('>') + 1)
+    PathRow(
+      title = "title=\"([^\"]*)\"".r.findFirstMatchIn(opening).get.group(1),
+      spoken = textOf("spoken"),
+      ancestors = textOf("ancestors"),
+      name = textOf("name"),
+      isHidden = opening.endsWith(" hidden>")
+    )
+  }
+
+  /** How many statements that read folder paths run while the block does, the server's requests included */
+  private def pathReadsDuring(block: => Unit): Int =
+    LoggedLine.tracedDuring(block).count(line => line.message.startsWith("SELECT SQL") && line.message.contains("path_of"))
+
+  test("A cell has its folder's path, the folders above apart from the folder's own name") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Family" holding "Holidays 2024", which holds a folder whose name is markup,
+     * quotes and an ampersand. An asset in that one, one in Family, and one at the top level. Browse's results, flat and grouped
+     * by Date Taken.
+     *
+     * Assertions:
+     *
+     * Each cell has the one folder path row, after its file name, led by the folder icon, which a screen reader hears as
+     * "Folder:" and then the path. The deepest folder's has the folders above apart from its own name, which carries the
+     * separator before it, and the full path in its title; a top-level folder's has its name alone, with no separator. The asset
+     * at the top level has the row too, empty and hidden.
+     *
+     * Edge cases:
+     *
+     * The name that is markup is escaped wherever the row has it.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val family = folders.add("Family")
+        val holidays = folders.add("Holidays 2024", family.id)
+        val markup = folders.add("""<b title="x">R&D</b>""", holidays.id)
+        val deep = testContext.insertAssetIn(markup)
+        val shallow = testContext.insertAssetIn(family)
+        val atTopLevel = testContext.insertAsset()
+
+        for (shape <- gridShapes) withClue(s"$shape: ") {
+          val page = htmlSearch(host, repoId, shape).text()
+          def rowOf(asset: Asset): PathRow = {
+            val List(cell) = cellsOf(List(page), asset): @unchecked
+            pathRowOf(cell)
+          }
+          rowOf(deep) shouldBe pathRow("Family", "Holidays 2024", "&lt;b title=&quot;x&quot;&gt;R&amp;D&lt;/b&gt;")
+          rowOf(shallow) shouldBe pathRow("Family")
+          rowOf(atTopLevel) shouldBe noPath
+          (page should not).include("<b title")
+        }
+    }
+  }
+
+  test("Triage shows a Triaged folder's path and the Trash a deleted one's") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips". In Triage, an asset in the Triaged folder "Inbox" under Trips, one
+     * in no folder and one moved onto the root folder. In the Trash, the asset of the folder "Old" under Trips, deleted with it.
+     *
+     * Assertions:
+     *
+     * In Triage the first asset's cell has the path Trips and Inbox, and in Browse with the triaged items shown it does too; the
+     * other two have the row empty and hidden. In the Trash the recycled asset's cell has the path Trips and Old, though the
+     * folder is deleted.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips")
+        val inbox = folders.add("Inbox", trips.id, fromTriage = true)
+        val old = folders.add("Old", trips.id)
+        val inInbox = testContext.insertAssetIn(inbox, isTriaged = true)
+        val inNoFolder = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        val atRoot = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+        testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
+        val recycled = testContext.insertAssetIn(old)
+        testApp.service.library.deleteFolderById(old.persistedId)
+
+        def rowIn(asset: Asset, params: (String, String)*): PathRow = {
+          val List(cell) = cellsOf(List(htmlSearch(host, repoId, params.toMap).text()), asset): @unchecked
+          pathRowOf(cell)
+        }
+        val inTriage = Api.Field.Search.VIEW -> Const.Search.View.TRIAGE
+        rowIn(inInbox, inTriage) shouldBe pathRow("Trips", "Inbox")
+        rowIn(inInbox, Api.Field.Search.TRIAGED -> "true") shouldBe pathRow("Trips", "Inbox")
+        rowIn(inNoFolder, inTriage) shouldBe noPath
+        rowIn(atRoot, inTriage) shouldBe noPath
+        rowIn(recycled, Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN) shouldBe pathRow("Trips", "Old")
+    }
+  }
+
+  test("Each cell of an asset has its folder path, on a page scrolled to as on the first, read once for the page") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folders "Trips" and "Work", "Lisbon" under Trips, and the Locations "Beach" and
+     * "Lake". Four assets, by file name: one in Lisbon and in both Locations, one in Trips, one in Work, and one at the top
+     * level. Browse's results by file name, flat and grouped by Location, three cells to a page, each with its continuation.
+     *
+     * Assertions:
+     *
+     * Every cell has its asset's path, those of the continuations too, and grouped by Location both cells of the asset in two. A
+     * page reads the paths of its folders in one statement, the three of the flat first page as the one of a continuation.
+     *
+     * Edge cases:
+     *
+     * The flat continuation, whose only asset is at the top level, reads no path.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips")
+        val lisbon = folders.add("Lisbon", trips.id)
+        val work = folders.add("Work")
+        def named(filename: String, folder: Option[Folder]): Asset =
+          testContext.insertAsset(testContext.makeAsset(filename = filename, folder = folder))
+        val inLisbon = named("a.jpg", Some(lisbon))
+        val inTrips = named("b.jpg", Some(trips))
+        val inWork = named("c.jpg", Some(work))
+        val atTopLevel = named("d.jpg", None)
+        for (name <- List("Beach", "Lake")) {
+          val location = testApp.service.location.addLocation(name, 1, 2)
+          testApp.service.location.addAssets(location.persistedId, Set(inLisbon.persistedId))
+        }
+        val expected = List(
+          inLisbon -> pathRow("Trips", "Lisbon"),
+          inTrips -> pathRow("Trips"),
+          inWork -> pathRow("Work"),
+          atTopLevel -> noPath)
+
+        // A first page with how many reads of paths it took, then the page after it with its own
+        def walk(params: Map[String, String]): List[(String, Int)] = {
+          def counted(params: Map[String, String]): (String, Int) = {
+            var page = ""
+            val reads = pathReadsDuring { page = htmlSearch(host, repoId, params).text() }
+            (page, reads)
+          }
+          val first = counted(params + ("sort" -> "filename0"))
+          val continued =
+            params ++ Map("sort" -> "filename0", "isContinuousScroll" -> "true", "after" -> cursorOf(first._1).head)
+          List(first, counted(continued))
+        }
+
+        val flat = walk(Map("rpp" -> "3"))
+        flat.map(_._2) shouldBe List(1, 0)
+        for ((asset, row) <- expected) withClue(s"${asset.fileName}: ") {
+          cellsOf(flat.map(_._1), asset).map(pathRowOf) shouldBe List(row)
+        }
+
+        val byLocation = walk(Map("groupBy" -> "location", "rpp" -> "3"))
+        byLocation.map(_._2) shouldBe List(1, 1)
+        for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
+          cellsOf(byLocation.map(_._1), asset).map(pathRowOf) shouldBe List.fill(if (asset == inLisbon) 2 else 1)(row)
+        }
     }
   }
 

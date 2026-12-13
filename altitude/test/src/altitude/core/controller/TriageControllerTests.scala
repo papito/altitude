@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import altitude.test.Markup.cellsOf
 import altitude.test.Markup.plain
 import altitude.test.TestContext
 import java.net.HttpCookie
@@ -164,19 +165,6 @@ import altitude.core.util.TriageSubset
       }
     }
   }
-
-  /**
-   * The asset's cells in the pages, in their order, each from its `id` to the next cell's or its page's end. An asset has a cell
-   * under each of its Locations in a grid grouped by Location (`asset-<id>-in-<locationId>`), and one otherwise.
-   */
-  private def cellsOf(pages: List[String], asset: Asset): List[String] =
-    for {
-      page <- pages
-      start <- s"""<div id="asset-${asset.persistedId}["-]""".r.findAllMatchIn(page).map(_.start).toList
-    } yield {
-      val next = page.indexOf("""<div id="asset-""", start + 1)
-      page.substring(start, if (next < 0) page.length else next)
-    }
 
   /** A TODO row's badge, as (its to-do's API value, its glyph, its text) */
   private type Badge = (String, String, String)

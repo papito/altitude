@@ -22,6 +22,7 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.QueryTimeoutException
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
 import altitude.core.models.WatchFileState
@@ -482,7 +483,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that cancellation
+     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that query timeout
      * rather than taking the database for a fresh one and running the whole schema script over it.
      */
     // Only PostgreSQL cancels a read at its time limit; SQLite has no comparable failure to stage
@@ -498,7 +499,7 @@ import altitude.core.util.Sha256
             finally stmt.close()
 
             // Taken for a fresh database, the migration would run all.sql over the existing schema
-            intercept[SQLException](testApp.migrationService.migrate()).getSQLState shouldBe "57014"
+            intercept[QueryTimeoutException](testApp.migrationService.migrate())
           } finally locking.rollback()
       }
     }

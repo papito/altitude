@@ -300,6 +300,9 @@ export const Const = {
         view: "data-app-view",
     },
 
+    // Between the names of a path: a folder's under those above it, a Location's under its Category (`NamedPath.SEPARATOR`)
+    pathSeparator: " › ",
+
     context: {
         repoId: "REPO_ID",
         gridMetadataFields: "GRID_METADATA_FIELDS",

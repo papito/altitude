@@ -65,8 +65,8 @@ object TransactionManager:
   /**
    * Whether `e`, or an exception it wraps, is a bounded write's time running out: no connection lent in time
    * (`SQLTransientConnectionException`), no time left for a statement or the commit (`SQLTimeoutException`, [[millisLeft]]), and
-   * on PostgreSQL a lock or a statement past the limit it was given (a read through `Db.read` turns the second into a
-   * `QueryTimeoutException`)
+   * on PostgreSQL a lock or a statement past the limit it was given (a read turns the second into a `QueryTimeoutException`,
+   * `Db.withinTimeLimit`)
    */
   private def isWaitRunOut(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {

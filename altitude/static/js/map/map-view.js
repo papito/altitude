@@ -265,7 +265,7 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         if (location.categoryName) {
             const categoryEl = document.createElement("span")
             categoryEl.className = "category"
-            categoryEl.textContent = `${location.categoryName} › `
+            categoryEl.textContent = location.categoryName + Const.pathSeparator
             pathEl.append(categoryEl)
         }
         pathEl.append(location.name)
