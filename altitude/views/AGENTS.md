@@ -166,10 +166,10 @@ HTMX partials (`views/htmx/`):
   comma-separated IDs submits. Attributes configure the component: `data-options-url`; on a field of several
   `data-multiple`, `data-max-chosen` (`SearchRequestParser.MAX_IDS`) and `data-max-chosen-message`; and
   `data-options-params`, the form inputs an options request carries (a member's Folder, People and Locations fields
-  name `view` and `triaged`, so the options follow the pick: a Person's count, and whether a Triaged folder or a
-  Triaged Location is an option; a destination folder field names none, so it is never offered a Triaged folder). The
-  People label's row is as tall as the people match switch, so nothing
-  moves when the switch appears.
+  name `view` and `triaged`, so the options follow the pick; a Guest's name none, and follow Library). A field that
+  picks a destination folder says so in its options URL (`picksDestination=true`, `Api.Field.Search.PICKS_DESTINATION`)
+  and names none: it is offered every folder, an empty one too, but a Triaged folder. The People label's row is as tall
+  as the people match switch, so nothing moves when the switch appears.
 - `includes/search_chip` is the one chip, the panel's and a filtered search's results title's (**Results title**);
   scripts find its parts by `data-option-name` and `data-chip-remove`. `includes/search_filter_icon` is the one place a
   filter kind's icon is named. The server names the chips: an ID that names nothing in the Library has no chip and no
@@ -179,7 +179,7 @@ HTMX partials (`views/htmx/`):
   combobox marks the matched word starts. An option has no element ID: the combobox gives it `<listbox ID>-<option ID>`,
   so two comboboxes on a page offering the same folder never share one. A folder's and a Location's option is
   `includes/search_path_option`. A Person's count is `ListedPerson.visibleCount` under the request's `view` and
-  `triaged`, and nobody a search finds nothing for is offered.
+  `triaged`, and no Person, folder or Location a search there finds nothing for is offered.
 
 The explorer tabs (`index.scala.html`, in `#explorerHeader`) are the links themselves (`<a role="tab">`, selected by
 `aria-selected="true"`). The initial tab is loaded through `htmx.ajax` with the tab as `source`, so it is selected as a
@@ -817,10 +817,15 @@ rebuilds restore focus by ID, and dialogs name the trigger as their return-focus
 - An action requests its dialog into `#popoverContent`, naming the trigger in `data-app-dialog-anchor`; `openModal`
   closes the menu. An action may `run` a script instead, and `{ separator: true }` is an `hr` between groups. Panels
   hold only action buttons, never an inline form or dialog host.
+- An action that can do nothing now is disabled, not left out: it keeps its place, dimmed (**Control states**), and can be
+  neither clicked nor focused. Its `isDisabled`, a function, is asked each time the menu opens (the panel's
+  `beforetoggle`) and sets the button's native `disabled`. So what it asks may change under a menu that stays, as a
+  folder's count does, and what changes it needs no knowledge of menus. A menu already open stays as it opened.
 - The one script action is a non-root folder's **Search here**, first and set apart by a separator: it opens the
   advanced search panel with the folder chosen (`openSearchPanel({ folderId })`) and searches nothing until the
   panel's Search. Anyone who sees the Library can search, so it follows no Permission (a Guest's folder menu is Search
-  here alone). The root folder has none, so without Organize its cell is empty (`buildNoMenuCell`).
+  here alone). It is disabled while the folder is empty (`Folder.isEmpty()`, **Folder asset counts**), where the search
+  could find nothing. The root folder has none, so without Organize its cell is empty (`buildNoMenuCell`).
 - `buildModalTriggerCtrl` builds the Add buttons, empty-state ones included: into the popover host anchored to the
   button (`ModalHost.popover`, the default), or into the general modal unanchored (`ModalHost.general`, Add
   location); any other host throws.
@@ -874,7 +879,9 @@ choice menus included:
 
 - The browser owns visibility: it toggles the panel from its trigger, closes it on any outside click, and keeps one
   open, because the component root is the small menu cell and no panel is a descendant of another entity's panel.
-- A menu opens focused on its checked action, else its first; Down/Up wrap, Home/End jump. No type-ahead.
+- A menu opens focused on its checked action, else its first; Down/Up wrap, Home/End jump. A disabled action is passed
+  by. With every action disabled (a Guest's menu of an empty folder) the panel takes the focus, and those keys and Space
+  do nothing: left to the browser they would scroll the explorer, which closes the menu. No type-ahead.
 - Unlike the popover dialog, a menu is placed by JS (`placeAnchoredPanel`, `js/common/anchored-panel.js`) and never
   tracks a moving trigger: it closes when focus leaves and on scroll outside the panel, window resize or explorer
   resize.
@@ -917,8 +924,8 @@ collapsed, and nothing is persisted.
 
 `Folder` (`js/models/folder.js`) is the one DOM abstraction for a node of the explorer's tree (`#folder-{id}`, with
 `#children-{id}` and `#folderName-{id}`). `Folder.find(id)` returns `null` when a rebuild removed the node
-mid-interaction, so a caller handles `null`. The renderer reads the tree JSON's `numOfChildren` and `numOfAssets`
-(**Folder asset counts**) and builds each folder's ⋯ menu (`#folderMenuCtrl-{id}` opening `#menu-{id}`). The IDs are
+mid-interaction, so a caller handles `null`. The renderer writes the tree JSON's `numOfChildren` and `numOfAssets`
+(**Folder asset counts**) on the node and builds each folder's ⋯ menu (`#folderMenuCtrl-{id}` opening `#menu-{id}`). The IDs are
 stable, so a rebuild restores focus and re-anchors an open dialog, and a dialog returns focus to its trigger.
 `reloadFolderTree(repoId)`:
 
@@ -981,14 +988,24 @@ triaged ones too. The tree's fetches send it as the People list's do (`context.t
 the switch on, so a count is what clicking the folder finds in Browse with the switch where it is, and the tree holds
 the Triaged folders exactly then. A zero is an empty cell, never `(0)`. The root row shows no count (the nav carries the
 repository total), though the tree JSON reports `numOfAssets` for it. The count is not a search trigger, and Triage hides it
-(**The explorer in Triage**). `FolderService.getTree` computes the counts on every fetch; nothing is stored.
+(**The explorer in Triage**). The row's node holds the number too (`data-num-of-assets`, none on the root's), so nothing
+parses the text. An **empty** folder (`Folder.isEmpty()`, `js/models/folder.js`) has no assets in it or in any folder
+below it, as the tree last counted them, in Triage as in Browse, whatever it holds that is not counted (assets in the
+Trash, and triaged ones the tree was not asked for). The folder's menu goes by it (**Context menus**, **Controls follow
+Permissions**). `FolderService.getTree` computes the counts on every fetch; nothing is stored.
 `refreshFolderCounts` re-fetches the tree JSON after an asset mutation (`refreshCounts`, **Nav refresh**), with the
-same `triaged` as the reload, and patches each `#folder-count-{id}` in place, keeping expansion, focus and open menus.
+same `triaged` as the reload, and patches each `#folder-count-{id}`, and the number on its node, in place, keeping
+expansion, focus and open menus.
 It stands down where a reload of the tree starts before its answer is in, since that brings the counts too.
 It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
 (`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, or a flag cleared,
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it. So a sort
 needs no reload of its own, and every other mutation patches counts alone.
+Assets also come with no mutation of the page's own: by a Watch folder, or from another tab or account. So results that
+land for a folder with something found while its row counts nothing ask for the counts too (`recountIfEmpty`, called by
+`js/fragments/search-results.js`), or its Search here would stay disabled over the assets on screen. It is once per
+results, after a reload of the tree under way, and never where the folder has a count or no row. Any other count can be
+behind until the next refresh.
 
 The tree follows the switch: `js/fragments/explorer.js` watches `context.triagedVals()` (`onTriagedValsChange`, set
 once the first of the folders and Locations tabs is shown) and reloads the tree and the Location list when its answer
@@ -2832,8 +2849,9 @@ upload and Folder upload, each a drop zone holding its picker button (the folder
 
 - For a holder of Organize, each section has a two-way `.toggle-group`: "To Triage", or "Skip Triage" / "Keep folder
   structure", which shows a destination folder field. That field is the advanced search panel's Folder field
-  (`filterCombobox`, **Advanced search panel**) inside `.search-panel.destination` (`display: contents`); the component
-  reads the folder from the field's `change`. The option on with no folder chosen shows an error under the
+  (`filterCombobox`, **Advanced search panel**) inside `.search-panel.destination` (`display: contents`), offered the
+  empty folders too (`picksDestination`, **Advanced search panel fragments**); the component reads the folder from the
+  field's `change`. The option on with no folder chosen shows an error under the
   field and uploads nothing. Without Organize there is no option and every upload goes to Triage.
 - What is sent, under which path, is `js/import/chosen-files.js`. File upload sends every file under its bare name, the
   files of a dropped folder too. Folder upload sends each file under its path: a single folder, chosen or dropped, is
@@ -3132,9 +3150,12 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
   view with `triaged=false` (the sorted assets), **All** the repository view with `triaged=true`, **Triage** the Triage
   view, which holds no filter. Library here means the sorted assets alone; the glossary's Library is the whole
   (`CONTEXT.md`). The Folder field is shown under every pick. The Folder, People and Locations fields request their
-  options with the two inputs as they stand (`data-options-params`), so a Person's count matches the search, and a
-  Triaged folder or Triaged Location is an option under **All** and **Triage** and not under **Library**. The badge does not count the pick, Clear leaves it,
-  and it lasts for the search it is submitted with (**Search parameters**).
+  options with the two inputs as they stand (`data-options-params`), so a Person's count matches the search, and each
+  field offers only what a search of the pick finds something of: a folder that holds such an asset, itself or in a
+  folder below it, and a Location that does. So a folder of triaged assets alone is an option under **All** and
+  **Triage** and not under **Library**, and an empty one under none. One already chosen keeps its chip under every pick.
+  A field with nothing to offer says "Nothing to choose". The badge does not count the pick, Clear leaves it, and it
+  lasts for the search it is submitted with (**Search parameters**).
 - **Describe.** A `textarea` with `maxlength` from `Const.Search.MAX_DESCRIPTION_LENGTH`, the server's bound (which
   counts the description trimmed). Enter searches and Shift+Enter breaks the line (`searchOnEnter`). It opens with the
   store's `describe`. A quick search from the nav searches by its text alone and drops the description and the other
@@ -3152,7 +3173,8 @@ else: the parameter is `q`, and the code, its comments, the guides and the serve
 - **Combobox** (`filterCombobox`, `js/alpine/components/filter-combobox.js`, markup `includes/filter_combobox`): one
   component for the folder, the people and the Locations, on the ARIA combobox pattern of
   `docs/reference/alpine-components/headless-combobox.md`; `faceCombobox` stays the Face correction's own. The Import
-  page's upload sections and the Watch folder form use it for a destination folder. Its rules are scoped by
+  page's upload sections and the Watch folder form use it for a destination folder, with `picksDestination` in its
+  options route. Its rules are scoped by
   `.search-panel`, so any host wears that class. The fields differ only in markup: the options route, single or
   multiple, the most chosen (`data-max-chosen`, `SearchRequestParser.MAX_IDS`) and the chip's `<template>`
   (`includes/search_chip`). Its header documents the keys and the loading states. Across files:
@@ -3294,11 +3316,13 @@ Where each control follows (each template's comment carries the detail):
 - Triage's row (`includes/search_results`): the button that moves assets out of Triage for Organize, as its sort routes
   are; Curate All for a Curate Permission (below).
 - Explorer (`js/common/folder-tree.js`, `album-list.js`, `location-list.js`): the ⋯ menus' actions and the add buttons
-  for Organize, but a folder's Search here, every account's (**Context menus**). A menu with no action left is
+  for Organize, but a folder's Search here, every account's (**Context menus**): a Guest's menu of an empty folder opens
+  on that one option, disabled, so every folder's row looks the same to them. A menu with no action left is
   `buildNoMenuCell` (`js/common/context-menu-markup.js`), so the row keeps its grid columns; without Organize each tab
-  opens with `includes/cannot_organize` instead of its add controls. A folder's Delete needs Recycle too unless the
-  folder's count is zero (its recursive `numOfAssets` as the tree read it, of sorted assets alone unless the tree was
-  asked for the triaged ones: **Folder asset counts**), since a delete recycles what it holds. The server checks every
+  opens with `includes/cannot_organize` instead of its add controls. A folder's Delete is there for Organize and disabled
+  without Recycle while the folder is not empty (`Folder.isEmpty()`, by its recursive count on show, of sorted assets
+  alone unless the tree was asked for the triaged ones: **Folder asset counts**), since a delete recycles what it holds.
+  It is disabled and not left out because the count changes under a menu that stays. The server checks every
   asset the delete recycles, a triaged one taking a Curate Permission rather than Recycle, and refuses a delete it may
   not make, whatever the count said.
 - People: the rename pencil (`htmx/people_list`) and the results title's name editor (`htmx/view_person_name`) for Edit
@@ -3376,8 +3400,10 @@ actions and the switch share one transition rule in the DEFAULT CORE section of 
 scale live in one `@media (prefers-reduced-motion: no-preference)` block, so nothing moves under reduced motion while
 colors and shadows still change. A disabled button takes neither the hover nor the press look
 (`:hover:not(:disabled)`, `:active:not(:disabled)`) and is dimmed whole, whatever its variant
-(`.action-button:disabled`). A button inside a container that already dims is not dimmed twice (the upload sections'
-Choose buttons, `includes/upload_sections.css`). `.action-button.primary`, the accent call to action, is a dialog's or a
+(`.action-button:disabled`). A disabled action of a context menu has no hover tint and the default cursor too, and its text
+alone is dimmed, by its color at 0.5: the line above an action is drawn by its button, and an opacity would fade it. A
+button inside a container that already dims is not dimmed twice (the upload sections' Choose buttons,
+`includes/upload_sections.css`). `.action-button.primary`, the accent call to action, is a dialog's or a
 form's main action (Add, Move, Merge, Save, the upload sections' Choose buttons, the empty lists' "Add your first …"); a
 destructive confirmation stays `.error`, which only the **Batch op confirmation** fills solid.
 
@@ -3537,8 +3563,8 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     guide and in the style guide's prose.
   - A new section also needs its `#styleGuideToc` link and its ID in `StyleGuideControllerTests` (`sectionIds`), which
     also fail on an ID that is twice on the page, a `<template>`'s included.
-- **Live specimens:** `initStyleGuide()` builds an Add button and a folder-shaped ⋯ menu with `buildModalTriggerCtrl` /
-  `buildContextMenuCtrl`, the explorer's own markup. Their dialogs open `htmx/style_guide_sample_dialog`, whose dev-only
+- **Live specimens:** `initStyleGuide()` builds an Add button and a folder-shaped ⋯ menu, its Delete disabled, with
+  `buildModalTriggerCtrl` / `buildContextMenuCtrl`, the explorer's own markup. Their dialogs open `htmx/style_guide_sample_dialog`, whose dev-only
   route validates the name and persists nothing (`Const.events.styleGuideSampleSubmitted` on success). The Forms
   section's Labelled fields button opens a page-held `<template>` dialog (`data-app-open-dialog`, **Modals**).
 - **Library menu and New library:** the navigation section renders the real `includes/library_menu`

@@ -31,6 +31,7 @@ import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
+import altitude.core.models.CountedAssets
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
 import altitude.core.util.BoundingBox
@@ -104,18 +105,17 @@ object SearchQueries:
       .map(person => (person.id, person.name))
 
   /**
-   * How many assets each folder holds itself: the repository view's matches grouped by folder, the triaged assets among them only
-   * `withTriaged`, so a count is what clicking the folder shows in Browse with "Show triaged items" in that position. It reads
-   * the capture-day index alone, which carries the folder and the triage flag.
+   * How many of the `counted` assets each folder holds itself: the matches of the view that shows them, grouped by folder, so a
+   * count is what a search of the folder finds there, as clicking it does in Browse with "Show triaged items" off (the sorted) or
+   * on (all). It reads one capture-day index alone, which carries the folder.
    */
   def folderCounts(
       engine: SearchDialect,
       repositoryId: String,
-      withTriaged: Boolean): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
+      counted: CountedAssets): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
     import engine.dialect.*
 
-    val repositoryView = new SearchQuery(params = SearchQuery.repositoryView(withTriaged))
-    matching(engine, repositoryView, repositoryId).groupBy(_.folderId)(_.size)
+    matching(engine, new SearchQuery(params = SearchQuery.viewOf(counted)), repositoryId).groupBy(_.folderId)(_.size)
 
   /** The exact count of every match, uncapped */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =

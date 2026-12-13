@@ -544,7 +544,9 @@ answers the axios client (`http/client.js`). In `selection.test.mjs` those reque
 while one is out and then answers it. `document` and its body are `EventTarget`s, so the listeners run on them, with an
 app whose functions note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the
 lifecycle of a request is what is tested, `htmx.ajax` holds each request until the test answers it, telling of it by
-htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`).
+htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`). Where a
+module builds its elements, as the folder tree does, the stand-ins keep their children and attributes, and the document
+finds them by ID (`folder-menu.test.mjs`).
 `global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
 (`select-all.test.mjs`).
 

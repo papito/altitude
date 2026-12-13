@@ -98,6 +98,18 @@ export async function refreshFolderCounts(repoId) {
 }
 
 /**
+ * For results that found something in the folder: refreshes the counts while its row counts nothing. The
+ * page refreshes them after its own changes alone, so assets that came by a Watch folder, or from another
+ * tab or account, would be on screen with the folder's Search here still disabled. It asks once per
+ * results, so a folder still counted empty after it sends nothing more.
+ */
+export async function recountIfEmpty(repoId, folderId) {
+    // A reload under way brings the counts
+    await _latestReload
+    if (_isEmpty(folderId)) await refreshFolderCounts(repoId)
+}
+
+/**
  * The reloads and the count refreshes ask alike, so a refresh never patches counts of another
  * scope into the rows. `triaged=true` only where triaged assets are in scope, never a null.
  */
@@ -151,10 +163,14 @@ function _renderTree(treeData, repoId) {
  */
 function _patchAssetCounts(folder) {
     if (!folder.isRoot) {
-        const el = document.getElementById(`folder-count-${folder.id}`)
-        if (!el) return false
+        const folderEl = document.getElementById(`folder-${folder.id}`)
+        if (!folderEl) return false
 
-        setAssetCount(el, folder.numOfAssets)
+        folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
+        setAssetCount(
+            document.getElementById(`folder-count-${folder.id}`),
+            folder.numOfAssets,
+        )
     }
 
     return folder.children.every(_patchAssetCounts)
@@ -280,6 +296,7 @@ function _renderFolderNode(folder, repoId, depth) {
     folderEl.classList.add("folder")
     folderEl.id = `folder-${folder.id}`
     folderEl.setAttribute(Const.attributes.numOfChildren, folder.numOfChildren)
+    folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
     folderEl.setAttribute(Const.attributes.folderId, folder.id)
     folderEl.setAttribute(Const.attributes.parentFolderId, folder.parentId)
     folderEl.style.setProperty("--depth", depth)
@@ -431,8 +448,9 @@ function _makeSearchTrigger(el, folderId) {
 
 /**
  * The folder's ⋯ menu cell. The trigger ID is stable across rebuilds, since folder dialogs return
- * focus to it. Search here is offered to every account but not on the root, which is no filter;
- * the folder's actions follow, and a menu with no action is the empty cell.
+ * focus to it. Search here is offered to every account but not on the root, which is no filter, and
+ * is disabled while the folder is empty, where it could find nothing; the folder's actions follow,
+ * and a menu with no action is the empty cell.
  */
 function _buildMenuCtrl(folder, repoId, folderName) {
     const searchHere = folder.isRoot
@@ -441,13 +459,15 @@ function _buildMenuCtrl(folder, repoId, folderName) {
               {
                   label: "Search here",
                   run: () => openSearchPanel({ folderId: folder.id }),
+                  isDisabled: () => _isEmpty(folder.id),
               },
           ]
     const folderActions = _folderActions(folder).map(
-        ({ label, dialog, vals }) => ({
+        ({ label, dialog, vals, isDisabled }) => ({
             label,
             url: `/htmx/folder/r/${repoId}/dialogs/${dialog}`,
             vals,
+            isDisabled,
         }),
     )
     const separator =
@@ -470,7 +490,15 @@ function _buildMenuCtrl(folder, repoId, folderName) {
     })
 }
 
-/** The folder's actions the account holds the Permissions of: all need Organize */
+/** As the tree last counted it, which can be other than the tree the menu was built from */
+function _isEmpty(folderId) {
+    return Folder.find(folderId)?.isEmpty() ?? false
+}
+
+/**
+ * The folder's actions: all of them need Organize. Delete is there without Recycle too, which it takes
+ * while the folder is not empty, and is disabled then.
+ */
 function _folderActions(folder) {
     if (!context.holds(Const.permission.organize)) {
         return []
@@ -491,17 +519,16 @@ function _folderActions(folder) {
             dialog: "rename-folder",
             vals: { id: folder.id },
         })
-        // Deleting recycles the assets in the folder and its subfolders, which takes Recycle
-        if (
-            folder.numOfAssets === 0 ||
-            context.holds(Const.permission.recycle)
-        ) {
-            actions.push({
-                label: "Delete",
-                dialog: "delete-folder",
-                vals: { id: folder.id },
-            })
-        }
+        // Deleting recycles the assets in the folder and its subfolders: without Recycle, only an empty
+        // folder can be deleted
+        actions.push({
+            label: "Delete",
+            dialog: "delete-folder",
+            vals: { id: folder.id },
+            isDisabled: () =>
+                !context.holds(Const.permission.recycle) &&
+                !_isEmpty(folder.id),
+        })
     }
 
     return actions

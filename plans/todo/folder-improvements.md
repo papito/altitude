@@ -39,6 +39,7 @@ Those marked **Confirmed** are settled. Each other one is the recommended answer
 | D6 | 2 | Disabled how? | The option stays in its place, dimmed, and can be neither clicked nor focused. No text says why: the row shows no count. |
 | D7 | 2 | A Guest's folder menu is Search here alone. | It still opens, on the one disabled option, so every folder's row looks the same to them. |
 | D14 | 2 | Delete goes stale in the same menu (**Delete has the same fault**). Is it fixed here? | **Confirmed.** Yes, by the same check. |
+| D22 | 2 | Does the advanced search offer a folder or a Location with no assets? | **Confirmed**, added during the work. No: its Folder and Locations fields offer those a search in the picked Search in would find something of, as its People field does. The fields that pick a destination folder still offer every folder (**The advanced search's options**). |
 | D8 | 3 | Can "Add multiple" be clicked again for more? | **Confirmed.** No. The link goes once clicked, so a dialog adds 5 folders at most. |
 | D9 | 3 | One of the names is refused. | **Nothing is added.** The dialog stays with everything typed, and every refused name has its reason under its own field, not only the first. |
 | D10 | 3 | Two fields hold the same name. | The later one is refused, the first is not. Names are the same by the Name key, as they are in a folder: "Beach" and "BEACH" are one name. |
@@ -217,6 +218,15 @@ The count the row shows (`numOfAssets`), which takes in every folder below and l
 Enabling the option in that last case would need a second count from the server for each folder, and would offer a search
 that opens on Library and finds nothing until Search in is changed.
 
+### The advanced search's options
+
+The panel's Folder and Locations fields follow the same thought: what a search can find nothing of is not offered. The server
+counts by the panel's Search in, as it does for People, so a folder of triaged assets alone is offered under Triage and All and
+not under Library. A folder counts the assets of every folder below it. One already chosen keeps its chip.
+
+The Import page's destinations and the Watch folder form ask the same route for their folders, and an empty folder is a good
+destination. So a field that picks a destination says so in its request, and is offered every folder it is offered today.
+
 ### Changes
 
 7. **The folder model says whether it is empty** (`js/models/folder.js`): `isEmpty()`, from the row's count as it stands.
@@ -238,6 +248,13 @@ that opens on Library and finds nothing until Search in is changed.
     states**, and **Controls follow Permissions**, where a Guest's menu on an empty folder is named and Delete's rule
     changes from absent to disabled.
     `docs/test-coverage.md`: the tests below.
+
+Added during the work:
+
+30. **The options with nothing to find are left out** (`SearchService.folderOptions` and `locationOptions`,
+    `SearchPanelController`), by the assets the request's `view` and `triaged` put in scope. A request for a destination folder
+    carries a parameter that says so, which the upload sections and the Watch folder form send, and leaves no folder out for
+    being empty.
 
 ### Tests
 

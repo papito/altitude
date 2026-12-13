@@ -17,9 +17,12 @@ export function buildNoMenuCell() {
  * An action requests its dialog into the popover dialog host (`url`, `vals`, and `liveVals`, a
  * function of the values read as the request is made), anchored to the trigger, or runs a script
  * (`run`), which closes the menu by opening a popover of its own;
- * `{ separator: true }` is a rule. `triggerId` and `panelId` must be stable across rebuilds: focus
- * is restored by ID, and the dialogs return focus to the trigger. The cell is the component's root,
- * so the panel is never a DOM child of another entity's panel (see `contextMenu`).
+ * `{ separator: true }` is a rule. `isDisabled`, a function, says whether the action is disabled. It is
+ * asked each time the menu opens, so the answer is right however long ago the menu was built, and what
+ * changes it needs no knowledge of menus. An action without one is never disabled. `triggerId` and
+ * `panelId` must be stable across rebuilds: focus is restored by ID, and the dialogs return focus to the
+ * trigger. The cell is the component's root, so the panel is never a DOM child of another entity's panel
+ * (see `contextMenu`).
  */
 export function buildContextMenuCtrl({
     triggerId,
@@ -42,7 +45,9 @@ export function buildContextMenuCtrl({
 
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"
-    actions.forEach(({ label, url, vals, liveVals, run, separator }) => {
+    actions.forEach((action) => {
+        const { label, url, vals, liveVals, run, isDisabled, separator } =
+            action
         if (separator) {
             actionsEl.appendChild(document.createElement("hr"))
             return
@@ -58,6 +63,14 @@ export function buildContextMenuCtrl({
                 vals,
                 liveVals,
                 anchorId: triggerId,
+            })
+        }
+        if (isDisabled) {
+            // Ahead of the component, which focuses an action that is not disabled once the panel shows
+            panelEl.addEventListener("beforetoggle", (event) => {
+                if (event.newState === "open") {
+                    actionEl.disabled = isDisabled()
+                }
             })
         }
         actionEl.textContent = label

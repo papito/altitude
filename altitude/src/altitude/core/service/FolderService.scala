@@ -16,6 +16,7 @@ import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FolderDao
+import altitude.core.models.CountedAssets
 import altitude.core.models.Folder
 import altitude.core.util.NameKey
 import altitude.core.util.Query
@@ -300,7 +301,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
       // Assets in recycled folders never surface here: deleting a folder recycles its assets in the same transaction, and no move
       // or import puts a live asset under a folder in the Trash (each takes the tree's turn and refuses such a destination)
-      val directCounts = app.service.search.countByFolder(withTriaged = showTriaged)
+      val directCounts = app.service.search.countByFolder(CountedAssets.inBrowse(showTriaged))
 
       assembleTree(rootFolder, childrenByParentId, directCounts, showTriaged)
     }

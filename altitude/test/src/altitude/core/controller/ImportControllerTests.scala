@@ -13,6 +13,7 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
@@ -375,7 +376,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page's destination folder fields are never offered a Triaged folder") {
+  test("The Import page's destination folder fields are offered every folder, an empty one too, but a Triaged one") {
 
     /**
      * Setup:
@@ -385,8 +386,9 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * Each upload section's destination field names the folder options route and no form input to send with it. Asked as the
-     * field asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
+     * Each upload section's destination field names the folder options route asked for a destination, and no form input to send
+     * with it. Asked as the field asks it, with the typed text alone added, the route offers Scans, which holds nothing, and no
+     * other, also for text that names Drafts or Inbox.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
     val folders = testApp.service.folder
@@ -396,9 +398,9 @@ object ImportControllerTests {
 
     withServer(App) {
       host =>
-        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
         val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
-        s"""data-options-url="$optionsUrl"""".r.findAllIn(page).size shouldBe 2
+        Pattern.quote(s"""data-options-url="$optionsUrl"""").r.findAllIn(page).size shouldBe 2
         (page should not).include("data-options-params")
 
         def offered(typed: String): List[String] = {

@@ -34,6 +34,7 @@ import altitude.core.models.ImageQuality
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
 import altitude.core.models.ImportOutcome
+import altitude.core.models.Location
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
@@ -334,6 +335,17 @@ class TestContext(val testApp: Altitude) {
     val completed = testApp.service.library.completeImport(testApp.service.library.persistAndIndex(asset))
     assets = assets ::: completed :: Nil
     completed
+  }
+
+  /** [[insertAsset]] into the folder */
+  def insertAssetIn(folder: Folder, isTriaged: Boolean = false, repository: Option[Repository] = None): Asset =
+    insertAsset(makeAsset(repository = repository, folder = Some(folder), isTriaged = isTriaged))
+
+  /** [[insertAsset]] into the Location, and into no folder that is listed: the root folder, or none when triaged */
+  def insertAssetAt(location: Location, isTriaged: Boolean = false, repository: Option[Repository] = None): Asset = {
+    val asset = insertAsset(makeAsset(repository = repository, isTriaged = isTriaged))
+    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    asset
   }
 
   /** Rewrites an asset's capture time (camera wall-clock) and import time (an instant) in each engine's storage form */

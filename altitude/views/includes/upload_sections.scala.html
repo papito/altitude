@@ -13,8 +13,9 @@
    the root takes every `dragover` and `drop` of the window, so a file dropped beside a zone does not open in the tab.
 
    The destination option is rendered for a holder of Organize alone; without it both sections upload to Triage. Its
-   folder field sits in an element of the advanced search panel's class because its rules are scoped by it. The option
-   and its field take no change while an upload runs. *@
+   folder field sits in an element of the advanced search panel's class because its rules are scoped by it, and says in
+   its options' URL that it picks a destination, so an empty folder is an option. The option and its field take no
+   change while an upload runs. *@
 
 
 @* One section; `kind` is the component's name for it (`file` or `folder`), `sorted` the label of the option's second
@@ -40,7 +41,7 @@
             <button type="button" aria-pressed="false" :aria-pressed="isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', true)">@sorted</button>
         </div>
         <div class="search-panel destination" x-show="isSorting('@kind')" style="display: none" :inert="isBusy" x-on:change="onDestination($event, '@kind')">
-            @includes.html.filter_combobox(s"${kind}UploadDestination", "into", Api.Field.Import.DEST_FOLDER_ID, Urls.Search.folderOptions(), "folder", "choose a folder", Nil)(Html(""))
+            @includes.html.filter_combobox(s"${kind}UploadDestination", "into", Api.Field.Import.DEST_FOLDER_ID, Urls.withQuery(Urls.Search.folderOptions(), Api.Field.Search.PICKS_DESTINATION -> "true"), "folder", "choose a folder", Nil)(Html(""))
             <div class="error" role="alert" x-show="lacksDestination('@kind')" style="display: none">Choose the folder to sort into</div>
             @mapping
         </div>

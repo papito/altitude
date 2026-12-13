@@ -156,38 +156,58 @@ class SearchService(val app: Altitude):
       query.withFolderIds(allFolderIds)
 
   /**
-   * The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one, and a
-   * Triaged folder only when `showTriaged` asks for them ([[listed]]). A folder below a Triaged folder is one too, by the
-   * invariant, so leaving each out by its own flag leaves out every folder below it.
+   * The folders to search in offered for the typed text, each by its path, in folder-tree order: those a search finds one of the
+   * `counted` assets in, whether the folder holds it or one below it does. A Triaged folder holds no sorted asset, by the
+   * invariant, so it is offered only where triaged ones are counted.
    */
-  def folderOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
-    txManager.asReadOnly {
-      val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
-      // Over every folder: a Triaged folder's path can go through folders of Browse
-      val path = folderPaths(folders)
-      offered(listed(folders, showTriaged), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
-    }
+  def folderOptions(typed: String, counted: CountedAssets): List[NamedPath] =
+    foldersOffered(typed)(holding(_, counted))
 
   /**
-   * The Locations offered for the typed text, by their own names, each with its Category's name before its own; a Triaged
-   * Location only when `showTriaged` asks for them ([[listed]]). Categories are not offered, and text naming one offers none of
-   * its Locations.
+   * The folders offered for the typed text as the destination of an import, each by its path, in folder-tree order: every one,
+   * since an empty folder is as good a destination, but the Triaged folders
    */
-  def locationOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
+  def destinationOptions(typed: String): List[NamedPath] =
+    foldersOffered(typed)(_.filterNot(_.isTriaged))
+
+  /** Of the folders `among` leaves, never the root or a recycled one, those offered for the typed text, each by its path */
+  private def foldersOffered(typed: String)(among: Seq[SearchName] => Seq[SearchName]): List[NamedPath] =
+    txManager.asReadOnly {
+      val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
+      // Over every folder: the path of one offered can go through folders that are not
+      val path = folderPaths(folders)
+      offered(among(folders), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
+    }
+
+  /** Those of the folders that hold one of the `counted` assets, themselves or in a folder below them */
+  private def holding(folders: Seq[SearchName], counted: CountedAssets): Seq[SearchName] =
+    val parents = folders.flatMap(folder => folder.parentId.map(folder.id -> _)).toMap
+
+    /** With the folder and every one above it, up to the root, which is no name, or to one found already with those above it */
+    @tailrec def withAncestors(found: Set[String], id: String): Set[String] =
+      parents.get(id) match
+        case Some(parentId) if !found.contains(id) => withAncestors(found + id, parentId)
+        case _ => found
+
+    val holders = searchDao.countByFolder(counted).keys.foldLeft(Set.empty[String])(withAncestors)
+    folders.filter(folder => holders.contains(folder.id))
+
+  /**
+   * The Locations offered for the typed text, by their own names, each with its Category's name before its own: those a search
+   * finds one of the `counted` assets in, so a Triaged Location only where triaged ones are counted. Categories are not offered,
+   * and text naming one offers none of its Locations.
+   */
+  def locationOptions(typed: String, counted: CountedAssets): List[NamedPath] =
     txManager.asReadOnly {
       val names = searchDao.searchNames(Set(SearchSource.Location, SearchSource.Category))
       val categories = names(SearchSource.Category).map(category => category.id -> category.name).toMap
-      offered(listed(names(SearchSource.Location), showTriaged), typed)(location => List(location.name)).map(
+      // The map's read of the Locations that hold a match: each has a pin, so the whole map has them all
+      val view = new SearchQuery(params = SearchQuery.viewOf(counted))
+      val holders = searchDao.mapLocations(view, BoundingBox.WORLD).map(_.id).toSet
+      val locations = names(SearchSource.Location).filter(location => holders.contains(location.id))
+      offered(locations, typed)(location => List(location.name)).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
-
-  /**
-   * The candidates a list of options offers a person: the Triaged folders and Triaged Locations among them only with
-   * `showTriaged`, which a caller sets only where triaged assets are in scope. A Search text resolves against them all
-   * ([[resolveText]]).
-   */
-  private def listed(names: Seq[SearchName], showTriaged: Boolean): Seq[SearchName] =
-    if showTriaged then names else names.filterNot(_.isTriaged)
 
   /**
    * The people offered for the typed text, by name: those a Search text resolves names against, each with the number of `counted`
@@ -577,9 +597,9 @@ class SearchService(val app: Altitude):
       s"Read the Triage to-dos of ${todos.size} of ${assetIds.size} matching assets in ${System.currentTimeMillis - started}ms")
     todos
 
-  def countByFolder(withTriaged: Boolean): Map[String, Int] =
+  def countByFolder(counted: CountedAssets): Map[String, Int] =
     txManager.asReadOnly {
-      searchDao.countByFolder(withTriaged)
+      searchDao.countByFolder(counted)
     }
 
   def cappedCount(query: SearchQuery): Int =

@@ -233,6 +233,8 @@ object Api:
       val LAYOUT = "layout"
       val VIEW = "view"
       val TRIAGED = "triaged"
+      // Of a request for the folder options: the field picks a destination folder, not a folder to search in
+      val PICKS_DESTINATION = "picksDestination"
       val SORT = "sort"
       val IS_CONTINUOUS_SCROLL = "isContinuousScroll"
       val GROUP_BY = "groupBy"

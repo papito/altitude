@@ -154,6 +154,9 @@ export const Const = {
         loupeLevel: "data-level",
         isRoot: "data-is-root",
         numOfChildren: "data-num-of-children",
+        // On a folder tree node other than the root's: the assets in the folder and in those below it, as
+        // the tree last counted them
+        numOfAssets: "data-num-of-assets",
         parentFolderId: "data-parent-folder-id",
         folderId: "data-folder-id",
         albumId: "data-album-id",

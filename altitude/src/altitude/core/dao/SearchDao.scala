@@ -1,6 +1,7 @@
 package altitude.core.dao
 
 import altitude.core.models.Asset
+import altitude.core.models.CountedAssets
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapLocation
@@ -56,11 +57,8 @@ trait SearchDao:
   /** The ID of every asset the query matches, however many: the assets `count` counts, with no cap, page or order */
   def matchingIds(query: SearchQuery): Set[String]
 
-  /**
-   * Folder ID to how many assets of the repository view it holds itself, its subfolders' left out: the sorted ones, and the
-   * triaged ones too only `withTriaged`, as Browse finds them with "Show triaged items" off or on. A folder with none is absent.
-   */
-  def countByFolder(withTriaged: Boolean): Map[String, Int]
+  /** Folder ID to how many of the `counted` assets it holds itself, its subfolders' left out. A folder with none is absent. */
+  def countByFolder(counted: CountedAssets): Map[String, Int]
 
   /** The plotted points in the box, aggregated into square cells of `cellDegrees` */
   def mapCells(query: SearchQuery, bbox: BoundingBox, cellDegrees: Double): List[MapCell]

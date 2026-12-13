@@ -493,12 +493,12 @@ function mountMenuSpecimens() {
             ariaLabel: "Actions for the sample row",
             entityAttr: "data-style-guide-specimen",
             entityId: "sample",
-            // A folder's shape: Search here, a rule, then the dialogs
+            // A folder's shape: Search here, a rule, then the dialogs, the last one disabled
             actions: [
                 { label: "Search here", run: () => openSearchPanel() },
                 { separator: true },
                 { label: "Rename", url },
-                { label: "Delete", url },
+                { label: "Delete", url, isDisabled: () => true },
             ],
         }),
     )

@@ -20,6 +20,9 @@ const OPEN_MENU_SELECTOR = ".context-menu:popover-open"
 // A menu's actions: its buttons, and a choice menu's links to another page
 const ACTION_SELECTOR = ".actions :is(button, a[href])"
 
+// The keys a menu takes, which scroll what is around it otherwise
+const MENU_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", " "]
+
 /** The trigger of `panel`, whatever it shows: the button in the same menu cell that targets it. */
 export function getContextMenuTrigger(panel) {
     return panel.parentElement?.querySelector(`[popovertarget="${panel.id}"]`)
@@ -107,11 +110,25 @@ export function contextMenu() {
             ).filter((actionEl) => !actionEl.disabled)
         },
 
+        /** As in a Guest's menu of an empty folder. Not View settings, which has no actions at all */
+        isAllDisabled() {
+            return (
+                this.actions().length === 0 &&
+                this.$refs.panel.querySelector(ACTION_SELECTOR) !== null
+            )
+        },
+
         /**
-         * Focuses the current choice, else the first action. View settings has no actions and keeps
-         * the focus its dialog hydrator gives.
+         * Focuses the current choice, else the first action, else, with all of them disabled, the panel,
+         * so that the menu has the keys. View settings has no actions and keeps the focus its dialog
+         * hydrator gives.
          */
         focusInitialAction() {
+            if (this.isAllDisabled()) {
+                this.$refs.panel.focus()
+                return
+            }
+
             const actions = this.actions()
             const checked = actions.find(
                 (actionEl) => actionEl.getAttribute("aria-checked") === "true",
@@ -122,9 +139,18 @@ export function contextMenu() {
 
         /**
          * Arrows move through the actions, wrapping; Home and End jump to the ends. A link natively
-         * takes only Enter, so Space follows it too, letting either key pick any option.
+         * takes only Enter, so Space follows it too, letting either key pick any option. With every
+         * action disabled the keys do nothing: left to the browser they would scroll the list the menu
+         * is in, which closes it.
          */
         handleKeydown(event) {
+            if (this.isAllDisabled()) {
+                if (MENU_KEYS.includes(event.key)) {
+                    event.preventDefault()
+                }
+                return
+            }
+
             const actions = this.actions()
             if (actions.length === 0) {
                 return

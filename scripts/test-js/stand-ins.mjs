@@ -13,6 +13,7 @@
 export function standInForBrowser({ page = {}, http = {} } = {}) {
     globalThis.window = globalThis
     globalThis.Element = class {}
+    globalThis.Document = class {}
     globalThis.MutationObserver = class {
         observe() {}
         disconnect() {}

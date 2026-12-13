@@ -748,7 +748,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def getListedInBuckets(buckets: Set[String], showTriaged: Boolean): ListedPeople =
     txManager.asReadOnly {
       val people = dao.getInBuckets(buckets)
-      val listed = listedOf(people, if showTriaged then CountedAssets.All else CountedAssets.Sorted)
+      val listed = listedOf(people, CountedAssets.inBrowse(showTriaged))
       ListedPeople(listed, leftOffByTriage = people.nonEmpty && listed.isEmpty)
     }
 

@@ -183,7 +183,7 @@ No behavior changes in this group: `WatchFolderServiceTests` stays as it is and 
     reuse a folder of the other kind and flags the folders it adds. *Why:* a folder is found by name alone today, so
     an upload that keeps its folder structure would sort files into an External folder of the same name.
 11. **Lists of destinations leave External folders out.** The Move to folder dialog's tree, in both its forms, and the
-    folder options the Import page and the Watch folder form ask for, which say so with a parameter of their own. The
+    folder options the Import page and the Watch folder form ask for, which already say that they pick a destination. The
     search panel's Folder filter still offers them. *Why:* D4; the two pickers share one route with that filter.
 12. **The tree's JSON carries the External folder.** Every row of one names it; its top row adds the state, and
     neither the path nor a reason. *Why:* D6, D13; Guests read the tree.

@@ -3,6 +3,7 @@ package altitude.core.util
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.models.CountedAssets
 import altitude.core.models.SceneEmbedding
 
 case class SearchSort(field: String, direction: SortDirection):
@@ -211,3 +212,9 @@ object SearchQuery:
    */
   def repositoryView(withTriaged: Boolean): Map[String, Any] =
     Map(FieldConst.Asset.IS_RECYCLED -> false) ++ Option.unless(withTriaged)(FieldConst.Asset.IS_TRIAGED -> false)
+
+  /** The flags of the view that shows the `counted` assets and no other */
+  def viewOf(counted: CountedAssets): Map[String, Any] = counted match
+    case CountedAssets.Sorted => repositoryView(withTriaged = false)
+    case CountedAssets.Triaged => TRIAGE_VIEW
+    case CountedAssets.All => repositoryView(withTriaged = true)

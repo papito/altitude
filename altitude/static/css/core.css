@@ -1398,8 +1398,14 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     content: "✓";
 }
 
-.context-menu .actions :is(button, a):hover {
+.context-menu .actions :is(button, a):hover:not(:disabled) {
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+/* Dimmed by its color: at an opacity the line above it, the menu's own, would fade with it */
+.context-menu .actions button:disabled {
+    color: hsl(from currentColor h s l / 0.5);
+    cursor: default;
 }
 
 .context-menu .actions :is(button, a) + :is(button, a) {

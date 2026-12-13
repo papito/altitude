@@ -30,6 +30,7 @@ import altitude.core.ValidationException
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
+import altitude.core.models.CountedAssets
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
 import altitude.core.models.Repository
@@ -1398,33 +1399,37 @@ import altitude.core.util.NameKey
     counts(rootFolderId) shouldEqual 0
   }
 
-  test("Folder counts are read from the capture-day index alone", Slow) {
+  test("Folder counts are read from a capture-day index alone", Slow) {
 
     /**
      * Setup:
      *
-     * The folder-count statement, of the sorted assets alone and with the triaged ones, explained over an asset seeded into 5,000
-     * copies across 500 folders, rolled back afterwards.
+     * The folder-count statement, of the sorted assets, of those and the triaged ones, and of the triaged ones alone, explained
+     * over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
      *
      * Assertions:
      *
-     * Each plan reads `asset_search_date_taken`, which carries the folder and the triage flag, and never the table: an index-only
-     * scan on PostgreSQL, a covering index on SQLite.
+     * The first two read `asset_search_date_taken`, which carries the folder and the triage flag, and the third the partial index
+     * of the triaged assets that carries the folder, `asset_triage_date_taken`. None reads the table: an index-only scan on
+     * PostgreSQL, a covering index on SQLite.
      */
     val folder: Folder = testApp.service.folder.add("Trips")
     val template = testContext.persistAsset(folder = Some(folder))
     val engine = searchDialect
-    def counts(withTriaged: Boolean) =
-      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, withTriaged), engine.dialect)
+    def counts(counted: CountedAssets) =
+      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, counted), engine.dialect)
         .withCompleteQuery(false)
+    val indexes = List(
+      CountedAssets.Sorted -> "asset_search_date_taken",
+      CountedAssets.All -> "asset_search_date_taken",
+      CountedAssets.Triaged -> "asset_triage_date_taken")
 
     val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500)) {
-      List(false, true).map(withTriaged => indexOnlyPlanOf(counts(withTriaged), "asset"))
+      indexes.map((counted, _) => indexOnlyPlanOf(counts(counted), "asset"))
     }
 
-    for (plan <- plans) withClue(plan) {
-      if (isPostgres) plan should include("Index Only Scan using asset_search_date_taken")
-      else plan should include("USING COVERING INDEX asset_search_date_taken")
+    for (((counted, index), plan) <- indexes.zip(plans)) withClue(s"$counted: $plan") {
+      plan should include(if (isPostgres) s"Index Only Scan using $index" else s"USING COVERING INDEX $index")
     }
   }
 

@@ -331,7 +331,7 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
-  test("The Watch folder dialog's destination folder field is never offered a Triaged folder") {
+  test("The Watch folder dialog's destination folder field is offered every folder, an empty one too, but a Triaged one") {
 
     /**
      * Setup:
@@ -341,8 +341,9 @@ import altitude.core.models.WatchFolderSpec
      *
      * Assertions:
      *
-     * The Add dialog's destination field names the folder options route and no form input to send with it. Asked as the field
-     * asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
+     * The Add dialog's destination field names the folder options route asked for a destination, and no form input to send with
+     * it. Asked as the field asks it, with the typed text alone added, the route offers Scans, which holds nothing, and no other,
+     * also for text that names Drafts or Inbox.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val folders = testApp.service.folder
@@ -352,13 +353,13 @@ import altitude.core.models.WatchFolderSpec
 
     withServer(App) {
       host =>
-        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
         val dialog = get(route(host, repoId, "dialogs/add")).text()
         dialog should include(s"""data-options-url="$optionsUrl"""")
         (dialog should not).include("data-options-params")
 
         def offered(typed: String): List[String] = {
-          val options = get(s"$host$optionsUrl?${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
+          val options = get(s"$host$optionsUrl&${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
           """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
         }
         offered("") shouldBe List("Scans")
