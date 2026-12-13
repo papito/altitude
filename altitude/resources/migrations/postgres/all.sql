@@ -17,16 +17,30 @@ CREATE EXTENSION IF NOT EXISTS vector;
 -- are single columns: a person's cover, an Import file's asset and an Import's Watch folder.
 
 CREATE TABLE _core (
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  -- When the row was last updated, whatever the update set, but on asset (its trigger names its columns); NULL until the first.
+  -- Only the table's own trigger writes it
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
+
+-- Stamps updated_at. A table that inherits the column does not inherit a trigger, so each table has its own, <table>_updated_at.
+-- The clock's time, not now(): that is the transaction's start, which may be before a created_at the app bound during it.
+CREATE FUNCTION set_updated_at() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.updated_at = clock_timestamp();
+  RETURN NEW;
+END $$;
 
 CREATE TABLE system (
   id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1), -- the one and only row: the key rejects a second, the check pins its id
   version INT NOT NULL,
   is_initialized BOOL NOT NULL DEFAULT FALSE,
   -- The HMAC-SHA256 key of signed content URLs (Base64 of 32 random bytes), stored so a signed URL survives a restart
-  signing_key CHAR(44)
+  signing_key CHAR(44),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
+
+CREATE TRIGGER system_updated_at BEFORE UPDATE ON system FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- Version 0 until the migration stamps the current one (Altitude.schemaVersion) in the script's transaction
 INSERT INTO system (version, is_initialized) VALUES (0, False);
@@ -35,8 +49,11 @@ INSERT INTO system (version, is_initialized) VALUES (0, False);
 CREATE TABLE setting (
   name TEXT COLLATE "C" NOT NULL PRIMARY KEY,
   value TEXT NOT NULL,
-  default_value TEXT NOT NULL
+  default_value TEXT NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
+
+CREATE TRIGGER setting_updated_at BEFORE UPDATE ON setting FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 INSERT INTO setting (name, value, default_value) VALUES
   ('face.yunet.confidence_threshold', '0.85', '0.85'),
@@ -98,11 +115,10 @@ CREATE TABLE account (
   -- The account that created this one; NULL for the setup Admin, and once the creator is deleted
   created_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
   last_login_at TIMESTAMP WITH TIME ZONE,
-  last_active_repo_id CHAR(36) COLLATE "C",
-  -- The last account change (an Admin's edit, a deactivation or reactivation, a password change); a login and the last active
-  -- Library are none
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
+  last_active_repo_id CHAR(36) COLLATE "C"
 ) INHERITS (_core);
+
+CREATE TRIGGER account_updated_at BEFORE UPDATE ON account FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- One account per email address and per username, in any case or Unicode form; a login compares the key column
 CREATE UNIQUE INDEX account_01 ON account (email_key);
@@ -120,6 +136,8 @@ CREATE TABLE repository (
   file_store_config jsonb NOT NULL
 ) INHERITS (_core);
 
+CREATE TRIGGER repository_updated_at BEFORE UPDATE ON repository FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- A Library's name is unique instance-wide under its name key (Repository.nameKey, folded in Scala as account's keys are)
 CREATE UNIQUE INDEX repository_01 ON repository (name_key);
 
@@ -129,9 +147,12 @@ CREATE TABLE repository_grant (
   account_id CHAR(36) COLLATE "C" NOT NULL REFERENCES account (id) ON DELETE CASCADE,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   permissions INT NOT NULL DEFAULT 0 CHECK (permissions >= 0),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
   -- An account's grants, the lookup of a login and of the gate, and one row per pair
   PRIMARY KEY (account_id, repository_id)
 );
+
+CREATE TRIGGER repository_grant_updated_at BEFORE UPDATE ON repository_grant FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A Library's grants, and the cascade from a deleted Library
 CREATE INDEX repository_grant_01 ON repository_grant (repository_id);
@@ -144,9 +165,10 @@ CREATE TABLE audit_event (
   actor jsonb,
   target jsonb,
   detail jsonb,
-  client_ip TEXT,
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
-);
+  client_ip TEXT
+) INHERITS (_core);
+
+CREATE TRIGGER audit_event_updated_at BEFORE UPDATE ON audit_event FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX audit_event_01 ON audit_event (created_at);
 
@@ -154,8 +176,11 @@ CREATE TABLE stats (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   -- In code point order, as StatsService writes the rows and StatDao.reconcile locks them
   dimension VARCHAR(60) COLLATE "C" NOT NULL,
-  dim_val BIGINT NOT NULL DEFAULT 0 CHECK (dim_val >= 0)
+  dim_val BIGINT NOT NULL DEFAULT 0 CHECK (dim_val >= 0),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
 );
+
+CREATE TRIGGER stats_updated_at BEFORE UPDATE ON stats FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE UNIQUE INDEX stats_01 ON stats (repository_id, dimension);
 
@@ -173,6 +198,8 @@ CREATE TABLE folder (
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, parent_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
+
+CREATE TRIGGER folder_updated_at BEFORE UPDATE ON folder FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A folder's name is unique among its siblings; it also lists a repository's folders
 CREATE UNIQUE INDEX folder_02 ON folder (repository_id, parent_id, name_key);
@@ -253,6 +280,14 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
+-- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
+-- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
+-- left out: an account's change would otherwise stamp everything it imported at once.
+CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
+  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- One live asset per content in a repository; the recycle bin may hold any number of copies of it
 CREATE UNIQUE INDEX asset_01 ON asset (repository_id, checksum) WHERE NOT is_recycled;
 -- Capture-day grouping: the camera date, then the raw timestamp, so a day range or day-count probe seeks directly and a
@@ -317,10 +352,10 @@ CREATE TABLE asset_edit (
   width INT NOT NULL,
   height INT NOT NULL,
   updated_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
-  -- When the Edit was last saved
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
+
+CREATE TRIGGER asset_edit_updated_at BEFORE UPDATE ON asset_edit FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- The startup requeue of the renders: the Edits whose edit version is not rendered
 CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS DISTINCT FROM edit_version;
@@ -349,6 +384,8 @@ CREATE TABLE person (
   is_bad_match BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE (id, repository_id)
 ) INHERITS (_core);
+
+CREATE TRIGGER person_updated_at BEFORE UPDATE ON person FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- The partial person indexes cover the live people, which every person query reads; a merged-away person keeps its name and
 -- cover face, which another person may take.
@@ -392,6 +429,8 @@ CREATE TABLE face (
   FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
 
+CREATE TRIGGER face_updated_at BEFORE UPDATE ON face FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- A person's cover, declared here because the face table names the person table. A single column: a composite key's SET NULL
 -- would clear the person's repository_id too. Every path that deletes a cover Face picks another cover first, so the delete
 -- action only backs that up.
@@ -415,6 +454,8 @@ CREATE TABLE metadata_field (
   UNIQUE (id, repository_id)
 ) INHERITS (_core);
 
+CREATE TRIGGER metadata_field_updated_at BEFORE UPDATE ON metadata_field FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 CREATE UNIQUE INDEX metadata_field_02 ON metadata_field (repository_id, name_key);
 
 CREATE TABLE album (
@@ -427,6 +468,8 @@ CREATE TABLE album (
   UNIQUE (id, repository_id)
 ) INHERITS (_core);
 
+CREATE TRIGGER album_updated_at BEFORE UPDATE ON album FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 CREATE UNIQUE INDEX album_01 ON album (repository_id, name_key);
 
 CREATE TABLE album_asset (
@@ -436,6 +479,8 @@ CREATE TABLE album_asset (
   FOREIGN KEY (repository_id, album_id) REFERENCES album (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
+
+CREATE TRIGGER album_asset_updated_at BEFORE UPDATE ON album_asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE UNIQUE INDEX album_asset_01 ON album_asset (album_id, asset_id);
 -- An asset's albums, read from the index alone: the purge cascade and the per-asset probes of Search text
@@ -466,6 +511,8 @@ CREATE TABLE location (
   FOREIGN KEY (repository_id, category_id) REFERENCES location (repository_id, id)
 ) INHERITS (_core);
 
+CREATE TRIGGER location_updated_at BEFORE UPDATE ON location FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 CREATE UNIQUE INDEX location_01 ON location (repository_id, name_key);
 -- A category's Locations: moving them to the top level, and the check that keeps a deleted category from orphaning one
 CREATE INDEX location_02 ON location (category_id, repository_id);
@@ -477,6 +524,8 @@ CREATE TABLE location_asset (
   FOREIGN KEY (repository_id, location_id) REFERENCES location (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
+
+CREATE TRIGGER location_asset_updated_at BEFORE UPDATE ON location_asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
@@ -490,9 +539,12 @@ CREATE TABLE metadata_parameter (
   field_value_num DECIMAL,
   field_value_bool BOOLEAN,
   field_value_dt TIMESTAMP WITH TIME ZONE,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, field_id) REFERENCES metadata_field (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER metadata_parameter_updated_at BEFORE UPDATE ON metadata_parameter FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- The purge cascade and clearing an asset's parameters
 CREATE INDEX metadata_parameter_01 ON metadata_parameter (asset_id);
@@ -505,8 +557,11 @@ CREATE TABLE search_document (
   asset_id CHAR(36) COLLATE "C" NOT NULL,
   body TEXT NOT NULL,
   tsv TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', body)) STORED,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER search_document_updated_at BEFORE UPDATE ON search_document FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- An asset has one document. Leading with the asset, it serves the purge cascade and the per-asset probes of Search text; the
 -- upsert's ON CONFLICT (repository_id, asset_id) still finds it, since a conflict target names a set of columns.
@@ -515,7 +570,7 @@ CREATE INDEX search_document_02 ON search_document USING gin (tsv);
 
 -- A directory on the server scanned for one Library, importing the files that arrive in it. Files are only copied out of it,
 -- and deleted from it when it deletes imported files.
-CREATE TABLE watch_folder (
+CREATE TABLE import_watch_folder (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -536,17 +591,17 @@ CREATE TABLE watch_folder (
   status_reason TEXT,
   -- When its directory was last walked; NULL until the first scan that finds it available
   last_scan_at TIMESTAMP WITH TIME ZONE,
-  -- When an edit, a pause or a resume, or a change of owner last wrote it; what a scan finds (its reason, its time) leaves it
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
   UNIQUE (id, repository_id),
   -- No delete action: a folder is recycled, never deleted on its own
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
 
+CREATE TRIGGER import_watch_folder_updated_at BEFORE UPDATE ON import_watch_folder FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- A Library's Watch folders: its list, and the cascade from a deleted Library
-CREATE INDEX watch_folder_01 ON watch_folder (repository_id);
+CREATE INDEX import_watch_folder_01 ON import_watch_folder (repository_id);
 -- An Admin's Watch folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
-CREATE INDEX watch_folder_02 ON watch_folder (account_id);
+CREATE INDEX import_watch_folder_02 ON import_watch_folder (account_id);
 
 -- A Watch folder's memory of a file, by its path: what the last scan saw and what became of it. A file is read once a scan
 -- finds the size and modified time a scan saw at least 5 seconds before, and not again while they stay.
@@ -567,8 +622,10 @@ CREATE TABLE watch_folder_file (
   -- When a scan last found the file, to the day (a scan moves it once it is a day old); an absent file is forgotten once this
   -- passes the retention period. For a file not read yet, when it was first seen as it is, from which its rest is counted
   last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES watch_folder (repository_id, id) ON DELETE CASCADE
+  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES import_watch_folder (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
+
+CREATE TRIGGER watch_folder_file_updated_at BEFORE UPDATE ON watch_folder_file FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A Watch folder's memory, which a scan reads whole, and a file of it by its path; the cascade from a removed Watch folder
 CREATE UNIQUE INDEX watch_folder_file_01 ON watch_folder_file (watch_folder_id, rel_path);
@@ -584,7 +641,7 @@ CREATE TABLE import (
   name TEXT,
   -- NULL for an upload, and once the Watch folder is removed (its Imports stay in the history). A single column: a composite
   -- key's SET NULL would clear repository_id too, so the code checks that the Watch folder is the Library's.
-  watch_folder_id CHAR(36) COLLATE "C" REFERENCES watch_folder (id) ON DELETE SET NULL,
+  watch_folder_id CHAR(36) COLLATE "C" REFERENCES import_watch_folder (id) ON DELETE SET NULL,
   -- The account that delivered it; NULL once that account is deleted
   account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
   -- The folder its files are sorted into; NULL = Triage
@@ -604,6 +661,8 @@ CREATE TABLE import (
   -- No delete action: a folder is recycled, never deleted on its own
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
+
+CREATE TRIGGER import_updated_at BEFORE UPDATE ON import FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A Library's Import history by age: the closed Imports of its listing, its count, and the prune past import.history.days
 CREATE INDEX import_01 ON import (repository_id, created_at);
@@ -635,6 +694,8 @@ CREATE TABLE import_file (
   size_bytes BIGINT NOT NULL,
   FOREIGN KEY (repository_id, import_id) REFERENCES import (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
+
+CREATE TRIGGER import_file_updated_at BEFORE UPDATE ON import_file FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- An Import's files by outcome, the pending ones a restart fails among them, and the cascade from a pruned Import
 CREATE INDEX import_file_01 ON import_file (import_id, outcome);

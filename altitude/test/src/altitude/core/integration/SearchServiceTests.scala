@@ -1968,7 +1968,7 @@ import altitude.core.util.*
     val plan = atScale(seed())(planOf(todos))
 
     val byId =
-      if (isPostgres) """Index (Only )?Scan using \w+ on asset asset0\b[^\n]*\n\s*Index Cond: \(id = ANY""".r
+      if (isPostgres) """Index (Only )?Scan using \w+ on asset asset0\b[^\n]*\n\s*Index Cond: \(+id = ANY""".r
       else """SEARCH asset0 USING (COVERING )?INDEX \w+ \(id=\?""".r
     withClue(plan) {
       byId.findFirstIn(plan).isDefined shouldBe true

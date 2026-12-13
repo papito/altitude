@@ -117,7 +117,7 @@ import altitude.core.util.SearchQuery
         Some(FieldConst.ImportFile.SIZE_BYTES)
       ),
       ScopedRow(
-        "watch_folder",
+        "import_watch_folder",
         testApp.DAO.watchFolder,
         FieldConst.ID -> watchFolder.persistedId,
         FieldConst.WatchFolder.NAME -> "changed"),
@@ -804,7 +804,7 @@ import altitude.core.util.SearchQuery
       "metadata_field" -> field.persistedId,
       "import" -> opened.persistedId,
       "import_file" -> importFile.persistedId,
-      "watch_folder" -> watchFolder.persistedId,
+      "import_watch_folder" -> watchFolder.persistedId,
       "watch_folder_file" -> watchFolderFile.persistedId
     )
   }
@@ -852,9 +852,12 @@ import altitude.core.util.SearchQuery
     foreignKey("UPDATE import SET dest_folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("import"))
     foreignKey(
       "UPDATE watch_folder_file SET watch_folder_id = ? WHERE id = ?",
-      idOf(repos, "watch_folder"),
+      idOf(repos, "import_watch_folder"),
       mine("watch_folder_file"))
-    foreignKey("UPDATE watch_folder SET dest_folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("watch_folder"))
+    foreignKey(
+      "UPDATE import_watch_folder SET dest_folder_id = ? WHERE id = ?",
+      idOf(repos, "folder"),
+      mine("import_watch_folder"))
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore

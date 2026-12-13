@@ -152,7 +152,7 @@ object TestContext {
     "search_document",
     "import",
     "import_file",
-    "watch_folder",
+    "import_watch_folder",
     "watch_folder_file",
     "asset_edit"
   )
@@ -338,13 +338,9 @@ class TestContext(val testApp: Altitude) {
 
   /** Rewrites an asset's capture time (camera wall-clock) and import time (an instant) in each engine's storage form */
   def setAssetDates(assetId: String, taken: Option[LocalDateTime], imported: OffsetDateTime): Unit = {
-    val (takenValue, importedValue): (Any, Any) = testApp.dataSourceType match {
-      case C.DbEngineName.SQLITE =>
-        (
-          taken.map(_.format(SqliteOverrides.DATETIME_FORMATTER)).orNull,
-          imported.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime.format(SqliteOverrides.DATETIME_FORMATTER))
-      case C.DbEngineName.POSTGRES => (taken.orNull, imported)
-      case _ => throw new IllegalArgumentException("Unsupported data source type")
+    val takenValue: Any = testApp.dataSourceType match {
+      case C.DbEngineName.SQLITE => taken.map(_.format(SqliteOverrides.DATETIME_FORMATTER)).orNull
+      case _ => taken.orNull
     }
 
     testApp.txManager.withTransaction {
@@ -352,11 +348,32 @@ class TestContext(val testApp: Altitude) {
         RequestContext.getConn,
         "UPDATE asset SET original_created_at = ?, created_at = ?, original_created_at_source = ? WHERE id = ?",
         takenValue.asInstanceOf[Object],
-        importedValue.asInstanceOf[Object],
+        storedInstant(imported),
         taken.map(_ => "exif_original").orNull,
         assetId
       )
     }
+  }
+
+  /**
+   * Rewrites when an asset was last updated, in each engine's storage form. The table's trigger leaves the value, since it stamps
+   * only a write of the columns it names.
+   */
+  def setAssetUpdatedAt(assetId: String, updated: OffsetDateTime): Unit =
+    testApp.txManager.withTransaction {
+      new QueryRunner().update(
+        RequestContext.getConn,
+        "UPDATE asset SET updated_at = ? WHERE id = ?",
+        storedInstant(updated),
+        assetId): Unit
+    }
+
+  /** An instant as a column of the engine stores it: UTC text on SQLite */
+  private def storedInstant(instant: OffsetDateTime): Object = testApp.dataSourceType match {
+    case C.DbEngineName.SQLITE =>
+      instant.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime.format(SqliteOverrides.DATETIME_FORMATTER)
+    case C.DbEngineName.POSTGRES => instant
+    case _ => throw new IllegalArgumentException("Unsupported data source type")
   }
 
   /** The context repository's Imports as the Import history lists them: the ones in progress first, then the newest first */

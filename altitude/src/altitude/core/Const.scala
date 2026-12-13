@@ -108,9 +108,11 @@ object Const:
     val SORT_FIELDS: Set[String] = Set(
       FieldConst.Asset.ORIGINAL_CREATED_AT,
       FieldConst.CREATED_AT,
+      FieldConst.UPDATED_AT,
       FieldConst.Asset.FILENAME,
       FieldConst.Asset.SIZE_BYTES,
-      FieldConst.Asset.AREA_SIZE)
+      FieldConst.Asset.AREA_SIZE
+    )
 
     // How well an asset matches the Search text, best first. The whole `sort` value, with no direction digit.
     val SORT_RELEVANCE = "relevance"
@@ -173,8 +175,8 @@ object Const:
     val REST_SECONDS = 5
     // The longest Watch folder path and file path under it, in UTF-8 bytes, that their unique indexes take on PostgreSQL. A btree
     // row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37 and its
-    // padding) and 4 on the path's length, leaving 2652 for `rel_path`; `watch_folder.path`'s index leaves 2692. The index's
-    // compression is no bound to rely on, so the cap leaves a margin below both.
+    // padding) and 4 on the path's length, leaving 2652 for `rel_path`; `import_watch_folder.path`'s index leaves 2692. The
+    // index's compression is no bound to rely on, so the cap leaves a margin below both.
     val MAX_PATH_BYTES = 2600
 
     // Why a Watch folder is paused, as its card shows it

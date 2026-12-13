@@ -83,7 +83,7 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
          SET ${FieldConst.User.EMAIL} = ?, ${FieldConst.User.EMAIL_KEY} = ?, ${FieldConst.User.USERNAME} = ?,
              ${FieldConst.User.USERNAME_KEY} = ?, ${FieldConst.User.NAME} = ?, ${FieldConst.User.ACCOUNT_TYPE} = ?,
              ${FieldConst.User.CAN_CREATE_LIBRARIES} = ?, ${FieldConst.User.GRANTS_NEW_LIBRARIES} = ?,
-             ${FieldConst.User.NEW_LIBRARY_PERMISSIONS} = ?, ${FieldConst.UPDATED_AT} = ?
+             ${FieldConst.User.NEW_LIBRARY_PERMISSIONS} = ?
        WHERE ${FieldConst.ID} = ?
     """
     updateByBySql(
@@ -98,18 +98,17 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
         nativeBool(account.canCreateLibraries),
         nativeBool(account.grantsNewLibraries),
         account.newLibraryPermissions.mask,
-        nativeUtcTimestamp(Util.utcNow),
         account.persistedId
       )
     )
 
   override def setActive(id: String, active: Boolean): Int =
-    val sql = s"UPDATE account SET ${FieldConst.User.IS_ACTIVE} = ?, ${FieldConst.UPDATED_AT} = ? WHERE ${FieldConst.ID} = ?"
-    updateByBySql(sql, List(nativeBool(active), nativeUtcTimestamp(Util.utcNow), id))
+    val sql = s"UPDATE account SET ${FieldConst.User.IS_ACTIVE} = ? WHERE ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(nativeBool(active), id))
 
   override def setPasswordHash(id: String, passwordHash: String): Int =
-    val sql = s"UPDATE account SET ${FieldConst.User.PASSWORD_HASH} = ?, ${FieldConst.UPDATED_AT} = ? WHERE ${FieldConst.ID} = ?"
-    updateByBySql(sql, List(passwordHash, nativeUtcTimestamp(Util.utcNow), id))
+    val sql = s"UPDATE account SET ${FieldConst.User.PASSWORD_HASH} = ? WHERE ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(passwordHash, id))
 
   override def recordLogin(id: String): Unit =
     val sql = s"UPDATE account SET ${FieldConst.User.LAST_LOGIN_AT} = ? WHERE ${FieldConst.ID} = ?"

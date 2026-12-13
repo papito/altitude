@@ -89,7 +89,7 @@ import altitude.core.util.Sha256
   // A bundle's database keeps every test's Libraries, so no Watch folder outlives its test: a scan of every Watch folder then
   // reads the test's own alone
   override def afterEach(): Unit =
-    try testApp.txManager.withTransaction(update("DELETE FROM watch_folder"))
+    try testApp.txManager.withTransaction(update("DELETE FROM import_watch_folder"))
     finally super.afterEach()
 
   private def eventually[T](f: => T): T =
@@ -894,7 +894,7 @@ import altitude.core.util.Sha256
     scanAndSettle(watchFolder)
 
     val first = testApp.txManager.withTransaction {
-      update("UPDATE watch_folder SET name = name WHERE id = ?", watchFolder.persistedId)
+      update("UPDATE import_watch_folder SET name = name WHERE id = ?", watchFolder.persistedId)
       val first = watchFolders.scan(watchFolder.persistedId)
       Await.result(watchFolders.scan(watchFolder.persistedId), 10.seconds) shouldBe ScanResult.NotStarted
       first.isCompleted shouldBe false
@@ -1060,7 +1060,7 @@ import altitude.core.util.Sha256
     image(dir, "a.png")
     val watchFolder = watch(dir)
     scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
-    def holdingTheRow: Unit = query("SELECT id FROM watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit
+    def holdingTheRow: Unit = query("SELECT id FROM import_watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit
 
     contend(first = holdingTheRow, second = watchFolders.retryFailed(watchFolder.persistedId): Unit)
     contend(first = holdingTheRow, second = watchFolders.forgetAbsent(30))
@@ -1096,7 +1096,8 @@ import altitude.core.util.Sha256
     image(dir, "new.png")
 
     val (result, failures) =
-      scanWhileHolding(watchFolder)(query("SELECT id FROM watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit)(
+      scanWhileHolding(watchFolder)(
+        query("SELECT id FROM import_watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit)(
         () => watchFolders.update(watchFolder.persistedId, WatchFolderSpec(watchFolder.name, dir.toString, None, true)): Unit)
 
     failures shouldBe List(None)
@@ -1280,7 +1281,7 @@ import altitude.core.util.Sha256
     switchContextUser(admin)
     testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
     testApp.txManager.withTransaction(
-      update("UPDATE watch_folder SET is_paused = FALSE, status_reason = NULL WHERE id = ?", watchFolder.persistedId))
+      update("UPDATE import_watch_folder SET is_paused = FALSE, status_reason = NULL WHERE id = ?", watchFolder.persistedId))
 
     val (result, _) =
       scanWhileHolding(watchFolder)(watchFolders.update(watchFolder.persistedId, WatchFolderSpec("Edited", dir.toString)): Unit)()
@@ -1311,11 +1312,11 @@ import altitude.core.util.Sha256
     switchContextUser(admin)
     testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
     testApp.txManager.withTransaction(
-      update("UPDATE watch_folder SET is_paused = FALSE, status_reason = NULL WHERE id = ?", watchFolder.persistedId))
+      update("UPDATE import_watch_folder SET is_paused = FALSE, status_reason = NULL WHERE id = ?", watchFolder.persistedId))
 
     val (result, _) = scanWhileHolding(watchFolder) {
       testApp.service.user.reactivate(admin.persistedId, owner.persistedId)
-      query("SELECT id FROM watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit
+      query("SELECT id FROM import_watch_folder WHERE id = ? FOR UPDATE", watchFolder.persistedId): Unit
     }()
 
     result shouldBe ScanResult.NotStarted
@@ -1970,7 +1971,7 @@ import altitude.core.util.Sha256
     val opened = users.openForEdit(editor.persistedId).state
 
     intercept[ForbiddenException] {
-      whileHolding(query("SELECT id FROM watch_folder WHERE id = ? FOR UPDATE", theirs.persistedId): Unit)(
+      whileHolding(query("SELECT id FROM import_watch_folder WHERE id = ? FOR UPDATE", theirs.persistedId): Unit)(
         () => users.update(demoter.persistedId, editor.copy(accountType = AccountType.User), grants, opened): Unit,
         () =>
           RequestContext.account.withValue(Some(editor)) {
@@ -2416,7 +2417,7 @@ import altitude.core.util.Sha256
     lastSeen("absent.png", 100)
     lastSeen("idle.png", 100)
     testApp.txManager.withTransaction {
-      update("UPDATE watch_folder SET last_scan_at = ? WHERE id = ?", daysAgo(100), idle.persistedId)
+      update("UPDATE import_watch_folder SET last_scan_at = ? WHERE id = ?", daysAgo(100), idle.persistedId)
     }
     // No rest let pass after the scan, so the last-found times stay the test's own
     scan(watchFolder)

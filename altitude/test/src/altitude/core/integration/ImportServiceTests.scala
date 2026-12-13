@@ -746,7 +746,7 @@ import altitude.core.util.SortKey
     query("SELECT count(*) AS n FROM import_file WHERE import_id = ?", anImport.persistedId).head("n").toString.toInt
   }
 
-  test("The prune deletes the closed Imports older than the Import history Setting, with their Import files") {
+  test("The prune deletes the closed Imports older than the Import history Setting, with their Import files", Focused) {
 
     /**
      * Setup:

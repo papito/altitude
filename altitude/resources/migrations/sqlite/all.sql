@@ -3,6 +3,12 @@
 -- UNIQUE (id, repository_id), led by the ID so it never competes with the indexes that lead with the repository. The exceptions
 -- are single columns: a person's cover, an Import file's asset and an Import's Watch folder.
 --
+-- updated_at is when the row was last updated, whatever the update set, but on asset (its trigger names its columns); NULL until
+-- the first. Only the table's own trigger, <table>_updated_at, writes it, with a second update of the row: SQLite has no trigger
+-- that changes a row as it is written. It does not fire itself, recursive_triggers being off, SQLite's default, which no
+-- connection changes. Its text is the canonical form SqliteOverrides.DATETIME_FORMATTER writes, a fraction with no trailing
+-- zeros, in milliseconds where PostgreSQL's stamp has microseconds.
+--
 -- Where this schema keeps less than PostgreSQL's, the code keeps it:
 -- - A created_at default (datetime('now'), UTC) is whole seconds at the statement's time, PostgreSQL's now() microseconds at
 --   the transaction's start. An insert whose time is listed or compared binds it to the microsecond itself (AssetDao.add,
@@ -17,8 +23,13 @@ CREATE TABLE system (
   version INT NOT NULL,
   is_initialized TINYINT NOT NULL DEFAULT FALSE,
   -- The HMAC-SHA256 key of signed content URLs (Base64 of 32 random bytes), stored so a signed URL survives a restart
-  signing_key CHAR(44)
+  signing_key CHAR(44),
+  updated_at DATETIME DEFAULT NULL
 );
+
+CREATE TRIGGER system_updated_at AFTER UPDATE ON system BEGIN
+  UPDATE system SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- Version 0 until the migration stamps the current one (Altitude.schemaVersion) in the script's transaction
 INSERT INTO system (version, is_initialized) VALUES (0, 0);
@@ -27,8 +38,13 @@ INSERT INTO system (version, is_initialized) VALUES (0, 0);
 CREATE TABLE setting (
   name TEXT NOT NULL PRIMARY KEY,
   value TEXT NOT NULL,
-  default_value TEXT NOT NULL
+  default_value TEXT NOT NULL,
+  updated_at DATETIME DEFAULT NULL
 );
+
+CREATE TRIGGER setting_updated_at AFTER UPDATE ON setting BEGIN
+  UPDATE setting SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 INSERT INTO setting (name, value, default_value) VALUES
   ('face.yunet.confidence_threshold', '0.85', '0.85'),
@@ -92,10 +108,12 @@ CREATE TABLE account (
   last_login_at DATETIME,
   last_active_repo_id CHAR(36),
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  -- The last account change (an Admin's edit, a deactivation or reactivation, a password change); a login and the last active
-  -- Library are none
   updated_at DATETIME DEFAULT NULL
 );
+
+CREATE TRIGGER account_updated_at AFTER UPDATE ON account BEGIN
+  UPDATE account SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- One account per email address and per username, in any case or Unicode form; a login compares the key column
 CREATE UNIQUE INDEX account_01 ON account (email_key);
@@ -111,8 +129,13 @@ CREATE TABLE repository (
   root_folder_id CHAR(36) NOT NULL,
   file_store_type VARCHAR NOT NULL,
   file_store_config TEXT NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL
 );
+
+CREATE TRIGGER repository_updated_at AFTER UPDATE ON repository BEGIN
+  UPDATE repository SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A Library's name is unique instance-wide under its name key (Repository.nameKey, folded in Scala as account's keys are)
 CREATE UNIQUE INDEX repository_01 ON repository (name_key);
@@ -123,9 +146,14 @@ CREATE TABLE repository_grant (
   account_id CHAR(36) NOT NULL REFERENCES account (id) ON DELETE CASCADE,
   repository_id CHAR(36) NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   permissions INT NOT NULL DEFAULT 0 CHECK (permissions >= 0),
+  updated_at DATETIME DEFAULT NULL,
   -- An account's grants, the lookup of a login and of the gate, and one row per pair
   PRIMARY KEY (account_id, repository_id)
 );
+
+CREATE TRIGGER repository_grant_updated_at AFTER UPDATE ON repository_grant BEGIN
+  UPDATE repository_grant SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A Library's grants, and the cascade from a deleted Library
 CREATE INDEX repository_grant_01 ON repository_grant (repository_id);
@@ -139,8 +167,13 @@ CREATE TABLE audit_event (
   target TEXT,
   detail TEXT,
   client_ip TEXT,
-  created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL
 );
+
+CREATE TRIGGER audit_event_updated_at AFTER UPDATE ON audit_event BEGIN
+  UPDATE audit_event SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE INDEX audit_event_01 ON audit_event (created_at);
 
@@ -148,8 +181,13 @@ CREATE TABLE stats (
   repository_id CHAR(36) NOT NULL,
   dimension VARCHAR(60) NOT NULL,
   dim_val BIGINT NOT NULL DEFAULT 0 CHECK (dim_val >= 0),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER stats_updated_at AFTER UPDATE ON stats BEGIN
+  UPDATE stats SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE UNIQUE INDEX stats_01 ON stats (repository_id, dimension);
 
@@ -206,6 +244,7 @@ CREATE TABLE asset (
   -- The importer record (AccountSnapshot) as JSON, written at import, which outlives the account
   original_owner TEXT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   -- SortKey.of(filename), which the file name sort orders by: natural order (SortKey). Read by that sort alone, so after
   -- the columns every read selects, ahead of the bulky ones
   filename_sort BLOB NOT NULL,
@@ -230,6 +269,16 @@ CREATE TABLE asset (
   -- No delete action: a folder is recycled, never deleted on its own
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
 );
+
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
+-- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
+-- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
+-- left out: an account's change would otherwise stamp everything it imported at once.
+CREATE TRIGGER asset_updated_at AFTER UPDATE OF
+  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+ON asset BEGIN
+  UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- One live asset per content in a repository; the recycle bin may hold any number of copies of it. A statement that binds the
 -- flag as a number matches the predicate; one that binds it as text does not.
@@ -297,11 +346,14 @@ CREATE TABLE asset_edit (
   height INTEGER NOT NULL,
   updated_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  -- When the Edit was last saved
   updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER asset_edit_updated_at AFTER UPDATE ON asset_edit BEGIN
+  UPDATE asset_edit SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- The startup requeue of the renders: the Edits whose edit version is not rendered
 CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS NOT edit_version;
@@ -332,9 +384,14 @@ CREATE TABLE person (
   is_bad_match TINYINT NOT NULL DEFAULT 0,
   is_deleted TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER person_updated_at AFTER UPDATE ON person BEGIN
+  UPDATE person SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- The partial person indexes cover the live people, which every person query reads; a merged-away person keeps its name and
 -- cover face, which another person may take. The predicates are written as the queries write them: SQLite uses a partial index
@@ -375,10 +432,15 @@ CREATE TABLE face (
   -- at a similar size; NULL for a Face in a Video, a box too small to say, or an image that could not be measured
   sharpness REAL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER face_updated_at AFTER UPDATE ON face BEGIN
+  UPDATE face SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A crop is unique within its asset: two assets may share a byte-identical frame (a trimmed video copy, a re-exported photo).
 -- Leading with the asset, it serves the purge cascade.
@@ -396,9 +458,14 @@ CREATE TABLE metadata_field (
   name_key TEXT NOT NULL,
   field_type VARCHAR(255) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER metadata_field_updated_at AFTER UPDATE ON metadata_field BEGIN
+  UPDATE metadata_field SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE UNIQUE INDEX metadata_field_02 ON metadata_field (repository_id, name_key);
 
@@ -414,10 +481,15 @@ CREATE TABLE folder (
   -- Whether it is a Triaged folder (CONTEXT.md)
   is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, parent_id) REFERENCES folder (repository_id, id)
 );
+
+CREATE TRIGGER folder_updated_at AFTER UPDATE ON folder BEGIN
+  UPDATE folder SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A folder's name is unique among its siblings; it also lists a repository's folders
 CREATE UNIQUE INDEX folder_02 ON folder (repository_id, parent_id, name_key);
@@ -432,9 +504,14 @@ CREATE TABLE album (
   -- SortKey.of(name), which the list orders by: natural order (SortKey), case and accents aside
   name_sort BLOB NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER album_updated_at AFTER UPDATE ON album BEGIN
+  UPDATE album SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE UNIQUE INDEX album_01 ON album (repository_id, name_key);
 
@@ -443,10 +520,15 @@ CREATE TABLE album_asset (
   album_id CHAR(36) NOT NULL,
   asset_id CHAR(36) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, album_id) REFERENCES album (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER album_asset_updated_at AFTER UPDATE ON album_asset BEGIN
+  UPDATE album_asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE UNIQUE INDEX album_asset_01 ON album_asset (album_id, asset_id);
 -- An asset's albums, read from the index alone: the purge cascade and the per-asset probes of Search text
@@ -469,6 +551,7 @@ CREATE TABLE location (
   -- Whether it is a Triaged Location (CONTEXT.md), which either kind can be
   is_triaged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   CHECK (kind IN ('category', 'location')),
   CHECK (kind <> 'category' OR (category_id IS NULL AND latitude IS NULL AND longitude IS NULL)),
   CHECK (kind <> 'location' OR (latitude IS NOT NULL AND longitude IS NOT NULL)),
@@ -479,6 +562,10 @@ CREATE TABLE location (
   FOREIGN KEY (repository_id, category_id) REFERENCES location (repository_id, id)
 );
 
+CREATE TRIGGER location_updated_at AFTER UPDATE ON location BEGIN
+  UPDATE location SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
 CREATE UNIQUE INDEX location_01 ON location (repository_id, name_key);
 -- A category's Locations: moving them to the top level, and the check that keeps a deleted category from orphaning one
 CREATE INDEX location_02 ON location (category_id, repository_id);
@@ -488,10 +575,15 @@ CREATE TABLE location_asset (
   location_id CHAR(36) NOT NULL,
   asset_id CHAR(36) NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, location_id) REFERENCES location (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER location_asset_updated_at AFTER UPDATE ON location_asset BEGIN
+  UPDATE location_asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
@@ -505,10 +597,15 @@ CREATE TABLE metadata_parameter (
   field_value_num DECIMAL,
   field_value_bool BOOLEAN,
   field_value_dt DATETIME,
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, field_id) REFERENCES metadata_field (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER metadata_parameter_updated_at AFTER UPDATE ON metadata_parameter BEGIN
+  UPDATE metadata_parameter SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- The purge cascade and clearing an asset's parameters
 CREATE INDEX metadata_parameter_01 ON metadata_parameter (asset_id);
@@ -521,9 +618,14 @@ CREATE TABLE search_document (
   repository_id CHAR(36) NOT NULL,
   asset_id CHAR(36) NOT NULL,
   body TEXT NOT NULL,
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER search_document_updated_at AFTER UPDATE ON search_document BEGIN
+  UPDATE search_document SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- An asset has one document. Leading with the asset, it serves the purge cascade and the per-asset probes of Search text; the
 -- upsert's ON CONFLICT (repository_id, asset_id) still finds it, since a conflict target names a set of columns.
@@ -548,14 +650,15 @@ CREATE TRIGGER search_document_after_delete AFTER DELETE ON search_document BEGI
   INSERT INTO search_document_fts (search_document_fts, rowid, body) VALUES ('delete', old.id, old.body);
 END;
 
-CREATE TRIGGER search_document_after_update AFTER UPDATE ON search_document BEGIN
+-- Of the body alone: the update time's trigger updates the row again, which changes no text
+CREATE TRIGGER search_document_after_update AFTER UPDATE OF body ON search_document BEGIN
   INSERT INTO search_document_fts (search_document_fts, rowid, body) VALUES ('delete', old.id, old.body);
   INSERT INTO search_document_fts (rowid, body) VALUES (new.id, new.body);
 END;
 
 -- A directory on the server scanned for one Library, importing the files that arrive in it. Files are only copied out of it,
 -- and deleted from it when it deletes imported files.
-CREATE TABLE watch_folder (
+CREATE TABLE import_watch_folder (
   id CHAR(36) PRIMARY KEY,
   repository_id CHAR(36) NOT NULL,
   name TEXT NOT NULL,
@@ -577,7 +680,6 @@ CREATE TABLE watch_folder (
   -- When its directory was last walked; NULL until the first scan that finds it available
   last_scan_at DATETIME,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  -- When an edit, a pause or a resume, or a change of owner last wrote it; what a scan finds (its reason, its time) leaves it
   updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
@@ -585,10 +687,14 @@ CREATE TABLE watch_folder (
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 );
 
+CREATE TRIGGER import_watch_folder_updated_at AFTER UPDATE ON import_watch_folder BEGIN
+  UPDATE import_watch_folder SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
 -- A Library's Watch folders: its list, and the cascade from a deleted Library
-CREATE INDEX watch_folder_01 ON watch_folder (repository_id);
+CREATE INDEX import_watch_folder_01 ON import_watch_folder (repository_id);
 -- An Admin's Watch folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
-CREATE INDEX watch_folder_02 ON watch_folder (account_id);
+CREATE INDEX import_watch_folder_02 ON import_watch_folder (account_id);
 
 -- A Watch folder's memory of a file, by its path: what the last scan saw and what became of it. A file is read once a scan
 -- finds the size and modified time a scan saw at least 5 seconds before, and not again while they stay.
@@ -610,9 +716,14 @@ CREATE TABLE watch_folder_file (
   -- passes the retention period. For a file not read yet, when it was first seen as it is, from which its rest is counted
   last_seen_at DATETIME NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES watch_folder (repository_id, id) ON DELETE CASCADE
+  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES import_watch_folder (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER watch_folder_file_updated_at AFTER UPDATE ON watch_folder_file BEGIN
+  UPDATE watch_folder_file SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A Watch folder's memory, which a scan reads whole, and a file of it by its path; the cascade from a removed Watch folder
 CREATE UNIQUE INDEX watch_folder_file_01 ON watch_folder_file (watch_folder_id, rel_path);
@@ -628,7 +739,7 @@ CREATE TABLE import (
   name TEXT,
   -- NULL for an upload, and once the Watch folder is removed (its Imports stay in the history). A single column: a composite
   -- key's SET NULL would clear repository_id too, so the code checks that the Watch folder is the Library's.
-  watch_folder_id CHAR(36) REFERENCES watch_folder (id) ON DELETE SET NULL,
+  watch_folder_id CHAR(36) REFERENCES import_watch_folder (id) ON DELETE SET NULL,
   -- The account that delivered it; NULL once that account is deleted
   account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
   -- The folder its files are sorted into; NULL = Triage
@@ -645,11 +756,16 @@ CREATE TABLE import (
   unsupported INT NOT NULL DEFAULT 0 CHECK (unsupported >= 0),
   failed INT NOT NULL DEFAULT 0 CHECK (failed >= 0),
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   -- No delete action: a folder is recycled, never deleted on its own
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 );
+
+CREATE TRIGGER import_updated_at AFTER UPDATE ON import BEGIN
+  UPDATE import SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- A Library's Import history by age: the closed Imports of its listing, its count, and the prune past import.history.days
 CREATE INDEX import_01 ON import (repository_id, created_at);
@@ -679,9 +795,14 @@ CREATE TABLE import_file (
   asset_id CHAR(36) REFERENCES asset (id) ON DELETE SET NULL,
   size_bytes BIGINT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, import_id) REFERENCES import (repository_id, id) ON DELETE CASCADE
 );
+
+CREATE TRIGGER import_file_updated_at AFTER UPDATE ON import_file BEGIN
+  UPDATE import_file SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
 
 -- An Import's files by outcome, the pending ones a restart fails among them, and the cascade from a pruned Import
 CREATE INDEX import_file_01 ON import_file (import_id, outcome);

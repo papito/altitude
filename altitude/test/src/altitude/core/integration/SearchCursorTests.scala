@@ -1,7 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.TestContext
-import java.time.{ LocalDate, LocalDateTime, OffsetDateTime, ZoneOffset }
+import java.time.{ Duration, LocalDate, LocalDateTime, OffsetDateTime, ZoneOffset }
 import java.util.HexFormat
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, should, shouldBe, shouldEqual }
@@ -18,7 +18,12 @@ import altitude.core.util.*
 @DoNotDiscover class SearchCursorTests(override val testApp: Altitude) extends IntegrationTestCore with TextSearchPaths {
 
   /** What a fixture asset was given, so the expected order can be computed independently of SQL */
-  private case class Dated(id: String, taken: Option[LocalDateTime], imported: OffsetDateTime, filename: String)
+  private case class Dated(
+      id: String,
+      taken: Option[LocalDateTime],
+      imported: OffsetDateTime,
+      updated: OffsetDateTime,
+      filename: String)
 
   // Every field a search may sort by, so a field added there is walked here too
   private val sortFields = Const.Search.SORT_FIELDS.toList.sorted
@@ -30,7 +35,18 @@ import altitude.core.util.*
     // Imported an hour after capture, as a UTC instant
     val importedAt = OffsetDateTime.of(takenAt.plusHours(1), ZoneOffset.UTC)
     testContext.setAssetDates(asset.persistedId, Some(takenAt), importedAt)
-    Dated(asset.persistedId, Some(takenAt), importedAt, filename)
+    Dated(asset.persistedId, Some(takenAt), importedAt, updateAfterImport(asset.persistedId, importedAt), filename)
+  }
+
+  /**
+   * Rewrites when the asset was last updated: the earlier its import, the later, so the order is the import times' reversed, with
+   * their ties, and a sort that read the one for the other would show
+   */
+  private def updateAfterImport(assetId: String, importedAt: OffsetDateTime): OffsetDateTime = {
+    val pivot = OffsetDateTime.parse("2026-10-01T00:00:00Z")
+    val updatedAt = pivot.plus(Duration.between(importedAt, pivot))
+    testContext.setAssetUpdatedAt(assetId, updatedAt)
+    updatedAt
   }
 
   private def nullsFirst(direction: SortDirection): Boolean =
@@ -41,7 +57,7 @@ import altitude.core.util.*
     testApp.service.asset.rename(asset.persistedId, filename)
     val imported = OffsetDateTime.parse("2026-09-06T12:00:00Z")
     testContext.setAssetDates(asset.persistedId, None, imported)
-    Dated(asset.persistedId, None, imported, filename)
+    Dated(asset.persistedId, None, imported, updateAfterImport(asset.persistedId, imported), filename)
   }
 
   /** Four days, three images each, with ties on every sort key so the ID tiebreaker is exercised */
@@ -81,6 +97,7 @@ import altitude.core.util.*
     def sortKey(a: Dated): Option[String] = sort.field match {
       case FieldConst.Asset.ORIGINAL_CREATED_AT => a.taken.map(_.toString)
       case FieldConst.CREATED_AT => Some(a.imported.withOffsetSameInstant(ZoneOffset.UTC).toString)
+      case FieldConst.UPDATED_AT => Some(a.updated.toInstant.toString)
       case FieldConst.Asset.FILENAME => Some(HexFormat.of.formatHex(SortKey.of(a.filename).bytes))
       case _ => Some("")
     }
@@ -152,10 +169,10 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * For both group directions, every sort field (capture time, import time, file name, size, area) and both sort directions,
-     * the walk reproduces the complete order computed independently of SQL: the day, the sort with nulls where the engine puts
-     * them, then the ID. Every cursor survives encoding, and every continuation is non-empty and flags whether it continues the
-     * anchor's group.
+     * For both group directions, every sort field (capture time, import time, last update, file name, size, area) and both sort
+     * directions, the walk reproduces the complete order computed independently of SQL: the day, the sort with nulls where the
+     * engine puts them, then the ID. Every cursor survives encoding, and every continuation is non-empty and flags whether it
+     * continues the anchor's group.
      *
      * Edge cases:
      *
@@ -222,9 +239,9 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * For every sort field (capture time, import time, file name, size, area) and both directions the walk reproduces the
-     * complete order computed independently of SQL: the sort with nulls where the engine puts them, then the ID. Every cursor
-     * survives encoding, only the first page carries the total, and every page but the last is full.
+     * For every sort field (capture time, import time, last update, file name, size, area) and both directions the walk
+     * reproduces the complete order computed independently of SQL: the sort with nulls where the engine puts them, then the ID.
+     * Every cursor survives encoding, only the first page carries the total, and every page but the last is full.
      *
      * Edge cases:
      *

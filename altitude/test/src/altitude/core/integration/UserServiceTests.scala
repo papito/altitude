@@ -77,39 +77,32 @@ import altitude.core.util.Util
     keys("username_key") shouldBe NameKey.of(model.username)
   }
 
-  test("Remembering a Library writes the account only when it is not the one recorded, and never stamps its update time") {
+  test("Remembering a Library writes the account only when it is not the one recorded") {
 
     /**
      * Setup:
      *
-     * A new User with no last active Library and no update time, the common setup's Library and a second one.
+     * A new User with no last active Library, the common setup's Library and a second one.
      *
      * Assertions:
      *
      * Remembering the first Library records it and reports a write; remembering it again reports no write; remembering the second
-     * Library records it and reports a write. The account's update time, the stamp of an account change, stays empty throughout.
+     * Library records it and reports a write.
      */
     val user: User = testContext.persistUser()
     val first = testContext.repository.persistedId
     val second = testContext.persistRepository().persistedId
 
-    def updatedAt: Option[AnyRef] = testApp.txManager.asReadOnly {
-      Option(query("SELECT updated_at FROM account WHERE id = ?", user.persistedId).head("updated_at"))
-    }
     def lastActive: Option[String] = testApp.service.user.getById(user.persistedId).lastActiveRepoId
-
-    updatedAt shouldBe None
 
     testApp.service.user.rememberLastActiveRepository(user, first) shouldBe true
     lastActive shouldBe Some(first)
-    updatedAt shouldBe None
 
     testApp.service.user.rememberLastActiveRepository(user, first) shouldBe false
     lastActive shouldBe Some(first)
 
     testApp.service.user.rememberLastActiveRepository(user, second) shouldBe true
     lastActive shouldBe Some(second)
-    updatedAt shouldBe None
   }
 
   test("Check valid user password") {
