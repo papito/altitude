@@ -719,6 +719,12 @@ host around it, the **Batch op confirmation**. The **Move to folder dialog** sha
 scrim, the line under its title and the band behind its buttons (`#modalContainer:has(#batchConfirm, #moveToFolder)`), and
 caps the box at the window's height, so that its tree gives way before its buttons leave the window.
 
+A dialog of the general modal whose buttons stand on a band is two parts, a `.dialog-body` and then its `.actions`. The
+body's padding, `--modal-content-padding` on every side (`core.css`), is the only room around what the dialog says: the
+content has none, and the band has no margin, so the room under the title's line and the room over the band are one
+declaration and cannot differ. Never space the two parts by a margin on either, nor by a padding of one side. A dialog with
+no action is the body alone.
+
 Escape (`global.js`, whose header documents the order) closes one thing per press and consumes the key, so the
 browser's own Escape handling of the popover and menus never runs a second time and a background inline edit
 survives. What sits on top closes first: a combobox listbox or a context menu before the dialog holding it (focus back
@@ -1316,9 +1322,9 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   the action it holds: `--theme-accent` (a `.primary` one, and over nothing, where there is none), `--warning-color` or
   `--error-color`. At 0.6 it is the line under the title (`--border-hairline-dotted`), and at 0.1 the band the buttons
   stand on, edge to edge and down to the bottom of the box. `#modalContent` clips it to the box's lower corners, not the
-  box, which would cut the ×'s focus ring too. The band brings the room under the buttons, so the content has no bottom
-  padding; over nothing the sentence brings it. The action is a solid fill of that color, a `.warning` and an `.error`
-  one too, which anywhere else are tints.
+  box, which would cut the ×'s focus ring too. The sentence is the dialog's `.dialog-body` (**Modals**), as far from the
+  line as from the band. The action is a solid fill of that color, a `.warning` and an `.error` one too, which anywhere
+  else are tints.
   The title and the × line up with the text. Cancel comes first and the action last, in the markup too, so Tab reaches them
   in that order, and the two share the width equally, but for a label that needs more than its half ("Delete all 2431
   permanently"): it stays on one line and takes the rest from Cancel. In a window too narrow for both the action goes
@@ -1449,7 +1455,7 @@ button beside it, the folder tree, the Destination, which states the choice in w
   sentence and its two buttons on their band, the line, the band and Move in the accent. The box is never taller than the
   window has room for: the tree is the one part that gives way, from about eleven rows down to about three, so the
   buttons stay in sight. No length is kept for the rest of the dialog, which can be a line of chips or five. In a window
-  too short for that too, the content scrolls under the title bar.
+  too short for that too, everything but the buttons, its `.dialog-body` (**Modals**), scrolls under the title bar.
 - **The focus** opens on the filter box, which chooses nothing. In a form answered again it opens on the field in error
   (below), and over nothing, where there is no field, on the × (**Modals**).
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`

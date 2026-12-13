@@ -4,7 +4,7 @@
    box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
 
 /* The box is no taller than the window has room for, so the buttons stay in sight: the tree, which scrolls by itself, gives its
-   rows up first, and once it has none left to give the content scrolls under the title bar */
+   rows up first, and once it has none left to give the body scrolls between the title bar and the buttons */
 #modalContainer:has(#moveToFolder) {
     padding-bottom: var(--viewport-gap);
 }
@@ -17,12 +17,17 @@
 #modalContent:has(#moveToFolder) {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    overflow: auto;
 }
 
 #moveToFolder {
     display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
+#moveToFolder .dialog-body {
+    display: grid;
     row-gap: var(--space-6);
+    overflow: auto;
 }
 
 #moveToFolder .filter-row {
@@ -237,9 +242,4 @@
 
 #moveToFolder output strong {
     color: var(--theme-neutral-4);
-}
-
-/* With the gap between the parts, as far under the Destination as the confirmation's band is under its sentence */
-#moveToFolder .actions {
-    margin-top: var(--space-4);
 }

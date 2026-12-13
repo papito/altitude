@@ -91,13 +91,17 @@
       hx-sync="drop"
       hx-disable="findAll button"
       hx-json-enc>
-    @if(count == 0) {
-    <p>@none</p>
-    } else {
-    @includes.html.batch_assets(count, one, many, assets, exceptIds, saysExclusions)
-    @if(op == BatchOp.Move) {
-    <input type="hidden" name="@{ Api.Field.TARGET_ID }" value="@{ named.id }">
-    }
+    <div class="dialog-body">
+        @if(count == 0) {
+        <p>@none</p>
+        } else {
+        @includes.html.batch_assets(count, one, many, assets, exceptIds, saysExclusions)
+        @if(op == BatchOp.Move) {
+        <input type="hidden" name="@{ Api.Field.TARGET_ID }" value="@{ named.id }">
+        }
+        }
+    </div>
+    @if(count > 0) {
     <div class="actions">
         <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
         <button type="submit" class="action-button @color">@action</button>

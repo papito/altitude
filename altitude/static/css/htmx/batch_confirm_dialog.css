@@ -21,17 +21,11 @@
   border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
 }
 
-/* Cuts the band behind the buttons to the box's lower corners, which the box would do at the cost of the ×'s focus ring. The
-   room under the dialog's last part is the part's own: the band's, or where there is nothing to confirm the sentence's */
+/* Cuts the band behind the buttons to the box's lower corners, which the box would do at the cost of the ×'s focus ring */
 #modalContent:has(#batchConfirm, #moveToFolder) {
   overflow: clip;
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
-  padding-bottom: 0;
-}
-
-:is(#batchConfirm, #moveToFolder) > p:last-child {
-  padding-bottom: var(--modal-content-padding);
 }
 
 /* The confirmation's own look there: its title and its × lined up with the text, on the popover dialog's frosted surface. It is
@@ -65,10 +59,6 @@
   font-size: var(--font-size-large);
 }
 
-#modalContent:has(#batchConfirm) {
-  padding-top: var(--space-3);
-}
-
 /* What a Batch op's dialog says of its assets, also where the two adds say it in their own (includes/added_assets) */
 #batchConfirm p,
 #moveToFolder p,
@@ -88,12 +78,11 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The band: out over the content's padding to the box's edges, with the same padding inside it */
+/* The band, from edge to edge, its buttons in line with the body (.dialog-body, core.css) */
 :is(#batchConfirm, #moveToFolder) .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin: var(--space-8) calc(-1 * var(--modal-content-padding)) 0;
   padding: var(--space-6) var(--modal-content-padding);
   background: hsl(from var(--action-color) h s l / 0.1);
 }

@@ -1676,6 +1676,16 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding: var(--modal-content-padding);
 }
 
+/* A dialog whose buttons stand on a band of their own, after its body. The body's padding is the only room around it: the
+   same under the title's line as over the band, and at the bottom of a dialog with no button. The band has no margin */
+#modalContent:has(.dialog-body) {
+    padding: 0;
+}
+
+.dialog-body {
+    padding: var(--modal-content-padding);
+}
+
 .modal-box {
     display: grid;
     grid-template-rows: var(--modal-toolbar-height) auto;
