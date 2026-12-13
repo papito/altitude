@@ -15,6 +15,8 @@ _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 **Storage**:
 Where a Library keeps its originals, Previews and face images: This server, or
 an Object store. It is chosen when the Library is created and does not change.
+An External asset's original is not in it: only what the app derives from it
+is.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
 
 **Object store**:
@@ -26,7 +28,8 @@ storage.
 **Data directory**:
 The one directory on the server that holds its database, the files of every
 Library kept on This server, and the files of uploads not yet imported. It is
-what a backup of the server must cover.
+what a backup of the server must cover. An External folder's directory is
+never in it: those files are backed up by whoever keeps them.
 _Avoid_: Data folder, Data dir, App home, Volume.
 
 **Models directory**:
@@ -48,10 +51,11 @@ _Avoid_: Date Taken when referring to import time.
 
 **Import**:
 One delivery of files to a Library, kept as a record: one upload from a browser,
-of chosen files or of a whole folder tree, or one scan of a Watch folder that
-found files. Its files land in Triage, or skip it: sorted into one chosen
-folder, or, when the Import keeps their folder structure, into folders that
-mirror it.
+of chosen files or of a whole folder tree, one scan of a Watch folder that
+found files, or one scan of an External folder that found new ones. Its files
+land in Triage, or skip it: sorted into one chosen folder, or, when the Import
+keeps their folder structure, into folders that mirror it, as an External
+folder's always are.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 
@@ -66,6 +70,37 @@ Library, including files that arrived while the app was not running. It is not
 a folder of the Library, and it may delete the files it has imported and those
 the Library already has. An Admin sets it up, and owns the assets it imports.
 _Avoid_: Hot folder, Inbox, Drop folder, Monitored folder.
+
+**External folder**:
+A top-level folder of the Library that shows a directory on the server as it
+is: its files are indexed where they are, and the app never copies, changes or
+deletes them. The folders below it mirror the directory's own, each from the
+first file indexed in or below it. An Admin sets it up, under a name of its
+own, and owns the assets it indexes.
+_Avoid_: Live folder, Linked folder, Referenced folder, Read-only folder; Watch
+folder, which takes its files into the Library and is no folder of it.
+
+**External asset**:
+An asset whose original is a file of an External folder's directory, where it
+stays. What the Library itself holds of it can change (its albums, Locations,
+people, metadata values and Edit); it is never moved, recycled or renamed, and
+it leaves the Library when its file leaves the directory. A file whose content
+the Library already has is no asset: it is already in the Library.
+_Avoid_: Linked asset, Referenced asset, Remote asset, Read-only asset.
+
+**Unavailable**:
+The state of an External folder whose directory cannot be read: gone, not
+listable, or found empty where it had files. Its assets stay as they are,
+their originals unavailable, and nothing is removed until it is back. An
+original is unavailable too while its file is gone under a Removal hold.
+_Avoid_: Offline, Missing, Disconnected, Orphaned.
+
+**Removal hold**:
+What an External folder is on when a scan finds more of its files gone than it
+may remove unasked: more than half of its assets, or as many as the removal
+limit, a Setting. Their assets stay, their originals unavailable, until an
+Admin removes them or the files are back.
+_Avoid_: Pending removal, Needs review, Quarantine.
 
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never
@@ -240,13 +275,15 @@ Add to location and Remove from location; in Triage, Sort and Curate Selected
 too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
-own, are confirmed.
+own, are confirmed. A Move or a Recycle leaves the Selection's External assets
+as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Move**:
 Putting an asset in a folder, which takes it out of the one it was in. Nothing
 else is a Move: an asset is added to an album or to a Location, and stays in
-its folder.
+its folder. An External asset is never moved, and nothing is moved into an
+External folder.
 _Avoid_: Move for an add to an album or a Location; File, Transfer.
 
 **Move to menu**:
