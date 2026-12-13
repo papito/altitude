@@ -16,6 +16,14 @@ case class ValidationException(message: String = "") extends Exception:
 
 case class DuplicateException(message: Option[String] = None) extends Exception
 
+/**
+ * An add of several folders of which one name or more was refused, so it added none (`FolderService.addAll`). Each refused name
+ * is given by its place among those of the add, as two can be spelled alike, with what an add of it alone is refused with, or for
+ * a name an earlier one has a duplicate that says so.
+ */
+case class FolderNamesRefusedException(refusals: Map[Int, ValidationException | DuplicateException])
+  extends Exception(s"Refused folder names, by place: ${refusals.mkString(", ")}")
+
 case class ConstraintException(msg: String) extends Exception(msg)
 
 case class UnsupportedMediaTypeException(asset: Asset)

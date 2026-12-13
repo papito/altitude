@@ -81,9 +81,10 @@ class FolderActionController(using logger: Logger) extends BaseController:
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
   /**
-   * A parent that is no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409.
-   * The folder is a Triaged folder when the form's view is Triage's. In any other view a name a Triaged folder holds there adds
-   * nothing and takes that folder into Browse, which the success detail says (`addedDetail`).
+   * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is
+   * no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409. The folders are
+   * Triaged folders when the form's view is Triage's. In any other view a name a Triaged folder holds there adds nothing and
+   * takes that folder into Browse, which the success detail says (`FolderForm.adoptedNames`).
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -92,13 +93,10 @@ class FolderActionController(using logger: Logger) extends BaseController:
     val form = FolderForm.scrubbed(unscrubbedJson.get)
     val fromTriage = submittedInTriage(form)
 
-    val added = FolderForm.added(form, Api.Field.Folder.PARENT_ID) {
-      (name, parentId) => App.altitude.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
-    }
-    added match
-      case Right(folder) => dialogSuccessResponse(addedDetail(folder.adopted, folder.row.name))
+    FolderForm.addedAll(form, fromTriage) match
+      case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
       case Left(errors) =>
-        logger.debug(s"Not adding the folder: ${errors.mkString(", ")}")
+        logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
         val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
           fieldErrors = errors,
           formJson = form,

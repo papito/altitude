@@ -290,6 +290,8 @@ templates it serves, and the contracts a directory listing does not show.
   - `modal.js` owns the four dialog hosts: the general modal, the popover dialog, Asset detail and Curation.
   - `edit-keys.js` is the Edit panel's part in `global.js`'s keys, registered by `edit/edit-panel.js`
     (`registerEditKeys`), so `global.js`, which every page loads, imports no edit module.
+  - `held-key.js` is `dropRepeat`, by which a held key presses a control once: Triage's button that moves assets out of it
+    and the Add folder form.
   - `text-editing.js` decides whether focus is in a field that takes typed keys, for `global.js` and Curation's keys.
     A slider, checkbox, radio, color or file input or a button-like input is not one, so the shortcuts keep working
     on the Edit panel's sliders.
@@ -447,9 +449,11 @@ Domain event chains:
   `assetsMovedToFolder` (**Move to folder dialog**), `assetsAddedToAlbum` (**Albums**) and `assetsAddedToLocation`
   (**Locations**).
 - `folderAdded` has two sources. The explorer's Add folder dialog declares it, and the listener of `assetsMovedToFolder`
-  dispatches it, last, after a move that made its own folder (**Move to folder dialog**). Either says the folder it was
-  added in (`parentId`), what it is called and whether it was adopted. Its listener (`js/listeners/folders.js`) reloads
-  the tree, expands it down to that parent (**Folder tree expansion and viewed scope**) and says an adoption.
+  dispatches it, last, after a move that made its own folder (**Move to folder dialog**). Either says which folder was
+  added to (`parentId`) and names the Triaged folders that were adopted instead (`adoptedNames`, empty for none). Its
+  listener (`js/listeners/folders.js`) reloads the tree, expands it down to that parent (**Folder tree expansion and
+  viewed scope**) and says the adopted ones in one message (**Explorer action dialogs**). Folders added are not said:
+  the tree shows them.
 - `peopleChanged` means a person's count or bucket may have changed. A merge, a hide, a show, a discard, a rename,
   every Detail panel Face correction and every asset mutation through `refreshCounts()` (`js/assets/asset-actions.js`)
   announce it, since a person's number follows their assets. The People tab reloads its panes (**People tab**) and
@@ -757,7 +761,8 @@ one-active-host rule.
   `closeModal()`, restoring focus unless it already sits on a control outside.
 - The host has `tabindex="-1"`, as a context menu panel does, so a click on its title, a label or its padding focuses
   the host rather than the body and never reads as focus leaving.
-- A form inside fills `--popover-form-width`, with its action `--space-5` below its fields (`core.css`).
+- A form inside fills `--popover-form-width`, with its action `--space-5` below its fields (`core.css`). The Add folder
+  dialog's is `--space-6` below them (**Explorer action dialogs**).
 
 A **dialog** is a server-rendered form that completes one user action, hydrated from its `data-app-fragment` kind; a
 **modal dialog** is shown in a modal host, a **popover dialog** in the popover host. What describes the dialog is
@@ -1607,8 +1612,9 @@ button beside it, the folder tree, the Destination, which states the choice in w
   the path off the dialog's own tree, since the explorer's is not rendered while another of its tabs is open. The
   submit's answer adds `taken` and `duplicates`, as any op's does, and `name`, what the folder is called, which the root
   folder has none of. A new folder has no ID before the move, so its path ends at its parent. The answer gives the ID in
-  `newFolder`, beside whether a Triaged folder was `adopted`, and the event's listener (`js/listeners/assets.js`) puts
-  it at the end of the path before anything reads that: the path of any move ends in the folder the assets are in.
+  `newFolder`, beside its name in `adoptedNames` where it was a Triaged folder, and the event's listener
+  (`js/listeners/assets.js`) puts it at the end of the path before anything reads that: the path of any move ends in the
+  folder the assets are in.
 - **What follows** is the listener's, by what moved, and then for a folder the move made:
   - The folder is kept as a Recent destination where the move took any asset (`recordDestination`,
     `js/assets/asset-actions.js`). It is the one at the path's end, so a folder the move made or adopted, not its
@@ -1692,14 +1698,38 @@ map's live view, where the pin editor opens.
 dialogs (Add location uses the general modal host). Add and Rename submit with Return, with `hx-target="this"`,
 `hx-swap="none"` and `hx-json-enc`, so a validation response replaces the form with the submitted values and errors.
 Each dialog holds one unlabelled field, since the title names it, with an `aria-label` (and a placeholder on Add's and
-Rename's input).
+Rename's input). Only Add folder can have more (below).
 
-- Initial focus: the name field (selected for Rename), or the category select for Move. Delete leaves focus on the
-  close control (never a destructive action, **Modals**).
+- Initial focus: the name field (selected for Rename; in a refused Add folder the first refused one), or the category
+  select for Move. Delete leaves focus on the close control (never a destructive action, **Modals**).
 - Return focus (`data-app-dialog-return-focus`): Rename and Move return to the row's ⋯ button. Delete names a
   control that survives the mutation (the parent folder's ⋯, or the list's Add button). Add returns to its opener; for
   a menu action the modal owner remembers the visible ⋯ trigger. A validation re-hydration keeps the original return
   control and leaves the popover where it is. Dismissal follows the popover's rules (**Modals**).
+- **Add folder** (`htmx/add_folder_dialog`, `static/css/htmx/add_folder_dialog.css`) adds up to five folders to one
+  parent, all or none (`FolderForm` in `altitude/AGENTS.md`). It opens with one field and, under it, the link "Add
+  multiple" (`.link-button`, **Control states**).
+  - The link gives way to four more fields and the Add folders button, at once and for good. The `addFolderDialog`
+    component (`js/alpine/components/add-folder-dialog.js`) keeps what was typed, puts the focus in the first empty
+    field and makes the title "Add folders" (the `modal` store's). The fields and the button wait in `x-if` templates,
+    so a form of one field sends one name.
+  - The browser submits a form that has no button on Return while it has one text field alone. So the one field needs no
+    button, and several come with one, which also has Return submit from any of them.
+  - The link's press never submits the form it changes. A dialog above its row grows upward, so the button lands where the
+    link was, and the field that takes the focus submits on Return. So the button drops the later clicks of a double click
+    (the component's `dropLaterClick`: `event.detail > 1`, the rule of Triage's button, **Results title**), and their
+    `mousedown`, so the field keeps the focus. The form drops the repeats of a held Enter (`dropRepeat` of
+    `common/held-key.js`), also of one held since the menu action that opened the dialog. A click or a Return of its own
+    works at once.
+  - While an add is out, the link and the button are disabled (`hx-disable`): the answer to a refused form is a new form, and
+    fields the link brought meanwhile would go with what was typed in them. Return sends nothing then (`hx-sync="drop"`). In
+    the form of one field no disabled button stops it, and htmx would queue it and send it once the add had failed.
+  - The server answers a form that was sent with the additional fields, filled or not, with all of them outside a
+    template, no link and the title "Add folders". Every refused name has its reason under its own field.
+  - Its look is its own and is in the style guide (**Menus & dialogs** there): the compact fields, the additional ones
+    that recede while empty, and a refused field without the fill of a field in error (**Forms**). Filled or empty is
+    `:placeholder-shown`, with no script, so every field keeps a placeholder. The fields' numbers are a CSS counter with
+    an empty alternative text, as each field's `aria-label` has its number ("Folder name 2").
 - A folder's Delete (`htmx/delete_folder_dialog`) warns when Watch folders sort files into the folder or one below it.
   They pause until the folder is restored or an Admin gives them another destination (**Import page**).
 - The three Add dialogs (folder, Location, category) know the view they were opened in. Their triggers send the page's
@@ -1720,11 +1750,13 @@ Rename's input).
   **Locations**).
 - An add in Browse under a name a Triaged folder, or a Triaged Location of the same kind, holds adds nothing: that row
   enters Browse, adopted (the glossary's **Triaged folder**). It is a success like any add, so the list reloads and
-  shows the row. The server's success detail carries `adopted` and `name`, the row's own name, on every add, and the
-  `folderAdded`, `locationAdded` and `categoryAdded` listeners say an adoption in the snackbar: `Triaged folder "Trips"
-  already existed and is now in Browse`, the same for `Triaged Category`, and for `Triaged Location` followed by `It
-  kept its pin and Category.` or `It kept its pin and stays at the top level.`, since the pin and the Category the form
-  asked for were dropped. A move that asked for a new folder by such a name says the first too, after its own message.
+  shows the row. The server's success detail says it on every add: `adoptedNames` for folders, as several can be added
+  at once, and `adopted` and `name` for a Location or a Category, each name the row's own. The `folderAdded`,
+  `locationAdded` and `categoryAdded` listeners say an adoption in the snackbar: `Triaged folder "Trips" already existed
+  and is now in Browse`, or for several, in one message, `Triaged folders "Trips" and "Work" already existed and are now
+  in Browse`; the first for `Triaged Category` too, and for `Triaged Location` followed by `It kept its pin and
+  Category.` or `It kept its pin and stays at the top level.`, since the pin and the Category the form asked for were
+  dropped. A move that asked for a new folder by such a name says the first too, after its own message.
   The refusals that name a Triaged holder (an add in Triage, a rename, another kind's name) are the server's words in
   the form's name error, the Move to folder form's included, and a folder move's 409 in the warning snackbar.
 
@@ -1754,8 +1786,9 @@ every page except the setup screen. On focus, the field shows the accent edge an
   the **Move to folder dialog**, by the same rules.
 - The field and error rules exclude `body.setup`, so `htmx/setup_form.css` alone styles the setup form.
 - A field keeps the width its page gives it, except in a popover dialog (**Modals**).
-- A field in error carries the `error` class, and its message is a `div.error` under the field. An error with a way out
-  puts an `.action-button.small` after the message, as the person name editor's merge offer does.
+- A field in error carries the `error` class, which gives it the error fill and edge, and its message is a `div.error`
+  under the field. A field of the Add folder dialog has the edge alone (**Explorer action dialogs**). An error with a
+  way out puts an `.action-button.small` after the message, as the person name editor's merge offer does.
 - A label in either dialog host or on the login form is small caps (`:is(#popoverContent, #modalContent, #loginForm)
   label`), but four of the **Move to folder dialog**, which reset that: a folder's name and a new one's icon, in its
   tree, a Recent destination, and its filter box. The labels that head its Recent destinations and its Destination are
@@ -3399,13 +3432,15 @@ also keeps the folder the path ends in as a Recent destination, where any asset 
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press
 scale live in one `@media (prefers-reduced-motion: no-preference)` block, so nothing moves under reduced motion while
 colors and shadows still change. A disabled button takes neither the hover nor the press look
-(`:hover:not(:disabled)`, `:active:not(:disabled)`) and is dimmed whole, whatever its variant
-(`.action-button:disabled`). A disabled action of a context menu has no hover tint and the default cursor too, and its text
+(`:hover:not(:disabled)`, `:active:not(:disabled)`) and is dimmed whole, whatever its variant, a link button included
+(`:is(.action-button, .link-button):disabled`). A disabled action of a context menu has no hover tint and the default cursor too, and its text
 alone is dimmed, by its color at 0.5: the line above an action is drawn by its button, and an opacity would fade it. A
 button inside a container that already dims is not dimmed twice (the upload sections' Choose buttons,
 `includes/upload_sections.css`). `.action-button.primary`, the accent call to action, is a dialog's or a
 form's main action (Add, Move, Merge, Save, the upload sections' Choose buttons, the empty lists' "Add your first …"); a
-destructive confirmation stays `.error`, which only the **Batch op confirmation** fills solid.
+destructive confirmation stays `.error`, which only the **Batch op confirmation** fills solid. A button that reads as a
+link is a `.link-button`, underlined at all times: Add folder's "Add multiple", and the Edit panel's Reset, whose own
+rule takes the underline off.
 
 **Themes** — The app has a light and a dark theme and ships in the dark one (`color-scheme: dark` on `:root` in
 `core.css` and in the meta tag of `includes/header_common`); with nothing remembered it stays dark.
@@ -3517,11 +3552,11 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
 - **Hand-written, keep in sync:** the specimens. **A new or changed shared primitive in `core.css` or `tabs.css` (a
   class meant for reuse) adds or updates its specimen in `style_guide.scala.html` in the same change.** A feature's own
   conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
-  explorer lists' viewed and triaged rows, the results toolbar's Select all and Batch ops bar, the Batch op
-  confirmation, the Move to folder dialog, a selected and an excluded cell, Triage's row, the TODO row, the empty state,
-  the advanced search panel and more). Specimens use the real classes; `static/css/pages/style_guide.css` (`sg-`
-  classes, bare elements under `body.style-guide`) only lays the page out, from the `:root` variables. A specimen of a
-  scoped feature stays inert:
+  explorer lists' viewed and triaged rows, the results toolbar's Select all and Batch ops bar, the Add folder dialog,
+  the Batch op confirmation, the Move to folder dialog, a selected and an excluded cell, Triage's row, the TODO row, the
+  empty state, the advanced search panel and more). Specimens use the real classes;
+  `static/css/pages/style_guide.css` (`sg-` classes, bare elements under `body.style-guide`) only lays the page out,
+  from the `:root` variables. A specimen of a scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
     by (`#editPanel`, `#people` with `--face-box` set, `#assets` with `--preview-box` set, `#rootFolderList`,
     `#locationList`, `#triageRow`, `#emptyResults`, `.search-panel`), with no `x-data`, `data-app-fragment`, `drag-drop` or `dropzone` class or search
@@ -3534,6 +3569,9 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     nothing selected, with everything, and with Exclusions. Its labels are static, the button has no `selectAll` ID,
     which the Ctrl/Cmd+A listener looks for, and the Move to menu is its trigger alone, with no panel, so no press or key
     there starts a Batch op.
+  - The Add folder dialog's is the form with its additional fields (`#addFolder`), in the page rather than in the
+    popover dialog, so `.sg-add-folder` gives it the width it has there. It names no route and its button submits
+    nothing. What its fields show as they are filled and emptied is CSS alone, so it is live.
   - The **Batch op confirmation** and the **Move to folder dialog** are a `<template>` each, which a button opens in the
     general modal (`data-app-open-dialog`, **Modals**), since their look is the host's too. Each has the real one's ID,
     sends nothing, and is closed by both its buttons. The first is no form. The second is one, since the rules of a

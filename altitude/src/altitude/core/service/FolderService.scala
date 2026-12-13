@@ -3,6 +3,7 @@ package altitude.core.service
 import java.text.BreakIterator
 import java.util.Locale
 
+import scala.collection.mutable
 import scala.util.Try
 
 import altitude.core.{ Const => C }
@@ -10,9 +11,9 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
+import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FolderDao
@@ -32,8 +33,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   /**
    * Adds the folder under `parentId`, or under the repository root: a Triaged folder when the add is made in Triage
-   * (`fromTriage`), a folder of Browse otherwise. A parent in the Trash is refused (`IllegalOperationException`). What a folder
-   * of the name there does to the add:
+   * (`fromTriage`), a folder of Browse otherwise. What a folder of the name there does to the add:
    *
    *   - A recycled one is restored instead, alone and under the name as given, as [[ensurePath]] restores one, so a deleted
    *     folder never keeps its name from a new one. It keeps the triaged flag it had when the add is made in Triage; an add in
@@ -42,36 +42,113 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *     every folder above it, nothing is added, and the answer says so (`adopted`).
    *   - Any other live one is a duplicate, as a Triaged folder is for an add in Triage, which lists it ([[nameTaken]]).
    *
-   * A folder added in Browse under a Triaged folder takes that folder, and every folder above it, into Browse.
+   * [[parentOfAdd]] decides whether a folder can be added there and [[decided]] what becomes of its name, for this and for
+   * [[addAll]]. An add in Browse under a Triaged folder takes that folder, and every folder above it, into Browse.
    *
    * It takes the tree's turn first ([[lockTree]]), so a delete of the parent at the same time either has recycled it by the read
-   * or recycles the new folder with it. It then waits its turn on the name (`FolderDao.lockName`) behind an import creating that
-   * folder, and is then refused as a duplicate instead of failing the import's file. An add, a [[rename]] and a [[move]] each
-   * take one such lock, after the tree's, and [[ensurePath]] takes them parent first, so they cannot deadlock.
+   * or recycles the new folder with it, and what the add reads is still so when it writes: an import creating the folder at the
+   * same time has committed it, and the add is refused as a duplicate instead of failing the import's file.
    */
   def addOrAdopt(name: String, parentId: Option[String] = None, fromTriage: Boolean = false): Added[Folder] =
     txManager.withTransaction {
       dao.lockTree()
-      // None is the root folder, which is never triaged
-      val parent = parentId.map(id => requireLive(getById(id), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
-      val _parentId = parent.map(_.persistedId).getOrElse(RequestContext.getRepository.rootFolderId)
-      val wanted = named(name, _parentId, isTriaged = fromTriage)
-      dao.lockName(_parentId, wanted.nameKey)
-      dao.getChild(_parentId, wanted.nameKey) match
-        case Some(existing) if existing.isRecycled =>
-          logger.info(
-            s"Restoring recycled folder [${existing.persistedId}] \"${existing.name}\", which a folder of its name replaces")
-          val restored = restore(existing, wanted.name)
-          Added(if fromTriage then restored else inBrowse(restored))
-        case Some(existing) if existing.isTriaged && !fromTriage =>
-          logger.info(
-            s"Adopting Triaged folder [${existing.persistedId}] \"${existing.name}\": a folder of its name was added in Browse")
-          Added(inBrowse(existing), adopted = true)
-        case Some(existing) => throw nameTaken(existing)
-        case None =>
-          val added = app.service.folder.add(wanted)
-          if !fromTriage then parent.foreach(inBrowse)
-          Added(added)
+      val parent = parentOfAdd(parentId)
+      carriedOut(List(decidedInTurn(named(name, parent.persistedId, isTriaged = fromTriage))), parent, fromTriage).head
+    }
+
+  /**
+   * Adds a folder of each name under the one parent, all of them or none, each as [[addOrAdopt]] adds one, and answers them in
+   * the order of the names. Every name is checked before anything is written, so that a refusal (`FolderNamesRefusedException`)
+   * says of every refused name why it is, and leaves the deleted and the Triaged folders that the others would have restored or
+   * adopted as they are. A name that an earlier one has by its Name key is refused; the earlier one is not, for that.
+   */
+  def addAll(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): List[Added[Folder]] =
+    txManager.withTransaction {
+      dao.lockTree()
+      val parent = parentOfAdd(parentId)
+      carriedOut(allDecided(names, parent, fromTriage)(decidedInTurn), parent, fromTriage)
+    }
+
+  /**
+   * Refuses what [[addAll]] would refuse now, in the same way, and adds nothing: for a form that is refused already. With no name
+   * it refuses the parent alone. It is a read, which takes no turn and waits for no writer, so it promises nothing of an add made
+   * after it: that one decides for itself.
+   */
+  def requireAddable(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): Unit =
+    txManager.asReadOnly {
+      allDecided(names, parentOfAdd(parentId), fromTriage)(decided): Unit
+    }
+
+  /** What an add does with a name that nothing refuses */
+  private enum Adding:
+    case New(wanted: Folder)
+    case Restore(recycled: Folder, name: String)
+    case Adopt(triaged: Folder)
+
+  /**
+   * The folder an add goes under, the repository root for none. It is the one place that refuses an add for its parent, of one
+   * name ([[addOrAdopt]]) and of several ([[addAll]]) alike: one in the Trash (`IllegalOperationException`), and one that is no
+   * folder of the repository (`NotFoundException`).
+   */
+  private def parentOfAdd(parentId: Option[String]): Folder =
+    requireLive(getById(parentId.getOrElse(contextRepo.rootFolderId)), C.Msg.Err.PARENT_FOLDER_IN_TRASH)
+
+  /**
+   * What an add does with the name of `wanted`, by the folder that holds it under the parent. It is the one place that refuses a
+   * name the folder rule accepts ([[validName]]), for [[addOrAdopt]], [[addAll]] and [[requireAddable]] alike, so they never
+   * disagree. It only reads, and takes no lock: an add asks through [[decidedInTurn]].
+   */
+  private def decided(wanted: Folder): Adding =
+    dao.getChild(wanted.parentId, wanted.nameKey) match
+      case None => Adding.New(wanted)
+      case Some(holder) if holder.isRecycled => Adding.Restore(holder, wanted.name)
+      case Some(holder) if holder.isTriaged && !wanted.isTriaged => Adding.Adopt(holder)
+      case Some(holder) => throw nameTaken(holder)
+
+  /**
+   * [[decided]] for an add, which waits its turn on the name (`FolderDao.lockName`) before the read. The caller holds the tree's
+   * turn, so the answer is still true when it is carried out ([[carriedOut]]).
+   *
+   * An add of several names takes several of those locks, as a restore and [[ensurePath]] do, and in any order: each taker holds
+   * the tree's turn by then, which one transaction has at a time, so no two of them wait on each other's names.
+   */
+  private def decidedInTurn(wanted: Folder): Adding =
+    dao.lockName(wanted.parentId, wanted.nameKey)
+    decided(wanted)
+
+  /**
+   * What `decide` answers for each of the names in their order, or the refusal of every one that is refused ([[addAll]]): an add
+   * decides with [[decidedInTurn]], a check with [[decided]]
+   */
+  private def allDecided(names: List[String], parent: Folder, fromTriage: Boolean)(decide: Folder => Adding): List[Adding] =
+    val keys = mutable.Set[String]()
+    val (refusals, addings) = names.zipWithIndex.partitionMap {
+      (name, place) =>
+        try
+          val wanted = named(name, parent.persistedId, isTriaged = fromTriage)
+          if !keys.add(wanted.nameKey) then throw DuplicateException(Some(C.Msg.Err.FOLDER_NAME_REPEATED))
+          Right(decide(wanted))
+        catch case refusal: (ValidationException | DuplicateException) => Left(place -> refusal)
+    }
+    if refusals.nonEmpty then throw FolderNamesRefusedException(refusals.toMap)
+    addings
+
+  /** The folders once each is added, restored or adopted as decided, in the same order */
+  private def carriedOut(addings: List[Adding], parent: Folder, fromTriage: Boolean): List[Added[Folder]] =
+    // Whatever an add in Browse does with a name puts a folder of Browse there
+    if !fromTriage && addings.nonEmpty then inBrowse(parent): Unit
+
+    addings.map {
+      case Adding.New(wanted) => Added(add(wanted))
+      case Adding.Restore(recycled, name) =>
+        logger.info(
+          s"Restoring recycled folder [${recycled.persistedId}] \"${recycled.name}\", which a folder of its name replaces")
+        val restored = restore(recycled, name)
+        Added(if fromTriage then restored else inBrowse(restored))
+      case Adding.Adopt(triaged) =>
+        logger.info(
+          s"Adopting Triaged folder [${triaged.persistedId}] \"${triaged.name}\": a folder of its name was added in Browse")
+        Added(inBrowse(triaged), adopted = true)
     }
 
   /**
@@ -81,9 +158,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *
    * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
    * of a sorted asset (`LibraryService.sortAssets`, `sortMatching`, `moveAssetsToFolder`), an import sorted on arrival
-   * ([[ensurePath]]), [[move]] and [[addOrAdopt]]. The caller holds the tree's turn ([[lockTree]]), as every writer of a folder
-   * does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row when no
-   * folder among them or above them is triaged.
+   * ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]), as every writer
+   * of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row
+   * when no folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0

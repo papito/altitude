@@ -223,7 +223,7 @@ class BatchController(using logger: Logger) extends BaseController:
     val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
     val name = Option.unless(isRoot)(Api.Field.Batch.TARGET_NAME -> ujson.Str(folder.name))
     val newFolder = added.map {
-      made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, Api.Field.ADOPTED -> made.adopted)
+      made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, FolderForm.adoptedNames(List(made)))
     }
     batchOpResponse(moved.counts, (name ++ newFolder).toSeq*)
 

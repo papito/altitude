@@ -43,7 +43,7 @@
 @sectionHead(id: String, label: String) = {
 <div class="edit-section-head">
     <h3>@label</h3>
-    <button type="button" class="edit-reset" x-show="sectionChanged('@id')" x-on:click="resetSection('@id')">Reset</button>
+    <button type="button" class="link-button edit-reset" x-show="sectionChanged('@id')" x-on:click="resetSection('@id')">Reset</button>
 </div>
 }
 
@@ -106,7 +106,7 @@
                 @sliders("exposure contrast highlights shadows whites blacks gamma")
                 <div class="edit-subhead">
                     <span>Tone curve</span>
-                    <button type="button" class="edit-reset" x-show="curveChanged()" x-on:click="resetCurve()">Reset</button>
+                    <button type="button" class="link-button edit-reset" x-show="curveChanged()" x-on:click="resetCurve()">Reset</button>
                 </div>
                 <canvas class="edit-curve"
                         x-ref="curve"

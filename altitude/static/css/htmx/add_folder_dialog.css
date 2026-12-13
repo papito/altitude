@@ -1,0 +1,60 @@
+/* The fields are more compact than the one field of other dialogs. With the additional ones, each has its number before it */
+#addFolder {
+    counter-reset: folder-name;
+}
+
+#addFolder input {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--font-size-base);
+}
+
+/* A refused field has the edge of a field in error, without its fill */
+#addFolder input.error {
+    background-color: var(--field-background-color);
+}
+
+#addFolder .additional {
+    display: grid;
+    row-gap: var(--space-4);
+    margin-top: var(--space-4);
+}
+
+/* An additional field may stay empty, so it recedes until it is typed in */
+#addFolder .additional input:placeholder-shown:not(:focus-visible) {
+    border: var(--border-hairline-dashed) var(--dashed-border-color);
+    background: none;
+}
+
+/* A column for the number, then one for the field and the error under it */
+#addFolder:has(.additional) .name {
+    display: grid;
+    grid-template-columns: var(--space-6) 1fr;
+    column-gap: var(--space-4);
+    align-items: center;
+    counter-increment: folder-name;
+}
+
+/* With no text of its own for a screen reader, which hears the number in the field's label */
+#addFolder:has(.additional) .name::before {
+    content: counter(folder-name) / "";
+    text-align: center;
+    color: var(--theme-neutral-3);
+}
+
+#addFolder:has(.additional) .name:has(input:not(:placeholder-shown))::before {
+    color: var(--theme-neutral-4);
+}
+
+#addFolder:has(.additional) .name div.error {
+    grid-column: 2;
+}
+
+#addFolder .link-button {
+    display: block;
+    margin: var(--space-7) auto 0;
+}
+
+#addFolder > .action-button {
+    display: block;
+    margin: var(--space-6) auto 0;
+}

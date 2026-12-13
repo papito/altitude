@@ -32,6 +32,7 @@
 @import "htmx/curation.css";
 @import "htmx/curation_set.css";
 @import "htmx/curation_queue.css";
+@import "htmx/add_folder_dialog.css";
 @import "htmx/add_location_dialog.css";
 @import "htmx/add_to_location_dialog.css";
 @import "htmx/add_to_album_dialog.css";

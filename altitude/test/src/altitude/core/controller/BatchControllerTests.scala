@@ -160,17 +160,18 @@ import altitude.core.util.TriageSubset
     Map(Api.Field.TARGET_ID -> parentId, Api.Field.Folder.NAME -> name)
 
   /**
-   * What the success detail of a move to a new folder says: how many assets it took, what the folder is called, its ID and
-   * whether it was adopted
+   * What the success detail of a move to a new folder says: how many assets it took, what the folder is called, its ID and the
+   * names of the folders adopted, that one's or none
    */
-  private def movedToNew(response: requests.Response): (Int, String, String, Boolean) = {
+  private def movedToNew(response: requests.Response): (Int, String, String, List[String]) = {
     response.statusCode shouldBe 200
     response.text() shouldBe ""
     val detail = ujson.read(response.headers("app-success-detail").head).obj
     detail.keySet shouldBe Set("taken", "duplicates", "name", "newFolder")
     detail("duplicates").num shouldBe 0
-    detail("newFolder").obj.keySet shouldBe Set("id", "adopted")
-    (detail("taken").num.toInt, detail("name").str, detail("newFolder")("id").str, detail("newFolder")("adopted").bool)
+    val newFolder = detail("newFolder").obj
+    newFolder.keySet shouldBe Set("id", "adoptedNames")
+    (detail("taken").num.toInt, detail("name").str, newFolder("id").str, newFolder("adoptedNames").arr.map(_.str).toList)
   }
 
   /** The dialog a refused new folder is answered with, in place of the form that was sent: what it shows */
@@ -1279,7 +1280,7 @@ import altitude.core.util.TriageSubset
           hiddenFieldsOf(dialogOf(host, BatchOp.Move.apiValue, search + inTrips, cookies).text()).toMap
         def made(form: Map[String, String], name: String, parentId: String): (Int, String, Folder) = {
           val (taken, called, id, adopted) = movedToNew(submit(host, BatchOp.Move, form ++ toNew(name, parentId), cookies))
-          adopted shouldBe false
+          adopted shouldBe Nil
           (taken, called, testApp.service.folder.getById(id))
         }
         def holds(folder: Folder): Set[String] =
@@ -1345,7 +1346,7 @@ import altitude.core.util.TriageSubset
           )
         ) withClue(s"$name: ") {
           val answer = submit(host, BatchOp.Move, form ++ toNew(name, library.rootFolderId))
-          movedToNew(answer) shouldBe (count, folder.name, folder.persistedId, true)
+          movedToNew(answer) shouldBe (count, folder.name, folder.persistedId, List(folder.name))
           folders.getById(folder.persistedId).isTriaged shouldBe false
         }
         browsed.map(stored(_).folderId) shouldBe List(drafts, scans, scans).map(_.persistedId)
@@ -1559,7 +1560,7 @@ import altitude.core.util.TriageSubset
         for ((form, name) <- List(none -> "Empty", recycledSince -> "Also empty")) withClue(s"$name: ") {
           val (count, called, id, adopted) =
             movedToNew(submit(host, BatchOp.Move, form ++ toNew(name, library.rootFolderId)))
-          (count, called, adopted) shouldBe (0, name, false)
+          (count, called, adopted) shouldBe (0, name, Nil)
           testApp.service.folder.getById(id).name shouldBe name
         }
         testApp.service.folder.getTree(showTriaged = true).children.map(folder => folder.name -> folder.numOfAssets) shouldBe

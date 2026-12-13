@@ -34,8 +34,8 @@ export const Const = {
         // The move that dialog confirmed was carried out. `detail.folderPath` holds the IDs of the folders from the root folder's
         // down to the one chosen, or to the parent of a new one, and what moved is `detail.assetIds` or `detail.search`. The
         // server adds the numbers `batchOpDone` carries, what the folder is called (`detail.name`, none for the root folder) and
-        // of a new one `detail.newFolder`, its `id` and whether it was `adopted`. The page then announces that one too, by
-        // `folderAdded`
+        // of a new one `detail.newFolder`, its `id` and its name in `adoptedNames` where it was adopted. The page then announces
+        // that one too, by `folderAdded`
         assetsMovedToFolder: "ASSETS_MOVED_TO_FOLDER_EVENT",
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
@@ -47,8 +47,8 @@ export const Const = {
         assetTrashed: "ASSET_TRASHED_EVENT",
         trashPurged: "TRASH_PURGED_EVENT",
         folderDeleted: "FOLDER_DELETED_EVENT",
-        // A folder was added in the folder `detail.parentId`, by the explorer's Add folder or with a move. The server says what it
-        // is called (`detail.name`), and whether it is a Triaged folder of that name, adopted instead (`detail.adopted`)
+        // Folders were added in the folder `detail.parentId`, by the explorer's Add folder, or one with a move. The server names
+        // the Triaged folders that were adopted instead (`detail.adoptedNames`, empty for none)
         folderAdded: "FOLDER_ADDED_EVENT",
         albumAdded: "ALBUM_ADDED_EVENT",
         albumRenamed: "ALBUM_RENAMED_EVENT",

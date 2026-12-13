@@ -164,8 +164,7 @@ export function registerAssetListeners(app) {
             if (newFolder) {
                 app.dispatch(Const.events.folderAdded, {
                     parentId,
-                    name: moved.name,
-                    adopted: newFolder.adopted,
+                    adoptedNames: newFolder.adoptedNames,
                 })
             }
         },

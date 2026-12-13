@@ -1681,13 +1681,16 @@ test("A move over a search by its dialog, answered late, keeps what was selected
     ])
 })
 
+/** The folders a move to Lisbon is said to have adopted */
+const namesOf = (adopted) => (adopted ? ["Lisbon"] : [])
+
 /** What the server answers a move of `taken` assets to Lisbon, a folder added with it, or a Triaged one `adopted` */
 const toNewLisbon = (adopted = false, taken = 2) => ({
     header: {
         taken,
         duplicates: 0,
         name: "Lisbon",
-        newFolder: { id: "lisbon", adopted },
+        newFolder: { id: "lisbon", adoptedNames: namesOf(adopted) },
     },
 })
 
@@ -1719,7 +1722,7 @@ for (const [form, openMove] of [
             await answer(await submitToNewLisbon(), toNewLisbon(adopted))
 
             assert.deepEqual(announced(), [
-                { parentId: "trips", name: "Lisbon", adopted },
+                { parentId: "trips", adoptedNames: namesOf(adopted) },
             ])
             // So the counts' refresh of the tree stands down for the reload the announcement starts
             assert.ok(done.length > 1)
@@ -1764,9 +1767,7 @@ for (const [form, openMove] of [
         selection().select("C")
         await answer(request, toNewLisbon())
 
-        assert.deepEqual(announced(), [
-            { parentId: "trips", name: "Lisbon", adopted: false },
-        ])
+        assert.deepEqual(announced(), [{ parentId: "trips", adoptedNames: [] }])
         assert.deepEqual(selection().toArray(), ["C"])
         assert.deepEqual(searches(), [])
     })
@@ -1922,7 +1923,7 @@ test("A folder announced as added has every branch of the explorer down to it ex
         })
     }
 
-    app.dispatch(events.folderAdded, { parentId: "summer", name: "Lisbon" })
+    app.dispatch(events.folderAdded, { parentId: "summer", adoptedNames: [] })
     await turn()
 
     const isOnShow = (folderId) =>
@@ -1934,8 +1935,7 @@ test("What follows a folder announced as added waits for the latest reload of th
     explorer = { rootFolderList: element() }
     app.dispatch(events.folderAdded, {
         parentId: "trips",
-        name: "Lisbon",
-        adopted: true,
+        adoptedNames: ["Lisbon"],
     })
     app.dispatch(events.folderRenamed)
     const [failFirst, failLatest] = failTree
@@ -1953,6 +1953,36 @@ test("What follows a folder announced as added waits for the latest reload of th
             'Triaged folder "Lisbon" already existed and is now in Browse',
         ],
     ])
+})
+
+test("The Triaged folders an add adopted are said together, in one message", async () => {
+    for (const [adoptedNames, expected] of [
+        [[], []],
+        [
+            ["Trips"],
+            ['Triaged folder "Trips" already existed and is now in Browse'],
+        ],
+        [
+            ["Trips", "Work"],
+            [
+                'Triaged folders "Trips" and "Work" already existed and are now in Browse',
+            ],
+        ],
+        [
+            ["Trips", "Work", "Salt, pepper"],
+            [
+                'Triaged folders "Trips", "Work" and "Salt, pepper" already existed and are now in Browse',
+            ],
+        ],
+    ]) {
+        said = []
+        app.dispatch(events.folderAdded, { parentId: "root", adoptedNames })
+        await turn()
+        assert.deepEqual(
+            said,
+            expected.map((message) => ["success", message]),
+        )
+    }
 })
 
 /** The ops confirmed on picked assets, each with its event and what is said of it over two assets, one and none */

@@ -556,7 +556,7 @@
              <code>--info-color</code> and <code>--error-color</code>. The sections' tabs wear <code>tabs.css</code>'s
              look at <code>--font-size-medium</code>, a section with changes marked by an accent dot
              (<code>.edit-dot</code>); a section's heading, at <code>--font-size-medium</code>, carries its Reset, a
-             link in <code>--theme-primary-text</code>, and a subhead (<code>.edit-subhead</code>) is small caps in
+             link button (<code>.link-button</code>, Menus &amp; dialogs) with no underline, and a subhead (<code>.edit-subhead</code>) is small caps in
              <code>--theme-neutral-3</code>, <code>--font-size-base</code>, semibold, tracked
              <code>--letter-spacing-wide</code>. The aspect chips (<code>.edit-aspects</code>) are a
              <code>.toggle-group</code> of small segments that wraps, labelled in the lock's orientation, the crop's
@@ -591,7 +591,7 @@
                   <div role="tabpanel" aria-label="Crop &amp; rotate specimen">
                     <div class="edit-section-head">
                       <h3>Crop &amp; rotate</h3>
-                      <button type="button" class="edit-reset">Reset</button>
+                      <button type="button" class="link-button edit-reset">Reset</button>
                     </div>
                     <div class="edit-subhead">
                       <span>Aspect</span>
@@ -726,11 +726,12 @@
              <code>aria-checked</code>, which an Alpine binding keeps in step with the setting. A select is a customizable select where the browser has one, its picker
              drawn as the popover dialog's surface, and elsewhere a native select styled as a field. A field keeps the
              width its page gives it; in a popover dialog the form is <code>--popover-form-width</code> wide, its
-             fields fill it, and its action sits <code>--space-5</code> below them. A label above a field in a dialog
+             fields fill it, and its action sits <code>--space-5</code> below them (<code>--space-6</code> in the Add folder
+             dialog, whose fields are compact too: Menus &amp; dialogs). A label above a field in a dialog
              is in small caps, <code>--space-2</code> above its field: the Labelled fields button opens a live one in the
              modal host. A one-field popover dialog shows no label, only its placeholder, and names its input with
-             <code>aria-label</code>. A field in error takes the <code>error</code> class, the error fill and edge,
-             which it keeps with focus, with no ring, and its message is a <code>div.error</code>
+             <code>aria-label</code>. A field in error takes the <code>error</code> class, the error fill and edge
+             (the edge alone in the Add folder dialog), which it keeps with focus, with no ring, and its message is a <code>div.error</code>
              <code>--space-2</code> under it inside the form. An error with a way out carries it after the message, an
              <code>.action-button.small</code>, the two wrapping in one row under the field: the person name editor's
              offer to merge, the last specimen here, at the title's size.</p>
@@ -955,6 +956,51 @@
              not empty; here it always is.</p>
           @* js/style-guide.js builds both controls here, with the functions the explorer lists build theirs with *@
           <div class="sg-row" id="styleGuideMenuSpecimens"></div>
+          <p>A dialog's lesser action, one that submits nothing, can be a button that reads as a link, <code>.link-button</code>:
+             text alone in <code>--theme-primary-text</code> and <code>--font-size-base</code>, underlined at all times, with the
+             line <code>--space-1</code> from it, and dimmed while disabled as any button is. The Edit panel's Reset is one too,
+             with no underline.</p>
+          <div class="sg-row">
+            <button type="button" class="link-button">Add multiple</button>
+          </div>
+          <p>The Add folder dialog (<code>#addFolder</code>, <code>htmx/add_folder_dialog</code>) opens with one field, no button
+             and that link, centered <code>--space-7</code> below the field or its error. The link gives way to four more
+             fields, <code>--space-4</code> apart, and the button Add folders, <code>.primary</code>, centered
+             <code>--space-6</code> below them, all at once and with no motion, and the title turns from "Add folder" to "Add
+             folders". Every field, the one at first too, is compact: padded by <code>--space-3</code> and
+             <code>--space-4</code>, in <code>--font-size-base</code>. Once there are several each has its number before it,
+             centered in a column <code>--space-6</code> wide and <code>--space-4</code> from the field, in
+             <code>--theme-neutral-3</code>, and in <code>--theme-neutral-4</code> while the field is filled. An additional
+             field, which may stay empty, recedes while it is and does not have the focus: no fill, and an edge of
+             <code>--border-hairline-dashed</code> in <code>--dashed-border-color</code>. A refused
+             field has the edge of a field in error, <code>--error-color</code>, without the fill, also with the focus, and its
+             reason is under it, in line with the field and not with the number. All of this is this dialog's alone: the other
+             one-field dialogs keep the larger field and the fill. The specimen is the form with several fields, the second refused and the last one empty; its fields can
+             be typed in and emptied, and its button does nothing.</p>
+          @* The real form's markup, in the page and not in the popover dialog, with no route and no button that submits *@
+          <form id="addFolder" class="sg-add-folder">
+            <div>
+              <div class="name">
+                <input type="text" value="Norway 2024" autocomplete="off" aria-label="Folder name" placeholder="New folder name">
+              </div>
+              <div class="additional">
+                <div class="name">
+                  <input type="text" class="error" value="Trips" autocomplete="off" aria-label="Folder name 2" placeholder="New folder name">
+                  <div class="error">Folder name already exists at this level</div>
+                </div>
+                <div class="name">
+                  <input type="text" value="Oslo" autocomplete="off" aria-label="Folder name 3" placeholder="New folder name">
+                </div>
+                <div class="name">
+                  <input type="text" value="Bergen" autocomplete="off" aria-label="Folder name 4" placeholder="New folder name">
+                </div>
+                <div class="name">
+                  <input type="text" autocomplete="off" aria-label="Folder name 5" placeholder="New folder name">
+                </div>
+              </div>
+            </div>
+            <button type="button" class="action-button primary">Add folders</button>
+          </form>
           <p>The confirmation of a Batch op (<code>#batchConfirm</code>, <code>htmx/batch_confirm_dialog</code>), which Select
              all leads to, opens in the modal host with a look of its own there: the popover dialog's frosted surface,
              hairline and <code>--float-shadow</code>, centered in the window over a page darkened by

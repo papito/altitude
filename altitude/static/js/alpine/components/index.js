@@ -1,4 +1,5 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
+import { addFolderDialog } from "./add-folder-dialog.js"
 import { contextMenu } from "./context-menu.js"
 import { curation } from "./curation.js"
 import { dateRange } from "./date-range.js"
@@ -30,6 +31,8 @@ Alpine.data("faceCombobox", faceCombobox)
 Alpine.data("editPanel", editPanel)
 
 Alpine.data("sortOutOfTriage", sortOutOfTriage)
+
+Alpine.data("addFolderDialog", addFolderDialog)
 
 // The advanced search panel's, which the nav loads on every page; nav-page.js registers them
 // for the pages outside the app

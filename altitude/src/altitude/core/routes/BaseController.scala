@@ -123,8 +123,9 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   /**
-   * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
-   * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
+   * The success detail of the dialog that adds a Location or a Category: whether the add adopted a triaged one of the name
+   * instead of adding one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the
+   * one typed. An add of folders says it by `FolderForm.adoptedNames`.
    */
   def addedDetail(adopted: Boolean, name: String): ujson.Obj =
     ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)

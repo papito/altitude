@@ -96,8 +96,8 @@ Good to know:
 
 **Browse** is the home view. The explorer has four tabs, and a click on anything in them shows its photos.
 
-- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, and use a folder's
-  **⋯** menu to rename or delete it.
+- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, or **Add multiple** there
+  to make up to five at once, and use a folder's **⋯** menu to add folders inside it, or to rename or delete it.
 - **Albums**: sets you put together. A photo can be in any number of albums without leaving its folder.
 - **People**: everyone Altitude found (section 4).
 - **Locations**: the places you have pinned on the map (section 9).

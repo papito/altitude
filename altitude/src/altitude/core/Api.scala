@@ -62,10 +62,13 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
-    // An add dialog's success detail (`BaseController.addedDetail`): whether the add took a Triaged folder or Triaged Location
-    // of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
+    // The success detail of the dialog that adds a Location or a Category (`BaseController.addedDetail`): whether the add took a
+    // triaged one of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
     val ADOPTED = "adopted"
     val ADDED_NAME = "name"
+    // What an add of folders says in its success detail (`FolderForm.adoptedNames`), by the Add folder dialog or with a move
+    // (`Batch.NEW_FOLDER`): the Triaged folders it took into Browse instead of adding some of their names, as they are stored
+    val ADOPTED_NAMES = "adoptedNames"
 
     val ID = "id"
     val DATA = "data"
@@ -133,8 +136,8 @@ object Api:
       // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
       // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"
-      // The folder a move's submit added to move the assets into, beside those: its `ID` and whether it was `ADOPTED`. A move to
-      // a folder that was there answers none
+      // The folder a move's submit added to move the assets into, beside those: its `ID`, and its name among the
+      // `ADOPTED_NAMES` where it was adopted. A move to a folder that was there answers none
       val NEW_FOLDER = "newFolder"
 
     object Curation:
@@ -181,6 +184,9 @@ object Api:
       val ASSET_IDS = "assetIds"
       val PATH = "path"
       val NAME = "name"
+      // The further folders the Add folder form names, beside the first under `NAME`: a form with that alone adds one folder, and
+      // no form adds more than there are fields
+      val ADDITIONAL_NAMES: List[String] = List("name2", "name3", "name4", "name5")
       val EXISTING_NAME = "existingName"
       val PARENT_ID = "parentId"
       val MOVED_FOLDER_ID = "movedFolderId"

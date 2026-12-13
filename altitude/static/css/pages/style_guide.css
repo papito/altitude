@@ -348,3 +348,12 @@
   position: static;
   margin: 0;
 }
+
+/* The Add folder dialog's form outside the popover dialog, whose rules give it this width and have its fields fill it */
+.sg-add-folder {
+  width: var(--popover-form-width);
+}
+
+.sg-add-folder input {
+  width: 100%;
+}

@@ -1,8 +1,12 @@
 package altitude.core.controller
 
+import altitude.test.Markup.errorsIn
 import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
 import altitude.test.Markup.shown
+import altitude.test.Markup.textFieldIn
+import altitude.test.Markup.valuesOf
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ contain, include, not, should, shouldBe }
 
@@ -24,7 +28,9 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The add folder dialog renders its form.
+     * The add folder dialog renders its form under the title "Add folder", with one empty field, which has the focus, and the
+     * link that brings more. The form has no button that submits it. A submit made while one is out is dropped, and the form's
+     * buttons, the link among them, are disabled meanwhile.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -40,7 +46,14 @@ import altitude.core.util.BatchOp
         )
 
         response.statusCode shouldBe 200
-        response.text() should include("""id="addFolder"""")
+        val form = AddForm(response)
+        form.title shouldBe "Add folder"
+        form.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", None))
+        form.buttons shouldBe List("button" -> "Add multiple")
+        form.focused shouldBe Api.Field.Folder.NAME
+        form.errors shouldBe Nil
+        response.text() should include("""hx-sync="drop"""")
+        response.text() should include("""hx-disable="findAll button"""")
     }
   }
 
@@ -354,6 +367,284 @@ import altitude.core.util.BatchOp
     }
   }
 
+  test("The names of the Add folder form that are filled are added together, and no more than it has fields for") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Trips. The Add folder form is submitted for Trips with a name in its first
+     * field alone; with the additional fields, of which one is filled and the others are empty or blank; and with all five filled
+     * and a sixth name beside them, in a field the form does not have.
+     *
+     * Assertions:
+     *
+     * Each answers as a success that adopted nothing, and Trips holds the filled names of the form's own fields, trimmed, each a
+     * folder: one, two and five.
+     *
+     * Edge cases:
+     *
+     * The sixth name is added nowhere.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips")
+        val forms = List(
+          (List("Rome"), Map.empty[String, String], List("Rome")),
+          (List("Oslo", "", "   ", " Bern ", ""), Map.empty[String, String], List("Bern", "Oslo")),
+          (List("Cork", "Lima", "Nice", "Kyiv", "Riga"), Map("name6" -> "Sixth"), List("Cork", "Kyiv", "Lima", "Nice", "Riga"))
+        )
+
+        var held = List.empty[String]
+        for ((names, extra, added) <- forms) withClue(s"$names: ") {
+          val response = addNames(host, repo.persistedId, trips.persistedId, names, extra)
+
+          response.statusCode shouldBe 200
+          response.text() shouldBe ""
+          response.headers.get("hx-retarget") shouldBe None
+          adoptedIn(response) shouldBe Nil
+          held ++= added
+          folders.getChildrenRecursive(trips.persistedId).map(_.name).sorted shouldBe held.sorted
+        }
+        (folders.getAll.map(_.name) should not).contain("Sixth")
+    }
+  }
+
+  test("Of the names of an Add folder form one that is refused adds none, and each refused one has its reason at its own field") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Rome. The Add folder form is submitted for the root folder with refused names
+     * among others that could be added.
+     *
+     * Assertions:
+     *
+     * Each answer is the form in place of the one sent, with every name as it was sent, trimmed, in its own field, and at every
+     * refused one its own reason and no other error: a name a folder there holds, one too long, one with a control character and
+     * one that another field has in another case, all of them in one form. The focus is in the first refused field. No row
+     * changes.
+     *
+     * Edge cases:
+     *
+     * An empty first name is refused at the first field although others are filled, beside the reason of another refused name.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
+    val taken = "Folder name already exists at this level"
+    val refused = List(
+      List(
+        "Athens" -> None,
+        "ROME" -> Some(taken),
+        "x" * (max + 1) -> Some(Const.Msg.Err.VALUE_TOO_LONG.format(max)),
+        "a\u0007b" -> Some(Const.Msg.Err.CONTROL_CHARACTERS),
+        " athens " -> Some(Const.Msg.Err.FOLDER_NAME_REPEATED)
+      ),
+      List("Athens" -> None, "Oslo" -> None, "" -> None, "rome" -> Some(taken), "" -> None),
+      List(
+        "" -> Some(Const.Msg.Err.VALUE_TOO_SHORT.format(Api.Constraints.MIN_FOLDER_NAME_LENGTH)),
+        "Oslo" -> None,
+        "Rome" -> Some(taken),
+        "" -> None,
+        "" -> None)
+    )
+
+    withServer(App) {
+      host =>
+        testApp.service.folder.add("Rome")
+        val before = testContext.rowsOf(repo)
+
+        for (names <- refused) withClue(s"$names: ") {
+          val form = AddForm.again(addNames(host, repo.persistedId, repo.rootFolderId, names.map(_._1)))
+
+          form.fields.map(field => field.value -> field.error) shouldBe names.map((name, why) => name.trim -> why)
+          form.fields.map(_.name) shouldBe nameFields
+          form.errors shouldBe names.flatMap(_._2)
+          form.focused shouldBe nameFields(names.indexWhere(_._2.isDefined))
+          testContext.rowsOf(repo) shouldBe before
+        }
+    }
+  }
+
+  test("A refused Add folder form that was sent with the additional fields comes back with them, and one without them does not") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Rome and, in the Trash, the folder Trips. The Add folder form is submitted
+     * with an empty first name and no other field, with all five fields empty, and with Rome's name and two additional fields,
+     * one of them filled.
+     *
+     * Assertions:
+     *
+     * Sent with its first field alone the form comes back with one field, under the title "Add folder", with the link to add
+     * several and no button that submits. Sent with additional fields, filled or not, it comes back with all five, each with a
+     * label of its own, under the title "Add folders", with the Add folders button in place of the link.
+     *
+     * Edge cases:
+     *
+     * A parent that is refused, in the Trash or no folder of the repository, has its reason in the form once, at no name, with
+     * the focus in the first field; a name refused beside it has its own.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val required = Const.Msg.Err.VALUE_TOO_SHORT.format(Api.Constraints.MIN_FOLDER_NAME_LENGTH)
+    val labels = List("Folder name", "Folder name 2", "Folder name 3", "Folder name 4", "Folder name 5")
+
+    withServer(App) {
+      host =>
+        testApp.service.folder.add("Rome")
+        val trips = testApp.service.folder.add("Trips")
+        testApp.service.library.deleteFolderById(trips.persistedId)
+        val before = testContext.rowsOf(repo)
+        def answered(names: List[String], parentId: String = repo.rootFolderId): AddForm =
+          AddForm.again(addNames(host, repo.persistedId, parentId, names))
+
+        val one = answered(List(""))
+        one.title shouldBe "Add folder"
+        one.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", Some(required)))
+        one.buttons shouldBe List("button" -> "Add multiple")
+
+        for (names <- List(List("", "", "", "", ""), List("Rome", "", "Oslo"))) withClue(s"$names: ") {
+          val several = answered(names)
+          several.title shouldBe "Add folders"
+          several.fields.map(_.name) shouldBe nameFields
+          several.fields.map(_.label) shouldBe labels
+          several.fields.map(_.value) shouldBe names.padTo(nameFields.size, "")
+          several.fields.flatMap(_.error).size shouldBe 1
+          several.buttons shouldBe List("submit" -> "Add folders")
+        }
+
+        val parents = List(
+          trips.persistedId -> Const.Msg.Err.PARENT_FOLDER_IN_TRASH,
+          java.util.UUID.randomUUID.toString -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND)
+        for ((parentId, why) <- parents) withClue(s"$why: ") {
+          val refused = answered(List("Athens", "Oslo"), parentId)
+          refused.errors shouldBe List(why)
+          refused.fields.flatMap(_.error) shouldBe Nil
+          refused.fields.map(_.value) shouldBe List("Athens", "Oslo", "", "", "")
+          refused.focused shouldBe Api.Field.Folder.NAME
+
+          val both = answered(List("", "Oslo"), parentId)
+          both.errors shouldBe List(required, why)
+          both.fields.flatMap(_.error) shouldBe List(required)
+        }
+        testContext.rowsOf(repo) shouldBe before
+    }
+  }
+
+  test("An additional name that is no text is refused at its field, as the first name is") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. The Add folder route is sent names by hand: for each of a number, a truth value, a null, a
+     * list and an object, one request with it as the second name beside Oslo, and one with it as the first beside Bern.
+     *
+     * Assertions:
+     *
+     * Each answers the form with the error of a name that is missing at the field of that value and no other error, and adds
+     * nothing.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val noText = List[ujson.Value](5, true, ujson.Null, ujson.Arr("Rome"), ujson.Obj("name" -> "Rome"))
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(repo)
+
+        for (value <- noText; sent <- List(List[ujson.Value]("Oslo", value), List[ujson.Value](value, "Bern")))
+          withClue(s"$sent: ") {
+            val body = ujson.Obj.from(nameFields.zip(sent) :+ (Api.Field.Folder.PARENT_ID -> ujson.Str(repo.rootFolderId)))
+            val form = AddForm.again(folderRoute(requests.post, host, repo.persistedId, "add", body = Some(body)))
+
+            form.fields.map(_.error) shouldBe
+              sent.map(name => Option.when(name == value)(Const.Msg.Err.VALUE_REQUIRED)).padTo(nameFields.size, None)
+            form.errors shouldBe List(Const.Msg.Err.VALUE_REQUIRED)
+            testContext.rowsOf(repo) shouldBe before
+          }
+    }
+  }
+
+  test("An Add folder form refused by its own bounds is answered while another transaction writes") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder Rome and, in the Trash, the folder Trips. A transaction that has added a
+     * folder is held open while the Add folder form is submitted with an empty first name: beside Rome's name, for the root
+     * folder, and alone, for Trips.
+     *
+     * Assertions:
+     *
+     * Each is answered before the transaction ends, with all there is against it: the first with the reason of the empty name and
+     * of Rome's, the second with that of the empty name and of the parent.
+     *
+     * Edge cases:
+     *
+     * On SQLite, whose one writer the transaction is, a refusal that began a write would fail once it had waited for its end.
+     */
+    val repo = testContext.persistRepository()
+    login()
+    val required = Const.Msg.Err.VALUE_TOO_SHORT.format(Api.Constraints.MIN_FOLDER_NAME_LENGTH)
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        folders.add("Rome")
+        val trips = folders.add("Trips")
+        testApp.service.library.deleteFolderById(trips.persistedId)
+        def errorsOf(parentId: String, names: String*): List[String] =
+          AddForm.again(addNames(host, repo.persistedId, parentId, names)).errors
+
+        testApp.txManager.withTransaction {
+          folders.add("Oslo")
+
+          errorsOf(repo.rootFolderId, "", "Rome") shouldBe List(required, "Folder name already exists at this level")
+          errorsOf(trips.persistedId, "") shouldBe List(required, Const.Msg.Err.PARENT_FOLDER_IN_TRASH)
+        }
+    }
+  }
+
+  test("An add of several names says which Triaged folders it adopted") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Triaged folders Trips and Drafts. The Add folder form is submitted for the root
+     * folder with Browse's view and the names DRAFTS, New and trips.
+     *
+     * Assertions:
+     *
+     * The success detail names the two adopted folders as they are stored, in the order of the names, and not the new one. All
+     * three are folders of Browse.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        for (name <- List("Trips", "Drafts")) folders.add(name, fromTriage = true)
+
+        val response = addNames(
+          host,
+          repo.persistedId,
+          repo.rootFolderId,
+          List("DRAFTS", "New", "trips"),
+          Map(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT))
+
+        response.statusCode shouldBe 200
+        adoptedIn(response) shouldBe List("Drafts", "Trips")
+        folders.getTree().children.map(_.name) shouldBe List("Drafts", "New", "Trips")
+    }
+  }
+
   test("A folder added from Triage's dialog is a Triaged folder, and one added from any other view is not") {
 
     /**
@@ -364,8 +655,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each add succeeds with a success detail that says nothing was adopted and names the folder as stored, trimmed. Only the
-     * folder added with Triage's view is a Triaged folder.
+     * Each add succeeds with a success detail that names no adopted folder, and the folder is stored under its name, trimmed.
+     * Only the folder added with Triage's view is a Triaged folder.
      *
      * Edge cases:
      *
@@ -397,9 +688,7 @@ import altitude.core.util.BatchOp
         for ((name, response) <- answers) withClue(s"[$name]: ") {
           response.statusCode shouldBe 200
           response.text() shouldBe ""
-          val detail = successDetail(response)
-          detail(Api.Field.ADOPTED).bool shouldBe false
-          detail(Api.Field.ADDED_NAME).str shouldBe name
+          adoptedIn(response) shouldBe Nil
         }
 
         val triaged = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name)
@@ -418,8 +707,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The add succeeds like any other, and its success detail says the folder was adopted and names it as stored, Trips. Trips is
-     * no longer a Triaged folder, and no folder was added.
+     * The add succeeds like any other, and its success detail names the adopted folder as stored, Trips. Trips is no longer a
+     * Triaged folder, and no folder was added.
      *
      * Edge cases:
      *
@@ -454,8 +743,7 @@ import altitude.core.util.BatchOp
         adopted.statusCode shouldBe 200
         adopted.text() shouldBe ""
         adopted.headers.get("hx-retarget") shouldBe None
-        successDetail(adopted)(Api.Field.ADOPTED).bool shouldBe true
-        successDetail(adopted)(Api.Field.ADDED_NAME).str shouldBe "Trips"
+        adoptedIn(adopted) shouldBe List("Trips")
         folders.getById(trips.persistedId).isTriaged shouldBe false
         folders.getAll.size shouldBe before
 
@@ -492,9 +780,76 @@ import altitude.core.util.BatchOp
   /** The hidden field an add dialog carries its view in */
   private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
 
-  /** The JSON a dialog operation's success adds to its declared detail */
-  private def successDetail(response: requests.Response): ujson.Value =
-    ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
+  /** The names an add of folders answers as adopted, which is all its success detail says */
+  private def adoptedIn(response: requests.Response): List[String] = {
+    val detail = ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head).obj
+    detail.keySet shouldBe Set(Api.Field.ADOPTED_NAMES)
+    detail(Api.Field.ADOPTED_NAMES).arr.map(_.str).toList
+  }
+
+  /** A field of a folder's name as a form shows it, with the error at it when it is marked as one in error */
+  private case class NameField(name: String, label: String, value: String, error: Option[String])
+
+  /** What an Add folder form shows, without what its templates hold */
+  private class AddForm(html: String) {
+    html should include("""id="addFolder"""")
+
+    val title: String = valuesOf(html, "data-app-modal-title").head
+
+    /** Each in its order, the block of one ending where the next field starts */
+    val fields: List[NameField] = html.split("""(?=<input type="text")""").toList.tail.map {
+      block =>
+        val field = textFieldIn(block)
+        def of(attribute: String): String = valuesOf(field, attribute).headOption.getOrElse("")
+        NameField(
+          of("name"),
+          of("aria-label"),
+          of("value"),
+          Option.when(of("class").split(" ").contains("error"))(errorsIn(block).head))
+    }
+
+    val errors: List[String] = errorsIn(html)
+
+    /** Each button's type and what it reads */
+    val buttons: List[(String, String)] = """(?s)<button type="([^"]*)"[^>]*>(.*?)</button>""".r
+      .findAllMatchIn(html)
+      .map(button => button.group(1) -> plain(button.group(2)))
+      .toList
+
+    /** The name of the field the dialog opens on */
+    val focused: String = {
+      val selector = valuesOf(html, "data-app-dialog-autofocus-selector").head
+      val tag = s"""<input type="text"[^>]*\\sid="${selector.stripPrefix("#")}"[^>]*>""".r.findFirstIn(html)
+      valuesOf(tag.get, "name").head
+    }
+  }
+
+  private object AddForm {
+    def apply(response: requests.Response): AddForm = new AddForm(shown(response.text()))
+
+    /** The form a refused add is answered with, in place of the one sent */
+    def again(response: requests.Response): AddForm = {
+      response.statusCode shouldBe 200
+      response.headers("hx-retarget") shouldBe Seq("this")
+      response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
+      response.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
+      apply(response)
+    }
+  }
+
+  /** The fields of the names in the Add folder form, the first one and the additional ones */
+  private val nameFields: List[String] = Api.Field.Folder.NAME :: Api.Field.Folder.ADDITIONAL_NAMES
+
+  /** Submits the Add folder form with each name in its field: with one name it is the form of one field */
+  private def addNames(
+      host: String,
+      repoId: String,
+      parentId: String,
+      names: Seq[String],
+      extra: Map[String, String] = Map.empty): requests.Response = {
+    val sent = nameFields.zip(names).toMap ++ extra + (Api.Field.Folder.PARENT_ID -> parentId)
+    folderRoute(requests.post, host, repoId, "add", body = Some(ujson.Obj.from(sent.view.mapValues(ujson.Str(_)))))
+  }
 
   /** A request of a folder route, with a JSON body when given */
   private def folderRoute(

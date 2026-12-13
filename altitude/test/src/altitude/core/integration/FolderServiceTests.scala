@@ -5,6 +5,8 @@ import altitude.test.StatementCall
 import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.concurrent.Signaler
@@ -23,6 +25,7 @@ import altitude.core.Api
 import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
+import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -313,6 +316,287 @@ import altitude.core.util.NameKey
     workAgain.row.persistedId shouldBe work.persistedId
     workAgain.row.isTriaged shouldBe false
     folders.getById(work.persistedId).isTriaged shouldBe false
+  }
+
+  /** Why each refused name of an add of several is, by its place among them; a name a folder of Browse holds is "taken" */
+  private def refusalsOf(add: => Any): Map[Int, String] =
+    intercept[FolderNamesRefusedException](add).refusals.map {
+      case (place, invalid: ValidationException) => place -> invalid.message
+      case (place, duplicate: DuplicateException) => place -> duplicate.message.getOrElse("taken")
+    }
+
+  test("Several names added at once are as many folders of one parent, each a Triaged folder when they are added in Triage") {
+
+    /**
+     * Setup:
+     *
+     * Trips, a folder of Browse, and Drafts, a Triaged folder. The same five names, one with spaces around it, are added at once
+     * under Trips in Browse, at the top level with no parent named, and under Drafts in Triage.
+     *
+     * Assertions:
+     *
+     * Each add answers five folders in the order of the names, none adopted, their names trimmed, and they are the folders its
+     * parent has more than before. Those added in Browse are not triaged and those added in Triage are, as Drafts still is.
+     *
+     * Edge cases:
+     *
+     * No name at all adds nothing and is not refused, and leaves the Triaged folder it is added under as it is.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val drafts = folders.add("Drafts", fromTriage = true)
+    val names = List("Rome", " Athens ", "Oslo", "Bern", "Cork")
+
+    for ((parent, fromTriage) <- List(Some(trips) -> false, None -> false, Some(drafts) -> true))
+      withClue(s"${parent.map(_.name)}: ") {
+        val parentId = parent.map(_.persistedId).getOrElse(rootFolderId)
+        val before = childrenOf(parentId).map(_.name)
+
+        val added = folders.addAll(names, parent.map(_.persistedId), fromTriage)
+
+        added.map(_.row.name) shouldBe names.map(_.trim)
+        added.map(_.adopted).toSet shouldBe Set(false)
+        for (folder <- added.map(_.row)) {
+          folder.isTriaged shouldBe fromTriage
+          val stored = folders.getById(folder.persistedId)
+          (stored.name, stored.parentId, stored.isTriaged) shouldBe (folder.name, parentId, fromTriage)
+        }
+        childrenOf(parentId).map(_.name) shouldBe (before ++ names.map(_.trim)).sorted
+      }
+
+    folders.addAll(Nil, drafts.id) shouldBe Nil
+    folders.getById(drafts.persistedId).isTriaged shouldBe true
+  }
+
+  test("Of several names added at once one that is refused adds none, and each refused one says why at its place") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Rome, a folder of Browse, and Drafts, a Triaged folder. Names are added under Trips at once, and checked as
+     * an add of them would be.
+     *
+     * Assertions:
+     *
+     * With one name a live folder holds among five, with one that is given twice and with several that are refused, the add is
+     * refused as a whole with the place of each refused name and its own reason, and nothing of the Library changes. The check
+     * refuses the same names with the same reasons, and one of names that can be added refuses and adds nothing.
+     *
+     * Edge cases:
+     *
+     * Of two names alike the first is not refused for it, also when they differ by case, by spaces around them or by an accent
+     * that is a character of its own, and the second is refused as given twice even where a folder holds the name. An empty name
+     * is refused. In Triage a Triaged folder's name is refused, in words that say so.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    folders.add("Rome", trips.id)
+    folders.add("Drafts", trips.id, fromTriage = true)
+    val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
+    val repeated = Const.Msg.Err.FOLDER_NAME_REPEATED
+    val refused = List(
+      (List("Athens", "Oslo", "ROME", "Bern", "Cork"), false, Map(2 -> "taken")),
+      (List("Athens", "Oslo", "Bern", " OSLO ", "Cork"), false, Map(3 -> repeated)),
+      (List("Sa\u0303o Paulo", "S\u00E3o Paulo"), false, Map(1 -> repeated)),
+      (
+        List("Rome", "rome", "a\u0007b", "x" * (max + 1), "Oslo"),
+        false,
+        Map(0 -> "taken", 1 -> repeated, 2 -> Const.Msg.Err.CONTROL_CHARACTERS, 3 -> Const.Msg.Err.VALUE_TOO_LONG.format(max))
+      ),
+      (List("", "Oslo"), false, Map(0 -> "Folder name cannot be empty")),
+      (List("Oslo", "DRAFTS", "Rome"), true, Map(1 -> Const.Msg.Err.FOLDER_NAME_TRIAGED, 2 -> "taken"))
+    )
+    val before = testContext.rowsOf(testContext.repository)
+
+    for ((names, fromTriage, reasons) <- refused) withClue(s"$names: ") {
+      refusalsOf(folders.addAll(names, trips.id, fromTriage)) shouldBe reasons
+      refusalsOf(folders.requireAddable(names, trips.id, fromTriage)) shouldBe reasons
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+
+    folders.requireAddable(List("Oslo", "Drafts"), trips.id)
+    testContext.rowsOf(testContext.repository) shouldBe before
+  }
+
+  test("Names added at once restore the deleted folders and, in Browse, adopt the Triaged folders that hold them") {
+
+    /**
+     * Setup:
+     *
+     * Trips and 2024 under it, both added in Triage. 2024 holds Beach, a Triaged folder, and Hills, a Triaged folder that was
+     * then deleted. Oslo, HILLS, BEACH and Bern are added under 2024 at once in Browse. Then Drafts, a Triaged folder holding
+     * Notes, a Triaged folder that was deleted, under which Notes and Scans are added at once in Triage.
+     *
+     * Assertions:
+     *
+     * The first add answers the four in the order of the names: Oslo and Bern new, Hills restored under the name as given, and
+     * Beach under its own name, the only one adopted. All four are live and in Browse, and so are 2024 and Trips above them.
+     *
+     * Edge cases:
+     *
+     * The second add restores Notes as the Triaged folder it was, and Drafts stays one.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val hills = folders.add("Hills", year.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+
+    val added = folders.addAll(List("Oslo", "HILLS", "BEACH", "Bern"), year.id)
+
+    added.map(_.row.name) shouldBe List("Oslo", "HILLS", "Beach", "Bern")
+    added.map(_.adopted) shouldBe List(false, false, true, false)
+    added.map(_.row.persistedId).slice(1, 3) shouldBe List(hills, beach).map(_.persistedId)
+    added.map(_.row.isTriaged).toSet shouldBe Set(false)
+    for (folder <- added.map(_.row) ++ List(year, trips)) withClue(s"${folder.name}: ") {
+      val stored = folders.getById(folder.persistedId)
+      (stored.isTriaged, stored.isRecycled) shouldBe (false, false)
+    }
+    childrenOf(year.persistedId).map(_.name) shouldBe List("Beach", "Bern", "HILLS", "Oslo")
+
+    val drafts = folders.add("Drafts", fromTriage = true)
+    val notes = folders.add("Notes", drafts.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(notes.persistedId)
+
+    val inTriage = folders.addAll(List("Notes", "Scans"), drafts.id, fromTriage = true)
+
+    inTriage.head.row.persistedId shouldBe notes.persistedId
+    inTriage.map(_.adopted) shouldBe List(false, false)
+    for (folder <- drafts :: inTriage.map(_.row)) withClue(s"${folder.name}: ") {
+      val stored = folders.getById(folder.persistedId)
+      (stored.isTriaged, stored.isRecycled) shouldBe (true, false)
+    }
+  }
+
+  test("A deleted folder and a Triaged folder named beside a refused name are neither restored nor adopted") {
+
+    /**
+     * Setup:
+     *
+     * Drafts, a Triaged folder, holding Beach, a Triaged folder, and Hills, a Triaged folder that was then deleted. The names of
+     * Hills and Beach are added under Drafts at once in Browse, with Oslo and one that holds a control character after them.
+     *
+     * Assertions:
+     *
+     * The add is refused for that name alone, the last one, and every row of the Library is as it was: Hills is still in the
+     * Trash and Beach and Drafts are still Triaged folders.
+     */
+    val folders = testApp.service.folder
+    val drafts = folders.add("Drafts", fromTriage = true)
+    folders.add("Beach", drafts.id, fromTriage = true)
+    val hills = folders.add("Hills", drafts.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+    val before = testContext.rowsOf(testContext.repository)
+
+    val refusals = refusalsOf(folders.addAll(List("Hills", "Beach", "Oslo", "a\u0007b"), drafts.id))
+
+    refusals shouldBe Map(3 -> Const.Msg.Err.CONTROL_CHARACTERS)
+    testContext.rowsOf(testContext.repository) shouldBe before
+    recycled shouldBe Set("Hills")
+    triaged shouldBe Set("Drafts", "Beach", "Hills")
+  }
+
+  test("Several names are added neither under a folder in the Trash nor under one that does not exist") {
+
+    /**
+     * Setup:
+     *
+     * Trips, deleted, and the ID of no folder. Two names are added at once under each, and checked as an add of them would be.
+     *
+     * Assertions:
+     *
+     * Under Trips both are illegal operations that say the parent is in the Trash, and the unknown folder is not found. Nothing
+     * of the Library changes.
+     *
+     * Edge cases:
+     *
+     * One of the names would be refused too: the parent is refused first, and no name is.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    testApp.service.library.deleteFolderById(trips.persistedId)
+    val names = List("Oslo", "a\u0007b")
+    val before = testContext.rowsOf(testContext.repository)
+    val ways =
+      List[(String, Option[String] => Any)]("add" -> (folders.addAll(names, _)), "check" -> (folders.requireAddable(names, _)))
+
+    for ((way, adding) <- ways) withClue(s"$way: ") {
+      intercept[IllegalOperationException](adding(trips.id)).msg shouldBe Const.Msg.Err.PARENT_FOLDER_IN_TRASH
+      intercept[NotFoundException](adding(Some(java.util.UUID.randomUUID.toString)))
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+  }
+
+  test("Of two adds at once of several names that share one, the second is refused as a whole") {
+
+    /**
+     * Setup:
+     *
+     * An empty folder Trips. An add of Rome and Oslo under it is held open until one of Bern and OSLO waits on it.
+     *
+     * Assertions:
+     *
+     * The second add is refused for OSLO, which the first has added, and adds no Bern either: Trips holds Oslo and Rome alone.
+     *
+     * Edge cases:
+     *
+     * Without the turn-taking on PostgreSQL the second would check its names before the first commits, and then fail on the
+     * sibling-name unique index.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+
+    contend(
+      first = folders.addAll(List("Rome", "Oslo"), trips.id): Unit,
+      second = (refusalsOf(folders.addAll(List("Bern", "OSLO"), trips.id)) shouldBe Map(1 -> "taken")): Unit
+    )
+
+    childrenOf(trips.persistedId).map(_.name) shouldBe List("Oslo", "Rome")
+  }
+
+  test("A check of the names to add is answered while an add holds the folder tree") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Rome. An add of Oslo under it is held open, with the turns on the tree and on that name, and on SQLite with
+     * the one write connection. Meanwhile Bern, Rome and Oslo are checked under Trips, and again once the add has committed.
+     *
+     * Assertions:
+     *
+     * The first check ends before the add does and refuses Rome alone, since Oslo is not there yet. The second refuses both.
+     *
+     * Edge cases:
+     *
+     * A check that took a turn, or a write transaction, would still be waiting when the test gives up on it.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    folders.add("Rome", trips.id)
+    def check = refusalsOf(folders.requireAddable(List("Bern", "Rome", "Oslo"), trips.id))
+
+    val holding = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val (holder, holderFailure) = onAnotherThread {
+      testApp.txManager.withTransaction {
+        folders.add("Oslo", trips.id)
+        holding.countDown()
+        holdUntil(release)
+      }
+    }
+    try {
+      holding.await(30, TimeUnit.SECONDS) shouldBe true
+      val (checking, checkFailure) = onAnotherThread(check shouldBe Map(1 -> "taken"))
+      joined(checking)
+      checkFailure.get.foreach(throw _)
+    } finally {
+      release.countDown()
+      joined(holder)
+    }
+    holderFailure.get.foreach(throw _)
+
+    check shouldBe Map(1 -> "taken", 2 -> "taken")
   }
 
   test("A folder renamed or moved onto the name of a Triaged folder is refused, and the refusal says so") {

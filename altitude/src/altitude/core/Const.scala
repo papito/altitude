@@ -417,6 +417,8 @@ object Const:
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
       // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
       val FOLDER_NAME_TRIAGED = "A Triaged folder already has this name at this level"
+      // A name that an earlier field of the same add has
+      val FOLDER_NAME_REPEATED = "This name is already in the list"
       val LOCATION_NAME_TRIAGED = "A Triaged Location already has this name"
       val CATEGORY_NAME_TRIAGED = "A Triaged Category already has this name"
 

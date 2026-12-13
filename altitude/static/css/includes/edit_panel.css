@@ -166,16 +166,11 @@
     letter-spacing: var(--letter-spacing-wide);
 }
 
-/* A section's or the curve's reset reads as a link */
+/* A section's or the curve's reset is a link button with no underline, in none of the small caps of the curve's subhead */
 #editPanel .edit-reset {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--theme-primary-text);
-    font-size: var(--font-size-base);
+    text-decoration: none;
     text-transform: none;
     letter-spacing: normal;
-    cursor: pointer;
 }
 
 #editPanel .edit-tools {
