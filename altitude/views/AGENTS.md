@@ -2802,7 +2802,20 @@ altitude/AGENTS.md **Settings**.
 - Reset (`data-app-reset-setting`) is one delegated click listener, so it survives the form's swap. It fills the field
   from the row's `data-setting-default` (`Const.attributes.settingDefault`), checks or unchecks a checkbox, and clears a
   text input's `error` class. Nothing is written until Save.
-- CSS is `static/css/htmx/settings_form.css` alone (`.setting` is `display: contents`, so a section's labels align).
+- The page (`static/css/pages/settings.css`, scoped to `body.settings`) is laid out as Users is: at most
+  `--settings-page-max-width` wide, centered, with the same padding.
+- The form (`static/css/htmx/settings_form.css`, scoped to `#settingsForm`):
+  - A hairline parts the sections. A section is a grid of two columns, the labels' (`--settings-label-width`) and the
+    controls'; `.setting` is `display: contents`, so the fields of every section start on one line, and a label sits on
+    its field's baseline.
+  - A field is as wide as what it holds: the template marks a Decimal's or an Integer's row `number`
+    (`--settings-field-width`), and any other field takes `--settings-wide-field-width`. Reset follows the field's
+    track, so a Flag's, whose checkbox starts that track, lines up with a text field's. Both tracks shrink in a narrow
+    window.
+  - The lines under a field (the restart notice, the note, the help) are at most `--settings-help-max-width` wide and
+    break anywhere, since a default shown there can be one long word.
+  - Save is in `.actions`, the form's last child, which sticks to the bottom of the window. The inputs and Resets carry
+    a `scroll-margin-bottom` taller than that bar, or Tab would leave the focused one behind it.
 
 **Import page** — `pipeline.scala.html` (`/pipeline/r/:repoId`, for a holder of Import) is a nav page as **Template
 Layout** describes. Its module `js/upload-form-page.js` registers `importUploads` and `watchFolderForm` before

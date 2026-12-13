@@ -23,7 +23,8 @@
       <h2>@group.label</h2>
 
       @for(setting <- settings.filter(_.group == group)) {
-        <div class="setting" data-setting-default="@{ defaults(setting.name) }">
+        <div class="setting@{ setting.valueType match { case _: (SettingType.Decimal | SettingType.Integer) => " number"; case _ => "" } }"
+             data-setting-default="@{ defaults(setting.name) }">
           <label for="field-@{ setting.name }">@setting.label</label>
 
           <div class="control">
@@ -66,5 +67,7 @@
     </section>
   }
 
-  <button type="submit" class="action-button primary">Save</button>
+  <div class="actions">
+    <button type="submit" class="action-button primary">Save</button>
+  </div>
 </form>
