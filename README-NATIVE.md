@@ -1,9 +1,10 @@
 # Install natively
 
 Without Docker, Altitude runs as one jar on Java 21. There is a jar per platform, each holding that platform's native
-libraries alone. No jar is published yet: build them from this repository, as
-[Building the jars](#building-the-jars) shows. To run Altitude under Docker instead, see
-[README-DOCKER.md](README-DOCKER.md).
+libraries alone. A release's jars are on its page under [Releases](https://github.com/papito/altitude/releases), with
+what [checks a download](#checking-a-download). Where there is no release yet, or to run the sources as they are, build
+the jars from this repository, as [Building the jars](#building-the-jars) shows. To run Altitude under Docker instead,
+see [README-DOCKER.md](README-DOCKER.md).
 
 | System | Jar | At least |
 |---|---|---|
@@ -179,6 +180,26 @@ Setting's default.
 
 On Windows, Ctrl-C in the jar's window is the one stop that drains: nothing outside the window can ask it to.
 
+## Checking a download
+
+A release holds a `SHA256SUMS` file beside its jars. With it in the jar's folder, this says `OK` for a jar that arrived
+whole:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS        # Linux
+shasum -a 256 --ignore-missing -c SHA256SUMS    # macOS
+```
+
+On Windows, `Get-FileHash altitude-<version>-windows-x86_64.jar` in PowerShell prints the jar's SHA-256, to compare with
+its line of the file.
+
+Each jar also has a build provenance attestation: GitHub's signed record that its Actions built that file from this
+repository at the release's tag. The [GitHub CLI](https://cli.github.com) checks it:
+
+```sh
+gh attestation verify altitude-<version>-<platform>.jar --repo papito/altitude
+```
+
 ## Building the jars
 
 With the JDK of [Development setup](README.md#development-setup), from a clone of this repository:
@@ -188,5 +209,6 @@ make dist-jars
 ```
 
 It builds the four jars, `out/dist-jars/altitude-<version>-<platform>.jar`, whichever machine it runs on; copy the one
-for your system to the machine it is to run on. `<version>` is `publishVersion` in `build.mill`. Windows has no `make`:
+for your system to the machine it is to run on. `<version>` is `0.1.0-SNAPSHOT`, or what `ALTITUDE_VERSION` names, as
+it does in a release's build (`publishVersion` in `build.mill`). Windows has no `make`:
 there, `.\mill.bat altitude.platformJar` builds the Windows jar alone, into `out\altitude\platformJar.dest\`.

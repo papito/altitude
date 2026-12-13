@@ -1,6 +1,6 @@
 # The native jars, each built and tested on its own system: the Unit and SQLite suites and the JS tests run there, and
-# scripts/smoke-jar.sh starts the jar as a person would and imports into it. Each job uploads its jar as a workflow artifact;
-# where the jars are published is not decided yet.
+# scripts/smoke-jar.sh starts the jar as a person would and imports into it. A run keeps no jar: the jars are published by
+# release.yml alone, which calls this workflow for its version and has each job hand its jar over as a workflow artifact.
 #
 # Every step runs in bash (Git Bash on Windows) and calls Mill itself with the arguments and environment of the Makefile's
 # targets, since Windows has no make and the Makefile calls ./mill, whose launcher has no Windows build: matrix.mill is ./mill
@@ -12,18 +12,28 @@ name: Native jars
 
 # On every push to trunk, and by hand on any branch (Actions > Native jars > Run workflow, or gh workflow run jars.yml --ref
 # <branch>); not on pull requests, whose pushes would each run all four systems. Trunk's runs also keep the caches that every
-# branch restores from.
+# branch restores from. And as the build of a release, called by release.yml with the two inputs.
 on:
   push:
     branches: [trunk]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The version the jars carry, as 1.2.3; empty for the snapshot version that build.mill holds
+        type: string
+        default: ""
+      upload-jars:
+        description: Whether each job uploads its jar as a workflow artifact, altitude-<platform>
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 # One run at a time per branch and trigger. A run started by hand cancels the one before it on that branch, whose result the
 # new one replaces; a push to trunk waits for the one before it instead, so each merge's jars are built and tested. A push
-# waiting behind another still gives way to a newer push.
+# waiting behind another still gives way to a newer push. A release's build is in the group of its tag.
 concurrency:
   group: jars-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
@@ -56,6 +66,8 @@ jobs:
     env:
       # Builds the jar of the machine's own platform; set here so that nothing in the runner's environment picks another
       ALTITUDE_PLATFORM: ${{ matrix.platform }}
+      # The version a release's jars carry. Empty on a push and on a run by hand, which the build takes as none
+      ALTITUDE_VERSION: ${{ inputs.version }}
 
     steps:
       # Git for Windows checks text out with CRLF (core.autocrlf), and tests compare multi-line literals of the sources with what
@@ -184,12 +196,16 @@ jobs:
           path: ${{ env.ALTITUDE_MODELS_DIR }}
           key: ${{ steps.model-set.outputs.key }}
 
+      # For a release alone, whose last job attaches the jar to it; kept for the days a release that failed there may take
+      # to be run again
       - name: Upload the jar
+        if: inputs.upload-jars
         uses: actions/upload-artifact@v7
         with:
           name: altitude-${{ matrix.platform }}
           path: out/altitude/platformJar.dest/altitude-*-${{ matrix.platform }}.jar
           if-no-files-found: error
+          retention-days: 5
           # Already compressed
           compression-level: 0
 

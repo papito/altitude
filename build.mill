@@ -26,7 +26,25 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   def mainClass: T[Option[String]] = Some("altitude.core.App")
 
-  def publishVersion = "0.1.0-SNAPSHOT"
+  /** The version of a build that is no release's */
+  private val snapshotVersion = "0.1.0-SNAPSHOT"
+
+  /**
+   * The version a jar's manifest carries (`Implementation-Version`), and a native jar's name: `ALTITUDE_VERSION`, which the
+   * release workflow sets from its tag, or the snapshot's when it is unset or empty. An input, so the Mill daemon reads each
+   * call's value. Nothing that `compile` depends on reads it.
+   */
+  def publishVersion: T[String] = Task.Input {
+    Task.env.get("ALTITUDE_VERSION").map(_.trim).filter(_.nonEmpty) match {
+      case None => snapshotVersion
+      // It is part of a file's name, so three numbers and at most a suffix of letters, digits and dots
+      case Some(version) if version.matches("""\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?""") => version
+      case Some(other) =>
+        Task.fail(
+          s"""ALTITUDE_VERSION is "$other", which is no version: it is MAJOR.MINOR.PATCH with an optional suffix of """ +
+            s"letters, digits and dots, as 1.2.3 or 1.2.3-rc.1; unset, it is $snapshotVersion")
+    }
+  }
 
   def scalacOptions: Task.Simple[Seq[String]] = Seq(
     "-deprecation",
