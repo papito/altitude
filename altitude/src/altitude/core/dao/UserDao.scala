@@ -66,8 +66,7 @@ trait UserDao extends BaseDao[User]:
   /** Returns how many rows changed */
   def setPasswordHash(id: String, passwordHash: String): Int
 
-  /** Not an account change, so `updated_at` stays */
   def recordLogin(id: String): Unit
 
-  /** Writes nothing when `repoId` is already the one recorded; whether it wrote. Not an account change, so `updated_at` stays. */
+  /** Writes nothing when `repoId` is already the one recorded; whether it wrote */
   def rememberLastActiveRepository(userId: String, repoId: String): Boolean

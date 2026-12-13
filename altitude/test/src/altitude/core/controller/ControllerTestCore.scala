@@ -170,25 +170,25 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     testApp.service.user.getById(user.persistedId).lastActiveRepoId
 
   /**
-   * Whether `f` updates the account's row. While it runs, a trigger stamps the row's `updated_at`, cleared beforehand, on any
-   * update of it, whatever the update sets. The trigger is SQLite's, the engine of this suite, and named for the call alone.
+   * Whether `f` updates the account's row: while it runs, a trigger notes any update of the row in a table made for the call,
+   * whatever the update sets. `updated_at` would not do, since a write in the millisecond of the one before it leaves the same
+   * stamp. The trigger is SQLite's, the engine of this suite.
    */
   def writesAccount(user: User)(f: => Unit): Boolean = {
     assume(testApp.dataSourceType == C.DbEngineName.SQLITE, "The trigger is SQLite's")
-    def run(sql: String, values: List[Any] = Nil): Unit =
-      testApp.txManager.withTransaction(testApp.DAO.user.updateByBySql(sql, values): Unit)
-    val trigger = s"account_written_${Util.randomStr().toLowerCase}"
+    def run(sql: String): Unit = testApp.txManager.withTransaction(testApp.DAO.user.updateByBySql(sql, Nil): Unit)
+    val written = s"account_written_${Util.randomStr().toLowerCase}"
 
-    run("UPDATE account SET updated_at = NULL WHERE id = ?", List(user.persistedId))
-    run(
-      s"CREATE TRIGGER $trigger AFTER UPDATE ON account BEGIN " +
-        "UPDATE account SET updated_at = datetime('now') WHERE id = NEW.id; END")
-    try f
-    finally run(s"DROP TRIGGER $trigger")
+    run(s"CREATE TABLE $written (id TEXT NOT NULL)")
+    try {
+      run(s"CREATE TRIGGER ${written}_note AFTER UPDATE ON account BEGIN INSERT INTO $written (id) VALUES (new.id); END")
+      try f
+      finally run(s"DROP TRIGGER ${written}_note")
 
-    testApp.txManager.asReadOnly {
-      testApp.DAO.user.manyBySqlQuery("SELECT updated_at FROM account WHERE id = ?", List(user.persistedId)).head("updated_at")
-    } != null
+      testApp.txManager.asReadOnly {
+        testApp.DAO.user.manyBySqlQuery(s"SELECT id FROM $written WHERE id = ?", List(user.persistedId)).nonEmpty
+      }
+    } finally run(s"DROP TABLE $written")
   }
 
   /**

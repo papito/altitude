@@ -66,10 +66,9 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
   override def insert(edit: AssetEdit, accountId: String): Unit =
     val sql = s"""
       INSERT INTO $tableName (${FieldConst.REPO_ID}, ${F.ASSET_ID}, ${F.RECIPE}, ${F.EDIT_VERSION}, ${F.IS_EDITED}, ${F.WIDTH},
-                              ${F.HEIGHT}, ${F.UPDATED_BY_ACCOUNT_ID}, ${FieldConst.CREATED_AT}, ${FieldConst.UPDATED_AT})
-           VALUES (?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?)
+                              ${F.HEIGHT}, ${F.UPDATED_BY_ACCOUNT_ID}, ${FieldConst.CREATED_AT})
+           VALUES (?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?)
       """
-    val at = nativeUtcTimestamp(Util.utcNow)
     val values = List(
       repositoryId,
       edit.assetId,
@@ -79,8 +78,8 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       edit.width,
       edit.height,
       accountId,
-      at,
-      at)
+      nativeUtcTimestamp(Util.utcNow)
+    )
     addRecord(sql, values)
 
   override def save(
@@ -94,20 +93,11 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
     val sql = s"""
       UPDATE $tableName
          SET ${F.RECIPE} = $jsonFunc, ${F.EDIT_VERSION} = ?, ${F.IS_EDITED} = ?, ${F.WIDTH} = ?, ${F.HEIGHT} = ?,
-             ${F.UPDATED_BY_ACCOUNT_ID} = ?, ${FieldConst.UPDATED_AT} = ?
+             ${F.UPDATED_BY_ACCOUNT_ID} = ?
        WHERE $byAsset
       """
     val values =
-      List(
-        ujson.write(recipe.toJson),
-        editVersion,
-        nativeBool(isEdited),
-        width,
-        height,
-        accountId,
-        nativeUtcTimestamp(Util.utcNow),
-        repositoryId,
-        assetId)
+      List(ujson.write(recipe.toJson), editVersion, nativeBool(isEdited), width, height, accountId, repositoryId, assetId)
     val updated = updateByBySql(sql, values)
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
 
