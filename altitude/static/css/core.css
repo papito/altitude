@@ -28,6 +28,8 @@
     --border-dashed: var(--border-heavy-width) dashed;
     /* A ghost cell's edge, where a cell would be */
     --border-hairline-dashed: 1px dashed;
+    /* The line under the title of a dialog that confirms a Batch op */
+    --border-hairline-dotted: 1px dotted;
     --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
     --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
     /* The hairline between two nav cells */

@@ -1,7 +1,7 @@
-/* The dialog has the general modal's shared look, with the width, the padding and the dimmed page of the Batch op confirmation,
-   whose rules for the sentence over a whole search and for the buttons name this dialog too (batch_confirm_dialog.css). A row's
-   icon and branch button are the explorer's (folders.css), and the filter box and the line that says nothing matches are the
-   advanced search panel's (search_panel.css) */
+/* The dialog has the general modal's shared look, with the width, the padding, the dimmed page and the line under the title of
+   the Batch op confirmation, whose rules for the sentence over a whole search, for the buttons and for the band behind them name
+   this dialog too (batch_confirm_dialog.css). A row's icon and branch button are the explorer's (folders.css), and the filter
+   box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
 
 /* The box is no taller than the window has room for, so the buttons stay in sight: the tree, which scrolls by itself, gives its
    rows up first, and once it has none left to give the content scrolls under the title bar */
@@ -18,17 +18,11 @@
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     overflow: auto;
-    padding-bottom: 0;
 }
 
 #moveToFolder {
     display: grid;
     row-gap: var(--space-6);
-}
-
-/* The room under the dialog's last part is the part's own, since it would not scroll with it as the content's padding */
-#moveToFolder > :last-child {
-    padding-bottom: var(--modal-content-padding);
 }
 
 #moveToFolder .filter-row {
@@ -245,6 +239,7 @@
     color: var(--theme-neutral-4);
 }
 
+/* With the gap between the parts, as far under the Destination as the confirmation's band is under its sentence */
 #moveToFolder .actions {
-    margin-top: var(--space-5);
+    margin-top: var(--space-4);
 }

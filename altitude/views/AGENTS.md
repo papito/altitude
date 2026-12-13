@@ -50,7 +50,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     `--view-stripe` on a view's panes, `--account-type-color` on `[data-account-type]` (Admin `--error-color`, User
     `--success-color`, Guest `--info-color`), `--edit-slider-track` on `.edit-slider`, `--todo-color` (with the
     lightness steps its name takes, `--todo-step-light` and `--todo-step-dark`) on a Triage to-do's badge
-    (**TODO row**).
+    (**TODO row**), `--action-color` on the general modal while it holds a dialog that confirms a Batch op
+    (**Batch op confirmation**).
   - A new color is a theme color written in the rule; a new `--theme-*` hex pair when no role fits; a new veil token
     when it must be translucent.
   - Keyboard focus is one ring, `--border-heavy` in `--theme-primary`, drawn on every control by `core.css`'s
@@ -714,9 +715,9 @@ The modal hosts bind visibility to the Alpine `modal` store (`x-show`) and trap 
 `x-trap.inert.noscroll.noreturn.noautofocus` (vendored `@alpinejs/focus`, registered by `registerHtmlCommonBindings()`
 in `js/stores/html-common.js`, local patches in `js/lib/README.md`); `noreturn` and `noautofocus` leave focus to
 `modal.js`. A general dialog that needs more room overrides `--modal-content-width` in its own CSS. One alone restyles the
-host around it, the **Batch op confirmation**. The **Move to folder dialog** shares its width, its padding and its darker
-scrim (`#modalContainer:has(#batchConfirm, #moveToFolder)`), and caps the box at the window's height, so that its tree gives
-way before its buttons leave the window.
+host around it, the **Batch op confirmation**. The **Move to folder dialog** shares its width, its padding, its darker
+scrim, the line under its title and the band behind its buttons (`#modalContainer:has(#batchConfirm, #moveToFolder)`), and
+caps the box at the window's height, so that its tree gives way before its buttons leave the window.
 
 Escape (`global.js`, whose header documents the order) closes one thing per press and consumes the key, so the
 browser's own Escape handling of the popover and menus never runs a second time and a background inline edit
@@ -1312,6 +1313,13 @@ on a folder, asks nothing.
   frosted surface (hairline, `--radius-large`, `--float-shadow`), centered in the window; one taller than the window
   starts at its top and scrolls. The host's tokens are set again on it for the title bar's height, and for the width,
   the padding (`--space-8`) and a darker scrim, `--shadow-color` at 0.55, which the **Move to folder dialog** takes too.
+  So it does what is drawn in the action's own color, `--action-color`, which the host takes by `:has()` from the class of
+  the action it holds: `--theme-accent` (a `.primary` one, and over nothing, where there is none), `--warning-color` or
+  `--error-color`. At 0.6 it is the line under the title (`--border-hairline-dotted`), and at 0.1 the band the buttons
+  stand on, edge to edge and down to the bottom of the box. `#modalContent` clips it to the box's lower corners, not the
+  box, which would cut the ×'s focus ring too. The band brings the room under the buttons, so the content has no bottom
+  padding; over nothing the sentence brings it. The action is a solid fill of that color, a `.warning` and an `.error`
+  one too, which anywhere else are tints.
   The title and the × line up with the text. Cancel comes first and the action last, in the markup too, so Tab reaches them
   in that order, and the two share the width equally, but for a label that needs more than its half ("Delete all 2431
   permanently"): it stays on one line and takes the rest from Cancel. In a window too narrow for both the action goes
@@ -1439,10 +1447,11 @@ button beside it, the folder tree, the Destination, which states the choice in w
   choice, but for a refused new folder, which answers the form again (below). The style guide opens a specimen that
   moves nothing.
 - **The look** around it is the general modal's shared one, under the title bar of any dialog and 100 px from the window's
-  top, at the width, the padding and the scrim of the confirmation, whose rules also draw its sentence and its two
-  buttons. The box is never taller than the window has room for: the tree is the one part that gives way, from about
-  eleven rows down to about three, so the buttons stay in sight. No length is kept for the rest of the dialog, which can
-  be a line of chips or five. In a window too short for that too, the content scrolls under the title bar.
+  top, at the width, the padding and the scrim of the confirmation, whose rules also draw the line under its title, its
+  sentence and its two buttons on their band, the line, the band and Move in the accent. The box is never taller than the
+  window has room for: the tree is the one part that gives way, from about eleven rows down to about three, so the
+  buttons stay in sight. No length is kept for the rest of the dialog, which can be a line of chips or five. In a window
+  too short for that too, the content scrolls under the title bar.
 - **The focus** opens on the filter box, which chooses nothing. In a form answered again it opens on the field in error
   (below), and over nothing, where there is no field, on the × (**Modals**).
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
@@ -3350,7 +3359,7 @@ colors and shadows still change. A disabled button takes neither the hover nor t
 (`.action-button:disabled`). A button inside a container that already dims is not dimmed twice (the upload sections'
 Choose buttons, `includes/upload_sections.css`). `.action-button.primary`, the accent call to action, is a dialog's or a
 form's main action (Add, Move, Merge, Save, the upload sections' Choose buttons, the empty lists' "Add your first …"); a
-destructive confirmation stays `.error`.
+destructive confirmation stays `.error`, which only the **Batch op confirmation** fills solid.
 
 **Themes** — The app has a light and a dark theme and ships in the dark one (`color-scheme: dark` on `:root` in
 `core.css` and in the meta tag of `includes/header_common`); with nothing remembered it stays dark.
@@ -3375,14 +3384,14 @@ The theme colors:
   pill; at 0.5 a toggle group's track).
 - `--theme-accent` (teal): where you are and what to do next: the current nav entry, Triage's stripes, tint and view
   band, the brand's mark, the fill of `.action-button.primary`, a Triaged folder's or Location's icon in the explorer.
-  `--theme-on-accent`: text on that fill.
+  `--theme-on-accent`: text on that fill, and on the solid warning or error fill of the **Batch op confirmation**'s action.
 - The neutral scale, `-1` lightest to `-4` darkest in the light theme: `-1` is never a surface, only a sheen or hover veil
   at a low alpha; `-2` the page surface, a small button's fill, the pressed toggle segment and, at 0.84, a floating
   surface; `-3` lines and secondary text (4.5:1 on the page and the secondary surface); `-4` text. The dark side is out
   of lightness order and `-1` and `-4` hold one value there by design; the style guide flags neither.
 - `--theme-magenta`: the Tint track's magenta end, its one use.
 - Text on a semantic fill or over an image reads `--theme-neutral-4`; on the primary fill, or a semantic color used
-  solid, `--theme-on-primary`; on the accent fill `--theme-on-accent`.
+  solid, `--theme-on-primary`; on the accent fill, and on any action of the **Batch op confirmation**, `--theme-on-accent`.
 
 The other colors:
 
@@ -3392,21 +3401,21 @@ The other colors:
   blue cooler than the primary so a notice does not read as a selection. A fill (`--*-background-color`, one HSL recipe
   per scheme, so the four sit at one lightness) carries `--theme-neutral-4` text and its color only as an edge, since the
   color on its own fill reads about 3:1. A success, warning or error button takes its color at 0.16 as its fill and the
-  color itself as text and edge.
+  color itself as text and edge, but for the action of the **Batch op confirmation**, solid in its color.
 - `--shadow-color` is the ink of shadows and scrims. A veil (listed in **Do**) follows the pair of the color it reads;
   `--popover-backdrop-filter` and the more blurred `--search-panel-backdrop-filter` are the frosts.
 
 Borders and shadows:
 
 - A border token holds a width and a style (`--border-hairline`, `--border-heavy` with its width `--border-heavy-width`,
-  `--border-double`, `--border-band`, `--border-dashed`, `--border-hairline-dashed`); the rule writes the color after it,
-  by convention:
+  `--border-double`, `--border-band`, `--border-dashed`, `--border-hairline-dashed`, `--border-hairline-dotted`); the rule
+  writes the color after it, by convention:
   `--theme-neutral-3` around a cell, a menu, a quiet control and on a modal's heavy edge; at 0.3 between a context menu's
   actions; at 0.45 around a button (a semantic or accent button's edge is its own color); at 0.25 around a field
   (`--theme-accent` focused, `--error-color` in error); `--popover-border-color` around a floating surface;
   `--theme-primary-text` at 0.4 around a chip; `--panel-border-color` around or inside a chrome panel;
   `--theme-secondary` on a list's double trace; `--theme-neutral-3` at 0.28 on a ghost cell's dashed hairline (the
-  empty state).
+  empty state); `--action-color` at 0.6 on the dotted line under the title of a dialog that confirms a Batch op.
 - The shadow tokens: `--drop-shadow` (a modal, a panel, a pin, the check and the minus), `--float-shadow` (a floating
   surface), `--field-focus-shadow`, `--crop-dim-shadow` (dims the stage outside the crop), `--text-shadow` (transparent
   on the light side), `--box-shadow` (the light line under a panel's edge), and for buttons `--sheen-shadow` (every

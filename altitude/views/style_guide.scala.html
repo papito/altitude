@@ -227,7 +227,9 @@
              <code>--theme-primary</code>; <code>--border-double</code> is a list's trace, in
              <code>--theme-secondary</code>; <code>--border-dashed</code> edges a drop zone and the box of a list
              with nothing in it, in <code>--dashed-border-color</code>; <code>--border-hairline-dashed</code> outlines a
-             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28. A button is lit from
+             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28;
+             <code>--border-hairline-dotted</code> is the line under the title of a dialog that confirms a Batch op, in its
+             action's color at 0.6. A button is lit from
              above by <code>--sheen-shadow</code> and sits on <code>--soft-shadow</code>, which it trades for
              <code>--lift-shadow</code> on hover (a small button rests on the sheen alone and takes the soft shadow on
              hover); the pressed segment of a toggle group sits on <code>--soft-shadow</code>. A floating surface is
@@ -653,7 +655,9 @@
           <h2>Buttons</h2>
           <p>A dialog's or a form's main action (Add, Move, Merge, Save, Upload, an empty list's first Add) is the call
              to action, <code>.primary</code>, in <code>--theme-accent</code>. Success, warning and error
-             buttons take their color on a tint of it and signal an outcome, not emphasis. A button lifts and lightens its
+             buttons take their color on a tint of it and signal an outcome, not emphasis. The one exception is the action of
+             a Batch op's confirmation, whose warning and error are solid too, under a label in
+             <code>--theme-on-accent</code> (Menus &amp; dialogs). A button lifts and lightens its
              fill on hover and gives a little when pressed (it stays in place when the system asks for reduced motion, and
              a disabled one does neither). A disabled button of any variant is dimmed whole, at half opacity under the
              default cursor, as a chip whose input is disabled is: the Sort and Group menus of a search with a
@@ -951,10 +955,14 @@
              <code>--shadow-color</code> at 0.55, its text 28rem wide and padded by <code>--space-8</code>, the title and the
              × in <code>--font-size-large</code> in line with the text. The message, <code>--space-3</code> under the title
              bar, is in <code>--font-size-medium</code>, the number of assets and the name of the folder, album or Location
-             semibold. <code>--space-9</code> below it Cancel, then the action, share the width equally,
+             semibold. Cancel, then the action, share the width equally,
              <code>--space-8</code> apart, a label too long for its half taking what it needs to stay on one line. The action is <code>.primary</code> for Move, Restore and Move out of Triage,
-             <code>.warning</code> for Recycle and the two removals and <code>.error</code> for Purge. The button opens one
-             that confirms nothing.</p>
+             <code>.warning</code> for Recycle and the two removals and <code>.error</code> for Purge, each a solid fill of
+             its color with the label in <code>--theme-on-accent</code>. That color, the action's own, is the dialog's too
+             (<code>--action-color</code>): at 0.6 the line under the title, <code>--border-hairline-dotted</code>, and at 0.1
+             the band the buttons stand on, <code>--space-8</code> under the message, from edge to edge and down to the
+             bottom of the box, with <code>--space-6</code> above and below them. With nothing to confirm there is no band,
+             and the line is in the accent. The button opens one that confirms nothing.</p>
           @* The real dialog's form would submit, so this one is its markup with nothing to send: both buttons close it. It
              takes the real one's ID, which its rules are scoped by; the template keeps it off the page until it opens *@
           <div class="sg-row">
@@ -976,10 +984,10 @@
           </template>
           <p>The dialog a move's folder is chosen in (<code>#moveToFolder</code>, <code>htmx/move_to_folder_dialog</code>),
              which the Move to menu's Folder opens, has the look of any dialog of the modal host, with the confirmation's width,
-             padding and darkened page, and its two buttons. Its parts are <code>--space-6</code> apart, the buttons
-             <code>--space-5</code> more. The folder tree has no box around it and scrolls past about eleven rows. A row is padded
-             by <code>--space-1</code> and <code>--space-2</code> from the next. Each level is indented by
-             <code>--list-indent</code>, along a hairline of <code>--theme-neutral-3</code> at 0.3 from under the icon of the folder
+             padding and darkened page, the dotted line under its title, and its two buttons on their band, both in the
+             accent. Its parts are <code>--space-6</code> apart, the band <code>--space-4</code> more. The folder tree has no box
+             around it and scrolls past about eleven rows. A row is padded by <code>--space-1</code> and
+             <code>--space-2</code> from the next. Each level is indented by <code>--list-indent</code>, along a hairline of <code>--theme-neutral-3</code> at 0.3 from under the icon of the folder
              it is in. A branch opens and closes by its icon, as in the explorer. A folder is chosen by its name, the label of
              a radio that is not drawn. The name chosen, and not its row, is filled with <code>--theme-accent</code> at 0.18 and
              semibold, its icon in the accent, and the row ends with a check. No other folder has the accent, so the choice stands
