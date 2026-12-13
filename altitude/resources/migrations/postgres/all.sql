@@ -570,7 +570,7 @@ CREATE INDEX search_document_02 ON search_document USING gin (tsv);
 
 -- A directory on the server scanned for one Library, importing the files that arrive in it. Files are only copied out of it,
 -- and deleted from it when it deletes imported files.
-CREATE TABLE watch_folder (
+CREATE TABLE import_watch_folder (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   name TEXT NOT NULL,
@@ -596,12 +596,12 @@ CREATE TABLE watch_folder (
   FOREIGN KEY (repository_id, dest_folder_id) REFERENCES folder (repository_id, id)
 ) INHERITS (_core);
 
-CREATE TRIGGER watch_folder_updated_at BEFORE UPDATE ON watch_folder FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER import_watch_folder_updated_at BEFORE UPDATE ON import_watch_folder FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- A Library's Watch folders: its list, and the cascade from a deleted Library
-CREATE INDEX watch_folder_01 ON watch_folder (repository_id);
+CREATE INDEX import_watch_folder_01 ON import_watch_folder (repository_id);
 -- An Admin's Watch folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
-CREATE INDEX watch_folder_02 ON watch_folder (account_id);
+CREATE INDEX import_watch_folder_02 ON import_watch_folder (account_id);
 
 -- A Watch folder's memory of a file, by its path: what the last scan saw and what became of it. A file is read once a scan
 -- finds the size and modified time a scan saw at least 5 seconds before, and not again while they stay.
@@ -622,7 +622,7 @@ CREATE TABLE watch_folder_file (
   -- When a scan last found the file, to the day (a scan moves it once it is a day old); an absent file is forgotten once this
   -- passes the retention period. For a file not read yet, when it was first seen as it is, from which its rest is counted
   last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL,
-  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES watch_folder (repository_id, id) ON DELETE CASCADE
+  FOREIGN KEY (repository_id, watch_folder_id) REFERENCES import_watch_folder (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
 
 CREATE TRIGGER watch_folder_file_updated_at BEFORE UPDATE ON watch_folder_file FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -641,7 +641,7 @@ CREATE TABLE import (
   name TEXT,
   -- NULL for an upload, and once the Watch folder is removed (its Imports stay in the history). A single column: a composite
   -- key's SET NULL would clear repository_id too, so the code checks that the Watch folder is the Library's.
-  watch_folder_id CHAR(36) COLLATE "C" REFERENCES watch_folder (id) ON DELETE SET NULL,
+  watch_folder_id CHAR(36) COLLATE "C" REFERENCES import_watch_folder (id) ON DELETE SET NULL,
   -- The account that delivered it; NULL once that account is deleted
   account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
   -- The folder its files are sorted into; NULL = Triage

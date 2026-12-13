@@ -14,7 +14,7 @@ import altitude.core.util.SortKey
 
 abstract class WatchFolderDao(override val config: Config) extends BaseDao[WatchFolder] with altitude.core.dao.WatchFolderDao:
 
-  final override val tableName = "watch_folder"
+  final override val tableName = "import_watch_folder"
 
   final override type Row[T[_]] = WatchFolderRow[T]
   final override protected def table: Table[Row] = WatchFolderRow

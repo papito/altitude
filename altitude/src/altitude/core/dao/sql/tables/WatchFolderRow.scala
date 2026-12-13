@@ -18,4 +18,4 @@ case class WatchFolderRow[T[_]](
     updatedAt: T[Option[OffsetDateTime]])
 
 object WatchFolderRow extends Table[WatchFolderRow]:
-  override def tableName: String = "watch_folder"
+  override def tableName: String = "import_watch_folder"

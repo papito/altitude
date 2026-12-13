@@ -152,7 +152,7 @@ object TestContext {
     "search_document",
     "import",
     "import_file",
-    "watch_folder",
+    "import_watch_folder",
     "watch_folder_file",
     "asset_edit"
   )
