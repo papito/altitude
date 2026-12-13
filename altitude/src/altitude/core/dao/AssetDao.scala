@@ -38,8 +38,8 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live assets among the IDs */
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset]
 
-  /** The live and recycled assets among the IDs */
-  def getAssetsToMove(assetIds: Set[String]): List[Asset]
+  /** The live and recycled assets among the IDs, or only those `isRecycled` says */
+  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset]
 
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
@@ -47,8 +47,17 @@ trait AssetDao extends BaseDao[Asset]:
   /** The recycled assets among the IDs */
   def getAssetsToRestore(assetIds: Set[String]): List[Asset]
 
-  /** The recycled assets among the IDs, or the whole recycle bin */
-  def getAssetsToPurge(assetIds: Option[Set[String]]): List[Asset]
+  /**
+   * The recycled assets among the IDs, or the whole recycle bin; with `recycledUpTo`, without those a recycle later than that
+   * stamp put there. An asset with no stamp was there before any
+   */
+  def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime] = None): List[Asset]
+
+  /**
+   * The IDs of the assets [[getAssetsToPurge]] and [[getAssetsToRestore]] would read among these now, by the same tests, with no
+   * row locked
+   */
+  def getIdsInTrash(assetIds: Set[String]): Set[String]
 
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
   def getIdsInFolders(folderIds: Set[String]): Set[String]
@@ -68,8 +77,10 @@ trait AssetDao extends BaseDao[Asset]:
 
   /**
    * Share-locks the assets among the IDs that are out of the trash, in ID order (`FOR KEY SHARE` on PostgreSQL), as an add to an
-   * album or a Location does before it writes. A library operation's `FOR UPDATE` of one then waits for the add, which it then
-   * sees; or the add waits for the operation, and once that commits a recycled asset is no longer among the rows.
+   * album or a Location and a removal from one do before they write. A library operation's `FOR UPDATE` of one then waits for the
+   * add, which it then sees; or the add waits for the operation, and once that commits a recycled asset is no longer among the
+   * rows. A removal and a recycle, which delete the same memberships, so meet here and not at those rows, each of which they may
+   * reach in another order.
    */
   def shareLockLive(assetIds: Set[String]): Unit
 
@@ -108,6 +119,9 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
+
+  /** The latest recycle stamp in the repository's Trash, as its UTC wall clock; None where no asset there has one */
+  def getLatestRecycle: Option[java.time.LocalDateTime]
 
   /** Merges the metadata into the asset's, dropping `deletedFields`; how many rows changed */
   def updateMetadata(assetId: String, metadata: UserMetadata, deletedFields: Set[String]): Int

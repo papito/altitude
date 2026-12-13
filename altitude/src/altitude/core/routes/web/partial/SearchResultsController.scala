@@ -179,6 +179,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       request
     )
 
+    // The results say which request they answer, since a newer search can be out, or have failed, while they are on show
+    val requestQuery = request.exchange.getQueryString
+
     if layout == Const.Search.Layout.MAP then
       // In map layout `bbox` scopes only the crowded-pin panel (the URL keeps it): the map itself plots the whole search
       val query = scope.copy(bbox = None).query()
@@ -208,7 +211,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           bbox = bbox,
           layout = layout,
           text = scope.text,
-          isNarrowed = isNarrowed
+          isNarrowed = isNarrowed,
+          requestQuery = requestQuery
         ),
         "HX-Replace-Url" -> browserUrl
       )
@@ -276,7 +280,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           bbox = bbox,
           text = scope.text,
           isNarrowed = isNarrowed,
-          foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
+          foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
+          requestQuery = requestQuery
         ),
         ("HX-Replace-Url", browserUrl)
       )
@@ -325,7 +330,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         bbox = bbox,
         text = scope.text,
         isNarrowed = isNarrowed,
-        foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0))
+        foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
+        requestQuery = requestQuery
       ),
       ("HX-Replace-Url", browserUrl)
     )
@@ -391,9 +397,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"
    * opens and Browse's "Show triaged items" shows in place. It is asked of empty results alone: of Triage's, so what it finds is
-   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks still
-   * images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out counts
-   * as finding some, since the link it offers costs nothing.
+   * all outside Triage, and of Browse's with the triaged assets hidden, so what it finds is all triaged. A description ranks
+   * still images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out
+   * counts as finding some, since the link it offers costs nothing.
    */
   private def foundWithTriaged(params: SearchRequestParser.Params): Boolean =
     // Browse takes every parameter Triage does, and the triage filter changes nothing a parse checks, so the parse that the empty

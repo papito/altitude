@@ -21,8 +21,8 @@ import altitude.core.util.SearchText
 import altitude.core.util.TriageSubset
 
 /**
- * Reads a search scope the same way for the grid, the map's cells and bounds and the sort of a whole Triage search; each caller
- * owns its presentation and paging.
+ * Reads a search scope the same way for the grid, the map's cells and bounds and an operation on everything a search matches
+ * (`BatchOpForm.wholeSearch`); each caller owns its presentation and paging.
  *
  * `q` is Search text only when it has a usable term: text that parses to nothing (blank, a lone `-`, a dangling `OR`) is no text,
  * for the filter and the default sort alike. The repository view holds the sorted assets and `triaged=true` adds the triaged
@@ -212,7 +212,7 @@ object SearchRequestParser:
     Either.cond(refused.isEmpty, description, s"A description takes no ${refused.mkString(", ")}")
 
   /** An empty segment is no ID, as the browser's store reads it (`idsOf` in js/stores/search-params.js) */
-  private def idsOf(value: Option[String]): List[String] =
+  private[routes] def idsOf(value: Option[String]): List[String] =
     value.toList.flatMap(_.split(",")).filter(_.nonEmpty).distinct
 
   /**

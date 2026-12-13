@@ -1,7 +1,6 @@
 package altitude.core.controller
 
 import altitude.test.TestContext
-
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,9 +9,11 @@ import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters.*
 import scala.meta.*
 import scala.util.matching.Regex
+
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -31,8 +32,8 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
-
-import scala.annotation.tailrec
+import altitude.core.util.BatchOp
+import altitude.core.util.Sha256
 
 /**
  * One table over every route of `App.allRoutes`: who may call it, and how it answers another repository's IDs. A new route fails
@@ -228,6 +229,62 @@ import scala.annotation.tailrec
   private def watchFolderOf(fx: Fixtures): Map[String, String] = Map(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
 
   private def watchFolderBody(fx: Fixtures): Option[ujson.Value] = json(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
+
+  // The filters that name a row, and the search a Batch op's probe starts from, by the names a request gives them
+  private val FOLDER = Api.Field.Search.FOLDER_ID
+  private val ALBUM = Api.Field.Search.ALBUM_ID
+  private val LOCATION = Api.Field.Search.LOCATION_ID
+  private val ofBrowse = Map(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT)
+  private val ofTriage = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
+  private val ofTrash = Map(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
+
+  private def albumOf(fx: Fixtures): (String, String) = ALBUM -> fx.myAlbum
+  private def locationOf(fx: Fixtures): (String, String) = LOCATION -> fx.myLocation
+
+  /** A dialog's fields, each a text, as its form sends them */
+  private def text(fields: Map[String, String]): Option[ujson.Value] = json(fields.view.mapValues(ujson.Str(_)).toSeq*)
+
+  /**
+   * The probes of a route of an op on a whole search, whose body is `named` with one filter at a time naming a row of the other
+   * repository, then with Exclusions of its assets, then with one of its assets picked beside the search. `target` is the filter
+   * that names the row the op acts with, for a route that reads it: an unknown one is a 404, where any other filter matches
+   * nothing. With no target the Exclusions' search is of the first repository's folder, which holds no asset, so that the op
+   * changes none.
+   */
+  private def wholeSearchProbes(fx: Fixtures, named: Map[String, String], target: Option[String] = None): List[Probe] = {
+    val filters = List(FOLDER -> fx.folder, Api.Field.Search.PERSON_ID -> fx.person, ALBUM -> fx.album, LOCATION -> fx.location)
+    filters.map {
+      (name, id) =>
+        val body = text(named + (name -> id))
+        if (target.contains(name)) Probe(404, body = body)
+        else Probe(200, body = body, why = "a scope the repository does not hold matches nothing, so the op takes no asset")
+    } ++ List(
+      Probe(
+        200,
+        body = text(
+          (if (target.isEmpty) Map(FOLDER -> fx.myFolder) else Map.empty) ++ named +
+            (Api.Field.EXCEPT_IDS -> fx.frames.mkString(","))),
+        why = "an Exclusion the repository does not hold names nothing its search matches"
+      ),
+      Probe(
+        400,
+        body = text(named + (FOLDER -> fx.myFolder) + (Api.Field.ASSET_IDS -> fx.asset)),
+        why = "picked assets beside a search are refused, whatever they are, before any is read"
+      )
+    )
+  }
+
+  /**
+   * The probe of a route that answers of the picked assets in the Trash alone (a purge's, and the dialog of a restore) with one
+   * of the other repository's recycled assets picked and no search, beside an asset of the first repository that is not in the
+   * Trash
+   */
+  private def pickedInTrashProbe(fx: Fixtures, named: Map[String, String] = Map.empty): Probe =
+    Probe(
+      200,
+      body = text(named + (Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}")),
+      why = "picked assets that are not in the repository's Trash are left out of a purge, and of the dialog of one or a restore"
+    )
 
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
 
@@ -442,6 +499,7 @@ import scala.annotation.tailrec
             why = "`parentId` is not read: the dialog is the folder's")
         )
     }.needs(Permission.Organize),
+    none(GET, "/htmx/folder/r/:repoId/dialogs/move-to-folder").needs(Permission.Organize),
     probed(POST, "/htmx/folder/r/:repoId/add") {
       fx =>
         List(
@@ -512,8 +570,12 @@ import scala.annotation.tailrec
             200,
             body = json(Api.Field.Album.ALBUM_ID -> fx.myAlbum, Api.Field.ASSET_IDS -> fx.asset),
             why = "assets that are not the repository's are left out, and the success says none was added"
-          )
-        )
+          ),
+          Probe(
+            200,
+            body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.album)),
+            why = "the dialog's form of a whole search again, with the album's field error")
+        ) ++ wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myAlbum))
     }.needs(Permission.Organize),
     probed(DELETE, "/htmx/album/r/:repoId/")(fx => List(Probe(404, query = Map("id" -> fx.album)))).needs(Permission.Organize),
     // Locations
@@ -593,8 +655,12 @@ import scala.annotation.tailrec
             200,
             body = json(Api.Field.Location.LOCATION_ID -> fx.myLocation, Api.Field.ASSET_IDS -> fx.asset),
             why = "assets that are not the repository's are left out, and the success says none was added"
-          )
-        )
+          ),
+          Probe(
+            200,
+            body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.location)),
+            why = "the dialog's form of a whole search again, with the Location's field error")
+        ) ++ wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myLocation))
     }.ignoring(Api.Field.Location.CATEGORY_ID -> SCRUBBED_CATEGORY).needs(Permission.Organize),
     probed(DELETE, "/htmx/location/r/:repoId/")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
@@ -656,25 +722,78 @@ import scala.annotation.tailrec
             why = "assets that are not the repository's are answered with nothing of theirs (placeholders: TriageControllerTests)"
           ))
     }.forMembers,
-    probed(GET, "/htmx/triage/r/:repoId/dialogs/sort") {
+    probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
+    // Batch ops on a whole search, and a move, a restore and a purge of picked assets. The dialog's Permission is that of the op
+    // the body names, which no decorator reads, so the gate is the member's and the route checks the op's Permissions itself
+    // (`BatchControllerTests`)
+    probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
-        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
-          filter =>
+        def of(op: BatchOp, named: (String, String)*): Map[String, String] =
+          Map(Api.Field.OP -> op.apiValue) ++ ofBrowse ++ named
+        wholeSearchProbes(fx, of(BatchOp.Recycle)) ++
+          // A move that names no folder is answered with the Library's whole tree
+          wholeSearchProbes(fx, of(BatchOp.Move)) ++
+          wholeSearchProbes(fx, of(BatchOp.RemoveFromAlbum, albumOf(fx)), target = Some(ALBUM)) ++
+          wholeSearchProbes(fx, of(BatchOp.RemoveFromLocation, locationOf(fx)), target = Some(LOCATION)) ++
+          List(
+            Probe(404, body = text(of(BatchOp.Move, Api.Field.TARGET_ID -> fx.folder))),
+            Probe(404, body = text(of(BatchOp.AddToAlbum, Api.Field.TARGET_ID -> fx.album))),
+            Probe(404, body = text(of(BatchOp.AddToLocation, Api.Field.TARGET_ID -> fx.location))),
+            Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
+            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue)),
+            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue))
+          )
+    }.forMembers,
+    probed(POST, "/htmx/batch/r/:repoId/move") {
+      fx =>
+        wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myFolder)) ++ List(
+          Probe(404, body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.folder))),
+          Probe(404, body = text(Map(Api.Field.ASSET_IDS -> fx.myAsset, Api.Field.TARGET_ID -> fx.folder))),
+          Probe(
+            200,
+            body = text(Map(Api.Field.ASSET_IDS -> s"${fx.asset},${fx.recycled}", Api.Field.TARGET_ID -> fx.myFolder)),
+            why = "picked assets that are not the repository's are left out of a move, as when they are gone"
+          )
+        ) ++ List(ofBrowse, Map(Api.Field.ASSET_IDS -> fx.myAsset)).map(
+          moved =>
             Probe(
               200,
-              query = Map(filter),
-              why = "a scope the repository does not hold matches nothing, so the dialog counts no asset")
-        }
+              body = text(moved ++ Map(Api.Field.TARGET_ID -> fx.folder, Api.Field.Folder.NAME -> "Added")),
+              why = "the dialog's form again, with the parent's field error, as the explorer's add of a folder answers"
+            ))
+    }.needs(Permission.Organize).ignoring(Api.Field.ID -> "the ID of the folder it added, written into its answer"),
+    probed(POST, "/htmx/batch/r/:repoId/recycle")(fx => wholeSearchProbes(fx, ofBrowse))
+      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/htmx/batch/r/:repoId/restore") {
+      fx =>
+        wholeSearchProbes(fx, ofTrash) ++ List(
+          Probe(404, body = text(Map(Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}"))),
+          Probe(
+            400,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+            why = "a target is an op's on a search, refused beside picked assets before any is read"
+          )
+        )
+    }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/htmx/batch/r/:repoId/purge") {
+      fx =>
+        // As a dialog that counted no asset hands it on, over every recycle: were another repository's asset matched, the purge
+        // would be refused
+        val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
+        wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
+          pickedInTrashProbe(fx),
+          Probe(
+            400,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+            why = "a target is an op's on a search, refused beside picked assets before any is read"
+          )
+        )
+    }.needs(Permission.Purge),
+    probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
+      fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),
-    probed(POST, "/htmx/triage/r/:repoId/sort") {
-      fx =>
-        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
-          (name, id) =>
-            Probe(
-              200,
-              body = json(name -> id),
-              why = "a scope the repository does not hold matches nothing, so nothing is sorted")
-        }
+    probed(POST, "/htmx/batch/r/:repoId/remove-from-location") {
+      fx => wholeSearchProbes(fx, ofBrowse + locationOf(fx), target = Some(LOCATION))
     }.needs(Permission.Organize),
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
@@ -831,10 +950,7 @@ import scala.annotation.tailrec
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /**
-     * The ID fields the route reads by name: those its code names through `Api.Field` that are no parameter. A route reads them
-     * from its body, a GET, which has none, from its query (`cask.QueryParams`)
-     */
+    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are no parameter */
     def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
@@ -944,8 +1060,8 @@ import scala.annotation.tailrec
      *
      * Every route is a row and every row a route. Each ID parameter of a route, in its path or query, is sent by a probe or the
      * row says why it names no row. Each ID field the route's code names through `Api.Field` and does not take as a parameter is
-     * sent in a probe's body, or a GET's in its query, or the row says why it names no row or why the route ignores it. A row
-     * taking no entity ID has none of these. Every probe that expects other than a 404 says why.
+     * sent in a probe's body, or the row says why it names no row or why the route ignores it. A row taking no entity ID has none
+     * of these. Every probe that expects other than a 404 says why.
      *
      * Edge cases:
      *
@@ -972,10 +1088,7 @@ import scala.annotation.tailrec
           val built = probes(placeholders)
           built should not be empty
           route.idParams.diff(built.flatMap(probe => probe.path.keySet ++ probe.query.keySet).toSet) shouldBe empty
-          val sentByName =
-            built.flatMap(
-              probe => probe.body.toList.flatMap(_.obj.keySet) ++ (if (route.method == GET) probe.query.keySet else Nil))
-          namedIdFields.diff(sentByName.toSet) shouldBe empty
+          namedIdFields.diff(built.flatMap(_.body).flatMap(_.obj.keySet).toSet) shouldBe empty
           built.filter(_.status != 404).filter(_.why.isEmpty) shouldBe empty
       }
     }
@@ -1035,6 +1148,27 @@ import scala.annotation.tailrec
       if (route.changesLibrary) withClue("a route changing a Library declares a gate: ") {
         route.declared.exists(_ != Access.Login) shouldBe true
       }
+    }
+  }
+
+  test("Every Batch op on a whole search submits to a registered route that takes the op's Permissions") {
+
+    /**
+     * Setup:
+     *
+     * The routes of `App.allRoutes`, with the decorators cask builds from their annotations, and the Batch ops on a whole search,
+     * the sort and the two adds included.
+     *
+     * Assertions:
+     *
+     * The path each op gives for its submit is a route's, a PUT for the adds and a POST for the rest, whose gate lets through a
+     * holder of any one of the op's Permissions and no one else. So the dialog, which is refused by the op's Permissions, and its
+     * submit never disagree on who may run the op.
+     */
+    val routes = endpoints.map(route => route.key -> route).toMap
+
+    for (op <- BatchOp.values) withClue(s"$op: ") {
+      routes.get((submitMethodOf(op), op.submitPath)).flatMap(_.declared) shouldBe Some(Access.Holder(op.anyOf.toSet))
     }
   }
 
@@ -1223,8 +1357,8 @@ import scala.annotation.tailrec
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
      * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
-     * does in the sort of a whole search and its dialog, a folder move to a foreign parent (400), and pages that do not read the
-     * ID.
+     * does in a Batch op on a whole search, among its Exclusions too, and in its dialog, a purge of picked assets and its dialog,
+     * which take none of them, a folder move to a foreign parent (400), and pages that do not read the ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 
@@ -1324,8 +1458,8 @@ object RouteTableTests {
   /**
    * The ID-shaped `Api.Field` values the controller's method names, in its body and in every member of the controller,
    * `BaseController` or an object under `routes` that it reaches by name, transitively. A field aliasing part of `Api` (`private
-   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name over-approximates, so a field the route names without acting
-   * on it is one its row says it ignores.
+   * val fields = Api.Field.Curation`) is followed, as the alias of the class or object that names it. Reading by name
+   * over-approximates, so a field the route names without acting on it is one its row says it ignores.
    */
   def idFieldsOf(controller: String, method: String): Set[String] = {
     val members = routeMembers.filter(member => member.owner.forall(Set(controller, "BaseController").contains))
@@ -1358,8 +1492,7 @@ object RouteTableTests {
     require(start.nonEmpty, s"No method $method in $controller")
     reached(start, Set.empty)
       .flatMap {
-        member =>
-          member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
+        member => member.tree.collect { case select: Term.Select => selectPath(select).flatMap(resolve(member.owner)) }.flatten
       }
       .filter(isIdName)
   }

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge suggestions playground</title>
+<style>
+/* ---------- playground chrome ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+header.top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+header.top h1 { font-size: 14px; margin: 0; font-weight: 600; }
+header.top .sub { color: var(--fg2); font-size: 12px; }
+.presets { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.presets > span { color: var(--fg2); font-size: 12px; margin-right: 2px; }
+.pbtn { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+.pbtn:hover { border-color: var(--fg2); }
+.pbtn.on { border-color: var(--acc); color: var(--acc); }
+.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; }
+aside.controls { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 6px 12px 30px; }
+aside.controls section { border-bottom: 1px solid var(--line); padding: 8px 0 10px; }
+aside.controls h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg2); }
+.ctl { margin: 9px 0; }
+.ctl > .lbl { display: block; font-size: 12px; color: var(--fg2); margin-bottom: 3px; }
+.ctl .hint { font-size: 11px; color: var(--fg2); margin-top: 3px; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { flex: 1 1 auto; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.seg button.on { background: var(--acc); color: #06201f; border-color: var(--acc); font-weight: 600; }
+.seg.stack button { flex-basis: 100%; text-align: left; }
+.seg button:disabled { opacity: .4; cursor: default; }
+.range { display: grid; grid-template-columns: 1fr 42px; gap: 8px; align-items: center; }
+.range input { accent-color: var(--acc); width: 100%; }
+.range output { font: 12px var(--mono); color: var(--fg2); text-align: right; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.stagewrap { min-height: 0; min-width: 0; padding: 14px; display: grid; justify-items: center; background: #0c0e12; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; max-height: 22vh; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); }
+.copybtn { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; position: sticky; top: 0; }
+
+/* ---------- the mock app: Altitude's tokens and rules, after static/css/core.css, includes/results_title.css and htmx/person.css ---------- */
+#app {
+  --theme-primary: light-dark(#4159d4, #005bff); --theme-primary-text: light-dark(#4057c2, #a4bbfe);
+  --theme-secondary: light-dark(#dfe1e6, #484b52); --theme-accent: light-dark(#1e7777, #3bcfce); --theme-on-accent: light-dark(#f5f9f8, #0a1919);
+  --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa); --theme-neutral-2: light-dark(#f4f5f7, #353639);
+  --theme-neutral-3: light-dark(#565b66, #babdc5); --theme-neutral-4: light-dark(#12161f, #f7f8fa); --shadow-color: #000;
+  --warning-color: light-dark(#976212, #ebb16b); --error-color: light-dark(#be2229, #f88a81); --info-color: light-dark(#0e6a9b, #69c1fb); --success-color: light-dark(#297612, #87d575);
+  --success-background-color: light-dark(hsl(from var(--success-color) h calc(s * .7) 90%), hsl(from var(--success-color) h calc(s * .6) 35%));
+  --panel-border-color: hsl(from var(--shadow-color) h s l / .18); --popover-border-color: hsl(from var(--theme-neutral-3) h s l / .3);
+  --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / .08); --soft-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 2px 6px rgb(0 0 0 / .15);
+  --lift-shadow: 0 4px 12px rgb(0 0 0 / .3); --float-shadow: 0 12px 32px rgb(0 0 0 / .45);
+  --radius: .3125rem; --radius-large: .5rem; --radius-small: .1875rem;
+  --space-1: .125rem; --space-2: .25rem; --space-3: .375rem; --space-4: .5rem; --space-5: .625rem; --space-6: 1rem; --space-7: 1.25rem; --space-8: 1.5rem; --space-9: 2.25rem;
+  --font-size-xs: .625rem; --font-size-small: .75rem; --font-size-base: .875rem; --font-size-medium: 1rem; --font-size-large: 1.3rem; --font-size-xl: 1.5rem; --font-size-display: 1.75rem;
+  --person-avatar-size: 4rem;
+  position: relative; width: 100%; min-height: 0; overflow: hidden; border-radius: 8px; border: 1px solid #2a2f3a;
+  background: var(--theme-neutral-2); color: var(--theme-neutral-4); font: var(--font-size-base)/normal var(--sans);
+  display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+#app[data-theme="dark"] { color-scheme: dark; }
+#app[data-theme="light"] { color-scheme: light; }
+#app button { font-family: inherit; }
+#app a { color: inherit; }
+#app :focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
+#app svg.i { width: 1em; height: 1em; fill: currentColor; flex: none; display: block; }
+.nav { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--panel-border-color); font: var(--font-size-small) var(--mono); color: var(--theme-neutral-3); }
+.nav b { color: var(--theme-neutral-4); letter-spacing: .05em; }
+.nav .cur { color: var(--theme-accent); }
+.main { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); min-height: 0; }
+.main.narrow { grid-template-columns: minmax(0, 1fr); }
+.main.narrow .explorer { display: none; }
+.explorer { border-right: 1px solid var(--panel-border-color); padding: var(--space-5); overflow-y: auto; min-height: 0; }
+.explorer .tabs { display: flex; gap: var(--space-5); font-size: var(--font-size-small); color: var(--theme-neutral-3); margin-bottom: var(--space-6); }
+.explorer .tabs b { color: var(--theme-accent); }
+.explorer .people { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
+.explorer .cell { font-size: var(--font-size-small); text-align: center; overflow: hidden; }
+.explorer .cell .face { width: 4rem; height: 4rem; border-radius: var(--radius); }
+.explorer .cell.cur { color: var(--success-color); }
+.explorer .cell .unknown { color: var(--theme-neutral-3); }
+#content { overflow-y: scroll; min-height: 0; min-width: 0; position: relative; }
+
+.face { display: inline-block; flex: none; overflow: hidden; }
+.face svg { display: block; width: 100%; height: 100%; }
+
+.results-title { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--space-6); padding: var(--space-8) var(--space-6); border-bottom: 1px solid var(--panel-border-color); background: var(--theme-neutral-2); }
+.results-title .cover .face { display: block; width: var(--person-avatar-size); height: var(--person-avatar-size); border-radius: 50%; }
+.results-title .text { flex: 1; min-width: 0; display: grid; row-gap: var(--space-2); }
+.results-title .title { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font-size: var(--font-size-display); font-weight: 600; color: var(--theme-primary-text); }
+.results-title .title .i { font-size: var(--font-size-xl); }
+.results-title .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clear-scope { flex: none; display: grid; place-items: center; aspect-ratio: 1; padding: 0 var(--space-3); border: 0; border-radius: 50%; background: none; color: var(--theme-neutral-3); font-size: var(--font-size-large); line-height: 1; }
+.results-title .actions { flex: none; display: flex; align-items: center; gap: var(--space-6); }
+.link { display: inline-flex; align-items: center; gap: var(--space-3); border: 0; background: none; padding: 0; font-size: var(--font-size-base); cursor: pointer; white-space: nowrap; }
+.link.hide { color: var(--warning-color); }
+.link.same { color: var(--info-color); }
+.link .n { padding: 0 var(--space-3); border-radius: var(--radius-small); background: hsl(from var(--info-color) h s l / .18); font-size: var(--font-size-small); }
+
+.action-button { --button-fill: var(--theme-secondary); background: var(--button-fill); font-weight: 600; color: var(--theme-neutral-4); border: 1px solid hsl(from var(--theme-neutral-3) h s l / .45); border-radius: var(--radius-large); box-shadow: var(--sheen-shadow), var(--soft-shadow); cursor: pointer; padding: var(--space-4) var(--space-6); font-size: var(--font-size-base); white-space: nowrap; }
+.action-button:hover { background: oklch(from var(--button-fill) calc(l + .04) c h); }
+.action-button.small { --button-fill: var(--theme-neutral-2); padding: var(--space-4) var(--space-5); font-size: var(--font-size-small); box-shadow: var(--sheen-shadow); }
+.action-button.primary { --button-fill: var(--theme-accent); border-color: var(--theme-accent); color: var(--theme-on-accent); }
+
+#searchControl { position: sticky; top: var(--title-h, 0px); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-9); padding: var(--space-6) var(--space-8); background: var(--theme-neutral-2); }
+#searchControl .grow { flex: 1 1 0; display: flex; align-items: center; gap: var(--space-5); white-space: nowrap; }
+.mini { padding: var(--space-4) var(--space-5); border: 1px solid hsl(from var(--theme-neutral-3) h s l / .35); border-radius: var(--radius-large); color: var(--theme-neutral-3); font-size: var(--font-size-small); display: flex; gap: var(--space-3); align-items: center; }
+#assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); padding: 0 var(--space-6) var(--space-9); }
+#assets .shot { margin: var(--space-2); border: 1px solid rgb(from var(--theme-neutral-3) r g b / 40%); border-radius: var(--radius); box-shadow: var(--soft-shadow); overflow: hidden; aspect-ratio: 4 / 3; }
+#assets svg { display: block; width: 100%; height: 100%; }
+
+/* ---------- what is being designed ---------- */
+.suggest { padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--panel-border-color); background: linear-gradient(hsl(from var(--info-color) h s l / .07) 0 0), var(--theme-neutral-2); }
+.suggest.stays { position: sticky; top: var(--title-only-h, 0px); z-index: 2; }
+.suggest .rows { display: grid; gap: var(--space-5); max-height: 15rem; overflow-y: auto; }
+.srow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); }
+.faces { display: flex; gap: var(--space-2); }
+.faces .face { width: 3rem; height: 3rem; border-radius: 50%; }
+.faces.square .face { border-radius: var(--radius); }
+.srow .what { flex: 1 1 11rem; min-width: 0; display: grid; gap: var(--space-1); }
+.srow .q { font-weight: 600; }
+.srow .sub { font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.pager { display: flex; align-items: center; gap: var(--space-3); color: var(--theme-neutral-3); font-size: var(--font-size-small); white-space: nowrap; }
+.pager button { display: grid; place-items: center; border: 0; background: none; color: inherit; padding: var(--space-3); border-radius: 50%; cursor: pointer; }
+.pager button:hover { background: hsl(from var(--theme-neutral-3) h s l / .15); }
+
+.cmp { display: grid; gap: var(--space-5); justify-items: center; }
+.cmp + .cmp { border-top: 1px solid var(--panel-border-color); padding-top: var(--space-5); }
+.cmp .q { font-weight: 600; font-size: var(--font-size-medium); display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; justify-content: center; }
+.cmp .sides { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-5) var(--space-9); }
+.cmp .side { display: grid; gap: var(--space-3); justify-items: center; font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+.cmp .side b { color: var(--theme-neutral-4); }
+.cmp .faces .face { width: 5rem; height: 5rem; border-radius: var(--radius); }
+
+.also { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+.chip { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1); border: 0; border-radius: var(--radius); background: linear-gradient(in oklch 180deg, hsl(from var(--theme-primary) h s l / .12), var(--theme-neutral-2)); color: var(--theme-neutral-4); font-size: var(--font-size-small); cursor: pointer; }
+.chip .face { width: 1.25rem; height: 1.25rem; border-radius: 50%; }
+.chip[aria-expanded="true"], .chip:hover { box-shadow: 0 0 0 1px hsl(from var(--theme-primary-text) h s l / .5); }
+
+.pop { position: absolute; z-index: 6; width: min(25rem, calc(100% - 2rem)); padding: var(--space-6); border: 1px solid var(--popover-border-color); border-radius: var(--radius-large); background: hsl(from var(--theme-neutral-2) h s l / .9); backdrop-filter: blur(10px) saturate(200%); box-shadow: var(--sheen-shadow), var(--float-shadow); display: grid; gap: var(--space-6); max-height: 22rem; overflow-y: auto; }
+.pop .srow { align-items: flex-start; }
+.pop .srow .what { flex-basis: 8rem; }
+
+.scrim { position: absolute; inset: 0; z-index: 8; background: rgb(0 0 0 / .45); display: grid; place-items: center; }
+.modal-box { background: var(--theme-neutral-2); border: 2px double var(--theme-secondary); border-radius: var(--radius); box-shadow: 0 1px 6px rgb(0 0 0 / .6); width: 25rem; max-width: calc(100% - 2rem); }
+.modal-toolbar { display: flex; justify-content: space-between; align-items: center; height: 1.875rem; border-bottom: 1px solid var(--panel-border-color); padding: 0 var(--space-5); font-weight: 700; font-size: var(--font-size-medium); }
+.modal-toolbar button { border: 0; background: none; color: inherit; font-size: var(--font-size-xl); font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+.modal-body { padding: var(--space-6); display: grid; gap: var(--space-6); justify-items: center; }
+.two { display: grid; grid-template-columns: 1fr 5rem 1fr; place-items: center; width: 100%; }
+.two .p { display: grid; gap: var(--space-4); place-items: center; text-align: center; }
+.two .p .face { width: 6rem; height: 6rem; }
+.two .p span.c { font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+.two .arrow { font-size: 1.75rem; }
+.snack { position: absolute; z-index: 9; left: 50%; bottom: 1.25rem; translate: -50% 0; display: flex; gap: var(--space-6); align-items: center; padding: var(--space-5) var(--space-6); border: 1px solid var(--theme-neutral-4); border-radius: var(--radius); background: var(--success-background-color); box-shadow: var(--soft-shadow); white-space: nowrap; }
+.snack button { border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0; font-size: inherit; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Merge suggestions on a person's page</h1>
+  <span class="sub">Faces are drawn, not real. The buttons in the preview work.</span>
+  <div class="presets" id="presets"><span>Presets</span></div>
+</header>
+<div class="shell">
+  <aside class="controls" id="controls"></aside>
+  <div class="right">
+    <div class="stagewrap"><div id="app"></div></div>
+    <div class="promptbox"><pre id="prompt"></pre><button class="copybtn" id="copy" type="button">Copy</button></div>
+  </div>
+</div>
+
+<script>
+"use strict"
+
+/* ---------- state ---------- */
+const DEFAULTS = {
+  placement: "strip", viewed: "named", count: 3, list: "one", faces: 3, wording: "name", no: "Not the same person",
+  likeness: "none", primary: false, stays: false, undo: false, theme: "dark", width: 100,
+}
+const PRESETS = {
+  "Question strip": {},
+  "Quiet line": { placement: "line" },
+  "Compare faces": { placement: "compare", faces: 4, primary: true },
+  "Button only": { placement: "button", list: "all", faces: 1, wording: "plain" },
+  "Nameless person": { viewed: "nameless" },
+}
+const state = { ...DEFAULTS }
+let sess
+
+const CONTROLS = [
+  ["Where it goes", [
+    { key: "placement", stack: true, options: [["strip", "Strip under the name"], ["line", "Line inside the title"], ["compare", "Side-by-side faces"], ["button", "Button beside Hide"]] },
+    { key: "stays", label: "When the photos scroll", options: [[false, "Scrolls away"], [true, "Stays on top"]], when: (s) => ["strip", "compare"].includes(s.placement), hint: "The name and toolbar already stay on top." },
+    { key: "list", label: "Several suggestions", options: [["one", "One at a time"], ["all", "All listed"]], when: (s) => s.placement !== "line" },
+  ]],
+  ["What it shows", [
+    { key: "faces", label: "Their faces to compare", range: [1, 5] },
+    { key: "wording", label: "Question", options: [["name", "Uses the name"], ["plain", "Same person?"], ["may", "May be the same person"]] },
+    { key: "likeness", label: "How alike", options: [["none", "Not shown"], ["words", "In words"]] },
+  ]],
+  ["Answers", [
+    { key: "primary", label: "Merge button", options: [[false, "Plain"], [true, "Highlighted"]] },
+    { key: "no", label: "The other answer", stack: true, options: [["Not the same person", "Not the same person"], ["Different people", "Different people"], ["No", "No"]] },
+    { key: "undo", label: "After that answer", options: [[false, "Nothing"], [true, "Message with Undo"]], hint: "Without Undo, a wrong click can't be taken back: the pair is never suggested again." },
+  ]],
+  ["Try it on", [
+    { key: "viewed", label: "Person being viewed", options: [["named", "Has a name"], ["nameless", "No name yet"]] },
+    { key: "count", label: "Number of suggestions", range: [0, 5] },
+    { key: "width", label: "Window width", range: [45, 100], unit: "%" },
+    { key: "theme", label: "Theme", options: [["dark", "Dark"], ["light", "Light"]] },
+  ]],
+]
+
+/* ---------- people: drawn faces, so a likeness can be judged without anyone's photos ---------- */
+const LOOK = { skin: "#e8b98f", hair: "#6b3f22", style: 0, brow: 0, eye: "#3b5b3a" }
+const PEOPLE = {
+  anna: { name: "Anna Lindqvist", named: true, photos: 42, look: LOOK, v: 0 },
+  u4: { name: "Unknown 4", photos: 31, look: LOOK, v: 2 },
+  u10: { name: "Unknown 10", photos: 1, v: 1, look: { ...LOOK, glasses: true }, like: "Very alike" },
+  u17: { name: "Unknown 17", photos: 5, v: 4, look: { ...LOOK, hair: "#7a4a29", style: 1 }, like: "Alike" },
+  u23: { name: "Unknown 23", photos: 2, v: 3, look: { ...LOOK, skin: "#dca77c", hair: "#2c2320", style: 2, eye: "#4a3020" }, like: "Somewhat alike" },
+  u31: { name: "Unknown 31", photos: 6, v: 2, look: { ...LOOK, style: 1, hat: true }, like: "Somewhat alike" },
+  u40: { name: "Unknown 40", photos: 1, v: 0, look: { ...LOOK, hair: "#8a5a35" }, like: "Somewhat alike" },
+}
+const SUGGESTED = { named: ["u17", "u10", "u23", "u31", "u40"], nameless: ["anna", "u17", "u10", "u23", "u31"] }
+
+function face(look, v = 0, cls = "face") {
+  const bg = ["#5b7c99", "#8a7560", "#5f8468", "#7d6a8f", "#98705f"][v % 5]
+  const tilt = [0, -7, 6, -3, 9][v % 5], light = [0, .12, 0, .2, .06][v % 5], mouth = [5, 2, 7, 3, 6][v % 5]
+  const back = look.style === 1 ? `<path d="M22 48q-4 34 4 46h48q8-12 4-46z" fill="${look.hair}"/>` : look.style === 2 ? "" : `<path d="M24 46q-3 22 4 30h44q7-8 4-30z" fill="${look.hair}"/>`
+  return `<span class="${cls}"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${bg}"/><g transform="rotate(${tilt} 50 60)">${back}
+    <path d="M18 104q4-24 32-24t32 24z" fill="#3d4c63"/><rect x="42" y="68" width="16" height="16" fill="${look.skin}"/>
+    <ellipse cx="50" cy="50" rx="22" ry="27" fill="${look.skin}"/><path d="M27 48q-2-28 23-28t23 28q-6-14-18-16-8 8-28 16z" fill="${look.hair}"/>
+    ${look.hat ? '<path d="M24 34q4-20 26-20t26 20z" fill="#b5483f"/><rect x="20" y="32" width="60" height="5" rx="2" fill="#8e352e"/>' : ""}
+    <circle cx="41" cy="50" r="2.6" fill="${look.eye}"/><circle cx="59" cy="50" r="2.6" fill="${look.eye}"/>
+    <path d="M36 44q5-3 9 0M55 44q4-3 9 0" stroke="${look.hair}" stroke-width="1.8" fill="none"/><path d="M50 51l-2 8h4" stroke="#0003" stroke-width="1.5" fill="none"/>
+    <path d="M42 65q8 ${mouth} 16 0" stroke="#a24b45" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    ${look.glasses ? '<g fill="none" stroke="#22252b" stroke-width="1.8"><circle cx="41" cy="50" r="7"/><circle cx="59" cy="50" r="7"/><path d="M48 50h4"/></g>' : ""}
+    </g><rect width="100" height="100" fill="#000" opacity="${light}"/></svg></span>`
+}
+function shot(look, n) {
+  const sky = ["#7fa3c4", "#c79a76", "#8fa98c", "#5d6f8f", "#b58a9a"][n % 5], land = ["#58785a", "#7c6248", "#4f6a78", "#3f4a5e", "#6d5a70"][(n * 3) % 5]
+  const x = 14 + (n * 37) % 62, s = 34 + (n * 13) % 26
+  return `<div class="shot"><svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="120" height="90" fill="${sky}"/><path d="M0 ${52 + n % 9}q30-${12 + n % 8} 60-2t60-6V90H0z" fill="${land}"/>
+    <svg x="${x}" y="${86 - s}" width="${s}" height="${s}" viewBox="14 10 72 94">${face(look, n).replace(/^<span[^>]*><svg[^>]*>|<\/svg><\/span>$/g, "").replace(/<rect width="100" height="100"[^>]*>(?=<g)/, "").replace(/<rect width="100" height="100" fill="#000"[^>]*>/, "")}</svg></svg></div>`
+}
+const ICON = {
+  user: "M256 256a128 128 0 1 0 0-256 128 128 0 0 0 0 256zm90 32h-17a174 174 0 0 1-146 0h-17A134 134 0 0 0 32 422v42c0 26 22 48 48 48h352c26 0 48-22 48-48v-42a134 134 0 0 0-134-134z",
+  users: "M170 250a96 96 0 1 0 0-192 96 96 0 0 0 0 192zm190-10a76 76 0 1 0 0-152 76 76 0 0 0 0 152zM232 282H108A108 108 0 0 0 0 390v32c0 18 14 32 32 32h276c18 0 32-14 32-32v-32a108 108 0 0 0-108-108zm172-10h-60c30 28 44 66 44 110v42h92c18 0 32-14 32-32v-12a108 108 0 0 0-108-108z",
+  hide: "M256 96C140 96 47 168 0 256c47 88 140 160 256 160s209-72 256-160C465 168 372 96 256 96zm0 272a112 112 0 1 1 0-224 112 112 0 0 1 0 224zM60 20l432 432-34 34L26 54z",
+  left: "M330 60L140 256l190 196 46-46-146-150 146-150z", right: "M182 60l190 196-190 196-46-46 146-150-146-150z",
+  arrow: "M290 90l166 166-166 166-40-40 94-96H56v-60h288l-94-96z",
+}
+const icon = (n) => `<svg class="i" viewBox="0 0 512 512" aria-hidden="true"><path d="${ICON[n]}"/></svg>`
+
+/* ---------- the mock's behavior ---------- */
+function restart() {
+  sess = { viewed: state.viewed === "named" ? "anna" : "u4", gone: new Set(), no: new Set(), extra: {}, names: {}, index: 0, open: null, modal: null, snack: null }
+}
+const person = (id) => ({ ...PEOPLE[id], id, ...(sess.names[id] ? { name: sess.names[id], named: true } : {}), photos: PEOPLE[id].photos + (sess.extra[id] ?? 0) })
+const viewed = () => person(sess.viewed)
+/** Two named people are never suggested */
+const suggestions = () => SUGGESTED[state.viewed].slice(0, state.count).filter((id) => id !== sess.viewed && !sess.gone.has(id) && !sess.no.has(id)).map(person).filter((p) => !(p.named && viewed().named))
+const photos = (n) => `${n} photo${n === 1 ? "" : "s"}`
+const first = (name) => name.split(" ")[0]
+
+function question(p) {
+  const me = viewed()
+  if (state.wording === "plain") return "Same person?"
+  if (state.wording === "may") return "May be the same person"
+  if (me.named) return `Is this also ${first(me.name)}?`
+  return p.named ? `Is this ${first(p.name)}?` : `Is this also ${me.name}?`
+}
+const facesOf = (p, square) => `<span class="faces${square ? " square" : ""}">${Array.from({ length: Math.min(state.faces, p.photos) }, (_, i) => face(p.look, i + p.v)).join("")}</span>`
+const about = (p) => `<a href="#" data-act="visit" title="Open in a new tab">${p.name}</a> · ${photos(p.photos)}${state.likeness === "words" && (p.like ?? "Very alike") ? ` · ${p.like ?? "Very alike"}` : ""}`
+const size = () => (state.primary ? "" : " small")
+const answers = (p) => `<span class="btns"><button type="button" class="action-button${state.primary ? " primary" : " small"}" data-act="merge" data-id="${p.id}">Merge…</button><button type="button" class="action-button${size()}" data-act="no" data-id="${p.id}">${state.no}</button></span>`
+const pager = (n) => n < 2 ? "" : `<span class="pager"><button type="button" data-act="prev" aria-label="Previous suggestion">${icon("left")}</button>${sess.index + 1} of ${n}<button type="button" data-act="next" aria-label="Next suggestion">${icon("right")}</button></span>`
+const row = (p, tail = "") => `<div class="srow">${facesOf(p)}<span class="what"><span class="q">${question(p)}</span><span class="sub">${about(p)}</span></span>${answers(p)}${tail}</div>`
+const compare = (p, tail = "") => `<div class="cmp"><span class="q">${question(p)}${tail}</span><div class="sides"><div class="side">${facesOf(viewed(), true)}<span><b>${viewed().name}</b> · ${photos(viewed().photos)}</span></div><div class="side">${facesOf(p, true)}<span>${about(p)}</span></div></div>${answers(p)}</div>`
+
+function block(list) {
+  if (!list.length || !["strip", "compare"].includes(state.placement)) return ""
+  const draw = state.placement === "strip" ? row : compare
+  const shown = state.list === "one" ? draw(list[sess.index], pager(list.length)) : list.map((p) => draw(p)).join("")
+  return `<div class="suggest${state.stays ? " stays" : ""}" role="region" aria-label="Same person?"><div class="rows">${shown}</div></div>`
+}
+function line(list) {
+  if (!list.length || state.placement !== "line") return ""
+  const lead = { name: viewed().named ? `Also ${first(viewed().name)}?` : "Who is this?", plain: "Same person?", may: "May be the same person:" }[state.wording]
+  return `<div class="also"><span>${lead}</span>${list.map((p) => `<button type="button" class="chip" data-act="open" data-id="${p.id}" aria-expanded="${sess.open === p.id}">${face(p.look, p.v)}${p.name}</button>`).join("")}</div>`
+}
+function popover(list) {
+  if (!sess.open || !list.length) return ""
+  if (state.placement === "line") { const p = list.find((x) => x.id === sess.open); return p ? `<div class="pop">${row(p)}</div>` : "" }
+  if (state.placement === "button") return `<div class="pop">${state.list === "one" ? row(list[sess.index], pager(list.length)) : list.map((p) => row(p)).join("")}</div>`
+  return ""
+}
+function mergeModal() {
+  if (!sess.modal) return ""
+  const [from, into] = direction(sess.modal)
+  const side = (p) => `<div class="p">${face(p.look, p.v)}<div>${p.name}</div><span class="c">(${p.photos} instances)</span></div>`
+  return `<div class="scrim"><div class="modal-box" role="dialog" aria-label="Merge people"><div class="modal-toolbar">Merge People<button type="button" data-act="cancel" aria-label="Close">×</button></div><div class="modal-body"><div class="two">${side(from)}<span class="arrow">${icon("arrow")}</span>${side(into)}</div><button type="button" class="action-button primary" data-act="confirm">Merge</button></div></div></div>`
+}
+/** The app's own rule: the person with fewer photos merges into the other, and a name survives either way */
+function direction(id) {
+  const a = viewed(), b = person(id)
+  return a.photos < b.photos ? [a, b] : [b, a]
+}
+function act(name, id) {
+  const list = suggestions()
+  if (name === "prev") sess.index = (sess.index - 1 + list.length) % list.length
+  else if (name === "next") sess.index = (sess.index + 1) % list.length
+  else if (name === "open") sess.open = sess.open === id ? null : id
+  else if (name === "merge") { sess.modal = id; sess.snack = null }
+  else if (name === "cancel") sess.modal = null
+  else if (name === "no") { sess.no.add(id); sess.snack = state.undo ? { text: `${person(id).name} won't be suggested here again`, undo: id } : null; if (state.placement === "line") sess.open = null }
+  else if (name === "undo") { sess.no.delete(sess.snack.undo); sess.snack = null }
+  else if (name === "confirm") {
+    const [from, into] = direction(sess.modal)
+    sess.extra[into.id] = (sess.extra[into.id] ?? 0) + from.photos
+    if (from.named && !into.named) sess.names[into.id] = from.name
+    sess.gone.add(from.id); sess.viewed = into.id; sess.modal = null; sess.open = state.placement === "button" ? sess.open : null
+    sess.snack = { text: "Person merged successfully" }
+  }
+  sess.index = Math.min(sess.index, Math.max(0, suggestions().length - 1))
+  if (!suggestions().length) sess.open = null
+  render()
+}
+
+/* ---------- rendering ---------- */
+const app = document.getElementById("app")
+function render() {
+  const me = viewed(), list = suggestions(), scroll = app.querySelector("#content")?.scrollTop ?? 0
+  app.dataset.theme = state.theme
+  app.style.width = `${state.width}%`
+  const everyone = [...new Set([sess.viewed, "anna", "u4", "u17", "u31"])].filter((id) => !sess.gone.has(id) && !(state.viewed === "named" && id === "u4")).map(person)
+  app.innerHTML = `<div class="nav"><b>ALTITUDE</b><span class="cur">Browse</span><span>Triage</span><span>Import</span><span>Trash</span></div>
+  <div class="main${state.width < 70 ? " narrow" : ""}"><div class="explorer"><div class="tabs"><span>Folders</span><b>People</b><span>Albums</span></div><div class="people">${everyone.map((p) => `<div class="cell${p.id === sess.viewed ? " cur" : ""}">${face(p.look, p.v)}<div class="${p.named ? "" : "unknown"}">${p.name} (${p.photos})</div></div>`).join("")}</div></div>
+  <div id="content"><div class="results-title"><div class="cover">${face(me.look, me.v)}</div><div class="text"><div class="title">${icon("user")}<span class="name">${me.name}</span><button type="button" class="clear-scope" tabindex="-1" aria-label="Back to all results">×</button></div>${line(list)}</div>
+    <div class="actions">${state.placement === "button" && list.length ? `<button type="button" class="link same" data-act="open" data-id="all" aria-expanded="${!!sess.open}">${icon("users")}${state.wording === "may" ? "May be the same person" : "Same person?"} <span class="n">${list.length}</span></button>` : ""}<span class="link hide">${icon("hide")}Hide</span></div></div>
+  ${block(list)}
+  <div id="searchControl"><div class="grow"><strong>Total:</strong> ${me.photos}<span class="mini">Select all</span></div><span class="mini">View</span><span class="mini">Group</span><span class="mini">Sort</span></div>
+  <div id="assets">${Array.from({ length: Math.min(me.photos, 36) }, (_, i) => shot(me.look, i)).join("")}</div></div></div>
+  ${popover(list)}${mergeModal()}${sess.snack ? `<div class="snack" role="status">${sess.snack.text}${sess.snack.undo ? '<button type="button" data-act="undo">Undo</button>' : ""}</div>` : ""}`
+
+  const content = app.querySelector("#content"), titleH = app.querySelector(".results-title").offsetHeight, sug = app.querySelector(".suggest")
+  content.style.setProperty("--title-only-h", `${titleH}px`)
+  content.style.setProperty("--title-h", `${titleH + (sug && state.stays ? sug.offsetHeight : 0)}px`)
+  content.scrollTop = scroll
+  placePopover()
+}
+function placePopover() {
+  const pop = app.querySelector(".pop"), trigger = app.querySelector('[data-act="open"][aria-expanded="true"]')
+  if (!pop || !trigger) return
+  const a = app.getBoundingClientRect(), t = trigger.getBoundingClientRect()
+  pop.style.top = `${t.bottom - a.top + 6}px`
+  pop.style.left = `${Math.max(16, Math.min(t.left - a.left + t.width / 2 - pop.offsetWidth / 2, a.width - pop.offsetWidth - 16))}px`
+}
+app.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]")
+  if (e.target.closest("a")) e.preventDefault()
+  if (el && el.dataset.act !== "visit") act(el.dataset.act, el.dataset.id)
+  else if (!el && sess.open && !e.target.closest(".pop")) { sess.open = null; render() }
+})
+
+function renderControls() {
+  document.getElementById("controls").innerHTML = CONTROLS.map(([title, items]) => `<section><h2>${title}</h2>${items.map((c) => {
+    const off = c.when && !c.when(state)
+    const body = c.range
+      ? `<div class="range"><input type="range" min="${c.range[0]}" max="${c.range[1]}" value="${state[c.key]}" data-key="${c.key}" aria-label="${c.label}"><output>${state[c.key]}${c.unit ?? ""}</output></div>`
+      : `<div class="seg${c.stack ? " stack" : ""}" role="group" aria-label="${c.label ?? title}">${c.options.map(([v, l], i) => `<button type="button" data-key="${c.key}" data-i="${i}" class="${state[c.key] === v ? "on" : ""}" aria-pressed="${state[c.key] === v}" ${off ? "disabled" : ""}>${l}</button>`).join("")}</div>`
+    return `<div class="ctl">${c.label ? `<span class="lbl">${c.label}</span>` : ""}${body}${c.hint ? `<div class="hint">${c.hint}</div>` : ""}</div>`
+  }).join("")}</section>`).join("") + '<section><button type="button" class="pbtn" id="again">Start the preview over</button></section>'
+  const same = (p) => Object.keys(DEFAULTS).every((k) => state[k] === ({ ...DEFAULTS, ...p })[k])
+  document.querySelectorAll("#presets .pbtn").forEach((b) => b.classList.toggle("on", same(PRESETS[b.textContent])))
+}
+function updatePrompt() {
+  const s = state, parts = []
+  parts.push({
+    strip: "Show merge suggestions as a strip between the person's name and the results toolbar: their faces, the question, then the two answers.",
+    line: "Show merge suggestions as a line of chips under the person's name, inside the results title. A chip opens a popover with that person's faces and the two answers.",
+    compare: "Show merge suggestions as a panel under the person's name that puts both people's faces side by side, with the two answers below.",
+    button: "Show merge suggestions as a \"Same person?\" link with a count, beside Hide in the results title. It opens a popover with the suggestions.",
+  }[s.placement])
+  const flat = s.placement === "strip" || s.placement === "compare"
+  if (flat) parts.push(s.stays ? "It stays on top while the photos scroll, so the toolbar sticks below it." : "It scrolls away with the photos.")
+  if (s.placement !== "line") parts.push(s.list === "one" ? "Show one suggestion at a time, with previous and next." : "List every suggestion at once, scrolling past a few.")
+  parts.push(s.faces === 1 ? "Show only the suggested person's cover." : `Show up to ${s.faces} faces per person, so there is more than the cover to compare.`)
+  parts.push({ name: "Word the question with the name that is known (\"Is this also Anna?\", or \"Is this Anna?\" when the viewed person has no name).", plain: "Word the question \"Same person?\".", may: "Word it \"May be the same person\"." }[s.wording])
+  if (s.likeness === "words") parts.push("Say how alike the two are in words, never as a number.")
+  parts.push(`The answers are "Merge…", which opens the existing Merge people modal, and "${s.no}".`)
+  if (s.primary) parts.push("Merge… is a full-size primary button, since small buttons have no primary fill.")
+  parts.push(s.undo ? `After "${s.no}", show a snackbar with Undo, which needs a route that removes the remembered answer.` : `"${s.no}" just brings up the next suggestion, with no message.`)
+  document.getElementById("prompt").textContent = `Update plans/todo/merge-suggestions.md with this design for a person's results page. ${parts.join(" ")} Show nothing when there is no suggestion.`
+}
+function updateAll() { renderControls(); render(); updatePrompt() }
+
+document.getElementById("controls").addEventListener("click", (e) => {
+  if (e.target.id === "again") { restart(); render(); return }
+  const b = e.target.closest("button[data-key]")
+  if (!b) return
+  const c = CONTROLS.flatMap(([, i]) => i).find((x) => x.key === b.dataset.key)
+  state[c.key] = c.options[b.dataset.i][0]
+  if (["viewed", "placement", "list"].includes(c.key)) restart()
+  updateAll()
+})
+document.getElementById("controls").addEventListener("input", (e) => {
+  const key = e.target.dataset.key
+  if (!key) return
+  state[key] = Number(e.target.value)
+  e.target.nextElementSibling.textContent = state[key] + (key === "width" ? "%" : "")
+  if (key === "count") restart()
+  render(); updatePrompt()
+})
+for (const name of Object.keys(PRESETS)) {
+  const b = document.createElement("button")
+  b.type = "button"; b.className = "pbtn"; b.textContent = name
+  b.onclick = () => { Object.assign(state, DEFAULTS, PRESETS[name], { theme: state.theme, width: state.width }); restart(); updateAll() }
+  document.getElementById("presets").append(b)
+}
+document.getElementById("copy").onclick = async (e) => {
+  await navigator.clipboard.writeText(document.getElementById("prompt").textContent)
+  e.target.textContent = "Copied!"
+  setTimeout(() => { e.target.textContent = "Copy" }, 1200)
+}
+window.addEventListener("resize", render)
+restart()
+updateAll()
+</script>
+</body>
+</html>

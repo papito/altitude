@@ -1,3 +1,4 @@
+@import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.models.AccountType
@@ -46,6 +47,29 @@
       </div>
     </template>
   </div>
+}
+
+@* The lead of the results toolbar (includes/search_results): the total, Select all, or its empty place, and while anything is
+   selected the Batch ops bar (includes/batch_ops) with its `label`. What shows is set here rather than by the stores, the
+   button has no ID, so the Select all key finds none, and the Move to menu is its trigger alone, which opens nothing: nothing
+   binds to a lead, and no press or key starts a Batch op *@
+@resultsLead(showsSelectAll: Boolean, label: Option[String]) = {
+            <div class="lead">
+              <div class="total">
+                <strong>Total:</strong> <span class="results-total">1234</span>
+                <button type="button" class="action-button small@if(!showsSelectAll) { invisible}" title="Select everything these results hold (Ctrl+A)">Select all</button>
+              </div>
+              @if(label.isDefined) {
+              <div class="batch-ops">
+                <div class="actions">
+                  <div class="menu-ctrl"><button type="button" class="action-button success"><i class="fas fa-truck-moving" aria-hidden="true"></i>Move to…<i class="fas fa-caret-down menu-caret" aria-hidden="true"></i></button></div>
+                  <button type="button" class="action-button warning"><i class="fas fa-trash"></i>Recycle</button>
+                </div>
+                <span class="selected-count">@label.get</span>
+                <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all"><i class="fas fa-times"></i></button>
+              </div>
+              }
+            </div>
 }
 
 <!DOCTYPE html>
@@ -203,14 +227,16 @@
              <code>--theme-primary</code>; <code>--border-double</code> is a list's trace, in
              <code>--theme-secondary</code>; <code>--border-dashed</code> edges a drop zone and the box of a list
              with nothing in it, in <code>--dashed-border-color</code>; <code>--border-hairline-dashed</code> outlines a
-             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28. A button is lit from
+             ghost cell where a cell would be, in <code>--theme-neutral-3</code> at 0.28;
+             <code>--border-hairline-dotted</code> is the line under the title of a dialog that confirms a Batch op, in its
+             action's color at 0.6. A button is lit from
              above by <code>--sheen-shadow</code> and sits on <code>--soft-shadow</code>, which it trades for
              <code>--lift-shadow</code> on hover (a small button rests on the sheen alone and takes the soft shadow on
              hover); the pressed segment of a toggle group sits on <code>--soft-shadow</code>. A floating surface is
              lit by the sheen too and floats on <code>--float-shadow</code>; a focused field is ringed by
              <code>--field-focus-shadow</code>, its edge in the accent.
-             A rectangular box or control rounds its corners with <code>--radius</code>, a button and a toggle group's
-             track with <code>--radius-large</code> (a segment inside the track with the track's radius less its
+             A rectangular box or control rounds its corners with <code>--radius</code>, a floating surface, a button and a
+             toggle group's track with <code>--radius-large</code> (a segment inside the track with the track's radius less its
              padding), a badge with <code>--radius-small</code>, and a chip is a pill, <code>--chip-border-radius</code>
              (a chosen filter's chip, in the advanced search panel and a filtered search's results title, is a
              rectangular box, <code>--radius</code>);
@@ -629,7 +655,9 @@
           <h2>Buttons</h2>
           <p>A dialog's or a form's main action (Add, Move, Merge, Save, Upload, an empty list's first Add) is the call
              to action, <code>.primary</code>, in <code>--theme-accent</code>. Success, warning and error
-             buttons take their color on a tint of it and signal an outcome, not emphasis. A button lifts and lightens its
+             buttons take their color on a tint of it and signal an outcome, not emphasis. The one exception is the action of
+             a Batch op's confirmation, whose warning and error are solid too, under a label in
+             <code>--theme-on-accent</code> (Menus &amp; dialogs). A button lifts and lightens its
              fill on hover and gives a little when pressed (it stays in place when the system asks for reduced motion, and
              a disabled one does neither). A disabled button of any variant is dimmed whole, at half opacity under the
              default cursor, as a chip whose input is disabled is: the Sort and Group menus of a search with a
@@ -662,6 +690,26 @@
               <button type="button" aria-pressed="false">Other</button>
             </div>
             <span>.toggle-group</span>
+          </div>
+          <p>The results toolbar opens with the total, then Select all, a small action button <code>--space-5</code> after the
+             count, or after the Map area chip. While anything is selected the Batch ops bar follows
+             (<code>.batch-ops</code>, <code>includes/batch_ops</code>), its buttons at the small size and the regular
+             weight, then what is selected, in tabular digits, and Deselect all, its icon alone. Its first button is the
+             trigger of the Move to menu, a context menu of Folder, Location and Album, centered under it. A trigger that
+             says in words what it opens is an action button in place of the ⋯, and ends with the caret of a choice menu's
+             (<code>.menu-caret</code>), in the text's color at 0.6. What is selected reads "12 selected",
+             "All 1234 selected" after Select all and "All 1234 but 3 selected" with three excluded, a capped total keeping its
+             "+". Curate Selected, in Triage's bar alone, is gone after Select all, since it takes picked assets alone.
+             Select all is <code>.invisible</code> while there is nothing left to select, holding its place so the bar does
+             not move, nor its copy in the footer, which is anchored to it; with assets excluded it shows again, and clears
+             them.</p>
+          @* Nothing selected, everything, and everything but three *@
+          <div class="sg-results-toolbar">
+            <div id="searchControl">
+            @resultsLead(showsSelectAll = true, label = None)
+            @resultsLead(showsSelectAll = false, label = Some("All 1234 selected"))
+            @resultsLead(showsSelectAll = true, label = Some("All 1234 but 3 selected"))
+            </div>
           </div>
         </section>
 
@@ -901,6 +949,193 @@
              tooltip; the script that takes the pick re-checks the options and swaps the glyph.</p>
           @* js/style-guide.js builds both controls here, with the functions the explorer lists build theirs with *@
           <div class="sg-row" id="styleGuideMenuSpecimens"></div>
+          <p>The confirmation of a Batch op (<code>#batchConfirm</code>, <code>htmx/batch_confirm_dialog</code>), which Select
+             all leads to, opens in the modal host with a look of its own there: the popover dialog's frosted surface,
+             hairline and <code>--float-shadow</code>, centered in the window over a page darkened by
+             <code>--shadow-color</code> at 0.55, its text 28rem wide and padded by <code>--space-8</code>, the title and the
+             × in <code>--font-size-large</code> in line with the text. The message, the dialog's <code>.dialog-body</code>, has
+             that padding on every side, so it is as far under the title's line as over the buttons' band. It is in
+             <code>--font-size-medium</code>, the number of assets and the name of the folder, album or Location
+             semibold. Cancel, then the action, share the width equally,
+             <code>--space-8</code> apart, a label too long for its half taking what it needs to stay on one line. The action is <code>.primary</code> for Move, Restore and Move out of Triage,
+             <code>.warning</code> for Recycle and the two removals and <code>.error</code> for Purge, each a solid fill of
+             its color with the label in <code>--theme-on-accent</code>. That color, the action's own, is the dialog's too
+             (<code>--action-color</code>): at 0.6 the line under the title, <code>--border-hairline-dotted</code>, and at 0.1
+             the band the buttons stand on, from edge to edge and down to the bottom of the box, with
+             <code>--space-6</code> above and below them. With nothing to confirm there is no band, and the line is in the
+             accent. The button opens one that confirms nothing.</p>
+          @* The real dialog's form would submit, so this one is its markup with nothing to send: both buttons close it. It
+             takes the real one's ID, which its rules are scoped by; the template keeps it off the page until it opens *@
+          <div class="sg-row">
+            <button type="button" id="styleGuideBatchConfirmBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideBatchConfirmDialog">Batch op confirmation</button>
+          </div>
+          <template id="styleGuideBatchConfirmDialog">
+            <div id="batchConfirm"
+                 x-data
+                 data-app-fragment="modal"
+                 data-app-modal-title="Move to folder"
+                 data-app-dialog-return-focus="#styleGuideBatchConfirmBtn">
+              <div class="dialog-body">
+                <p><strong>1234 assets</strong> move to folder <strong>"Summer"</strong>.</p>
+              </div>
+              <div class="actions">
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+                <button type="button" class="action-button primary" x-on:click="$store.modal.close()">Move all 1234</button>
+              </div>
+            </div>
+          </template>
+          <p>The dialog a move's folder is chosen in (<code>#moveToFolder</code>, <code>htmx/move_to_folder_dialog</code>),
+             which the Move to menu's Folder opens, has the look of any dialog of the modal host, with the confirmation's width,
+             padding and darkened page, the dotted line under its title, and its two buttons on their band, both in the
+             accent. Its parts are <code>--space-6</code> apart, in a <code>.dialog-body</code> too. The folder tree has no box
+             around it and scrolls past about eleven rows. A row is padded by <code>--space-1</code> and
+             <code>--space-2</code> from the next. Each level is indented by <code>--list-indent</code>, along a hairline of <code>--theme-neutral-3</code> at 0.3 from under the icon of the folder
+             it is in. A branch opens and closes by its icon, as in the explorer. A folder is chosen by its name, the label of
+             a radio that is not drawn. The name chosen, and not its row, is filled with <code>--theme-accent</code> at 0.18 and
+             semibold, its icon in the accent, and the row ends with a check. No other folder has the accent, so the choice stands
+             out: a Triaged folder looks like any, but for the "(triage)" after its name in Browse; a name under the pointer is filled with <code>--theme-neutral-3</code> at 0.14. The Destination says the
+             chosen folder by its path, the folders above it in <code>--theme-neutral-3</code>, each followed by " › ", and "Choose a
+             folder" while there is none, when Move is disabled. In a short window the tree gives up its rows first, down to about
+             three, and then all but the buttons scrolls, so they stay in sight.</p>
+          <p>Above the filter box are the Recent destinations, the folders last moved into from this browser, the latest first:
+             chips that wrap, <code>--space-3</code> apart, under the small caps label Recent. A chip is a hairline of
+             <code>--theme-neutral-3</code> at 0.3 around the folder's path in <code>--font-size-small</code>, the folders above
+             it in <code>--theme-neutral-3</code>. Where the path is wider than the dialog those are cut first, down to their
+             first letter, and then the folder's own name; the chip's title has the path whole. A Triaged folder's chip
+             is as any other, but for the "(triage)" in Browse. The chips and the names of the tree are one choice: the chip chosen is filled as a name is and its name is semibold, with no check, and the folder's name in
+             the tree is not filled, nor brought into view. With no Recent destination there is no list.</p>
+          <p>The filter box over the tree, which has the focus as the dialog opens, is drawn as a field of the advanced search
+             panel is: the field style around a search icon and the text, the icon and the placeholder in
+             <code>--theme-neutral-3</code>, with the accent edge and <code>--field-focus-shadow</code> while it has the focus.
+             What is typed narrows the tree to the folders whose name holds it and those above them, opened. The part of a name
+             that matches is semibold in <code>--theme-accent</code>, with no fill. A folder above another on show and no match
+             itself has its name in <code>--theme-neutral-3</code>, unless it is the one chosen. The folder chosen in the tree and
+             the one a new folder goes in stay on show whatever is typed, and the Recent destinations are not filtered. Where
+             nothing matches the tree ends with "No folders match", in <code>--theme-neutral-3</code> too. The tree is as tall as
+             its list, up to the height it scrolls at, and the box above it stays in place under what is typed.
+             Typing <code>an</code> in the specimen's box shows a filtered tree: the letters are marked in Scans and in Iceland,
+             Archive and Trips are dimmed above them, and Trips keeps the row of its new folder.</p>
+          <p>New folder, a small button with a plus beside the filter box, <code>--space-4</code> from it, puts the row of a new
+             folder first in the folder chosen: an icon, the field of its name and an × that takes it away. It is one more choice of
+             the tree, and while it is the one made its icon is in the accent, with no fill and no check, which beside the × would
+             read as a second button. The field's placeholder is in <code>--theme-neutral-3</code>, as the filter box's. The
+             Destination ends with the new name, or says "Name the new folder" until there is one, when Move is disabled. A name
+             that is refused has the fill and the edge of a field in error, with the reason under it. The button opens one that
+             moves nothing, as it is after such a refusal, with the focus in that name.</p>
+          @* The real one's markup, as the server answers a form whose new folder has a name that is taken. It is a form, since the
+             rules of a field in error are a form's, but names no route, and a submit closes it as a move that is done does. Its
+             script is bound by its kind, so the filter box, the branches, the choice and the New folder button are live. The
+             Recent destinations are written by hand, in the markup the script writes (js/fragments/recent-destinations-list.js):
+             that lists folders this browser remembers, and this tree has none of them. One template holds every state: a second
+             would have the same IDs *@
+          <div class="sg-row">
+            <button type="button" id="styleGuideMoveToFolderBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideMoveToFolderDialog">Move to folder dialog</button>
+          </div>
+          <template id="styleGuideMoveToFolderDialog">
+            <form id="moveToFolder"
+                  x-data
+                  x-on:submit.prevent="$store.modal.close()"
+                  data-app-fragment="modal"
+                  data-app-modal-title="@Const.UI.MOVE_ASSETS_DIALOG_TITLE"
+                  data-app-dialog-kind="move-to-folder"
+                  data-app-dialog-autofocus-selector=".pending [type=text]"
+                  data-app-dialog-return-focus="#styleGuideMoveToFolderBtn">
+              <div class="dialog-body">
+                <div>
+                  <label>Recent</label>
+                  <div class="recents" role="group" aria-label="Recent destinations">
+                    <label title="Trips › Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">Lisbon</span></label>
+                    <label title="Inbox" data-is-triaged="true"><input type="radio" name="targetId" value="inbox"><span class="name" data-name="Inbox">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
+                    <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name" data-name="The root folder">The root folder</span></label>
+                  </div>
+                </div>
+                <div class="filter-row">
+                  <label class="box">
+                    @includes.html.search_filter_icon("search-text")
+                    <input type="search" aria-label="Filter folders" placeholder="Filter folders" autocomplete="off">
+                  </label>
+                  <button type="button" class="action-button small new-folder"><i class="fas fa-plus" aria-hidden="true"></i><span>New folder</span></button>
+                </div>
+                <div class="tree" role="radiogroup" aria-label="Folders">
+                  <div class="folder root" data-folder-id="root">
+                    <div class="controls">
+                      <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                      <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name">/</span></label>
+                    </div>
+                    <div id="moveToFolder-children-root" class="children">
+                      <div class="folder" data-folder-id="archive">
+                        <div class="controls">
+                          <button type="button" class="expand-ctrl" aria-label="Subfolders of Archive" aria-controls="moveToFolder-children-archive" aria-expanded="false"><i class="fas fa-folder-plus folder-icon" aria-hidden="true"></i></button>
+                          <label title="Archive"><input type="radio" name="targetId" value="archive"><span class="name">Archive</span></label>
+                        </div>
+                        <div id="moveToFolder-children-archive" class="children" hidden>
+                          <div class="folder" data-folder-id="scans">
+                            <div class="controls">
+                              <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                              <label title="Scans"><input type="radio" name="targetId" value="scans"><span class="name">Scans</span></label>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="folder" data-folder-id="inbox" data-is-triaged="true">
+                        <div class="controls">
+                          <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                          <label title="Inbox"><input type="radio" name="targetId" value="inbox"><span class="name">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
+                        </div>
+                      </div>
+                      <div class="folder" data-folder-id="trips">
+                        <div class="controls">
+                          <button type="button" class="expand-ctrl" aria-label="Subfolders of Trips" aria-controls="moveToFolder-children-trips" aria-expanded="true"><i class="fas fa-folder-minus folder-icon" aria-hidden="true"></i></button>
+                          <label title="Trips"><input type="radio" name="targetId" value="trips"><span class="name">Trips</span></label>
+                        </div>
+                        <div class="folder pending">
+                          <div class="controls">
+                            <label><input type="radio" name="targetId" value="trips" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
+                            <input type="text" name="name" value="Lisbon" class="error" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
+                            <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+                          </div>
+                          <div class="error">Folder name already exists at this level</div>
+                        </div>
+                        <div id="moveToFolder-children-trips" class="children">
+                          <div class="folder" data-folder-id="iceland">
+                            <div class="controls">
+                              <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                              <label title="Iceland"><input type="radio" name="targetId" value="iceland"><span class="name">Iceland</span></label>
+                            </div>
+                          </div>
+                          <div class="folder" data-folder-id="lisbon">
+                            <div class="controls">
+                              <i class="fas fa-folder folder-icon" aria-hidden="true"></i>
+                              <label title="Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="name">Lisbon</span></label>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <template>
+                  <div class="folder pending">
+                    <div class="controls">
+                      <label><input type="radio" name="targetId" value="" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
+                      <input type="text" name="name" value="" autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
+                      <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+                    </div>
+                  </div>
+                </template>
+                <div>
+                  <label for="moveToFolder-destination">Destination</label>
+                  <output id="moveToFolder-destination">Trips › <strong>Lisbon</strong></output>
+                </div>
+              </div>
+              <div class="actions">
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+                <button type="submit" class="action-button primary">Move</button>
+              </div>
+            </form>
+          </template>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and
@@ -974,15 +1209,11 @@
              warnings stack at bottom left and leave after 3 s and 6 s, held while the pointer is over them or focus is
              inside. Each stack holds three messages, the oldest giving way to a fourth, and a repeat of a message
              shown counts on it (&times;n) instead. A failure to load a page area is a server error message in
-             place. A tooltip (<code>$tooltip('…')</code>, <code>#tooltip</code>) is a hint about a control rather
-             than an outcome, shown above it on a click only, never on hover, in the menus' frosted surface, and
-             gone after two seconds or at the next press or key: the batch ops' Move button, a drag handle, says
-             so when clicked.</p>
+             place.</p>
           <div class="sg-row">
             <button type="button" class="action-button success" @@click="showSuccessSnackBar('A success message')">Success snackbar</button>
             <button type="button" class="action-button warning" @@click="showWarningSnackBar('A warning message')">Warning snackbar</button>
             <button type="button" class="action-button error" @@click="showErrorSnackBar('An error message')">Error snackbar</button>
-            <button type="button" class="action-button" @@click="$tooltip('A transient tooltip')">Tooltip</button>
           </div>
           @* A static message as the stacks render it, repeated once: its count badge and its dismiss button *@
           <div class="sg-row">
@@ -1006,9 +1237,10 @@
              it holds <code>--space-9</code> apart and wraps in a narrow pane; either form of it starts with the button that
              moves assets out of Triage (<code>#sortOutOfTriage</code>), a small success button. The small size's fill,
              <code>--theme-neutral-2</code>, overrides the success tint, so it is the page surface edged and lettered in
-             <code>--success-color</code>. It reads "Move all 120 out of Triage", or "Move 12 selected out of Triage" with a
-             selection. In the app the row sticks under the toolbar and paints Triage's tint; the specimen stays in place,
-             on the page surface, over narrowed results.
+             <code>--success-color</code>. It reads "Move all 120 out of Triage", "Move all 120 but 3 out of Triage" with
+             three excluded after Select all, or "Move 12 selected out of Triage" with assets picked. In the app the row
+             sticks under the toolbar and paints Triage's tint; the specimen stays in place, on the page surface, over
+             narrowed results.
              Narrowed Triage results that find nothing on the grid have no row: the grid holds the empty state
              (<code>#emptyResults</code>, <code>includes/search_results</code>), a status, which Browse and the Trash show
              too whenever they find nothing on the grid. Its message is faint: the icon of what the results title names (or
@@ -1203,9 +1435,15 @@
              to-do has no row, and with no other field shown no strip, as the third cell. The "Triage To-dos" switch of View
              settings, offered only in Triage and on until turned off, shows the rows; Browse and the Trash never render one.
              In the app the strip sits over Triage's stripes; the specimen is on the page surface.</p>
-          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip, inside #assets with
-             the Preview box the server sets there and the row's field shown. A stand-in takes the thumbnail's place, and the
-             cells carry no drag-drop box or asset ID, so nothing binds to them *@
+          <p>A thumbnail wears its part in the Selection at its top right (<code>.checkmark</code>), one disc of
+             <code>--marker-size</code> with its sign in <code>--theme-on-primary</code>: a check on
+             <code>--theme-primary</code> on a selected cell (<code>.selected</code>), a minus on
+             <code>--warning-color</code> on one excluded after Select all (<code>.excluded</code>), and nothing on any other.
+             The last three cells are selected, excluded and plain.</p>
+          @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip of the first three,
+             inside #assets with the Preview box the server sets there and the row's field shown. A stand-in takes the
+             thumbnail's place, and its box's classes in the last three, and the cells carry no drag-drop box or asset ID, so
+             nothing binds to them *@
           <div id="assets" class="show-triageTodos" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
             <div class="cell">
               <span class="sg-thumbnail"></span>
@@ -1218,6 +1456,15 @@
             <div class="cell">
               <span class="sg-thumbnail"></span>
               <div class="metadata">@includes.html.todo_row(Nil)</div>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail selected"><span class="checkmark"></span></span>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail excluded"><span class="checkmark"></span></span>
+            </div>
+            <div class="cell">
+              <span class="sg-thumbnail"><span class="checkmark"></span></span>
             </div>
           </div>
           <p>Curation's rail says what is wrong with a set's frames. A notice (<code>.notice</code>, Feedback) is what the set

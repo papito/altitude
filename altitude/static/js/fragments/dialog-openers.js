@@ -1,7 +1,10 @@
+import { dropPendingOpen } from "../common/modal.js"
+
 /**
  * Buttons that open a dialog the page already holds, with no request: `data-app-open-dialog` names
  * a `<template>` of a modal dialog. A click copies it into the modal host and hydrates it as a
- * fetched dialog would be, so it behaves the same.
+ * fetched dialog would be, so it behaves the same. It takes the place of a dialog still on its way,
+ * as the latest one asked for does.
  */
 export function bindDialogOpeners({ root, hydrate }) {
     openerElements(root).forEach((openerEl) => {
@@ -22,6 +25,7 @@ export function bindDialogOpeners({ root, hydrate }) {
                 return
             }
 
+            dropPendingOpen()
             hostEl.replaceChildren(templateEl.content.cloneNode(true))
             htmx.process(hostEl)
             hydrate(hostEl)

@@ -1,8 +1,9 @@
 # Curation
 
-Curation is the Triage feature that compares the frames of a burst, or of any selection of still images, and keeps the
-best of them. The user opens it on the queue of Sequences, on one Sequence, or on a selection; the server sorts the
-frames into Bundles by what is wrong with them; the user picks the frames to keep, and the rest go to the trash.
+Curation is the Triage feature that compares the frames of a burst, or of any still images picked in Triage's grid, and
+keeps the best of them. The user opens it on the queue of Sequences, on one Sequence, or on a selection; the server
+sorts the frames into Bundles by what is wrong with them; the user picks the frames to keep, and the rest go to the
+trash.
 
 This document has three parts. The first two describe the feature as the `batch-curation` branch implements it: the
 backend logic (measurement at import, Sequence assignment, the rule, the writes and the routes) and the UX (the ways
@@ -25,7 +26,7 @@ MeasureImageFlow                        asset.sequence_id                       
         │                               Group by Sequence (grid)                       Bundles, chips, notices,
         ▼                               "Curate all N sequences" (Triage)              Contenders
 completeImport                          Curate (group header)                    resolve / reopen
-  stores metrics, hash, embeddings      Curate Selected (batch ops)                keep Picks, recycle the rest,
+  stores metrics, hash, embeddings      Curate Selected (Triage's batch ops)       keep Picks, recycle the rest,
   SequenceService.assign                                                           clear or keep the Sequence
 ```
 
@@ -397,7 +398,7 @@ Four ways in, all opening the same modal:
 |---|---|---|
 | **Curate all 3 sequences** | A centered row of its own under Triage's results toolbar, only while the results are all of Triage: a search, a filter, a subset or a map area takes it away. Hidden until the count is read, and gone at zero. | The whole queue. |
 | **Curate** on a group header | Each Sequence's header when the grid is grouped by Sequence and the Sequence has two frames or more. | That one Sequence: all its frames still out of the trash, even under a search showing only some. |
-| **Curate Selected** in the batch ops | The selection's action bar (toolbar and footer copies) while two or more assets are selected. | The selection. Over 100 assets the snackbar says so and nothing opens; the server refuses it too, but only the client says why. |
+| **Curate Selected** in the batch ops | Triage's Batch ops bar (toolbar and footer copies) while two or more assets are picked, never after Select all, since Curation takes its assets by their IDs. Browse's bar has none, even while triaged items are shown. | The picked assets. Over 100 assets the snackbar says so and nothing opens; the server refuses it too, but only the client says why. |
 | The **Curation** row of the Detail panel | Asset detail of a frame whose Sequence has a set to open. A plain click opens Curation over Asset detail, which comes back when it closes; any other click opens its link in a new tab. | That frame's Sequence. |
 
 The group header's Curate button goes away on the client when the group's count falls under two or when Curation

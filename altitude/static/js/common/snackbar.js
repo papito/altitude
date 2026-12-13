@@ -331,7 +331,7 @@ function _showSnackbar({ type = "success", message }) {
     store.add(type, message)
 }
 
-/** For a message that is no snackbar, such as a tooltip's hint */
+/** For a message that shows no snackbar, such as what Select all selected */
 export function announcePolitely(message) {
     announce("success", message, 1)
 }

@@ -314,8 +314,11 @@ object Const:
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // A sort of everything a search matches, asked of a search outside the Triage view
       val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
-      // A sort of everything a Describe search matches: a likeness ranking is sorted by selection alone
-      val SORT_DESCRIBED = "The results of a description are moved out of Triage only as a selection"
+      // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
+      // the assets picked among its results are acted on
+      val WHOLE_SEARCH_DESCRIBED = "The results of a description are not acted on as a whole: pick the assets instead"
+      // A purge of a whole search that would take other assets than its confirmation counted
+      val PURGE_CHANGED = "The assets changed since they were counted, so nothing was deleted: search again, then purge"
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
@@ -447,8 +450,17 @@ object Const:
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
-    // The confirmation of a sort of everything a search of Triage matches
-    val SORT_TRIAGE_DIALOG_TITLE = "Move out of Triage"
+    // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
+    // Move's is also the dialog its folder is chosen in, of picked assets too; the adds' are their own dialogs above
+    val MOVE_ASSETS_DIALOG_TITLE = "Move to folder"
+    val RECYCLE_ASSETS_DIALOG_TITLE = "Recycle assets"
+    val RESTORE_ASSETS_DIALOG_TITLE = "Restore assets"
+    val PURGE_ASSETS_DIALOG_TITLE = "Purge assets"
+    val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"
+    val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
+    val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
+    // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
+    val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"

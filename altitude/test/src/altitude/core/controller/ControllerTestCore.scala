@@ -29,6 +29,7 @@ import altitude.core.{ Altitude, App, RequestContext }
 import altitude.core.Const as C
 import altitude.core.models.{ AccountType, Asset, Permissions, Repository, SceneEmbedding, SceneEmbeddings, User }
 import altitude.core.suites.SqliteSuiteBundle
+import altitude.core.util.BatchOp
 import altitude.core.util.Util
 
 class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll with BeforeAndAfterEach with TestFocus {
@@ -85,6 +86,17 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
     loginResponse.statusCode shouldBe 302
     loginResponse.cookies
+  }
+
+  /** The session of a new account of `accountType` holding `permissions` in `library` */
+  def sessionOf(
+      host: String,
+      library: Repository,
+      accountType: AccountType,
+      permissions: Permissions): Map[String, HttpCookie] = {
+    val account = testContext.persistUser(Some(testContext.makeUser().copy(accountType = accountType)))
+    testContext.grant(account, library, permissions)
+    cookiesOf(host, account)
   }
 
   /**
@@ -146,6 +158,12 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
       testContext
         .makeAsset(isTriaged = isTriaged)
         .copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(TestContext.atCosine(embeddingOf(description), cosine, seed)))))
+
+  /** The method of a Batch op's submit route. The adds' is the one their dialogs for picked assets submit to, a PUT. */
+  def submitMethodOf(op: BatchOp): String = op match {
+    case BatchOp.AddToAlbum | BatchOp.AddToLocation => "PUT"
+    case _ => "POST"
+  }
 
   /** The account's last active Library, as stored */
   def lastActiveRepoIdOf(user: User): Option[String] =

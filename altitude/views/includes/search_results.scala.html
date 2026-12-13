@@ -24,10 +24,17 @@
    `isNarrowed` is the server's: the results show less than the whole view, since the results title names something or a
    map area (`#bboxScope`) bounds them. Triage's hold the Triage-only notice in place of the Triage summary, or, empty on
    the grid, the empty state (`isEmpty`), which Browse and the Trash show too. `foundWithTriaged` says whether Browse,
-   triaged items shown, finds what empty results do not, so the empty state offers it. *@
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false)
+   triaged items shown, finds what empty results do not, so the empty state offers it. `requestQuery` is the query string
+   the request came with, which the page keeps as the search these results and their total are of. *@
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, requestQuery: String)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
+
+@* "Select all" beside the total, for an account holding a Batch op the view offers on everything the total counts; not over a
+   description, whose likeness ranking is acted on as picked assets alone. On the map it is the whole search too, not the area of
+   an open crowded-pin panel. The Ctrl/Cmd+A of js/global.js is this button's: the listener of the event both announce
+   (js/listeners/assets.js) looks for it by its ID *@
+@offersSelectAll = @{ !isDescribed && RequestContext.selectsAllIn(view) }
 
 @* Results that find nothing: the grid says so, in Triage in place of its row. The whole of Triage keeps its row, whose
    summary says it is empty. The map shows its own emptiness, so its results keep the row *@
@@ -79,11 +86,12 @@
 
 @* The effective scope of these results, as the server resolved it; the folder tree and the album list highlight the
    viewed one from it. A continuation of the grid sends the layout and grouping it was rendered with: the crowded-pin
-   panel's grid is a plain grid while the store says map. *@
+   panel's grid is a plain grid while the store says map. Beside the total, the request whose matches it counts. *@
 <div data-app-fragment="search-results"
      @if(layout == Const.Search.Layout.MAP) {class="map-layout"}
      data-results-total="@{total.min(totalCap)}"
      data-results-total-capped="@{total > totalCap}"
+     data-results-request="@{requestQuery}"
      data-results-repo-id="@{RequestContext.getRepository.persistedId}"
      data-results-view="@{view}"
      data-results-folder-id="@{folderId.getOrElse("")}"
@@ -137,8 +145,18 @@
       @if(bbox.isDefined) {
         <button id="bboxScope" type="button" class="filter-chip" title="Showing the map area only" data-app-search="click" data-app-search-bbox="">Map area &times;</button>
       }
+      @* With nothing left to select it is invisible in its place, so the Batch ops after it, and their copy in the footer, stay
+         where they are. With Exclusions it shows, and clears them *@
+      @if(offersSelectAll) {
+        <button id="selectAll"
+                type="button"
+                class="action-button small"
+                :class="{ invisible: !$store.selectedAssets.canSelectAll }"
+                title="Select everything these results hold (Ctrl+A)"
+                @@click="$dispatch(window.Const.events.selectAllRequested)">Select all</button>
+      }
     </div>
-    @includes.html.batch_ops(view = view)
+    @includes.html.batch_ops(view = view, copy = "toolbar")
   </div>
 
   <div class="controls">

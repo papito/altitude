@@ -3,7 +3,6 @@ import focusPlugin from "../lib/alpine-focus.esm.js"
 import { Const } from "../constants.js"
 import { createModalStore } from "../common/modal.js"
 import { createSnackbarStore } from "../common/snackbar.js"
-import { tooltipMagic } from "../common/tooltip.js"
 
 /**
  * Registers everything `html_common` binds, so every page that includes it starts Alpine with the
@@ -22,7 +21,4 @@ export function registerHtmlCommonBindings() {
     })
 
     Alpine.store(Const.state.snackbar, createSnackbarStore())
-
-    // `$tooltip('Message')`: a hint above the element, shown on a click
-    Alpine.magic("tooltip", tooltipMagic)
 }

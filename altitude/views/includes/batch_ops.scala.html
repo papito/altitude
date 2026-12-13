@@ -3,36 +3,43 @@
 @import altitude.core.models.Permission
 
 @* The batch ops, shown while assets are selected. Rendered twice, in the search toolbar and in the footer, where CSS
-   anchor positioning keeps each button directly below its toolbar twin. Move is a drag handle; a click on it explains that.
-   Each button follows the Permission its action needs in the page's `view`, the server checking each asset: Organize for
-   Move and the album and Location buttons; a Curate Permission for Curate Selected, with Recycle outside Triage, since the
-   frames not picked are recycled; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by
-   `RequestContext.restores`. *@
-@(view: String)
+   anchor positioning keeps each button directly below its toolbar twin while that copy fits a line. One page holds both,
+   so `copy`, "toolbar" or "footer", ends the IDs of its Move to menu. Each button follows the Permission its action needs
+   in the page's `view`, the server checking each asset: Organize for the Move to menu, which all three of its items take,
+   and for the two removals; a Curate Permission for Curate Selected, which is Triage's alone; Purge for Purge; Recycle by
+   the view (`RequestContext.recyclesIn`); Restore by `RequestContext.restores`. The two removals show by the album or
+   Location of the results on show, what the Selection was made over, whatever is being searched for since. *@
+@(view: String, copy: String)
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
             @if(organizes) {
-            <button type="button" class="action-button success drag-drop batch-mover" @@click="$tooltip('Drag to folder, location, or album')"><i class="fas fa-truck-moving"></i>Move</button>
+            @* A pick closes the menu, which puts the focus on its trigger, before it asks for the dialog: closed again, the dialog
+               returns the focus to the control that had it then *@
+            @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", triggerClass = "action-button success", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i>Move to…<i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)">Album</button>
+            }
             }
             @if(RequestContext.recyclesIn(view)) {
             <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRecycled)"><i class="fas fa-trash"></i>Recycle</button>
             }
             @if(organizes) {
-            <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAddToAlbumRequested)"><i class="fas fa-images"></i>Add to album</button>
-            @* Takes the selection out of the viewed album; the assets themselves are untouched *@
-            <template x-if="$store.searchParams.albumId">
+            @* Takes the Selection out of the viewed album; the assets themselves are untouched *@
+            <template x-if="$store.searchParams.shownAlbumId()">
                 <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromAlbum)"><i class="fas fa-minus-circle"></i>Remove from album</button>
             </template>
-            <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAddToLocationRequested)"><i class="fas fa-map-marker-alt"></i>Add to location</button>
             @* Only while one Location is viewed, not an advanced search's several *@
-            <template x-if="$store.searchParams.viewedLocationId()">
+            <template x-if="$store.searchParams.shownLocationId()">
                 <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)"><i class="fas fa-minus-circle"></i>Remove from location</button>
             </template>
             }
-            @if(RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) && (view == Const.Search.View.TRIAGE || RequestContext.holds(Permission.Recycle))) {
+            @if(view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
+            @* For two picked assets or more. After Select all none is picked, so `size` is 0 and it is hidden: Curation takes its
+               assets by their IDs *@
             <button type="button" class="action-button curate" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-check-double"></i>Curate Selected</button>
             }
         </div>
@@ -47,6 +54,7 @@
             }
         </div>
     </template>
-    <span class="selected-count"><span x-text="$store.selectedAssets.size"></span> selected</span>
+    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 but 3 selected" *@
+    <span class="selected-count" x-text="$store.selectedAssets.label"></span>
     <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
 </div>

@@ -125,6 +125,21 @@ withClue(plan) {
 
 A test that seeds at scale is tagged `Slow`.
 
+### The statements a piece of code runs
+
+`StatementCall.during(f)` (`altitude/test/src/altitude/test/`) answers every call `f` makes of the statements of the
+transaction it runs in, each with its method and its SQL; `isRun` tells the calls that run one. With it a test shows that
+the statements of an operation do not grow with its assets (`LibraryServiceRestoreTests`) or that it does not read a
+table (`LibraryServiceRecycleTests`):
+
+```scala
+testApp.txManager.withTransaction {
+  StatementCall.during(testApp.service.library.restoreRecycledAssets(assetIds)).count(_.isRun)
+}
+```
+
+`RequestContext.readQueryCount` counts the reads alone.
+
 ## Fixtures
 
 ### Creating assets
@@ -210,6 +225,18 @@ crops; `TestContext.detectedFace(features)` the Face alone):
 
 ```scala
 testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(TestContext.detection(TestContext.unitVector(1)))))
+```
+
+### A search to run an operation on
+
+A suite of an operation on a whole search (`LibraryService.onMatching`) mixes in `WholeSearches`. A `NarrowedSearch` has
+assets that match a folder, a Person and, in Browse, Search text, and beside them its Exclusion and an asset that misses
+each filter. `run` checks what holds for any operation (a description refused, the assets in `left` unchanged) and adds
+one more match after the count, so the test asserts only what its own does, that asset taken too or, by a purge, left:
+
+```scala
+val search = new NarrowedSearch()
+search.run(testApp.service.library.recycleMatching) shouldBe 3
 ```
 
 ### Scene embeddings at a chosen similarity
@@ -416,6 +443,10 @@ PostgreSQL's (each test `assume`s it); its suite is the one whose service locks 
 - `backendsWaitingOn(holderPid)` counts the backends waiting on a lock the holder's backend holds, for work on threads the
   test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
   test's leftovers can include. A holder records its PID with `backendPid()`.
+- `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a
+  whole search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in
+  an album or a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take
+  the asset that arrived, which shows that it read its matches after the turn.
 
 To prove a lock-order test, revert the fix and run it on PostgreSQL: it must fail, with a deadlock or a writer that waited
 where it must not. A test that still passes with the fix reverted proves nothing; rework its interleaving.
@@ -424,8 +455,8 @@ where it must not. A test that still passes with the fix reverted proves nothing
 
 ### A database write that fails
 
-`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, as a failing statement
-would, and answers the cleanup that lifts it:
+`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, or the `INSERT` of a row
+by its `asset_id` (a membership), as a failing statement would, and answers the cleanup that lifts it:
 
 ```scala
 val allowDeleting = refuse("DELETE", "import", expired.persistedId)
@@ -505,7 +536,23 @@ hash in a failed insert's lines, the transaction manager's included). Filter by 
 ## JS tests
 
 The browser's modules that need no DOM are tested under Node's built-in runner, in `scripts/test-js/<name>.test.mjs`,
-with no dependency installed. `make test-js` runs them.
+with no dependency installed. `make test-js` runs them. A module that reads a few elements is tested on stand-ins for
+them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
+effects at work. `standInForBrowser({ page, http })` (`stand-ins.mjs`) puts those globals in place, called before the
+first `import()` of a module of the page: `page` is what the suite's modules find in the document, `http` what the server
+answers the axios client (`http/client.js`). In `selection.test.mjs` those requests wait, so a test changes something
+while one is out and then answers it. `document` and its body are `EventTarget`s, so the listeners run on them, with an
+app whose functions note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the
+lifecycle of a request is what is tested, `htmx.ajax` holds each request until the test answers it, telling of it by
+htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`).
+`global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
+(`select-all.test.mjs`).
+
+`standInForBrowser` puts a `localStorage` in place that holds nothing and drops what is written. A suite of what the page
+remembers sets one of the two others of `stand-ins.mjs` as `globalThis.localStorage`: `keepingStorage()` in its
+`beforeEach`, a new one that keeps what is written to it, so nothing is left for the next test, and `refusingStorage()` in
+a test, whose every read and write throws, as a browser that keeps nothing for the page has it. Set that one as late as the
+test allows: every module that reads the storage gets it from there on (`selection.test.mjs`, `batch-op-dialog.test.mjs`).
 
 ```js
 import { test } from "node:test"

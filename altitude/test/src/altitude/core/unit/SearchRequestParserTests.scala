@@ -16,13 +16,12 @@ import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
 import altitude.core.util.SearchQuery
 
-/** The parameters of an advanced search as `SearchRequestParser.parse` reads them into a scope */
-@DoNotDiscover class SearchRequestParserTests extends funsuite.AnyFunSuite {
+object SearchRequestParserTests {
 
   private val fields = Api.Field.Search
 
   /** A request of `view` with the given parameters, by their names in the query string */
-  private def parse(view: String, params: (String, String)*): Either[String, Scope] = {
+  def parse(view: String, params: (String, String)*): Either[String, Scope] = {
     val values = params.toMap
     SearchRequestParser.parse(
       SearchRequestParser.Params(
@@ -44,6 +43,13 @@ import altitude.core.util.SearchQuery
         layout = values.get(fields.LAYOUT)
       ))
   }
+}
+
+/** The parameters of an advanced search as `SearchRequestParser.parse` reads them into a scope */
+@DoNotDiscover class SearchRequestParserTests extends funsuite.AnyFunSuite {
+  import SearchRequestParserTests.parse
+
+  private val fields = Api.Field.Search
 
   private def browse(params: (String, String)*): Either[String, Scope] = parse(Const.Search.View.DEFAULT, params*)
 

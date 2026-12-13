@@ -1,0 +1,2144 @@
+package altitude.core.controller
+
+import altitude.test.LoggedLine
+import altitude.test.Markup.checkedIn
+import altitude.test.Markup.chosenIn
+import altitude.test.Markup.errorsIn
+import altitude.test.Markup.hiddenFieldsOf
+import altitude.test.Markup.offeredIn
+import altitude.test.Markup.plain
+import altitude.test.Markup.radiosIn
+import altitude.test.Markup.searchesAgain
+import altitude.test.Markup.shown
+import altitude.test.Markup.successDetailOf
+import altitude.test.Markup.textFieldIn
+import altitude.test.Markup.valuesOf
+import altitude.test.TestContext
+import ch.qos.logback.classic.Level
+import java.net.HttpCookie
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Api
+import altitude.core.App
+import altitude.core.Const
+import altitude.core.FieldConst
+import altitude.core.models.AccountType
+import altitude.core.models.Album
+import altitude.core.models.Asset
+import altitude.core.models.Folder
+import altitude.core.models.Location
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
+import altitude.core.models.Person
+import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.decorators.SMALL_BODY_BYTES
+import altitude.core.util.BatchOp
+import altitude.core.util.PeopleMatch
+import altitude.core.util.SearchQuery
+import altitude.core.util.Sha256
+import altitude.core.util.TriageSubset
+
+/**
+ * A Batch op on everything a search matches but its Exclusions, and a move, a purge and a restore of picked assets, over HTTP:
+ * the dialog that confirms each op, and the submits of each but the sort, which is Triage's (`TriageControllerTests`), and the
+ * two adds, whose dialogs submit to their own routes (`AlbumActionControllerTests`, `LocationActionControllerTests`). The dialog
+ * of a move of picked assets is `FolderActionControllerTests`'. What the dialog a move's folder is chosen in says is
+ * `MoveToFolderDialogTests`', what the dialog of the other ops says `BatchConfirmDialogTests`', and what each op does to the
+ * assets its service's.
+ */
+@DoNotDiscover class BatchControllerTests extends ControllerTestCore {
+  private val fields = Api.Field.Search
+  private val ofBrowse = Map(fields.VIEW -> Const.Search.View.DEFAULT)
+  private val ofTriage = Map(fields.VIEW -> Const.Search.View.TRIAGE)
+  private val ofTrash = Map(fields.VIEW -> Const.Search.View.TRASHBIN)
+
+  private val confirmed: List[BatchOp.Confirmed] = BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }
+
+  /** The ops whose own dialogs, where their target is picked, confirm them */
+  private val adds: List[BatchOp] = List(BatchOp.AddToAlbum, BatchOp.AddToLocation)
+
+  private def repoId: String = testContext.repositories.head.persistedId
+
+  private def sendJson(method: String, url: String, body: String, cookies: Map[String, HttpCookie]): requests.Response =
+    requests.send(method)(url, headers = Map("Content-Type" -> "application/json"), data = body, cookies = cookies, check = false)
+
+  private def postJson(url: String, body: String, cookies: Map[String, HttpCookie]): requests.Response =
+    sendJson("POST", url, body, cookies)
+
+  /** The dialog of the op a request names by `op`, over the search `search` */
+  private def dialogOf(
+      host: String,
+      op: String,
+      search: Map[String, String],
+      cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+    postJson(
+      s"$host/htmx/batch/r/$repoId/dialogs/confirm",
+      ujson.write(ujson.Obj.from((search + (Api.Field.OP -> op)).view.mapValues(ujson.Str(_)))),
+      cookies)
+
+  /** The op's submit: `fields` as its dialog's form sends them, one JSON object of texts */
+  private def submit(
+      host: String,
+      op: BatchOp,
+      fields: Map[String, String],
+      cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+    sendJson(
+      submitMethodOf(op),
+      host + op.submitUrl(repoId),
+      ujson.write(ujson.Obj.from(fields.view.mapValues(ujson.Str(_)))),
+      cookies)
+
+  /** The fields of a request on picked assets, as a form names them */
+  private def picking(assetIds: String*): Map[String, String] = Map(Api.Field.ASSET_IDS -> assetIds.mkString(","))
+
+  /**
+   * The submit of an op that takes no picked asset here with one and no search. The adds' routes take picked assets, so theirs is
+   * of a target, which their form of a search alone names.
+   */
+  private def submitOfPicked(host: String, op: BatchOp, assetId: String): requests.Response = {
+    val target = Api.Field.TARGET_ID -> UUID.randomUUID.toString
+    submit(host, op, if (adds.contains(op)) picking(assetId) + target else picking(assetId))
+  }
+
+  /**
+   * The IDs of the assets in the Trash, without those marked for purging, which is all a purge's answer waits for: its queue
+   * deletes the rows after it
+   */
+  private def trash: Set[String] =
+    testApp.service.library
+      .search(new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false), rpp = 50))
+      .records
+      .map(_.persistedId)
+      .toSet
+
+  /** The plain text of a refusal of the status, which renders no dialog */
+  private def refused(response: requests.Response, status: Int): String = {
+    response.statusCode shouldBe status
+    response.headers("content-type").head should startWith("text/plain")
+    response.text() shouldNot include("data-app-fragment")
+    response.text()
+  }
+
+  /**
+   * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, which is all that of
+   * any op but a move says
+   */
+  private def countsOf(response: requests.Response): (Int, Int) = {
+    val (taken, duplicates, folder) = movedOf(response)
+    folder shouldBe None
+    (taken, duplicates)
+  }
+
+  /** The numbers of [[countsOf]], and what a move's success detail says its folder is called, if it does */
+  private def movedOf(response: requests.Response): (Int, Int, Option[String]) = {
+    response.statusCode shouldBe 200
+    response.text() shouldBe ""
+    val detail = ujson.read(response.headers("app-success-detail").head).obj
+    detail.keySet - "name" shouldBe Set("taken", "duplicates")
+    (detail("taken").num.toInt, detail("duplicates").num.toInt, detail.get("name").map(_.str))
+  }
+
+  /** The Move to folder dialog of picked assets, as it opens with the parameters, its hidden fields holding the IDs picked */
+  private def pickedForm(
+      host: String,
+      params: Map[String, String],
+      assets: List[Asset],
+      cookies: Map[String, HttpCookie] = testContext.cookies): Map[String, String] = {
+    val url = s"$host/htmx/folder/r/$repoId/dialogs/move-to-folder"
+    val dialog = requests.get(url, params = params, cookies = cookies, check = false)
+    dialog.statusCode shouldBe 200
+    hiddenFieldsOf(dialog.text()).toMap ++ picking(assets.map(_.persistedId)*)
+  }
+
+  /** What a form sends beside its hidden fields for a new folder `name` in the folder `parentId` */
+  private def toNew(name: String, parentId: String): Map[String, String] =
+    Map(Api.Field.TARGET_ID -> parentId, Api.Field.Folder.NAME -> name)
+
+  /**
+   * What the success detail of a move to a new folder says: how many assets it took, what the folder is called, its ID and
+   * whether it was adopted
+   */
+  private def movedToNew(response: requests.Response): (Int, String, String, Boolean) = {
+    response.statusCode shouldBe 200
+    response.text() shouldBe ""
+    val detail = ujson.read(response.headers("app-success-detail").head).obj
+    detail.keySet shouldBe Set("taken", "duplicates", "name", "newFolder")
+    detail("duplicates").num shouldBe 0
+    detail("newFolder").obj.keySet shouldBe Set("id", "adopted")
+    (detail("taken").num.toInt, detail("name").str, detail("newFolder")("id").str, detail("newFolder")("adopted").bool)
+  }
+
+  /** The dialog a refused new folder is answered with, in place of the form that was sent: what it shows */
+  private def answeredAgain(response: requests.Response): String = {
+    response.statusCode shouldBe 200
+    response.headers("hx-retarget") shouldBe Seq("this")
+    response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
+    response.headers.get("app-success-detail") shouldBe None
+    val page = shown(response.text())
+    page should include("""id="moveToFolder"""")
+    page
+  }
+
+  private def asset(folder: Option[Folder] = None, isTriaged: Boolean = false): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = isTriaged))
+
+  private def recycled(folder: Folder): Asset = {
+    val recycled = asset(Some(folder))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+    recycled
+  }
+
+  private def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+
+  /** The session of a new account of `accountType` holding `permissions` in the test's Library */
+  private def session(
+      host: String,
+      permissions: Permissions,
+      accountType: AccountType = AccountType.User): Map[String, HttpCookie] =
+    sessionOf(host, testContext.repositories.head, accountType, permissions)
+
+  /**
+   * A Library holding, in the folder "Trips", three assets in Browse, each in the album "Portfolio" and the Location "Lisbon",
+   * three in Triage and three in the Trash, and one of each in no folder of the test's; and the empty folder "Summer"
+   */
+  private class Trips {
+    val trips: Folder = testApp.service.folder.add("Trips")
+    val summer: Folder = testApp.service.folder.add("Summer")
+    val portfolio: Album = testApp.service.album.add("Portfolio")
+    val lisbon: Location = testApp.service.location.addLocation("Lisbon", 38.7, -9.1)
+    val browsed: List[Asset] = List.fill(3)(asset(Some(trips)))
+    val triaged: List[Asset] = List.fill(3)(asset(Some(trips), isTriaged = true))
+    val inTrash: List[Asset] = List.fill(3)(recycled(trips))
+    testApp.service.album.addAssets(portfolio.persistedId, browsed.map(_.persistedId).toSet)
+    testApp.service.location.addAssets(lisbon.persistedId, browsed.map(_.persistedId).toSet)
+    // What no search below matches
+    asset()
+    asset(isTriaged = true)
+    testApp.service.library.recycleAssets(Set(asset().persistedId))
+
+    val inTrips: (String, String) = fields.FOLDER_ID -> trips.persistedId
+    private val toSummer = Api.Field.TARGET_ID -> summer.persistedId
+
+    /** Per op, the request of its dialog over the three assets of Trips it can take, and those assets */
+    val searches: Map[BatchOp.Confirmed, (Map[String, String], List[Asset])] = Map(
+      BatchOp.Move -> (ofBrowse + inTrips + toSummer, browsed),
+      BatchOp.Recycle -> (ofBrowse + inTrips, browsed),
+      BatchOp.Restore -> (ofTrash + inTrips, inTrash),
+      BatchOp.Purge -> (ofTrash + inTrips, inTrash),
+      BatchOp.RemoveFromAlbum -> (ofBrowse + (fields.ALBUM_ID -> portfolio.persistedId), browsed),
+      BatchOp.RemoveFromLocation -> (ofBrowse + (fields.LOCATION_ID -> lisbon.persistedId), browsed),
+      BatchOp.Sort -> (ofTriage + inTrips, triaged)
+    )
+  }
+
+  test("The dialog states how many assets its search matches without the Exclusions, and hands the search on to its submit") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in the album "Portfolio" and the
+     * Location "Lisbon", three in Triage and three in the Trash, and an asset of each elsewhere. Each op's dialog is asked for
+     * over the three it can take, with no Exclusion and with one of them excluded.
+     *
+     * Assertions:
+     *
+     * Each dialog is a modal fragment that says what becomes of 3 assets, naming the folder "Summer" a move goes to and the album
+     * or Location a removal takes them from, and posts to the op's submit route. Its hidden fields are the request's: the
+     * search's filters, and a move's folder. With one excluded it says 2, that the one excluded stays as it is, and carries it
+     * too. A purge's carries besides a digest of the assets it counted and when the latest recycle in the Trash ran.
+     *
+     * Edge cases:
+     *
+     * A search whose every match is excluded says there is nothing to do, has no action, and asks the page to search again once
+     * it closes, as any dialog over nothing does. The dialog's success detail names the op, so a listener can tell the ops apart,
+     * and the folder, album or Location of an op that has one, for the message. A move's says its folder's ID besides, which no
+     * other op's does.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+
+    val says: Map[BatchOp.Confirmed, Int => String] = Map(
+      BatchOp.Move -> (n => s"""$n assets move to folder "Summer"."""),
+      BatchOp.Recycle ->
+        (n => s"$n assets go to the Trash. They leave their albums and Locations, and a restore does not put them back there."),
+      BatchOp.Restore -> (n => s"Restore $n assets?"),
+      BatchOp.Purge -> (n => s"$n assets are deleted permanently. Nothing brings them back."),
+      BatchOp.RemoveFromAlbum -> (n => s"""$n assets leave album "Portfolio". The assets themselves stay."""),
+      BatchOp.RemoveFromLocation -> (n => s"""$n assets leave Location "Lisbon". The assets themselves stay."""),
+      BatchOp.Sort -> (n => s"$n assets leave Triage. Nothing puts them back.")
+    )
+    val named: Map[BatchOp.Confirmed, String] =
+      Map(BatchOp.Move -> "Summer", BatchOp.RemoveFromAlbum -> "Portfolio", BatchOp.RemoveFromLocation -> "Lisbon")
+    fixture.searches.keySet shouldBe confirmed.toSet
+    val latestRecycle = testApp.service.library.countPurge(new SearchQuery()).bound.recycledUpTo.toString
+    def counted(op: BatchOp, assets: List[Asset]): Map[String, String] =
+      if (op != BatchOp.Purge) Map.empty
+      else {
+        val digest = Sha256.hex(assets.map(_.persistedId).sorted.mkString(",").getBytes)
+        Map(Api.Field.CONFIRMED_DIGEST -> digest, Api.Field.RECYCLED_UP_TO -> latestRecycle)
+      }
+
+    withServer(App) {
+      host =>
+        for (op <- confirmed) withClue(s"$op: ") {
+          val (search, matched) = fixture.searches(op)
+
+          val whole = dialogOf(host, op.apiValue, search)
+          whole.statusCode shouldBe 200
+          whole.text() should include("""data-app-fragment="modal"""")
+          whole.text() should include(s"""hx-post="${op.submitUrl(repoId)}"""")
+          val detail = Map("op" -> op.apiValue) ++ named.get(op).map("name" -> _) ++
+            search.get(Api.Field.TARGET_ID).map("targetId" -> _)
+          successDetailOf(whole.text()) shouldBe Some(ujson.Obj.from(detail.view.mapValues(ujson.Str(_))))
+          plain(whole.text()) should startWith(says(op)(3))
+          hiddenFieldsOf(whole.text()).toMap shouldBe search ++ counted(op, matched)
+
+          val excluding = search + (Api.Field.EXCEPT_IDS -> matched.head.persistedId)
+          val without = dialogOf(host, op.apiValue, excluding).text()
+          val stays = if (op == BatchOp.Restore) "" else " The 1 you excluded stays as it is."
+          plain(without) should startWith(s"${says(op)(2)}$stays Cancel")
+          hiddenFieldsOf(without).toMap shouldBe excluding ++ counted(op, matched.tail)
+
+          val nothing = dialogOf(host, op.apiValue, search + (Api.Field.EXCEPT_IDS -> matched.map(_.persistedId).mkString(",")))
+          nothing.statusCode shouldBe 200
+          plain(nothing.text()) should startWith("There is nothing to ")
+          nothing.text() shouldNot include("<button")
+          searchesAgain(nothing.text()) shouldBe true
+          searchesAgain(whole.text()) shouldBe false
+        }
+    }
+  }
+
+  test("A move's dialog names its folder, and the root folder not by the name it is stored under") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in Triage. A move's dialog
+     * is asked for over each view's, to the folder "Summer" and to the root folder.
+     *
+     * Assertions:
+     *
+     * The dialog names the folder as "Summer", in quotation marks, and the root folder, which is stored under a name no page
+     * shows, as the root folder.
+     *
+     * Edge cases:
+     *
+     * A move of a search of Triage says nothing of Triage, which its assets stay in.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+
+    withServer(App) {
+      host =>
+        def moved(view: Map[String, String], folderId: String): String =
+          plain(dialogOf(host, BatchOp.Move.apiValue, view + fixture.inTrips + (Api.Field.TARGET_ID -> folderId)).text())
+
+        for (view <- List(ofBrowse, ofTriage)) withClue(s"$view: ") {
+          moved(view, fixture.summer.persistedId) shouldBe """3 assets move to folder "Summer". Cancel Move all 3"""
+          moved(view, library.rootFolderId) shouldBe "3 assets move to the root folder. Cancel Move all 3"
+        }
+    }
+  }
+
+  test("The dialog of a move that names no folder is the one its folder is chosen in, stating what its search matches") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the
+     * Trash, the folder "Lisbon" in it, the empty folder "Summer" and, in the Trash, the folder "Gone". A move's dialog is asked
+     * for over Trips in Browse with no folder, with a sort and a layout in the request.
+     *
+     * Assertions:
+     *
+     * It is the Move to folder dialog, with its title and its success event, submitting to the move's route. It says that all 3
+     * assets of these results move to the folder chosen, its hidden fields are the request's filters, and it has no field of
+     * picked assets. It offers as `targetId` the root folder, Summer, Trips and Lisbon, none of them chosen, and its action is
+     * disabled. With one excluded it says 2, that the one excluded stays as it is, and carries it too. Its fields and Summer for
+     * the folder are what the submit takes: the 2 are in Summer.
+     *
+     * Edge cases:
+     *
+     * Over one asset it says so in the singular. With every match excluded it says there is nothing to move, with no field, no
+     * folder and no action, and asks the page to search again once it closes. The same request with a folder is answered by the
+     * confirmation that names it, which offers none.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val inside = testApp.service.folder.add("Lisbon", trips.id)
+    testApp.service.library.deleteFolderById(testApp.service.folder.add("Gone").persistedId)
+
+    withServer(App) {
+      host =>
+        val search = ofBrowse + inTrips
+        def dialog(exceptIds: List[Asset], folder: Option[Folder] = None): String = {
+          val excluding = Option.when(exceptIds.nonEmpty)(Api.Field.EXCEPT_IDS -> exceptIds.map(_.persistedId).mkString(","))
+          val laidOut = Map(fields.SORT -> "filename0", fields.LAYOUT -> Const.Search.Layout.GRID)
+          val target = folder.map(Api.Field.TARGET_ID -> _.persistedId)
+          val response = dialogOf(host, BatchOp.Move.apiValue, search ++ laidOut ++ excluding ++ target)
+          response.statusCode shouldBe 200
+          shown(response.text())
+        }
+
+        val whole = dialog(Nil)
+        whole should include("""data-app-fragment="modal"""")
+        whole should include("""id="moveToFolder"""")
+        whole should include("""data-app-modal-title="Move to folder"""")
+        whole should include("""data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"""")
+        whole should include(s"""hx-post="${BatchOp.Move.submitUrl(repoId)}"""")
+        plain(whole) should startWith("All 3 assets of these results move to the folder you choose.")
+        plain(whole) should endWith("Choose a folder Cancel Move all 3")
+        hiddenFieldsOf(whole) shouldBe search.toList
+        whole shouldNot include(Api.Field.ASSET_IDS)
+        radiosIn(whole) shouldBe library.rootFolderId :: List(summer, trips, inside).map(_.persistedId)
+        whole should include(s"""<input type="radio" name="${Api.Field.TARGET_ID}"""")
+        whole shouldNot include(" checked")
+        whole should include("""<button type="submit" class="action-button primary" disabled>""")
+        searchesAgain(whole) shouldBe false
+
+        val without = dialog(browsed.take(1))
+        plain(without) should startWith(
+          "All 2 assets of these results move to the folder you choose. The 1 you excluded stays as it is.")
+        hiddenFieldsOf(without).toMap shouldBe search + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
+
+        plain(dialog(browsed.take(2))) should startWith("1 asset of these results moves to the folder you choose.")
+
+        val nothing = dialog(browsed)
+        nothing should include("""data-app-modal-title="Move to folder"""")
+        plain(nothing) shouldBe "There is nothing to move."
+        List("<button", "<input").foreach(control => nothing shouldNot include(control))
+        searchesAgain(nothing) shouldBe true
+
+        val named = dialog(Nil, Some(summer))
+        named should include("""id="batchConfirm"""")
+        plain(named) should startWith("""3 assets move to folder "Summer".""")
+        radiosIn(named) shouldBe Nil
+
+        val chosen = hiddenFieldsOf(without).toMap + (Api.Field.TARGET_ID -> summer.persistedId)
+        movedOf(submit(host, BatchOp.Move, chosen)) shouldBe (2, 0, Some("Summer"))
+        browsed.map(stored(_).folderId) shouldBe List(trips, summer, summer).map(_.persistedId)
+    }
+  }
+
+  test("The dialog a move's folder is chosen in lists the Triaged folders where its search reaches triaged assets") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in Triage, the empty folder
+     * "Summer", and the Triaged folder "Drafts" with the Triaged folder "Scans" in it. A move's dialog is asked for over Trips
+     * with no folder, in Browse and in Triage.
+     *
+     * Assertions:
+     *
+     * Over a search of Browse it lists the root folder, Summer and Trips alone. Over one of Browse with the triaged items shown,
+     * and over one of Triage, it lists Drafts and Scans too, each in its place.
+     *
+     * Edge cases:
+     *
+     * `triaged=false` in Browse lists what none does. The hidden fields are the search's alone, so `triaged` is there once, as
+     * the request gave it, and not where it gave none.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val drafts = testApp.service.folder.add("Drafts", fromTriage = true)
+    val scans = testApp.service.folder.add("Scans", drafts.id, fromTriage = true)
+
+    val sorted = List(library.rootFolderId, summer.persistedId, trips.persistedId)
+    val everywhere = List(library.rootFolderId, drafts.persistedId, scans.persistedId, summer.persistedId, trips.persistedId)
+
+    withServer(App) {
+      host =>
+        for (
+          (search, count, listed) <- List(
+            (ofBrowse + inTrips, 3, sorted),
+            (ofBrowse + inTrips + (fields.TRIAGED -> "false"), 3, sorted),
+            (ofBrowse + inTrips + (fields.TRIAGED -> "true"), 6, everywhere),
+            (ofTriage + inTrips, 3, everywhere)
+          )
+        ) withClue(s"$search: ") {
+          val dialog = dialogOf(host, BatchOp.Move.apiValue, search)
+          dialog.statusCode shouldBe 200
+          plain(dialog.text()) should startWith(s"All $count assets")
+          radiosIn(shown(dialog.text())) shouldBe listed
+          hiddenFieldsOf(dialog.text()) shouldBe search.toList
+        }
+    }
+  }
+
+  test("The dialog hands on Search text as typed, and nothing of how the results are laid out") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding the assets "harbor-dawn.jpg" and "harbor-dawn-dusk.jpg", and
+     * the asset "harbor-dawn.png" in the root folder. A recycle's dialog is asked for over Trips and Search text that holds a
+     * quoted phrase, angle brackets, an ampersand and an excluded word, in a request that also names a sort, a grouping, a layout
+     * and a page size.
+     *
+     * Assertions:
+     *
+     * The dialog counts the one asset the search matches. Its hidden fields are the view, the folder and the Search text as
+     * typed. Submitting those fields says that 1 was recycled: that asset is in the Trash, and the other two are not.
+     *
+     * Edge cases:
+     *
+     * The sort, the grouping, the layout and the page size narrow nothing, so none of them becomes a field.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        def named(filename: String, folder: Option[Folder]): Asset =
+          testContext.insertAsset(testContext.makeAsset(folder = folder, filename = filename))
+        val matched = named("harbor-dawn.jpg", Some(trips))
+        val others = List(named("harbor-dawn-dusk.jpg", Some(trips)), named("harbor-dawn.png", None))
+
+        val search =
+          ofBrowse ++ Map(fields.FOLDER_ID -> trips.persistedId, fields.QUERY_TEXT -> """"harbor <dawn>" & -dusk""")
+        val laidOut = Map(
+          fields.SORT -> "filename0",
+          fields.GROUP_BY -> "dateTaken",
+          fields.GROUP_DIRECTION -> "asc",
+          fields.LAYOUT -> Const.Search.Layout.GRID,
+          fields.RESULTS_PER_PAGE -> "50"
+        )
+        val dialog = dialogOf(host, BatchOp.Recycle.apiValue, search ++ laidOut)
+        dialog.statusCode shouldBe 200
+        plain(dialog.text()) should startWith("1 asset goes to the Trash.")
+        val handedOn = hiddenFieldsOf(dialog.text()).toMap
+        handedOn shouldBe search
+
+        countsOf(submit(host, BatchOp.Recycle, handedOn)) shouldBe (1, 0)
+        stored(matched).isRecycled shouldBe true
+        others.map(stored(_).isRecycled) shouldBe List(false, false)
+    }
+  }
+
+  test("Each filter of a search goes through the dialog's hidden fields into its submit, under the request's name") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an asset of Browse for each filter of a search, each matched by that filter alone: one
+     * named "lighthouse.jpg", one in the folder "Trips", one with a Face of Alice, one in an album, one in the Location "Beach",
+     * one with a Face of Bob, two with a capture date (in 2021 and in 1999), two imported in 2091 and in 1999 (the rest are
+     * imported today), one with coordinates inside a map area that the Location's pin is outside of, one with a Face of an
+     * unnamed person, and a triaged one in the folder "Scans", which only a search with the triaged items shown finds. Also an
+     * asset no filter matches. A recycle's dialog is asked for over one filter at a time: the Search text, the folder, Alice, the
+     * album, the Location, Bob and Carol (who is in no asset) with the people matched by any, each of the four dates, the map
+     * area, the subset of Unknown people, and Scans with the triaged items shown.
+     *
+     * Assertions:
+     *
+     * Each dialog counts one asset, and its hidden fields are exactly the filters it was asked with, the view among them, under
+     * the names the request spelled them with. Their submit recycles that one asset, and every asset not yet recycled stays in
+     * Browse.
+     *
+     * Edge cases:
+     *
+     * The people match narrows only beside several people: without it Bob and Carol together match no asset, so a submit that
+     * dropped it would recycle none, and so would one that dropped the triaged items of Scans. The asset no filter matches is
+     * still there at the end, so a submit that dropped any other filter would have recycled more than one.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val trips = testApp.service.folder.add("Trips")
+        val scans = testApp.service.folder.add("Scans")
+        val album = testApp.service.album.add("Holiday")
+        val beach = testApp.service.location.addLocation("Beach", 1, 2)
+        val alice = testApp.service.person.addPerson(Person(name = Some("Alice")))
+        val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
+        val carol = testApp.service.person.addPerson(Person(name = Some("Carol")))
+        val unknown = testApp.service.person.addPerson(Person())
+
+        def having(change: Asset => Unit): Asset = {
+          val made = asset()
+          change(made)
+          made
+        }
+        def withFaceOf(person: Person): Asset = having(testContext.addTestFace(person, _, TestContext.unitVector(1)): Unit)
+        def takenOn(day: String): Asset = having {
+          made => testContext.setAssetDates(made.persistedId, Some(LocalDate.parse(day).atTime(12, 0)), OffsetDateTime.now())
+        }
+        def importedOn(day: String): Asset = having {
+          made => testContext.setAssetDates(made.persistedId, None, LocalDate.parse(day).atTime(12, 0).atOffset(ZoneOffset.UTC))
+        }
+
+        val byFilter = List(
+          Map(fields.QUERY_TEXT -> "lighthouse") ->
+            testContext.insertAsset(testContext.makeAsset(filename = "lighthouse.jpg")),
+          Map(fields.FOLDER_ID -> trips.persistedId) -> asset(Some(trips)),
+          Map(fields.PERSON_ID -> alice.persistedId) -> withFaceOf(alice),
+          Map(fields.ALBUM_ID -> album.persistedId) ->
+            having(made => testApp.service.album.addAssets(album.persistedId, Set(made.persistedId)): Unit),
+          Map(fields.LOCATION_ID -> beach.persistedId) ->
+            having(made => testApp.service.location.addAssets(beach.persistedId, Set(made.persistedId)): Unit),
+          Map(
+            fields.PERSON_ID -> s"${bob.persistedId},${carol.persistedId}",
+            fields.PEOPLE_MATCH -> PeopleMatch.Any.apiValue) -> withFaceOf(bob),
+          Map(fields.TAKEN_FROM -> "2021-01-01") -> takenOn("2021-06-15"),
+          Map(fields.TAKEN_TO -> "2000-01-01") -> takenOn("1999-06-15"),
+          Map(fields.IMPORTED_FROM -> "2090-01-01") -> importedOn("2091-06-15"),
+          Map(fields.IMPORTED_TO -> "2000-01-01") -> importedOn("1999-06-15"),
+          Map(fields.BBOX -> "40,40,50,50") -> having(made => testContext.setAssetCoordinates(made.persistedId, 45, 45)),
+          Map(fields.SUBSET -> TriageSubset.UnknownPeople.apiValue) -> withFaceOf(unknown),
+          Map(fields.FOLDER_ID -> scans.persistedId, fields.TRIAGED -> "true") -> asset(Some(scans), isTriaged = true)
+        )
+        val unmatched = asset()
+        val assets = byFilter.map(_._2) :+ unmatched
+
+        byFilter.flatMap(_._1.keySet).toSet shouldBe Set(
+          "q",
+          "folderId",
+          "personId",
+          "albumId",
+          "locationId",
+          "peopleMatch",
+          "takenFrom",
+          "takenTo",
+          "importedFrom",
+          "importedTo",
+          "bbox",
+          "subset",
+          "triaged")
+
+        for (((filters, _), index) <- byFilter.zipWithIndex) withClue(s"$filters: ") {
+          val dialog = dialogOf(host, BatchOp.Recycle.apiValue, ofBrowse ++ filters)
+          dialog.statusCode shouldBe 200
+          plain(dialog.text()) should startWith("1 asset goes to the Trash.")
+          val handedOn = hiddenFieldsOf(dialog.text()).toMap
+          handedOn shouldBe ofBrowse ++ filters
+
+          countsOf(submit(host, BatchOp.Recycle, handedOn)) shouldBe (1, 0)
+          assets.filterNot(stored(_).isRecycled) shouldBe assets.drop(index + 1)
+        }
+    }
+  }
+
+  test("The sort's dialog counts what is live in Triage alone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, three in Triage, three in the Trash
+     * and a fourth recycled from Triage, and one triaged asset in no folder.
+     *
+     * Assertions:
+     *
+     * The dialog of the whole of Triage says 4 assets leave Triage and nothing puts them back, with the view for its one hidden
+     * field, which the submit reads as any op's does. Over Trips it says 3 and carries the folder too.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    val fromTriage = asset(Some(fixture.trips), isTriaged = true)
+    testApp.service.library.recycleAssets(Set(fromTriage.persistedId))
+
+    withServer(App) {
+      host =>
+        val whole = dialogOf(host, BatchOp.Sort.apiValue, ofTriage)
+        whole.text() should include("""data-app-modal-title="Move out of Triage"""")
+        plain(whole.text()) shouldBe "4 assets leave Triage. Nothing puts them back. Cancel Move all 4 out of Triage"
+        hiddenFieldsOf(whole.text()) shouldBe ofTriage.toList
+
+        val inTrips = dialogOf(host, BatchOp.Sort.apiValue, ofTriage + fixture.inTrips).text()
+        plain(inTrips) should startWith("3 assets leave Triage.")
+        hiddenFieldsOf(inTrips) shouldBe ofTriage.toList :+ fixture.inTrips
+    }
+  }
+
+  test("The dialog and the submits refuse an op in a view it does not act in") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, three in
+     * Triage and three in the Trash.
+     *
+     * Assertions:
+     *
+     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds and the removals of a search of the
+     * Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that names the op and the view, from the
+     * dialog and from the submit.
+     *
+     * Edge cases:
+     *
+     * No refusal changes a row. A move of the Trash is refused to a folder, to the root folder, to none and to a new one alike,
+     * and one of Browse or of Triage is answered.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import BatchOp.*
+
+    def ofOp(op: BatchOp.Confirmed, view: Map[String, String]): (BatchOp, Map[String, String]) =
+      op -> (fixture.searches(op)._1 ++ view)
+    val outside: List[(BatchOp, Map[String, String])] = List(
+      ofOp(Restore, ofBrowse),
+      ofOp(Restore, ofTriage),
+      ofOp(Purge, ofBrowse),
+      ofOp(Purge, ofTriage),
+      ofOp(Move, ofTrash),
+      Move -> (ofTrash + fixture.inTrips),
+      Move -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> library.rootFolderId)),
+      Move -> (ofTrash + fixture.inTrips ++ toNew("New", fixture.summer.persistedId)),
+      ofOp(Recycle, ofTrash),
+      AddToAlbum -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId)),
+      AddToLocation -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId)),
+      ofOp(RemoveFromAlbum, ofTrash),
+      ofOp(RemoveFromLocation, ofTrash),
+      ofOp(Sort, ofBrowse),
+      ofOp(Sort, ofTrash)
+    )
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(library)
+        for ((op, search) <- outside) withClue(s"$op, $search: ") {
+          for (response <- List(dialogOf(host, op.apiValue, search), submit(host, op, search))) {
+            val why = refused(response, 400)
+            why should include(op.apiValue)
+            why should include(search(fields.VIEW))
+          }
+        }
+        testContext.rowsOf(library) shouldBe before
+
+        for (view <- List(ofBrowse, ofTriage)) withClue(s"$view: ") {
+          dialogOf(host, Move.apiValue, fixture.searches(Move)._1 ++ view).statusCode shouldBe 200
+        }
+    }
+  }
+
+  test("The dialog and every submit refuse picked assets beside a search, and change nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, three in
+     * Triage and three in the Trash. Each op's dialog and submit are sent a search of three assets the op can take, with the
+     * target where the op names one, and beside it `assetIds`: one of the three, or none.
+     *
+     * Assertions:
+     *
+     * Each is a plain-text 400 that says both were sent, and no row changes: passed over, the one picked asset would be the whole
+     * search's, and a purge of one would empty the Trash of every match.
+     *
+     * Edge cases:
+     *
+     * A purge whose body is the view and one picked asset alone is refused too, the rest of the Trash left as it was. Without
+     * `assetIds` each of the same requests is answered by the dialog.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    val added = ofBrowse + fixture.inTrips
+    val searches: List[(BatchOp, (Map[String, String], List[Asset]))] = fixture.searches.toList ++ List(
+      BatchOp.AddToAlbum -> (added + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId), fixture.browsed),
+      BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed)
+    )
+    searches.map(_._1).toSet shouldBe BatchOp.values.toSet
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(library)
+        def refusedByBoth(op: BatchOp, body: Map[String, String]): Unit =
+          for (response <- List(dialogOf(host, op.apiValue, body), submit(host, op, body)))
+            refused(response, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search")
+
+        for ((op, (search, matched)) <- searches; picked <- List(matched.head.persistedId, "")) withClue(s"$op, [$picked]: ") {
+          dialogOf(host, op.apiValue, search).statusCode shouldBe 200
+          refusedByBoth(op, search + (Api.Field.ASSET_IDS -> picked))
+        }
+        refusedByBoth(BatchOp.Purge, ofTrash + (Api.Field.ASSET_IDS -> fixture.inTrash.head.persistedId))
+        testContext.rowsOf(library) shouldBe before
+    }
+  }
+
+  test("The dialog refuses a request it cannot act on in plain text, and counts nothing for it") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, and, in
+     * the Trash, the folder "Gone". Also the Category "Portugal", and a second repository of the user's with a folder, an album
+     * and a Location.
+     *
+     * Assertions:
+     *
+     * Each of these is refused in plain text and renders no dialog. A 400: no op, an op there is none of, one spelled in another
+     * case; a search the results refuse, one with no view, and an Exclusion that is no ID; a move to a folder that is no ID, an
+     * empty one among them, and an add to one that is none; a removal whose search names no album or Location, several Locations,
+     * or an ID that is none. A 404: a folder, an album or a Location of the second repository, or one there is none of, as a
+     * move's, an add's or a removal's. A 409: a description, with the reason its submit is refused for, also for a move that
+     * names no folder; a folder in the Trash; a Category in a Location's place.
+     *
+     * Edge cases:
+     *
+     * A move of a search of the Trash is a 400, with a folder or with none. No refused request counts its search, while one that
+     * is answered counts it once. A field that is no text, a move's folder that is null among them, a body that is no JSON object
+     * and a form are each a 400 too.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    val gone = testApp.service.folder.add("Gone")
+    testApp.service.library.deleteFolderById(gone.persistedId)
+    val portugal = testApp.service.location.addCategory("Portugal")
+
+    val theirs = testContext.persistRepository()
+    testContext.grant(testContext.user, theirs)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirFolder = testApp.service.folder.add("Theirs").persistedId
+    val theirAlbum = testApp.service.album.add("Theirs").persistedId
+    val theirLocation = testApp.service.location.addLocation("Theirs", 1, 2).persistedId
+    testApp.service.repository.switchContextToRepository(mine)
+
+    import BatchOp.*
+    val inTrips = ofBrowse + fixture.inTrips
+    def toTarget(op: BatchOp, targetId: String) = op.apiValue -> (inTrips + (Api.Field.TARGET_ID -> targetId))
+    def moveTo(folderId: String) = toTarget(Move, folderId)
+    def removeFromAlbum(albumId: String) = RemoveFromAlbum.apiValue -> (ofBrowse + (fields.ALBUM_ID -> albumId))
+    def removeFromLocation(locationId: String) =
+      RemoveFromLocation.apiValue -> (ofBrowse + (fields.LOCATION_ID -> locationId))
+    def unknown = UUID.randomUUID.toString
+
+    val refusals = List(
+      "an op with no name" -> ("" -> inTrips) -> 400,
+      "an op there is none of" -> ("curate" -> inTrips) -> 400,
+      "an op in another case" -> ("Recycle" -> inTrips) -> 400,
+      "no view" -> (Recycle.apiValue -> Map(fixture.inTrips)) -> 400,
+      "an unknown subset" -> (Recycle.apiValue -> (inTrips + (fields.SUBSET -> "everything"))) -> 400,
+      "an Exclusion that is no ID" -> (Recycle.apiValue -> (inTrips + (Api.Field.EXCEPT_IDS -> "not-an-id"))) -> 400,
+      "a move out of the Trash" -> (Move.apiValue -> (fixture.searches(Move)._1 ++ ofTrash)) -> 400,
+      "a move out of the Trash with no folder" -> (Move.apiValue -> (ofTrash + fixture.inTrips)) -> 400,
+      "a move to an empty ID" -> moveTo("") -> 400,
+      "a move to no ID" -> moveTo("not-an-id") -> 400,
+      "an add to an album that is no ID" -> toTarget(AddToAlbum, "") -> 400,
+      "an add to a Location that is no ID" -> toTarget(AddToLocation, "not-an-id") -> 400,
+      "a removal from no album" -> (RemoveFromAlbum.apiValue -> inTrips) -> 400,
+      "a removal from an album that is no ID" -> removeFromAlbum("not-an-id") -> 400,
+      "a removal from no Location" -> (RemoveFromLocation.apiValue -> inTrips) -> 400,
+      "a removal from several Locations" -> removeFromLocation(s"${fixture.lisbon.persistedId},$unknown") -> 400,
+      "a removal from a Location that is no ID" -> removeFromLocation("not-an-id") -> 400,
+      "a move to their folder" -> moveTo(theirFolder) -> 404,
+      "a move to an unknown folder" -> moveTo(unknown) -> 404,
+      "an add to their album" -> toTarget(AddToAlbum, theirAlbum) -> 404,
+      "an add to an unknown album" -> toTarget(AddToAlbum, unknown) -> 404,
+      "an add to their Location" -> toTarget(AddToLocation, theirLocation) -> 404,
+      "an add to an unknown Location" -> toTarget(AddToLocation, unknown) -> 404,
+      "a removal from their album" -> removeFromAlbum(theirAlbum) -> 404,
+      "a removal from an unknown album" -> removeFromAlbum(unknown) -> 404,
+      "a removal from their Location" -> removeFromLocation(theirLocation) -> 404,
+      "a removal from an unknown Location" -> removeFromLocation(unknown) -> 404,
+      "a move to a folder in the Trash" -> moveTo(gone.persistedId) -> 409,
+      "an add to a Category" -> toTarget(AddToLocation, portugal.persistedId) -> 409,
+      "a removal from a Category" -> removeFromLocation(portugal.persistedId) -> 409,
+      "a description" -> (Recycle.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
+      "a move of a description with no folder" -> (Move.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
+      "an add of a description" -> (AddToAlbum.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
+      "a sort of a description" -> (Sort.apiValue -> (ofTriage + (fields.DESCRIBE -> "a dog on a beach"))) -> 409
+    )
+
+    withServer(App) {
+      host =>
+        // `SearchService.count` writes one such line a count
+        def countsDuring(f: => Any): Int =
+          LoggedLine.tracedDuring(f).count(_.message.matches("Counted \\d+ matching assets in .*"))
+
+        for (((what, (op, search)), status) <- refusals) withClue(s"$what: ") {
+          countsDuring {
+            val why = refused(dialogOf(host, op, search), status)
+            if (search.contains(fields.DESCRIBE)) why shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+            why shouldNot include("Theirs")
+          } shouldBe 0
+        }
+        for (op <- List(Recycle, Move)) withClue(s"$op: ") {
+          countsDuring(dialogOf(host, op.apiValue, inTrips).statusCode shouldBe 200) shouldBe 1
+        }
+
+        val url = s"$host/htmx/batch/r/${mine.persistedId}/dialogs/confirm"
+        val ofNoText = List("""{"op": 5}""", """{"op": "recycle", "view": "repository", "folderId": 5}""") :+
+          """{"op": "move", "view": "repository", "targetId": null}"""
+        for (body <- ofNoText ++ List("[]", "no JSON", ""))
+          withClue(s"[$body]: ")(refused(postJson(url, body, testContext.cookies), 400))
+        refused(requests.post(url, data = Map("op" -> "recycle"), cookies = testContext.cookies, check = false), 400)
+    }
+  }
+
+  test("The dialog of an add is the one its target is picked in, stating what its search matches without the Exclusions") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the
+     * Trash, the albums "Archive" and "Portfolio" and the Locations "Faro" and "Lisbon". The dialog of each add is asked for over
+     * Trips in Browse, with a sort and a layout in the request.
+     *
+     * Assertions:
+     *
+     * Each is the add's own dialog, with its title and its success event, submitting to its own route. It says that all 3 assets
+     * of these results are added, its hidden fields are the request's filters, and it has no field of picked assets. Its one
+     * select is `targetId`, offering the albums and a new one, or the Locations, with focus. With one excluded it says 2, that
+     * the one excluded stays as it is, and carries it too.
+     *
+     * Edge cases:
+     *
+     * Over one asset it says so in the singular. With every match excluded it says there is nothing to add, with no field and no
+     * action, and asks the page to search again once it closes. A second submit made while one is out is dropped, its button
+     * disabled meanwhile. The dialog of picked assets, which the add's own route serves, says nothing of a count and keeps its
+     * names.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val archive = testApp.service.album.add("Archive")
+    val faro = testApp.service.location.addLocation("Faro", 37.0, -7.9)
+
+    val offered = Map(
+      BatchOp.AddToAlbum -> List(archive.persistedId, portfolio.persistedId, ""),
+      BatchOp.AddToLocation -> List(faro.persistedId, lisbon.persistedId))
+    val event =
+      Map(BatchOp.AddToAlbum -> "ASSETS_ADDED_TO_ALBUM_EVENT", BatchOp.AddToLocation -> "ASSETS_ADDED_TO_LOCATION_EVENT")
+    val title = Map(BatchOp.AddToAlbum -> "Add to album", BatchOp.AddToLocation -> "Add to location")
+    val ownDialog = Map(
+      BatchOp.AddToAlbum -> "album/r/%s/dialogs/add-to-album",
+      BatchOp.AddToLocation -> "location/r/%s/dialogs/add-to-location")
+
+    withServer(App) {
+      host =>
+        for (op <- adds) withClue(s"$op: ") {
+          val search = ofBrowse + inTrips
+          def dialog(exceptIds: List[Asset]): String = {
+            val excluding = Option.when(exceptIds.nonEmpty)(Api.Field.EXCEPT_IDS -> exceptIds.map(_.persistedId).mkString(","))
+            val laidOut = Map(fields.SORT -> "filename0", fields.LAYOUT -> Const.Search.Layout.GRID)
+            val response = dialogOf(host, op.apiValue, search ++ laidOut ++ excluding)
+            response.statusCode shouldBe 200
+            response.text()
+          }
+
+          val whole = dialog(Nil)
+          whole should include("""data-app-fragment="modal"""")
+          whole should include(s"""data-app-modal-title="${title(op)}"""")
+          whole should include(s"""data-app-success-event="${event(op)}"""")
+          whole should include(s"""hx-put="${op.submitUrl(repoId)}"""")
+          whole should include("""hx-sync="drop"""")
+          whole should include("""hx-disable="findAll button"""")
+          plain(whole) should startWith("All 3 assets of these results are added.")
+          plain(whole) should endWith("Add")
+          hiddenFieldsOf(whole) shouldBe search.toList
+          whole should include("""<select id="field-targetId" name="targetId"""")
+          whole should include("""data-app-dialog-autofocus-selector="#field-targetId"""")
+          whole shouldNot include(Api.Field.ASSET_IDS)
+          offeredIn(whole) shouldBe offered(op)
+
+          val without = dialog(browsed.take(1))
+          plain(without) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          hiddenFieldsOf(without).toMap shouldBe search + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
+
+          plain(dialog(browsed.take(2))) should startWith(
+            "1 asset of these results is added. The 2 you excluded stay as they are.")
+
+          val nothing = dialog(browsed)
+          nothing should include(s"""data-app-modal-title="${title(op)}"""")
+          plain(nothing) shouldBe "There is nothing to add."
+          List("<button", "<select", "<input").foreach(control => nothing shouldNot include(control))
+          searchesAgain(nothing) shouldBe true
+          searchesAgain(whole) shouldBe false
+
+          val picked =
+            requests.get(s"$host/htmx/${ownDialog(op).format(repoId)}", cookies = testContext.cookies, check = false).text()
+          picked should include(s"""hx-put="${op.submitUrl(repoId)}"""")
+          hiddenFieldsOf(picked) shouldBe List(Api.Field.ASSET_IDS -> "")
+          picked shouldNot include("of these results")
+          picked shouldNot include(Api.Field.TARGET_ID)
+          offeredIn(picked) shouldBe offered(op)
+        }
+    }
+  }
+
+  test("The dialog of an add shows the target its request names as the one chosen") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, the albums "Archive" and "Portfolio",
+     * the Category "Portugal", the Locations "Faro" and "Lisbon", and in the Category the Triaged Location "Sintra". The dialog
+     * of each add is asked for with a target, as a drop on its row asks, and with none.
+     *
+     * Assertions:
+     *
+     * The select shows the album or the Location the request names; its one other field is the select itself, so the target goes
+     * with no hidden field.
+     *
+     * Edge cases:
+     *
+     * With no target an album's select shows the first album, not a new one. The Triaged Location is offered where triaged assets
+     * are in scope, in Triage and in Browse with the triaged items shown, and not otherwise, but a request that names it has it
+     * offered, in its place in the list, and chosen: the select would show another Location in its place.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val archive = testApp.service.album.add("Archive").persistedId
+    val locations = testApp.service.location
+    val portugal = locations.addCategory("Portugal")
+    val faro = locations.addLocation("Faro", 37.0, -7.9).persistedId
+    val sintra = locations.addLocation("Sintra", 38.8, -9.4, Some(portugal.persistedId), fromTriage = true).persistedId
+
+    withServer(App) {
+      host =>
+        def dialog(op: BatchOp, search: Map[String, String], targetId: Option[String]): String = {
+          val response = dialogOf(host, op.apiValue, search ++ targetId.map(Api.Field.TARGET_ID -> _))
+          response.statusCode shouldBe 200
+          hiddenFieldsOf(response.text()).toMap shouldBe search
+          response.text()
+        }
+        def toAlbum(targetId: Option[String]) = chosenIn(dialog(BatchOp.AddToAlbum, ofBrowse + inTrips, targetId))
+        toAlbum(None) shouldBe Some(archive)
+        toAlbum(Some(portfolio.persistedId)) shouldBe Some(portfolio.persistedId)
+
+        val inBrowse = List(faro, lisbon.persistedId)
+        val everywhere = inBrowse :+ sintra
+        val showing = ofBrowse + (fields.TRIAGED -> "true")
+        for ((search, offered) <- List(ofBrowse -> inBrowse, showing -> everywhere, ofTriage -> everywhere))
+          withClue(s"$search: ") {
+            def toLocation(targetId: Option[String]) = dialog(BatchOp.AddToLocation, search + inTrips, targetId)
+            offeredIn(toLocation(None)) shouldBe offered
+            chosenIn(toLocation(Some(lisbon.persistedId))) shouldBe Some(lisbon.persistedId)
+            offeredIn(toLocation(Some(lisbon.persistedId))) shouldBe offered
+
+            val toSintra = toLocation(Some(sintra))
+            offeredIn(toSintra) shouldBe everywhere
+            chosenIn(toSintra) shouldBe Some(sintra)
+            toSintra should include("Portugal › Sintra")
+          }
+    }
+  }
+
+  test("The dialog of an add to an album opens on the name of a new one when there is no album") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with one asset in Browse, and no album and no Location.
+     *
+     * Assertions:
+     *
+     * The album's dialog offers a new album alone, shows its name field and gives it the focus. The fields it would send, with a
+     * name, create the album with the asset.
+     *
+     * Edge cases:
+     *
+     * The Location's dialog, which creates none, offers nothing and its action is disabled.
+     */
+    testContext.persistRepository()
+    login()
+    val alone = asset()
+
+    withServer(App) {
+      host =>
+        val dialog = dialogOf(host, BatchOp.AddToAlbum.apiValue, ofBrowse).text()
+        offeredIn(dialog) shouldBe List("")
+        dialog should include("""data-app-dialog-autofocus-selector="#field-newAlbumName"""")
+        dialog shouldNot include("""id="newAlbum" hidden""")
+
+        val sent = hiddenFieldsOf(dialog).toMap + (Api.Field.TARGET_ID -> "") + (Api.Field.Album.NAME -> "Holiday")
+        submit(host, BatchOp.AddToAlbum, sent).statusCode shouldBe 200
+        val List(holiday) = testApp.service.album.getAll: @unchecked
+        holiday.name shouldBe "Holiday"
+        testApp.service.album.getAssetIds(holiday.persistedId) shouldBe Set(alone.persistedId)
+
+        val toLocation = dialogOf(host, BatchOp.AddToLocation.apiValue, ofBrowse).text()
+        offeredIn(toLocation) shouldBe Nil
+        toLocation should include("""<button type="submit" class="action-button primary" disabled>""")
+    }
+  }
+
+  test("The dialog refuses an op whose Permissions the account holds none of, in the words of the op's submit route") {
+
+    /**
+     * Setup:
+     *
+     * A Library with the folder "Trips" holding three assets in Browse, three in Triage and three in the Trash. For each Batch op
+     * on a whole search, a User logged in to it who holds every Permission but the op's, and one per Permission of the op's who
+     * holds it alone.
+     *
+     * Assertions:
+     *
+     * The User without the op's Permissions is a plain-text 403 from the dialog, with the very words of the op's submit route,
+     * which name each Permission that would do. The refusal is one WARN line that names the dialog's path, as a decorator's names
+     * its route's, and the op, which the path does not tell. A User holding any one of the Permissions alone is shown the dialog.
+     *
+     * Edge cases:
+     *
+     * A move that names no folder, whose dialog is the one it is chosen in, is refused as one that does. A Guest is a 403 as no
+     * member, whatever the op.
+     */
+    testContext.persistRepository()
+    val fixture = new Trips
+    val requested = BatchOp.values.toList.map {
+      case op: BatchOp.Confirmed => op -> fixture.searches(op)._1
+      case add => add -> ofBrowse
+    } :+ (BatchOp.Move -> (ofBrowse + fixture.inTrips))
+
+    withServer(App) {
+      host =>
+        for ((op, search) <- requested) withClue(s"$op, $search: ") {
+          val without = session(host, Permissions(Permissions.all.mask & ~Permissions.of(op.anyOf*).mask))
+          var why = ""
+          val warnings =
+            LoggedLine.during { why = refused(dialogOf(host, op.apiValue, search, without), 403) }.filter(_.level == Level.WARN)
+          for (permission <- op.anyOf) why should include(permission.label)
+          why shouldBe refused(submit(host, op, search, without), 403)
+          warnings should have size 1
+          warnings.head.message should include(s"refused /htmx/batch/r/$repoId/dialogs/confirm (${op.apiValue}): ")
+
+          for (permission <- op.anyOf) withClue(s"holding $permission: ") {
+            dialogOf(host, op.apiValue, search, session(host, Permissions.of(permission))).statusCode shouldBe 200
+          }
+        }
+
+        val guest = session(host, Permissions.none, AccountType.Guest)
+        refused(dialogOf(host, BatchOp.Recycle.apiValue, ofBrowse, guest), 403) should include(Const.Msg.Err.FORBIDDEN_GUEST)
+    }
+  }
+
+  test("Submitting a move moves all a search matches by then but the Exclusions, and says how many and where to") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the
+     * Trash, and the empty folder "Summer". After the dialog was rendered a fourth asset arrives in Trips, and Summer is renamed
+     * to letters outside Latin-1.
+     *
+     * Assertions:
+     *
+     * The submit of the dialog's fields, one asset excluded, answers 200 with an empty body and a success detail that says it
+     * took 3, left none in the Trash and what the folder is called as the move runs: the two others and the one that arrived are
+     * in it, and the one excluded is in Trips.
+     *
+     * Edge cases:
+     *
+     * The triaged and the recycled assets of Trips, which the search does not match, stay where they are. A second submit finds
+     * nothing left, says 0 and names the folder all the same. A move to the root folder names none, since no page shows what it
+     * is stored as.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val search = searches(BatchOp.Move)._1 + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
+        val dialog = dialogOf(host, BatchOp.Move.apiValue, search).text()
+        plain(dialog) should startWith("2 assets move")
+        val arrived = asset(Some(trips))
+        val newName = "Été 東京"
+        testApp.service.folder.rename(summer.persistedId, newName)
+
+        movedOf(submit(host, BatchOp.Move, hiddenFieldsOf(dialog).toMap)) shouldBe (3, 0, Some(newName))
+        (arrived :: browsed.tail).map(stored(_).folderId).toSet shouldBe Set(summer.persistedId)
+        stored(browsed.head).folderId shouldBe trips.persistedId
+        movedOf(submit(host, BatchOp.Move, search)) shouldBe (0, 0, Some(newName))
+
+        (triaged ++ inTrash).map(stored(_).folderId).toSet shouldBe Set(trips.persistedId)
+        inTrash.map(stored(_).isRecycled).toSet shouldBe Set(true)
+
+        val toRoot = ofBrowse + (fields.FOLDER_ID -> summer.persistedId) + (Api.Field.TARGET_ID -> library.rootFolderId)
+        movedOf(submit(host, BatchOp.Move, toRoot)) shouldBe (3, 0, None)
+        stored(arrived).folderId shouldBe library.rootFolderId
+    }
+  }
+
+  test("Submitting a move of picked assets moves those out of the Trash alone, and says how many and where to") {
+
+    /**
+     * Setup:
+     *
+     * A repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the Trash, and the empty
+     * folder "Summer", and a second repository with an asset. An account that holds Organize alone in the first opens the Move to
+     * folder dialog with the triaged items shown, and submits its fields with the IDs it picked and a folder.
+     *
+     * Assertions:
+     *
+     * Two assets of Browse and one of Triage submitted with Summer answer 200 with an empty body and a success detail that says
+     * the move took 3, left no duplicate and was to Summer. The three are in Summer, the triaged one still in Triage, and every
+     * other asset of Trips is where it was.
+     *
+     * Edge cases:
+     *
+     * An asset recycled since it was picked stays in the Trash, in its folder, and is not counted: the account, which may not
+     * restore it, is not refused. The second repository's asset and 5,000 unknown IDs, whose list is a body of more than the 64
+     * KB a form is limited to, are passed over, and the second repository is as it was. A move to the root folder names none, and
+     * one that finds nothing to move says 0 and names its folder all the same.
+     */
+    val mine = testContext.persistRepository()
+    val fixture = new Trips
+    import fixture.*
+    val theirs = testContext.persistRepository()
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirAsset = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs))).persistedId
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val cookies = session(host, Permissions.of(Permission.Organize))
+        val theirsBefore = testContext.rowsOf(theirs)
+        val page = requests
+          .get(
+            s"$host/htmx/folder/r/$repoId/dialogs/move-to-folder",
+            params = Map(fields.TRIAGED -> "true"),
+            cookies = cookies,
+            check = false)
+          .text()
+        radiosIn(page) should contain(summer.persistedId)
+        def move(folderId: String, assetIds: String*): (Int, Int, Option[String]) = {
+          val form = hiddenFieldsOf(page).toMap ++ picking(assetIds*) + (Api.Field.TARGET_ID -> folderId)
+          form.keySet shouldBe Set(Api.Field.ASSET_IDS, Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED)
+          movedOf(submit(host, BatchOp.Move, form, cookies))
+        }
+        def whereIs(assets: List[Asset]): List[(String, Boolean, Boolean)] =
+          assets.map(stored).map(asset => (asset.folderId, asset.isTriaged, asset.isRecycled))
+
+        val List(first, second, recycledSince) = browsed.map(_.persistedId): @unchecked
+        val notPicked = triaged.tail ++ inTrash
+        val notPickedBefore = whereIs(notPicked)
+        move(summer.persistedId, first, second, triaged.head.persistedId) shouldBe (3, 0, Some("Summer"))
+        whereIs(browsed :+ triaged.head) shouldBe List(
+          (summer.persistedId, false, false),
+          (summer.persistedId, false, false),
+          (trips.persistedId, false, false),
+          (summer.persistedId, true, false))
+
+        testApp.service.library.recycleAssets(Set(recycledSince))
+        val many = List(first, recycledSince, theirAsset) ++ List.fill(5000)(UUID.randomUUID.toString)
+        many.mkString(",").length.toLong should be > SMALL_BODY_BYTES
+        move(mine.rootFolderId, many*) shouldBe (1, 0, None)
+        whereIs(browsed) shouldBe List(
+          (mine.rootFolderId, false, false),
+          (summer.persistedId, false, false),
+          (trips.persistedId, false, true))
+
+        move(summer.persistedId, recycledSince) shouldBe (0, 0, Some("Summer"))
+        whereIs(browsed.takeRight(1)) shouldBe List((trips.persistedId, false, true))
+        whereIs(notPicked) shouldBe notPickedBefore
+        testContext.rowsOf(theirs) shouldBe theirsBefore
+    }
+  }
+
+  test("Submitting a move with a folder's name makes the folder where it says and moves the assets there, from either form") {
+
+    /**
+     * Setup:
+     *
+     * A repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the Trash, and the empty
+     * folder "Summer". An account that holds Organize alone opens the Move to folder dialog of picked assets and the one over
+     * Trips, each in Browse and in Triage, and submits its fields with a name and the folder it is to be made in.
+     *
+     * Assertions:
+     *
+     * Each answers 200 with an empty body and a success detail that says how many assets it took, what the new folder is called,
+     * its ID, and that it was not adopted. The folder is in the one named, be it Trips, Summer or the root folder, and holds
+     * those assets alone. Made in Browse it is no Triaged folder, and made in Triage it is one, whose assets stay in Triage.
+     *
+     * Edge cases:
+     *
+     * A name typed with spaces around it is the folder's without them. Of the assets picked, one recycled since stays in the
+     * Trash and is not counted, and of those the search matches the one excluded stays where it is. Letters outside Latin-1 reach
+     * the page whole.
+     */
+    val library = testContext.persistRepository()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val cookies = session(host, Permissions.of(Permission.Organize))
+        val (root, inTriage) = (library.rootFolderId, Map(fields.VIEW -> Const.Search.View.TRIAGE))
+        def overSearch(search: Map[String, String]): Map[String, String] =
+          hiddenFieldsOf(dialogOf(host, BatchOp.Move.apiValue, search + inTrips, cookies).text()).toMap
+        def made(form: Map[String, String], name: String, parentId: String): (Int, String, Folder) = {
+          val (taken, called, id, adopted) = movedToNew(submit(host, BatchOp.Move, form ++ toNew(name, parentId), cookies))
+          adopted shouldBe false
+          (taken, called, testApp.service.folder.getById(id))
+        }
+        def holds(folder: Folder): Set[String] =
+          (browsed ++ triaged ++ inTrash).map(stored).filter(_.folderId == folder.persistedId).map(_.persistedId).toSet
+
+        val browseForm = pickedForm(host, Map.empty, browsed.take(1) ++ inTrash.take(1), cookies)
+        val (inBrowse, calledInBrowse, lisbon) = made(browseForm, "  Lisbon ", trips.persistedId)
+        (inBrowse, calledInBrowse, lisbon.name) shouldBe (1, "Lisbon", "Lisbon")
+        (lisbon.parentId, lisbon.isTriaged) shouldBe (trips.persistedId, false)
+        holds(lisbon) shouldBe Set(browsed.head.persistedId)
+        stored(inTrash.head).isRecycled shouldBe true
+
+        val triageForm = pickedForm(host, inTriage, triaged.take(1), cookies)
+        val (inDrafts, calledDrafts, drafts) = made(triageForm, "Été 東京", root)
+        (inDrafts, calledDrafts, drafts.name) shouldBe (1, "Été 東京", "Été 東京")
+        (drafts.parentId, drafts.isTriaged) shouldBe (root, true)
+        holds(drafts) shouldBe Set(triaged.head.persistedId)
+
+        val excluding = overSearch(ofBrowse + (Api.Field.EXCEPT_IDS -> browsed(1).persistedId))
+        val (inPorto, calledPorto, porto) = made(excluding, "Porto", summer.persistedId)
+        (inPorto, calledPorto) shouldBe (2, "Porto")
+        (porto.parentId, porto.isTriaged) shouldBe (summer.persistedId, false)
+        holds(porto) shouldBe Set(browsed.head, browsed(2)).map(_.persistedId)
+        stored(browsed(1)).folderId shouldBe trips.persistedId
+
+        val (inScans, calledScans, scans) = made(overSearch(ofTriage), "Scans", trips.persistedId)
+        (inScans, calledScans) shouldBe (2, "Scans")
+        (scans.parentId, scans.isTriaged) shouldBe (trips.persistedId, true)
+        holds(scans) shouldBe triaged.tail.map(_.persistedId).toSet
+        triaged.map(stored(_).isTriaged).toSet shouldBe Set(true)
+    }
+  }
+
+  test("A move made in Browse to a new folder of a Triaged folder's name moves the assets to that one, and says it was adopted") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, and the Triaged folders "Drafts" and
+     * "Scans". One asset is picked in Browse and moved to a new folder "DRAFTS", and then what a search of Trips in Browse
+     * matches to a new folder "scans", both in the root folder.
+     *
+     * Assertions:
+     *
+     * Each answers as any move to a new folder does, with the ID and the stored name of the Triaged folder and that it was
+     * adopted. The assets are in it, it is no Triaged folder any more, and no folder was added.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val folders = testApp.service.folder
+    val List(drafts, scans) = List("Drafts", "Scans").map(folders.add(_, fromTriage = true))
+    val before = folders.getAll.size
+
+    withServer(App) {
+      host =>
+        val picked = pickedForm(host, Map.empty, browsed.take(1))
+        for (
+          (form, name, folder, count) <- List(
+            (picked, "DRAFTS", drafts, 1),
+            (ofBrowse + inTrips, "scans", scans, 2)
+          )
+        ) withClue(s"$name: ") {
+          val answer = submit(host, BatchOp.Move, form ++ toNew(name, library.rootFolderId))
+          movedToNew(answer) shouldBe (count, folder.name, folder.persistedId, true)
+          folders.getById(folder.persistedId).isTriaged shouldBe false
+        }
+        browsed.map(stored(_).folderId) shouldBe List(drafts, scans, scans).map(_.persistedId)
+        folders.getAll.size shouldBe before
+    }
+  }
+
+  test("A new folder's name that is refused answers the move's dialog again as it was sent, and nothing is made or moved") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in Triage, the folder
+     * "Lisbon" in it, the empty folder "Summer" and the Triaged folder "Drafts". A move to a new folder is submitted from the
+     * dialog of picked assets and from the one over a search of Trips with an Exclusion, each in Browse, with the triaged items
+     * hidden and shown, and in Triage.
+     *
+     * Assertions:
+     *
+     * A name a folder there holds, whatever its case, an empty one, one of spaces alone, and ones that are too long or hold a
+     * control character each answer the dialog's form again in place of the one sent, with why at the name, the name as it was
+     * sent, trimmed, and the folder it was to be made in as the one choice. Its hidden fields are those it was sent: the IDs
+     * picked, the view and `triaged`, or the search's filters and its Exclusions. It lists the folders the dialog did, the
+     * Triaged one among them but in Browse with the triaged items hidden. No row changes.
+     *
+     * Edge cases:
+     *
+     * In Triage a Triaged folder's name is refused in words of its own, where Browse would take that folder. A name that passes
+     * the form's length check and is too long as it is stored is refused too. A name that is no text is refused as a missing one:
+     * the assets are never moved to the folder it was to be made in.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val folders = testApp.service.folder
+    val lisbon = folders.add("Lisbon", trips.id)
+    val drafts = folders.add("Drafts", fromTriage = true)
+
+    val root = library.rootFolderId
+    val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
+    val taken = "Folder name already exists at this level"
+    val tooLong = Const.Msg.Err.VALUE_TOO_LONG.format(max)
+    val tooShort = Const.Msg.Err.VALUE_TOO_SHORT.format(Api.Constraints.MIN_FOLDER_NAME_LENGTH)
+    val refusals = List(
+      (" SUMMER ", root, taken),
+      ("lisbon", trips.persistedId, taken),
+      ("", root, tooShort),
+      ("   ", trips.persistedId, tooShort),
+      ("x" * (max + 1), root, tooLong),
+      // U+FB2C is a composition exclusion: three code points in NFC
+      ("שּׁ" * max, lisbon.persistedId, tooLong),
+      ("a\u0007b", root, Const.Msg.Err.CONTROL_CHARACTERS)
+    )
+    val inTriage = ("drafts", root, Const.Msg.Err.FOLDER_NAME_TRIAGED)
+
+    withServer(App) {
+      host =>
+        val withTriaged = fields.TRIAGED -> "true"
+        val excluding = Map(inTrips, Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
+        val listed = Set(root, summer.persistedId, trips.persistedId, lisbon.persistedId)
+        val forms = List(
+          (pickedForm(host, Map.empty, browsed), refusals, listed),
+          (pickedForm(host, Map(withTriaged), browsed), refusals, listed + drafts.persistedId),
+          (pickedForm(host, ofTriage, triaged), inTriage :: refusals, listed + drafts.persistedId),
+          (ofBrowse ++ excluding, refusals, listed),
+          (ofBrowse ++ excluding + withTriaged, refusals, listed + drafts.persistedId),
+          (ofTriage ++ excluding, inTriage :: refusals, listed + drafts.persistedId)
+        )
+        val before = testContext.rowsOf(library)
+
+        for ((form, refused, offered) <- forms; (name, parentId, why) <- refused) withClue(s"[$name] of $form: ") {
+          val page = answeredAgain(submit(host, BatchOp.Move, form ++ toNew(name, parentId)))
+          errorsIn(page) shouldBe List(why)
+          valuesOf(textFieldIn(page), "value") shouldBe List(name.trim)
+          checkedIn(page) shouldBe List(parentId)
+          hiddenFieldsOf(page).toMap shouldBe form
+          radiosIn(page).toSet shouldBe offered
+          testContext.rowsOf(library) shouldBe before
+        }
+
+        for ((form, _, _) <- forms; name <- List(ujson.Null, ujson.Num(5), ujson.Arr("New"))) withClue(s"$name of $form: ") {
+          val body = ujson.Obj.from((form + (Api.Field.TARGET_ID -> summer.persistedId)).view.mapValues(ujson.Str(_)))
+          body(Api.Field.Folder.NAME) = name
+          val page = answeredAgain(postJson(host + BatchOp.Move.submitUrl(repoId), ujson.write(body), testContext.cookies))
+          errorsIn(page) shouldBe List(Const.Msg.Err.VALUE_REQUIRED)
+          testContext.rowsOf(library) shouldBe before
+        }
+    }
+  }
+
+  test("A folder a new one cannot be made in answers the move's dialog again, saying so, and nothing is made or moved") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and, in the Trash, the folder "Gone",
+     * and a second repository of the user's with a folder. A move to a new folder is submitted for picked assets and over a
+     * search of Trips, to be made in Gone, in a folder there is none of and in the second repository's.
+     *
+     * Assertions:
+     *
+     * Each answers the dialog's form again in place of the one sent, in the words the explorer's add says it in. The tree does
+     * not list that folder, so none is chosen and the dialog asks for one. No row of either repository changes.
+     *
+     * Edge cases:
+     *
+     * Another repository's folder is said to be none, as an unknown one is, and not by its name.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val gone = testApp.service.folder.add("Gone")
+    testApp.service.library.deleteFolderById(gone.persistedId)
+    val theirs = testContext.persistRepository()
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirFolder = testApp.service.folder.add("Theirs")
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val forms = List(pickedForm(host, Map.empty, browsed), ofBrowse + inTrips)
+        val before = (testContext.rowsOf(mine), testContext.rowsOf(theirs))
+        for (
+          form <- forms;
+          (parentId, why) <- List(
+            gone.persistedId -> Const.Msg.Err.PARENT_FOLDER_IN_TRASH,
+            UUID.randomUUID.toString -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND,
+            theirFolder.persistedId -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND
+          )
+        ) withClue(s"in $parentId, of $form: ") {
+          val page = answeredAgain(submit(host, BatchOp.Move, form ++ toNew("New", parentId)))
+          errorsIn(page) shouldBe List(why)
+          plain(page) should include("Choose a folder")
+          checkedIn(page) shouldBe Nil
+          hiddenFieldsOf(page).toMap shouldBe form
+          page shouldNot include("Theirs")
+          (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
+        }
+    }
+  }
+
+  test("The move's dialog answered again over a search states how many assets it matches by then, which the next submit takes") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, and the empty folder "Summer". The
+     * dialog is opened over Trips with one asset excluded, and a fourth asset arrives in Trips before a new folder "Summer" is
+     * asked for, which is refused.
+     *
+     * Assertions:
+     *
+     * The dialog said 2 assets, and answered again it says 3, with the same Exclusion. Its fields with another name are what the
+     * next submit takes: the 3 are in the new folder.
+     *
+     * Edge cases:
+     *
+     * Once everything the search matches is excluded, the dialog answered again has nothing to move: no field and no action, and
+     * the page searches again as it closes.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val excluding = ofBrowse + inTrips + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
+        val dialog = dialogOf(host, BatchOp.Move.apiValue, excluding).text()
+        plain(dialog) should startWith("All 2 assets of these results move")
+        asset(Some(trips))
+
+        val taken = toNew("Summer", library.rootFolderId)
+        val again = answeredAgain(submit(host, BatchOp.Move, hiddenFieldsOf(dialog).toMap ++ taken))
+        plain(again) should startWith("All 3 assets of these results move to the folder you choose. The 1 you excluded stays")
+        val answer = submit(host, BatchOp.Move, hiddenFieldsOf(again).toMap ++ toNew("Winter", library.rootFolderId))
+        val (count, name, _, _) = movedToNew(answer)
+        (count, name) shouldBe (3, "Winter")
+
+        val nothing = answeredAgain(submit(host, BatchOp.Move, excluding ++ taken))
+        plain(nothing) shouldBe "There is nothing to move."
+        List("<button", "<input", "<template").foreach(control => nothing shouldNot include(control))
+        searchesAgain(nothing) shouldBe true
+    }
+  }
+
+  test("A move that finds nothing to move makes its new folder all the same") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash. A new folder
+     * is asked for over a search of Trips whose every match is excluded, and for a picked asset that is in the Trash.
+     *
+     * Assertions:
+     *
+     * Each answers as any move to a new folder does, with no asset taken. Both folders are there, empty, and the asset picked is
+     * still in the Trash.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val none = ofBrowse + inTrips + (Api.Field.EXCEPT_IDS -> browsed.map(_.persistedId).mkString(","))
+        val recycledSince = pickedForm(host, Map.empty, inTrash.take(1))
+        for ((form, name) <- List(none -> "Empty", recycledSince -> "Also empty")) withClue(s"$name: ") {
+          val (count, called, id, adopted) =
+            movedToNew(submit(host, BatchOp.Move, form ++ toNew(name, library.rootFolderId)))
+          (count, called, adopted) shouldBe (0, name, false)
+          testApp.service.folder.getById(id).name shouldBe name
+        }
+        testApp.service.folder.getTree(showTriaged = true).children.map(folder => folder.name -> folder.numOfAssets) shouldBe
+          List("Also empty" -> 0, "Empty" -> 0, "Summer" -> 0, "Trips" -> 6)
+        stored(inTrash.head).isRecycled shouldBe true
+    }
+  }
+
+  test("A move to a new folder is refused in plain text for anything but its name and the folder it is made in") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash, and the empty
+     * folder "Summer". Moves that name a new folder are submitted of picked assets and over a search.
+     *
+     * Assertions:
+     *
+     * Each is refused in plain text, with no dialog, and changes no row. A 400: the folder it is to be made in missing, empty or
+     * no ID, no asset picked, and a search of the Trash. A 409: a description. A 403: an account that holds every Permission but
+     * Organize.
+     *
+     * Edge cases:
+     *
+     * The search of the Trash is refused in the words its request for the dialog is, and before the rest of the form is read:
+     * also with no name, or to be made in a folder there is none of. A description is refused before an empty name is.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val picked = pickedForm(host, Map.empty, browsed)
+        val search = ofBrowse + inTrips
+        val described = ofBrowse + (fields.DESCRIBE -> "a dog on a beach")
+        val name = Api.Field.Folder.NAME -> "New"
+        val before = testContext.rowsOf(library)
+        def why(form: Map[String, String], status: Int, cookies: Map[String, HttpCookie] = testContext.cookies): String = {
+          val text = refused(submit(host, BatchOp.Move, form, cookies), status)
+          testContext.rowsOf(library) shouldBe before
+          text
+        }
+
+        for (form <- List(picked, search)) withClue(s"$form: ") {
+          why(form + name, 400) should include(Api.Field.TARGET_ID)
+          for (malformed <- List("", "not-an-id")) why(form ++ toNew("New", malformed), 400) should not be empty
+          val without = session(host, Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask))
+          why(form ++ toNew("New", summer.persistedId), 403, without) should include(Permission.Organize.label)
+        }
+        why(picked ++ picking() ++ toNew("New", summer.persistedId), 400) shouldBe Const.Msg.Err.VALUE_REQUIRED
+        for (typed <- List("New", ""))
+          why(described ++ toNew(typed, summer.persistedId), 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+
+        val notOffered = refused(dialogOf(host, BatchOp.Move.apiValue, ofTrash + inTrips), 400)
+        for (
+          form <- List(
+            toNew("New", summer.persistedId),
+            toNew("", summer.persistedId),
+            toNew("New", UUID.randomUUID.toString),
+            Map(name))
+        ) withClue(s"$form: ")(why(ofTrash + inTrips ++ form, 400) shouldBe notOffered)
+    }
+  }
+
+  test("Submitting a recycle, a restore and a purge each take what their search matches but the Exclusions, and say how many") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash, one of which
+     * was imported again since. Each op's submit is of Trips in its view, with an Exclusion.
+     *
+     * Assertions:
+     *
+     * Each answers 200 with an empty body and a success detail with the number it took and the number it left in the Trash as
+     * duplicates, under the same two names for every op. The recycle takes the two others of Browse into the Trash, the one
+     * excluded stays. The restore takes back one of those in the Trash, leaving the one excluded and the one imported again,
+     * which it says is 1. The purge, submitted as its dialog hands it on, then takes that one, and leaves the one excluded.
+     *
+     * Edge cases:
+     *
+     * Only the move and the restore leave duplicates: the other ops say none.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        def excluding(op: BatchOp.Confirmed, assets: Asset*): Map[String, String] =
+          searches(op)._1 + (Api.Field.EXCEPT_IDS -> assets.map(_.persistedId).mkString(","))
+        testContext.insertAsset(testContext.makeAsset().copy(checksum = inTrash.head.checksum))
+
+        countsOf(submit(host, BatchOp.Restore, excluding(BatchOp.Restore, inTrash(1)))) shouldBe (1, 1)
+        inTrash.map(stored(_).isRecycled) shouldBe List(true, true, false)
+
+        val purge = dialogOf(host, BatchOp.Purge.apiValue, excluding(BatchOp.Purge, inTrash(1))).text()
+        countsOf(submit(host, BatchOp.Purge, hiddenFieldsOf(purge).toMap)) shouldBe (1, 0)
+        plain(dialogOf(host, BatchOp.Purge.apiValue, searches(BatchOp.Purge)._1).text()) should startWith(
+          "1 asset is deleted permanently.")
+        stored(inTrash(1)).isRecycled shouldBe true
+
+        countsOf(submit(host, BatchOp.Recycle, excluding(BatchOp.Recycle, browsed.head, inTrash(2)))) shouldBe (2, 0)
+        browsed.map(stored(_).isRecycled) shouldBe List(false, true, true)
+        triaged.map(stored(_).isRecycled) shouldBe List(false, false, false)
+    }
+  }
+
+  test("The dialog of a purge of picked assets states how many of them are in the Trash now, and hands on those IDs alone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash, and a second
+     * repository of the user's with one in its Trash. A purge's dialog is asked for with `assetIds` and no search.
+     *
+     * Assertions:
+     *
+     * Over two of the three in the Trash it is the dialog of a purge: it says 2 assets are deleted permanently and offers to
+     * delete all 2, posts to the purge's submit route, has the two IDs for its one hidden field, and names the op alone in its
+     * success detail. With a live asset, an unknown ID and the second repository's asset picked too, it still says 2, hands on
+     * the same two IDs and says that 3 of the 5 picked are no longer in the Trash.
+     *
+     * Edge cases:
+     *
+     * One asset is said in the singular, deleted or left out. An ID in upper case is the same asset, handed on in lower case.
+     * Where none of the picked assets is in the Trash it says so, with no field and no action, and has the page search again once
+     * it closes, as no other dialog does. It is the very same answer for the second repository's asset as for an ID of no asset
+     * and for a live asset of this one. Rendering it changes no row.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val theirs = testContext.persistRepository()
+    testContext.grant(testContext.user, theirs)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirAsset = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs))).persistedId
+    testApp.service.library.recycleAssets(Set(theirAsset))
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val before = (testContext.rowsOf(mine), testContext.rowsOf(theirs))
+        def dialog(assetIds: String*): String = {
+          val response = dialogOf(host, BatchOp.Purge.apiValue, picking(assetIds*))
+          response.statusCode shouldBe 200
+          response.text()
+        }
+        def handedOn(page: String): Set[String] = {
+          val List((name, value)) = hiddenFieldsOf(page): @unchecked
+          name shouldBe Api.Field.ASSET_IDS
+          value.split(",").toSet
+        }
+
+        val two = inTrash.take(2).map(_.persistedId)
+        val page = dialog(two*)
+        page should include("""data-app-fragment="modal"""")
+        page should include(s"""hx-post="${BatchOp.Purge.submitUrl(repoId)}"""")
+        page should include("""hx-sync="drop"""")
+        page should include("""hx-disable="findAll button"""")
+        plain(page) shouldBe "2 assets are deleted permanently. Nothing brings them back. Cancel Delete all 2 permanently"
+        handedOn(page) shouldBe two.toSet
+        successDetailOf(page) shouldBe Some(ujson.Obj("op" -> "purge"))
+
+        plain(dialog(two.head)) shouldBe "1 asset is deleted permanently. Nothing brings it back. Cancel Delete 1 permanently"
+        val upper = dialog(two.map(_.toUpperCase)*)
+        plain(upper) shouldBe plain(page)
+        handedOn(upper) shouldBe two.toSet
+
+        val unknown = UUID.randomUUID.toString
+        val notInTheTrash = List(browsed.head.persistedId, unknown, theirAsset)
+        val amongOthers = dialog(two ++ notInTheTrash*)
+        plain(amongOthers) shouldBe "2 assets are deleted permanently. Nothing brings them back. " +
+          "3 of the 5 you picked are no longer in the Trash. Cancel Delete all 2 permanently"
+        handedOn(amongOthers) shouldBe two.toSet
+        for (leftOut <- notInTheTrash) withClue(s"$leftOut: ") {
+          plain(dialog(two.head, leftOut)) shouldBe "1 asset is deleted permanently. Nothing brings it back. " +
+            "1 of the 2 you picked is no longer in the Trash. Cancel Delete 1 permanently"
+        }
+
+        List(page, amongOthers).filter(searchesAgain) shouldBe Nil
+        val nothing = dialog(unknown)
+        plain(nothing) shouldBe "The asset you picked is not in the Trash any more."
+        val nothingOfThree = dialog(notInTheTrash*)
+        plain(nothingOfThree) shouldBe "None of the assets you picked is in the Trash any more."
+        for (none <- List(nothing, nothingOfThree)) {
+          List("<button", "<input", unknown).foreach(none shouldNot include(_))
+          searchesAgain(none) shouldBe true
+        }
+        for (assetId <- notInTheTrash) withClue(s"$assetId: ") {
+          dialog(assetId) shouldBe nothing
+        }
+        (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
+    }
+  }
+
+  test("Submitting a purge of picked assets takes those of them in the Trash and nothing else, and says how many") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, three in Triage and three in the
+     * Trash, with one more in the Trash elsewhere, and a second repository of the user's with one in its Trash.
+     *
+     * Assertions:
+     *
+     * The submit of the dialog's fields over one picked asset answers 200 with an empty body and a success detail that says it
+     * took 1 and left no duplicate: that asset is gone from the Trash, which still holds every other one.
+     *
+     * Edge cases:
+     *
+     * A second submit of the same fields says 0. Sent with a live asset, a triaged one, the second repository's and 5,000 unknown
+     * IDs, whose list is a body of more than the 64 KB a form is limited to, a second asset of the Trash, in upper case, is the
+     * one taken. Every asset that was not picked, every one that was not in the Trash and the second repository stay as they
+     * were.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val theirs = testContext.persistRepository()
+    testContext.grant(testContext.user, theirs)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirAsset = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs))).persistedId
+    testApp.service.library.recycleAssets(Set(theirAsset))
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val theirsBefore = testContext.rowsOf(theirs)
+        val trashBefore = trash
+        trashBefore should have size 4
+        val List(first, second, third) = inTrash.map(_.persistedId): @unchecked
+
+        val ofFirst = hiddenFieldsOf(dialogOf(host, BatchOp.Purge.apiValue, picking(first)).text()).toMap
+        countsOf(submit(host, BatchOp.Purge, ofFirst)) shouldBe (1, 0)
+        trash shouldBe trashBefore - first
+        countsOf(submit(host, BatchOp.Purge, ofFirst)) shouldBe (0, 0)
+
+        val notInTheTrash = List(browsed.head.persistedId, triaged.head.persistedId, theirAsset)
+        val many = picking(second.toUpperCase :: notInTheTrash ++ List.fill(5000)(UUID.randomUUID.toString)*)
+        many(Api.Field.ASSET_IDS).length.toLong should be > SMALL_BODY_BYTES
+        plain(dialogOf(host, BatchOp.Purge.apiValue, many).text()) should startWith("1 asset is deleted permanently.")
+        countsOf(submit(host, BatchOp.Purge, many)) shouldBe (1, 0)
+        trash shouldBe trashBefore - first - second
+        trash should contain(third)
+
+        (browsed ++ triaged).map(stored(_).isRecycled).toSet shouldBe Set(false)
+        testContext.rowsOf(theirs) shouldBe theirsBefore
+    }
+  }
+
+  test("A purge of picked assets takes none its dialog left out, also one that is back in the Trash by its submit") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in the Trash, with one more there elsewhere. Two
+     * of the three are picked, and one of those is restored before the dialog is asked for and recycled again after it.
+     *
+     * Assertions:
+     *
+     * The dialog says 1 asset is deleted permanently, and the submit of its fields takes that one alone and says so: the asset
+     * that came back to the Trash after the dialog was shown is still there, with the two that were not picked.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val List(cameBack, stayed, _) = inTrash.map(_.persistedId): @unchecked
+
+    withServer(App) {
+      host =>
+        val trashBefore = trash
+        testApp.service.library.restoreRecycledAssets(Set(cameBack)).restored shouldBe Set(cameBack)
+        val page = dialogOf(host, BatchOp.Purge.apiValue, picking(cameBack, stayed)).text()
+        plain(page) should startWith("1 asset is deleted permanently.")
+        testApp.service.library.recycleAssets(Set(cameBack))
+        trash shouldBe trashBefore
+
+        countsOf(submit(host, BatchOp.Purge, hiddenFieldsOf(page).toMap)) shouldBe (1, 0)
+        trash shouldBe trashBefore - stayed
+    }
+  }
+
+  test(
+    "The dialog of a restore of picked assets asks about those of them in the Trash now, and its submit restores those alone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in the Trash, one of which
+     * was imported again since, with one more in the Trash elsewhere, and a second repository of the user's with one in its
+     * Trash. A restore's dialog is asked for with `assetIds` and no search.
+     *
+     * Assertions:
+     *
+     * Over two of the three it asks whether to restore 2 assets, posts to the restore's submit route and has the two IDs for its
+     * one hidden field; asking changes no row. Its submit answers 200 with an empty body and a success detail that says it took 1
+     * and left 1 duplicate: the one imported again is still in the Trash, with those not picked, and the other is in Browse.
+     *
+     * Edge cases:
+     *
+     * One asset is said in the singular. A live asset, an unknown ID and the second repository's asset, picked too, are left out
+     * of the number and of the field, with nothing said of them, and where none of the picked is in the Trash the dialog says so
+     * with no action, in the same words for each. Submitted all the same, an ID the repository does not hold is a 404, another
+     * repository's as an unknown one, and restores nothing; a live asset is passed over.
+     */
+    val mine = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    testContext.insertAsset(testContext.makeAsset().copy(checksum = inTrash.head.checksum))
+    val theirs = testContext.persistRepository()
+    testContext.grant(testContext.user, theirs)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val theirAsset = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs))).persistedId
+    testApp.service.library.recycleAssets(Set(theirAsset))
+    testApp.service.repository.switchContextToRepository(mine)
+
+    withServer(App) {
+      host =>
+        val before = (testContext.rowsOf(mine), testContext.rowsOf(theirs))
+        val trashBefore = trash
+        def dialog(assetIds: String*): String = {
+          val response = dialogOf(host, BatchOp.Restore.apiValue, picking(assetIds*))
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        val List(importedAgain, restorable, notPicked) = inTrash.map(_.persistedId): @unchecked
+        val page = dialog(importedAgain, restorable)
+        page should include(s"""hx-post="${BatchOp.Restore.submitUrl(repoId)}"""")
+        plain(page) shouldBe "Restore 2 assets? Cancel Restore all 2"
+        val List((name, value)) = hiddenFieldsOf(page): @unchecked
+        name shouldBe Api.Field.ASSET_IDS
+        value.split(",").toSet shouldBe Set(importedAgain, restorable)
+
+        val unknown = UUID.randomUUID.toString
+        val live = browsed.head.persistedId
+        val amongOthers = dialog(restorable, live, unknown, theirAsset)
+        plain(amongOthers) shouldBe "Restore 1 asset? Cancel Restore 1"
+        hiddenFieldsOf(amongOthers) shouldBe List(Api.Field.ASSET_IDS -> restorable)
+        val nothing = dialog(unknown)
+        plain(nothing) shouldBe "The asset you picked is not in the Trash any more."
+        nothing shouldNot include("<button")
+        searchesAgain(nothing) shouldBe true
+        for (assetId <- List(live, theirAsset)) withClue(s"$assetId: ") {
+          dialog(assetId) shouldBe nothing
+        }
+
+        for (assetId <- List(unknown, theirAsset)) withClue(s"$assetId: ") {
+          refused(submit(host, BatchOp.Restore, picking(restorable, assetId)), 404) should not be empty
+        }
+        (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
+
+        countsOf(submit(host, BatchOp.Restore, hiddenFieldsOf(page).toMap)) shouldBe (1, 1)
+        trash shouldBe trashBefore - restorable
+        trash should contain(notPicked)
+        countsOf(submit(host, BatchOp.Restore, picking(live))) shouldBe (0, 0)
+        testContext.rowsOf(theirs) shouldBe before._2
+    }
+  }
+
+  test("A move, a purge or a restore with picked assets is never read as one of a search, and no other op takes them here") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, three in
+     * Triage and three in the Trash, and the empty folder "Summer". A purge's and a restore's dialog and submit, and a move's
+     * submit with Summer for its folder, are sent `assetIds` in every form below.
+     *
+     * Assertions:
+     *
+     * Each on a picked asset beside anything of a search, be it one filter of any name, the view or the Exclusions, with a value
+     * or empty, is a plain-text 400 that says both were sent. One whose `assetIds` names no ID (empty, blank or commas alone),
+     * holds one that is no UUID beside one that is, or is no text (a list, a number, a null) is a plain-text 400 too, and so is
+     * every other op, and the dialog of a move, with a picked asset and no search. No row changes.
+     *
+     * Edge cases:
+     *
+     * The `view` and the `triaged` a move's form carries are no filters there, so they are not sent as such. A body with neither
+     * is a 400 for its missing view, a move's among them, sent without the one its form carries. A User who holds every
+     * Permission but the op's is a 403 from the dialog and the submit alike, in the same words, though every ID is one they may
+     * see.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    val picked = fixture.inTrash.head.persistedId
+    // Every parameter of a search but the layout, as the request spells it, with a value the results would take where one is easy
+    val filters = SearchRequestParser.Params().productElementNames.toList.filterNot(_ == fields.LAYOUT)
+    (filters should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.TRIAGED, fields.DESCRIBE)
+    val besideASearch = (Api.Field.EXCEPT_IDS :: filters).flatMap(name => List(name -> "", name -> picked)) ++
+      List(fields.VIEW -> Const.Search.View.TRASHBIN, fields.TRIAGED -> "true", fixture.inTrips)
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(library)
+        // The dialog that confirms a purge and a restore of picked assets is not a move's, whose folder is chosen in its own
+        val dialogTakesPicked = List(BatchOp.Purge, BatchOp.Restore)
+        val submitTakesPicked = BatchOp.Move :: dialogTakesPicked
+        val malformed = List[ujson.Value]("", " ", ",,", "not-an-id", s"$picked,not-an-id", ujson.Arr(picked), 5, ujson.Null)
+        for (op <- submitTakesPicked) withClue(s"$op: ") {
+          // What the op's form has beside picked assets
+          val own: List[(String, ujson.Value)] =
+            if (op == BatchOp.Move)
+              List(
+                Api.Field.TARGET_ID -> fixture.summer.persistedId,
+                fields.VIEW -> Const.Search.View.DEFAULT,
+                fields.TRIAGED -> "true")
+            else Nil
+          val urls = Option.when(dialogTakesPicked.contains(op))(s"$host/htmx/batch/r/$repoId/dialogs/confirm").toList :+
+            host + op.submitUrl(repoId)
+          def answersTo(fields: (String, ujson.Value)*)(cookies: Map[String, HttpCookie]): List[requests.Response] = {
+            val body = ujson.write(ujson.Obj.from((Api.Field.OP -> ujson.Str(op.apiValue)) :: own ++ fields))
+            urls.map(postJson(_, body, cookies))
+          }
+          def answers(fields: (String, ujson.Value)*): List[requests.Response] = answersTo(fields*)(testContext.cookies)
+          val neither = ujson.Obj.from((Api.Field.OP -> ujson.Str(op.apiValue)) :: own.filterNot(_._1 == fields.VIEW))
+
+          for ((name, value) <- besideASearch if !own.exists(_._1 == name)) withClue(s"$name [$value]: ") {
+            for (response <- answers(Api.Field.ASSET_IDS -> picked, name -> value))
+              refused(response, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search")
+          }
+          for (assetIds <- malformed) withClue(s"[$assetIds]: ") {
+            answers(Api.Field.ASSET_IDS -> assetIds).foreach(refused(_, 400) should not be empty)
+          }
+          urls.map(postJson(_, ujson.write(neither), testContext.cookies)).foreach(refused(_, 400) should include(fields.VIEW))
+
+          val without = session(host, Permissions(Permissions.all.mask & ~Permissions.of(op.anyOf*).mask))
+          val whys = answersTo(Api.Field.ASSET_IDS -> picked)(without).map(refused(_, 403))
+          whys.distinct should have size 1
+          op.anyOf.foreach(permission => whys.head should include(permission.label))
+        }
+        for (op <- BatchOp.values) withClue(s"$op: ") {
+          val responses = Option.when(!dialogTakesPicked.contains(op))(dialogOf(host, op.apiValue, picking(picked))) ++
+            Option.when(!submitTakesPicked.contains(op))(submitOfPicked(host, op, picked))
+          responses.foreach(refused(_, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search"))
+        }
+        testContext.rowsOf(library) shouldBe before
+    }
+  }
+
+  test("Submitting a removal takes what its search matches but the Exclusions out of the album or Location the search names") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, each in the album "Portfolio" and the
+     * Location "Lisbon", with a fourth asset in both that is in no folder of the test's. Each removal is of the album or the
+     * Location, one asset excluded, and the album's narrowed to Trips.
+     *
+     * Assertions:
+     *
+     * Each answers 200 with an empty body and a success detail that says how many it took. The album keeps the one excluded and
+     * the one outside Trips, the Location the one excluded alone.
+     *
+     * Edge cases:
+     *
+     * No asset goes to the Trash, and a removal from the album leaves the Location's members.
+     */
+    testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val outside = asset()
+        testApp.service.album.addAssets(portfolio.persistedId, Set(outside.persistedId))
+        testApp.service.location.addAssets(lisbon.persistedId, Set(outside.persistedId))
+        val excluded = Api.Field.EXCEPT_IDS -> browsed.head.persistedId
+        def inLisbon: Set[String] = (outside :: browsed)
+          .map(_.persistedId)
+          .filter(id => testApp.service.location.getLocationsOfAsset(id).nonEmpty)
+          .toSet
+
+        countsOf(submit(host, BatchOp.RemoveFromAlbum, searches(BatchOp.RemoveFromAlbum)._1 + inTrips + excluded)) shouldBe (2, 0)
+        testApp.service.album.getAssetIds(portfolio.persistedId) shouldBe Set(browsed.head.persistedId, outside.persistedId)
+        inLisbon should have size 4
+
+        countsOf(submit(host, BatchOp.RemoveFromLocation, searches(BatchOp.RemoveFromLocation)._1 + excluded)) shouldBe (3, 0)
+        inLisbon shouldBe Set(browsed.head.persistedId)
+        (outside :: browsed).map(stored(_).isRecycled).toSet shouldBe Set(false)
+    }
+  }
+
+  test("A refused submit is plain text and changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * A Library with the folder "Trips" holding three assets in Browse, in an album and a Location, three in Triage and three in
+     * the Trash, the folder "Gone" in the Trash and the Category "Portugal". A User holds Organize and Recycle in it, and no
+     * Curate Permission.
+     *
+     * Assertions:
+     *
+     * Each of these is refused in plain text and changes no row. A 403, one asset of the search being one the account may not
+     * recycle: a recycle of Triage, and a restore of a search of the Trash that holds an asset recycled from Triage. A 404: a
+     * folder, an album or a Location there is none of. A 409: a description, a folder in the Trash, whose refusal says so, a
+     * Category in a Location's place. A 400: a search with no view, a sort's among them, an Exclusion that is no ID, a move to no
+     * folder or to one that is no ID, and a removal from no album, from no Location and from several. A move of a picked asset is
+     * refused for its folder as one of a search is, and a move of an empty list of them is a 400.
+     *
+     * Edge cases:
+     *
+     * An unknown album is a 404 though its search matches nothing to take out of it, as an unknown Location's, and so is a move
+     * to an unknown folder, or a 409 one to a folder in the Trash, when every match is excluded or the one asset picked is in the
+     * Trash. A body that is no JSON object is a 400.
+     */
+    val library = testContext.persistRepository()
+    val fixture = new Trips
+    import fixture.*
+    val fromTriage = asset(Some(trips), isTriaged = true)
+    testApp.service.library.recycleAssets(Set(fromTriage.persistedId))
+    val gone = testApp.service.folder.add("Gone")
+    testApp.service.library.deleteFolderById(gone.persistedId)
+    val portugal = testApp.service.location.addCategory("Portugal")
+
+    import BatchOp.*
+    def unknown = UUID.randomUUID.toString
+    val move = ofBrowse + inTrips
+    def moveTo(folderId: String) = move + (Api.Field.TARGET_ID -> folderId)
+    def ofLocation(locationId: String) = ofBrowse + (fields.LOCATION_ID -> locationId)
+    val ofNothing = Api.Field.EXCEPT_IDS -> browsed.map(_.persistedId).mkString(",")
+    def movePicked(folderId: String, assetId: String = browsed.head.persistedId) =
+      picking(assetId) + (Api.Field.TARGET_ID -> folderId)
+
+    val refusals = List(
+      (Recycle, ofTriage + inTrips, 403),
+      (Restore, ofTrash + inTrips, 403),
+      (Move, moveTo(unknown), 404),
+      (Move, moveTo(unknown) + ofNothing, 404),
+      (RemoveFromAlbum, ofBrowse + (fields.ALBUM_ID -> unknown), 404),
+      (RemoveFromLocation, ofLocation(unknown), 404),
+      (Recycle, ofBrowse + (fields.DESCRIBE -> "a dog on a beach"), 409),
+      (Move, moveTo(gone.persistedId), 409),
+      (Move, moveTo(gone.persistedId) + ofNothing, 409),
+      (RemoveFromLocation, ofLocation(portugal.persistedId), 409),
+      (Recycle, Map(inTrips), 400),
+      (Sort, Map(inTrips), 400),
+      (Recycle, move + (Api.Field.EXCEPT_IDS -> "not-an-id"), 400),
+      (Move, move, 400),
+      (Move, moveTo("not-an-id"), 400),
+      (Move, movePicked(unknown), 404),
+      (Move, movePicked(unknown, inTrash.head.persistedId), 404),
+      (Move, movePicked(gone.persistedId), 409),
+      (Move, movePicked(gone.persistedId, inTrash.head.persistedId), 409),
+      (Move, picking(browsed.head.persistedId), 400),
+      (Move, movePicked("not-an-id"), 400),
+      (Move, movePicked(summer.persistedId, assetId = ""), 400),
+      (RemoveFromAlbum, move, 400),
+      (RemoveFromLocation, move, 400),
+      (RemoveFromLocation, ofLocation(s"${lisbon.persistedId},$unknown"), 400)
+    )
+
+    withServer(App) {
+      host =>
+        val cookies = session(host, Permissions.of(Permission.Organize, Permission.Recycle))
+        val before = testContext.rowsOf(library)
+
+        for ((op, search, status) <- refusals) withClue(s"$op, $search: ") {
+          val why = refused(submit(host, op, search, cookies), status)
+          if (status == 403) why should include("of these assets")
+          if (search.contains(fields.DESCRIBE)) why shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+          if (op == Move && status == 409) why shouldBe Const.Msg.Err.DESTINATION_IN_TRASH
+          testContext.rowsOf(library) shouldBe before
+        }
+        for (body <- List("[]", "no JSON")) withClue(s"[$body]: ") {
+          refused(postJson(host + Recycle.submitUrl(repoId), body, cookies), 400)
+        }
+        testContext.rowsOf(library) shouldBe before
+    }
+  }
+}

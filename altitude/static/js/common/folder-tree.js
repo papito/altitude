@@ -34,21 +34,29 @@ import { bindSearchTriggers } from "../search-results/search-triggers.js"
 // A reload started while a fetch is in flight discards the older response, so a stale tree is never
 // rendered
 let _reloadSeq = 0
+let _latestReload = null
 
-/** Fetches nothing while another explorer tab is active: the folders tab fetches its tree when shown */
+/**
+ * Fetches nothing while another explorer tab is active: the folders tab fetches its tree when shown.
+ * A reload superseded by a newer one settles with it, so what its caller does next to a row it does
+ * to the tree on show.
+ */
 export async function reloadFolderTree(repoId) {
     if (!document.getElementById("rootFolderList")) return
 
-    const seq = ++_reloadSeq
+    _latestReload = _reload(repoId, ++_reloadSeq)
+    await _latestReload
+}
 
+async function _reload(repoId, seq) {
     try {
         const response = await _fetchTree(repoId)
-        if (seq !== _reloadSeq) return
+        if (seq !== _reloadSeq) return _latestReload
 
         _renderTree(response.data, repoId)
     } catch (error) {
         // A newer reload superseded this one - let it report its own outcome
-        if (seq !== _reloadSeq) return
+        if (seq !== _reloadSeq) return _latestReload
 
         console.error("Failed to load folder tree", error)
         showErrorSnackBar("Failed to load folder tree")

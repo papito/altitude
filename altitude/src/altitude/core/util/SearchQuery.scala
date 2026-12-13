@@ -70,6 +70,10 @@ class SearchQuery(
     val bbox: Option[BoundingBox] = None,
     // The assets one of the Triage summary's counts shows
     val subset: Option[TriageSubset] = None,
+    // The assets left out of what the other filters match: the Exclusions of an operation on a whole search
+    // (`LibraryService.onMatching`), and of the count its confirmation states. No paged search carries any, as an excluded asset
+    // stays in the results' grid, so they are not in the cursor's fingerprint.
+    val exceptIds: Set[String] = Set(),
     val rpp: Int = 0,
     val searchSort: List[SearchSort] = List(),
     val grouping: Option[SearchGrouping] = None,
@@ -119,17 +123,23 @@ class SearchQuery(
   /** Whether the search is of the Triage view: it carries the view's flags, whatever else narrows it */
   def isTriageView: Boolean = SearchQuery.TRIAGE_VIEW.forall((flag, value) => params.get(flag).contains(value))
 
+  /** Whether the search is of assets in the Trash or of assets out of it, as its flag says; none when it has no such flag */
+  def isRecycled: Option[Boolean] = params.get(FieldConst.Asset.IS_RECYCLED).collect { case flag: Boolean => flag }
+
   val isGrouped: Boolean = grouping.isDefined
   val isSorted: Boolean = searchSort.nonEmpty
 
   override def toString: String =
-    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, bbox=$bbox, rpp=$rpp)"
+    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, bbox=$bbox, rpp=$rpp)"
 
   def add_metadata_filter(_filters: (String, Any)*): SearchQuery =
     copyWith(metadataFilters = metadataFilters ++ _filters)
 
   def withFolderIds(ids: Set[String]): SearchQuery =
     copyWith(folderIds = ids)
+
+  def withExceptIds(ids: Set[String]): SearchQuery =
+    copyWith(exceptIds = ids)
 
   def withResolvedText(resolved: ResolvedSearchText): SearchQuery =
     copyWith(resolvedText = Some(resolved))
@@ -158,6 +168,7 @@ class SearchQuery(
       params: Map[String, Any] = params,
       metadataFilters: Map[String, Any] = metadataFilters,
       folderIds: Set[String] = folderIds,
+      exceptIds: Set[String] = exceptIds,
       resolvedText: Option[ResolvedSearchText] = resolvedText,
       countsTotal: Boolean = countsTotal,
       textProbeLimit: Int = textProbeLimit,
@@ -177,6 +188,7 @@ class SearchQuery(
       importedRange = importedRange,
       bbox = bbox,
       subset = subset,
+      exceptIds = exceptIds,
       rpp = rpp,
       searchSort = searchSort,
       grouping = grouping,

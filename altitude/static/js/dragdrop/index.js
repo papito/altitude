@@ -1,5 +1,4 @@
 import { bindAssetDragDrop } from "./assets.js"
-import { bindBatchOpsDragDrop } from "./batch-ops.js"
 import { bindPeopleDragDrop } from "./people.js"
 import { bindFolderDragDrop } from "./folders.js"
 import { bindAlbumDragDrop } from "./albums.js"
@@ -23,7 +22,6 @@ export function bindAppDragDrop(app) {
         bindAssetDragDrop({ dispatch, toTrash: recycles })
     }
     if (organizes) {
-        bindBatchOpsDragDrop()
         bindPeopleDragDrop({ dispatch })
         bindFolderDragDrop({ dispatch })
         bindAlbumDragDrop({ dispatch })

@@ -28,20 +28,32 @@ export const Const = {
     events: {
         folderMoved: "FOLDER_MOVED_EVENT",
         folderRenamed: "FOLDER_RENAMED_EVENT",
-        batchAssetsMoved: "BATCH_ASSETS_MOVED_EVENT",
+        // The Move to menu's Folder: opens the Move to folder dialog on the picked assets, or after Select all on everything the
+        // search matches but the Exclusions
+        batchMoveToFolderRequested: "BATCH_MOVE_TO_FOLDER_REQUESTED_EVENT",
+        // The move that dialog confirmed was carried out. `detail.folderPath` holds the IDs of the folders from the root folder's
+        // down to the one chosen, or to the parent of a new one, and what moved is `detail.assetIds` or `detail.search`. The
+        // server adds the numbers `batchOpDone` carries, what the folder is called (`detail.name`, none for the root folder) and
+        // of a new one `detail.newFolder`, its `id` and whether it was `adopted`. The page then announces that one too, by
+        // `folderAdded`
+        assetsMovedToFolder: "ASSETS_MOVED_TO_FOLDER_EVENT",
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
+        // "Select all" beside the results' total, or Ctrl/Cmd+A, whose event says in `detail.repeat` that the key is held. The
+        // listener cancels it where the page takes it, and `global.js` then keeps the key from the browser
+        selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
         assetMoved: "ASSET_MOVED_EVENT",
         assetTrashed: "ASSET_TRASHED_EVENT",
         trashPurged: "TRASH_PURGED_EVENT",
         folderDeleted: "FOLDER_DELETED_EVENT",
+        // A folder was added in the folder `detail.parentId`, by the explorer's Add folder or with a move. The server says what it
+        // is called (`detail.name`), and whether it is a Triaged folder of that name, adopted instead (`detail.adopted`)
         folderAdded: "FOLDER_ADDED_EVENT",
         albumAdded: "ALBUM_ADDED_EVENT",
         albumRenamed: "ALBUM_RENAMED_EVENT",
         albumDeleted: "ALBUM_DELETED_EVENT",
         assetAddedToAlbum: "ASSET_ADDED_TO_ALBUM_EVENT",
-        batchAssetsAddedToAlbum: "BATCH_ASSETS_ADDED_TO_ALBUM_EVENT",
         batchAssetsRemovedFromAlbum: "BATCH_ASSETS_REMOVED_FROM_ALBUM_EVENT",
         batchAddToAlbumRequested: "BATCH_ADD_TO_ALBUM_REQUESTED_EVENT",
         assetsAddedToAlbum: "ASSETS_ADDED_TO_ALBUM_EVENT",
@@ -51,7 +63,6 @@ export const Const = {
         locationMoved: "LOCATION_MOVED_EVENT",
         locationDeleted: "LOCATION_DELETED_EVENT",
         assetAddedToLocation: "ASSET_ADDED_TO_LOCATION_EVENT",
-        batchAssetsAddedToLocation: "BATCH_ASSETS_ADDED_TO_LOCATION_EVENT",
         batchAssetsRemovedFromLocation:
             "BATCH_ASSETS_REMOVED_FROM_LOCATION_EVENT",
         batchAddToLocationRequested: "BATCH_ADD_TO_LOCATION_REQUESTED_EVENT",
@@ -104,16 +115,22 @@ export const Const = {
         styleGuideSampleSubmitted: "STYLE_GUIDE_SAMPLE_SUBMITTED_EVENT",
         // `detail.theme` is the theme now shown
         themeChanged: "THEME_CHANGED_EVENT",
-        // The batch ops' Curate: opens Curation on the selection unless it exceeds the button's `data-max-selection`
+        // The batch ops' Curate: opens Curation on the picked assets unless they exceed the button's `data-max-selection`
         batchCurateRequested: "BATCH_CURATE_REQUESTED_EVENT",
-        // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, a selection with
+        // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, picked assets with
         // `detail.assetIds`
         curateRequested: "CURATE_REQUESTED_EVENT",
-        // Triage's "Move … out of Triage" button: sorts the selection, or with none asks to confirm the sort of
-        // everything the search matches
+        // Triage's "Move … out of Triage" button: sorts the picked assets, or with none picked asks to confirm the
+        // sort of everything the search matches but the Exclusions
         sortOutOfTriageRequested: "SORT_OUT_OF_TRIAGE_REQUESTED_EVENT",
-        // The confirmed sort of everything a search of Triage matched; `detail.sorted` is the number the server sorted
-        triageSorted: "TRIAGE_SORTED_EVENT",
+        // A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) was carried out; `detail.op` names it
+        // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
+        // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
+        // left in the Trash as duplicates (`detail.duplicates`) and, of a move, what its folder is called by then. What the op was
+        // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
+        // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
+        // `assetsAddedToLocation`)
+        batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
         // Curation closed; `detail.recycledIds` and `detail.clearedSequenceIds` are what it leaves changed, and
@@ -329,6 +346,8 @@ export const Const = {
         // Asset detail's view: the Detail panel's open state, Face highlights and dock, and the Edit panel's open state
         // (`editOpen`) and dock (`editDock`)
         assetDetailView: "assetDetailView",
+        // The Recent destinations: under each Library's ID, the IDs of the folders last moved into, most recent first
+        recentDestinations: "recentDestinations",
     },
 
     sessionStore: {
@@ -375,6 +394,20 @@ export const Const = {
         get maxTodoAssets() {
             return Const.search.maxRpp
         },
+    },
+
+    // The Batch ops a dialog confirms, as the request for it and its success detail name them: their server
+    // `BatchOp.apiValue`
+    batchOps: {
+        move: "move",
+        recycle: "recycle",
+        restore: "restore",
+        purge: "purge",
+        removeFromAlbum: "removeFromAlbum",
+        removeFromLocation: "removeFromLocation",
+        addToAlbum: "addToAlbum",
+        addToLocation: "addToLocation",
+        sort: "sort",
     },
 
     http: {

@@ -1,8 +1,13 @@
 package altitude.core.controller
 
+import altitude.test.Markup.divIn
+import altitude.test.Markup.plain
+import altitude.test.Markup.radiosIn
+import altitude.test.Markup.shown
+import altitude.test.Markup.valuesOf
 import cask.router.Decorator
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, include, regex, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ be, fullyMatch, have, include, not, regex, should, shouldBe, startWith }
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -192,6 +197,148 @@ object DevApp extends cask.Main:
         page should include("""<div id="triageRow">""")
         page should include(
           """<button id="sortOutOfTriage" type="button" class="action-button small success">Move all 120 out of Triage</button>""")
+    }
+  }
+
+  test(
+    "The style guide shows Select all, the Batch ops bar after it, and a cell selected, excluded and plain, all of them inert") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The page holds the results toolbar's lead three times: with the "Select all" button alone, with the button hidden in its
+     * place before the bar that says "All 1234 selected", and with both, the bar saying "All 1234 but 3 selected". The bar opens
+     * with the trigger of the Move to menu, and shows no Curate Selected. Three grid cells wear the check, the minus and neither.
+     *
+     * Edge cases:
+     *
+     * Nothing there starts a Batch op or selects anything: the page has no `#selectAll`, which its key looks for, no element the
+     * confirmation's request is issued from, no thumbnail's box to drag, and no button announcing an op. The trigger opens no
+     * menu.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+        def count(text: String): Int = page.split(java.util.regex.Pattern.quote(text), -1).length - 1
+
+        page should include("""<div id="searchControl">""")
+        count(
+          """<button type="button" class="action-button small" title="Select everything these results hold (Ctrl+A)">Select all</button>""") shouldBe 2
+        count(
+          """<button type="button" class="action-button small invisible" title="Select everything these results hold (Ctrl+A)">Select all</button>""") shouldBe 1
+        count("""<div class="batch-ops">""") shouldBe 2
+        val bar = divIn(page, """<div class="batch-ops">""")
+        plain(bar) shouldBe "Move to… Recycle All 1234 selected"
+        plain(divIn(bar, """<div class="menu-ctrl">""")) shouldBe "Move to…"
+        valuesOf(bar, "popovertarget") shouldBe Nil
+        page should include("""<span class="selected-count">All 1234 selected</span>""")
+        page should include("""<span class="selected-count">All 1234 but 3 selected</span>""")
+        (page should not).include("Curate Selected</button>")
+        page should include("""<span class="sg-thumbnail selected"><span class="checkmark"></span></span>""")
+        page should include("""<span class="sg-thumbnail excluded"><span class="checkmark"></span></span>""")
+        page should include("""<span class="sg-thumbnail"><span class="checkmark"></span></span>""")
+
+        for (live <- List("""id="selectAll"""", "batchOpRequests", "drag-drop\"", "data-asset-id", "Const.events.batch")) {
+          withClue(s"[$live]: ")((page should not).include(live))
+        }
+    }
+  }
+
+  test("The style guide holds the dialog a move's folder is chosen in, which moves nothing, and no ID is twice on the page") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The page holds the dialog's markup in a template, its tree with Trips open, Archive closed over the folder in it and the
+     * Triaged folder Inbox marked as one, under the filter box, which is labelled and empty, a click anywhere in it going to the
+     * field, and beside the New folder button, which submits nothing and has an empty row to copy in a template of the dialog's
+     * own. Above the box are three Recent destinations, as the dialog's script writes them: a folder by its path, with the folder
+     * above it apart, the Triaged folder marked as one, and the root folder. Each submits the ID of a folder of the tree, which
+     * the script finds it by. The dialog is as a form answered again: first in Trips is the row of a new folder Lisbon, the one
+     * choice checked, its name refused, with the reason under it, and the focus goes to that name. The Destination says it by its
+     * path.
+     *
+     * Edge cases:
+     *
+     * The form names no route and its submit is stopped, so its action sends nothing. The filter box has no name, as in the
+     * dialog itself. The root folder is "/" in the tree and "The root folder" among the Recent destinations. Every ID of the
+     * page, the templates' too, is there once.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+
+        page should include("""<template id="styleGuideMoveToFolderDialog">""")
+        val form = """(?s)<form id="moveToFolder".*?</form>""".r.findFirstIn(page).get
+        val dialog = shown(form)
+        val recents = divIn(dialog, """<div class="recents" role="group"""")
+        val tree = divIn(dialog, """<div class="tree"""")
+        radiosIn(tree) shouldBe List("root", "archive", "scans", "inbox", "trips", "trips", "iceland", "lisbon")
+        valuesOf(dialog, "aria-label") shouldBe
+          List(
+            "Recent destinations",
+            "Filter folders",
+            "Folders",
+            "Subfolders of Archive",
+            "Subfolders of Trips",
+            "New folder",
+            "New folder name",
+            "Take the new folder away"
+          )
+        valuesOf(dialog, "aria-expanded") shouldBe List("false", "true")
+        val List(filterBox) = """<input type="search"[^>]*>""".r.findAllIn(dialog).toList: @unchecked
+        for (attribute <- List("name", "value")) withClue(s"[$attribute]: ")(valuesOf(filterBox, attribute) shouldBe Nil)
+        (dialog should include).regex(
+          s"""<label class="box">\\s*<i [^>]*></i>\\s*\\Q$filterBox\\E\\s*</label>""" +
+            """\s*<button type="button" class="action-button small new-folder">""")
+        (dialog should include).regex(
+          s"""<label>Recent</label>\\s*\\Q$recents\\E\\s*</div>\\s*<div class="filter-row">\\s*<label class="box">""")
+        radiosIn(recents) shouldBe List("lisbon", "inbox", "root")
+        radiosIn(dialog) shouldBe radiosIn(recents) ++ radiosIn(tree)
+        plain(recents) shouldBe "Trips › Lisbon Inbox, Triaged folder The root folder"
+        valuesOf(recents, "title") shouldBe List("Trips › Lisbon", "Inbox", "The root folder")
+        valuesOf(recents, "data-name") shouldBe List("Lisbon", "Inbox", "The root folder")
+        recents should include("""<span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">""")
+        recents should include("""<label title="Inbox" data-is-triaged="true"><input """)
+        recents.split("data-is-triaged", -1) should have size 2
+        (recents should not).include("<i ")
+        dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
+        dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
+        dialog should include("""<div class="folder" data-folder-id="inbox" data-is-triaged="true">""")
+        plain(dialog) should include("Destination Trips › Lisbon Cancel Move")
+
+        val row = """<div class="folder pending""""
+        val refused = divIn(divIn(dialog, """<div class="folder" data-folder-id="trips""""), row)
+        " checked".r.findAllIn(dialog) should have size 1
+        refused should include("""value="trips" checked""")
+        refused should include("""<input type="text" name="name" value="Lisbon" class="error"""")
+        refused should include("""<div class="error">Folder name already exists at this level</div>""")
+        valuesOf(dialog, "data-app-dialog-autofocus-selector") shouldBe List(".pending [type=text]")
+
+        divIn("(?s)<template>(.*?)</template>".r.findFirstMatchIn(form).get.group(1), row) should include("""value="" checked""")
+
+        dialog should include("x-on:submit.prevent=")
+        for (live <- List("hx-", "action=", "data-app-success-event"))
+          withClue(s"[$live]: ")((dialog should not).include(live))
+
+        val ids = valuesOf(page, "id")
+        ids.diff(ids.distinct) shouldBe Nil
     }
   }
 

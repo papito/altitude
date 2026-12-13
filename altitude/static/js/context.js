@@ -49,9 +49,9 @@ export const context = {
     },
 
     /**
-     * The page's view as a request value, `{ view }`, for an add dialog, whose form carries it back: what
-     * is added in Triage is a Triaged folder or a Triaged Location. Empty on a page with no view,
-     * since a null would go out as `view=null`.
+     * The page's view as a request value, `{ view }`, for a dialog that adds a folder or a Location, whose
+     * form carries it back: what is added in Triage is a Triaged folder or a Triaged Location. Empty on a
+     * page with no view, since a null would go out as `view=null`.
      */
     viewVals: function () {
         const view = Alpine.store(Const.state.currentView)?.view
@@ -90,20 +90,11 @@ export const context = {
     },
 
     /**
-     * The folder being browsed, or null. Read from the search parameters rather than the address bar,
+     * The album being browsed, or null. Read from the search parameters rather than the address bar,
      * which only catches up once the server has replied.
      */
-    getCurrentFolderId: function () {
-        return Alpine.store(Const.state.searchParams).folderId
-    },
-
     getCurrentAlbumId: function () {
         return Alpine.store(Const.state.searchParams).albumId
-    },
-
-    /** The Location being browsed, or null, also when an advanced search names several */
-    getCurrentLocationId: function () {
-        return Alpine.store(Const.state.searchParams).viewedLocationId()
     },
 
     /**

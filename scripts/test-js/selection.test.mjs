@@ -1,0 +1,1310 @@
+/**
+ * The Selection (`createSelectedAssetsStore` and the grid's click listener in
+ * `altitude/static/js/search-results/selection.js`), picked assets and Select all's all state with
+ * its Exclusions, what a box over the grid does to it
+ * (`altitude/static/js/search-results/box-selection.js`), a group header's checkbox over it
+ * (`altitude/static/js/alpine/components/date-group-selectable.js`), what Triage's button offers of it
+ * (`altitude/static/js/alpine/components/sort-out-of-triage.js`) and what the asset actions leave of it,
+ * and a move of the grid and of the Recent destinations (`altitude/static/js/assets/asset-actions.js`), on
+ * stand-ins for the grid's elements, the explorer's folders, the server and the browser's storage. The stores
+ * are the page's: Alpine's own, so what reads them reacts as it does there. Its bundle and the actions'
+ * modules load behind the few globals they touch as they load, and `constants.js` sets `window.Const`. Run by
+ * `make test-js`.
+ */
+import { beforeEach, test } from "node:test"
+import assert from "node:assert/strict"
+import {
+    keepingStorage,
+    refusingStorage,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
+
+/** What the grid holds, in order: headers and cells */
+let gridEls = []
+/** How many times the grid was searched for thumbnails */
+let thumbnailQueries = 0
+/** The actions' requests that wait for an answer, each with its `resolve` */
+let requests = []
+/** The folders the explorer lists, each ID with its parent's: none while another of its tabs is open */
+let explorer = {}
+/** The assets the actions reloaded every count for, a list each time */
+let countsReloaded = []
+
+const request = () =>
+    new Promise((resolve) => {
+        requests.push(resolve)
+    })
+
+/** The explorer's element of the folder `#folder-<id>`, or null where it does not list it */
+function folderEl(id) {
+    const folderId = id.replace("folder-", "")
+    return folderId in explorer
+        ? {
+              dataset: {
+                  folderId,
+                  parentFolderId: explorer[folderId],
+                  isRoot: String(explorer[folderId] === null),
+              },
+          }
+        : null
+}
+
+globalThis.htmx = { find: () => ({ innerText: "A folder" }) }
+standInForBrowser({
+    page: {
+        getElementById: (id) =>
+            id === "assets"
+                ? { children: gridEls, lastElementChild: gridEls.at(-1) }
+                : folderEl(id),
+        querySelectorAll(selector) {
+            thumbnailQueries++
+            const assetId = selector.match(/="(.+)"/)?.[1]
+            return gridEls
+                .map((el) => el.thumbnailEl)
+                .filter(
+                    (el) => el && (!assetId || el.dataset.assetId === assetId),
+                )
+        },
+    },
+    http: { put: request, delete: request },
+})
+
+const { Alpine } =
+    await import("../../altitude/static/js/lib/alpine.esm.min.js")
+const { Const } = await import("../../altitude/static/js/constants.js")
+const { totalLabel } =
+    await import("../../altitude/static/js/common/total-label.js")
+const { bindAssetSelection, createSelectedAssetsStore } =
+    await import("../../altitude/static/js/search-results/selection.js")
+const { boxModeOf, commitBox } =
+    await import("../../altitude/static/js/search-results/box-selection.js")
+const { initDateGroupSelectable } =
+    await import("../../altitude/static/js/alpine/components/date-group-selectable.js")
+const { sortOutOfTriage } =
+    await import("../../altitude/static/js/alpine/components/sort-out-of-triage.js")
+const { createAssetActions } =
+    await import("../../altitude/static/js/assets/asset-actions.js")
+const { readRecentDestinations } =
+    await import("../../altitude/static/js/assets/recent-destinations.js")
+const { createSearchParamsStore } =
+    await import("../../altitude/static/js/stores/search-params.js")
+
+function classList(...names) {
+    const classes = new Set(names)
+    return {
+        contains: (name) => classes.has(name),
+        toggle: (name, on) => classes[on ? "add" : "delete"](name),
+        toString: () => [...classes].join(" "),
+    }
+}
+
+const cell = (assetId) => {
+    const thumbnailEl = { dataset: { assetId }, classList: classList() }
+    const cellEl = {
+        thumbnailEl,
+        dataset: {},
+        classList: classList("cell"),
+        querySelector: () => thumbnailEl,
+        remove: () => show(...gridEls.filter((el) => el !== cellEl)),
+    }
+    thumbnailEl.closest = () => cellEl
+    return cellEl
+}
+
+/** A group's header, with the group's match count across every page */
+const header = (count) => ({
+    dataset: {},
+    classList: classList("result-group"),
+    querySelector: () => ({ dataset: { count } }),
+})
+
+/** Puts these in the grid: an asset's ID is its cell */
+function show(...items) {
+    gridEls = items.map((item) =>
+        typeof item === "string" ? cell(item) : item,
+    )
+    gridEls.forEach((el, index) => {
+        el.nextElementSibling = gridEls[index + 1] ?? null
+    })
+}
+
+/** Each cell in grid order, with the classes its thumbnail wears */
+const painted = () =>
+    gridEls
+        .map((el) => el.thumbnailEl)
+        .filter(Boolean)
+        .map((el) => `${el.dataset.assetId} ${el.classList}`.trim())
+
+const setTotal = (count, isCapped = false) =>
+    Alpine.store(Const.state.resultsTotal, {
+        count,
+        isCapped,
+        get label() {
+            return totalLabel(this.count, this.isCapped)
+        },
+        decrement(n) {
+            this.count -= n
+        },
+    })
+
+const selection = () => Alpine.store(Const.state.selectedAssets)
+
+/**
+ * A click in the asset's cell with the keys `held`, as the grid's one listener is given it: on the
+ * thumbnail's `image`, on its `badge` (the check of a selected cell, the minus of an excluded one), on
+ * the `marker` that says Triage, or on the `metadata`, outside the thumbnail's box
+ */
+function click(assetId, on, ...held) {
+    let onClick = null
+    bindAssetSelection({
+        assetsElement: {
+            dataset: {},
+            addEventListener: (_type, listener) => (onClick = listener),
+        },
+    })
+
+    const boxEl = { dataset: { assetId } }
+    const target = new Element()
+    target.closest = (selector) => {
+        if (selector === ".checkmark") {
+            return on === "badge" ? target : null
+        }
+        return on === "metadata" ? null : boxEl
+    }
+    target.matches = (selector) => selector === "img" && on === "image"
+    onClick({
+        target,
+        shiftKey: held.includes("Shift"),
+        ctrlKey: held.includes("Ctrl"),
+        metaKey: held.includes("Cmd"),
+    })
+}
+
+const clickBadge = (assetId) => click(assetId, "badge")
+
+/** The checkbox of the group `headerEl` opens */
+function checkboxOf(headerEl) {
+    const component = initDateGroupSelectable()
+    component.$root = headerEl
+    return component
+}
+
+function stateOf(component) {
+    const checkboxEl = {}
+    component.paint(checkboxEl)
+    return checkboxEl.indeterminate
+        ? "indeterminate"
+        : checkboxEl.checked
+          ? "checked"
+          : "unchecked"
+}
+
+beforeEach(() => {
+    globalThis.localStorage = keepingStorage()
+    requests = []
+    countsReloaded = []
+    show("A", "B", "C", "D")
+    setTotal(1234)
+    explorer = {}
+    Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
+    Alpine.store(Const.state.searchParams, createSearchParamsStore())
+    thumbnailQueries = 0
+})
+
+test("Picked assets are a set of IDs, every cell of one painted, and a click on a check unpicks it", () => {
+    // Under two Locations, an asset has a cell in each
+    show("A", "B", "A")
+    assert.equal(selection().isEmpty, true)
+
+    selection().select("A")
+    selection().select("A")
+    selection().toggle("B")
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.equal(selection().isEmpty, false)
+    assert.equal(selection().isAll, false)
+    assert.equal(selection().size, 2)
+    assert.equal(selection().contains("A"), true)
+    assert.equal(selection().contains("C"), false)
+    assert.deepEqual(painted(), ["A selected", "B selected", "A selected"])
+
+    clickBadge("A")
+    selection().deselect(["C"])
+    assert.deepEqual(selection().toArray(), ["B"])
+    assert.deepEqual(painted(), ["A", "B selected", "A"])
+
+    selection().reset()
+    assert.equal(selection().isEmpty, true)
+    assert.deepEqual(painted(), ["A", "B", "A"])
+})
+
+test("Select all holds every asset, in the grid or not, with no picked one, and paints the grid in one pass", () => {
+    selection().select("A")
+    thumbnailQueries = 0
+
+    selection().selectAll()
+
+    assert.equal(selection().isAll, true)
+    assert.equal(selection().isEmpty, false)
+    assert.equal(selection().contains("B"), true)
+    assert.equal(selection().contains("on a page not loaded"), true)
+    // Only picked assets have IDs to send, and a number
+    assert.deepEqual(selection().toArray(), [])
+    assert.equal(selection().size, 0)
+    assert.deepEqual(painted(), [
+        "A selected",
+        "B selected",
+        "C selected",
+        "D selected",
+    ])
+    assert.equal(thumbnailQueries, 1)
+
+    // Nothing to add to it
+    selection().select("B")
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().toArray(), [])
+})
+
+test("An Exclusion leaves the Selection and wears its own class alone, on every cell of its asset", () => {
+    show("A", "B", "A")
+    selection().selectAll()
+
+    selection().toggleExclusion("A")
+
+    assert.equal(selection().isAll, true)
+    assert.equal(selection().contains("A"), false)
+    assert.equal(selection().excludes("A"), true)
+    assert.equal(selection().excludes("B"), false)
+    assert.deepEqual(selection().excludedIds(), ["A"])
+    assert.equal(selection().excludedCount, 1)
+    assert.deepEqual(painted(), ["A excluded", "B selected", "A excluded"])
+})
+
+for (const [gesture, putBack] of [
+    ["the same gesture again", (id) => selection().toggleExclusion(id)],
+    ["a plain click on its minus", (id) => clickBadge(id)],
+    ["a select, as a box's or a group's", (id) => selection().select(id)],
+]) {
+    test(`An Exclusion goes back into the Selection by ${gesture}, and the rest of it stays`, () => {
+        selection().selectAll()
+        selection().toggleExclusion("A")
+        selection().toggleExclusion("B")
+
+        putBack("A")
+
+        assert.equal(selection().isAll, true)
+        assert.equal(selection().contains("A"), true)
+        assert.deepEqual(selection().excludedIds(), ["B"])
+        assert.deepEqual(painted(), [
+            "A selected",
+            "B excluded",
+            "C selected",
+            "D selected",
+        ])
+    })
+}
+
+test("With picked assets there is nothing to exclude from: the gesture toggles the pick", () => {
+    selection().toggleExclusion("A")
+    assert.deepEqual(selection().toArray(), ["A"])
+    assert.deepEqual(painted(), ["A selected", "B", "C", "D"])
+
+    selection().toggleExclusion("A")
+    assert.equal(selection().isEmpty, true)
+    assert.equal(selection().excludedCount, 0)
+    assert.deepEqual(painted(), ["A", "B", "C", "D"])
+})
+
+for (const modifier of ["Ctrl", "Cmd"]) {
+    for (const on of ["image", "badge", "marker"]) {
+        test(`In the all state a Shift+${modifier}+click on the ${on} excludes the asset, and the same click puts it back`, () => {
+            selection().selectAll()
+            selection().toggleExclusion("B")
+
+            click("A", on, "Shift", modifier)
+            assert.equal(selection().isAll, true)
+            assert.deepEqual(selection().excludedIds(), ["B", "A"])
+            assert.deepEqual(painted(), [
+                "A excluded",
+                "B excluded",
+                "C selected",
+                "D selected",
+            ])
+
+            click("A", on, "Shift", modifier)
+            assert.equal(selection().isAll, true)
+            assert.deepEqual(selection().excludedIds(), ["B"])
+            assert.equal(painted()[0], "A selected")
+        })
+
+        test(`With picked assets a Shift+${modifier}+click on the ${on} toggles the pick`, () => {
+            selection().select("B")
+
+            click("A", on, "Shift", modifier)
+            assert.deepEqual(selection().toArray(), ["B", "A"])
+
+            click("A", on, "Shift", modifier)
+            assert.deepEqual(selection().toArray(), ["B"])
+            assert.equal(selection().isAll, false)
+            assert.equal(selection().excludedCount, 0)
+        })
+    }
+}
+
+test("A click on the image selects with Shift alone, and one on the marker or the metadata never does", () => {
+    for (const held of [[], ["Ctrl"], ["Cmd"]]) {
+        click("A", "image", ...held)
+        click("A", "marker", ...held)
+    }
+    click("A", "marker", "Shift")
+    for (const held of [[], ["Shift"], ["Shift", "Ctrl"], ["Shift", "Cmd"]]) {
+        click("A", "metadata", ...held)
+    }
+    assert.equal(selection().isEmpty, true)
+
+    click("A", "image", "Shift")
+    assert.deepEqual(selection().toArray(), ["A"])
+
+    // In the all state too: the metadata is no part of the thumbnail
+    selection().selectAll()
+    click("A", "metadata", "Shift", "Ctrl")
+    assert.equal(selection().isAll, true)
+    assert.equal(selection().excludedCount, 0)
+})
+
+test("In the all state a Shift+click on the image is still the check's click: it unpicks, or puts an Exclusion back", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+
+    click("A", "image", "Shift")
+    assert.equal(selection().isAll, true)
+    assert.equal(selection().excludedCount, 0)
+
+    click("A", "image", "Shift")
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["B", "C", "D"])
+})
+
+test("Select all again clears the Exclusions", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+
+    selection().selectAll()
+
+    assert.equal(selection().excludedCount, 0)
+    assert.equal(selection().contains("A"), true)
+    assert.equal(painted()[0], "A selected")
+})
+
+for (const [gesture, unpick] of [
+    ["A plain click on a check", (id) => clickBadge(id)],
+    ["A deselect", (id) => selection().deselect([id])],
+]) {
+    test(`${gesture} ends the all state: the grid's other cells stay picked, but for the Exclusions`, () => {
+        // B twice, as under two Locations
+        show("A", "B", "C", "D", "B")
+        selection().selectAll()
+        selection().toggleExclusion("C")
+        thumbnailQueries = 0
+
+        unpick("A")
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["B", "D"])
+        assert.equal(selection().size, 2)
+        assert.equal(selection().excludedCount, 0)
+        assert.equal(selection().contains("on a page not loaded"), false)
+        assert.deepEqual(painted(), [
+            "A",
+            "B selected",
+            "C",
+            "D selected",
+            "B selected",
+        ])
+        // However many cells the grid holds: one look for their IDs, one to paint them
+        assert.equal(thumbnailQueries, 2)
+    })
+}
+
+test("A deselect takes several assets in one pass, and ends the all state with none given too", () => {
+    for (const id of ["A", "B", "C"]) {
+        selection().select(id)
+    }
+    thumbnailQueries = 0
+
+    selection().deselect(["A", "B", "on a page not loaded"])
+
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.deepEqual(painted(), ["A", "B", "C selected", "D"])
+    assert.equal(thumbnailQueries, 1)
+
+    selection().selectAll()
+    selection().deselect([])
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["A", "B", "C", "D"])
+})
+
+test("A reset ends the all state with nothing selected or excluded", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+
+    selection().reset()
+
+    assert.equal(selection().isAll, false)
+    assert.equal(selection().isEmpty, true)
+    assert.equal(selection().excludedCount, 0)
+    assert.equal(selection().contains("A"), false)
+    assert.equal(selection().contains("B"), false)
+    assert.deepEqual(painted(), ["A", "B", "C", "D"])
+})
+
+/** A box released over the cells of these assets, its button having gone down with the keys `held` */
+const box = (assetIds, ...held) =>
+    commitBox(
+        assetIds,
+        boxModeOf({
+            shiftKey: held.includes("Shift"),
+            ctrlKey: held.includes("Ctrl"),
+            metaKey: held.includes("Cmd"),
+        }),
+    )
+
+test("A plain box replaces the all state, and a Shift box puts back the Exclusions under it", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    selection().toggleExclusion("D")
+
+    box(["A", "B"], "Shift")
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["D"])
+
+    box(["C"])
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.deepEqual(painted(), ["A", "B", "C selected", "D"])
+})
+
+for (const modifier of ["Ctrl", "Cmd"]) {
+    test(`In the all state a Shift+${modifier} box excludes every asset under it, those excluded already too`, () => {
+        // Under two Locations, an asset has a cell in each
+        show("A", "B", "C", "A")
+        selection().selectAll()
+        box(["A", "B"], "Shift", modifier)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A", "B"])
+
+        // An overlapping box undoes none of the first, and one over no cell changes nothing
+        thumbnailQueries = 0
+        box(["B", "C"], "Shift", modifier)
+        assert.equal(thumbnailQueries, 1)
+        box([], "Shift", modifier)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A", "B", "C"])
+        assert.deepEqual(painted(), [
+            "A excluded",
+            "B excluded",
+            "C excluded",
+            "A excluded",
+        ])
+
+        box(["A", "C"], "Shift")
+        assert.deepEqual(selection().excludedIds(), ["B"])
+    })
+
+    test(`With picked assets a Shift+${modifier} box picks what is under it, as a Shift box does`, () => {
+        selection().select("A")
+
+        box(["A", "B"], "Shift", modifier)
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["A", "B"])
+        assert.equal(selection().excludedCount, 0)
+    })
+
+    test(`A ${modifier} box with no Shift is a plain one: it replaces what is selected`, () => {
+        selection().selectAll()
+
+        box(["B"], modifier)
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["B"])
+    })
+}
+
+test("Excluding several assets does nothing while assets are picked: there is nothing to exclude from", () => {
+    selection().select("A")
+
+    selection().exclude(["A", "B"])
+
+    assert.deepEqual(selection().toArray(), ["A"])
+    assert.equal(selection().excludedCount, 0)
+})
+
+test("Cells arriving in the grid are painted alone: the picked assets' selected, on every cell of one, the others not", () => {
+    selection().select("A")
+    selection().select("B")
+    // A's page folded away and came back with A under two Locations; B's cell is not among the arrivals
+    const arriving = [cell("A"), cell("E"), cell("A")]
+    show(...arriving, "B")
+    thumbnailQueries = 0
+
+    selection().paintCells(arriving)
+
+    assert.deepEqual(painted(), ["A selected", "E", "A selected", "B"])
+    // The grid is not searched, however many cells it holds
+    assert.equal(thumbnailQueries, 0)
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+})
+
+test("In the all state every arriving cell is painted selected, but an Exclusion's", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    const arriving = [cell("A"), cell("E")]
+    show(...arriving, "B")
+
+    selection().paintCells(arriving)
+
+    assert.deepEqual(painted(), ["A excluded", "E selected", "B"])
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["A"])
+})
+
+test("Select all is offered while the results hold something, and all of it is not selected yet", () => {
+    assert.equal(selection().canSelectAll, true)
+
+    selection().select("A")
+    assert.equal(selection().canSelectAll, true)
+
+    // Every match is picked: it still leads to the all state, whose ops are confirmed
+    setTotal(1)
+    assert.equal(selection().canSelectAll, true)
+
+    setTotal(1234)
+    selection().selectAll()
+    assert.equal(selection().canSelectAll, false)
+
+    // With Exclusions it clears them
+    selection().toggleExclusion("A")
+    assert.equal(selection().canSelectAll, true)
+    selection().selectAll()
+    assert.equal(selection().canSelectAll, false)
+
+    selection().reset()
+    setTotal(0)
+    assert.equal(selection().canSelectAll, false)
+})
+
+test("The label says what is selected, and the short one its number alone", () => {
+    const labels = () => [selection().label, selection().countLabel]
+
+    selection().select("A")
+    selection().select("B")
+    assert.deepEqual(labels(), ["2 selected", "2"])
+
+    selection().selectAll()
+    assert.deepEqual(labels(), ["All 1234 selected", "1234"])
+    ;["A", "B", "C"].forEach((id) => selection().toggleExclusion(id))
+    assert.deepEqual(labels(), ["All 1234 but 3 selected", "1231"])
+
+    // More than 10000 match, so more than 9997 without the three
+    setTotal(10000, true)
+    assert.deepEqual(labels(), ["All 10000+ but 3 selected", "9997+"])
+
+    selection().selectAll()
+    assert.deepEqual(labels(), ["All 10000+ selected", "10000+"])
+})
+
+test("A drag dims what it takes: the picked cells, or every cell but the excluded ones", () => {
+    selection().select("A")
+    selection().setDragging(true)
+    assert.deepEqual(painted(), ["A selected masked", "B", "C", "D"])
+    selection().setDragging(false)
+    assert.deepEqual(painted(), ["A selected", "B", "C", "D"])
+
+    selection().selectAll()
+    selection().toggleExclusion("B")
+    thumbnailQueries = 0
+    selection().setDragging(true)
+    assert.deepEqual(painted(), [
+        "A selected masked",
+        "B excluded",
+        "C selected masked",
+        "D selected masked",
+    ])
+    assert.equal(thumbnailQueries, 1)
+    selection().setDragging(false)
+    assert.deepEqual(painted(), [
+        "A selected",
+        "B excluded",
+        "C selected",
+        "D selected",
+    ])
+})
+
+test("A drag dims what it takes as that changes under it, and its end leaves nothing dimmed", () => {
+    selection().select("A")
+    selection().select("B")
+    selection().setDragging(true)
+
+    // An action that started before the drag settles and unpicks what it took
+    selection().deselect(["A"])
+    assert.deepEqual(painted(), ["A", "B selected masked", "C", "D"])
+    selection().reset()
+    assert.deepEqual(painted(), ["A", "B", "C", "D"])
+
+    // A page lands meanwhile
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    const arriving = [cell("A"), cell("E")]
+    show(...arriving)
+    selection().paintCells(arriving)
+    assert.deepEqual(painted(), ["A excluded", "E selected masked"])
+
+    selection().setDragging(false)
+    assert.deepEqual(painted(), ["A excluded", "E selected"])
+    selection().reset()
+    selection().select("E")
+    assert.deepEqual(painted(), ["A", "E selected"])
+})
+
+test("An asset that left the grid is forgotten, picked or excluded, the others and the all state staying", () => {
+    selection().select("A")
+    selection().select("B")
+    selection().forget(["A", "C"])
+    assert.deepEqual(selection().toArray(), ["B"])
+
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    selection().toggleExclusion("B")
+
+    selection().forget(["A", "C"])
+
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["B"])
+    assert.equal(selection().label, "All 1234 but 1 selected")
+})
+
+/** What Triage's button reads over the results of `query`, or null where it is not offered */
+function sortOffered(query = "view=triage") {
+    Alpine.store(Const.state.searchParams, createSearchParamsStore())
+    Alpine.store(Const.state.searchParams).resultsLanded(query)
+    const button = sortOutOfTriage()
+    return button.isOffered ? button.label : null
+}
+
+test("Triage's button offers the picked assets, and everything the results hold with none picked and after Select all", () => {
+    const totals = [
+        [120, false, "Move all 120 out of Triage"],
+        [1, false, "Move 1 out of Triage"],
+        [10000, true, "Move all 10000+ out of Triage"],
+        [0, false, null],
+    ]
+
+    for (const [count, isCapped, offered] of totals) {
+        setTotal(count, isCapped)
+        assert.equal(sortOffered(), offered)
+        selection().selectAll()
+        assert.equal(sortOffered(), offered)
+        selection().reset()
+    }
+
+    setTotal(120)
+    selection().select("A")
+    assert.equal(sortOffered(), "Move 1 selected out of Triage")
+    selection().select("B")
+    assert.equal(sortOffered(), "Move 2 selected out of Triage")
+})
+
+test("Triage's button names the Exclusions as the Selection's label does, and is not offered once they are every match", () => {
+    selection().selectAll()
+    selection().toggleExclusion("A")
+
+    setTotal(1234)
+    assert.equal(selection().label, "All 1234 but 1 selected")
+    assert.equal(sortOffered(), "Move all 1234 but 1 out of Triage")
+    // One is left to move, but a "1" alone would not say that another stays
+    setTotal(2)
+    assert.equal(sortOffered(), "Move all 2 but 1 out of Triage")
+    setTotal(1)
+    assert.equal(sortOffered(), null)
+    ;["B", "C"].forEach((id) => selection().toggleExclusion(id))
+    setTotal(3)
+    assert.equal(sortOffered(), null)
+    // More match than were counted, so some are left
+    setTotal(3, true)
+    assert.equal(sortOffered(), "Move all 3+ but 3 out of Triage")
+
+    selection().selectAll()
+    setTotal(3)
+    assert.equal(sortOffered(), "Move all 3 out of Triage")
+})
+
+test("Over a description's results Triage's button offers the picked assets alone", () => {
+    const described = "view=triage&describe=dogs+on+a+beach"
+    assert.equal(sortOffered(described), null)
+
+    selection().selectAll()
+    assert.equal(sortOffered(described), null)
+
+    selection().reset()
+    selection().select("A")
+    assert.equal(sortOffered(described), "Move 1 selected out of Triage")
+})
+
+test("A group's checkbox is checked over picked assets once the whole group is loaded and picked", () => {
+    const whole = header(2)
+    const scrollingIn = header(5)
+    show(whole, "A", "B", scrollingIn, "C", "D")
+
+    assert.equal(stateOf(checkboxOf(whole)), "unchecked")
+    selection().select("A")
+    assert.equal(stateOf(checkboxOf(whole)), "indeterminate")
+    checkboxOf(whole).toggle()
+    assert.equal(stateOf(checkboxOf(whole)), "checked")
+
+    checkboxOf(scrollingIn).toggle()
+    assert.deepEqual(selection().toArray(), ["A", "B", "C", "D"])
+    assert.equal(stateOf(checkboxOf(scrollingIn)), "indeterminate")
+
+    checkboxOf(whole).toggle()
+    assert.deepEqual(selection().toArray(), ["C", "D"])
+    assert.equal(stateOf(checkboxOf(whole)), "unchecked")
+})
+
+test("In the all state a group's loaded cells alone decide: checked while it scrolls in, indeterminate with an Exclusion", () => {
+    const scrollingIn = header(5)
+    const other = header(1)
+    const noCellYet = header(3)
+    show(scrollingIn, "A", "B", other, "C", noCellYet)
+    selection().selectAll()
+
+    const states = () =>
+        [scrollingIn, other, noCellYet].map((el) => stateOf(checkboxOf(el)))
+    assert.deepEqual(states(), ["checked", "checked", "checked"])
+
+    selection().toggleExclusion("A")
+    assert.deepEqual(states(), ["indeterminate", "checked", "checked"])
+
+    // Nothing the group shows is selected, though its three cells not loaded are
+    selection().toggleExclusion("B")
+    assert.deepEqual(states(), ["indeterminate", "checked", "checked"])
+
+    // Nothing of this group is
+    selection().toggleExclusion("C")
+    assert.deepEqual(states(), ["indeterminate", "unchecked", "checked"])
+})
+
+test("Checking a group puts its own Exclusions back and keeps the all state", () => {
+    const first = header(2)
+    const second = header(2)
+    show(first, "A", "B", second, "C", "D")
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    selection().toggleExclusion("C")
+
+    checkboxOf(first).toggle()
+
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["C"])
+    assert.equal(stateOf(checkboxOf(first)), "checked")
+    assert.equal(stateOf(checkboxOf(second)), "indeterminate")
+})
+
+test("Unchecking a group ends the all state, leaving the grid's cells but its own and the Exclusions of the others", () => {
+    const first = header(5)
+    const second = header(2)
+    show(first, "A", "B", second, "C", "D")
+    selection().selectAll()
+    selection().toggleExclusion("C")
+
+    checkboxOf(first).toggle()
+
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["D"])
+    assert.equal(selection().excludedCount, 0)
+    assert.deepEqual(painted(), ["A", "B", "C", "D selected"])
+    assert.equal(stateOf(checkboxOf(first)), "unchecked")
+    assert.equal(stateOf(checkboxOf(second)), "indeterminate")
+})
+
+test("Unchecking a group with no cell loaded ends the all state too", () => {
+    const noCellYet = header(3)
+    show("A", "B", noCellYet)
+    selection().selectAll()
+
+    checkboxOf(noCellYet).toggle()
+
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.equal(stateOf(checkboxOf(noCellYet)), "unchecked")
+})
+
+test("What shows the Selection follows the all state and its Exclusions", async () => {
+    const group = header(2)
+    show(group, "A", "B")
+    const component = checkboxOf(group)
+    const shown = []
+    Alpine.effect(() =>
+        shown.push(`${selection().label}, ${stateOf(component)}`),
+    )
+
+    selection().selectAll()
+    await turn()
+    selection().toggleExclusion("A")
+    await turn()
+    selection().forget(["A"])
+    await turn()
+    selection().reset()
+    await turn()
+
+    assert.deepEqual(shown, [
+        "0 selected, unchecked",
+        "All 1234 selected, checked",
+        "All 1234 but 1 selected, indeterminate",
+        "All 1234 selected, checked",
+        "0 selected, unchecked",
+    ])
+})
+
+/** The page's asset actions in `view` of the Library, over the stores and the stand-in server */
+function actionsIn(view, repoId = "library") {
+    Alpine.store(Const.state.currentView, {
+        isTrashBinView: () => view === Const.views.trashbin,
+    })
+    Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
+    return createAssetActions({
+        context: { getRepoId: () => repoId },
+        reloadNav: ({ assetIds }) => countsReloaded.push(assetIds),
+        reloadFolderCounts() {},
+        reloadAlbumCounts() {},
+        reloadLocationCounts() {},
+    })
+}
+
+/** The path of the folder summer, under trips, as the dialog's own tree has it */
+const SUMMER = ["root", "trips", "summer"]
+
+/** A move to summer by its dialog, whose request is its form's: the answer reaches what follows a move, with what the form is of */
+async function moveByDialog(actions, assetIds) {
+    const { data } = await request()
+    actions.assetsMoved({ assetIds, folderPath: SUMMER, ...data })
+}
+
+/**
+ * Each action on given assets: the view it is taken in, its call, the server's answer, whether the cells of
+ * the assets it took leave the grid, and for a move the folder it is to. The request of a purge and of a
+ * restore is its dialog's, whose answer the listener hands to `assetsLeftView`, but for a restore that left
+ * some in the Trash (`batch-op-dialog.test.mjs`)
+ */
+const ACTIONS = [
+    {
+        name: "A move out of the Trash",
+        view: "trashbin",
+        act: (actions, assetIds) =>
+            actions.moveAssets({ folderId: "summer", assetIds }),
+        answer: () => ({ duplicates: [] }),
+        leaves: true,
+        destination: "summer",
+    },
+    {
+        name: "A move in Browse",
+        view: "repository",
+        act: (actions, assetIds) =>
+            actions.moveAssets({ folderId: "summer", assetIds }),
+        answer: () => ({ duplicates: [] }),
+        leaves: false,
+        destination: "summer",
+    },
+    {
+        name: "A move by its dialog",
+        view: "repository",
+        act: moveByDialog,
+        answer: (assetIds) => ({ taken: assetIds.length, duplicates: 0 }),
+        leaves: false,
+        destination: "summer",
+    },
+    {
+        name: "A recycle",
+        view: "repository",
+        act: (actions, assetIds) => actions.recycleAssets({ assetIds }),
+        answer: () => ({}),
+        leaves: true,
+    },
+    {
+        name: "A sort",
+        view: "triage",
+        act: (actions, assetIds) => actions.sortAssets({ assetIds }),
+        answer: (assetIds) => ({ sorted: assetIds.length }),
+        leaves: true,
+    },
+    {
+        name: "A purge or a restore",
+        view: "trashbin",
+        act: async (actions, assetIds) => {
+            await request()
+            actions.assetsLeftView(assetIds)
+        },
+        answer: () => ({}),
+        leaves: true,
+    },
+    {
+        name: "An add to an album",
+        view: "repository",
+        act: (actions, assetIds) =>
+            actions.addAssetsToAlbum({ albumId: "portfolio", assetIds }),
+        answer: (assetIds) => ({ added: assetIds.length }),
+        leaves: false,
+    },
+    {
+        name: "A removal from an album",
+        view: "repository",
+        act: (actions, assetIds) =>
+            actions.removeAssetsFromAlbum({ albumId: "portfolio", assetIds }),
+        answer: () => ({}),
+        leaves: true,
+    },
+    {
+        name: "An add to a Location",
+        view: "repository",
+        act: (actions, assetIds) =>
+            actions.addAssetsToLocation({ locationId: "lisbon", assetIds }),
+        answer: (assetIds) => ({ added: assetIds.length }),
+        leaves: false,
+    },
+    {
+        name: "A removal from a Location",
+        view: "repository",
+        act: (actions, assetIds) =>
+            actions.removeAssetsFromLocation({
+                locationId: "lisbon",
+                assetIds,
+            }),
+        answer: () => ({}),
+        leaves: true,
+    },
+]
+
+for (const { name, view, act, answer, leaves, destination } of ACTIONS) {
+    const taken = ["A", "B"]
+
+    test(`${name} ${destination ? "makes its folder a" : "makes no"} Recent destination`, async () => {
+        const acting = act(actionsIn(view), taken)
+        assert.deepEqual(readRecentDestinations("library"), [])
+        requests.shift()({ data: answer(taken) })
+        await acting
+
+        assert.deepEqual(
+            readRecentDestinations("library"),
+            destination ? [destination] : [],
+        )
+    })
+
+    test(`${name} unpicks the assets it took, one on a page folded away included, and nothing picked meanwhile`, async () => {
+        const assetIds = [...taken, "folded"]
+        assetIds.forEach((id) => selection().select(id))
+
+        const acting = act(actionsIn(view), assetIds)
+        selection().select("D")
+        requests.shift()({ data: answer(assetIds) })
+        await acting
+
+        assert.deepEqual(selection().toArray(), ["D"])
+        assert.deepEqual(
+            painted(),
+            leaves ? ["C", "D selected"] : ["A", "B", "C", "D selected"],
+        )
+    })
+
+    test(`${name} that settles after Select all keeps the all state and its Exclusions`, async () => {
+        taken.forEach((id) => selection().select(id))
+
+        const acting = act(actionsIn(view), taken)
+        selection().selectAll()
+        selection().toggleExclusion("C")
+        requests.shift()({ data: answer(taken) })
+        await acting
+
+        assert.equal(selection().isAll, true)
+        assert.equal(
+            selection().label,
+            `All ${leaves ? 1232 : 1234} but 1 selected`,
+        )
+        assert.deepEqual(
+            painted(),
+            leaves
+                ? ["C excluded", "D selected"]
+                : ["A selected", "B selected", "C excluded", "D selected"],
+        )
+    })
+
+    test(`${name} of an excluded asset alone keeps the all state, and the others' Exclusions`, async () => {
+        selection().selectAll()
+        selection().toggleExclusion("A")
+        selection().toggleExclusion("C")
+
+        const acting = act(actionsIn(view), ["A"])
+        requests.shift()({ data: answer(["A"]) })
+        await acting
+
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), leaves ? ["C"] : ["A", "C"])
+        assert.equal(
+            selection().label,
+            leaves ? "All 1233 but 1 selected" : "All 1234 but 2 selected",
+        )
+    })
+}
+
+test("A move out of the Trash leaves picked the duplicates that stay there, and after Select all changes nothing", async () => {
+    const movePicked = async (meanwhile) => {
+        show("A", "B", "C", "D")
+        selection().reset()
+        const picked = ["A", "B", "C"]
+        picked.forEach((id) => selection().select(id))
+        const moving = actionsIn(Const.views.trashbin).moveAssets({
+            folderId: "summer",
+            assetIds: picked,
+        })
+        meanwhile()
+        requests.shift()({ data: { duplicates: ["C"] } })
+        await moving
+    }
+
+    await movePicked(() => {})
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.deepEqual(painted(), ["C selected", "D"])
+
+    setTotal(1234)
+    await movePicked(() => selection().selectAll())
+    assert.equal(selection().isAll, true)
+    assert.equal(selection().label, "All 1232 selected")
+    assert.deepEqual(painted(), ["C selected", "D selected"])
+})
+
+const searchParams = () => Alpine.store(Const.state.searchParams)
+
+/** The results of `query` are on show, which is also the search last asked for */
+function at(query) {
+    searchParams().merge(Object.fromEntries(new URLSearchParams(query)))
+    searchParams().resultsLanded(query)
+}
+
+/** The two ways to move picked A and B to summer, each with the server's answer once it took both, one or neither */
+const MOVES = [
+    {
+        way: "a drop",
+        move: (actions, assetIds) =>
+            actions.moveAssets({ folderId: "summer", assetIds }),
+        answer: { duplicates: [] },
+        tookOne: { duplicates: ["A"] },
+        tookNone: { duplicates: ["A", "B"] },
+    },
+    {
+        way: "its dialog",
+        move: moveByDialog,
+        answer: { taken: 2, duplicates: 0 },
+        tookOne: { taken: 1, duplicates: 0 },
+        tookNone: { taken: 0, duplicates: 0 },
+    },
+]
+
+for (const { way, move, answer, tookOne, tookNone } of MOVES) {
+    /** Moves A and B, picked over the results of `query`, to summer, `meanwhile` happening before the answer */
+    const moveFrom = async (query, meanwhile = () => {}) => {
+        show("A", "B", "C", "D")
+        explorer = {
+            root: null,
+            trips: "root",
+            summer: "trips",
+            winter: "root",
+        }
+        at(query)
+        selection().reset()
+        selection().select("A")
+        selection().select("B")
+        const moving = move(actionsIn(Const.views.repository), ["A", "B"])
+        meanwhile()
+        requests.shift()({ data: answer })
+        await moving
+        assert.equal(selection().isEmpty, true)
+        return painted()
+    }
+    const STAY = ["A", "B", "C", "D"]
+    const LEFT = ["C", "D"]
+
+    test(`After a move by ${way} the cells leave the results of a folder the destination is outside of, and no others`, async () => {
+        for (const [query, expected] of [
+            ["view=repository", STAY],
+            ["view=repository&albumId=best", STAY],
+            ["view=repository&folderId=root", STAY],
+            ["view=repository&folderId=trips", STAY],
+            ["view=repository&folderId=summer", STAY],
+            ["view=repository&folderId=winter", LEFT],
+            ["view=triage&folderId=trips", STAY],
+            ["view=triage&folderId=winter", LEFT],
+            // One no tree lists, deleted by another account, say
+            ["view=repository&folderId=gone", LEFT],
+        ]) {
+            assert.deepEqual(await moveFrom(query), expected, query)
+        }
+    })
+
+    test(`After a move by ${way} it is the folder viewed once the answer is in that counts, whichever was as the destination was chosen`, async () => {
+        const from = (query, next) => moveFrom(query, () => at(next))
+        const winter = "view=repository&folderId=winter"
+        const summer = "view=repository&folderId=summer"
+
+        assert.deepEqual(await from(winter, summer), STAY)
+        assert.deepEqual(await from(winter, "view=repository"), STAY)
+        assert.deepEqual(await from(summer, winter), LEFT)
+        assert.deepEqual(await from("view=repository", winter), LEFT)
+    })
+
+    test(`After a move by ${way} the folder viewed is that of the results on show, not of a later search that is out or failed`, async () => {
+        const asked = (folderId) => () => searchParams().merge({ folderId })
+        const viewing = (folderId) => `view=repository&folderId=${folderId}`
+
+        assert.deepEqual(
+            await moveFrom(viewing("winter"), asked("summer")),
+            LEFT,
+        )
+        assert.deepEqual(
+            await moveFrom(viewing("summer"), asked("winter")),
+            STAY,
+        )
+    })
+
+    test(`After a move by ${way} the path is the one the destination had as it was chosen, the explorer showing another tab by then`, async () => {
+        const closeTree = () => (explorer = {})
+        const viewing = (folderId) => `view=repository&folderId=${folderId}`
+
+        assert.deepEqual(await moveFrom(viewing("trips"), closeTree), STAY)
+        assert.deepEqual(await moveFrom(viewing("winter"), closeTree), LEFT)
+    })
+
+    test(`A move by ${way} that took neither asset makes no Recent destination, and one that took either does`, async () => {
+        const actions = actionsIn(Const.views.trashbin)
+        for (const [data, expected] of [
+            [tookNone, []],
+            [tookOne, ["summer"]],
+        ]) {
+            const moving = move(actions, ["A", "B"])
+            requests.shift()({ data })
+            await moving
+            assert.deepEqual(readRecentDestinations("library"), expected)
+        }
+    })
+
+    test(`What follows a move by ${way} goes on where the browser keeps no Recent destination`, async () => {
+        const refuse = () => (globalThis.localStorage = refusingStorage())
+        assert.deepEqual(
+            await moveFrom("view=repository&folderId=winter", refuse),
+            LEFT,
+        )
+        assert.deepEqual(countsReloaded, [["A", "B"]])
+    })
+}
+
+test("The folders dropped on are their Library's Recent destinations, the last one first, the root folder as any other, and a failed drop changes nothing", async () => {
+    explorer = { root: null, trips: "root", summer: "trips" }
+    const drop = async (folderId, { answered, repoId } = {}) => {
+        const moving = actionsIn(Const.views.repository, repoId).moveAssets({
+            folderId,
+            assetIds: ["A"],
+        })
+        requests.shift()(answered ?? { data: { duplicates: [] } })
+        await moving
+        return readRecentDestinations(repoId ?? "library")
+    }
+
+    assert.deepEqual(await drop("summer"), ["summer"])
+    assert.deepEqual(await drop("root"), ["root", "summer"])
+    // One the explorer does not list
+    assert.deepEqual(await drop("gone"), ["gone", "root", "summer"])
+    assert.deepEqual(await drop("summer"), ["summer", "gone", "root"])
+
+    const refused = Promise.reject(new Error("The folder is in the Trash"))
+    assert.deepEqual(await drop("trips", { answered: refused }), [
+        "summer",
+        "gone",
+        "root",
+    ])
+
+    assert.deepEqual(await drop("harbor", { repoId: "other" }), ["harbor"])
+    assert.deepEqual(readRecentDestinations("library"), [
+        "summer",
+        "gone",
+        "root",
+    ])
+})
+
+test("A drop on a folder the explorer does not list takes the cells off any other folder's results, and off no others", async () => {
+    for (const [query, expected] of [
+        ["view=repository&folderId=trips", ["B", "C", "D"]],
+        ["view=repository&folderId=summer", ["A", "B", "C", "D"]],
+        ["view=repository", ["A", "B", "C", "D"]],
+    ]) {
+        show("A", "B", "C", "D")
+        at(query)
+        const moving = actionsIn(Const.views.repository).moveAssets({
+            folderId: "summer",
+            assetIds: ["A"],
+        })
+        requests.shift()({ data: { duplicates: [] } })
+        await moving
+        assert.deepEqual(painted(), expected, query)
+    }
+})
+
+test("A move by its dialog that took fewer than were picked unpicks them all, and all their cells leave a folder's results", async () => {
+    at("view=repository&folderId=winter")
+    for (const taken of [1, 0]) {
+        show("A", "B", "C", "D")
+        selection().select("A")
+        selection().select("B")
+        const moving = moveByDialog(actionsIn(Const.views.repository), [
+            "A",
+            "B",
+        ])
+        requests.shift()({ data: { taken, duplicates: 0 } })
+        await moving
+
+        assert.equal(selection().isEmpty, true)
+        assert.deepEqual(painted(), ["C", "D"])
+    }
+})
+
+test("A move by its dialog changes nothing in a grid that holds none of its assets once the answer is in", async () => {
+    for (const view of ["repository", "triage", "trashbin"]) {
+        show("C", "D")
+        selection().select("C")
+        at(`view=${view}&folderId=winter`)
+        const moving = moveByDialog(actionsIn(view), ["A", "B"])
+        requests.shift()({ data: { taken: 2, duplicates: 0 } })
+        await moving
+
+        assert.deepEqual(painted(), ["C selected", "D"])
+        assert.equal(Alpine.store(Const.state.resultsTotal).count, 1234)
+    }
+})
+
+test("An asset whose cells leave the grid leaves the Selection with them, picked or excluded", () => {
+    const { removeAssetsFromGrid } = actionsIn(Const.views.repository)
+    // A twice, as under two Locations
+    show("A", "B", "A", "C", "D")
+    selection().select("A")
+    selection().select("B")
+
+    // As when a correction of its Face takes it out of the Person's results
+    removeAssetsFromGrid(["A"])
+    assert.deepEqual(selection().toArray(), ["B"])
+    assert.equal(selection().label, "1 selected")
+
+    selection().selectAll()
+    selection().toggleExclusion("B")
+    selection().toggleExclusion("C")
+    removeAssetsFromGrid(["B"])
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["C"])
+    assert.equal(selection().label, "All 1232 but 1 selected")
+})

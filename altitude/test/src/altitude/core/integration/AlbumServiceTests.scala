@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.TestContext
+import java.sql.SQLException
 import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ shouldBe, shouldEqual }
@@ -21,7 +22,7 @@ import altitude.core.models.Folder
 import altitude.core.models.Repository
 import altitude.core.util.SearchQuery
 
-@DoNotDiscover class AlbumServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class AlbumServiceTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   private def albumCounts: Map[String, Int] =
     testApp.service.album.getAll.map(album => album.persistedId -> album.numOfAssets).toMap
@@ -382,6 +383,99 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 2
   }
 
+  test("A whole search is added to an album and to a new one, and removed from an album, and no other asset is") {
+
+    /**
+     * Setup:
+     *
+     * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and an album
+     * holding the assets around it: the Exclusion, and one for each filter that misses that filter alone. The search's assets are
+     * added to the album twice, then to a new album, and then removed from the first. Before each, once the search is counted,
+     * one more asset comes to match it.
+     *
+     * Assertions:
+     *
+     * The first add counts three. The second counts one, the asset that came since: the other three are members already. The new
+     * album holds all five matches and nothing else. The removal counts the four matches that were members and leaves the album
+     * the assets it held at the start.
+     *
+     * Edge cases:
+     *
+     * Each is refused beside a description, writing nothing, so no new album either. The Exclusion and the assets that miss a
+     * filter keep the memberships they had (`NarrowedSearch.run`).
+     */
+    val albums = testApp.service.album
+    val search = new NarrowedSearch()
+    val album: Album = albums.add("album")
+    albums.addAssets(album.persistedId, search.left)
+
+    search.run(albums.addMatching(album.persistedId, _, _)) shouldBe 3
+    search.run(albums.addMatching(album.persistedId, _, _)) shouldBe 1
+    albums.getAssetIds(album.persistedId) shouldBe search.matches ++ search.left
+
+    val (created, added) = search.run(albums.addMatchingToNewAlbum("new", _, _))
+    added shouldBe 5
+    albums.getAssetIds(created.persistedId) shouldBe search.matches
+
+    search.run(albums.removeMatching(album.persistedId, _, _)) shouldBe 4
+    albums.getAssetIds(album.persistedId) shouldBe search.left
+  }
+
+  test("An add of a whole search to a new album that fails leaves no album") {
+
+    /**
+     * Setup:
+     *
+     * Two assets. Both are added to a new album while the database refuses one of the two memberships.
+     *
+     * Assertions:
+     *
+     * The add fails and there is no album: the new one went with the add.
+     */
+    val List(asset, refused) = List.fill(2)(testContext.insertAsset())
+    val allowAdding = refuse("INSERT", "album_asset", refused.persistedId)
+
+    try
+      intercept[SQLException](testApp.service.album.addMatchingToNewAlbum("new", new SearchQuery(params = BROWSE), None))
+    finally allowAdding()
+
+    testApp.service.album.getAll shouldBe Nil
+  }
+
+  test("Album memberships over a whole search wait for the tree's turn, holding no row, and read their matches after it") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets, an album holding neither and one holding both. While a folder delete holds the tree's turn, the
+     * whole of Browse is added to the first album, added to a new one and removed from the second, each in a transaction of its
+     * own. While the three wait, one of the two assets is recycled by its ID, and a third asset comes to Browse and to the second
+     * album (`whileTheTreeIsHeld`).
+     *
+     * Assertions:
+     *
+     * The recycle ends without waiting, so none of the three holds the asset's row while it waits for its turn. Once each has the
+     * turn it counts two, the assets in Browse then, the one that came while it waited among them: the first and the new album
+     * hold those two alone, and the second none.
+     */
+    val albums = testApp.service.album
+    val List(recycled, other) = List.fill(2)(testContext.insertAsset())
+    val List(filled, emptied) = List("filled", "emptied").map(albums.add)
+    albums.addAssets(emptied.persistedId, Set(recycled.persistedId, other.persistedId))
+    val browse = new SearchQuery(params = BROWSE)
+
+    val arrived =
+      whileTheTreeIsHeld(recycled, arriving = asset => albums.addAssets(emptied.persistedId, Set(asset.persistedId)): Unit)(
+        () => (albums.addMatching(filled.persistedId, browse, None) shouldBe 2): Unit,
+        () => (albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 2): Unit,
+        () => (albums.removeMatching(emptied.persistedId, browse, None) shouldBe 2): Unit
+      )
+
+    val inBrowse = Set(other.persistedId, arrived.persistedId)
+    albums.getAll.map(album => album.name -> albums.getAssetIds(album.persistedId)).toMap shouldBe
+      Map("filled" -> inBrowse, "new" -> inBrowse, "emptied" -> Set.empty)
+  }
+
   test("Recycled and unknown assets are not added to an album") {
 
     /**
@@ -508,6 +602,37 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set()
     albumCounts(album.persistedId) shouldEqual 0
     searchAlbum(album) shouldEqual Set()
+  }
+
+  test("A removal from an album holds the assets it names, so a recycle of one waits for it") {
+
+    /**
+     * Setup:
+     *
+     * An album holding one of two imported assets. A removal of both from the album holds its transaction open until a recycle of
+     * the one the album does not hold waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * The recycle waits, though the removal deletes no membership of its asset: the removal holds the assets themselves. Both
+     * then succeed, the album empty and the asset in the Trash.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL the two delete the memberships of an album's asset each in an order of its own, so where one did not wait for
+     * the other at the assets, each could hold a membership the other deletes next: a deadlock.
+     */
+    val album: Album = testApp.service.album.add("album")
+    val (member, other) = (testContext.persistAsset(), testContext.persistAsset())
+    testApp.service.album.addAssets(album.persistedId, Set(member.persistedId))
+
+    contend(
+      first = testApp.service.album.removeAssets(album.persistedId, Set(member.persistedId, other.persistedId)): Unit,
+      second = testApp.service.library.recycleAssets(Set(other.persistedId)): Unit
+    )
+
+    testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set()
+    inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
   test("A selection larger than a statement's parameter limit is added to and removed from an album", Slow) {

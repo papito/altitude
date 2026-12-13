@@ -7,6 +7,7 @@ import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.FieldConst
 import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.DescribedPart
@@ -150,6 +151,45 @@ import altitude.core.util.TriageSubset
       copy.takenRange shouldBe Some(taken)
       copy.importedRange shouldBe Some(imported)
     }
+  }
+
+  test("Every copy of a search keeps the assets it leaves out, which its text only counts") {
+
+    /**
+     * Setup:
+     *
+     * A plain query, and a query that leaves two assets out, copied each way a query is copied. Also a query of a folder in
+     * Triage, copied with an asset to leave out.
+     *
+     * Assertions:
+     *
+     * The plain query leaves nothing out. Every copy of the second leaves the same two out, and its text, which log lines hold,
+     * says how many and names neither. The copy of the third leaves its asset out and keeps the folder and the view.
+     */
+    new SearchQuery().exceptIds shouldBe Set.empty
+
+    val query = new SearchQuery(exceptIds = Set("asset-1", "asset-2"))
+    val copies = List(
+      query,
+      query.withFolderIds(Set("f1")),
+      query.add_metadata_filter("field-1" -> "beach"),
+      query.add("is_recycled" -> false),
+      query.withTextProbeLimit(1),
+      query.withoutTotal,
+      query.undescribed,
+      query.paged(rpp = 10, cursor = None)
+    )
+
+    for (copy <- copies) withClue(copy) {
+      copy.exceptIds shouldBe Set("asset-1", "asset-2")
+      copy.toString.contains("exceptIds=2,") shouldBe true
+      copy.toString.contains("asset-") shouldBe false
+    }
+
+    val narrowed = new SearchQuery(folderIds = Set("f1"), params = SearchQuery.TRIAGE_VIEW).withExceptIds(Set("asset-1"))
+    narrowed.exceptIds shouldBe Set("asset-1")
+    narrowed.folderIds shouldBe Set("f1")
+    narrowed.isTriageView shouldBe true
   }
 
   test("A cursor's fingerprint tells apart the people match and each date range") {
@@ -375,5 +415,42 @@ import altitude.core.util.TriageSubset
     TriageSubset.ofMask(TriageSubset.UnknownPeople.bit | TriageSubset.NoLocation.bit) shouldBe
       List(TriageSubset.NoLocation, TriageSubset.UnknownPeople)
     TriageSubset.ofMask(15) shouldBe TriageSubset.values.toList
+  }
+
+  test("Every Batch op on a whole search reads back from its API value, and any other value names none") {
+
+    /**
+     * Setup:
+     *
+     * Every Batch op on a whole search, and values no op has.
+     *
+     * Assertions:
+     *
+     * Each op's API value reads back as that op, so no two share one. A value no op has names none.
+     *
+     * Edge cases:
+     *
+     * An empty value, an op's value in another case, and Curate Selected, which takes picked assets alone, name none.
+     */
+    for (op <- BatchOp.values) withClue(op)(BatchOp.fromApiValue(op.apiValue) shouldBe Some(op))
+
+    for (value <- List("", "moves", "Move", "curate")) withClue(s"[$value]")(BatchOp.fromApiValue(value) shouldBe None)
+  }
+
+  test("A Batch op's submit URL is its route's path in the Library given") {
+
+    /**
+     * Setup:
+     *
+     * The Batch ops on a whole search, and a Library's ID.
+     *
+     * Assertions:
+     *
+     * An op's submit URL is its route's path with the ID in the place of the Library, for an op of the shared dialog and for one
+     * with a dialog of its own, and no op's URL has a path parameter left.
+     */
+    BatchOp.RemoveFromAlbum.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/remove-from-album"
+    BatchOp.AddToLocation.submitUrl("library-1") shouldBe "/htmx/location/r/library-1/assets"
+    for (op <- BatchOp.values) withClue(op)(op.submitUrl("library-1").contains(":") shouldBe false)
   }
 }

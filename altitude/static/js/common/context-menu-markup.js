@@ -215,7 +215,7 @@ export function buildChoiceMenuCtrl(hostEl) {
         const label = `${name}: ${checkedEl?.title || checkedEl?.textContent.trim() || ""}`
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
-        btnEl.append(_buildChoice(checkedEl), _buildChoiceCaret())
+        btnEl.append(_buildChoice(checkedEl), _buildCaret())
     } else {
         const iconEl = document.createElement("i")
         iconEl.className = hostEl.dataset.choiceMenuIcon
@@ -226,12 +226,7 @@ export function buildChoiceMenuCtrl(hostEl) {
         if (checkedEl?.title) {
             btnEl.title = checkedEl.title
         }
-        btnEl.append(
-            iconEl,
-            nameEl,
-            _buildChoice(checkedEl),
-            _buildChoiceCaret(),
-        )
+        btnEl.append(iconEl, nameEl, _buildChoice(checkedEl), _buildCaret())
     }
 
     const panelEl = _buildPanel({ panelId })
@@ -270,9 +265,9 @@ function _buildChoice(checkedEl) {
     return choiceEl
 }
 
-function _buildChoiceCaret() {
+function _buildCaret() {
     const caretEl = document.createElement("i")
-    caretEl.className = "fas fa-caret-down choice-caret"
+    caretEl.className = "fas fa-caret-down menu-caret"
     caretEl.setAttribute("aria-hidden", "true")
     return caretEl
 }

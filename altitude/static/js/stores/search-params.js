@@ -431,9 +431,35 @@ export function serializeSearchParams(params, overrides = {}) {
     return query.toString()
 }
 
+/**
+ * The search `query` asked the results route for, as its results' total counts it: each parameter by
+ * name, its value a text. On the map the map area narrows the crowded-pin panel alone, the results
+ * behind it counting the whole search, so it is left out there; on the grid it narrows the results and
+ * stays.
+ */
+function shownParamsOf(query) {
+    const params = Object.fromEntries(new URLSearchParams(query))
+
+    if (params.layout === Const.search.layout.map) {
+        delete params.bbox
+    }
+
+    return params
+}
+
+/** Each parameter by name, from texts such as `shownParamsOf` answers: one they say nothing of is its default */
+function paramsOf(texts) {
+    return Object.fromEntries(
+        PARAM_NAMES.map((name) => [name, normalize(name, texts[name])]),
+    )
+}
+
 export function createSearchParamsStore() {
     return {
         ...DEFAULTS,
+
+        // What `shownParams` answers, none until the first results land
+        shown: {},
 
         /**
          * The browser URL is authoritative exactly once, on page load; after that the store is. A
@@ -524,11 +550,6 @@ export function createSearchParamsStore() {
             return oneIdOf(this.personId)
         },
 
-        /** None for a search of several Locations, which the batch ops can remove a selection from none of */
-        viewedLocationId() {
-            return oneIdOf(this.locationId)
-        },
-
         /** A described search is on the grid, whatever layout the store keeps for the search after it */
         showsMap() {
             return (
@@ -555,13 +576,54 @@ export function createSearchParamsStore() {
         },
 
         /**
-         * This search as the results count it, for what acts on everything the total counts (the
-         * sort of a whole Triage search). On the map the map area narrows the crowded-pin panel
-         * alone, the results behind it counting the whole search, so it is left out there; on the
-         * grid it narrows the results and stays.
+         * The results of the search `query` asked for are on show from now on. The results hydrator
+         * says so as it sets their total (`fragments/search-results.js`), with the query their
+         * fragment carries, since by then the store may describe a newer search.
          */
-        countedQueryString() {
-            return this.toQueryString(this.showsMap() ? { bbox: null } : {})
+        resultsLanded(query) {
+            this.shown = shownParamsOf(query)
+        },
+
+        /**
+         * The search whose results are on show, as their total counts it, for what acts on everything
+         * the total counts (a Batch op's confirmation dialog) and a request whose body holds its
+         * parameters. The rest of the store is the search last asked for: the same one, but while a
+         * newer search is in flight and after one that failed.
+         */
+        shownParams() {
+            return { ...this.shown }
+        },
+
+        /**
+         * Whether the results on show are those of `search`, which `shownParams` answered earlier: the same
+         * search always has its parameters in the same order
+         */
+        shows(search) {
+            return JSON.stringify(search) === JSON.stringify(this.shown)
+        },
+
+        /**
+         * Makes the search whose results are on show the store's again, where it holds another: one that
+         * failed, once none is in flight. What the two do not differ in stays as the store has it, the area
+         * of an open crowded-pin panel among it, since the total behind the panel counts the whole search.
+         */
+        returnToShown() {
+            const shown = paramsOf(this.shown)
+            const asked = paramsOf(shownParamsOf(this.toQueryString()))
+
+            if (PARAM_NAMES.some((name) => shown[name] !== asked[name])) {
+                Object.assign(this, shown)
+            }
+        },
+
+        /** The album the results on show are of, which the batch ops take the Selection out of; null for any other results */
+        shownAlbumId() {
+            return this.shown.albumId ?? null
+        },
+
+        /** As `shownAlbumId`, the Location. None for a search of several, which the batch ops can take it out of none of */
+        shownLocationId() {
+            return oneIdOf(this.shown.locationId)
         },
 
         /**

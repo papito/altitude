@@ -184,8 +184,10 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
    count: "Holiday (triage) (12)". Triage marks them by the icon's accent alone. Generated text, so the name element's
    text, which the dialogs and snackbars read, stays the name; its alternative is empty, since the row already ends
    with the glossary's term for screen readers (`js/common/triaged-row.js`). The child combinator keeps a marker to its
-   own row's name, never a folder's or a Category's below it */
-:where(body.index) main:has(> #content.repository) [data-is-triaged] > .controls :is(.folder-name, .location-name)::after {
+   own row's name, never a folder's or a Category's below it. The label is a row's in the dialog a move's folder is chosen
+   in (htmx/move_to_folder_dialog), or a Recent destination over its tree, where no icon marks them, and where a long name
+   is cut and the marker after it is not */
+:where(body.index) main:has(> #content.repository) :is([data-is-triaged] > .controls :is(.folder-name, .location-name, label), .recents [data-is-triaged])::after {
   content: " (triage)" / "";
   color: var(--theme-neutral-3);
   font-size: var(--font-size-small);

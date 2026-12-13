@@ -5,7 +5,6 @@ import {
     dragged,
     dragMoveListener,
     dropzoneListeners,
-    isBatchMoverElement,
     setFixedPositionWhileDragging,
 } from "./helpers.js"
 
@@ -24,7 +23,7 @@ const ghostImageInlineSizes = new WeakMap()
 export function bindAssetDragDrop({ dispatch, toTrash }) {
     const assetDraggable = interact("#assets .drag-drop")
 
-    // A Shift-drag is an additive box selection (box-selection.js), so no asset drag starts with Shift
+    // A Shift-drag is a box selection, whatever is held with it (box-selection.js), so no asset drag starts with Shift
     assetDraggable.actionChecker((pointer, event, action) =>
         pointer.shiftKey ? null : action,
     )
@@ -45,26 +44,16 @@ export function bindAssetDragDrop({ dispatch, toTrash }) {
     }
 
     interact("#trash").dropzone({
-        accept: "#assets .drag-drop, .batch-ops .drag-drop",
+        accept: "#assets .drag-drop",
         overlap: 0.2,
 
         ...dropzoneListeners((event) => {
-            const draggableElement = event.relatedTarget
-            const trashedAssetId = draggableElement.getAttribute(
+            const assetId = event.relatedTarget.getAttribute(
                 Const.attributes.assetId,
             )
 
-            const isBatchMover = isBatchMoverElement(draggableElement)
-
-            if (trashedAssetId) {
-                console.debug(`Trashed asset ${trashedAssetId}`)
-                dispatch(Const.events.assetTrashed, { assetId: trashedAssetId })
-            }
-
-            if (isBatchMover) {
-                console.debug("Batch recycling assets")
-                dispatch(Const.events.batchAssetsRecycled)
-            }
+            console.debug(`Trashed asset ${assetId}`)
+            dispatch(Const.events.assetTrashed, { assetId })
         }),
     })
 }
@@ -115,14 +104,6 @@ function onDragStart(event) {
     target.classList.add("dragging")
 
     if (!selectedAssetsStore.isEmpty && selectedAssetsStore.contains(assetId)) {
-        const checkmark = target.querySelector(".checkmark")
-
-        if (checkmark) {
-            checkmark.style.display = "none"
-            const cloneCheckmark = clone.querySelector(".checkmark")
-            cloneCheckmark.style.display = "flex"
-        }
-
         const countBadge = document.createElement("div")
         target.appendChild(countBadge)
 
@@ -137,7 +118,7 @@ function onDragStart(event) {
         countBadge.style.width = `${imgRect.width}px`
         countBadge.style.height = `${imgRect.height}px`
         countBadge.className = "drag-count-badge"
-        countBadge.textContent = selectedAssetsStore.size
+        countBadge.textContent = selectedAssetsStore.countLabel
 
         selectedAssetsStore.setDragging(true)
 
@@ -149,7 +130,6 @@ function onDragStart(event) {
 function onDragEnd(event) {
     const target = event.target
 
-    const assetId = event.target.getAttribute(Const.attributes.assetId)
     const imgElement = target.querySelector("img")
 
     imgElement.style.opacity = "1"
@@ -169,16 +149,8 @@ function onDragEnd(event) {
     imgElement.style.height = inlineSize?.height ?? ""
     ghostImageInlineSizes.delete(imgElement)
 
-    const checkmark = target.querySelector(".checkmark")
-    if (checkmark) {
-        checkmark.style.display = "block"
-    }
-
-    const selectedAssetsStore = Alpine.store(Const.state.selectedAssets)
-
-    if (selectedAssetsStore.contains(assetId)) {
-        selectedAssetsStore.setDragging(false)
-    }
+    // Whatever the Selection is by now: an earlier action can have unpicked the dragged asset meanwhile
+    Alpine.store(Const.state.selectedAssets).setDragging(false)
 
     target.classList.remove("dragging")
 

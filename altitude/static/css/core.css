@@ -28,6 +28,8 @@
     --border-dashed: var(--border-heavy-width) dashed;
     /* A ghost cell's edge, where a cell would be */
     --border-hairline-dashed: 1px dashed;
+    /* The line under the title of a dialog that confirms a Batch op */
+    --border-hairline-dotted: 1px dotted;
     --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
     --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
     /* The hairline between two nav cells */
@@ -1396,12 +1398,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
-/* A choice menu's trigger: the menu's name dimmed before the current choice, and a caret after it */
+/* A choice menu's trigger: the menu's name dimmed before the current choice */
 .choice-menu-ctrl .choice-name {
     color: hsl(from currentColor h s l / 0.6);
 }
 
-.choice-menu-ctrl .choice-caret {
+/* The caret after the label of a menu's trigger: a choice menu's, and the Move to menu's in the Batch ops bar */
+.menu-caret {
     margin-left: var(--space-3);
     color: hsl(from currentColor h s l / 0.6);
 }
@@ -1673,6 +1676,16 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding: var(--modal-content-padding);
 }
 
+/* A dialog whose buttons stand on a band of their own, after its body. The body's padding is the only room around it: the
+   same under the title's line as over the band, and at the bottom of a dialog with no button. The band has no margin */
+#modalContent:has(.dialog-body) {
+    padding: 0;
+}
+
+.dialog-body {
+    padding: var(--modal-content-padding);
+}
+
 .modal-box {
     display: grid;
     grid-template-rows: var(--modal-toolbar-height) auto;
@@ -1737,6 +1750,19 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     font-size: var(--font-size-medium);
     font-weight: var(--font-weight-bold);
     text-transform: capitalize;
+}
+
+/* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,
+   so nothing moves as it comes */
+#modalContainer .busy {
+    visibility: hidden;
+    padding: 0 var(--space-5);
+    color: var(--theme-neutral-3);
+}
+
+#modalContainer:has([aria-busy="true"]) .busy {
+    visibility: visible;
+    transition: visibility 0s 1s;
 }
 
 /* The badge after Asset detail's title on an edited asset, drawn like the snackbar's count */
@@ -1916,39 +1942,6 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 
     @starting-style {
         #popoverDialog:popover-open {
-            opacity: 0;
-        }
-    }
-}
-
-/* A manual popover centered above the element named --tooltip-anchor, flipped below when the top has no room. Its inset
-   and margins replace the UA popover's, which would pin it to the viewport. No exit fade: it hides at a press that may
-   remove its anchor a tick later, and a fading box with no anchor would sit at the viewport's corner */
-#tooltip {
-    inset: auto;
-    position-anchor: --tooltip-anchor;
-    position-area: top;
-    margin-block: 0 var(--space-2);
-    margin-inline: var(--viewport-gap);
-    position-try-fallbacks: flip-block;
-    padding: var(--space-2) var(--space-3);
-    border: var(--border-hairline) var(--popover-border-color);
-    border-radius: var(--radius);
-    color: inherit;
-    background: var(--popover-background-color);
-    backdrop-filter: var(--popover-backdrop-filter);
-    box-shadow: var(--sheen-shadow), var(--float-shadow);
-    font-size: var(--font-size-small);
-    pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    #tooltip {
-        transition: opacity 150ms ease-out;
-    }
-
-    @starting-style {
-        #tooltip:popover-open {
             opacity: 0;
         }
     }

@@ -5,6 +5,8 @@ import org.scalatest.Suites
 import altitude.core.unit.ApiValidatorTests
 import altitude.core.unit.AppStartTests
 import altitude.core.unit.BaseControllerTests
+import altitude.core.unit.BatchConfirmDialogTests
+import altitude.core.unit.BatchOpFormTests
 import altitude.core.unit.CaptureDateResolverTests
 import altitude.core.unit.ClearDbTests
 import altitude.core.unit.ContentSignerTests
@@ -29,6 +31,7 @@ import altitude.core.unit.ImportStatusWsActorTests
 import altitude.core.unit.LauncherTests
 import altitude.core.unit.LogSettingsTests
 import altitude.core.unit.ModelDownloaderTests
+import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
 import altitude.core.unit.NaturalOrderTests
@@ -80,9 +83,12 @@ abstract class AllUnitTestSuites
     new DataScrubberTests,
     new SearchQueryModelTests,
     new SearchRequestParserTests,
+    new BatchOpFormTests,
     new PersonModelTests,
     new SessionControllerTests,
     new BaseControllerTests,
+    new BatchConfirmDialogTests,
+    new MoveToFolderDialogTests,
     new UrlServiceTests,
     new UtilTests,
     new NaturalOrderTests,

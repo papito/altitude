@@ -60,8 +60,10 @@ export function registerFolderListeners(app) {
     document.body.addEventListener(Const.events.folderAdded, async (event) => {
         await reloadFolderTree(app.context.getRepoId())
 
-        // Expand the parent so the newly added folder is visible; `expand()` ignores root
-        Folder.find(event.detail.parentId)?.expand()
+        // Expand the parent and every branch above it so the newly added folder is visible; `expand()` ignores root. A move
+        // can add one under collapsed branches, since its dialog has a tree of its own
+        const parentPath = Folder.find(event.detail.parentId)?.path() ?? []
+        parentPath.forEach((id) => Folder.find(id).expand())
 
         // In Browse, a name a Triaged folder holds adds nothing: that folder enters Browse instead
         if (event.detail.adopted) {

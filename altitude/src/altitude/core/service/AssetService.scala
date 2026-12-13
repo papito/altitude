@@ -270,9 +270,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getAssetsToRecycle(assetIds)
     }
 
-  def getAssetsToMove(assetIds: Set[String]): List[Asset] =
+  def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToMove(assetIds)
+      dao.getAssetsToMove(assetIds, isRecycled)
     }
 
   def getAssetsToSort(assetIds: Set[String]): List[Asset] =
@@ -285,9 +285,19 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getAssetsToRestore(assetIds)
     }
 
-  def getAssetsToPurge(assetIds: Option[Set[String]]): List[Asset] =
+  def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime] = None): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToPurge(assetIds)
+      dao.getAssetsToPurge(assetIds, recycledUpTo)
+    }
+
+  def getLatestRecycle: Option[java.time.LocalDateTime] =
+    txManager.asReadOnly {
+      dao.getLatestRecycle
+    }
+
+  def getIdsInTrash(assetIds: Set[String]): Set[String] =
+    txManager.asReadOnly {
+      dao.getIdsInTrash(assetIds)
     }
 
   def getIdsInFolders(folderIds: Set[String]): Set[String] =

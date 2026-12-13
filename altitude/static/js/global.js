@@ -10,6 +10,13 @@
  * dialog; the map's crowded-pin panel. With none open, Escape is broadcast for inline edits to cancel.
  * An open select picker keeps its Escape.
  *
+ * Ctrl/Cmd+A is Select all, as the button beside the results' total, and clears the Exclusions when
+ * there are any; with everything selected already, and while held, it does nothing more. It is the
+ * browser's in a text field, with a dialog, a menu or a panel open over the page, and where the page
+ * has nothing to select: no such button (the results of a description, an account with no Batch op, a
+ * page with no grid) or no match. The page's listener tells, by cancelling the event that asks for
+ * it (`listeners/assets.js`), so this module reads no store that a page may not have.
+ *
  * In Asset detail, outside text fields and while the Edit panel's warning is closed: the arrows step
  * between assets and Space plays or pauses a Video, except where focus takes them itself (the player's
  * sliders, the Detail and Edit panels, the Crop tool); `m` Detail panel, `p` Face highlights, `f`
@@ -31,11 +38,16 @@ import {
     isCropToolOpen,
     isLeaveDialogOpen,
 } from "./common/edit-keys.js"
-import { closeModal, getActiveModalHost, ModalHost } from "./common/modal.js"
+import {
+    closeModal,
+    getActiveModalHost,
+    isModalActiveOrOpening,
+    ModalHost,
+} from "./common/modal.js"
 import { isTextEditingTarget } from "./common/text-editing.js"
 import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
-import { closeMapPanel } from "./map/map-panel.js"
+import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 document.addEventListener("click", (event) => {
@@ -79,6 +91,23 @@ document.addEventListener("keydown", (event) => {
         document.body.dispatchEvent(
             new CustomEvent(Const.events.escapeKeyPressed, { bubbles: true }),
         )
+        return
+    }
+
+    if (
+        isModifiedKey(event, "a", { repeats: true }) &&
+        !isTextEditingTarget(event.target) &&
+        !isSomethingOpen()
+    ) {
+        const request = new CustomEvent(Const.events.selectAllRequested, {
+            cancelable: true,
+            detail: { repeat: event.repeat },
+        })
+        document.body.dispatchEvent(request)
+
+        if (request.defaultPrevented) {
+            event.preventDefault()
+        }
         return
     }
 
@@ -193,10 +222,23 @@ function announceShowOriginal(held) {
     )
 }
 
-function isModifiedKey(event, key, { shift = false } = {}) {
+/**
+ * Whether a dialog, a menu or a panel is open over the page. Every menu, panel and combobox's listbox is
+ * a popover, as is a stack of messages, which leaves the page its keys
+ */
+function isSomethingOpen() {
+    return (
+        isModalActiveOrOpening() ||
+        isMapPanelOpen() ||
+        document.querySelector(":popover-open:not(.snackbar-stack)") !== null
+    )
+}
+
+/** With `repeats` the repeats of a held key count too */
+function isModifiedKey(event, key, { shift = false, repeats = false } = {}) {
     return (
         event.key.toLowerCase() === key &&
-        !event.repeat &&
+        (repeats || !event.repeat) &&
         (event.ctrlKey || event.metaKey) &&
         !event.altKey &&
         event.shiftKey === shift

@@ -62,22 +62,25 @@
     border-top: var(--border-double) var(--theme-secondary);
 }
 
-#rootFolderList .folder i {
+/* From here to the branch's button the rules also draw the rows of the dialog a move's folder is chosen in
+   (htmx/move_to_folder_dialog), which have the explorer's classes. Not the colors after it: the accent is the chosen folder's
+   alone there */
+:is(#rootFolderList, #moveToFolder) .folder i {
     font-size: var(--font-size-medium);
 }
 
-#rootFolderList .folder.root i {
+:is(#rootFolderList, #moveToFolder) .folder.root i {
     color: var(--theme-neutral-3);
 }
 
-#rootFolderList .folder:not(.root) i {
+:is(#rootFolderList, #moveToFolder) .folder:not(.root) i {
     color: var(--theme-neutral-4);
 }
 
 /* A real button (Enter/Space work, no page jump) that looks like the bare icon. Unlike the ⋯ trigger
    it keeps the focus ring: focus lands here from the keyboard and after a collapse hides the focused
    control */
-#rootFolderList .folder .expand-ctrl {
+:is(#rootFolderList, #moveToFolder) .folder .expand-ctrl {
     display: grid;
     place-items: center;
     padding: 0;

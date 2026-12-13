@@ -201,7 +201,9 @@ test("a new or a changed description takes the Similarity sort, which goes with 
     assert.equal(narrowed.sort, "filename0")
 
     // Another description opens most alike first again
-    const changed = applySearchFilters(narrowed, { describe: "a man in a suit" })
+    const changed = applySearchFilters(narrowed, {
+        describe: "a man in a suit",
+    })
     assert.equal(changed.sort, "similarity")
 
     // With the description gone the Similarity sort is no sort; a column sort stays
@@ -315,18 +317,28 @@ test("the store seeds, replaces and clears a description, and says where the res
     assert.equal(store.toQueryString(), "view=repository&q=sunset&layout=map")
 })
 
-test("what acts on everything the results count asks without the map area on the map, and with it on the grid", () => {
+/** The store once the results of the search `query` asks for are on show, as a page load leaves it */
+function showing(query) {
     const store = createSearchParamsStore()
-    store.seedFromLocation(
-        "?view=triage&folderId=trips&bbox=1,2,3,4&layout=map&sort=filename0&groupBy=sequence",
+    store.seedFromLocation(`?${query}`)
+    store.resultsLanded(store.toQueryString())
+    return store
+}
+
+test("what acts on everything the results count asks without the map area on the map, and with it on the grid", () => {
+    const store = showing(
+        "view=triage&folderId=trips&bbox=1,2,3,4&layout=map&sort=filename0&groupBy=sequence",
     )
 
     // The map's total is the whole search's: the area narrows the crowded-pin panel alone
     assert.equal(store.showsMap(), true)
-    assert.equal(
-        store.countedQueryString(),
-        "view=triage&folderId=trips&layout=map&sort=filename0&groupBy=sequence",
-    )
+    assert.deepEqual(store.shownParams(), {
+        view: "triage",
+        folderId: "trips",
+        layout: "map",
+        sort: "filename0",
+        groupBy: "sequence",
+    })
 
     // The search itself keeps the area, for the panel and the bookmarkable URL
     assert.equal(store.bbox, "1,2,3,4")
@@ -334,7 +346,8 @@ test("what acts on everything the results count asks without the map area on the
 
     // "Show only these in the grid": the area narrows the grid's results, and so what is counted
     store.merge({ layout: "grid" })
-    assert.deepEqual(sent(store.countedQueryString()), {
+    store.resultsLanded(store.toQueryString())
+    assert.deepEqual(store.shownParams(), {
         view: "triage",
         folderId: "trips",
         bbox: "1,2,3,4",
@@ -344,7 +357,90 @@ test("what acts on everything the results count asks without the map area on the
 
     // With no area the two are one search
     store.merge({ bbox: null, layout: "map" })
-    assert.equal(store.countedQueryString(), store.toQueryString())
+    store.resultsLanded(store.toQueryString())
+    assert.deepEqual(store.shownParams(), sent(store.toQueryString()))
+})
+
+test("the parameters of the search on show are texts, with the view always among them and nothing that is not set", () => {
+    // The view is sent though it is the default; every other default is left to the server
+    assert.deepEqual(showing("").shownParams(), { view: "repository" })
+
+    // As typed, whatever it holds, and a number as a text
+    const store = showing(
+        "view=repository&rpp=50&triaged=true&q=" +
+            encodeURIComponent('"harbor <dawn>" & -dusk + 100%'),
+    )
+    assert.deepEqual(store.shownParams(), {
+        view: "repository",
+        q: '"harbor <dawn>" & -dusk + 100%',
+        triaged: "true",
+        rpp: "50",
+    })
+
+    // Several people are one text, as the search request sends them
+    store.replaceFilters({ personId: "alice,bob", peopleMatch: "any" })
+    store.resultsLanded(store.toQueryString())
+    assert.equal(store.shownParams().personId, "alice,bob")
+    assert.equal(store.shownParams().peopleMatch, "any")
+})
+
+test("the search on show is the one whose results are, through a newer one in flight, failed or not asked for", () => {
+    // No results yet, so none is on show
+    const loading = createSearchParamsStore()
+    loading.seedFromLocation("?view=triage&folderId=trips")
+    assert.deepEqual(loading.shownParams(), {})
+
+    const store = showing("view=triage&folderId=trips&sort=filename0")
+    const trips = { view: "triage", folderId: "trips", sort: "filename0" }
+
+    // A search is in flight; one that fails brings nothing, and leaves it so
+    store.merge({ subset: "noLocation" })
+    const second = store.toQueryString()
+    assert.deepEqual(store.shownParams(), trips)
+
+    // Its results land while the store already describes a third: what is on show is the second's
+    store.merge({ personId: "ann" })
+    store.resultsLanded(second)
+    assert.equal(store.personId, "ann")
+    assert.deepEqual(store.shownParams(), {
+        view: "triage",
+        subset: "noLocation",
+        sort: "filename0",
+    })
+
+    // What a caller adds to the answer stays its own
+    store.shownParams().op = "sort"
+    assert.equal("op" in store.shownParams(), false)
+})
+
+test("a search that failed gives way to the one whose results are on show, whole, and any other search stays as it is", () => {
+    const url =
+        "view=repository&folderId=trips&personId=ann%2Cbob&peopleMatch=any&takenFrom=2024-06-01&q=beach" +
+        "&triaged=true&sort=filename0&groupBy=dateTaken&groupDirection=asc&rpp=100"
+    const store = showing(url)
+    const before = store.snapshot()
+
+    // Nothing was asked for since
+    store.returnToShown()
+    assert.deepEqual(store.snapshot(), before)
+
+    // One that failed changed the place, the filters, the sort and the layout
+    store.merge({ albumId: "best" })
+    store.merge({ sort: "filename1", layout: "map" })
+    store.returnToShown()
+    assert.deepEqual(store.snapshot(), before)
+    assert.equal(store.toQueryString(), url)
+
+    // The map area of an open crowded-pin panel narrows the panel alone, so it is no other search
+    const onMap = showing("view=repository&layout=map")
+    onMap.merge({ bbox: "1,2,3,4" })
+    onMap.returnToShown()
+    assert.equal(onMap.bbox, "1,2,3,4")
+
+    // Nor is the layout kept for the search after a description, which is on the grid
+    const described = showing("view=repository&describe=a+cactus&layout=map")
+    described.returnToShown()
+    assert.equal(described.layout, "map")
 })
 
 test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {

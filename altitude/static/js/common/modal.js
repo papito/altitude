@@ -4,7 +4,8 @@
  * and `x-trap.inert` to it. Decided here: one host is active at a time; a close guard may hold a
  * host's close; only one of the general and popover hosts holds a fragment, so two dialogs never
  * share an ID; focus on open and close; and open identities, so a slow response or async work for
- * a dismissed open never touches the modal.
+ * a dismissed open never touches the modal, nor one for an open whose request says that what it was
+ * asked for has changed (`isStale`).
  *
  * The popover dialog is a native `<dialog popover="auto">`, unscrimmed and untrapped, anchored by
  * CSS to the control its request names. The browser owns its visibility and light dismiss; Tab out
@@ -63,6 +64,9 @@ let activatingOpenId = null
 // its navigation starts from
 let openSource = null
 
+// `isStale` of the request that loaded the displayed fragment, where it has one (`isOpenStale`)
+let openIsStale = null
+
 export function createModalStore() {
     return {
         activeHost: null,
@@ -116,6 +120,23 @@ export function isModalOpenActive(openId) {
 }
 
 /**
+ * Calls `callback` once, when the open `openId` has closed or given way to another, however that came
+ * about. Every close and open changes the store, which is what this watches
+ */
+export function onModalClosed(openId, callback) {
+    const stop = Alpine.watch(
+        () => isModalOpenActive(openId),
+        (isActive, wasActive) => {
+            // Alpine calls back whenever what the answer read changes, the same answer included
+            if (wasActive && !isActive) {
+                stop()
+                callback()
+            }
+        },
+    )
+}
+
+/**
  * The active host's container when it traps focus, which hides the rest of the page from assistive
  * technology; null for none or the popover dialog.
  */
@@ -158,6 +179,7 @@ export function openModal({
             opener: pendingOpen?.opener ?? document.activeElement,
             fallbackSelector: returnFocusSelector,
         }
+        openIsStale = pendingOpen?.ctx.isStale ?? null
     }
     const anchorId = pendingOpen?.anchorId
     openSource = pendingOpen?.ctx.sourceElement ?? null
@@ -216,6 +238,17 @@ export function openModal({
     }
 
     return openId
+}
+
+/**
+ * Whether what the displayed dialog was asked for has changed since, as the `isStale` of its request's
+ * options says; never for a request without one. For an Alpine effect: it follows every open, and what
+ * `isStale` reads of the stores.
+ */
+export function isOpenStale() {
+    const store = modalStore()
+
+    return Boolean(store?.activeHost && store.openId && openIsStale?.())
 }
 
 /** Null for a page-held dialog or a programmatic open */
@@ -460,8 +493,9 @@ function openerOf(sourceEl) {
 }
 
 /**
- * `htmx:after:request` hook. Cancels the swap of a superseded open and reports failed ones. Returns
- * whether the event was a modal open request.
+ * `htmx:after:request` hook. Cancels the swap of a superseded open, and of one whose request was made with
+ * an `isStale` that now answers true, telling its `onStale` (options of `htmx.ajax`, which it copies onto the
+ * request's context); reports failed ones. Returns whether the event was a modal open request.
  */
 export function settleModalOpenRequest(event, { onFailure }) {
     const host = getModalOpenRequestHost(event)
@@ -477,12 +511,28 @@ export function settleModalOpenRequest(event, { onFailure }) {
         return true
     }
 
+    if (ctx.isStale?.()) {
+        console.debug(`Ignoring stale ${host} modal response`)
+        pendingOpen = null
+        event.preventDefault()
+        ctx.onStale?.()
+        return true
+    }
+
     if (ctx.response.status >= 400) {
         pendingOpen = null
         onFailure(ctx)
     }
 
     return true
+}
+
+/**
+ * Drops the open still on its way, for a dialog the page already holds, which opens in its place: its answer
+ * is then a superseded one, and the dialog takes over neither its opener nor its `isStale`.
+ */
+export function dropPendingOpen() {
+    pendingOpen = null
 }
 
 export function isModalOpenRequest(event) {

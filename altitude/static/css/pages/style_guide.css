@@ -218,8 +218,10 @@
   background: var(--theme-secondary);
 }
 
-/* A stand-in for a thumbnail in the grid cell specimens, as wide as the Preview box */
+/* A stand-in for a thumbnail in the grid cell specimens, as wide as the Preview box, and for its box, which places the
+   check and the minus */
 #assets .sg-thumbnail {
+  position: relative;
   display: block;
   width: var(--preview-box);
   aspect-ratio: 4 / 3;
@@ -262,6 +264,15 @@
 
 .sg-triage-summary .triage-summary, .sg-triage-row .triage-only-notice {
   color: var(--theme-neutral-4);
+}
+
+/* The results toolbar in place, where the app sticks it to the top, with a line for each of its leads */
+.sg-results-toolbar #searchControl {
+  position: static;
+}
+
+.sg-results-toolbar #searchControl .lead {
+  flex-basis: 100%;
 }
 
 /* Triage's row in place, where the app sticks it under the toolbar. Relative, not static, so the row stays the containing

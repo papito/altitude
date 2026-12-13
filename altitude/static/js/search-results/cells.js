@@ -19,19 +19,29 @@ export function thumbnailsOf(assetId) {
     )
 }
 
-/** Every asset with a cell in the grid, once each, in grid order */
-export function loadedAssetIds() {
-    const thumbnailEls = document.querySelectorAll(
+/** Every cell's thumbnail box, in grid order */
+export function loadedThumbnails() {
+    return document.querySelectorAll(
         `#assets .cell > .drag-drop[${Const.attributes.assetId}]`,
     )
-    return [...new Set(Array.from(thumbnailEls, (el) => el.dataset.assetId))]
+}
+
+/** Every asset with a cell in the grid, once each, in grid order */
+export function loadedAssetIds() {
+    return [
+        ...new Set(Array.from(loadedThumbnails(), (el) => el.dataset.assetId)),
+    ]
+}
+
+/** The cell's thumbnail box, or null with no cell */
+export function thumbnailOf(cellEl) {
+    return (
+        cellEl?.querySelector(`.drag-drop[${Const.attributes.assetId}]`) ?? null
+    )
 }
 
 export function assetIdOf(cellEl) {
-    return (
-        cellEl?.querySelector(`.drag-drop[${Const.attributes.assetId}]`)
-            ?.dataset.assetId ?? null
-    )
+    return thumbnailOf(cellEl)?.dataset.assetId ?? null
 }
 
 // A cell, a folded page's stand-in (`page-window.js`), and a group's header

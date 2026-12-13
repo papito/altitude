@@ -1,13 +1,15 @@
 package altitude.core.integration
 
+import altitude.test.StatementCall
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe }
 
 import altitude.core.*
 import altitude.core.models.*
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
 
-@DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   test("Move recycled asset to folder") {
 
@@ -292,6 +294,7 @@ import altitude.core.util.Query
 
     val result = testApp.service.library
       .moveAssetsToFolder(Set(restorable.persistedId, duplicate.persistedId) ++ copies, folder2.persistedId)
+      .fromTrash
 
     result.restored.size shouldBe 2
     result.restored.contains(restorable.persistedId) shouldBe true
@@ -315,6 +318,46 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 2
     // the two moved, and the copy imported again
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 3
+  }
+
+  test("A restore and the moves of a whole search of the Trash leave a duplicate there and count it") {
+
+    /**
+     * Setup:
+     *
+     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content
+     * of one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
+     * restored, the second's are moved into another folder, and the third's to a new one.
+     *
+     * Assertions:
+     *
+     * Each answers three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
+     * asset whose content is live stays in it.
+     *
+     * Edge cases:
+     *
+     * Each is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the
+     * Trash as they were (`NarrowedSearch.run`).
+     */
+    val restored = new NarrowedSearch(inTrash = true)
+    val leftByRestore = restored.addDuplicate()
+    restored.run(testApp.service.library.restoreMatching) shouldBe BatchCounts(taken = 3, duplicates = 1)
+    inTheTrash(restored.matches) shouldBe Set(leftByRestore)
+
+    val library = testApp.service.library
+    val destination: Folder = testApp.service.folder.add("destination")
+    val moves: List[(String, (SearchQuery, Option[String]) => MoveResult)] = List(
+      "a folder" -> (library.moveMatching(_, _, destination.persistedId)),
+      "a new folder" -> (library.moveMatchingToNewFolder(_, _, "new", destination.persistedId)._2)
+    )
+    for ((to, move) <- moves) withClue(s"$to: ") {
+      val moved = new NarrowedSearch(inTrash = true)
+      val leftByMove = moved.addDuplicate()
+      val result = moved.run(move)
+      result.counts shouldBe BatchCounts(taken = 3, duplicates = 1)
+      inTheTrash(moved.matches) shouldBe Set(leftByMove)
+      testApp.service.asset.getIdsInFolders(Set(result.destination.persistedId)) shouldBe moved.matches - leftByMove
+    }
   }
 
   /** Two recycled copies of one content in a new folder, with no live copy: either may leave the Trash, not both */
@@ -348,7 +391,7 @@ import altitude.core.util.Query
 
     contend(
       first = testApp.service.library.moveAssetsToFolder(Set(first.persistedId), root): Unit,
-      second = secondResult = Some(testApp.service.library.moveAssetsToFolder(Set(second.persistedId), root))
+      second = secondResult = Some(testApp.service.library.moveAssetsToFolder(Set(second.persistedId), root).fromTrash)
     )
 
     secondResult.map(_.duplicates) shouldBe Some(Set(second.persistedId))
@@ -374,7 +417,7 @@ import altitude.core.util.Query
     var moveResult: Option[RestoreResult] = None
     contend(
       first = testApp.service.library.restoreRecycledAssets(Set(restored.persistedId)): Unit,
-      second = moveResult = Some(testApp.service.library.moveAssetsToFolder(Set(moved.persistedId), root))
+      second = moveResult = Some(testApp.service.library.moveAssetsToFolder(Set(moved.persistedId), root).fromTrash)
     )
     moveResult.map(_.duplicates) shouldBe Some(Set(moved.persistedId))
     isRecycled(restored) shouldBe false
@@ -530,6 +573,53 @@ import altitude.core.util.Query
 
     val restoredAsset: Asset = testApp.service.asset.getById(asset.persistedId)
     restoredAsset.isRecycled shouldBe false
+  }
+
+  test("A restore runs as many statements for many assets as for few, and brings each of their folders back once") {
+
+    /**
+     * Setup:
+     *
+     * Two folder trees alike, each a folder that holds two others, deleted with the assets in its three folders: one asset in
+     * each folder of the first tree, and four in each of the second. The assets of one tree are restored, then those of the
+     * other, and the statements of each restore are counted (`StatementCall`).
+     *
+     * Assertions:
+     *
+     * Both restores run the same number of statements, so it grows with the folders and not with the assets. Every asset is live
+     * in its folder, every folder is out of the Trash, and the stats count every asset sorted.
+     */
+    val library = testApp.service.library
+
+    def deletedTree(name: String, assetsInEach: Int): (List[Folder], Set[String]) = {
+      val top = testApp.service.folder.add(name)
+      val folders = top :: List("left", "right").map(testApp.service.folder.add(_, parentId = top.id))
+      val assetIds = folders.flatMap(
+        folder => List.fill(assetsInEach)(testContext.insertAsset(testContext.makeAsset(folder = Some(folder))).persistedId)).toSet
+      library.deleteFolderById(top.persistedId)
+      inTheTrash(assetIds) shouldBe assetIds
+      (folders, assetIds)
+    }
+
+    def statementsOfRestoring(assetIds: Set[String]): Int =
+      testApp.txManager.withTransaction {
+        StatementCall
+          .during(library.restoreRecycledAssets(assetIds) shouldBe RestoreResult(restored = assetIds, duplicates = Set.empty))
+          .count(_.isRun)
+      }
+
+    val (fewFolders, few) = deletedTree("few", assetsInEach = 1)
+    val (manyFolders, many) = deletedTree("many", assetsInEach = 4)
+
+    statementsOfRestoring(many) shouldBe statementsOfRestoring(few)
+
+    inTheTrash(few ++ many) shouldBe Set.empty
+    val restoredFolders = (fewFolders ++ manyFolders).map(folder => testApp.service.folder.getById(folder.persistedId))
+    restoredFolders.filter(_.isRecycled) shouldBe Nil
+    restoredFolders.map(folder => testApp.service.asset.getIdsInFolders(Set(folder.persistedId)).size) shouldBe
+      List(1, 1, 1, 4, 4, 4)
+    val stats = testApp.service.stats.getStats
+    (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
   }
 
   test("Restoring a triage-origin asset brings it back to triage") {

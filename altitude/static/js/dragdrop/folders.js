@@ -1,11 +1,6 @@
 import { Const } from "../constants.js"
 import { suppressClickAfterRelease } from "../search-results/click-suppression.js"
-import {
-    dragged,
-    dragMoveListener,
-    dropzoneListeners,
-    isBatchMoverElement,
-} from "./helpers.js"
+import { dragged, dragMoveListener, dropzoneListeners } from "./helpers.js"
 
 export function bindFolderDragDrop({ dispatch }) {
     interact("#rootFolderList .drag-drop").draggable({
@@ -27,7 +22,7 @@ export function bindFolderDragDrop({ dispatch }) {
     })
 
     interact("#rootFolderList .dropzone").dropzone({
-        accept: "#rootFolderList .drag-drop, #assets .drag-drop, .batch-ops .drag-drop",
+        accept: "#rootFolderList .drag-drop, #assets .drag-drop",
         overlap: 0.2,
 
         ...dropzoneListeners((event) => {
@@ -39,7 +34,6 @@ export function bindFolderDragDrop({ dispatch }) {
             const movedAssetId = draggableElement.getAttribute(
                 Const.attributes.assetId,
             )
-            const isBatchMover = isBatchMoverElement(draggableElement)
             const newParentId = dropzoneElement.getAttribute(
                 Const.attributes.folderId,
             )
@@ -56,13 +50,6 @@ export function bindFolderDragDrop({ dispatch }) {
                 console.debug(`Moved asset ${movedAssetId} to ${newParentId}`)
                 dispatch(Const.events.assetMoved, {
                     assetId: movedAssetId,
-                    folderId: newParentId,
-                })
-            }
-
-            if (isBatchMover) {
-                console.debug(`Batch moving assets to folder ${newParentId}`)
-                dispatch(Const.events.batchAssetsMoved, {
                     folderId: newParentId,
                 })
             }

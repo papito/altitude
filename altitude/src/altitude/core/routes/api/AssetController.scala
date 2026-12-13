@@ -27,7 +27,7 @@ class AssetController(using logger: Logger) extends BaseController:
       logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
 
       // A move out of the trash leaves an asset whose content is live again, as a restore does
-      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId))
+      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId).fromTrash)
     }
 
   // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the
@@ -55,6 +55,8 @@ class AssetController(using logger: Logger) extends BaseController:
       jsonResponse(ujson.Obj())
     }
 
+  // For API clients, as the purge below is: the page confirms a restore of picked assets first, whose dialog submits to
+  // `BatchController.restore`
   @requireLogin()
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.put(f"/$prefix/r/:repoId/restore")
@@ -66,6 +68,8 @@ class AssetController(using logger: Logger) extends BaseController:
       restoreResponse(App.altitude.service.library.restoreRecycledAssets(assetIdSet))
     }
 
+  // For API clients: the page does not call it, but confirms a purge of picked assets first, whose dialog submits to
+  // `BatchController.purge`. Nothing is asked here, and an ID that is not in the Trash of the Library is left out
   @requireLogin()
   @requirePermission(Permission.Purge)
   @cask.delete(f"/$prefix/r/:repoId/purge")

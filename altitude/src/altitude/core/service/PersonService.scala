@@ -42,8 +42,8 @@ object PersonService:
   def nameKey(name: String): String = NameKey.of(name)
 
   /**
-   * Whether a name has an unnamed person's form, which no person may take, as their name key (`unknown 42`) would
-   * collide with a named person's key. Matched in NFKC, as the key folds it, so a full-width "Ｕnknown 42" is reserved too.
+   * Whether a name has an unnamed person's form, which no person may take, as their name key (`unknown 42`) would collide with a
+   * named person's key. Matched in NFKC, as the key folds it, so a full-width "Ｕnknown 42" is reserved too.
    */
   def isReservedName(name: String): Boolean = RESERVED_NAME.matches(Normalizer.normalize(name, Normalizer.Form.NFKC))
 

@@ -1,8 +1,10 @@
 package altitude.core.service
 
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
+import java.time.LocalDateTime
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import org.slf4j.Logger
@@ -318,17 +320,23 @@ class LibraryService(val app: Altitude):
       AssetRules.requireRecycle(recycled, action = "restore")
 
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
-      refusingAContentImportedMeanwhile(restored.foreach(restoreRecycledAsset))
+      val restoredIds = restored.map(_.persistedId).toSet
 
       if restored.nonEmpty then
+        refusingAContentImportedMeanwhile(app.service.asset.setRecycled(restoredIds, None))
+        restoreFoldersOf(restored)
         app.service.stats.transition(before = restored, after = restored.map(_.copy(isRecycled = false)))
-        app.service.person.restoreFacesForAssets(restored.map(_.persistedId).toSet)
+        app.service.person.restoreFacesForAssets(restoredIds)
 
-      RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
+      RestoreResult(restored = restoredIds, duplicates = duplicates.map(_.persistedId).toSet)
     }
 
     logger.debug(s"Restored ${result.restored.size} assets; ${result.duplicates.size} left in the trash as duplicates")
     result
+
+  /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs ([[onMatching]]) */
+  def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
+    onMatching("Restore", query, description)(restoreRecycledAssets).counts
 
   /** The recycled assets of a restore or a move that leave the Trash, and the `duplicates` that stay */
   private case class TrashExit(leaving: List[Asset], duplicates: List[Asset])
@@ -372,17 +380,21 @@ class LibraryService(val app: Altitude):
     if unknown.nonEmpty then
       throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
 
-  private def restoreRecycledAsset(asset: Asset): Unit =
-    logger.debug(s"Restoring recycled asset [${asset.persistedId}]")
-    app.service.asset.setRecycled(Set(asset.persistedId), None)
-
+  /**
+   * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,
+   * however many of the assets are in it, in the order of the first of them, which can decide the names of two folders that come
+   * back under one name (`FolderService.restoreRecycled`).
+   */
+  private def restoreFoldersOf(assets: List[Asset]): Unit =
     // An asset recycled from Triage may have no folder; a triaged one moved into a folder has one, restored as a sorted one's is
-    if asset.folderId.nonEmpty then
-      // Its ancestors top-down (from the top-level folder to the parent), then its own folder, so the tree stays consistent
-      val ancestors: List[Folder] = app.service.folder.getAncestors(asset.folderId)
-      ancestors.foreach(ancestor => app.service.folder.restoreRecycled(ancestor): Unit)
+    assets.map(_.folderId).filter(_.nonEmpty).distinct.foreach {
+      folderId =>
+        // Its ancestors top-down (from the top-level folder to the parent), then the folder, so the tree stays consistent
+        val ancestors: List[Folder] = app.service.folder.getAncestors(folderId)
+        ancestors.foreach(ancestor => app.service.folder.restoreRecycled(ancestor): Unit)
 
-      app.service.folder.restoreRecycled(app.service.folder.getById(asset.folderId)): Unit
+        app.service.folder.restoreRecycled(app.service.folder.getById(folderId)): Unit
+    }
 
   /**
    * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only
@@ -392,9 +404,15 @@ class LibraryService(val app: Altitude):
    * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). A destination in
    * the Trash is refused (`IllegalOperationException`), as a stale folder picker may still offer one. It takes the tree's turn
    * first, as a restore and a folder delete do, so of two restores or moves of copies of one content the second sees the first's,
-   * and a delete of the destination at the same time is seen done.
+   * and a delete of the destination at the same time is seen done. Answers the destination, read whether or not there is anything
+   * to move, the assets it moved and, of the recycled ones, which it restored and which stayed.
+   *
+   * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
+   * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
+   * is chosen in the Move to folder dialog, which is not offered in the Trash, are held to the ones out of it, so one recycled
+   * since it was picked stays there (`BatchController.move`). [[moveMatching]] asks for the state its search is of.
    */
-  def moveAssetsToFolder(assetIds: Set[String], destFolderId: String): RestoreResult =
+  def moveAssetsToFolder(assetIds: Set[String], destFolderId: String, isRecycled: Option[Boolean] = None): MoveResult =
     if destFolderId == null then throw IllegalOperationException("Destination folder ID cannot be null")
 
     val result = txManager.withTransaction {
@@ -402,7 +420,7 @@ class LibraryService(val app: Altitude):
       app.service.folder.lockTree()
       val destination = app.service.folder
         .requireLive(app.service.folder.getById(destFolderId), altitude.core.Const.Msg.Err.DESTINATION_IN_TRASH)
-      val (recycled, live) = app.service.asset.getAssetsToMove(assetIds).partition(_.isRecycled)
+      val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRecycle(recycled, action = "restore")
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
       val assetsToMove = live ++ restored
@@ -427,11 +445,61 @@ class LibraryService(val app: Altitude):
         // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
         if destination.isTriaged && assetsToMove.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
 
-      RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
+      MoveResult(
+        destination = destination,
+        moved = assetsToMove.map(_.persistedId).toSet,
+        fromTrash = RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
+      )
     }
 
-    if result.duplicates.nonEmpty then logger.debug(s"Moving assets left ${result.duplicates.size} in the trash as duplicates")
+    val duplicates = result.fromTrash.duplicates
+    if duplicates.nonEmpty then logger.debug(s"Moving assets left ${duplicates.size} in the trash as duplicates")
     result
+
+  /**
+   * [[moveAssetsToFolder]] of every asset a search matches as the move runs ([[onMatching]]), in the Trash or out of it as the
+   * search asked. A recycle of picked assets takes no turn on the folder tree, so one under way as the matches are read leaves
+   * its assets among them, and the move waits for their rows: without the search's flag it would find them recycled and bring
+   * them back out of the Trash, though the search was of live assets.
+   */
+  def moveMatching(query: SearchQuery, description: Option[String], destFolderId: String): MoveResult =
+    onMatching("Move", query, description)(moveAssetsToFolder(_, destFolderId, query.isRecycled))
+
+  /**
+   * [[moveAssetsToFolder]] into a folder added for the move under `parentId`, in one transaction: the folder and the move, or
+   * neither. The folder is added as `FolderService.addOrAdopt` adds one: in Triage (`fromTriage`) a Triaged folder; in Browse,
+   * under a name a Triaged folder holds there, that folder, adopted; and under a deleted folder's name that one, restored. A name
+   * or a parent the add refuses moves nothing. The folder is added even where there is nothing to move.
+   *
+   * Answers the add and the move. Both have the folder as it was before the assets were moved into it: one added in Triage that a
+   * sorted asset then took into Browse, as one sorted since it was picked does, is still marked as a Triaged folder.
+   */
+  def moveAssetsToNewFolder(
+      assetIds: Set[String],
+      name: String,
+      parentId: String,
+      fromTriage: Boolean,
+      isRecycled: Option[Boolean]): (Added[Folder], MoveResult) =
+    txManager.withTransaction {
+      // Takes the tree's turn and then the name's, before the move locks the assets' rows (**Lock order**)
+      val added = app.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
+      val result = moveAssetsToFolder(assetIds, added.row.persistedId, isRecycled)
+      // Worded for a folder adopted or restored too, which `FolderService` logs as such
+      logger.info(s"Moved ${result.moved.size} asset(s) to folder [${added.row.name}], added with the move")
+      (added, result)
+    }
+
+  /**
+   * [[moveAssetsToNewFolder]] of every asset a search matches as the move runs ([[onMatching]]), in the Trash or out of it as the
+   * search asked ([[moveMatching]]). The folder is made in Triage when the search is of the Triage view, and in Browse otherwise.
+   */
+  def moveMatchingToNewFolder(
+      query: SearchQuery,
+      description: Option[String],
+      name: String,
+      parentId: String): (Added[Folder], MoveResult) =
+    onMatching("Move to new folder", query, description)(
+      moveAssetsToNewFolder(_, name, parentId, fromTriage = query.isTriageView, isRecycled = query.isRecycled))
 
   /**
    * Sorts the live triaged assets among the IDs out of Triage, for good, in one transaction, and answers how many it sorted. A
@@ -445,33 +513,58 @@ class LibraryService(val app: Altitude):
     txManager.withTransaction {
       // Before the reads and row locks (**Lock order**)
       app.service.folder.lockTree()
-      sortInTurn(assetIds)
+      val sorted = sortInTurn(assetIds)
+      if sorted > 0 then logger.info(s"Sorted $sorted assets out of Triage")
+      sorted
     }
 
   /**
-   * Sorts every asset a search of the Triage view matches, as [[sortAssets]] sorts a selection, and answers how many it sorted.
-   * The search is resolved and its matches are read here, under the tree's turn, in the transaction that sorts them: the set is
-   * the one the search matches as the sort runs, in a page of the results or not and past the cap of a search's total, so an
-   * asset imported since the results were counted is sorted too.
+   * Runs an operation on every asset a search matches, in any view, and answers what the operation answers. An operation of this
+   * service or another that takes a set of IDs takes a whole search through this one method, in a twin of its own named
+   * `…Matching` ([[moveMatching]], `AlbumService.addMatching`), and so keeps every rule it has for a selection. The search is
+   * resolved and its matches are read here, under the tree's turn, in the transaction the operation runs in: the set is the one
+   * the search matches as the operation runs, in a page of the results or not and past the cap of a search's total, so an asset
+   * imported since the results were counted is in it too; a purge alone is held to what was counted ([[purgeMatching]]). The
+   * assets to leave as they are, the Exclusions, are the query's own (`SearchQuery.exceptIds`), so a count of the same query
+   * leaves them out too. An operation that fails rolls all of it back.
    *
-   * Two searches are refused (`IllegalOperationException`), sorting nothing: one that is not the Triage view's, and a Describe
-   * search, whose results are a likeness ranking that ends at a threshold and a limit, so only a selection of it is sorted. A
-   * request's description stands beside the query built from it (`SearchRequestParser.Scope`), so the caller hands it in as
-   * `description`; a query that carries a description itself (`SearchQuery.described`) is refused the same way.
+   * The tree's turn comes before any row lock (**Lock order**), so a caller with a transaction of its own calls this before it
+   * locks a row. An operation that takes the turn itself (a move, a restore) already has it; one that takes none for a selection
+   * (a recycle, a purge, an album or Location membership) has it here. What must wait for the commit (handing assets to the purge
+   * queue) is done with the answer, not in the operation. No Permission is checked here: that is the route's, and the operation's
+   * for each asset it is handed, as for a selection's.
+   *
+   * A Describe search is refused (`IllegalOperationException`) and the operation is not run: its results are a likeness ranking
+   * that ends at a threshold and a limit, so only the assets picked among them are acted on. A request's description stands
+   * beside the query built from it (`SearchRequestParser.Scope`), so the caller hands it in as `description`; a query that
+   * carries a description itself (`SearchQuery.described`) is refused the same way.
+   *
+   * `name` is the operation's in the one INFO line logged here, with the number of matches and of Exclusions, so what a
+   * selection's operation logs at INFO of its own number of assets (a sort, a purge) is logged outside the operation handed in.
    */
-  def sortMatching(query: SearchQuery, description: Option[String]): Int =
-    if !query.isTriageView then throw IllegalOperationException(altitude.core.Const.Msg.Err.SORT_OUTSIDE_TRIAGE)
+  private[service] def onMatching[T](name: String, query: SearchQuery, description: Option[String])(
+      operation: Set[String] => T): T =
     if description.isDefined || query.described.isDefined then
-      throw IllegalOperationException(altitude.core.Const.Msg.Err.SORT_DESCRIBED)
+      throw IllegalOperationException(altitude.core.Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
 
     txManager.withTransaction {
       // Before the search is resolved and read (**Lock order**): a restore, a move or a folder delete under way is seen done, so
-      // the matches are those of the Library the sort then writes
+      // the matches are those of the Library the operation then writes
       app.service.folder.lockTree()
       val matching = app.service.search.matchingIds(app.service.search.withResolvedScope(query))
-      logger.debug(s"Sorting a whole search out of Triage: ${matching.size} assets match")
-      sortInTurn(matching)
+      logger.info(s"$name over a whole search: ${matching.size} assets match, ${query.exceptIds.size} excluded")
+      operation(matching)
     }
+
+  /**
+   * Sorts every asset a search of the Triage view matches as the sort runs ([[onMatching]]), as [[sortAssets]] sorts a selection,
+   * and answers how many it sorted. A search that is not the Triage view's is refused (`IllegalOperationException`), and so is a
+   * Describe search, by its `description` or by one the query carries; each sorts nothing.
+   */
+  def sortMatching(query: SearchQuery, description: Option[String]): Int =
+    if !query.isTriageView then throw IllegalOperationException(altitude.core.Const.Msg.Err.SORT_OUTSIDE_TRIAGE)
+
+    onMatching("Sort", query, description)(sortInTurn)
 
   /**
    * The sort itself, of [[sortAssets]] and [[sortMatching]], which hold the tree's turn in their transaction: locks the live
@@ -503,7 +596,6 @@ class LibraryService(val app: Altitude):
       app.service.folder.enterBrowse(inFolders.map(_.folderId).toSet): Unit
       val sortedIds = assetsToSort.map(_.persistedId).toSet
       app.service.location.enterBrowse(app.service.location.getMemberships(sortedIds).keySet): Unit
-      logger.info(s"Sorted ${assetsToSort.length} assets out of Triage")
 
     assetsToSort.length
 
@@ -517,6 +609,12 @@ class LibraryService(val app: Altitude):
    * them out of, which only the Undo of a Curation recycling puts back.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
+    recycle(assetIds) {
+      recycledIds => Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
+    }
+
+  /** The recycle of [[recycleAssets]]; `membershipsOf` reads what its answer says the assets left, before they leave it */
+  private def recycle(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): RecycleResult =
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
@@ -536,33 +634,96 @@ class LibraryService(val app: Altitude):
 
         // Albums and Locations only point at assets; a recycled asset leaves every one of them and a restore does not bring
         // it back. What it left is read first, for a Curation Undo to put back
-        val memberships =
-          Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
+        val memberships = membershipsOf(recycledIds)
         app.service.album.removeAssetsFromAllAlbums(recycledIds)
         app.service.location.removeAssetsFromAllLocations(recycledIds)
         RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
     }
 
+  /**
+   * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled. No Undo
+   * puts them back, so the memberships they leave are not read.
+   */
+  def recycleMatching(query: SearchQuery, description: Option[String]): Int =
+    onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).recycled.size
+
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
-    val assetsToPurge = txManager.withTransaction(markForPurging(app.service.asset.getAssetsToPurge(None)))
-    queueForPurging(assetsToPurge)
-
-  def purgeSelectedAssets(assetIds: Set[String]): Unit =
-    logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
-    val assetsToPurge = txManager.withTransaction(markForPurging(app.service.asset.getAssetsToPurge(Some(assetIds))))
-    queueForPurging(assetsToPurge)
+    purge(None): Unit
 
   /**
-   * Marks the assets for purging and takes them out of the recycled stats. From here they are out of every library operation; the
-   * purge queue deletes their files and rows.
+   * Purges the assets in the Trash among the IDs and answers how many it marked for purging. An ID that is not in the Trash, or
+   * is no asset of the Library, is left out, not refused; [[idsInTrash]] says beforehand which it would take.
+   */
+  def purgeSelectedAssets(assetIds: Set[String]): Int =
+    logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
+    purge(Some(assetIds))
+
+  /**
+   * The assets among the IDs that are in the Trash now, without those marked for purging: what a purge of them would take
+   * ([[purgeSelectedAssets]]) and a restore would read ([[restoreRecycledAssets]]), which the confirmation of either is of
+   */
+  def idsInTrash(assetIds: Set[String]): Set[String] = app.service.asset.getIdsInTrash(assetIds)
+
+  /**
+   * Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed.
+   * Answers how many it marked.
+   */
+  private def purge(assetIds: Option[Set[String]]): Int =
+    purgeMarked(txManager.withTransaction(markForPurging(app.service.asset.getAssetsToPurge(assetIds))))
+
+  /** Hands assets to the purge queue once the transaction that marked them has committed; answers how many there are */
+  private def purgeMarked(assets: List[Asset]): Int =
+    if assets.nonEmpty then logger.info(s"Marked ${assets.size} assets for purging")
+    queueForPurging(assets)
+    assets.size
+
+  /**
+   * How many assets a purge of everything a search matches would take now, with what holds the purge to them once it is confirmed
+   * ([[purgeMatching]]). All of it is read from one snapshot, so no asset counted was recycled later than the time handed on.
+   */
+  def countPurge(query: SearchQuery): PurgeCount =
+    txManager.asReadOnly {
+      val assetIds = idsInTrash(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+      // A Trash with no stamped asset is held to a time before any recycle
+      val latestRecycle = app.service.asset.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
+      PurgeCount(assetIds.size, PurgeBound(digestOf(assetIds), latestRecycle))
+    }
+
+  /** One digest for one set of assets, whatever the order its IDs are read in */
+  private def digestOf(assetIds: Iterable[String]): String =
+    Sha256.hex(assetIds.toList.sorted.mkString(",").getBytes(StandardCharsets.UTF_8))
+
+  /**
+   * Purges the assets of the Trash a search matches ([[onMatching]]), as [[purgeSelectedAssets]] does a selection: marked in the
+   * transaction, and handed to the purge queue once it has committed. Answers how many it marked.
+   *
+   * Nothing brings a purged asset back, so unlike the other operations this one takes the assets counted for its confirmation
+   * ([[countPurge]]) or none. An asset recycled later than the latest recycle in the Trash was then is left there and stops
+   * nothing. Where the rest are not the very assets counted, the purge is refused (`IllegalOperationException`): one counted has
+   * left the Trash or was recycled again, or one not counted has come to match. That one was in the Trash all along (its folder
+   * moved, its Person was merged), or its stamp does not tell that it came later: its recycle had not committed when the Trash
+   * was counted, or the clock was set back.
+   */
+  def purgeMatching(query: SearchQuery, description: Option[String], confirmed: PurgeBound): Int =
+    purgeMarked(onMatching("Purge", query, description) {
+      assetIds =>
+        val assets = app.service.asset.getAssetsToPurge(Some(assetIds), Some(confirmed.recycledUpTo))
+        if digestOf(assets.map(_.persistedId)) != confirmed.digest then
+          logger.info(s"Purge refused: the ${assets.size} assets it would take are not those counted for it")
+          throw IllegalOperationException(altitude.core.Const.Msg.Err.PURGE_CHANGED)
+        markForPurging(assets)
+    })
+
+  /**
+   * Marks these assets of the Trash, whose rows are locked, for purging and takes them out of the recycled stats. From here they
+   * are out of every library operation; the purge queue deletes their files and rows.
    */
   private def markForPurging(assets: List[Asset]): List[Asset] =
     if assets.nonEmpty then
       app.service.asset.updateByQuery(withIds(assets), Map(FieldConst.Asset.IS_PURGED -> true))
 
       app.service.stats.transition(before = assets, after = Nil)
-      logger.info(s"Marked ${assets.size} assets for purging")
     assets
 
   /**

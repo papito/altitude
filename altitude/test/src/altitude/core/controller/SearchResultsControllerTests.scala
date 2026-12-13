@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
+import altitude.test.Markup.batchEventsIn
 import altitude.test.TestContext
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
@@ -17,6 +18,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
+import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.SceneEmbeddings
@@ -1079,6 +1081,69 @@ import altitude.core.util.Util
     }
   }
 
+  test("Results carry the request they answer, and a continuation of them none") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, beach a.jpg and beach b.jpg, searched for "beach" one to a page: on the flat grid, grouped by Location, and in
+     * map layout with a map area.
+     *
+     * Assertions:
+     *
+     * Each first page's fragment carries its request's query string, the map area in map layout included: read back, it names the
+     * parameters as they were sent.
+     *
+     * Edge cases:
+     *
+     * Text with quotes, markup, an ampersand, a plus and a percent sign, which finds nothing: results with no cell carry their
+     * request too. A continuation is the grid's next cells alone, with no request.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        persistUndated("beach a.jpg")
+        persistUndated("beach b.jpg")
+
+        /** The parameters a first page's fragment says it was asked with */
+        def requestOf(page: String): Map[String, String] = {
+          val query = "data-results-request=\"([^\"]*)\"".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+          query.split("&").map(_.split("=", 2).map(java.net.URLDecoder.decode(_, "UTF-8"))).map(pair => pair(0) -> pair(1)).toMap
+        }
+
+        val search = Map(
+          Api.Field.Search.VIEW -> Const.Search.View.DEFAULT,
+          Api.Field.Search.QUERY_TEXT -> "beach",
+          Api.Field.Search.TRIAGED -> "true",
+          Api.Field.Search.SORT -> "filename0",
+          Api.Field.Search.RESULTS_PER_PAGE -> "1"
+        )
+        val unfound = search + (Api.Field.Search.QUERY_TEXT -> "\"harbor <dawn>\" & -dusk + 100%")
+        val grouped = search + (Api.Field.Search.GROUP_BY -> "location")
+        val map = search ++ Map(Api.Field.Search.LAYOUT -> Const.Search.Layout.MAP, Api.Field.Search.BBOX -> "-90,-180,90,180")
+        for (params <- List(search, unfound, grouped, map)) withClue(s"$params: ") {
+          val page = htmlSearch(host, repoId, params)
+          page.statusCode shouldBe 200
+          requestOf(page.text()) shouldBe params
+        }
+
+        for (params <- List(search, grouped)) withClue(s"$params: ") {
+          val cursor = cursorOf(htmlSearch(host, repoId, params).text()).head
+          val next = htmlSearch(
+            host,
+            repoId,
+            params ++ Map(Api.Field.Search.AFTER -> cursor, Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true"))
+          next.statusCode shouldBe 200
+          cursorOf(next.text()) shouldBe empty
+          next.text() should include("beach b.jpg")
+          (next.text() should not).include("data-results-request")
+        }
+    }
+  }
+
   test("Search text with the trash view is a plain-text 400") {
 
     /**
@@ -1519,20 +1584,145 @@ import altitude.core.util.Util
     }
   }
 
-  test("Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+  /** The "Select all" button's opening */
+  private val selectAll = """<button id="selectAll""""
+
+  test(
+    "Select all follows the total where the account holds a Batch op it can be for in the view, and never over a description") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and a
-     * Guest of the same repository.
+     * A Library whose owner holds every Permission, with a User for each Permission holding that one alone, a User holding none
+     * and a Guest. It holds two assets looking like "a cactus", one of them triaged, both taken on 6 September 2026.
+     *
+     * Assertions:
+     *
+     * Browse's results offer Select all to a holder of Organize or Recycle, Triage's to one of Organize or a Curate Permission,
+     * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: each time to whom the Batch ops bar of the
+     * same results offers an op on everything. To Organize it offers the three of the Move to menu and the two removals, to the
+     * others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat grid, on
+     * a grouped one, on the map and, after its chip, over a map area, and over results that find nothing, where the page hides
+     * it.
+     *
+     * Edge cases:
+     *
+     * Curate Selected, which takes picked assets alone, offers it to nobody. Over a description nobody is offered it, in Browse
+     * or Triage, though the same day's results without one are. A Guest, who sees Browse alone, never is.
+     */
+    testContext.persistRepository()
+    val library = testContext.repository
+    val repoId = library.persistedId
+    login()
+    val Seq(browse, triage, trash) =
+      Seq(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN): @unchecked
+    val organizes = List(
+      "batchMoveToFolderRequested",
+      "batchAddToLocationRequested",
+      "batchAddToAlbumRequested",
+      "batchAssetsRemovedFromAlbum",
+      "batchAssetsRemovedFromLocation"
+    )
+    val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
+    // Per view, who holds an op on everything there, and the events the bar announces those ops by
+    val holders = Map(
+      browse -> Map(Permission.Organize -> organizes, Permission.Recycle -> recycles),
+      triage -> Map(Permission.Organize -> organizes, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
+      trash -> Map(
+        Permission.Purge -> List("batchAssetsPurged"),
+        Permission.Recycle -> restores,
+        Permission.CurateOwn -> restores,
+        Permission.CurateAll -> restores)
+    )
+
+    withServer(App) {
+      host =>
+        // The owner's, so made before the other accounts are
+        val description = "a cactus"
+        val taken = LocalDateTime.parse("2026-09-06T10:00:00")
+        for (triaged <- List(false, true)) {
+          val asset = lookingLike(description, 0.9, seed = 1, isTriaged = triaged)
+          testContext.setAssetDates(asset.persistedId, Some(taken), OffsetDateTime.of(taken, ZoneOffset.UTC))
+        }
+
+        def results(cookies: Map[String, java.net.HttpCookie], view: String): String = {
+          val response = requests
+            .get(s"$host/htmx/search/r/$repoId", params = Map(Api.Field.Search.VIEW -> view), cookies = cookies, check = false)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+        // The bar holds the Trash's ops after every other view's, and the page shows its view's
+        def opsOnEverything(page: String, view: String): List[String] = {
+          val Array(elsewhere, inTrash) =
+            page.split(java.util.regex.Pattern.quote("""x-if="$store.currentView.isTrashBinView()"""")): @unchecked
+          batchEventsIn(if (view == trash) inTrash else elsewhere).filterNot(_ == "batchCurateRequested")
+        }
+
+        for (permission <- Permission.values) {
+          val cookies = sessionOf(host, library, AccountType.User, Permissions.of(permission))
+          for ((view, offered) <- holders) withClue(s"[$permission in $view]: ") {
+            val page = results(cookies, view)
+            page.contains(selectAll) shouldBe offered.contains(permission)
+            opsOnEverything(page, view) shouldBe offered.getOrElse(permission, Nil)
+          }
+        }
+        val bare = sessionOf(host, library, AccountType.User, Permissions.none)
+        for (view <- holders.keys) (results(bare, view) should not).include(selectAll)
+        (results(sessionOf(host, library, AccountType.Guest, Permissions.none), browse) should not).include(selectAll)
+
+        val total = """class="results-total""""
+        val bar = """class="batch-ops""""
+        val onMap = Map(Api.Field.Search.LAYOUT -> Const.Search.Layout.MAP)
+        for (
+          params <- List(
+            Map.empty,
+            Map(Api.Field.Search.GROUP_BY -> "dateTaken"),
+            onMap,
+            Map(Api.Field.Search.VIEW -> trash),
+            Map(Api.Field.Search.QUERY_TEXT -> "nothing is named so")
+          )
+        ) withClue(s"$params: ") {
+          val page = htmlSearch(host, repoId, params).text()
+          ordered(page, total, selectAll)
+          ordered(page, selectAll, bar)
+        }
+        for (layout <- List(Map.empty, onMap)) withClue(s"$layout: ") {
+          ordered(
+            htmlSearch(host, repoId, layout + (Api.Field.Search.BBOX -> "0,0,10,10")).text(),
+            """id="bboxScope"""",
+            selectAll)
+        }
+
+        val thatDay = Map(Api.Field.Search.TAKEN_FROM -> "2026-09-06", Api.Field.Search.TAKEN_TO -> "2026-09-06")
+        for (view <- List(browse, triage)) withClue(s"[$view]: ") {
+          val filtered = thatDay + (Api.Field.Search.VIEW -> view)
+          val undescribed = htmlSearch(host, repoId, filtered).text()
+          undescribed should include("""data-results-total="1"""")
+          undescribed should include(selectAll)
+          val described = htmlSearch(host, repoId, filtered + ("describe" -> description)).text()
+          described should include("""data-results-total="1"""")
+          described should include(bar)
+          (described should not).include(selectAll)
+        }
+    }
+  }
+
+  test(
+    "Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository whose one live asset is triaged, in the folder "Trips", beside the empty folder "Empty"; and
+     * a Guest of the same repository.
      *
      * Assertions:
      *
      * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
      * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
      * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
-     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's icon.
+     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's
+     * icon.
      *
      * Edge cases:
      *
@@ -1582,7 +1772,8 @@ import altitude.core.util.Util
 
         for (params <- List(Map.empty, triagedShown))
           withClue(params) {
-            val emptyState = emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
+            val emptyState =
+              emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
             emptyState should include(icon("fa-folder"))
             plain(emptyState) shouldBe "No assets here"
           }
@@ -1601,9 +1792,11 @@ import altitude.core.util.Util
         plain(emptyTrash) shouldBe "Trash is empty"
 
         val old = testApp.service.folder.add("Old")
-        testApp.service.library.recycleAssets(Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
+        testApp.service.library.recycleAssets(
+          Set(testContext.insertAsset(testContext.makeAsset(folder = Some(old), user = Some(owner))).persistedId))
 
-        val emptyInTrash = emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
+        val emptyInTrash =
+          emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
         emptyInTrash should include(icon("fa-folder"))
         plain(emptyInTrash) shouldBe "No recycled assets here"
 

@@ -2,6 +2,7 @@ package altitude.core.routes
 
 import cask.Request
 import cask.model.Response
+import java.util.Locale
 import org.slf4j.Logger
 import play.twirl.api.Html
 
@@ -11,9 +12,11 @@ import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
+import altitude.core.QueryTimeoutException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
+import altitude.core.models.BatchCounts
 import altitude.core.models.RestoreResult
 import altitude.core.routes.decorators.forbidden
 
@@ -22,6 +25,18 @@ object BaseController:
   /** The client's address, which an account event records */
   def clientIpOf(request: Request): Option[String] =
     Option(request.exchange.getSourceAddress).map(_.getAddress.getHostAddress)
+
+  /**
+   * The IDs the text of a form's `field` names, separated by commas as a dialog's hidden field writes them, each once; none for
+   * an empty text. Every one must be a UUID, since each reaches a statement: any other is a `ValidationException` on that field.
+   * A UUID may be spelled in either case, so each is answered in lower case, as it is stored: an Exclusion in upper case would
+   * match no asset and exclude nothing.
+   */
+  def uuidsIn(text: String, field: String): Set[String] =
+    val ids = text.split(",").map(_.trim.toLowerCase(Locale.ROOT)).filter(_.nonEmpty).toSet
+    val validator = ApiRequestValidator(uuid = List(field))
+    ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
+    ids
 
 abstract class BaseController(using logger: Logger) extends cask.Routes:
 
@@ -75,20 +90,11 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       ))
 
   /**
-   * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID, and an
-   * empty selection is an error on that field.
+   * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
+   * (`BaseController.uuidsIn`), and an empty selection is an error on that field.
    */
   def selectionIds(json: ujson.Obj): Set[String] =
-    val ids = json.obj
-      .get(Api.Field.ASSET_IDS)
-      .flatMap(_.strOpt)
-      .getOrElse("")
-      .split(",")
-      .map(_.trim)
-      .filter(_.nonEmpty)
-      .toSet
-    val validator = ApiRequestValidator(uuid = List(Api.Field.ASSET_IDS))
-    ids.foreach(id => validator.validate(ujson.Obj(Api.Field.ASSET_IDS -> id)))
+    val ids = BaseController.uuidsIn(json.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse(""), Api.Field.ASSET_IDS)
     if ids.isEmpty then
       val errors = ValidationException()
       errors.errors += Api.Field.ASSET_IDS -> C.Msg.Err.VALUE_REQUIRED
@@ -96,13 +102,25 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     ids
 
   /**
-   * Whether an add dialog was opened in Triage, by the view the explorer requested it with (`Api.Field.Search.VIEW`): Triage's
-   * name alone. Any other value, and none, is Browse, so a missing or unknown view never marks what is added as triaged.
+   * Whether a dialog that adds a folder or a Location was opened in Triage, by the view the page requested it with
+   * (`Api.Field.Search.VIEW`): Triage's name alone. Any other value, and none, is Browse, so a missing or unknown view never
+   * marks what is added as triaged.
    */
   def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
 
-  /** [[openedInTriage]] of an add dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
+  /** [[openedInTriage]] of such a dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
   def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
+
+  /**
+   * Whether a dialog that lists folders, Categories or Locations offers the triaged ones with the others: when it is opened where
+   * triaged assets are in scope, in Triage (`view`) or with the triaged items shown (`triaged=true`). Every dialog that asks
+   * takes Organize, which a Guest never holds, so no Guest is refused the triaged ones.
+   */
+  def offersTriaged(view: Option[String], triaged: Option[Boolean]): Boolean = openedInTriage(view) || triaged.contains(true)
+
+  /** [[offersTriaged]] of a dialog's submit, which carries both back in hidden fields (`includes/triaged_field`) */
+  def submittedOfferingTriaged(json: ujson.Obj): Boolean =
+    submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   /**
    * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
@@ -132,7 +150,10 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     ex.errors += field -> message
     ex
 
-  /** Turns a route's expected failures into plain-text refusals the snackbar reports; any other failure is the route's own */
+  /**
+   * Turns a route's expected failures into plain-text refusals the snackbar reports, a read past the read time limit among them
+   * ([[timedOut]]; a route with words of its own for that catches it itself). Any other failure is the route's own.
+   */
   def answering(f: => Response[String]): Response[String] =
     try f
     catch
@@ -141,8 +162,12 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case ex: NotFoundException => textError(ex.getMessage, 404)
       case ex: IllegalOperationException => textError(ex.getMessage, 409)
       case ex: LibraryBusyException => textError(ex.getMessage, 409)
+      case _: QueryTimeoutException => timedOut()
 
-  /** [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409 */
+  /**
+   * [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409, and that a read past the time
+   * limit is left to the route
+   */
   def answeringJson(f: => Response[String]): Response[String] =
     try f
     catch
@@ -183,3 +208,12 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       "",
       200,
       Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
+
+  /**
+   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what only
+   * its op has to say (`more`), as a move does of its folder
+   */
+  def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
+    val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
+    detail.value ++= more
+    dialogSuccessResponse(detail)

@@ -37,6 +37,18 @@ object Api:
     val USER_ID = "userId"
     val ASSET_ID = "assetId"
     val ASSET_IDS = "assetIds"
+    // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
+    val EXCEPT_IDS = "exceptIds"
+    // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
+    // like, so a target under one of those names would be read as a filter. The success detail of a move's confirmation dialog
+    // names its folder by it too, and so does the Move to folder dialog's form of picked assets. With a new folder, either form
+    // of that dialog names by it the folder the new one is made in
+    val TARGET_ID = "targetId"
+    // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
+    val CONFIRMED_DIGEST = "confirmedDigest"
+    val RECYCLED_UP_TO = "recycledUpTo"
+    // A Batch op by its `BatchOp.apiValue`, as a request for its confirmation dialog and that dialog's success detail name it
+    val OP = "op"
     val REPO_ID = "repoId"
     val FOLDER_ID = "folderId"
     val PERSON_ID = "personId"
@@ -110,8 +122,20 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
-      // How many assets a sort took out of Triage, in the sort route's answer and the sort dialog's success detail
+      // How many assets a sort of a selection took out of Triage
       val SORTED = "sorted"
+
+    // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
+    // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates
+    object Batch:
+      val TAKEN = "taken"
+      val DUPLICATES = "duplicates"
+      // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
+      // submit answers it too, as the folder is called by then. The root folder has none
+      val TARGET_NAME = "name"
+      // The folder a move's submit added to move the assets into, beside those: its `ID` and whether it was `ADOPTED`. A move to
+      // a folder that was there answers none
+      val NEW_FOLDER = "newFolder"
 
     object Curation:
       val KEEP_IDS = "keepIds"

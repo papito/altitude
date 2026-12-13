@@ -305,6 +305,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       rec => getDateTimeField(rec.get(FieldConst.Asset.RECYCLED_AT)).map(rec(FieldConst.ID).toString.trim -> _)
     }.toMap
 
+  override def getLatestRecycle: Option[java.time.LocalDateTime] =
+    val (condition, values) = changeable(("", Nil), isRecycled = Some(true), triagedOnly = false)
+    val sql = s"SELECT MAX(${FieldConst.Asset.RECYCLED_AT}) AS latest FROM asset WHERE $condition"
+    getDateTimeField(executeAndGetOne(sql, values).get("latest"))
+
   override def getHistograms(assetIds: Set[String]): Map[String, Histogram] =
     if assetIds.isEmpty then return Map.empty
 
@@ -323,8 +328,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToRecycle(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false))
 
-  override def getAssetsToMove(assetIds: Set[String]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled = None)
+  override def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
+    lockAssets(Some(assetIds), isRecycled)
 
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
@@ -332,8 +337,24 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(true))
 
-  override def getAssetsToPurge(assetIds: Option[Set[String]]): List[Asset] =
-    lockAssets(assetIds, isRecycled = Some(true))
+  override def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime]): List[Asset] =
+    if assetIds.exists(_.isEmpty) then return List.empty[Asset]
+
+    val (picked, pickedValues) = assetIds.fold(("", List.empty[Any]))(among)
+    val (bounded, stamp) = recycledUpTo.fold(("", List.empty[Any])) {
+      at =>
+        val column = FieldConst.Asset.RECYCLED_AT
+        (s" AND ($column IS NULL OR $column <= ?)", List(nativeUtcTimestamp(at.atOffset(java.time.ZoneOffset.UTC))))
+    }
+    lockWhere((picked + bounded, pickedValues ++ stamp), isRecycled = Some(true), triagedOnly = false)
+
+  override def getIdsInTrash(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+
+    val (condition, values) = changeable(among(assetIds), isRecycled = Some(true), triagedOnly = false)
+    manyBySqlQuery(s"SELECT ${FieldConst.ID} FROM asset WHERE $condition", values)
+      .map(_(FieldConst.ID).asInstanceOf[String])
+      .toSet
 
   override def getIdsInFolders(folderIds: Set[String]): Set[String] =
     if folderIds.isEmpty then return Set.empty
@@ -430,34 +451,43 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def lockCompleted(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = None)
 
-  /**
-   * Locks the repository's completed, unpurged assets in ID order. The flags are SQL literals, which each engine reads as its own
-   * boolean, so no bind value differs by engine.
-   */
+  /** Locks the repository's completed, unpurged assets ([[changeable]]) in ID order */
   private def lockAssets(assetIds: Option[Set[String]], isRecycled: Option[Boolean], triagedOnly: Boolean = false): List[Asset] =
     if assetIds.exists(_.isEmpty) then return List.empty[Asset]
-    lockWhere(assetIds.fold(("", Nil))(ids => (s"AND id $inIdSet", List(idSet(ids)))), isRecycled, triagedOnly)
+    lockWhere(assetIds.fold(("", Nil))(among), isRecycled, triagedOnly)
 
   /** As [[lockAssets]], over the rows `selection` picks: a test, empty for every row, and its bind values */
   private def lockWhere(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): List[Asset] =
-    val recycledFilter = isRecycled.fold("")(flag => s"AND ${FieldConst.Asset.IS_RECYCLED} = ${if flag then "TRUE" else "FALSE"}")
-    val triagedFilter = if triagedOnly then s"AND ${FieldConst.Asset.IS_TRIAGED} = TRUE" else ""
-
+    val (condition, values) = changeable(selection, isRecycled, triagedOnly)
     val sql = s"""
       SELECT $assetWithoutBulkyMetadata
         FROM asset
-       WHERE ${FieldConst.REPO_ID} = ?
+       WHERE $condition
+    ORDER BY ${FieldConst.ID}
+         $forUpdate
+    """
+    // Each row's map goes as its asset is built: a whole search can match every asset of the Library
+    collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
+
+  /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
+  private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
+
+  /**
+   * Which rows a library operation may change: the repository's completed, unpurged assets that `selection` picks, in the state
+   * asked for; the condition and its bind values. What an operation locks and what is read of it beforehand are told by this one
+   * condition. The flags are SQL literals, which each engine reads as its own boolean, so no bind value differs by engine.
+   */
+  private def changeable(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): (String, List[Any]) =
+    val recycledFilter = isRecycled.fold("")(flag => s"AND ${FieldConst.Asset.IS_RECYCLED} = ${if flag then "TRUE" else "FALSE"}")
+    val triagedFilter = if triagedOnly then s"AND ${FieldConst.Asset.IS_TRIAGED} = TRUE" else ""
+
+    val condition = s"""${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = FALSE
          ${selection._1}
          $recycledFilter
-         $triagedFilter
-    ORDER BY ${FieldConst.ID}
-         $forUpdate
-    """
-
-    val values = RequestContext.getRepository.persistedId :: selection._2
-    manyBySqlQuery(sql, values).map(makeModel)
+         $triagedFilter"""
+    (condition, RequestContext.getRepository.persistedId :: selection._2)
 
   override def getSequenceCandidates(asset: Asset, gapMs: Int)(keep: Asset => Boolean): BaseDao.Collected[Asset] =
     sequenceCandidatesStatement(asset, gapMs).fold(BaseDao.Collected(List.empty[Asset], 0)) {

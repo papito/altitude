@@ -106,14 +106,9 @@ export class Folder {
         )
     }
 
-    isDescendantOrSelf(ancestorId) {
-        for (let folder = this; folder; folder = folder.parent()) {
-            if (folder.id === ancestorId) {
-                return true
-            }
-        }
-
-        return false
+    /** The IDs of the folders from the root folder's down to this one's */
+    path() {
+        return [...(this.parent()?.path() ?? []), this.id]
     }
 
     /** Nodes are the `.folder` elements with a folder ID; controls and children containers carry the ID too */

@@ -89,11 +89,21 @@ var getCheckedRadio = function getCheckedRadio2(nodes, form) {
     }
   }
 };
-var isTabbableRadio = function isTabbableRadio2(node) {
+var isTabbableRadio = function isTabbableRadio2(node, checkedRadios) {
   if (!node.name) {
     return true;
   }
   var radioScope = node.form || getRootNode(node);
+  // Each group's checked radio, by the group's scope and then its name, is found once for a pass over the candidates.
+  var checkedByName = checkedRadios.get(radioScope);
+  if (!checkedByName) {
+    checkedByName = new Map();
+    checkedRadios.set(radioScope, checkedByName);
+  }
+  if (checkedByName.has(node.name)) {
+    var known = checkedByName.get(node.name);
+    return !known || known === node;
+  }
   var queryRadios = function queryRadios2(name) {
     return radioScope.querySelectorAll('input[type="radio"][name="' + name + '"]');
   };
@@ -109,13 +119,14 @@ var isTabbableRadio = function isTabbableRadio2(node) {
     }
   }
   var checked = getCheckedRadio(radioSet, node.form);
+  checkedByName.set(node.name, checked);
   return !checked || checked === node;
 };
 var isRadio = function isRadio2(node) {
   return isInput(node) && node.type === "radio";
 };
-var isNonTabbableRadio = function isNonTabbableRadio2(node) {
-  return isRadio(node) && !isTabbableRadio(node);
+var isNonTabbableRadio = function isNonTabbableRadio2(node, checkedRadios) {
+  return isRadio(node) && !isTabbableRadio(node, checkedRadios);
 };
 var isZeroArea = function isZeroArea2(node) {
   var _node$getBoundingClie = node.getBoundingClientRect(), width = _node$getBoundingClie.width, height = _node$getBoundingClie.height;
@@ -184,8 +195,9 @@ var isNodeMatchingSelectorFocusable = function isNodeMatchingSelectorFocusable2(
   }
   return true;
 };
-var isNodeMatchingSelectorTabbable = function isNodeMatchingSelectorTabbable2(options, node) {
-  if (isNonTabbableRadio(node) || getTabindex(node) < 0 || !isNodeMatchingSelectorFocusable(options, node)) {
+var isNodeMatchingSelectorTabbable = function isNodeMatchingSelectorTabbable2(options, checkedRadios, node) {
+  // The radio test is last: it looks through the radio's whole group, too much to do for every hidden radio.
+  if (getTabindex(node) < 0 || !isNodeMatchingSelectorFocusable(options, node) || isNonTabbableRadio(node, checkedRadios)) {
     return false;
   }
   return true;
@@ -227,13 +239,13 @@ var tabbable = function tabbable2(el, options) {
   var candidates;
   if (options.getShadowRoot) {
     candidates = getCandidatesIteratively([el], options.includeContainer, {
-      filter: isNodeMatchingSelectorTabbable.bind(null, options),
+      filter: isNodeMatchingSelectorTabbable.bind(null, options, new Map()),
       flatten: false,
       getShadowRoot: options.getShadowRoot,
       shadowRootFilter: isValidShadowRootTabbable
     });
   } else {
-    candidates = getCandidates(el, options.includeContainer, isNodeMatchingSelectorTabbable.bind(null, options));
+    candidates = getCandidates(el, options.includeContainer, isNodeMatchingSelectorTabbable.bind(null, options, new Map()));
   }
   return sortByOrder(candidates);
 };
@@ -251,7 +263,7 @@ var focusable = function focusable2(el, options) {
   }
   return candidates;
 };
-var isTabbable = function isTabbable2(node, options) {
+var isTabbable = function isTabbable2(node, options, checkedRadios) {
   options = options || {};
   if (!node) {
     throw new Error("No node provided");
@@ -259,7 +271,7 @@ var isTabbable = function isTabbable2(node, options) {
   if (matches.call(node, candidateSelector) === false) {
     return false;
   }
-  return isNodeMatchingSelectorTabbable(options, node);
+  return isNodeMatchingSelectorTabbable(options, checkedRadios || new Map(), node);
 };
 var focusableCandidateSelector = /* @__PURE__ */ candidateSelectors.concat("iframe").join(",");
 var isFocusable = function isFocusable2(node, options) {
@@ -495,13 +507,14 @@ var createFocusTrap = function createFocusTrap2(elements, userOptions) {
           if (nodeIdx < 0) {
             return void 0;
           }
+          var checkedRadios = new Map();
           if (forward) {
             return focusableNodes.slice(nodeIdx + 1).find(function(n) {
-              return isTabbable(n, config.tabbableOptions);
+              return isTabbable(n, config.tabbableOptions, checkedRadios);
             });
           }
           return focusableNodes.slice(0, nodeIdx).reverse().find(function(n) {
-            return isTabbable(n, config.tabbableOptions);
+            return isTabbable(n, config.tabbableOptions, checkedRadios);
           });
         }
       };

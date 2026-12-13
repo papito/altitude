@@ -27,11 +27,6 @@ export function dragMoveListener(event) {
     target.setAttribute("data-y", y)
 }
 
-/** The batch ops' Move button: it carries no asset ID, so its drop acts on the selection */
-export function isBatchMoverElement(element) {
-    return element.classList.contains("batch-mover")
-}
-
 // Fixed, the element can be dragged out of its container (between panels); a placeholder holds its place
 export function setFixedPositionWhileDragging(event) {
     let target = event.target

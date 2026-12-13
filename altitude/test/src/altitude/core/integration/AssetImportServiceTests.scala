@@ -489,7 +489,7 @@ import altitude.core.util.SearchQuery
     histograms shouldBe Map(photo.persistedId -> measured)
 
     testApp.service.asset.getById(photo.persistedId).histogram shouldBe None
-    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(photo.persistedId)))
+    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(photo.persistedId), isRecycled = None))
     locked.map(_.histogram) shouldBe List(None)
 
     testApp.txManager.asReadOnly(testApp.DAO.asset.getHistograms(Set.empty)) shouldBe empty
@@ -581,7 +581,7 @@ import altitude.core.util.SearchQuery
     siglip2Column should not be None
 
     testApp.service.asset.getById(frameAsset.persistedId).sceneEmbeddings shouldBe SceneEmbeddings()
-    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId)))
+    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId), isRecycled = None))
     locked.map(_.sceneEmbeddings) shouldBe List(SceneEmbeddings())
 
     // The two models' dimensions are equal, so a vector of the other model's size would be taken: this one is of neither's
