@@ -315,9 +315,9 @@ object DevApp extends cask.Main:
         valuesOf(recents, "title") shouldBe List("Trips › Lisbon", "Inbox", "The root folder")
         valuesOf(recents, "data-name") shouldBe List("Lisbon", "Inbox", "The root folder")
         recents should include("""<span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">""")
-        (recents should include).regex(
-          """<label title="Inbox" data-is-triaged="true"><i class="fas fa-folder" [^>]*></i><input """)
-        for (marker <- List("<i ", "data-is-triaged")) withClue(s"[$marker]: ")(recents.split(marker, -1) should have size 2)
+        recents should include("""<label title="Inbox" data-is-triaged="true"><input """)
+        recents.split("data-is-triaged", -1) should have size 2
+        (recents should not).include("<i ")
         dialog should include("""<div id="moveToFolder-children-archive" class="children" hidden>""")
         dialog should include("""<div id="moveToFolder-children-trips" class="children">""")
         dialog should include("""<div class="folder" data-folder-id="inbox" data-is-triaged="true">""")

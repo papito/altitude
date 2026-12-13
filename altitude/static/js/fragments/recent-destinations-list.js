@@ -37,7 +37,8 @@ export function listRecentDestinations({ treeEl, filterEl }) {
 /**
  * A chip of the folder: its label in the tree, copied with the radio in it and the words that say a Triaged folder is one, and
  * worded as the Destination words the folder. Those above it have an element of their own, to be dimmed and cut first where there
- * is no room for all, and the title has the path whole. A Triaged folder has an icon too, whose color marks it in the tree.
+ * is no room for all, and the title has the path whole. A Triaged folder has its node's attribute, by which the stylesheet puts
+ * "(triage)" after the name in Browse.
  */
 function chipOf(folderEl) {
     const { above, name } = wordsOf(pathTo(folderEl))
@@ -54,11 +55,7 @@ function chipOf(folderEl) {
         nameEl.before(aboveEl)
     }
     if (folderEl.hasAttribute(Const.attributes.isTriaged)) {
-        const iconEl = document.createElement("i")
-        iconEl.className = "fas fa-folder"
-        iconEl.setAttribute("aria-hidden", "true")
         chipEl.setAttribute(Const.attributes.isTriaged, "true")
-        chipEl.prepend(iconEl)
     }
 
     return chipEl

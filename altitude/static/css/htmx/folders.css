@@ -62,8 +62,9 @@
     border-top: var(--border-double) var(--theme-secondary);
 }
 
-/* From here to the marker of a Triaged folder the rules also draw the rows of the dialog a move's folder is chosen in
-   (htmx/move_to_folder_dialog), which have the explorer's classes */
+/* From here to the branch's button the rules also draw the rows of the dialog a move's folder is chosen in
+   (htmx/move_to_folder_dialog), which have the explorer's classes. Not the colors after it: the accent is the chosen folder's
+   alone there */
 :is(#rootFolderList, #moveToFolder) .folder i {
     font-size: var(--font-size-medium);
 }
@@ -93,7 +94,7 @@
 /* Triage's accent marks a Triaged folder, on its own row's icon: the marker sits on its node, and the child combinator
    keeps the folders below it to their own marker. Before the viewed scope's rule and as specific, so the viewed scope's
    green wins on a row that is both */
-:is(#rootFolderList, #moveToFolder) [data-is-triaged] > .controls .folder-icon {
+#rootFolderList [data-is-triaged] > .controls .folder-icon {
     color: var(--theme-accent);
 }
 

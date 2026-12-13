@@ -933,9 +933,9 @@ An expanded branch and its visible descendants form a **group**: the space betwe
 Root is not a group. `static/css/htmx/folders.css` implements it in CSS alone, from `data-expanded`. Indentation: each
 non-root node's `--depth` times `--list-indent` (`core.css`, shared with the Location list) sizes the `.trace` grid cell
 (`folders.css`), which indents the icon and name while `.menu-ctrl` stays flush left; the root row has no trace cell.
-Keep the renderer's markup and these grid rules in sync. The rules of the icons, the branch button and the Triaged folder's
-marker draw the rows of the **Move to folder dialog** too (`:is(#rootFolderList, #moveToFolder)`), whose template writes the
-same classes. Its rows have no trace and no `--depth`: there a level is indented by its nesting.
+Keep the renderer's markup and these grid rules in sync. The rules of the icons and the branch button
+draw the rows of the **Move to folder dialog** too (`:is(#rootFolderList, #moveToFolder)`), whose template writes the same
+classes. Its rows have no trace and no `--depth`: there a level is indented by its nesting.
 
 Green marks the **viewed scope**: the folder whose results are displayed and all its descendants, because the results
 cover that subtree. It has nothing to do with expansion. `js/common/viewed-folder-scope.js` marks that one node with
@@ -958,10 +958,10 @@ follows the name with " (triage)", muted like the count: `Iceland (triage) (12)`
 `pages/index.css` rule over both lists' names and those of the **Move to folder dialog**, in its tree and among its
 Recent destinations (`main:has(> #content.repository)`), so the name element's text stays the name, and its alternative
 is empty (`" (triage)" / ""`), since the hidden term already says it to a screen reader. Triage shows none: the icon's
-accent is its marker there. A drop target's fill keeps the icon's color, the marker's as the green's. The Move to folder
-dialog's tree wears the same marker, as the explorer does in either view, and of its Recent destinations, which have no
-icon otherwise, a Triaged folder has one for its color. No other list does: the advanced search panel's options list
-paths with no icon, and a native `<option>` of the Location dialogs' selects has none either.
+accent is its marker there. A drop target's fill keeps the icon's color, the marker's as the green's. No other list colors
+an icon for it. The Move to folder dialog's tree keeps the accent for the folder chosen, so that the choice stands out; the
+advanced search panel's options list paths with no icon, and a native `<option>` of the Location dialogs' selects has none
+either.
 
 **Folder asset counts** — Every non-root row shows its folder's recursive asset count in an `.asset-count` cell
 (`#folder-count-{id}`, `js/common/asset-count.js`, shared with the albums and the Locations) directly after the name:
@@ -1448,9 +1448,8 @@ button beside it, the folder tree, the Destination, which states the choice in w
 - **The tree** comes with the dialog, from `FolderService.getTree`. The explorer's renderer is not used: it and `Folder`
   find a row by its ID (`#folder-<id>`), which the same folder has on the same page, so no ID of the dialog is one of
   the explorer's. The root folder is "/", first and always open, and every branch starts closed, whatever the results
-  show or the explorer has open. The rows wear the explorer's classes, whose rules draw the icons, the branch button and the
-  Triaged folder's marker (**Folder tree expansion and viewed scope**); they have no count and no ⋯ menu, and none is
-  marked as viewed. A level is indented by its nesting: the subfolders, and the row of a new folder, are padded by
+  show or the explorer has open. The rows wear the explorer's classes, whose rules draw the icons and the branch button
+  (**Folder tree expansion and viewed scope**); they have no count and no ⋯ menu, and none is marked as viewed. A level is indented by its nesting: the subfolders, and the row of a new folder, are padded by
   `--list-indent` in their parent's node, along a hairline from under its icon. The gap between two rows is padding of the
   lower one's node, so no hairline is broken. The tree has no box around it.
 - **A folder is chosen by its name**, the label of a radio that is not drawn but covers the name, so the focus ring goes
@@ -1565,9 +1564,10 @@ button beside it, the folder tree, the Destination, which states the choice in w
   `output`, so a screen reader hears it change.
 - **Triaged folders** are listed where the explorer lists them, in Triage and in Browse while triaged items are shown:
   for picked assets the request carries `context.triagedVals()`, and over a search it is whether the search reaches a
-  triaged asset (`WholeSearch.reachesTriaged`). They wear the explorer's marker, with ", Triaged folder" for a screen
-  reader and " (triage)" after the name in Browse, and so does a Triaged folder among the Recent destinations, the only
-  chip with an icon. A new folder made in Triage is one. For that the request for picked assets carries
+  triaged asset (`WholeSearch.reachesTriaged`). They look like any other folder, in the tree and among the Recent
+  destinations: the accent the explorer marks one with is the chosen folder's alone here, so that the choice stands out.
+  They keep the explorer's words, ", Triaged folder" for a screen reader and " (triage)" after the name in Browse, so in
+  Triage nothing that shows tells one. A new folder made in Triage is one. For that the request for picked assets carries
   `context.viewVals()` too, which the form sends back as its hidden `view`; over a search it is the search's own.
 - **Its success event** is its own, `ASSETS_MOVED_TO_FOLDER_EVENT` (`Const.events.assetsMovedToFolder`). The script
   writes the detail as the choice changes: what the dialog is of, the picked `assetIds` or the `search`

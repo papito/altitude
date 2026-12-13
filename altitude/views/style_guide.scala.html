@@ -980,10 +980,10 @@
              <code>--space-5</code> more. The folder tree has no box around it and scrolls past about eleven rows. A row is padded
              by <code>--space-1</code> and <code>--space-2</code> from the next. Each level is indented by
              <code>--list-indent</code>, along a hairline of <code>--theme-neutral-3</code> at 0.3 from under the icon of the folder
-             it is in. A branch opens and closes by its icon, and <code>--theme-accent</code> on the icon marks a Triaged folder,
-             both as in the explorer. A folder is chosen by its name, the label of a radio that is not drawn. The name chosen, and
-             not its row, is filled with <code>--theme-accent</code> at 0.18 and semibold, its icon in the accent, and the row ends
-             with a check; a name under the pointer is filled with <code>--theme-neutral-3</code> at 0.14. The Destination says the
+             it is in. A branch opens and closes by its icon, as in the explorer. A folder is chosen by its name, the label of
+             a radio that is not drawn. The name chosen, and not its row, is filled with <code>--theme-accent</code> at 0.18 and
+             semibold, its icon in the accent, and the row ends with a check. No other folder has the accent, so the choice stands
+             out: a Triaged folder looks like any, but for the "(triage)" after its name in Browse; a name under the pointer is filled with <code>--theme-neutral-3</code> at 0.14. The Destination says the
              chosen folder by its path, the folders above it in <code>--theme-neutral-3</code>, each followed by " › ", and "Choose a
              folder" while there is none, when Move is disabled. In a short window the tree gives up its rows first, down to about
              three, so the buttons stay in sight.</p>
@@ -991,9 +991,8 @@
              chips that wrap, <code>--space-3</code> apart, under the small caps label Recent. A chip is a hairline of
              <code>--theme-neutral-3</code> at 0.3 around the folder's path in <code>--font-size-small</code>, the folders above
              it in <code>--theme-neutral-3</code>. Where the path is wider than the dialog those are cut first, down to their
-             first letter, and then the folder's own name; the chip's title has the path whole. A Triaged folder's chip starts
-             with a folder icon in <code>--theme-accent</code>, and no other has an icon. The chips and the names of the tree are
-             one choice: the chip chosen is filled as a name is and its name is semibold, with no check, and the folder's name in
+             first letter, and then the folder's own name; the chip's title has the path whole. A Triaged folder's chip
+             is as any other, but for the "(triage)" in Browse. The chips and the names of the tree are one choice: the chip chosen is filled as a name is and its name is semibold, with no check, and the folder's name in
              the tree is not filled, nor brought into view. With no Recent destination there is no list.</p>
           <p>The filter box over the tree, which has the focus as the dialog opens, is drawn as a field of the advanced search
              panel is: the field style around a search icon and the text, the icon and the placeholder in
@@ -1036,7 +1035,7 @@
                 <label>Recent</label>
                 <div class="recents" role="group" aria-label="Recent destinations">
                   <label title="Trips › Lisbon"><input type="radio" name="targetId" value="lisbon"><span class="folders-above">Trips › </span><span class="name" data-name="Lisbon">Lisbon</span></label>
-                  <label title="Inbox" data-is-triaged="true"><i class="fas fa-folder" aria-hidden="true"></i><input type="radio" name="targetId" value="inbox"><span class="name" data-name="Inbox">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
+                  <label title="Inbox" data-is-triaged="true"><input type="radio" name="targetId" value="inbox"><span class="name" data-name="Inbox">Inbox</span><span class="visually-hidden">, Triaged folder</span></label>
                   <label title="The root folder"><input type="radio" name="targetId" value="root"><span class="name" data-name="The root folder">The root folder</span></label>
                 </div>
               </div>

@@ -150,6 +150,7 @@
     font-weight: var(--font-weight-semibold);
 }
 
+/* The one icon in color: a Triaged folder's has none here, unlike in the explorer, so that the choice stands out */
 #moveToFolder .controls:has(:checked) .folder-icon {
     color: var(--theme-accent);
 }
@@ -195,11 +196,6 @@
     height: 0;
     visibility: hidden;
     font-weight: var(--font-weight-semibold);
-}
-
-/* A Triaged folder is marked by its icon's color, as in the tree. No other chip has an icon */
-#moveToFolder .recents i {
-    color: var(--theme-accent);
 }
 
 /* Under a filter: the part of a name that matches, and the folders above a match that are none themselves */
