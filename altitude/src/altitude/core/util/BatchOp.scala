@@ -1,14 +1,15 @@
 package altitude.core.util
 
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.models.Permission
 
 /**
  * A Batch op on everything a search matches but its Exclusions, which a dialog confirms first. The cases are every Batch op but
  * Curate Selected, which takes picked assets alone. Each has the name a request gives it (`apiValue`), the Permissions any one of
- * which allows it (`anyOf`), and the path of the route its dialog submits to, as the route declares it (`submitPath`). The two
- * adds submit to the routes their dialogs use for picked assets, each a PUT; every other op's is a POST. `Const.batchOps` in
- * `static/js/constants.js` repeats the API values, for the page to ask for an op's dialog and to tell which op is done.
+ * which allows it (`anyOf`), and the route its dialog submits to (`submitUrl`). The two adds submit to the routes their dialogs
+ * use for picked assets, each a PUT; every other op's is a POST. `Const.batchOps` in `static/js/constants.js` repeats the API
+ * values, for the page to ask for an op's dialog and to tell which op is done.
  *
  * A purge and a restore, the Trash's own ops, are confirmed on picked assets as well: their dialog and their submits take the IDs
  * in place of a search. So does a move's submit, for the dialog its folder is chosen in, of picked assets and of a search alike
@@ -18,27 +19,25 @@ import altitude.core.models.Permission
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle and a restore are judged per asset as
  * well (`AssetRules`).
  */
-enum BatchOp(val apiValue: String, val submitPath: String, val anyOf: Permission*):
-  case Move extends BatchOp("move", "/htmx/batch/r/:repoId/move", Permission.Organize)
+enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Permission*):
+  case Move extends BatchOp("move", Urls.Batch.move, Permission.Organize)
 
-  case Recycle
-    extends BatchOp("recycle", "/htmx/batch/r/:repoId/recycle", Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
+  case Recycle extends BatchOp("recycle", Urls.Batch.recycle, Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
 
-  case Restore
-    extends BatchOp("restore", "/htmx/batch/r/:repoId/restore", Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
+  case Restore extends BatchOp("restore", Urls.Batch.restore, Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
 
-  case Purge extends BatchOp("purge", "/htmx/batch/r/:repoId/purge", Permission.Purge)
+  case Purge extends BatchOp("purge", Urls.Batch.purge, Permission.Purge)
 
-  case RemoveFromAlbum extends BatchOp("removeFromAlbum", "/htmx/batch/r/:repoId/remove-from-album", Permission.Organize)
+  case RemoveFromAlbum extends BatchOp("removeFromAlbum", Urls.Batch.removeFromAlbum, Permission.Organize)
 
-  case RemoveFromLocation extends BatchOp("removeFromLocation", "/htmx/batch/r/:repoId/remove-from-location", Permission.Organize)
+  case RemoveFromLocation extends BatchOp("removeFromLocation", Urls.Batch.removeFromLocation, Permission.Organize)
 
-  case AddToAlbum extends BatchOp("addToAlbum", "/htmx/album/r/:repoId/assets", Permission.Organize)
+  case AddToAlbum extends BatchOp("addToAlbum", Urls.Album.assets, Permission.Organize)
 
-  case AddToLocation extends BatchOp("addToLocation", "/htmx/location/r/:repoId/assets", Permission.Organize)
+  case AddToLocation extends BatchOp("addToLocation", Urls.Location.assets, Permission.Organize)
 
   /** Of a search of Triage alone */
-  case Sort extends BatchOp("sort", "/htmx/triage/r/:repoId/sort", Permission.Organize)
+  case Sort extends BatchOp("sort", Urls.Triage.sort, Permission.Organize)
 
   /**
    * Whether the op is one of a view's results. A restore and a purge take assets of the Trash alone, and a recycle and the album
@@ -50,9 +49,6 @@ enum BatchOp(val apiValue: String, val submitPath: String, val anyOf: Permission
     case Restore | Purge => view == Const.Search.View.TRASHBIN
     case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation => view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
-
-  /** The URL of the op's submit route in a Library */
-  def submitUrl(repoId: String): String = submitPath.replace(":repoId", repoId)
 
 object BatchOp:
 

@@ -1,5 +1,5 @@
 @import altitude.core.Api
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.User
 @import altitude.core.routes.web.partial.UserActionController.AccountCard
@@ -10,7 +10,6 @@
    created, read-only. *@
 @(cards: List[AccountCard], viewer: User, startTab: AccountType)
 
-@repoId = @{ RequestContext.getRepository.persistedId }
 @isAdmin = @{ viewer.accountType == AccountType.Admin }
 
 @* The first character of a name's first two words, in capitals *@
@@ -34,19 +33,19 @@
 @menu(account: User) = {
     @includes.html.menu_ctrl(s"accountMenuBtn-${account.persistedId}", s"accountMenu-${account.persistedId}", s"Actions for ${account.name}") {⋯} {
         <button type="button"
-                hx-get="/htmx/users/r/@repoId/dialogs/edit"
+                hx-get="@Urls.User.editDialog()"
                 hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
                 hx-target="#modalContent"
                 hx-swap="innerHTML">Edit…</button>
         <button type="button"
-                hx-get="/htmx/users/r/@repoId/dialogs/set-password"
+                hx-get="@Urls.User.passwordDialog()"
                 hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
                 hx-target="#popoverContent"
                 hx-swap="innerHTML"
                 data-app-dialog-anchor="accountMenuBtn-@account.persistedId">Set password…</button>
         @if(account.id != viewer.id) {
         <button type="button"
-                hx-put="/htmx/users/r/@repoId/@{ if (account.isActive) "deactivate" else "reactivate" }"
+                hx-put="@{ (if (account.isActive) Urls.User.deactivate else Urls.User.reactivate)() }"
                 hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
                 hx-json-enc
                 hx-swap="none"
@@ -54,7 +53,7 @@
                 data-app-success-detail="@successDetail(s"${account.name} ${if (account.isActive) "deactivated" else "reactivated"}")"
                 x-on:click="handleActionClick">@{ if (account.isActive) "Deactivate" else "Reactivate" }</button>
         <button type="button"
-                hx-get="/htmx/users/r/@repoId/dialogs/delete"
+                hx-get="@Urls.User.deleteDialog()"
                 hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
                 hx-target="#popoverContent"
                 hx-swap="innerHTML"

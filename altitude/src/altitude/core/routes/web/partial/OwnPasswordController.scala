@@ -9,6 +9,7 @@ import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
@@ -28,16 +29,14 @@ object OwnPasswordController:
 
 /** Changing one's own password. The routes name no Library, since a password is the account's. */
 class OwnPasswordController(using logger: Logger) extends BaseController:
-  private val prefix = "htmx/account"
-
   @requireLogin()
-  @cask.get(f"/$prefix/dialogs/password")
+  @cask.get(Urls.Account.passwordDialog.path)
   def showDialog()(using request: Request): Response[String] =
     htmlResponse(htmx.html.own_password_dialog())
 
   /** Every other session of the account is refused from then on; this one is given a new token */
   @requireLogin()
-  @cask.put(f"/$prefix/password")
+  @cask.put(Urls.Account.password.path)
   def htmxChange()(using request: Request): Response[String] =
     answering {
       val account = RequestContext.getAccount

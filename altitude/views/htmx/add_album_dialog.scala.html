@@ -1,5 +1,5 @@
 @import altitude.core.Api
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
 
@@ -12,7 +12,7 @@
       data-app-success-event="ALBUM_ADDED_EVENT"
       hx-target="this"
       hx-swap="none"
-      hx-post="/htmx/album/r/@{RequestContext.getRepository.persistedId}/add"
+      hx-post="@Urls.Album.add()"
       hx-trigger="submit"
       hx-json-enc>
 

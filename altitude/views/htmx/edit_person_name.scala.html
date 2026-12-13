@@ -1,5 +1,5 @@
-@import altitude.core.RequestContext
 @import altitude.core.Api
+@import altitude.core.Urls
 @import altitude.core.models.Person
 
 @(person: Person, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), conflictingPerson: Option[Person] = None)
@@ -16,10 +16,10 @@
       data-app-person-id="@{ person.persistedId }"
       data-app-autofocus-selector="#editPersonNameField"
       data-app-select-on-focus="true"
-      data-app-restore-url="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{person.persistedId}/name/"
+      data-app-restore-url="@Urls.Person.name(person.persistedId)"
       autocomplete="off"
       hx-swap="outerHTML settle:0"
-      hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{person.persistedId}/name/edit"
+      hx-put="@Urls.Person.editName(person.persistedId)"
       hx-trigger="submit"
       hx-json-enc>
 

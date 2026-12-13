@@ -12,6 +12,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
@@ -2555,7 +2556,7 @@ import altitude.core.util.Util
         )
         page should include("""aria-label="Remove Keywords beach"""")
         val cover = testApp.service.person.getById(alice.persistedId).coverFaceId.get
-        page should include(Util.contentUrl(Const.DataStore.FACE, cover))
+        page should include(Urls.Content.item(Const.DataStore.FACE, cover))
         ordered(page, "any of", "Bob")
 
         page should include("""data-results-total="0"""")

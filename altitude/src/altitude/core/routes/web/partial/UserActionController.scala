@@ -10,6 +10,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.FieldConst
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.models.AccountType
@@ -37,7 +38,6 @@ object UserActionController:
    * it.
    */
   final case class Ceiling(isAdmin: Boolean, libraries: List[LibraryCeiling]):
-
     /** In the order of the form's cards */
     def types: List[AccountType] =
       if isAdmin then List(AccountType.Admin, AccountType.User, AccountType.Guest)
@@ -228,19 +228,17 @@ object UserActionController:
 class UserActionController(using logger: Logger) extends BaseController:
   import UserActionController.*
 
-  private val prefix = "htmx/users"
-
   private def users = App.altitude.service.user
 
   @requireLogin()
   @requireAccountCreator()
-  @cask.get(f"/$prefix/r/:repoId/accounts")
+  @cask.get(Urls.User.accounts.path)
   def htmxAccounts(repoId: String)(using request: Request): Response[String] =
     htmlResponse(UserActionController.accounts(RequestContext.getAccount))
 
   @requireLogin()
   @requireAccountCreator()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/add")
+  @cask.get(Urls.User.addDialog.path)
   def showAddDialog(repoId: String)(using request: Request): Response[String] =
     val ceiling = ceilingOf(RequestContext.getAccount)
     // A new account starts as the first type the creator may create, with access to this Library where it may give it and the
@@ -261,7 +259,7 @@ class UserActionController(using logger: Logger) extends BaseController:
   /** `UserService.create` holds the account to the creator's ceiling */
   @requireLogin()
   @requireAccountCreator()
-  @cask.post(f"/$prefix/r/:repoId/add")
+  @cask.post(Urls.User.add.path)
   def htmxAdd(repoId: String)(using request: Request): Response[String] =
     answering {
       val creator = RequestContext.getAccount
@@ -276,7 +274,7 @@ class UserActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/edit")
+  @cask.get(Urls.User.editDialog.path)
   def showEditDialog(repoId: String, accountId: String)(using request: Request): Response[String] =
     answering {
       val opened = AccountForm.ofAccount(users.openForEdit(uuid(accountId)))
@@ -286,7 +284,7 @@ class UserActionController(using logger: Logger) extends BaseController:
   /** The same form as Add User, its password aside */
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/edit")
+  @cask.put(Urls.User.edit.path)
   def htmxEdit(repoId: String)(using request: Request): Response[String] =
     answering {
       val admin = RequestContext.getAccount
@@ -308,7 +306,7 @@ class UserActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/set-password")
+  @cask.get(Urls.User.passwordDialog.path)
   def showSetPasswordDialog(repoId: String, accountId: String)(using request: Request): Response[String] =
     answering {
       htmlResponse(htmx.html.set_password_dialog(users.getById(uuid(accountId))))
@@ -317,7 +315,7 @@ class UserActionController(using logger: Logger) extends BaseController:
   /** Refuses every session of the account; when it is the Admin's own, this session is given a new token */
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/password")
+  @cask.put(Urls.User.password.path)
   def htmxSetPassword(repoId: String)(using request: Request): Response[String] =
     answering {
       val admin = RequestContext.getAccount
@@ -338,7 +336,7 @@ class UserActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/deactivate")
+  @cask.put(Urls.User.deactivate.path)
   def htmxDeactivate(repoId: String)(using request: Request): Response[String] =
     answering {
       val accountId = accountIdOf(unscrubbedJson.get)
@@ -348,7 +346,7 @@ class UserActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/reactivate")
+  @cask.put(Urls.User.reactivate.path)
   def htmxReactivate(repoId: String)(using request: Request): Response[String] =
     answering {
       val accountId = accountIdOf(unscrubbedJson.get)
@@ -359,7 +357,7 @@ class UserActionController(using logger: Logger) extends BaseController:
   /** Names how many assets of the account, in every Library, move to the Admin */
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/delete")
+  @cask.get(Urls.User.deleteDialog.path)
   def showDeleteDialog(repoId: String, accountId: String)(using request: Request): Response[String] =
     answering {
       val account = users.getById(uuid(accountId))
@@ -368,7 +366,7 @@ class UserActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.delete(f"/$prefix/r/:repoId/account")
+  @cask.delete(Urls.User.delete.path)
   def htmxDelete(repoId: String, accountId: String)(using request: Request): Response[String] =
     answering {
       val admin = RequestContext.getAccount

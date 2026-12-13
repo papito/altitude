@@ -1,10 +1,10 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 
 @(fieldErrors: Map[String, String] = Map.empty,
   formJson: ujson.Obj = ujson.Obj(),
-  postUrl: String = s"/htmx/library/r/${RequestContext.getRepository.persistedId}/new")
+  postUrl: String = Urls.Library.create())
 
 @* The New library dialog, an Admin's or the Create Libraries flag's. The field sets no length limits: the rule counts the
    name with its spaces collapsed, which the browser cannot. The bare x-data serves Cancel's Alpine handler, since the

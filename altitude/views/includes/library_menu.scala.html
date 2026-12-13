@@ -1,4 +1,5 @@
 @import altitude.core.Const
+@import altitude.core.Urls
 @import altitude.core.models.Repository
 
 @* The nav's Browse cell: Browse, then the Library menu's host, a choice menu whose trigger shows the current Library's
@@ -12,7 +13,7 @@
   libraries: Seq[Repository],
   currentId: String,
   newLibraryDialogUrl: Option[String],
-  href: Repository => String = library => s"/r/${library.persistedId}",
+  href: Repository => String = library => Urls.Page.library(library.persistedId),
   emptyHost: Boolean = false)
 
 <a href="@browseHref"><i class="fas fa-database"></i><span>Browse</span></a>

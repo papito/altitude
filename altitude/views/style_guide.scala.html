@@ -1,6 +1,7 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.NamedPath
 @import altitude.core.models.Person
@@ -901,7 +902,7 @@
                       library.copy(id = Some("styleGuideOtherLibrary"), name = "Client 2"),
                       library.copy(name = "Riverside Community Arts Foundation: Annual Report Photography, 2026")),
                   currentId = library.persistedId,
-                  newLibraryDialogUrl = Some(s"/htmx/style-guide/r/${library.persistedId}/dialogs/new-library"),
+                  newLibraryDialogUrl = Some(Urls.StyleGuide.newLibraryDialog()),
                   href = _ => "#navigation-tabs")
             </div>
             }
@@ -915,7 +916,7 @@
             </div>
             <div class="menu triage"><a href="#navigation-tabs" title=".count"><i class="fas fa-medkit"></i><span><span class="label">.count</span><span class="count">37</span></span></a></div>
             <div class="menu triage empty" title=".menu.empty"><i class="fas fa-medkit"></i><span class="label">.menu.empty</span></div>
-            @includes.html.account_menu("styleGuideAccountMenuBtn", s"/htmx/account/r/${RequestContext.getRepository.persistedId}/dialogs/info")(play.twirl.api.HtmlFormat.empty)
+            @includes.html.account_menu("styleGuideAccountMenuBtn", Urls.Account.infoDialog())(play.twirl.api.HtmlFormat.empty)
             <button type="button" class="menu theme-switch" data-app-theme-switch title="Toggle light and dark theme" aria-label="Toggle light and dark theme"><i class="fas fa-sun" aria-hidden="true"></i><i class="fas fa-moon" aria-hidden="true"></i></button>
           </nav>
 

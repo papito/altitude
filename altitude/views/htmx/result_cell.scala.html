@@ -1,6 +1,6 @@
 @import altitude.core.util.TriageSubset
 @import altitude.core.util.Util
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Asset
 
 @* One cell of the results grid. The page's last cell carries the encoded cursor of the next page for
@@ -11,7 +11,7 @@
    to-dos, none elsewhere). *@
 @(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil)
 
-@defining(Util.previewUrl(asset)) { imgUrl =>
+@defining(Urls.Content.preview(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
      class="@if(nextCursor.isDefined) {cell last-cell} else {cell}"
      data-folder-id="@{asset.folderId}"
@@ -41,7 +41,7 @@
              draggable="false"
              hx-trigger="click[!event.shiftKey]"
              hx-target="#imageDetailModalContent"
-             hx-get="/htmx/asset/r/@{RequestContext.getRepository.persistedId}/modals/asset-detail/@{asset.persistedId}"
+             hx-get="@Urls.AssetDetail.modal(asset.persistedId)"
              @if(!isContinuousScroll) {src="@{imgUrl}"}
              data-src="@{imgUrl}"
              alt="@{ asset.fileName }"

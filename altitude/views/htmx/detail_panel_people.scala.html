@@ -1,7 +1,8 @@
+@import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Permission
-@import altitude.core.util.Util
 @import altitude.core.models.Asset
 @import altitude.core.models.Face
 @import altitude.core.models.Person
@@ -34,8 +35,12 @@
 
 @* The Person's results in a new tab, so Asset detail stays open; for an image in triage they include the triaged assets, so
    it is among them *@
+@searchUrl(person: Person) = @{
+    val triaged = Option.when(asset.isTriaged)(Api.Field.Search.TRIAGED -> "true")
+    Urls.Page.results(((Api.Field.Search.PERSON_ID -> person.persistedId) :: triaged.toList)*)
+}
 @searchLink(person: Person) = {
-<a class="action-button small" href="/r/@{RequestContext.getRepository.persistedId}?personId=@{person.persistedId}@if(asset.isTriaged) {&amp;triaged=true}" target="_blank">Search</a>
+<a class="action-button small" href="@searchUrl(person)" target="_blank">Search</a>
 }
 
 <section id="detailPanelPeople"
@@ -65,7 +70,7 @@
              @for(time <- face.frameTimeMs) { data-frame-time-ms="@time" }>
             <button type="button" class="face-row" aria-pressed="false" data-app-face-row>
                 @for(cover <- person.coverFaceId) {
-                <img src="@{Util.contentUrl(Const.DataStore.FACE, cover)}" alt="" loading="lazy">
+                <img src="@{Urls.Content.item(Const.DataStore.FACE, cover)}" alt="" loading="lazy">
                 }
                 <span class="name">@{person.name.getOrElse("")}</span>
                 @if(person.isHidden) { <span class="hidden-mark">Hidden</span> }

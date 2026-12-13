@@ -1,8 +1,8 @@
 @import altitude.core.Const
-@import altitude.core.RequestContext
 @import altitude.core.models.Person
 @import altitude.core.models.Face
 @import altitude.core.Api
+@import altitude.core.Urls
 
 @(person: Person, faces: List[Face], title: String)
 
@@ -20,12 +20,12 @@
 
     <div class="faces">
         @for(face <- faces) {
-            <img src="/content/r/@{RequestContext.getRepository.persistedId}/@{Const.DataStore.FACE}/@{face.persistedId}"
+            <img src="@Urls.Content.item(Const.DataStore.FACE, face.persistedId)"
                  alt="Face option for @{person.name}"
                  data-face-id="@{face.persistedId}"
                  hx-swap="innerHTML"
                  hx-target="#person"
-                 hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{person.persistedId}/cover-image?@{Api.Field.FACE_ID}=@{face.persistedId}"
+                 hx-put="@{Urls.withQuery(Urls.Person.cover(person.persistedId), Api.Field.FACE_ID -> face.persistedId)}"
                  hx-trigger="click"
             >
         }

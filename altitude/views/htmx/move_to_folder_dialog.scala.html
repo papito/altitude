@@ -1,6 +1,5 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
 @import altitude.core.models.Folder
 @import altitude.core.routes.BatchOpForm.CountedSearch
 @import altitude.core.util.BatchOp
@@ -122,7 +121,7 @@
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
-      hx-post="@{BatchOp.Move.submitUrl(RequestContext.getRepository.persistedId)}"
+      hx-post="@{BatchOp.Move.submitUrl()}"
       hx-sync="drop"
       hx-disable="findAll button"
       hx-json-enc>

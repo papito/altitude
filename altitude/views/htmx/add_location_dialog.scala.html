@@ -1,5 +1,5 @@
-@import altitude.core.RequestContext
 @import altitude.core.Api
+@import altitude.core.Urls
 @import altitude.core.models.Location
 
 @(title: String, categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false)
@@ -10,7 +10,7 @@
       data-app-dialog-autofocus-selector="#field-name"
       data-app-success-event="LOCATION_ADDED_EVENT"
       hx-target="this" hx-swap="none" hx-json-enc
-      hx-post="/htmx/location/r/@{RequestContext.getRepository.persistedId}/add">
+      hx-post="@Urls.Location.add()">
   <div>
     <label for="field-@{Api.Field.Location.NAME}">Name</label>
     <input id="field-@{Api.Field.Location.NAME}" name="@{Api.Field.Location.NAME}" type="text" autocomplete="off"

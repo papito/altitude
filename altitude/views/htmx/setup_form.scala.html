@@ -1,13 +1,14 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.App
+@import altitude.core.Urls
 
 @(formJson: ujson.Obj = ujson.Obj(), fieldErrors: Map[String, String] = Map.empty)
 
 <form
     action="#" id="setupForm"
     hx-swap="outerHTML"
-    hx-post="/htmx/setup"
+    hx-post="@Urls.Setup.submit()"
     hx-json-enc>
 
     <div>

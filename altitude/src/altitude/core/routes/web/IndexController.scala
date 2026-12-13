@@ -8,6 +8,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.NotFoundException
+import altitude.core.Urls
 import altitude.core.models.User
 import altitude.core.routes.decorators.authenticate
 import altitude.core.routes.decorators.refusedView
@@ -17,30 +18,30 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.visibleOnly
 
 class IndexController(using logger: Logger, caskLogger: cask.Logger, context: castor.Context) extends cask.Routes:
-  @cask.get("/")
+  @cask.get(Urls.Page.home.path)
   def index()(request: Request): cask.Response[String] =
     if !App.altitude.isInitialized then
       logger.warn("App is not initialized, redirecting to setup")
-      return Response("", 302, Seq("Location" -> "/setup"), Nil)
+      return Response("", 302, Seq("Location" -> Urls.Page.setup()), Nil)
 
     authenticate(request) match
       case Right(login) =>
         logger.debug(s"User authenticated: ${login.claims.account.persistedId}")
         val answer = landing(login.claims.account)
         answer.copy(cookies = answer.cookies ++ renewedCookies(login))
-      case Left(noLogin) => Response("", 302, Seq("Location" -> "/login"), noLogin.cookies)
+      case Left(noLogin) => Response("", 302, Seq("Location" -> Urls.Session.login()), noLogin.cookies)
 
   /** Redirects to the Library `user` lands in; a user who can see none gets a plain-text 404, as for a foreign Library */
   private def landing(user: User): cask.Response[String] =
     App.altitude.service.repository.landingRepositoryOf(user) match
-      case Some(repo) => Response("", 302, Seq("Location" -> s"/r/${repo.persistedId}"), Nil)
+      case Some(repo) => Response("", 302, Seq("Location" -> Urls.Page.library(repo.persistedId)), Nil)
       case None =>
         logger.info(s"User [${user.persistedId}] can see no library to land in")
         cask.Response(Const.Msg.Err.NO_LIBRARY, 404, Seq(("Content-Type", "text/plain")))
 
   @requireLogin()
   @rememberRepository()
-  @cask.get("/r/:repoId")
+  @cask.get(Urls.Page.library.path)
   def repositoryView(
       repoId: String,
       view: Option[String] = None,
@@ -49,7 +50,7 @@ class IndexController(using logger: Logger, caskLogger: cask.Logger, context: ca
       params: cask.QueryParams /* allow unknown params */ ): cask.Response[String] =
     if !App.altitude.isInitialized then
       logger.warn("App is not initialized, redirecting to setup")
-      Response("", 302, Seq("Location" -> "/setup"), Nil)
+      Response("", 302, Seq("Location" -> Urls.Page.setup()), Nil)
     else
       val shown = view.getOrElse(Const.Search.View.DEFAULT)
       // The client seeds its search from the address, so a view the account may not see is refused here
@@ -62,7 +63,7 @@ class IndexController(using logger: Logger, caskLogger: cask.Logger, context: ca
    */
   @requireLogin()
   @rememberRepository()
-  @cask.get("/r/:repoId/asset/:assetId")
+  @cask.get(Urls.Page.asset.path)
   def assetView(repoId: String, assetId: String, params: cask.QueryParams /* allow unknown params */ ): cask.Response[String] =
     val visible =
       try

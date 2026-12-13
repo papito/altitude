@@ -1,6 +1,6 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.routes.web.partial.WatchFolderController.Form
 @import altitude.core.util.Util
 
@@ -11,8 +11,6 @@
    values submitted; an edit's title names the Watch folder as stored. *@
 @(form: Form, fileCount: Option[Int], scanInterval: Int, errors: Map[String, String] = Map.empty)
 
-@repoId = @{ RequestContext.getRepository.persistedId }
-@route = @{ s"/htmx/watch-folders/r/$repoId" }
 @editing = @{ form.watchFolderId.isDefined }
 @F = @{ Api.Field.WatchFolder }
 
@@ -40,7 +38,7 @@
       x-data="watchFolderForm"
       data-app-keeps-structure="@form.keepsStructure"
       data-app-deletes-imported="@form.deletesImported"
-      data-app-notice-url="@route/deletion-notice"
+      data-app-notice-url="@Urls.WatchFolder.deletionNotice()"
       data-app-fragment="modal"
       data-app-modal-title="@{ if (editing) Const.UI.EDIT_WATCH_FOLDER_DIALOG_TITLE.format(form.storedName.getOrElse(form.name)) else Const.UI.ADD_WATCH_FOLDER_DIALOG_TITLE }"
       data-app-dialog-autofocus-selector="#field-watchFolderName"
@@ -48,7 +46,7 @@
       data-app-success-event="WATCH_FOLDERS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"
-      @if(editing) { hx-put="@route/edit" } else { hx-post="@route/add" }
+      @if(editing) { hx-put="@Urls.WatchFolder.edit()" } else { hx-post="@Urls.WatchFolder.add()" }
       hx-trigger="submit"
       hx-json-enc>
 
@@ -71,7 +69,7 @@
             <input type="hidden" name="@F.KEEPS_STRUCTURE" value="@form.keepsStructure" x-bind:value="keepsStructure">
         </div>
         <div class="search-panel destination" x-show="keepsStructure"@if(!form.keepsStructure){ style="display: none"}>
-            @includes.html.filter_combobox("watchFolderDestination", "into", F.DEST_FOLDER_ID, s"/htmx/search/r/$repoId/options/folders", "folder", "choose a folder", form.destFolderId.filter(_ => form.destination.isDefined).toList)(chosenDestination)
+            @includes.html.filter_combobox("watchFolderDestination", "into", F.DEST_FOLDER_ID, Urls.Search.folderOptions(), "folder", "choose a folder", form.destFolderId.filter(_ => form.destination.isDefined).toList)(chosenDestination)
             @for(message <- errors.get(F.DEST_FOLDER_ID)) {
             <div class="error" role="alert">@message</div>
             }

@@ -8,6 +8,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.QueryTimeoutException
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.BatchCounts
 import altitude.core.models.Permission
@@ -30,7 +31,7 @@ class TriageController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireMember()
-  @cask.get(f"/$prefix/r/:repoId/summary")
+  @cask.get(Urls.Triage.summary.path)
   def summary(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.triage_summary(App.altitude.service.library.triageSummary()))
 
@@ -63,7 +64,7 @@ class TriageController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.post(f"/$prefix/r/:repoId/sort")
+  @cask.post(Urls.Triage.sort.path)
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
       val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)

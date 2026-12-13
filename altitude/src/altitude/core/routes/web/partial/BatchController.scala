@@ -8,6 +8,7 @@ import play.twirl.api.Html
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.models.Album
@@ -94,7 +95,7 @@ class BatchController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(BatchOp.Move.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/move")
+  @cask.post(Urls.Batch.move.path)
   def move(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = FolderForm.scrubbed(unscrubbedJson.get)
@@ -105,7 +106,7 @@ class BatchController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(BatchOp.Recycle.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/recycle")
+  @cask.post(Urls.Batch.recycle.path)
   def recycle(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.Recycle) {
       search => BatchCounts(App.altitude.service.library.recycleMatching(search.query, search.scope.description))
@@ -113,7 +114,7 @@ class BatchController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(BatchOp.Restore.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/restore")
+  @cask.post(Urls.Batch.restore.path)
   def restore(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = unscrubbedJson.get
@@ -127,7 +128,7 @@ class BatchController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(BatchOp.Purge.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/purge")
+  @cask.post(Urls.Batch.purge.path)
   def purge(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = unscrubbedJson.get
@@ -142,7 +143,7 @@ class BatchController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(BatchOp.RemoveFromAlbum.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/remove-from-album")
+  @cask.post(Urls.Batch.removeFromAlbum.path)
   def removeFromAlbum(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.RemoveFromAlbum) {
       search =>
@@ -153,7 +154,7 @@ class BatchController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(BatchOp.RemoveFromLocation.anyOf*)
-  @cask.post(f"/$prefix/r/:repoId/remove-from-location")
+  @cask.post(Urls.Batch.removeFromLocation.path)
   def removeFromLocation(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.RemoveFromLocation) {
       search =>

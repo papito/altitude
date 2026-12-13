@@ -24,6 +24,7 @@ import altitude.core.Const
 import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Permission
@@ -283,7 +284,7 @@ object decorators:
      */
     private def handleUnauthenticated(req: cask.Request, cookies: Seq[Cookie]): Result[Raw] =
       if Option(req.exchange.getRequestHeaders.getFirst("HX-Request")).contains("true") then
-        val toLogin = pageOf(req).fold("/login")(page => s"/login?redirect=${java.net.URLEncoder.encode(page, "UTF-8")}")
+        val toLogin = pageOf(req).fold(Urls.Session.login())(Urls.Session.loginFrom)
         val (body, contentType) =
           if isApiRequest(req) then ("""{"error": "Unauthorized", "message": "Authentication required"}""", "application/json")
           else ("Unauthorized", "text/plain")
@@ -300,12 +301,11 @@ object decorators:
         val requestPath = req.exchange.getRequestPath
         // Undertow reports a missing query string as empty rather than null
         val queryString = Option(req.exchange.getQueryString).filter(_.nonEmpty).map(qs => s"?$qs").getOrElse("")
-        val originalUrl = java.net.URLEncoder.encode(s"$requestPath$queryString", "UTF-8")
         Result.Success(
           Response(
             "",
             statusCode = 302,
-            headers = Seq("Location" -> s"/login?redirect=$originalUrl"),
+            headers = Seq("Location" -> Urls.Session.loginFrom(s"$requestPath$queryString")),
             cookies = cookies
           ))
 

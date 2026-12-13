@@ -1,5 +1,6 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Stats
 
 @* `current` is the nav entry of the view shown (a `Const.NavEntry` key) *@
@@ -48,7 +49,7 @@
                  hx-target="#explorerPanelContent"
                  hx-swap="innerHTML"
                  hx-trigger="click"
-                 hx-get="/htmx/folder/r/@{RequestContext.getRepository.persistedId}/tab">
+                 hx-get="@Urls.Folder.tab()">
                 <i class="fas fa-folder"></i> Folders
               </a>
 
@@ -61,7 +62,7 @@
                  hx-target="#explorerPanelContent"
                  hx-swap="innerHTML"
                  hx-trigger="click"
-                 hx-get="/htmx/album/r/@{RequestContext.getRepository.persistedId}/tab">
+                 hx-get="@Urls.Album.tab()">
                 <i class="fas fa-images"></i> Albums
               </a>
               }
@@ -73,7 +74,7 @@
                  hx-target="#explorerPanelContent"
                  hx-swap="innerHTML"
                  hx-trigger="click"
-                 hx-get="/htmx/people/r/@{RequestContext.getRepository.persistedId}/tab">
+                 hx-get="@Urls.Person.tab()">
                 <i class="fas fa-users"></i> People
               </a>
 
@@ -84,7 +85,7 @@
                  hx-target="#explorerPanelContent"
                  hx-swap="innerHTML"
                  hx-trigger="click"
-                 hx-get="/htmx/location/r/@{RequestContext.getRepository.persistedId}/tab">
+                 hx-get="@Urls.Location.tab()">
                 <i class="fas fa-map-marker-alt"></i> Locations
               </a>
             </div>

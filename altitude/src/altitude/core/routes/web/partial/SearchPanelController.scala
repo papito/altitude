@@ -6,6 +6,7 @@ import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.models.CountedAssets
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
@@ -17,14 +18,12 @@ import altitude.core.routes.decorators.requireLogin
  * Search text matches a name, up to `Const.Search.MAX_FILTER_OPTIONS`; with no usable term, the first names unfiltered.
  */
 class SearchPanelController(using logger: Logger) extends BaseController:
-  private val prefix = "htmx/search"
-
   /**
    * In the folder tree's order; the root is no option. A Triaged folder is one only where the panel's `view` and `triaged` put
    * triaged assets in scope ([[scopeOf]]); a field that sends neither, as a destination folder's does, is offered none.
    */
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/options/folders")
+  @cask.get(Urls.Search.folderOptions.path)
   def folderOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
     scopeOf(view, triaged) match
@@ -38,7 +37,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
    * to find is no option.
    */
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/options/people")
+  @cask.get(Urls.Search.peopleOptions.path)
   def peopleOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
     scopeOf(view, triaged) match
@@ -47,7 +46,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
 
   /** A Category is no option, and a Triaged Location is one only where triaged assets are in scope, as a Triaged folder is */
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/options/locations")
+  @cask.get(Urls.Search.locationOptions.path)
   def locationOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
     scopeOf(view, triaged) match
@@ -62,7 +61,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
    * nothing in the repository is left out of the form rather than a 404: the panel shows what is left of a search.
    */
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/panel")
+  @cask.get(Urls.Search.panel.path)
   def panel(
       repoId: String,
       q: Option[String] = None,

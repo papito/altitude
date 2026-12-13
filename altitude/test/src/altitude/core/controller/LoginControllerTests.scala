@@ -453,6 +453,46 @@ import altitude.core.util.Util
     }
   }
 
+  test("A login returns to the page it was asked from, whatever its query holds") {
+
+    /**
+     * Setup:
+     *
+     * A User holding a grant in a Library and no session. The Library's pages requested are searches whose text holds each
+     * character the query's encoding escapes: an ampersand, a plus, a percent sign, a hash, a slash after a colon, and a letter
+     * outside ASCII.
+     *
+     * Assertions:
+     *
+     * Each request is sent to the login, whose form carries the page. Posting the form with the User's credentials redirects to
+     * the path and query first requested, byte for byte, so the search is the one asked for.
+     */
+    val library = testContext.persistRepository()
+    testContext.grant(testContext.user, library)
+    val redirectField = """name="redirect" value="([^"]*)"""".r
+
+    withServer(App) {
+      host =>
+        for (text <- Seq("salt & pepper", "a+b", "100%", "c# d", "http://example.com", "café")) withClue(s"[$text]: ") {
+          val page = s"/r/${library.persistedId}?q=${java.net.URLEncoder.encode(text, "UTF-8")}&sort=name"
+          val toLogin = requests.get(s"$host$page", maxRedirects = 0, check = false)
+          toLogin.statusCode shouldBe 302
+
+          val form = requests.get(host + toLogin.headers("location").head).text()
+          // The browser submits the attribute's value, unescaped
+          val redirect = redirectField.findFirstMatchIn(form).get.group(1).replace("&amp;", "&")
+          val login = requests.post(
+            s"$host/login",
+            maxRedirects = 0,
+            check = false,
+            data = Map("login" -> testContext.user.email, "password" -> TestContext.USER_PASSWORD, "redirect" -> redirect))
+
+          login.statusCode shouldBe 302
+          login.headers("location") shouldBe Seq(page)
+        }
+    }
+  }
+
   test("A change to an account reaches its session at the next request, which replaces the cookie") {
 
     /**

@@ -1,6 +1,6 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.routes.web.partial.UserActionController.AccountForm
 @import altitude.core.routes.web.partial.UserActionController.Ceiling
@@ -10,7 +10,6 @@
    type may not have) are not submitted. *@
 @(form: AccountForm, ceiling: Ceiling, errors: Map[String, String] = Map.empty)
 
-@repoId = @{ RequestContext.getRepository.persistedId }
 @editing = @{ form.accountId.isDefined }
 
 @field(id: String, name: String, label: String, value: String, inputType: String = "text", autocomplete: String = "off") = {
@@ -33,7 +32,7 @@
       data-app-success-event="ACCOUNTS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"
-      @if(editing) { hx-put="/htmx/users/r/@repoId/edit" } else { hx-post="/htmx/users/r/@repoId/add" }
+      @if(editing) { hx-put="@Urls.User.edit()" } else { hx-post="@Urls.User.add()" }
       hx-trigger="submit"
       hx-json-enc>
 

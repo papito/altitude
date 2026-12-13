@@ -1,4 +1,4 @@
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.SettingDef
 @import altitude.core.models.SettingGroup
 @import altitude.core.models.SettingType
@@ -14,7 +14,7 @@
       data-app-success-event="SETTINGS_SAVED_EVENT"
       hx-target="this"
       hx-swap="outerHTML settle:0"
-      hx-post="/htmx/settings/r/@{ RequestContext.getRepository.persistedId }"
+      hx-post="@Urls.Settings.save()"
       hx-trigger="submit"
       hx-json-enc>
 

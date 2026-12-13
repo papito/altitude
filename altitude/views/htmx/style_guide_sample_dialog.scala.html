@@ -1,4 +1,4 @@
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.routes.web.StyleGuideController.Field
 
 @(fieldErrors: Map[String, String] = Map.empty)
@@ -13,7 +13,7 @@
       data-app-success-event="STYLE_GUIDE_SAMPLE_SUBMITTED_EVENT"
       hx-target="this"
       hx-swap="none"
-      hx-post="/htmx/style-guide/r/@{RequestContext.getRepository.persistedId}/sample"
+      hx-post="@Urls.StyleGuide.sample()"
       hx-trigger="submit"
       hx-json-enc>
 

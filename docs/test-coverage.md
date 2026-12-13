@@ -62,6 +62,7 @@ Sources: [UserService](../altitude/src/altitude/core/service/UserService.scala),
 - ✅ The dev user's claims are built from the database on every request: a grant written by SQL shows at once, and a deactivated account gets none; credentials naming no account fail twice in a row with one failed login recorded. `dev.user` and `dev.password` are ignored outside the dev environment, so the dev login has no credentials there ([EnvironmentTests](../altitude/test/src/altitude/core/unit/EnvironmentTests.scala), unit).
 - ✅ A username keeps to the rule: two and 33 characters, a space, an "@", a full-width letter and an empty one are refused with a `ValidationException` under the username field (required for the empty one) and add nothing; 3 and 32 characters of every allowed kind are added as typed. Setup refuses a missing, two-character or spaced username under its field, and creates the Admin under the trimmed one, who then logs in with it in lower case.
 - ✅ The login page labels its field "Email or username".
+- ✅ HTTP: a page asked for with no session comes back after the login with its path and query as they were, whatever characters its query encodes; a `redirect` that is no valid encoding still logs in. A `redirect` to another host, with a scheme, a backslash or a control character is refused (`SessionControllerTests`).
 - ✅ `rememberLastActiveRepository` records a Library, reports a write and stamps the account's update time; remembering the recorded Library again reports no write and leaves the account untouched, and another Library is recorded. On SQLite, remembering the recorded Library completes and reports no write while another transaction holds the write connection, since it only reads.
 - ✅ HTTP: a login lands in the last active Library, neither the first by name nor the newest; a login without one lands in the first Library it can see by name, not a 500, and records it; a login of a user who can see no Library redirects to `/`, a plain-text 404 "There is no library to open".
 - [ ] Assert the authenticated user's account type and `RequestContext.account` after login. [MEDIUM]
@@ -1100,8 +1101,9 @@ Sources: [FileStoreService](../altitude/src/altitude/core/service/filestore/File
 
 ## Browser URL generation
 
-Sources: [UrlService](../altitude/src/altitude/core/service/UrlService.scala). Evidence: [UrlServiceTests](../altitude/test/src/altitude/core/unit/UrlServiceTests.scala).
+Sources: [Urls](../altitude/src/altitude/core/Urls.scala), [UrlService](../altitude/src/altitude/core/service/UrlService.scala). Evidence: [UrlServiceTests](../altitude/test/src/altitude/core/unit/UrlServiceTests.scala), [RouteTableTests](../altitude/test/src/altitude/core/controller/RouteTableTests.scala).
 
+- ✅ Every route the server links to (`Urls`) is a registered one, and its URL fills each parameter of its path, in the request's Library or another given.
 - ✅ Preserve query-parameter order and an existing fragment; omit fragments for a URL without one or a null URL; encode spaces and ampersands in values.
 - [ ] Verify an empty trailing `#` produces no fragment, including an empty query-parameter sequence. [EDGE]
 - [ ] Test Unicode/reserved characters, repeated parameter keys, and a fragment containing additional `#` characters. [EDGE]

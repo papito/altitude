@@ -1,4 +1,4 @@
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 
 @* The trash view's Purge button, which opens the confirmation below in the modal host without a request
    (js/fragments/dialog-openers.js) *@
@@ -20,7 +20,7 @@
                 class="action-button error"
                 hx-swap="innerHTML"
                 hx-target="#content"
-                hx-delete="/htmx/trash/r/@{ RequestContext.getRepository.persistedId }/purge"
+                hx-delete="@Urls.Trash.purge()"
                 hx-trigger="click">
             Delete everything permanently
         </button>

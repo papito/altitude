@@ -1,5 +1,5 @@
 @import altitude.core.Const
-@import altitude.core.util.Util
+@import altitude.core.Urls
 @import altitude.core.models.Person
 
 @(people: List[Person], suggested: List[Person] = Nil)
@@ -16,7 +16,7 @@
         @if(person.isNamed) { data-person-named="true" }
         @if(isSuggested) { data-suggested="true" }>
         @for(cover <- person.coverFaceId) {
-        <img src="@{Util.contentUrl(Const.DataStore.FACE, cover)}" alt="" loading="lazy">
+        <img src="@{Urls.Content.item(Const.DataStore.FACE, cover)}" alt="" loading="lazy">
         }
         <span class="name">@{person.name.getOrElse("")}</span>
         @if(person.isHidden) { <span class="hidden-mark">Hidden</span> }

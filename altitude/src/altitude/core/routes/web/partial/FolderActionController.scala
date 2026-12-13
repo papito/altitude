@@ -8,6 +8,7 @@ import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.DuplicateException
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -74,7 +75,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
         fromTriage = openedInTriage(view)))
 
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/tab")
+  @cask.get(Urls.Folder.tab.path)
   def showFoldersTab(repoId: String)(using request: Request): Response[String] =
     val payload = "<!doctype html>" + htmx.html.folders()
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
@@ -86,7 +87,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.post(f"/$prefix/r/:repoId/add")
+  @cask.post(Urls.Folder.add.path)
   def htmxAddFolder(repoId: String)(using request: Request): Response[String] =
     val form = FolderForm.scrubbed(unscrubbedJson.get)
     val fromTriage = submittedInTriage(form)
@@ -109,7 +110,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
   /** The root folder is a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/rename")
+  @cask.put(Urls.Folder.rename.path)
   def htmxRenameFolder(repoId: String)(using request: Request): Response[String] =
     val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
 
@@ -163,7 +164,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
   /** The root folder is a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.delete(f"/$prefix/r/:repoId/")
+  @cask.delete(Urls.Folder.delete.path)
   def htmxDeleteFolder(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
       App.altitude.service.library.deleteFolderById(id)

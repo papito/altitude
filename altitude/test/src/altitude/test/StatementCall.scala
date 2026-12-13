@@ -56,7 +56,8 @@ object StatementCall {
       Array[Class[?]](interface),
       new InvocationHandler {
         override def invoke(self: AnyRef, method: Method, args: Array[AnyRef]): AnyRef = handle(method, args)
-      })
+      }
+    )
 
   private def forward(target: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
     try method.invoke(target, Option(args).getOrElse(Array.empty[AnyRef])*)

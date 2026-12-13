@@ -10,6 +10,7 @@ import altitude.core.App
 import altitude.core.DataScrubber
 import altitude.core.DuplicateException
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Asset
@@ -37,7 +38,7 @@ class AssetActionController(using logger: Logger) extends BaseController:
    * edit it, and, for a holder of Edit images, why an asset no Edit may change is refused.
    */
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/modals/asset-detail/:assetId")
+  @cask.get(Urls.AssetDetail.modal.path)
   def showAssetDetailModal(repoId: String, assetId: String)(using request: Request): Response[String] =
     val contentType = request.exchange.getRequestHeaders.getFirst("Content-Type")
     val accept = request.exchange.getRequestHeaders.getFirst("Accept")

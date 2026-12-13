@@ -11,6 +11,7 @@ import altitude.core.App
 import altitude.core.DataScrubber
 import altitude.core.FieldConst
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.AccountType
@@ -21,8 +22,6 @@ import altitude.core.routes.decorators.smallBody
 import altitude.core.routes.web.SessionController
 
 class SetupFormController(using logger: Logger) extends BaseController:
-  private val prefix = "htmx"
-
   // The Library name is not scrubbed: its rule (Repository.validName) normalizes and checks it, and a trim would hide the
   // control characters at its ends that the rule refuses
   private val dataScrubber = DataScrubber(
@@ -70,7 +69,7 @@ class SetupFormController(using logger: Logger) extends BaseController:
 
   // Anyone can post here, before Setup and after, and the body is read whole before the instance's state is asked
   @smallBody()
-  @cask.route(f"/$prefix/setup", methods = Seq("post"))
+  @cask.route(Urls.Setup.submit.path, methods = Seq("post"))
   def htmxAdminSetup(using request: Request): Response[String] =
     val jsonData = unscrubbedJson
 
@@ -157,7 +156,7 @@ class SetupFormController(using logger: Logger) extends BaseController:
         cask.Response(
           data = "",
           statusCode = 200,
-          headers = Seq("HX-Redirect" -> s"/r/${repo.persistedId}"),
+          headers = Seq("HX-Redirect" -> Urls.Page.library(repo.persistedId)),
           cookies = Seq(SessionController.authCookie(token, claims.expiresAt))
         )
 

@@ -10,6 +10,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.FieldConst
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.models.AccountType
@@ -82,25 +83,23 @@ object WatchFolderController:
 class WatchFolderController(using logger: Logger) extends BaseController:
   import WatchFolderController.*
 
-  private val prefix = "htmx/watch-folders"
-
   private def watchFolders = App.altitude.service.watchFolder
 
   @requireLogin()
   @requirePermission(Permission.Import)
-  @cask.get(f"/$prefix/r/:repoId/list")
+  @cask.get(Urls.WatchFolder.list.path)
   def htmxList(repoId: String)(using request: Request): Response[String] =
     htmlResponse(WatchFolderController.list)
 
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/add")
+  @cask.get(Urls.WatchFolder.addDialog.path)
   def showAddDialog(repoId: String)(using request: Request): Response[String] =
     htmlResponse(rendered(Form()))
 
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/edit")
+  @cask.get(Urls.WatchFolder.editDialog.path)
   def showEditDialog(repoId: String, watchFolderId: String)(using request: Request): Response[String] =
     answering {
       htmlResponse(rendered(Form.of(watchFolders.getById(uuid(watchFolderId)))))
@@ -109,7 +108,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
   /** Owned by the request's Admin. A destination that is no folder of the Library is a 404. */
   @requireLogin()
   @requireAdmin()
-  @cask.post(f"/$prefix/r/:repoId/add")
+  @cask.post(Urls.WatchFolder.add.path)
   def htmxAdd(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = Form.ofWatchFolderBody(unscrubbedJson.get)
@@ -122,7 +121,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
   /** The editing Admin owns the Watch folder from here on */
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/edit")
+  @cask.put(Urls.WatchFolder.edit.path)
   def htmxEdit(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = Form.ofWatchFolderBody(unscrubbedJson.get)
@@ -139,7 +138,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/deletion-notice")
+  @cask.get(Urls.WatchFolder.deletionNotice.path)
   def deletionNotice(repoId: String, path: String = "", watchFolderId: String = "")(using request: Request): Response[String] =
     answering {
       val self = Option(watchFolderId).filter(_.nonEmpty).map(uuid)
@@ -148,7 +147,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/pause")
+  @cask.put(Urls.WatchFolder.pause.path)
   def htmxPause(repoId: String)(using request: Request): Response[String] =
     answering {
       watchFolders.pause(watchFolderIdOf(unscrubbedJson.get))
@@ -157,7 +156,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/resume")
+  @cask.put(Urls.WatchFolder.resume.path)
   def htmxResume(repoId: String)(using request: Request): Response[String] =
     answering {
       watchFolders.resume(watchFolderIdOf(unscrubbedJson.get))
@@ -167,7 +166,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
   /** Starts a scan and answers at once. A paused Watch folder, or one whose destination is in the Trash, is a 409. */
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/scan")
+  @cask.put(Urls.WatchFolder.scan.path)
   def htmxScan(repoId: String)(using request: Request): Response[String] =
     answering {
       val id = watchFolderIdOf(unscrubbedJson.get)
@@ -179,7 +178,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
   /** The failed files are read again by the next scans */
   @requireLogin()
   @requireAdmin()
-  @cask.put(f"/$prefix/r/:repoId/retry")
+  @cask.put(Urls.WatchFolder.retry.path)
   def htmxRetry(repoId: String)(using request: Request): Response[String] =
     answering {
       watchFolders.retryFailed(watchFolderIdOf(unscrubbedJson.get)): Unit
@@ -188,7 +187,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/remove")
+  @cask.get(Urls.WatchFolder.removeDialog.path)
   def showRemoveDialog(repoId: String, watchFolderId: String)(using request: Request): Response[String] =
     answering {
       htmlResponse(htmx.html.remove_watch_folder_dialog(watchFolders.getById(uuid(watchFolderId))))
@@ -196,7 +195,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.delete(f"/$prefix/r/:repoId/watch-folder")
+  @cask.delete(Urls.WatchFolder.remove.path)
   def htmxRemove(repoId: String, watchFolderId: String)(using request: Request): Response[String] =
     answering {
       val watchFolder = watchFolders.getById(uuid(watchFolderId))

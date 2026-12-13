@@ -11,6 +11,7 @@ import altitude.core.App
 import altitude.core.DataScrubber
 import altitude.core.DuplicateException
 import altitude.core.NotFoundException
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
@@ -36,7 +37,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   )
 
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/tab")
+  @cask.get(Urls.Album.tab.path)
   def showAlbumsTab(repoId: String)(using request: Request): Response[String] =
     val payload = "<!doctype html>" + htmx.html.albums()
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
@@ -73,7 +74,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.post(f"/$prefix/r/:repoId/add")
+  @cask.post(Urls.Album.add.path)
   def htmxAddAlbum(repoId: String)(using request: Request): Response[String] =
     val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
@@ -97,7 +98,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/rename")
+  @cask.put(Urls.Album.rename.path)
   def htmxRenameAlbum(repoId: String)(using request: Request): Response[String] =
     val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
@@ -147,7 +148,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/assets")
+  @cask.put(Urls.Album.assets.path)
   def htmxAddAssets(repoId: String)(using request: Request): Response[String] =
     answering {
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
@@ -174,9 +175,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
-    respondToAdd(
-      errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors),
-      Api.Field.TARGET_ID) {
+    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors), Api.Field.TARGET_ID) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
         case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
         case None =>
@@ -222,7 +221,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.delete(f"/$prefix/r/:repoId/")
+  @cask.delete(Urls.Album.delete.path)
   def htmxDeleteAlbum(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
       App.altitude.service.album.deleteById(id)

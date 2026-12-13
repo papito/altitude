@@ -1,6 +1,6 @@
-@import altitude.core.RequestContext
 @import altitude.core.models.Album
 @import altitude.core.Api
+@import altitude.core.Urls
 
 @(album: Album, title: String)
 
@@ -15,7 +15,7 @@
     <button type="button"
             class="action-button error"
             hx-swap="none"
-            hx-delete="/htmx/album/r/@{RequestContext.getRepository.persistedId}"
+            hx-delete="@Urls.Album.delete()"
             hx-trigger="click"
             hx-vals='{"@{Api.Field.ID}": "@{album.persistedId}"}'>
         Delete "<strong>@{album.name}</strong>" (its assets are not affected)

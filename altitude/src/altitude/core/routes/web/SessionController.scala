@@ -7,6 +7,7 @@ import java.time.Instant
 import org.slf4j.Logger
 
 import altitude.core.App
+import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.formPost
 import altitude.core.util.Util
@@ -41,7 +42,7 @@ object SessionController:
       !url.contains("\\")
 
 class SessionController(using logger: Logger) extends cask.Routes:
-  @cask.get("/login")
+  @cask.get(Urls.Session.login.path)
   def loginPage(redirect: Option[String] = None): cask.Response[String] =
     val payload = "<!doctype html>" + html.login(redirect)
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
@@ -50,7 +51,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
    * The login is a username or an email address. A body that is no form is a bare 400, and one larger than a form may be is
    * refused before it is read into memory (`decorators.formPost`).
    */
-  @formPost("/login")
+  @formPost(Urls.Session.login.path)
   def doLogin(login: String, password: String, redirect: Option[String] = None)(using request: Request): cask.Response[String] =
     logger.trace(s"Login attempt for [${Util.printable(login, 64)}]")
     val clientIp = BaseController.clientIpOf(request)
@@ -59,11 +60,14 @@ class SessionController(using logger: Logger) extends cask.Routes:
       case Some((user, token, expiresAt)) =>
         logger.debug(s"User logged in successfully: ${user.email}")
 
-        // Without a valid redirect, the Library the user lands in; `/` tells a user who can see none so
-        val decodedRedirect = redirect.map(java.net.URLDecoder.decode(_, "UTF-8"))
-        val redirectUrl = decodedRedirect
+        // Without a valid redirect, the Library the user lands in; `/` tells a user who can see none so. The form's parser has
+        // decoded the field, so what is left encoded belongs to the page's own query
+        val redirectUrl = redirect
           .filter(SessionController.isValidRedirectUrl)
-          .getOrElse(App.altitude.service.repository.landingRepositoryOf(user).fold("/")(repo => s"/r/${repo.persistedId}"))
+          .getOrElse(
+            App.altitude.service.repository
+              .landingRepositoryOf(user)
+              .fold(Urls.Page.home())(repo => Urls.Page.library(repo.persistedId)))
 
         cask.Response(
           "",
@@ -85,7 +89,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
     }
 
   /** Invalidates the token and clears the auth cookie */
-  @cask.post("/logout")
+  @cask.post(Urls.Session.logout.path)
   def doLogout()(using request: Request): cask.Response[String] =
     val cookies = request.exchange.getRequestCookies
     val tokenOpt = Option(cookies.get(SessionController.AUTH_COOKIE_NAME)).map(_.getValue)
@@ -99,7 +103,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
     cask.Response(
       "",
       statusCode = 302,
-      headers = Seq("Location" -> "/login"),
+      headers = Seq("Location" -> Urls.Session.login()),
       cookies = Seq(SessionController.clearedAuthCookie)
     )
 

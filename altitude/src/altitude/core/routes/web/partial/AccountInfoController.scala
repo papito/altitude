@@ -6,6 +6,7 @@ import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
@@ -15,7 +16,7 @@ class AccountInfoController(using logger: Logger) extends BaseController:
 
   /** Built from the login token and the account's Libraries and times. An Admin sees every Library, so none are listed. */
   @requireLogin()
-  @cask.get("/htmx/account/r/:repoId/dialogs/info")
+  @cask.get(Urls.Account.infoDialog.path)
   def showDialog(repoId: String)(using request: Request): Response[String] =
     val account = RequestContext.getAccount
     val libraries =

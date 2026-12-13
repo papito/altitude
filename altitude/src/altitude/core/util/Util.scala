@@ -15,10 +15,6 @@ import org.mindrot.jbcrypt.BCrypt
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-import altitude.core.Const
-import altitude.core.RequestContext
-import altitude.core.models.Asset
-
 object Util:
 
   /**
@@ -93,18 +89,6 @@ object Util:
 
   /** A calendar day as "Sunday, September 6, 2026"; no zone is involved */
   def humanReadableDate(date: LocalDate): String = date.format(dateFormatter)
-
-  /** The unsigned URL of stored content (a Preview, a file or a Face's crop) in the context repository */
-  def contentUrl(dataType: String, itemId: String): String =
-    s"/${Const.DataStore.CONTENT}/r/${RequestContext.getRepository.persistedId}/$dataType/$itemId"
-
-  /**
-   * An asset's Preview URL: the edited Preview (`?v=<editRev>`, which a new render changes) for an edited asset, the original's
-   * otherwise. Curation uses the original's ([[contentUrl]]): it judges captures, not edits.
-   */
-  def previewUrl(asset: Asset): String =
-    val url = contentUrl(Const.DataStore.PREVIEW, asset.persistedId)
-    if asset.editRev > 0 then s"$url?v=${asset.editRev}" else url
 
   private val shortDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 

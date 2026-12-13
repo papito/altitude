@@ -1,5 +1,5 @@
 @import altitude.core.Api
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String, fromTriage: Boolean = false)
 
@@ -13,7 +13,7 @@
       data-app-success-detail='{"@{ Api.Field.Folder.PARENT_ID }":"@{ parentId }"}'
       hx-target="this"
       hx-swap="none"
-      hx-post="/htmx/folder/r/@{RequestContext.getRepository.persistedId}/add"
+      hx-post="@Urls.Folder.add()"
       hx-trigger="submit"
       hx-json-enc>
 

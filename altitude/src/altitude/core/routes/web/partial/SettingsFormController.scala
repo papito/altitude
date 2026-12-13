@@ -7,6 +7,7 @@ import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
 import altitude.core.App
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.Settings
 import altitude.core.models.SettingType
@@ -37,7 +38,7 @@ class SettingsFormController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
-  @cask.post("/htmx/settings/r/:repoId")
+  @cask.post(Urls.Settings.save.path)
   def save(repoId: String)(using request: Request): Response[String] =
     val json = unscrubbedJson.get
     val typeErrors = ValidationException()

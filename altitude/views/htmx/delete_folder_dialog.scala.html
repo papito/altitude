@@ -1,7 +1,7 @@
-@import altitude.core.RequestContext
 @import altitude.core.models.Folder
 @import altitude.core.models.WatchFolder
 @import altitude.core.Api
+@import altitude.core.Urls
 
 @(folder: Folder, title: String, watchFolders: List[WatchFolder] = Nil)
 
@@ -30,7 +30,7 @@
     <button type="button"
             class="action-button error"
             hx-swap="none"
-            hx-delete="/htmx/folder/r/@{RequestContext.getRepository.persistedId}"
+            hx-delete="@Urls.Folder.delete()"
             hx-trigger="click"
             hx-vals='{"@{Api.Field.ID}": "@{folder.persistedId}"}'>
         Delete "<strong>@{folder.name}</strong>" and move assets into Recycle Bin

@@ -1,5 +1,5 @@
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
@@ -22,14 +22,14 @@
       @includes.html.nav(stats = stats, current = Const.NavEntry.USERS)
     </nav>
 
-    <main id="users" x-data="usersPage" data-app-accounts-url="/htmx/users/r/@{ RequestContext.getRepository.persistedId }/accounts">
+    <main id="users" x-data="usersPage" data-app-accounts-url="@Urls.User.accounts()">
       <header>
         <h1>Users</h1>
         <input type="search" x-model="filter" placeholder="Filter by name, username or email" aria-label="Filter the accounts" autocomplete="off">
         <button type="button"
                 id="addUserBtn"
                 class="action-button primary"
-                hx-get="/htmx/users/r/@{ RequestContext.getRepository.persistedId }/dialogs/add"
+                hx-get="@Urls.User.addDialog()"
                 hx-target="#modalContent"
                 hx-swap="innerHTML"><i class="fas fa-user-plus" aria-hidden="true"></i> Add User</button>
       </header>

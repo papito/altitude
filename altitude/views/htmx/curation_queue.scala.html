@@ -1,4 +1,5 @@
 @import altitude.core.Const
+@import altitude.core.Urls
 @import altitude.core.models.QueuedSequence
 @import altitude.core.util.Util
 
@@ -19,7 +20,7 @@
         @* The Bundle rail's Preview, its done mark (on a `.done` row alone) in the place of the rail's Keep mark *@
         <span class="curation-preview">
           <img loading="lazy"
-               src="@{Util.contentUrl(Const.DataStore.PREVIEW, sequence.coverId)}"
+               src="@{Urls.Content.item(Const.DataStore.PREVIEW, sequence.coverId)}"
                alt="">
           <i class="fas fa-check-circle" role="img" aria-label="Dealt with"></i>
         </span>

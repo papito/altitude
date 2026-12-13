@@ -1,4 +1,5 @@
 @import altitude.core.Const
+@import altitude.core.Urls
 @import altitude.core.models.BundleKind
 @import altitude.core.models.CurationBundle
 @import altitude.core.models.CurationFrame
@@ -98,7 +99,7 @@
       data-clipped-highlights="@{quality.clippedHighlights}"}
       :class="{ focused: focusedId === '@{frameId}' }">
     <button type="button" class="curation-preview" title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
-      <img loading="lazy" src="@{Util.contentUrl(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
+      <img loading="lazy" src="@{Urls.Content.item(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
       <i class="fas fa-thumbtack" role="img" aria-label="Pinned" x-show="pinnedId === '@{frameId}'"></i>
       <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
     </button>
@@ -171,7 +172,7 @@
              @if(opening._1.isDefined) {data-opening-pinned-id="@{opening._1.get.asset.persistedId}"}
              data-opening-focused-id="@{opening._2.asset.persistedId}"
              data-sequence-frames="@{curationSet.frames.size + curationSet.heldBack}"
-             data-cover-src="@{Util.contentUrl(Const.DataStore.PREVIEW, curationSet.frames.head.asset.persistedId)}"
+             data-cover-src="@{Urls.Content.item(Const.DataStore.PREVIEW, curationSet.frames.head.asset.persistedId)}"
              data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
              data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
@@ -242,7 +243,7 @@
                               data-column-frame-id="@{frameId}"
                               title="@{frame.asset.fileName}"
                               x-on:click="focusFrame('@{frameId}')">
-                        <img loading="lazy" src="@{Util.contentUrl(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
+                        <img loading="lazy" src="@{Urls.Content.item(Const.DataStore.PREVIEW, frameId)}" alt="@{frame.asset.fileName}">
                         <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
                       </button>
                     </th>
@@ -266,7 +267,7 @@
                                     aria-label="Zoom to this person"
                                     :aria-pressed="zoomPersonId === '@{row.personId}'"
                                     x-on:click="zoomToPerson('@{row.personId}')">
-                              <img loading="lazy" src="@{Util.contentUrl(Const.DataStore.FACE, face.persistedId)}" alt="">
+                              <img loading="lazy" src="@{Urls.Content.item(Const.DataStore.FACE, face.persistedId)}" alt="">
                             </button>
                           }
                           case None => {

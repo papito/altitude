@@ -9,9 +9,9 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.Urls
 import altitude.core.models.Person
 import altitude.core.models.Repository
-import altitude.core.util.Util
 
 /** The advanced search panel's routes: the options its comboboxes are offered, and its form filled in from a search */
 @DoNotDiscover class SearchPanelControllerTests extends ControllerTestCore {
@@ -183,7 +183,7 @@ import altitude.core.util.Util
 
         val aliceOption = all.find(_.id == alice.persistedId).get
         val cover = people.getById(alice.persistedId).coverFaceId.get
-        aliceOption.coverUrl shouldBe Some(Util.contentUrl(Const.DataStore.FACE, cover))
+        aliceOption.coverUrl shouldBe Some(Urls.Content.item(Const.DataStore.FACE, cover))
         aliceOption.text should include("Alice Anders")
         aliceOption.text should include("2 assets")
         val alanOption = all.find(_.id == alan.persistedId).get
@@ -586,7 +586,7 @@ import altitude.core.util.Util
           lisbon.persistedId -> "Portugal › Lisbon"
         )
         val cover = testApp.service.person.getById(alice.persistedId).coverFaceId.get
-        chips.find(_.id == alice.persistedId).get.coverUrl shouldBe Some(Util.contentUrl(Const.DataStore.FACE, cover))
+        chips.find(_.id == alice.persistedId).get.coverUrl shouldBe Some(Urls.Content.item(Const.DataStore.FACE, cover))
         chips.find(_.id == bob.persistedId).get.coverUrl shouldBe None
 
         val blank = get(host, repoId, "panel").text()

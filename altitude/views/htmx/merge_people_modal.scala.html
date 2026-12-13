@@ -1,13 +1,13 @@
 @import altitude.core.Const
-@import altitude.core.RequestContext
 @import altitude.core.models.Person
 @import altitude.core.Api
+@import altitude.core.Urls
 
 @(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, returnFocusPencil: Option[(String, String)] = None)
 
 @cover(person: Person, side: String) = {
     @person.coverFaceId match {
-    case Some(faceId) => {<img src="/content/r/@{RequestContext.getRepository.persistedId}/@{Const.DataStore.FACE}/@{faceId}" alt="@side person face for @{person.name}">}
+    case Some(faceId) => {<img src="@Urls.Content.item(Const.DataStore.FACE, faceId)" alt="@side person face for @{person.name}">}
     case None => {<span class="no-cover" role="img" aria-label="@side person face for @{person.name}"><i class="fas fa-user" aria-hidden="true"></i></span>}
     }
 }
@@ -24,7 +24,7 @@
       }
       data-app-success-event="PERSON_MERGED_EVENT"
       data-app-success-detail='{"@{Api.Field.Person.MERGE_SOURCE_ID}":"@{ mergeSourcePerson.persistedId }","@{Api.Field.Person.MERGE_DEST_ID}":"@{ mergeDestPerson.persistedId }"}'
-      hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/src/@{mergeSourcePerson.persistedId}/dest/@{mergeDestPerson.persistedId}"
+      hx-put="@Urls.Person.merge(mergeSourcePerson.persistedId, mergeDestPerson.persistedId)"
       hx-trigger="submit"
       hx-swap="none">
     <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">

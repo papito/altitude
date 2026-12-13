@@ -17,6 +17,8 @@ import scala.util.matching.Regex
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ImportSource
@@ -523,7 +525,7 @@ import altitude.core.util.Sha256
           )
         )
     }.needs(Permission.Organize),
-    probed(DELETE, "/htmx/folder/r/:repoId/")(fx => List(Probe(404, query = Map("id" -> fx.folder)))).needs(Permission.Organize),
+    probed(DELETE, "/htmx/folder/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.folder)))).needs(Permission.Organize),
     // Albums
     none(GET, "/api/album/r/:repoId/list"),
     probed(PUT, "/api/album/r/:repoId/assets") {
@@ -577,7 +579,7 @@ import altitude.core.util.Sha256
             why = "the dialog's form of a whole search again, with the album's field error")
         ) ++ wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myAlbum))
     }.needs(Permission.Organize),
-    probed(DELETE, "/htmx/album/r/:repoId/")(fx => List(Probe(404, query = Map("id" -> fx.album)))).needs(Permission.Organize),
+    probed(DELETE, "/htmx/album/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.album)))).needs(Permission.Organize),
     // Locations
     none(GET, "/api/location/r/:repoId/list"),
     probed(PUT, "/api/location/r/:repoId/assets") {
@@ -662,7 +664,7 @@ import altitude.core.util.Sha256
             why = "the dialog's form of a whole search again, with the Location's field error")
         ) ++ wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myLocation))
     }.ignoring(Api.Field.Location.CATEGORY_ID -> SCRUBBED_CATEGORY).needs(Permission.Organize),
-    probed(DELETE, "/htmx/location/r/:repoId/")(fx => List(Probe(404, query = Map("id" -> fx.location))))
+    probed(DELETE, "/htmx/location/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
     // Map
     probed(GET, "/api/map/r/:repoId/cells") {
@@ -973,6 +975,15 @@ import altitude.core.util.Sha256
         }
     }
 
+  /** Every route `Urls` declares, read off its groups by reflection, so a route added to one is checked with no list to keep */
+  private def declaredUrls: List[Urls.Route] =
+    for {
+      group <- Urls.getClass.getDeclaredClasses.toList
+      instance <- group.getFields.find(_.getName == "MODULE$").map(_.get(null)).toList
+      member <- group.getMethods
+      if member.getParameterCount == 0 && classOf[Urls.Route].isAssignableFrom(member.getReturnType)
+    } yield member.invoke(instance).asInstanceOf[Urls.Route]
+
   private val pathParam: Regex = ":([A-Za-z]+)".r
 
   /** The URL of `path` in `repoId`, its other path parameters filled from `values` */
@@ -1151,6 +1162,46 @@ import altitude.core.util.Sha256
     }
   }
 
+  test("Every route the server links to is registered, and its URL fills each parameter of its path") {
+
+    /**
+     * Setup:
+     *
+     * The routes of `App.allRoutes`, every route `Urls` declares, read off its groups, and a Library in the request's context.
+     *
+     * Assertions:
+     *
+     * The path of each declared route is a registered one's, so no page links to an address nothing answers. Its URL is that path
+     * with the Library's ID and then the values given in place of its parameters, in their order, and none left over.
+     *
+     * Edge cases:
+     *
+     * A route of a Library gives the URL in another Library when its ID is given.
+     */
+    val registered = endpoints.map(_.path).toSet
+    val library = testContext.persistRepository()
+
+    def filled(path: String, values: String*): String = {
+      pathParam.findAllIn(path).size shouldBe values.size
+      values.foldLeft(path)((url, value) => pathParam.replaceFirstIn(url, value))
+    }
+
+    declaredUrls should not be empty
+    RequestContext.repository.withValue(Some(library)) {
+      for (route <- declaredUrls) withClue(s"[${route.path}]: ") {
+        registered should contain(route.path)
+        route match {
+          case fixed: Urls.Fixed => fixed() shouldBe filled(route.path)
+          case inLibrary: Urls.InLibrary =>
+            inLibrary() shouldBe filled(route.path, library.persistedId)
+            inLibrary("another") shouldBe filled(route.path, "another")
+          case ofItem: Urls.OfItem => ofItem("one") shouldBe filled(route.path, library.persistedId, "one")
+          case ofTwo: Urls.OfTwo => ofTwo("one", "two") shouldBe filled(route.path, library.persistedId, "one", "two")
+        }
+      }
+    }
+  }
+
   test("Every Batch op on a whole search submits to a registered route that takes the op's Permissions") {
 
     /**
@@ -1168,7 +1219,7 @@ import altitude.core.util.Sha256
     val routes = endpoints.map(route => route.key -> route).toMap
 
     for (op <- BatchOp.values) withClue(s"$op: ") {
-      routes.get((submitMethodOf(op), op.submitPath)).flatMap(_.declared) shouldBe Some(Access.Holder(op.anyOf.toSet))
+      routes.get((submitMethodOf(op), op.submitUrl.path)).flatMap(_.declared) shouldBe Some(Access.Holder(op.anyOf.toSet))
     }
   }
 

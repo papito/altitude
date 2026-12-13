@@ -1,5 +1,5 @@
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.ImportEntry
 @import altitude.core.models.ImportHistory
 @import altitude.core.models.ImportSource
@@ -11,8 +11,7 @@
    again by `data-app-view-url` when an Import opens or closes and when the status feed reconnects; each `<details>` is
    `hx-preserve`, so an expanded Import keeps its filter and files across that. *@
 
-@repoId = @{ RequestContext.getRepository.persistedId }
-@route = @{ s"/htmx/import/r/$repoId" }
+@historyUrl(number: Int) = @{ Urls.withQuery(Urls.Import.history(), "shown" -> number.toString) }
 @sizes = @{ Const.ImportHistory }
 @count(n: Int) = @{ Util.count(n) }
 
@@ -34,12 +33,12 @@
     @includes.html.import_status(listed.anImport)
     <details id="@sizes.filesId(listed.anImport.persistedId)" hx-preserve data-app-import-files>
         <summary>Files</summary>
-        <div id="@sizes.fileListId(listed.anImport.persistedId)" data-app-view-url="@route/imports/@listed.anImport.persistedId/files"></div>
+        <div id="@sizes.fileListId(listed.anImport.persistedId)" data-app-view-url="@Urls.Import.files(listed.anImport.persistedId)"></div>
     </details>
 </li>
 }
 
-<div id="importHistoryList" data-app-view-url="@route/history?shown=@shown">
+<div id="importHistoryList" data-app-view-url="@historyUrl(shown)">
     @if(history.entries.isEmpty) {
     <p class="empty">Nothing imported yet. Every upload and every Watch folder scan that finds files appears here.</p>
     }
@@ -59,7 +58,7 @@
     <p class="shown">
         Showing @count(history.entries.size) of @count(history.total) Imports
         @if(shown < sizes.MAX_IMPORTS) {
-        <button type="button" class="action-button small" data-app-view="@route/history?shown=@{(shown + sizes.IMPORTS_STEP).min(sizes.MAX_IMPORTS)}">Show earlier Imports</button>
+        <button type="button" class="action-button small" data-app-view="@historyUrl((shown + sizes.IMPORTS_STEP).min(sizes.MAX_IMPORTS))">Show earlier Imports</button>
         }
     </p>
     }

@@ -1,5 +1,5 @@
-@import altitude.core.RequestContext
 @import altitude.core.Api
+@import altitude.core.Urls
 @import altitude.core.models.Location
 
 @(location: Location, categories: List[Location], title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
@@ -11,7 +11,7 @@
       data-app-success-event="LOCATION_MOVED_EVENT"
       data-app-success-detail='@{ujson.Obj("id" -> location.persistedId)}'
       hx-target="this" hx-swap="none" hx-json-enc
-      hx-put="/htmx/location/r/@{RequestContext.getRepository.persistedId}/move">
+      hx-put="@Urls.Location.move()">
   @includes.html.location_category_select(categories, formJson, fieldErrors, labelled = false)
   <input type="hidden" name="@{Api.Field.ID}" value="@{location.persistedId}">
   @includes.html.triaged_field(offersTriaged)

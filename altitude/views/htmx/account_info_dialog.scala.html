@@ -1,12 +1,12 @@
 @import java.time.Instant
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.Permissions
 @import altitude.core.models.Repository
 @import altitude.core.models.User
 @import altitude.core.service.UserService.AccountTimes
-@import altitude.core.util.Util
 
 @* The account info dialog of the nav's account trigger. Everything but the Libraries' names and the two stored times comes
    from the login token; each time holds its UTC text until `localTime` shows it in the viewer's zone. *@
@@ -60,7 +60,7 @@
     <div class="actions">
         <button type="button"
                 class="action-button"
-                hx-get="/htmx/account/dialogs/password"
+                hx-get="@Urls.Account.passwordDialog()"
                 hx-target="#popoverContent"
                 hx-swap="innerHTML"
                 data-app-dialog-anchor="accountMenuBtn">Change password…</button>

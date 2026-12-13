@@ -2,6 +2,7 @@
 @import altitude.core.models.ListedPeople
 @import altitude.core.models.ListedPerson
 @import altitude.core.Const
+@import altitude.core.Urls
 @import altitude.core.models.Permission
 
 @(listed: ListedPeople, pane: String)
@@ -25,7 +26,7 @@
                data-app-search="click"
                data-app-search-person-id="@{person.persistedId}">
             @person.coverFaceId match {
-            case Some(cover) => {<img src="/content/r/@{RequestContext.getRepository.persistedId}/@{Const.DataStore.FACE}/@{cover}">}
+            case Some(cover) => {<img src="@Urls.Content.item(Const.DataStore.FACE, cover)">}
             case None => {<span class="no-cover"><i class="fas fa-user" aria-hidden="true"></i></span>}
             }
             </a>
@@ -50,7 +51,7 @@
                         id="@{renameCtrlId}"
                         style="anchor-name: --@{renameCtrlId}"
                         aria-label="Rename @{person.name.getOrElse("")}"
-                        hx-get="/htmx/people/r/@{RequestContext.getRepository.persistedId}/dialogs/rename-person"
+                        hx-get="@Urls.Person.renameDialog()"
                         hx-target="#popoverContent"
                         hx-swap="innerHTML"
                         hx-trigger="click"

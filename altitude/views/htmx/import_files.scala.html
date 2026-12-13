@@ -1,5 +1,5 @@
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.ImportFiles
 @import altitude.core.models.ImportOutcome
 
@@ -9,15 +9,14 @@
    leaving the page ends an upload. The root's `data-app-view-url` is the view shown and a control's `data-app-view` the one
    it asks for; js/import-status.js reads the view again as the Import changes. *@
 
-@repoId = @{ RequestContext.getRepository.persistedId }
 @importId = @{ listed.anImport.persistedId }
 @import altitude.core.util.Util
 @sizes = @{ Const.ImportHistory }
 @count(n: Int) = @{ Util.count(n) }
 
-@* The route of the Import's first `number` files, those of one outcome when one is given *@
+@* The URL of the Import's first `number` files, those of one outcome when one is given *@
 @view(outcome: Option[ImportOutcome], number: Int) = @{
-    s"/htmx/import/r/$repoId/imports/$importId/files?${outcome.fold("")(of => s"outcome=${of.dbValue}&")}shown=$number"
+    Urls.withQuery(Urls.Import.files(importId), (outcome.toList.map("outcome" -> _.dbValue) :+ ("shown" -> number.toString))*)
 }
 
 <div id="@sizes.fileListId(importId)" class="files" data-app-view-url="@view(listed.outcome, shown)">
@@ -35,7 +34,7 @@
         <li class="@file.outcome.dbValue">
             <span class="path">@file.relPath</span>
             <span class="outcome">@((file.outcome, file.assetId)) match {
-                case (ImportOutcome.Imported, Some(assetId)) => {<a href="/r/@repoId/asset/@assetId" target="_blank" rel="noopener">@file.outcome.label <i class="fas fa-external-link-alt" aria-hidden="true"></i><span class="visually-hidden"> (opens in a new tab)</span></a>}
+                case (ImportOutcome.Imported, Some(assetId)) => {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@file.outcome.label <i class="fas fa-external-link-alt" aria-hidden="true"></i><span class="visually-hidden"> (opens in a new tab)</span></a>}
                 case _ => {@file.outcome.label}
             }</span>
             @file.reason.map { reason =>

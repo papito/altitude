@@ -10,6 +10,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.DataScrubber
 import altitude.core.DuplicateException
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Permission
@@ -24,7 +25,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/people"
 
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/tab")
+  @cask.get(Urls.Person.tab.path)
   def showPeopleTab(repoId: String)(using request: Request): Response[String] =
     // The shell only; each pane's list comes from `listPeople`
     val payload = "<!doctype html>" + htmx.html.people()
@@ -82,7 +83,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   /** The Faces a cover can be chosen from, best first, leaving out those on an asset marked for purging */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.get(f"/$prefix/r/:repoId/modals/choose-person-cover-face")
+  @cask.get(Urls.Person.chooseCoverModal.path)
   def showChoosePersonCoverFaceModal(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
@@ -98,7 +99,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   /** A Face of another Person, or on an asset marked for purging, is a plain-text 400 */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/p/:personId/cover-image")
+  @cask.put(Urls.Person.cover.path)
   def setCoverImage(repoId: String, personId: String, faceId: String)(using request: Request): Response[String] =
     answering {
       logger.trace(s"Setting cover image for person $personId to face $faceId")
@@ -109,7 +110,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
-  @cask.get(f"/$prefix/r/:repoId/p/:personId/name/edit")
+  @cask.get(Urls.Person.editName.path)
   def showEditPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
@@ -119,7 +120,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   /** The inline name editor's save, for the Person in the path (an ID in the body is ignored); a merged-away Person is a 404 */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
-  @cask.put(f"/$prefix/r/:repoId/p/:personId/name/edit")
+  @cask.put(Urls.Person.editName.path)
   def editPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val payload = renamePerson(App.altitude.service.person.getLiveInRepository(personId)) match
@@ -135,7 +136,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
-  @cask.get(f"/$prefix/r/:repoId/dialogs/rename-person")
+  @cask.get(Urls.Person.renameDialog.path)
   def showRenamePersonDialog(repoId: String, personId: String, pane: String = Const.PeoplePane.MAIN)(using
       request: Request): Response[String] =
     if !Const.PeoplePane.ALL.contains(pane) then return unknownPane(pane)
@@ -149,7 +150,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   /** A refused name answers the form again, with its error or the offer to merge into the Person holding the name */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
-  @cask.put(f"/$prefix/r/:repoId/p/:personId/rename")
+  @cask.put(Urls.Person.rename.path)
   def renamePersonInDialog(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       renamePerson(App.altitude.service.person.getLiveInRepository(personId)) match
@@ -220,7 +221,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     RenameOutcome.Saved(App.altitude.service.person.getById(person.persistedId))
 
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/p/:personId/name")
+  @cask.get(Urls.Person.name.path)
   def viewPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
@@ -264,7 +265,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/src/:srcPersonId/dest/:destPersonId")
+  @cask.put(Urls.Person.merge.path)
   def mergePeople(repoId: String, srcPersonId: String, destPersonId: String)(using request: Request): Response[String] =
     answering {
       val srcPerson: Person = App.altitude.service.person.getById(srcPersonId)
@@ -278,7 +279,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/p/:personId/hide")
+  @cask.put(Urls.Person.hide.path)
   def hidePerson(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
@@ -291,7 +292,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.delete(f"/$prefix/r/:repoId/p/:personId")
+  @cask.delete(Urls.Person.delete.path)
   def discardPersonAsBadMatch(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
@@ -304,7 +305,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/p/:personId/show")
+  @cask.put(Urls.Person.show.path)
   def showPerson(repoId: String, personId: String)(using request: Request): Response[String] =
     logger.trace(s"Showing person: $personId")
     answering {

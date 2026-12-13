@@ -1,6 +1,6 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.User
 
 @* An Admin's Delete of an account: its assets in every Library become the Admin's. Like every Delete confirmation, it
@@ -24,7 +24,7 @@
     <div class="actions">
         <button type="button"
                 class="action-button error"
-                hx-delete="/htmx/users/r/@{ RequestContext.getRepository.persistedId }/account"
+                hx-delete="@Urls.User.delete()"
                 hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
                 hx-swap="none"
                 hx-trigger="click">Delete</button>

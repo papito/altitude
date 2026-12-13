@@ -1,4 +1,3 @@
-@import altitude.core.RequestContext
 @import altitude.core.Api
 @import altitude.core.models.Location
 @import altitude.core.routes.BatchOpForm.CountedSearch
@@ -23,7 +22,7 @@
       data-app-success-event="ASSETS_ADDED_TO_LOCATION_EVENT"
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
-      hx-put="@{BatchOp.AddToLocation.submitUrl(RequestContext.getRepository.persistedId)}">
+      hx-put="@{BatchOp.AddToLocation.submitUrl()}">
   @over.map(includes.html.added_assets(_))
   @if(!isOfNone) {
   @* The client fills the selection, so its error is a general one *@

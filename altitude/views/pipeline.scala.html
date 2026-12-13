@@ -1,5 +1,6 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.ImportHistory
 @import altitude.core.models.Stats
@@ -36,7 +37,7 @@
             <button type="button"
                     id="addWatchFolderBtn"
                     class="action-button small"
-                    hx-get="/htmx/watch-folders/r/@{RequestContext.getRepository.persistedId}/dialogs/add"
+                    hx-get="@Urls.WatchFolder.addDialog()"
                     hx-target="#modalContent"
                     hx-swap="innerHTML"><i class="fas fa-plus" aria-hidden="true"></i> Add Watch folder</button>
             }
@@ -51,7 +52,7 @@
         <p id="importStatusLost" class="notice warning" hidden>The import status stopped. Reload the page to reconnect.</p>
         @* The Library's status feed. Each message names the element it replaces, an Import's status in the history below,
            so this element itself takes nothing *@
-        <div hx-ws:connect="/import/r/@{RequestContext.getRepository.persistedId}/status"></div>
+        <div hx-ws:connect="@Urls.Import.status()"></div>
         @htmx.html.import_history(history, Const.ImportHistory.IMPORTS_STEP)
       </section>
     </main>
@@ -65,7 +66,7 @@
        the page is hidden, and while the nav's Library menu, its advanced search panel or the New library dialog is open,
        since a `hx-preserve`d panel stays open only where the browser has `moveBefore`. A failed tick is not reported: the
        next one tries again, and a server answering 5xx while it restarts would otherwise raise an error every 5 s *@
-    <div hx-get="/htmx/nav/r/@{RequestContext.getRepository.persistedId}?current=@{Const.NavEntry.IMPORT}"
+    <div hx-get="@{Urls.withQuery(Urls.Nav.reload(), "current" -> Const.NavEntry.IMPORT)}"
          hx-trigger="every[document.visibilityState === 'visible' && !document.querySelector('nav .context-menu:popover-open, #searchPanel:popover-open, #popoverDialog:popover-open')] 5s"
          hx-target="nav"
          hx-swap="innerHTML"

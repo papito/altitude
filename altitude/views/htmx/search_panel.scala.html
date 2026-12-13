@@ -1,6 +1,7 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.SearchFilterNames
 @import altitude.core.routes.SearchRequestParser
 @import altitude.core.util.DateRange
@@ -19,7 +20,6 @@
    Person's number of assets is what the search will find, and a Triaged folder or Triaged Location is an option only
    where the search holds triaged assets. *@
 
-@repoId = @{ RequestContext.getRepository.persistedId }
 
 @isMember = @{ RequestContext.isMember }
 
@@ -40,8 +40,8 @@
 @includes.html.search_chip(kind, label, lead = lead, attributes = Seq("data-option-id" -> id, "data-option-label" -> label))
 }
 
-@combobox(key: String, label: String, param: String, options: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html) = {
-@includes.html.filter_combobox(idPrefix + key, label, param, s"/htmx/search/r/$repoId/options/$options", kind, placeholder, ids, fullMessage, afterLabel, optionsParams)(chips)
+@combobox(key: String, label: String, param: String, options: Urls.InLibrary, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html) = {
+@includes.html.filter_combobox(idPrefix + key, label, param, options(), kind, placeholder, ids, fullMessage, afterLabel, optionsParams)(chips)
 }
 
 @peopleMatchSwitch = {
@@ -125,15 +125,15 @@
             </div>
         </div>
 
-        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, "folders", "folder", "any folder", names.folder.map(_.id).toList, optionsParams = scopeParams) {
+        @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, Urls.Search.folderOptions, "folder", "any folder", names.folder.map(_.id).toList, optionsParams = scopeParams) {
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
         }
 
-        @combobox("People", "People", Api.Field.Search.PERSON_ID, "people", "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = scopeParams) {
+        @combobox("People", "People", Api.Field.Search.PERSON_ID, Urls.Search.peopleOptions, "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = scopeParams) {
             @for(person <- names.people) {@chosen("person", person.persistedId, person.name.getOrElse(""), lead = Some(includes.html.search_person_cover(person)))}
         }
 
-        @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, "locations", "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
+        @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, Urls.Search.locationOptions, "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
             @for(location <- names.locations) {@chosen("location", location.id, location.label)}
         }
 

@@ -86,7 +86,7 @@
       @if(count == 0) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
-      hx-post="@{ op.submitUrl(RequestContext.getRepository.persistedId) }"
+      hx-post="@{ op.submitUrl() }"
       hx-trigger="submit"
       hx-sync="drop"
       hx-disable="findAll button"

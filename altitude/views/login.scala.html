@@ -1,4 +1,5 @@
 @import altitude.core.Const
+@import altitude.core.Urls
 
 @* The login page (GET /login, and a refused POST /login). A refused login comes back with one error, the same whatever
    refused it, the login as typed and focus on the password; `redirect` is the page to come back to. *@
@@ -15,9 +16,9 @@
 
   <body class="login">
     <main>
-      <div class="brand"><a href="/"><i class="fas fa-chevron-up" aria-hidden="true"></i><span>Altitude</span></a></div>
+      <div class="brand"><a href="@Urls.Page.home()"><i class="fas fa-chevron-up" aria-hidden="true"></i><span>Altitude</span></a></div>
 
-      <form id="loginForm" action="/login" method="post">
+      <form id="loginForm" action="@Urls.Session.login()" method="post">
         @if(failed) {
         <div class="error" role="alert">@Const.Msg.Err.LOGIN_FAILED</div>
         }

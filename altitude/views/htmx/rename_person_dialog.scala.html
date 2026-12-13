@@ -1,5 +1,5 @@
 @import altitude.core.Api
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Person
 
 @(person: Person, title: String, pane: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), conflictingPerson: Option[Person] = None)
@@ -21,7 +21,7 @@
       data-app-success-detail='{"personId":"@{ person.persistedId }"}'
       hx-target="this"
       hx-swap="none"
-      hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{person.persistedId}/rename"
+      hx-put="@Urls.Person.rename(person.persistedId)"
       hx-trigger="submit"
       hx-json-enc>
 

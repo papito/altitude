@@ -5,6 +5,7 @@ import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
 import altitude.core.routes.decorators.requireAccountCreator
@@ -16,7 +17,7 @@ class UsersController(using logger: Logger) extends BaseController:
   @requireLogin()
   @requireAccountCreator()
   @rememberRepository()
-  @cask.get("/users/r/:repoId")
+  @cask.get(Urls.Page.users.path)
   def page(repoId: String): Response[String] =
     val stats = App.altitude.service.stats.getStats
     val payload = "<!doctype html>" + html.users(stats, UserActionController.accounts(RequestContext.getAccount))

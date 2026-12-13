@@ -2,20 +2,18 @@ package altitude.core.routes.web
 
 import cask.Request
 import cask.model.Response
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.App
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.Validators
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.visibleOnly
 import altitude.core.service.AssetEditService
-import altitude.core.util.Util
 
 class ContentViewController(using logger: Logger) extends cask.Routes:
 
@@ -31,7 +29,7 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
    * `exp` and `sig` are declared only because cask answers an undeclared query parameter with a 400.
    */
   @requireLoginOrSignature()
-  @cask.get("/content/r/:repoId/:dataType/:itemId")
+  @cask.get(Urls.Content.item.path)
   def getContent(
       repoId: String,
       dataType: String,
@@ -99,11 +97,13 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         val signature = for {
           name <- List("exp", "sig")
           value <- request.queryParams.get(name).flatMap(_.headOption)
-        } yield s"&$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
+        } yield name -> value
         cask.Response(
           "",
           302,
-          Seq("Location" -> s"${Util.contentUrl(kind, itemId)}?v=$current${signature.mkString}", "Cache-Control" -> "no-store"))
+          Seq(
+            "Location" -> Urls.withQuery(Urls.Content.item(kind, itemId), (("v" -> current.toString) :: signature)*),
+            "Cache-Control" -> "no-store"))
 
   // An error is never cached: the item may yet exist under the same URL
   private def plainText(message: String, status: Int): Response.Raw =

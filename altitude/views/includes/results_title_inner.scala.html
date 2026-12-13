@@ -1,6 +1,7 @@
 @import altitude.core.Const
 @import altitude.core.Const.FaceRecognition
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Permission
 @import altitude.core.models.Person
 
@@ -10,7 +11,7 @@
    those links are Organize's. *@
 @(icon: String, subtitle: Option[Html] = None, person: Option[Person] = None, filters: Option[Html] = None)(title: Html)
 
-@chooseCover(p: Person) = {hx-get="/htmx/people/r/@{RequestContext.getRepository.persistedId}/modals/choose-person-cover-face"
+@chooseCover(p: Person) = {hx-get="@Urls.Person.chooseCoverModal()"
          hx-target="#modalContent"
          hx-vals='{"personId": "@{p.persistedId}"}'
          hx-trigger="click"}
@@ -21,7 +22,7 @@
 <div class="cover drag-drop" data-person-id="@{p.persistedId}">
     @p.coverFaceId match {
     case Some(cover) => {
-    <img src="/content/r/@{RequestContext.getRepository.persistedId}/@{Const.DataStore.FACE}/@{cover}"
+    <img src="@Urls.Content.item(Const.DataStore.FACE, cover)"
          alt=""
          @if(organizes) {@chooseCover(p)}
          draggable="false">
@@ -57,7 +58,7 @@
             <a href="#"
                class="mark-visible"
                hx-trigger="click"
-               hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{p.persistedId}/show"
+               hx-put="@Urls.Person.show(p.persistedId)"
                hx-swap="innerHTML"
                hx-target="#person"
                data-app-success-event="PEOPLE_CHANGED_EVENT"
@@ -67,7 +68,7 @@
             <a href="#"
                class="mark-hidden"
                hx-trigger="click"
-               hx-put="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{p.persistedId}/hide"
+               hx-put="@Urls.Person.hide(p.persistedId)"
                hx-swap="innerHTML"
                hx-target="#person"
                data-app-success-event="PEOPLE_CHANGED_EVENT"
@@ -80,7 +81,7 @@
         <a href="#"
            class="mark-discarded"
            hx-trigger="click"
-           hx-delete="/htmx/people/r/@{RequestContext.getRepository.persistedId}/p/@{p.persistedId}"
+           hx-delete="@Urls.Person.delete(p.persistedId)"
            hx-swap="innerHTML"
            hx-target="#person"
            data-app-success-event="PERSON_MARKED_AS_BAD_MATCH_EVENT"

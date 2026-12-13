@@ -594,8 +594,10 @@ import altitude.core.util.SearchQuery
     def deletedTree(name: String, assetsInEach: Int): (List[Folder], Set[String]) = {
       val top = testApp.service.folder.add(name)
       val folders = top :: List("left", "right").map(testApp.service.folder.add(_, parentId = top.id))
-      val assetIds = folders.flatMap(
-        folder => List.fill(assetsInEach)(testContext.insertAsset(testContext.makeAsset(folder = Some(folder))).persistedId)).toSet
+      val assetIds = folders
+        .flatMap(
+          folder => List.fill(assetsInEach)(testContext.insertAsset(testContext.makeAsset(folder = Some(folder))).persistedId))
+        .toSet
       library.deleteFolderById(top.persistedId)
       inTheTrash(assetIds) shouldBe assetIds
       (folders, assetIds)

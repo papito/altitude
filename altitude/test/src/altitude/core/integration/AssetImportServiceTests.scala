@@ -581,7 +581,8 @@ import altitude.core.util.SearchQuery
     siglip2Column should not be None
 
     testApp.service.asset.getById(frameAsset.persistedId).sceneEmbeddings shouldBe SceneEmbeddings()
-    val locked = testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId), isRecycled = None))
+    val locked =
+      testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId), isRecycled = None))
     locked.map(_.sceneEmbeddings) shouldBe List(SceneEmbeddings())
 
     // The two models' dimensions are equal, so a vector of the other model's size would be taken: this one is of neither's

@@ -12,6 +12,7 @@ import altitude.core.DataScrubber
 import altitude.core.DuplicateException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Location
@@ -49,7 +50,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
     if isCategory(location) then Const.UI.DELETE_CATEGORY_DIALOG_TITLE else Const.UI.DELETE_LOCATION_DIALOG_TITLE
 
   @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/tab")
+  @cask.get(Urls.Location.tab.path)
   def tab(repoId: String)(using request: Request): Response[String] = htmlResponse(htmx.html.locations())
 
   /**
@@ -121,7 +122,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.post(f"/$prefix/r/:repoId/add")
+  @cask.post(Urls.Location.add.path)
   def add(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
     val fromTriage = submittedInTriage(json)
@@ -145,7 +146,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
   /** As [[add]], for a Category: triaged when added in Triage, and in any other view a triaged one of the name is adopted */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.post(f"/$prefix/r/:repoId/add-category")
+  @cask.post(Urls.Location.addCategory.path)
   def addCategory(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
     val fromTriage = submittedInTriage(json)
@@ -158,7 +159,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/rename")
+  @cask.put(Urls.Location.rename.path)
   def rename(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
     withLocation(optional(json, Api.Field.ID).getOrElse("")) {
@@ -172,7 +173,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/move")
+  @cask.put(Urls.Location.move.path)
   def move(repoId: String)(using request: Request): Response[String] =
     val json = scrubber.scrub(unscrubbedJson.get)
     withLocation(optional(json, Api.Field.ID).getOrElse("")) {
@@ -201,7 +202,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.put(f"/$prefix/r/:repoId/assets")
+  @cask.put(Urls.Location.assets.path)
   def addAssets(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
@@ -238,7 +239,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.delete(f"/$prefix/r/:repoId/")
+  @cask.delete(Urls.Location.delete.path)
   def delete(repoId: String, id: String)(using request: Request): Response[String] =
     withLocation(id) {
       location =>

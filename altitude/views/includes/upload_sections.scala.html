@@ -1,5 +1,6 @@
 @import altitude.core.Api
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.NamedPath
 @import altitude.core.models.Permission
 @import altitude.core.util.IgnoredFiles
@@ -15,7 +16,6 @@
    folder field sits in an element of the advanced search panel's class because its rules are scoped by it. The option
    and its field take no change while an upload runs. *@
 
-@repoId = @{ RequestContext.getRepository.persistedId }
 
 @* One section; `kind` is the component's name for it (`file` or `folder`), `sorted` the label of the option's second
    choice *@
@@ -40,7 +40,7 @@
             <button type="button" aria-pressed="false" :aria-pressed="isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', true)">@sorted</button>
         </div>
         <div class="search-panel destination" x-show="isSorting('@kind')" style="display: none" :inert="isBusy" x-on:change="onDestination($event, '@kind')">
-            @includes.html.filter_combobox(s"${kind}UploadDestination", "into", Api.Field.Import.DEST_FOLDER_ID, s"/htmx/search/r/$repoId/options/folders", "folder", "choose a folder", Nil)(Html(""))
+            @includes.html.filter_combobox(s"${kind}UploadDestination", "into", Api.Field.Import.DEST_FOLDER_ID, Urls.Search.folderOptions(), "folder", "choose a folder", Nil)(Html(""))
             <div class="error" role="alert" x-show="lacksDestination('@kind')" style="display: none">Choose the folder to sort into</div>
             @mapping
         </div>
@@ -71,7 +71,7 @@
      x-data="importUploads"
      x-on:dragover.window.prevent
      x-on:drop.window.prevent
-     data-app-imports-url="/import/r/@repoId/imports"
+     data-app-imports-url="@Urls.Import.uploads()"
      data-app-ignored-files="@{IgnoredFiles.toJson.render()}">
     @uploadSection("file", "File upload", "Drop files here", "Choose files", "fa-file", "Skip Triage") {
         <input type="file" multiple hidden aria-label="Files to upload" x-ref="fileInput" x-on:change="onChosen($event, 'file')">

@@ -8,6 +8,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.actors.ImportStatusWsActor
@@ -30,7 +31,7 @@ class ImportController(using logger: Logger, caskLogger: cask.Logger, context: c
   @requireLogin()
   @requirePermission(Permission.Import)
   @rememberRepository()
-  @cask.get("/pipeline/r/:repoId")
+  @cask.get(Urls.Page.imports.path)
   def pipeline(repoId: String): cask.Response[String] =
     val stats = App.altitude.service.stats.getStats
     val history = imports.history(Const.ImportHistory.IMPORTS_STEP)
@@ -43,7 +44,7 @@ class ImportController(using logger: Logger, caskLogger: cask.Logger, context: c
    */
   @requireLogin()
   @requirePermission(Permission.Import)
-  @cask.post("/import/r/:repoId/imports")
+  @cask.post(Urls.Import.uploads.path)
   def openImport(repoId: String)(using request: cask.Request): cask.Response[String] =
     answeringJson {
       val json = unscrubbedJson.get
@@ -134,7 +135,7 @@ class ImportController(using logger: Logger, caskLogger: cask.Logger, context: c
    * rebuild is not set as a cookie, which the upgrade's answer cannot carry; the next page load sets it. The account's sockets
    * close when its versions change (`ImportStatusWsActor.CloseAllFor`), so a socket never outlives the Permission that opened it.
    */
-  @cask.websocket("/import/r/:repoId/status")
+  @cask.websocket(Urls.Import.status.path)
   def pipelineStatus(repoId: String)(using request: cask.Request): cask.WebsocketResult =
     if !isSameOriginOrNone(request) then
       logger.warn(

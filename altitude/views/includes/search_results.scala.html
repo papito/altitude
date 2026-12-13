@@ -1,6 +1,7 @@
 @import play.twirl.api.HtmlFormat
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.Urls
 @import altitude.core.models.Permission
 @import altitude.core.util.GroupBy
 @import altitude.core.util.SearchGrouping
@@ -76,7 +77,7 @@
 @* This search in Browse with the triaged assets shown, in a new tab, as its label says, so it needs no hidden text for a
    screen reader. Its href is the search params store's, so it names every filter of the search as the store holds it *@
 @showAllResultsLink = {<a x-data
-         :href="'/r/@{RequestContext.getRepository.persistedId}?' + $store.searchParams.allResultsQueryString()"
+         :href="'@Urls.Page.library()?' + $store.searchParams.allResultsQueryString()"
          target="_blank"
          rel="noopener">Show all results (in new tab)</a>}
 
@@ -258,7 +259,7 @@
   } else {
   <div id="triageSummary"
        hx-preserve
-       hx-get="/htmx/triage/r/@{RequestContext.getRepository.persistedId}/summary"
+       hx-get="@Urls.Triage.summary()"
        hx-trigger="load"
        hx-target="this"
        hx-swap="innerHTML"></div>

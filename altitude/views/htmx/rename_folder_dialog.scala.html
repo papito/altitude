@@ -1,5 +1,5 @@
 @import altitude.core.Api
-@import altitude.core.RequestContext
+@import altitude.core.Urls
 
 @(title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), id: String, existingName: Option[String] = None)
 @defining(formJson.obj.get(Api.Field.Folder.NAME).flatMap(_.strOpt)) { name =>
@@ -16,7 +16,7 @@
       data-app-success-detail='{"@{ Api.Field.ID }":"@{ id }"}'
       hx-target="this"
       hx-swap="none"
-      hx-put="/htmx/folder/r/@{RequestContext.getRepository.persistedId}/rename"
+      hx-put="@Urls.Folder.rename()"
       hx-trigger="submit"
       hx-json-enc>
 

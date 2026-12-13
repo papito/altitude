@@ -12,6 +12,7 @@ import altitude.core.FieldConst
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.forbidden
@@ -23,11 +24,9 @@ import altitude.core.routes.decorators.requireLogin
  * (`RepositoryService.addRepository`).
  */
 class LibraryActionController(using logger: Logger) extends BaseController:
-  private val prefix = "htmx/library"
-
   @requireLogin()
   @requireLibraryCreator()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/new")
+  @cask.get(Urls.Library.newDialog.path)
   def showNewLibraryDialog(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.new_library_dialog())
 
@@ -37,7 +36,7 @@ class LibraryActionController(using logger: Logger) extends BaseController:
    */
   @requireLogin()
   @requireLibraryCreator()
-  @cask.post(f"/$prefix/r/:repoId/new")
+  @cask.post(Urls.Library.create.path)
   def htmxNewLibrary(repoId: String)(using request: Request): Response[String] =
     val jsonIn: ujson.Obj = unscrubbedJson.get
     val name = jsonIn.obj.get(Api.Field.Library.NAME).flatMap(_.strOpt).getOrElse("")
@@ -52,7 +51,7 @@ class LibraryActionController(using logger: Logger) extends BaseController:
       val repo = App.altitude.service.repository
         .addRepository(name = name, fileStoreType = C.StorageEngineName.FS, creatorId = Some(account.persistedId))
       logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}]")
-      cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> s"/pipeline/r/${repo.persistedId}"))
+      cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
     catch
       case ex: ValidationException => responseWithValidationError(ex.errors.getOrElse(FieldConst.Repository.NAME, ex.message))
       case ex: DuplicateException => responseWithValidationError(ex.message.getOrElse(C.Msg.Err.LIBRARY_NAME_TAKEN.format(name)))
