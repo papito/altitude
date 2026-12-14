@@ -119,16 +119,41 @@ that has one. `ALTITUDE_CONFIG` names another config file, a relative one under 
 
 Stop the server before copying the Data directory, so that the database's files are copied whole. Keep it on a local
 disk: on a network share SQLite's database can be corrupted, and a start that recognizes one under its database logs a
-warning.
+warning. It holds no original of an [External folder](#external-folders): back those directories up on their own, as
+[Your data](README-DOCKER.md#your-data-and-what-to-back-up) in the Docker guide says.
 
 A Watch folder can be any folder of the machine outside the Data directory. The user who starts the jar must be able to
 read it, and to write to it when the Watch folder deletes the files it has imported. On Linux, start the jar under a UTF-8
 locale (`LANG=C.UTF-8`, or another UTF-8 one): under the C or POSIX locale Java reads file names as ASCII, so a Watch
-folder takes names that differ only in other characters for one file and skips all but one, and the start logs a warning. Date Imported's day is a day in
-the machine's own time zone, which each start logs.
+folder takes names that differ only in other characters for one file and skips all but one, an External folder cannot
+show a photo with such a name, and the start logs a warning. Date Imported's day is a day in the machine's own time
+zone, which each start logs.
 
 A newer jar is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md).
+[docs/READINESS.md](docs/READINESS.md). A database from before External folders is one that this version does not open:
+the start fails with `Settings missing from the database: external_folder…`. Start anew then: move the `data/` folder
+away (and give PostgreSQL an empty database), run Setup, and import your photos again.
+
+## External folders
+
+An External folder shows a directory of the machine in the Library as it is. Altitude only reads the photos there: an
+External folder never changes, moves or deletes one. Press **Add External folder** in Browse, as an Admin, and enter the
+path, such as `/mnt/photos` or `/Volumes/Photos`. It may overlap neither the Data directory nor a Watch folder. The user
+who starts the jar must be able to read the files, and to list and enter every directory.
+
+Read these parts of the Docker guide before you rely on one. They hold for the jar too:
+
+- [What takes a photo out of the Library](README-DOCKER.md#what-takes-a-photo-out-of-the-library), and why to pause an
+  External folder before you move its directory to another disk.
+- [A Watch folder that deletes](README-DOCKER.md#a-watch-folder-that-deletes), which must not reach the same files by
+  another path.
+- [Network shares](README-DOCKER.md#network-shares), with the mount options for Linux.
+- On Linux, [the limit of file watches](README-DOCKER.md#changes-that-show-late-on-linux), and
+  [a hanging mount](README-DOCKER.md#a-container-that-does-not-end) that keeps the server from ending.
+
+A drive may come and go while the jar runs. Its photos stay in the Library with their Previews, and the next scan finds
+it again, within 10 minutes or at once with **Scan now**. This was tried with disk images on a Mac, not yet with a USB
+drive, and External folders were not tried on Windows at all.
 
 ## Reaching it from another machine
 

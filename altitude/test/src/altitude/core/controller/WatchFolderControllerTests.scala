@@ -495,8 +495,8 @@ import altitude.core.models.WatchFolderSpec
      *
      * Assertions:
      *
-     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted. The
-     * Watch folder's own directory, asked for its edit, counts 1.
+     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted and
+     * that a file an External folder may have stays. The Watch folder's own directory, asked for its edit, counts 1.
      *
      * Edge cases:
      *
@@ -522,7 +522,7 @@ import altitude.core.models.WatchFolderSpec
 
         val counted = notice(dir.toString)
         counted should include("<strong>2 files are in this folder now.</strong>")
-        counted should include("Unsupported and failed files stay.")
+        counted should include("Unsupported and failed files stay, and so does a file that an External folder may have.")
         notice(watchFolder.path, watchFolder.persistedId) should include("<strong>1 file is in this folder now.</strong>")
 
         for (unusable <- List(notice(dir.resolve("missing").toString), notice(watchFolder.path))) {

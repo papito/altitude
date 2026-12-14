@@ -3188,8 +3188,8 @@ folder" (`#addWatchFolderBtn`) and each card's actions; anyone else reads the ca
 The **Watch folder dialog** (`htmx/watch_folder_form`, `static/css/htmx/watch_folder_form.css`; Add Watch folder and
 Edit…, in the general modal host) has three fieldsets: Source, Destination (the "Keep folder structure" switch, then the
 same destination field as the upload sections) and After import (the "Delete imported files" switch, then a red
-`.notice.deletion`, `includes/watch_folder_deletion_notice`, naming the files in the folder now). The Watch folder
-imports as the Admin who saves it.
+`.notice.deletion`, `includes/watch_folder_deletion_notice`, with the number of files in the folder now, what is
+deleted and what stays). The Watch folder imports as the Admin who saves it.
 
 - `watchFolderForm` (`js/alpine/components/watch-folder-form.js`) holds the two switches (`button[role="switch"]`
   beside a hidden input), starting from `data-app-keeps-structure` and `data-app-deletes-imported`. It asks

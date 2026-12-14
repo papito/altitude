@@ -2,8 +2,8 @@
 @(fileCount: Option[Int])
 
 @* What the Watch folder dialog says while "Delete imported files" is on: the number of files in the directory now, as
-   a scan would find them, and what is deleted. None is a path that cannot be a Watch folder's as it stands, whose error
-   the save gives under the path. *@
+   a scan would find them, what is deleted and what stays. None is a path that cannot be a Watch folder's as it
+   stands, whose error the save gives under the path. *@
 @count(n: Int) = @{ Util.count(n) }
 
 <p class="notice deletion" role="alert">
@@ -13,5 +13,5 @@
     case Some(n) => {<strong>@count(n) files are in this folder now.</strong> Each is deleted from the server once it is imported,}
     case None => {<strong>The files in this folder are deleted.</strong> Each is deleted from the server once it is imported,}
     }
-    and so is one whose content the Library already has. Unsupported and failed files stay.
+    and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have.
 </p>

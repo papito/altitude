@@ -60,7 +60,9 @@ Photos on a drive of the server, such as a NAS, need not be copied. An Admin can
 folder**:
 
 1. In Browse, under **Folders**, press **Add External folder**.
-2. Enter the path of the directory on the server. The name is filled in for you; change it if you like.
+2. Enter the path of the directory on the server. The name is filled in for you; change it if you like. Under Docker the
+   directory must be [mounted into the container](../README-DOCKER.md#external-folders) first, and the path is the one in
+   there.
 3. Press **Save**. The folder fills as Altitude reads the files. An eye on its icon tells it from the others.
 
 Altitude only reads these files. It never changes, moves or deletes one, so you cannot move or recycle them here either. You
@@ -73,9 +75,12 @@ the file.
 - New photos in the directory show here within a minute or so. On some network drives it takes a few minutes, since Altitude
   is not told of changes there and only looks every now and then. To have it look at once, an Admin opens the **⋯** menu of
   the folder and chooses **Scan now**.
-- Move or rename files on the drive as you like. Altitude follows them.
-- A photo whose file you delete on the drive leaves the Library after a while, for good, with its place in albums and its
-  edits.
+- Move or rename files within the directory as you like. Altitude follows them.
+- A photo whose file you delete, or move out of the directory, leaves the Library after a while, for good, with its place in
+  albums and its edits.
+- To move the whole directory to another drive, an Admin first presses **Pause**, under **External folder…** in the **⋯**
+  menu. Once everything is in the new place they enter the new path under **Edit…** and press **Resume**. Otherwise Altitude
+  may take the files that go first for deleted.
 - "(unavailable)" after the name means that the directory cannot be read, as when a drive is unplugged. Nothing is lost: plug it
   in again. Meanwhile you still see the photos, smaller, with a note that the original is unavailable. You cannot edit one
   then, or play a video. Once the drive is back, open the photo again.
@@ -83,6 +88,9 @@ the file.
   until an Admin says so. They choose **External folder…** in the **⋯** menu to see which files, and why.
 - **Delete…** in the same menu takes the folder and its photos out of the Library, and leaves the files on the drive. It is an
   Admin's too: for anybody else the menu has only **Search here**.
+- Altitude keeps no copy of these files. Back them up yourself, beside Altitude's own data.
+- A **Watch folder** that deletes what it imports must not lead to the same files by another path. The
+  [setup guide](../README-DOCKER.md#a-watch-folder-that-deletes) says what to avoid.
 
 ## 3. Sort new arrivals in Triage
 

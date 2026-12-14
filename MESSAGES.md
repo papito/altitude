@@ -335,7 +335,7 @@ Source: `altitude/views/includes/watch_folder_deletion_notice.scala.html`; the b
 | Notice | 1 file | **1 file is in this folder now.** It is deleted from the server once it is imported, | |
 | Notice | Several files | **{n} files are in this folder now.** Each is deleted from the server once it is imported, | |
 | Notice | The path cannot be used | **The files in this folder are deleted.** Each is deleted from the server once it is imported, | |
-| Ending | After each of the four | and so is one whose content the Library already has. Unsupported and failed files stay. | |
+| Ending | After each of the four | and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have. | |
 | Button | The switch is on | Save and delete imported files | |
 
 ## 5. What a Move and a Recycle say of External folders
