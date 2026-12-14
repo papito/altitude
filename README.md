@@ -90,6 +90,7 @@ of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22d
 `application-dev.conf.example` has all supported overrides to:
 
 * Enable Postgres as the data store.
+* Move the server off port 8080.
 * Define dev user and disable login gate after each hot reload cycle.
 
 To enable, copy or rename the file as `application-dev.conf`
