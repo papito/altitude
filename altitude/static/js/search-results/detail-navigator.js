@@ -237,6 +237,7 @@ export function createSearchDetailCoordinator({
         edit = null,
         editable = false,
         editRefusal = null,
+        contentKey = null,
         cellEl = null,
         token = ++imageRequestToken,
     }) {
@@ -328,7 +329,12 @@ export function createSearchDetailCoordinator({
                 describeInMediaSession({
                     videoEl,
                     title,
-                    artworkUrl: previewUrl(context.getRepoId(), assetId),
+                    artworkUrl: previewUrl(
+                        context.getRepoId(),
+                        assetId,
+                        0,
+                        contentKey,
+                    ),
                     play: () => playShownVideo({ videoEl, isCurrent }),
                     previous: currentCell && handleShowPrevious,
                     next: currentCell && handleShowNext,
@@ -397,12 +403,13 @@ export function createSearchDetailCoordinator({
             return
         }
 
+        const contentKey = assetData.contentKey ?? null
         await showMedia({
             openId,
             imgEl,
             videoEl,
             mediaType: assetData.asset_type?.media_type,
-            url: originalUrl(repoId, assetId),
+            url: originalUrl(repoId, assetId, contentKey),
             title: assetData.file_name,
             width: assetData.width,
             height: assetData.height,
@@ -410,6 +417,7 @@ export function createSearchDetailCoordinator({
             edit: assetData.edit ?? null,
             editable: assetData.editable === true,
             editRefusal: assetData.editRefusal ?? null,
+            contentKey,
             cellEl,
             token,
         })

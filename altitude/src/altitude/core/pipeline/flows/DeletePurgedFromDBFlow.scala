@@ -29,6 +29,9 @@ object DeletePurgedFromDBFlow:
               logger.debug(s"Purged asset ${asset.persistedId} is already gone from the database")
             case ex: Exception =>
               logger.error(s"Error deleting purged asset ${asset.persistedId} from the database", ex)
+
+          // It may have been the last that an External folder which was removed waited for
+          if asset.isExternal then app.service.externalFolder.finishRemovals()
         }
 
         Future.successful(asset, ctx)

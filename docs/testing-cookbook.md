@@ -298,6 +298,23 @@ testContext.letExternalFilesRest()
 
 For a Watch folder these are `isWatchFolderWorking` and `letWatchedFilesRest`.
 
+`letExternalFilesRest` has time pass for all that the scans of External folders have stamped, two minutes unless told
+otherwise. So a file that one scan misses is gone to the next, and `letExternalFilesRest(Duration.ofDays(1))` ends what an
+External folder waits for a day. The suites over `ExternalDirectories` have `scanAndSettle` and `scanTwice` for it.
+
+A test can mount no volume on every system. `testContext.noteVolume(archive, "usb")` has the files in "usb" be on one, as the
+scans note it, and the directory then moved away stands for the volume that goes. On macOS `ExternalFolderRemovalTests`
+mounts disk images besides.
+
+A file that a test rewrites is read by one scan and its asset refreshed by the same one, so there is nothing in between to
+look at. `ExternalDirectories.readOnly(archive)` scans with a service that stops before it offers the first refresh, so that
+what the file has is known and the asset is as it was. Give a file that is rewritten with another picture some neighbours: where
+it is the only one of its directory, most of the files have changed, and the External folder goes on a Removal hold.
+
+The rows of an External folder that is removed go once its last asset is purged. To look at it in between, have the database keep
+one: `refuse("DELETE", "asset", assetId)`, then let it go and call `library.requeuePurgePending()`, as a start does.
+`ExternalDirectories.editTo(archive, otherDir)` edits its path and nothing else.
+
 `TestContext.importExternal(archive, "2026/beach.png")` imports the files named alone, with no scan, and answers what the
 pipeline made of each. `offeredExternal` stops short of the pipeline, for a test that changes something between a file's
 description and its import, and `runImport` then runs the elements:
@@ -317,6 +334,13 @@ in which that one does, until the test counts `release` down. A service built ov
 ```scala
 val hanging = hangingAt(dir, release, limit = 100.millis)(())
 val service = new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
+```
+
+The scans of a service of the test's own run on the threads that it says (`threads`), so a test may give them fewer than the app
+has, and see what those do between two files:
+
+```scala
+val service = new ExternalFolderService(testApp) { override protected def threads: ExecutionContext = pool }
 ```
 
 `askedFirst(directory)(once)` runs something as that directory is first asked where it is, between a scan's read of its row

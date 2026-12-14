@@ -32,6 +32,7 @@ import altitude.core.unit.ImportStatusWsActorTests
 import altitude.core.unit.LauncherTests
 import altitude.core.unit.ListingsTests
 import altitude.core.unit.LogSettingsTests
+import altitude.core.unit.LossesTests
 import altitude.core.unit.ModelDownloaderTests
 import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
@@ -45,6 +46,7 @@ import altitude.core.unit.PipelineUtilsTests
 import altitude.core.unit.RangeStreamingTests
 import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
+import altitude.core.unit.RelocationTests
 import altitude.core.unit.RowColumnTests
 import altitude.core.unit.ScanRoundsTests
 import altitude.core.unit.SceneEmbedderTests
@@ -120,6 +122,8 @@ abstract class AllUnitTestSuites
     new RealPathsTests,
     new ListingsTests,
     new PathRulesTests,
+    new RelocationTests,
+    new LossesTests,
     new VideoServiceTests,
     new ImageUtilTests,
     new ImageMeasurementTests,

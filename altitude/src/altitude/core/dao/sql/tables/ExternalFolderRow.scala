@@ -8,11 +8,14 @@ case class ExternalFolderRow[T[_]](
     repositoryId: T[String],
     folderId: T[String],
     path: T[String],
+    isPathUnproven: T[Boolean],
     isPaused: T[Boolean],
     accountId: T[String],
     statusReason: T[Option[String]],
     lastScanAt: T[Option[OffsetDateTime]],
     scanNote: T[Option[String]],
+    heldUpTo: T[Option[OffsetDateTime]],
+    isRemoved: T[Boolean],
     createdAt: T[Option[OffsetDateTime]],
     updatedAt: T[Option[OffsetDateTime]])
 

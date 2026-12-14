@@ -821,7 +821,8 @@ object SearchQueries:
         WINDOW w AS (PARTITION BY cell_x, cell_y)
       )"""
       ),
-      sql"""SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev
+      sql"""SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev,
+                   CASE WHEN asset.external_folder_id IS NOT NULL THEN asset.checksum END
               FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = $repositoryId
              WHERE cells.rn = 1
           ORDER BY cells.cell_y, cells.cell_x"""

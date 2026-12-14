@@ -237,8 +237,17 @@ object Const:
     // Why one is unavailable whose directory has nothing in it though it held files that are assets' originals, as the folder a
     // volume is mounted on is while the volume is away
     val DIRECTORY_EMPTIED = "the directory is empty, though it held files: its volume may not be mounted"
-    // From how many files on that are gone at once their volume is taken to be away (`ExternalFolderService.mayBeAway`)
-    val GONE_LIMIT = 50
+    // A file is taken for gone once two scans at least this many seconds apart have found it so. A program that saves a file may
+    // delete it first, and a network mount may list a directory as it was for a while after it changed, so that a file which
+    // moved is for that long at neither path. It is as long as a file rests that a Watch folder is to delete, for the same mounts
+    val GONE_REST_SECONDS = WatchFolder.REST_TO_DELETE_SECONDS
+    // For how long a file that is gone may wait for files that could be it and are not read yet, or for a directory that may have
+    // it and cannot be read, before an Admin is asked
+    val DOUBT_HOURS = 24
+    // For how long what the scans removed unasked counts with what is gone, for an Admin to be asked
+    val REMOVALS_COUNT_HOURS = 24
+    // How many of the files that are gone an Admin is shown
+    val SHOWN_GONE = 20
     // Why it cannot be told which files are in one's directory: the listing of it failed, gets no further, or finds it changed
     // each time; it has no file; or it, or a directory in it, has none of the files it had, as where a volume is mounted that is
     // away or another one's
@@ -252,6 +261,21 @@ object Const:
     val FILE_LOST = "it had a file like it, which is not where it was"
     val ENTRY_CLOSED = "it has an entry of its name that cannot be looked into, such as a link"
     val FILE_TOO_NEW = "the file is so new that it may not show it yet"
+    // What the note of a scan says of assets whose files changed into something that cannot be read: each is as it was
+    val ORIGINAL_GIVEN_UP = "the file of an asset has changed and cannot be read as an image or a video: %s"
+    val ORIGINALS_GIVEN_UP = "the files of %d assets have changed and cannot be read as images or videos, the first: %s"
+    // The same of assets whose files have become copies of other assets', and of those that a link or an empty file covers
+    val ORIGINAL_COPIED = "the file of an asset is a copy of another asset's now, so the asset stays as it was: %s"
+    val ORIGINALS_COPIED =
+      "the files of %d assets are copies of other assets' now, so these assets stay as they were, the first: %s"
+    val ORIGINAL_COVERED = "the file of an asset is empty, or behind a symbolic link, and is not read: %s"
+    val ORIGINALS_COVERED = "the files of %d assets are empty, or behind a symbolic link, and are not read, the first: %s"
+    // Why a file stays on a Removal hold though an Admin has asked for the removal of what it holds
+    val KEPT_UNTOLD =
+      "it cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now"
+    val KEPT_UNREAD = "a file that may be it was not read yet: %s"
+    val KEPT_FOUND = "its content is in the directory, and its asset cannot go there: %s"
+    val KEPT_CLOSED = "it may have been moved into a directory that cannot be read: %s"
     // Why a file failed whose name the server cannot spell as it is on the disk, so that nothing would find it again by its path
     val UNREADABLE_NAME = "Cannot read the file's name"
 
@@ -362,9 +386,16 @@ object Const:
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "An External folder shows a directory on the server as it is, so it cannot be changed here"
-      // Why a file of an External folder that takes no more files fails, and why no scan of it starts
+      // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
       val EXTERNAL_FOLDER_PAUSED = "The External folder is paused"
       val EXTERNAL_FOLDER_REMOVED = "The External folder was removed"
+      // Why one fails that was read in the directory an edit has led the External folder away from
+      val EXTERNAL_FOLDER_MOVED = "The External folder's path was changed"
+      // Why an Admin's decision on a Removal hold does nothing: what they were shown is not what there is now, or it cannot be told
+      val EXTERNAL_HOLD_CHANGED =
+        "The files that are gone changed since they were shown, so nothing was done: look at them again, then decide"
+      val EXTERNAL_FOLDER_UNAVAILABLE = "The External folder is unavailable, so nothing was done: %s"
+      val EXTERNAL_FOLDER_SCANNING = "The External folder is being scanned: try again when the scan is over"
       // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
@@ -398,6 +429,9 @@ object Const:
       val EXTERNAL_PATH_SAME = "This path is the External folder \"%s\"%s"
       val EXTERNAL_PATH_INSIDE = "This path is inside the External folder \"%s\" (%s)%s"
       val EXTERNAL_PATH_CONTAINS = "The External folder \"%s\" (%s) is inside this path%s"
+      // The same of one that was removed and that no list has any more, while its assets are still being purged: its name
+      val EXTERNAL_PATH_BEING_REMOVED =
+        "This path overlaps the External folder \"%s\", which is still being removed: try again in a while"
       // Keeping the folder structure with no folder chosen, in the Watch folder dialog and the upload sections
       val DESTINATION_REQUIRED = "Choose the folder to sort into"
       val WATCH_FOLDER_PAUSED = "The Watch folder is paused"

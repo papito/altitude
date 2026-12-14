@@ -78,7 +78,8 @@ export function createEditStage({ context, detailPanel }) {
     // the renderer's options
     let editing = false
     let live = null
-    // The original decoded for the canvas, once per asset: { assetId, bitmap: Promise }
+    // The original decoded for the canvas, once per URL, which an External asset's new content changes:
+    // { url, bitmap: Promise }
     let decoded = null
     // Made on the first draw into the fragment's canvas
     let renderer = null
@@ -139,9 +140,9 @@ export function createEditStage({ context, detailPanel }) {
     }
 
     /**
-     * Shows a still image. Stepping to another asset releases the Show original toggle and drops the
-     * last decoded original. Resolves, once the latest presentation settles, to whether the asset is
-     * still the one shown; rejects when not even the original loads.
+     * Shows a still image. Stepping to another asset, or to new content of the same one, releases the
+     * Show original toggle and drops the last decoded original. Resolves, once the latest presentation
+     * settles, to whether the asset is still the one shown; rejects when not even the original loads.
      */
     function showImage({
         assetId,
@@ -152,7 +153,7 @@ export function createEditStage({ context, detailPanel }) {
         url,
         isCurrent,
     }) {
-        if (subject?.assetId !== assetId) {
+        if (subject?.url !== url) {
             originalToggled = false
             live = null
             shown = null
@@ -383,13 +384,13 @@ export function createEditStage({ context, detailPanel }) {
         }
     }
 
-    /** The original, fetched and decoded upright, once per asset */
+    /** The original, fetched and decoded upright, once per URL */
     function decodedOriginal() {
-        const { assetId, url } = subject
-        if (decoded?.assetId !== assetId) {
+        const { url } = subject
+        if (decoded?.url !== url) {
             dropDecoded()
             decoded = {
-                assetId,
+                url,
                 bitmap: fetch(url, { credentials: "same-origin" })
                     .then((response) => {
                         if (!response.ok) {

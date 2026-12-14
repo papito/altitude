@@ -9,6 +9,7 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.sql.SQLException
 import javax.imageio.ImageIO
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -18,17 +19,20 @@ import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
+import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.SceneEmbedderClosedException
 import altitude.core.dao.AssetDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.DetailPanelData
 import altitude.core.models.DetectedFaces
 import altitude.core.models.MimedPreviewData
+import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneModel
 import altitude.core.util.ImageMeasurement
 import altitude.core.util.ImageUtil
@@ -50,7 +54,7 @@ object AssetService:
       case _: NoSuchFileException => None
       case unreadable: IOException =>
         // It names the file, whose name on the disk may hold control characters
-        logger.warn(s"An original cannot be read: ${Util.printable(unreadable.toString, C.ScannedDirectory.MAX_PATH_BYTES)}")
+        logger.warn(s"An original cannot be read: ${Util.printable(unreadable)}")
         None
 
 class AssetService(val app: Altitude) extends BaseService[Asset]:
@@ -76,23 +80,28 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     }
 
   /** Which of these contents a live asset holds (`asset_01` allows one each), read in one statement whatever their number */
-  def liveChecksums(checksums: Set[String]): Set[String] =
-    if checksums.isEmpty then Set()
-    else
-      txManager.asReadOnly {
-        val q = new Query(params = Map(FieldConst.Asset.CHECKSUM -> Query.IN(checksums.toSet[Any])))
-        dao.queryNotRecycled(q).records.map(_.checksum).toSet
-      }
+  def liveChecksums(checksums: Set[String]): Set[String] = liveWithContent(checksums).map(_.checksum).toSet
+
+  /** The live assets that hold these contents, one each, those still being imported included */
+  def liveWithContent(checksums: Set[String]): List[AssetDao.ContentHolder] =
+    if checksums.isEmpty then Nil else txManager.asReadOnly(dao.getContentHolders(checksums))
 
   def rename(assetId: String, newFilename: String): Asset =
     txManager.withTransaction {
       val asset: Asset = getById(assetId)
 
       if asset.isRecycled then throw IllegalOperationException(s"Cannot rename a recycled asset: [$asset]")
-      logger.debug(s"Renaming asset [${asset.persistedId}] from [${asset.fileName}] to [$newFilename]")
+      renamed(assetId, newFilename)
+    }
+
+  /** The asset under the name, as [[rename]] gives it one, and as the file of an External asset has it once it is renamed */
+  private[service] def renamed(assetId: String, newFilename: String): Asset =
+    txManager.withTransaction {
+      val asset: Asset = getById(assetId)
+      logger.debug(s"Renaming asset [$assetId] from [${asset.fileName}] to [$newFilename]")
 
       // The DAO writes the name's sort key with it
-      updateById(asset.persistedId, Map(FieldConst.Asset.FILENAME -> newFilename))
+      updateById(assetId, Map(FieldConst.Asset.FILENAME -> newFilename))
       val renamed = asset.copy(fileName = newFilename)
 
       // The Search document holds the words of the file name
@@ -133,10 +142,24 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     }
 
   /**
+   * Writes what is read off the file of an asset that the Library has, as the file is now (`AssetDao.setOfFile`), and answers the
+   * asset. A content that another live asset has is a `DuplicateException`.
+   */
+  def setOfFile(asset: Asset): Asset =
+    txManager.withTransaction {
+      val updated =
+        try dao.setOfFile(asset)
+        catch case ex: SQLException if BaseDao.violates(ex, AssetDao.LIVE_CHECKSUM_INDEX) => throw DuplicateException()
+      BaseService.requireFound(dao.tableName, asset.persistedId, updated): Unit
+      getById(asset.persistedId)
+    }
+
+  /**
    * Measures and embeds a still image, and its detected faces' sharpness, over one upright decode of the staged file; any other
-   * asset comes back as is. The metrics are derived and NULL is a state every reader handles, so a failed measurement is logged
-   * and the asset imports unmeasured rather than being dropped. The embedder fails a model at a time the same way, so an image
-   * can carry one embedding and not the other. Touches no database.
+   * asset comes back as is. The Faces that a refresh keeps count in the score as those detected do. The metrics are derived and
+   * NULL is a state every reader handles, so a failed measurement is logged and the asset imports unmeasured rather than being
+   * dropped. The embedder fails a model at a time the same way, so an image can carry one embedding and not the other. Touches no
+   * database.
    *
    * A file that cannot be read is no failed measurement either: nothing measures the asset again, so one read that fails for a
    * moment would leave it unmeasured for good. Its `UnreadableFileException` is thrown on, and the import fails, to be tried
@@ -152,11 +175,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       return dataAsset
 
     val detected = dataAsset.detectedFaces.toList.flatMap(_.faces)
+    val faces = dataAsset.refresh.flatMap(_.keptFaces).getOrElse(detected.map(_._1))
     val bytes = dataAsset.bytes
     try
       val image = ImageUtil.matFromBytes(bytes)
       val (measurement, embeddings) =
-        try (ImageMeasurement.measure(image, detected.map(_._1)), app.sceneEmbedder.embed(image, asset.fileName))
+        try (ImageMeasurement.measure(image, faces), app.sceneEmbedder.embed(image, asset.fileName))
         finally image.release()
       val quality = measurement.quality
       logger.debug(
@@ -175,6 +199,34 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       case NonFatal(e) =>
         logger.warn(s"Could not measure ${asset.fileName}, importing it unmeasured", e)
         dataAsset
+
+  /**
+   * Whether the file has the picture that the asset was made from, whatever else of it is new: its metadata, or how it is
+   * encoded. A still image has if it is of the size and the perceptual hash of the asset. A Video and an animated image have no
+   * hash, so one has if it is of the size and the length of the asset, and makes the very Preview that the asset has. A file of
+   * another kind has not, and neither has one that no decoder takes or an asset that was not measured, of which it cannot be
+   * told.
+   */
+  def hasPictureOf(asset: Asset, dataAsset: AssetWithData): Boolean =
+    try
+      val (width, height, durationMs) = getDimensionsAndDuration(dataAsset)
+      dataAsset.asset.assetType.mediaType == asset.assetType.mediaType &&
+      (width, height, durationMs) == (asset.width, asset.height, asset.durationMs) && {
+        if asset.isStillImage then asset.perceptualHash.contains(perceptualHashOf(dataAsset.bytes))
+        else
+          val preview = genPreviewData(dataAsset.copy(asset = dataAsset.asset.copy(durationMs = durationMs)))
+          java.util.Arrays.equals(preview, getPreview(asset.persistedId).data)
+      }
+    catch
+      case unreadable: IOException => throw unreadable
+      case NonFatal(failure) =>
+        logger.debug(s"It cannot be told whether a file has the picture of $asset: $failure")
+        false
+
+  private def perceptualHashOf(bytes: Array[Byte]): PerceptualHash =
+    val image = ImageUtil.matFromBytes(bytes)
+    try ImageMeasurement.hashOf(image)
+    finally image.release()
 
   private def genPreviewData(dataAsset: AssetWithData): Array[Byte] =
     dataAsset.asset.assetType.mediaType match
@@ -218,7 +270,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def videoDuration(dataAsset: AssetWithData): Long =
     dataAsset.asset.durationMs.getOrElse(app.service.video.probe(dataAsset.path).durationMs)
 
-  def addPreview(dataAsset: AssetWithData): Option[MimedPreviewData] =
+  def addPreview(dataAsset: AssetWithData): Option[MimedPreviewData] = madePreview(dataAsset)(app.service.fileStore.addPreview)
+
+  /** Makes the Preview of a file that its asset is to be refreshed from, for [[LibraryService.completeRefresh]] to publish */
+  def stagePreview(dataAsset: AssetWithData): Unit = madePreview(dataAsset)(app.service.fileStore.stagePreview): Unit
+
+  private def madePreview(dataAsset: AssetWithData)(store: MimedPreviewData => Unit): Option[MimedPreviewData] =
     val previewData: Array[Byte] = genPreviewData(dataAsset)
 
     previewData.length match
@@ -226,7 +283,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         logger.trace(s"Preview of asset [${dataAsset.asset.persistedId}]: $size bytes")
         val preview: MimedPreviewData = MimedPreviewData(assetId = dataAsset.asset.persistedId, data = previewData)
 
-        app.service.fileStore.addPreview(preview)
+        store(preview)
 
         Some(preview)
       case _ =>
@@ -238,15 +295,19 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    * The size of the original turned by its EXIF orientation, the frame an Edit's geometry is in: the stored size, swapped for
    * orientations 5 to 8, which turn it a quarter. Unreadable metadata is taken as upright.
    */
-  def uprightSize(asset: Asset): (Int, Int) =
-    val orientation = readOriginal(asset) {
-      original =>
-        try ImageUtil.exifOrientation(original)
-        catch
-          case ex @ (_: ImageProcessingException | _: IOException) =>
-            logger.warn(s"Cannot read the metadata of the original of $asset, taking it as upright: ${ex.getMessage}")
-            1
-    }
+  def uprightSize(asset: Asset): (Int, Int) = readOriginal(asset)(uprightSize(asset, _))
+
+  /** [[uprightSize]] of the file that an asset is refreshed from, as it is read where it is */
+  def uprightSize(dataAsset: AssetWithData): (Int, Int) =
+    Using.resource(Files.newInputStream(dataAsset.path))(uprightSize(dataAsset.asset, _))
+
+  private def uprightSize(asset: Asset, original: InputStream): (Int, Int) =
+    val orientation =
+      try ImageUtil.exifOrientation(original)
+      catch
+        case ex @ (_: ImageProcessingException | _: IOException) =>
+          logger.warn(s"Cannot read the metadata of the original of $asset, taking it as upright: ${ex.getMessage}")
+          1
     if orientation >= 5 && orientation <= 8 then (asset.height, asset.width) else (asset.width, asset.height)
 
   /**
@@ -269,6 +330,14 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def readOriginal[A](asset: Asset)(read: InputStream => A): A =
     val original = openOriginal(asset).getOrElse(throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING))
     Using.resource(Channels.newInputStream(original))(read)
+
+  /**
+   * Whether the asset's original has the content that the asset was made from, as far as it is known. The store's never changes.
+   * An External asset's may have been rewritten, and have another until the asset is refreshed
+   * (`ExternalFolderService.contentOf`).
+   */
+  def isOfItsOriginal(asset: Asset): Boolean =
+    !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
 
   def getPreview(assetId: String): MimedPreviewData =
     app.service.fileStore.getPreviewById(assetId)

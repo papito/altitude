@@ -12,23 +12,39 @@ import java.nio.file.attribute.FileTime
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 import altitude.core.Const
+import altitude.core.models.ScannedFile
 import altitude.core.util.IgnoredFiles
 import altitude.core.util.NameKey
 import altitude.core.util.RelPath
 import altitude.core.util.ServerPath
+import altitude.core.util.Util
 
 /** The walk of a directory on the server that the app scans: what it finds to read, and what it went past */
 object DirectoryWalk:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** A file as a walk found it; `relPath` is under the directory walked */
-  case class Found(relPath: String, path: Path, sizeBytes: Long, modifiedAt: FileTime):
+  /**
+   * A file as a walk found it; `relPath` is under the directory walked. `volume` is the directory, by its path there, that a
+   * volume is mounted on which has the file, and none for a file of the volume that the directory walked is on.
+   */
+  case class Found(relPath: String, path: Path, sizeBytes: Long, modifiedAt: FileTime, volume: Option[String] = None):
     /** The names of the folders the file is in under the directory walked, the outermost first */
     def folders: List[String] = relPath.split(RelPath.SEPARATOR).toList.init
+
+    /** Whether it is as the file is remembered, by its size and modified time */
+    def isAs(file: ScannedFile): Boolean = file.sizeBytes == sizeBytes && file.modifiedAt == modifiedAt.toMillis
+
+    /** Whether the file is still the regular file that the walk found, not a symbolic link ([[isUnchanged]]) */
+    def isAsFound: Boolean = isUnchanged(path, sizeBytes, modifiedAt)
+
+    /** Its path under the directory, as the log has it */
+    def logged: String = DirectoryWalk.logged(relPath)
 
   /**
    * A walk's result: files in path order; what it went past, each in path order, so the note it makes stays the same from scan to
@@ -38,7 +54,12 @@ object DirectoryWalk:
    * had no entry of any kind, one that imports ignore included.
    *
    * Beside the files, `unsure` keeps what is needed to tell a file that is gone from one that the walk cannot tell about
-   * ([[isGone]]).
+   * ([[isGone]]), and `mounts` are the directories that are on another volume than the one above them, as one mounted there is.
+   *
+   * `closed` are the directories that the walk could not look into whole, by path, as one that the server may not list: a file
+   * that is gone from its path may be there. Each has a look, which is another once something came into the directory since an
+   * earlier walk: the last time it was modified or its entry changed, or where it was listed and entries of it could not be read,
+   * their names. One whose path is too long to remember is not among them.
    */
   case class Walked(
       files: List[Found],
@@ -47,7 +68,9 @@ object DirectoryWalk:
       sameName: List[String],
       own: Option[Path],
       isEmpty: Boolean,
-      unsure: Unsure):
+      unsure: Unsure,
+      mounts: Set[String] = Set.empty,
+      closed: Map[String, Long] = Map.empty):
 
     private lazy val paths: Set[String] = files.iterator.map(_.relPath).toSet
 
@@ -68,6 +91,12 @@ object DirectoryWalk:
      */
     def isGone(relPath: String): Boolean = own.isEmpty && !paths.contains(relPath) && !unsure.mayHold(relPath)
 
+    /**
+     * Whether a symbolic link or an empty file stands at the path, or in the place of a directory on the way to it. What was
+     * there is not gone by that ([[isGone]]), and stays so for as long as the link or the empty file does.
+     */
+    def isCovered(relPath: String): Boolean = unsure.covers.nonEmpty && Unsure.stepsTo(relPath).exists(unsure.covers.contains)
+
     private lazy val byLikeness: Map[String, List[Found]] = files.groupBy(file => NameKey.of(file.relPath))
 
     /**
@@ -76,6 +105,9 @@ object DirectoryWalk:
      * the file found may be another, so its content says whether it is the one.
      */
     def foundLike(relPath: String): List[Found] = byLikeness.getOrElse(NameKey.of(relPath), Nil)
+
+    /** The volume that a file at the path would be on now, as [[Found.volume]] is: the innermost mounted above it, if any */
+    def volumeOf(relPath: String): Option[String] = if mounts.isEmpty then None else mountedAbove(relPath, mounts)
 
     /** Whether the directory walked was itself listed to the end. If not, nothing is known of what it holds beyond [[files]] */
     def isListed: Boolean = !unsure.passedOver.contains(TOP)
@@ -111,20 +143,58 @@ object DirectoryWalk:
    * key that it shares with every name it may be ([[keyOf]]). Such an entry may be a file or a directory remembered under the
    * name as it reads in another encoding: a server started under the C locale reads "Café.png" so, after one started under UTF-8
    * remembered it.
+   *
+   * `covers` are those of `passedOver` that are a symbolic link or an empty file.
    */
-  case class Unsure(passedOver: Set[String], unread: List[Path], unreadNames: Map[String, Set[String]]):
+  case class Unsure(
+      passedOver: Set[String],
+      unread: List[Path],
+      unreadNames: Map[String, Set[String]],
+      covers: Set[String] = Set.empty):
     /** Whether something the walk could not tell about may be the file at the path, or a directory on the way to it */
     def mayHold(relPath: String): Boolean =
-      val names = relPath.split(RelPath.SEPARATOR).toList
-      // The directory walked, then each directory on the way to the file, then the file
-      val steps = TOP :: names.scanLeft(Vector.empty[String])(_ :+ _).tail.map(_.mkString(RelPath.SEPARATOR))
+      val steps = Unsure.stepsTo(relPath)
       steps.exists(passedOver.contains) ||
-      (unreadNames.nonEmpty && steps.zip(names).exists {
+      (unreadNames.nonEmpty && steps.zip(relPath.split(RelPath.SEPARATOR)).exists {
         (directory, name) => unreadNames.get(directory).exists(_.contains(keyOf(name)))
       })
 
+  object Unsure:
+    /** The directory walked, then each directory on the way to the file, then the file */
+    private[DirectoryWalk] def stepsTo(relPath: String): List[String] =
+      val names = relPath.split(RelPath.SEPARATOR).toList
+      TOP :: names.scanLeft(Vector.empty[String])(_ :+ _).tail.map(_.mkString(RelPath.SEPARATOR))
+
   /** The path of the directory walked, under itself */
   private val TOP = ""
+
+  /** The path of the directory that an entry is in, both under the directory walked */
+  def parentOf(relPath: String): String = relPath.take(relPath.lastIndexOf(RelPath.SEPARATOR).max(0))
+
+  @tailrec private def mountedAbove(relPath: String, mounts: Set[String]): Option[String] =
+    val directory = parentOf(relPath)
+    if directory == TOP then None
+    else if mounts.contains(directory) then Some(directory)
+    else mountedAbove(directory, mounts)
+
+  /**
+   * What tells a volume from another: the device that a directory is on, or on Windows, which has none, the serial number of its
+   * volume; none where the system does not say. The number is good for one walk alone, as a volume may have another the next time
+   * it is mounted.
+   */
+  private def deviceOf(directory: Path): Option[Long] =
+    Try(Files.getAttribute(directory, "unix:dev", LinkOption.NOFOLLOW_LINKS).asInstanceOf[Long])
+      .orElse(Try(Files.getFileStore(directory).getAttribute("volume:vsn").asInstanceOf[Int].toLong))
+      .toOption
+
+  /**
+   * What tells that something came into a directory that cannot be listed: when it was last modified, or where the system says so
+   * when its entry last changed, which a rename and other permissions do too; and nothing where neither can be read
+   */
+  private def lookOf(directory: Path): Long =
+    def at(attribute: String): Option[Long] =
+      Try(Files.getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS).asInstanceOf[FileTime].toMillis).toOption
+    (at("lastModifiedTime").toList ::: at("unix:ctime").toList).maxOption.getOrElse(0L)
 
   // What the JVM reads in the place of bytes of a name that are no text in its encoding
   private val UNREAD = '\uFFFD'
@@ -143,8 +213,14 @@ object DirectoryWalk:
     }
     key.result()
 
+  /**
+   * A path, or a text that may name a file, as the log has it: a name on the disk may hold control characters, so none of them
+   * starts a log line
+   */
+  def logged(text: String): String = Util.printable(text, Const.ScannedDirectory.MAX_PATH_BYTES)
+
   // A path cut to what the note shows, by whole characters
-  private def shortened(relPath: String): String =
+  def shortened(relPath: String): String =
     val shown = Const.ScannedDirectory.SHOWN_PATH_LENGTH
     if relPath.codePointCount(0, relPath.length) <= shown then relPath
     else relPath.substring(0, relPath.offsetByCodePoints(0, shown)) + "…"
@@ -157,14 +233,19 @@ object DirectoryWalk:
    * the files, and is no directory that was listed to its end, is kept as one the walk cannot tell about ([[Unsure]]).
    *
    * The walk stops at one of the app's own directories, under whatever path it meets it, and the caller then reads nothing.
+   *
+   * `device` tells what volume a directory is on. It is asked once the directory is listed, since some volumes are mounted only
+   * as someone looks into the directory.
    */
-  def walk(root: Path, own: OwnDirectories): Walked =
+  def walk(root: Path, own: OwnDirectories, device: Path => Option[Long] = deviceOf): Walked =
     val found = List.newBuilder[Found]
     val unreadable = List.newBuilder[Path]
     val tooLong = List.newBuilder[String]
     val passedOver = Set.newBuilder[String]
+    val covers = Set.newBuilder[String]
     val unread = List.newBuilder[Path]
     val unreadNames = mutable.Map[String, Set[String]]()
+    val devices = mutable.Map[String, Option[Long]]()
     var entries = 0
     var met: Option[Path] = None
 
@@ -191,12 +272,14 @@ object DirectoryWalk:
               tooLong += relPath
               passedOver += relPath
             else found += Found(relPath, file, attributes.size, attributes.lastModifiedTime)
-          else passedOver += relPath
+          else
+            passedOver += relPath
+            if attributes.isSymbolicLink || attributes.isRegularFile && attributes.size == 0 then covers += relPath
           FileVisitResult.CONTINUE
 
         // A directory that cannot be opened comes here too, rather than to the two visits of a directory
         override def visitFileFailed(file: Path, failure: IOException): FileVisitResult =
-          logger.debug(s"Cannot read $file in a scanned directory: $failure")
+          logger.debug(s"Cannot read ${logged(file.toString)} in a scanned directory: ${Util.printable(failure)}")
           entered(file)
           passedOver += relPathOf(root, file)
           if Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS) then unreadable += file
@@ -208,9 +291,10 @@ object DirectoryWalk:
         // directory
         override def postVisitDirectory(directory: Path, failure: IOException): FileVisitResult =
           if failure != null then
-            logger.debug(s"Cannot list all of $directory in a scanned directory: $failure")
+            logger.debug(s"Cannot list all of ${logged(directory.toString)} in a scanned directory: ${Util.printable(failure)}")
             unreadable += directory
             passedOver += relPathOf(root, directory)
+          devices(relPathOf(root, directory)) = device(directory)
           FileVisitResult.CONTINUE
 
         // Counts an entry of the directory walked, and the key of its name if that reads as no text
@@ -224,15 +308,25 @@ object DirectoryWalk:
     )
 
     val (files, sameName) = onePerPath(root, found.result())
-    val unsure = Unsure(passedOver.result(), unread.result(), unreadNames.toMap)
+    val unsure = Unsure(passedOver.result(), unread.result(), unreadNames.toMap, covers.result())
+    // The names that could not be read are the look of a directory that could be listed: one more has come into it by a move
+    def lookOfAll(entries: List[Path]) = entries.map(_.getFileName.toString).sorted.mkString("/").hashCode.toLong
+    val closed = unsure.unread.groupBy(_.getParent).map((directory, entries) => directory -> lookOfAll(entries)) ++
+      unreadable.result().map(directory => directory -> lookOf(directory))
+    val mounts = devices.collect {
+      case (directory, Some(at)) if directory != TOP && devices.get(parentOf(directory)).flatten.exists(_ != at) => directory
+    }.toSet
     Walked(
-      files,
+      if mounts.isEmpty then files else files.map(file => file.copy(volume = mountedAbove(file.relPath, mounts))),
       unreadable.result().sorted,
       tooLong.result().sorted,
       sameName,
       met,
       isEmpty = entries == 0 && !unsure.passedOver.contains(TOP),
-      unsure)
+      unsure,
+      mounts,
+      closed.map((directory, look) => relPathOf(root, directory) -> look).filterNot((relPath, _) => ServerPath.isTooLong(relPath))
+    )
 
   /**
    * The files in path order, one per path, and the paths of those left out. Two names whose bytes the JVM's file name encoding
@@ -262,6 +356,13 @@ object DirectoryWalk:
     try
       val now = Files.readAttributes(path, classOf[BasicFileAttributes], LinkOption.NOFOLLOW_LINKS)
       now.isRegularFile && now.size == sizeBytes && now.lastModifiedTime == modifiedAt
+    catch case _: IOException => false
+
+  /** Whether the path is a regular file, not a symbolic link, that is as the file is remembered, by its size and modified time */
+  def isAs(path: Path, file: ScannedFile): Boolean =
+    try
+      val now = Files.readAttributes(path, classOf[BasicFileAttributes], LinkOption.NOFOLLOW_LINKS)
+      now.isRegularFile && now.size == file.sizeBytes && now.lastModifiedTime.toMillis == file.modifiedAt
     catch case _: IOException => false
 
   /**

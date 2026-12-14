@@ -127,6 +127,8 @@ object Api:
       val DUPLICATES = "duplicates"
       // How many assets a sort of a selection took out of Triage
       val SORTED = "sorted"
+      // What the URLs of an External asset's original and unedited Preview carry of its content (`Asset.contentKey`)
+      val CONTENT_KEY = "contentKey"
 
     // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
     // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates

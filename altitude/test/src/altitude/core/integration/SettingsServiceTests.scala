@@ -101,6 +101,7 @@ import altitude.core.models.SettingType
     current.importHistoryDays shouldBe 90
     current.watchFolderScanInterval shouldBe 10
     current.externalFolderScanInterval shouldBe 10
+    current.externalFolderRemovalLimit shouldBe 50
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -182,6 +183,41 @@ import altitude.core.models.SettingType
     testApp.settings.save(Map(name -> "15"))
     testApp.settings.current.externalFolderScanInterval shouldBe 15
     testApp.settings.current.watchFolderScanInterval shouldBe 10
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder removal limit is a Live setting of the Operations section, in whole files from 1") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder removal limit, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in files, with a default of 50. A whole number
+     * from 1 up is valid: at 1 every removal waits for an Admin. A saved value applies at once, with no restart waiting.
+     *
+     * Edge cases:
+     *
+     * None at all and a fraction are refused, each saying why. The help says what a Removal hold is.
+     */
+    val name = Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder removal limit (files)"
+    testApp.settings.current.default(name) shouldBe "50"
+
+    testApp.settings.validate(Map(name -> "1")) shouldBe empty
+    testApp.settings.validate(Map(name -> "100000")) shouldBe empty
+    testApp.settings.validate(Map(name -> "0")) shouldBe Map(name -> "Must be at least 1")
+    testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("on a Removal hold until an Admin removes the assets or the files are back")
+
+    testApp.settings.save(Map(name -> "200"))
+    testApp.settings.current.externalFolderRemovalLimit shouldBe 200
     testApp.settings.pendingRestart shouldBe empty
   }
 

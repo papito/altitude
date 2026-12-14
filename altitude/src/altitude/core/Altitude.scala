@@ -50,6 +50,7 @@ import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.PurgePipelineService
+import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
 import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
@@ -433,6 +434,7 @@ class Altitude(
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
+    val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val urlService: UrlService = UrlService()
     val geocoder: GeocoderService = GeocoderService(() => settings.current)
@@ -473,16 +475,20 @@ class Altitude(
    */
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // Before the import queue closes, so no scan feeds it
+    // Before the import queue and the refresh queue close, so no scan feeds them
     service.externalFolder.stop()
     service.watchFolder.stop()
-    // Before the pools close: each queue finishes what it has accepted, up to a limit
+    // Before the pools close: each queue finishes what it has accepted, up to a limit. The refreshes are work of the import
+    // dispatcher too, so the two drain side by side, and a stop takes no longer for the second
+    val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())
     service.importPipeline.shutdown()
+    refreshing.join()
     service.purgePipeline.shutdown()
     // A render cut off, or not yet queued, is queued again at the next startup
     service.editRender.shutdown()
-    // After the import's drain, whose threads run the Scene models. Where the drain ran out they are still embedding: the close
-    // waits for the images under way, and the next is refused, so its file fails instead of being stored with no embedding
+    // After the drain of the imports and the refreshes, whose threads run the Scene models. Where the drain ran out they are
+    // still embedding: the close waits for the images under way, and the next is refused, so its file fails instead of being
+    // stored with no embedding
     sceneEmbedder.close()
     // Waits for a description being embedded; one that arrives later is refused
     describeEmbedder.close()

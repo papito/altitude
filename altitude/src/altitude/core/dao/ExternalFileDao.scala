@@ -1,5 +1,7 @@
 package altitude.core.dao
 
+import java.time.OffsetDateTime
+
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
@@ -8,6 +10,9 @@ import altitude.core.models.ExternalFileState
 trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[ExternalFile]:
   /** The file that is the asset's original, if any is */
   def ofAsset(assetId: String): Option[ExternalFile]
+
+  /** Those of the assets whose originals are there as the assets were made from them, as far as the scans know */
+  def asTheyWere(assetIds: Set[String]): Set[String]
 
   /** Whether any file of the External folder is an asset's original */
   def hasOriginals(externalFolderId: String): Boolean
@@ -40,8 +45,93 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   /** Makes each duplicate one to read again whose content no asset out of the Trash has any more; how many rows changed */
   def rereadFreed(externalFolderId: String): Int
 
+  /**
+   * Has all that the scans stamped later than `now` be of `now`, as the clock was set back since. What came in an order is then
+   * of one moment, which no judgment takes for evidence that a file is gone. How many rows changed
+   */
+  def clockWasSetBack(externalFolderId: String, now: OffsetDateTime): Int
+
   /** The paths of the whole memory of the External folder */
   def pathsOf(externalFolderId: String): Set[String]
 
-  /** Forgets the files at the paths but for those that are an asset's original, in one statement; how many rows it deleted */
-  def forget(externalFolderId: String, relPaths: Seq[String]): Int
+  /** The files at the paths are gone, as a scan first finds at `at`; one that was gone already keeps the time it has */
+  def wentAway(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
+
+  /**
+   * A scan has found at `at` that another file changed or went which may have been each of those at the paths until then, which
+   * are gone ([[ExternalFile.missedSince]]); how many rows changed
+   */
+  def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
+
+  /**
+   * The files at the paths are there again, as they were, and found so from `at` on: meanwhile another volume may have been at
+   * their place, so they say nothing of the files that were found there then. An original that a Removal hold held is an asset's
+   * as before.
+   */
+  def cameBack(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
+
+  /** No file counts as gone any more, as they were looked for in another directory, but for those that a Removal hold holds */
+  def lookAgain(externalFolderId: String): Int
+
+  /** The files at the paths are on that volume ([[ExternalFile.volume]]) */
+  def setVolume(externalFolderId: String, relPaths: Set[String], volume: Option[String]): Int
+
+  /**
+   * Records the checksum of a file that has been read, only while it is remembered with that size and modified time, as
+   * [[setIndexed]]. An original that changed is one that has not if it has the content its asset was made from, but where a
+   * refresh of the asset was cut off as it wrote. Otherwise it keeps that checksum beside the new one, with whether the new
+   * content is the same picture (`isSamePicture`, which says nothing for any other file). How many rows changed.
+   */
+  def setRead(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      isSamePicture: Boolean): Int
+
+  /**
+   * Marks the asset's original, which changed and has this `checksum` now, as one whose refresh begins to write at `at`, only
+   * while all of that is as it is remembered. What [[setRefreshed]] clears. How many rows changed.
+   */
+  def refreshBegins(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      assetId: String,
+      at: OffsetDateTime): Int
+
+  /**
+   * Has the asset's original, which changed, be of the content it has now, whose `checksum` that is, as its asset has been made
+   * from it; on the conditions of [[refreshBegins]]. How many rows changed.
+   */
+  def setRefreshed(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      assetId: String): Int
+
+  /**
+   * Counts so many attempts more at an asset's original that changed and could not be read again, only while it is remembered
+   * with that size and modified time. It stays one that changed ([[ExternalFile.isGivenUp]]). How many rows changed.
+   */
+  def refreshFailed(externalFolderId: String, relPath: String, sizeBytes: Long, modifiedAt: Long, attempts: Int): Int
+
+  /**
+   * Has the originals, which changed and were read, taken as they are with what they have now ([[ExternalFile.isTold]]); how many
+   * rows changed
+   */
+  def accept(ids: Set[String]): Int
+
+  /** Has the originals that are gone and were by `upTo` held by a Removal hold */
+  def hold(externalFolderId: String, upTo: OffsetDateTime): Int
+
+  /** Writes what the files are the originals of: each as `files` has it, its path, size and modified time included */
+  def relink(files: Seq[ExternalFile]): Unit
+
+  /** Forgets the files, each whether or not it is an asset's original, in one statement; how many rows it deleted */
+  def forget(ids: Set[String]): Int

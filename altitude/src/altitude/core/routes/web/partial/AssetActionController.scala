@@ -60,6 +60,7 @@ class AssetActionController(using logger: Logger) extends BaseController:
         val json = shown.toBrowserJson ++ ujson.Obj(Api.Field.Edit.EDITABLE -> editable(shown))
         editOf(shown).foreach(edit => json(Api.Field.Edit.EDIT) = edit)
         refusal(shown).foreach(why => json(Api.Field.Edit.REFUSAL) = why)
+        shown.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
         jsonResponse(json)
       }
     else

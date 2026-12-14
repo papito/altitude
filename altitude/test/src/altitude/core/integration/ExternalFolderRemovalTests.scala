@@ -1,0 +1,1094 @@
+package altitude.core.integration
+
+import altitude.test.LoggedLine
+import altitude.test.TestContext
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.apache.commons.io.FileUtils
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import scala.concurrent.Await
+import scala.concurrent.Future
+import scala.concurrent.duration.DurationInt
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
+import altitude.core.models.Asset
+import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalFolderSpec
+import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.KeptFile
+import altitude.core.models.Person
+import altitude.core.models.RemovalHold
+import altitude.core.models.RemovedGone
+import altitude.core.models.Settings
+import altitude.core.models.Stats
+import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
+import altitude.core.service.ExternalFolderService
+import altitude.core.service.ImportPipelineService
+import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.ScanResult
+import altitude.core.util.Sha256
+
+/**
+ * What becomes of the assets of an External folder whose files are gone from its directory: they are removed with all that is
+ * made of them, but only where that is certain, and otherwise kept, or held for an Admin to decide.
+ */
+@DoNotDiscover class ExternalFolderRemovalTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with ExternalDirectories {
+
+  private def people = testApp.service.person
+  private def library = testApp.service.library
+
+  /** The paths of the originals that the External folder remembers, whether or not they are there */
+  private def remembered(archive: ExternalFolder): Set[String] = originalsOf(archive).values.toSet
+
+  private def refusalOf(decision: => Any): String = intercept[IllegalOperationException](decision).msg
+
+  /** The lines about a Removal hold that `work` logs at INFO or above */
+  private def holdLines(work: => Any): Seq[String] = LoggedLine
+    .during(work)
+    .filter(line => line.level.isGreaterOrEqual(Level.INFO) && line.message.contains("Removal hold"))
+    .map(line => s"${line.level} ${if (line.message.contains("no longer")) "ended" else "begun"}")
+
+  test("An asset whose file is gone is removed by the second scan that finds it so, with all that is made of it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with four assets. One of them, alone in its directory, is in an album and a Location and has a metadata
+     * value, an Edit and a Face of three people, whose cover each is: a named one, one that has a Face on another asset too, and
+     * one with no other. Its file is deleted.
+     *
+     * Assertions:
+     *
+     * The first scan that misses the file removes nothing: the asset is out of no search, and its original is unavailable. The
+     * second removes it. At once it is out of its album and Location, the stats and the Trash, its folder is not listed and the
+     * memory has no file of it. The purge then leaves no row and no Preview of it. The album and the Location are still there.
+     * The named Person stays with no Face, the second has their other Face for cover, and the third is gone. The removal is
+     * logged at INFO, with the count and the External folder.
+     *
+     * Edge cases:
+     *
+     * The other assets and their files are as they were. A file that comes to the path later is a new asset. The sweep deletes
+     * the folder, which needs no scan of its own.
+     */
+    val dir = directory()
+    val archive = withImages(dir, List("Trips/tram.png", "a.png", "b.png", "c.png"))
+    val List(tram, other) = List("Trips/tram.png", "a.png").map(assetAt(archive, _)): @unchecked
+    workOn(tram)
+    val shared = people.addPerson(Person())
+    testContext.addTestFace(shared, tram, TestContext.unitVector(1), withFiles = true)
+    val otherFace = testContext.addTestFace(shared, other, TestContext.unitVector(2), withFiles = true)
+    people.setFaceAsCover(
+      shared.persistedId,
+      people.getAssetFaces(tram.persistedId).find(_.personId == shared.id).get.persistedId)
+    val List(named, alone) =
+      people.getAssetFacesWithPeople(tram.persistedId).map(_._2).filterNot(_.id == shared.id).sortBy(!_.isNamed): @unchecked
+    val (album, location) = (
+      testApp.service.album.getAlbumsOfAsset(tram.persistedId).head,
+      testApp.service.location.getLocationsOfAsset(tram.persistedId).head)
+    val (stats, work) = (storedStats, workOf(tram.persistedId))
+
+    val file = dir.resolve("Trips/tram.png")
+    val content = Files.readAllBytes(file)
+    Files.delete(file)
+    val onDisk = aged(dir)
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    workOf(tram.persistedId) shouldBe work
+    assets.getById(tram.persistedId).isRecycled shouldBe false
+    assets.originalOf(tram) shouldBe None
+    storedStats shouldBe stats
+
+    val lines = LoggedLine.during {
+      scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+      liveAssets should not contain tram.persistedId
+      library.idsInTrash(Set(tram.persistedId)) shouldBe empty
+      testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
+      mirroredFolders(archive) shouldBe empty
+      remembered(archive) shouldBe Set("a.png", "b.png", "c.png")
+      storedStats shouldBe stats
+        .updated(Stats.SORTED_ASSETS, stats(Stats.SORTED_ASSETS) - 1)
+        .updated(Stats.SORTED_BYTES, stats(Stats.SORTED_BYTES) - tram.sizeBytes)
+      eventually(isPurged(tram) shouldBe true)
+    }
+    lines
+      .filter(line => line.level == Level.INFO && line.message.startsWith("Removed 1 assets"))
+      .map(_.message) should have size 1
+    lines.exists(_.message.contains(archive.persistedId)) shouldBe true
+
+    intercept[NotFoundException](assets.getPreview(tram.persistedId))
+    testApp.service.album.getById(album.persistedId).name shouldBe album.name
+    testApp.service.location.getById(location.persistedId).name shouldBe location.name
+    (people.getById(named.persistedId).coverFaceId, people.getById(named.persistedId).numOfFaces) shouldBe (None, 0)
+    (people.getById(shared.persistedId).coverFaceId, people.getById(shared.persistedId).numOfFaces) shouldBe (otherFace.id, 1)
+    eventually(intercept[NotFoundException](people.getById(alone.persistedId)))
+    testApp.service.stats.reconcile()
+    storedStats(Stats.SORTED_ASSETS) shouldBe stats(Stats.SORTED_ASSETS) - 1
+    importsOf(archive) should have size 1
+    contentsOf(dir) shouldBe onDisk
+
+    testApp.service.folder.deleteSpent() shouldBe 1
+    Files.write(file, content)
+    scanTwice(archive) shouldBe ScanResult.Scanned(1)
+    val anew = assetAt(archive, "Trips/tram.png")
+    (anew.id == tram.id, anew.checksum, placeOf(anew).last) shouldBe (false, tram.checksum, "Trips")
+  }
+
+  test("A removal that the server stops after is finished by the next start") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three assets, the file of one of which is deleted. The database refuses to delete that asset's row,
+     * so the purge of a removed asset stops there, as at a stop of the server.
+     *
+     * Assertions:
+     *
+     * The asset is out of the Library and its file forgotten, but its row is there, marked for purging. Scans leave it so. The
+     * startup's step for such assets deletes it once the database lets it.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 3))
+    val asset = assetAt(archive, "1.png")
+    Files.delete(dir.resolve("1.png"))
+    scanAndSettle(archive)
+
+    val letGo = refuse("DELETE", "asset", asset.persistedId)
+    try {
+      LoggedLine.capturing {
+        lines =>
+          scanAndSettle(archive)
+          eventually(lines().exists(_.level == Level.ERROR) shouldBe true)
+      }
+      for (_ <- 1 to 2) scanAndSettle(archive)
+      val left = assets.getById(asset.persistedId)
+      (left.isRecycled, liveAssets.contains(asset.persistedId), library.idsInTrash(Set(asset.persistedId))) shouldBe
+        (true, false, Set())
+      remembered(archive) shouldBe Set("2.png", "3.png")
+    } finally letGo()
+
+    library.requeuePurgePending()
+    eventually(isPurged(asset) shouldBe true)
+  }
+
+  test("Up to half of the files, and fewer than the limit, are removed unasked, and one more is held") {
+
+    /**
+     * Setup:
+     *
+     * External folders with 10 assets, of which the files of 4, 5 and 6 are deleted at once, under the removal limit of 50. Then
+     * ones with 12, of which 3 and 4 are, under a limit of 4.
+     *
+     * Assertions:
+     *
+     * Of 10, 4 and 5 are removed, and with 6 gone none. Of 12 under the limit of 4, 3 are removed and with 4 gone none. Where
+     * none is removed the External folder is on a Removal hold, which is said once, with a warning, and the files that are gone
+     * are remembered so.
+     */
+    for (
+      (count, gone, limit, isHeld) <- List(
+        (10, 4, 50, false),
+        (10, 5, 50, false),
+        (10, 6, 50, true),
+        (12, 3, 4, false),
+        (12, 4, 4, true))
+    )
+      withClue(s"$gone of $count gone, limit $limit: ") {
+        withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, limit.toString) {
+          val dir = directory()
+          val archive = withImages(dir, numbered(1 to count))
+          numbered(1 to gone).foreach(path => Files.delete(dir.resolve(path)))
+          val lines = holdLines {
+            scanAndSettle(archive)
+            statusOf(archive) shouldBe ExternalFolderStatus.Available
+            for (_ <- 1 to 3) scanAndSettle(archive)
+          }
+
+          statusOf(archive) shouldBe (if (isHeld) ExternalFolderStatus.OnHold else ExternalFolderStatus.Available)
+          lines shouldBe (if (isHeld) List("WARN begun") else Nil)
+          remembered(archive) should have size (if (isHeld) count else count - gone)
+          memory(archive).values.count(_._1 == State.Gone) shouldBe (if (isHeld) gone else 0)
+          externalFolders.removalHold(archive.persistedId).map(hold => (hold.assets, hold.otherFiles, hold.changed)) shouldBe
+            Option.when(isHeld)((gone, 0, 0))
+        }
+      }
+  }
+
+  test("A volume that goes and comes back takes no asset along, whatever is left at its mount point and however long") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with five assets, each with work done on it, and a text file. The directory is moved away, as a volume
+     * is unmounted, and leaves nothing, an empty directory, one with a file that was written there without the volume, or one
+     * with files that the system keeps. The External folder is scanned for as long as a week.
+     *
+     * Assertions:
+     *
+     * No asset is removed or moved, and each keeps its work. Without the directory or with an empty one it is unavailable. With
+     * anything in it the files are gone, so it is on a Removal hold. Once the volume is back the next scan finds it available,
+     * with the files where they were, and reads none of them again. The hold has ended by itself.
+     *
+     * Edge cases:
+     *
+     * An External folder that is paused meanwhile is as it was after its resume.
+     */
+    for (left <- List("nothing", "an empty directory", "a stray file", "a file of the system")) withClue(s"$left is left: ") {
+      val volume = directory().resolve("volume")
+      Files.createDirectory(volume)
+      textFile(volume, "notes.txt")
+      for ((path, n) <- numbered(1 to 5, in = "DCIM/").zipWithIndex) image(volume, path, size = 30 + n)
+      val archive = external(volume, name = s"Archive, $left")
+      scanTwice(archive) shouldBe ScanResult.Scanned(6)
+      val before = originalsOf(archive)
+      before.keys.foreach(id => workOn(assets.getById(id)))
+      val work = before.keys.map(id => id -> workOf(id)).toMap
+
+      val away = directory("away").resolve("volume")
+      Files.move(volume, away)
+      if (left != "nothing") Files.createDirectory(volume)
+      if (left == "a stray file") textFile(volume, "written-without-the-volume.txt")
+      if (left == "a file of the system") written(volume, ".DS_Store", "x".getBytes)
+      val isEmpty = !Files.exists(volume) || left == "an empty directory"
+      val lines = holdLines {
+        for (time <- List(Duration.ofMinutes(2), Duration.ofHours(2), Duration.ofDays(7), Duration.ofDays(1))) {
+          scanAndSettle(archive)
+          testContext.letExternalFilesRest(time)
+        }
+        statusOf(archive) shouldBe (if (isEmpty) ExternalFolderStatus.Unavailable else ExternalFolderStatus.OnHold)
+        originalsOf(archive) shouldBe before
+        liveAssets.intersect(before.keySet) shouldBe before.keySet
+        externalFolders.pause(archive.persistedId)
+        scanAndSettle(archive)
+        externalFolders.resume(archive.persistedId)
+
+        FileUtils.deleteDirectory(volume.toFile)
+        Files.move(away, volume)
+        scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+      }
+
+      lines shouldBe (if (isEmpty) Nil else List("WARN begun", "INFO ended"))
+      statusOf(archive) shouldBe ExternalFolderStatus.Available
+      originalsOf(archive) shouldBe before
+      before.values.map(path => memory(archive)(path)).toSet shouldBe Set((State.Indexed, 0))
+      before.keys.map(id => id -> workOf(id)).toMap shouldBe work
+      scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    }
+  }
+
+  test("A volume mounted in the directory that goes takes no asset along, however few are on it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with 12 assets, three of them in "usb", where a volume is mounted: the scans noted it so, which the test
+     * writes for them, since it cannot mount one. The volume goes, and its mount point stays, empty or with a stray file, or goes
+     * with it.
+     *
+     * Assertions:
+     *
+     * The three are fewer than half and than the limit, and are held all the same. Once the volume is back they are as they were.
+     *
+     * Edge cases:
+     *
+     * The same three in a directory that is none of a volume are removed, where that one is deleted as where it is emptied.
+     */
+    for (isVolume <- List(true, false); left <- List("nothing", "an empty directory", "a stray file"))
+      withClue(s"volume: $isVolume, $left is left: ") {
+        val dir = directory()
+        val archive = withImages(dir, numbered(1 to 9) ++ numbered(1 to 3, in = "usb/"))
+        val before = originalsOf(archive)
+        if (isVolume) testContext.noteVolume(archive, "usb")
+
+        val away = directory("away").resolve("usb")
+        Files.move(dir.resolve("usb"), away)
+        if (left != "nothing") Files.createDirectory(dir.resolve("usb"))
+        if (left == "a stray file") textFile(dir, "usb/written-without-the-volume.txt")
+        for (_ <- 1 to 4) scanAndSettle(archive)
+        statusOf(archive) shouldBe (if (isVolume) ExternalFolderStatus.OnHold else ExternalFolderStatus.Available)
+        remembered(archive) should have size (if (isVolume) 12 else 9)
+
+        if (isVolume) {
+          FileUtils.deleteDirectory(dir.resolve("usb").toFile)
+          Files.move(away, dir.resolve("usb"))
+          scanAndSettle(archive)
+          statusOf(archive) shouldBe ExternalFolderStatus.Available
+          originalsOf(archive) shouldBe before
+        }
+      }
+  }
+
+  test("A real volume that is unmounted and mounted again takes no asset along, at the path or in the directory") {
+
+    /**
+     * Setup:
+     *
+     * A disk image, which macOS lets any account make and mount; elsewhere the test is cancelled. It is mounted at "usb" in the
+     * directory of an External folder that has nine files of its own, and holds three; another External folder is at the mount
+     * point of a second one. Both are unmounted, and mounted again a week later.
+     *
+     * Assertions:
+     *
+     * The walk tells the files that are on the volume. While it is away the first External folder is on a Removal hold and the
+     * second unavailable, and each has all its assets. Then both are available, with every asset's original where it was.
+     *
+     * Edge cases:
+     *
+     * A file deleted from the volume while it is there is removed as any other.
+     */
+    assume(System.getProperty("os.name").startsWith("Mac"))
+    def run(command: String*): Unit = {
+      val process = new ProcessBuilder(command*).redirectErrorStream(true).start()
+      val output = new String(process.getInputStream.readAllBytes)
+      withClue(output)(process.waitFor() shouldBe 0)
+    }
+    val images = directory("images")
+    val List(dir, mounts) = List("shown", "mounts").map(directory(_)): @unchecked
+    val List(nested, whole) = List(dir.resolve("usb"), mounts.resolve("whole")).map(Files.createDirectory(_)): @unchecked
+    val volumes = List("nested" -> nested, "whole" -> whole)
+    def mount(): Unit =
+      for ((name, at) <- volumes)
+        run("hdiutil", "attach", "-nobrowse", "-mountpoint", at.toString, images.resolve(s"$name.dmg").toString)
+    def unmount(): Unit = for ((_, at) <- volumes) run("hdiutil", "detach", "-force", at.toString)
+
+    for ((name, _) <- volumes)
+      run("hdiutil", "create", "-size", "8m", "-fs", "HFS+", "-volname", name, images.resolve(s"$name.dmg").toString)
+    mount()
+    var isMounted = true
+    try {
+      val archive = withImages(dir, numbered(1 to 9) ++ numbered(1 to 4, in = "usb/"))
+      val second = withImages(whole, numbered(1 to 4, in = "DCIM/"), size = 60)
+      testContext.externalMemory(archive).map(_.volume).distinct.toSet shouldBe Set(None, Some("usb"))
+      testContext.externalMemory(second).map(_.volume).distinct shouldBe List(None)
+      val gone = assetAt(archive, "usb/4.png")
+      Files.delete(nested.resolve("4.png"))
+      for (_ <- 1 to 2) scanAndSettle(archive)
+      eventually(isPurged(gone) shouldBe true)
+      val before = originalsOf(archive) ++ originalsOf(second)
+
+      unmount()
+      isMounted = false
+      for (_ <- 1 to 3; externalFolder <- List(archive, second)) scanAndSettle(externalFolder)
+      testContext.letExternalFilesRest(Duration.ofDays(7))
+      for (externalFolder <- List(archive, second)) scanAndSettle(externalFolder)
+      (statusOf(archive), statusOf(second)) shouldBe (ExternalFolderStatus.OnHold, ExternalFolderStatus.Unavailable)
+      originalsOf(archive) ++ originalsOf(second) shouldBe before
+
+      mount()
+      isMounted = true
+      for (externalFolder <- List(archive, second)) scanAndSettle(externalFolder)
+      (statusOf(archive), statusOf(second)) shouldBe (ExternalFolderStatus.Available, ExternalFolderStatus.Available)
+      originalsOf(archive) ++ originalsOf(second) shouldBe before
+      before.keys.foreach(id => assets.originalOf(assets.getById(id)) should not be empty)
+    } finally if (isMounted) unmount()
+  }
+
+  test("The files of a directory that the server may no longer list are left as they are, however long") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three assets in "private" and one beside it. The server may then no longer list "private", and a
+     * scan finds it so. After that the file beside it is deleted, and three more are put in its place.
+     *
+     * Assertions:
+     *
+     * After a week the three are there with their files remembered as they were, and the External folder is available, with a
+     * note. The one that was deleted is removed. Once the directory can be listed, nothing has changed for the three.
+     */
+    assume(posixPermissions)
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 3, in = "private/") :+ "beside.png")
+    val before = originalsOf(archive)
+    val beside = assetAt(archive, "beside.png")
+
+    withPermissions("---------", dir.resolve("private")) {
+      scanAndSettle(archive)
+      Files.delete(dir.resolve("beside.png"))
+      for (n <- 4 to 6) image(dir, s"$n.png", size = 60 + n)
+      for (_ <- 1 to 3) scanAndSettle(archive)
+      testContext.letExternalFilesRest(Duration.ofDays(7))
+      scanAndSettle(archive)
+      statusOf(archive) shouldBe ExternalFolderStatus.Available
+      stored(archive).scanNote should not be empty
+      for (path <- numbered(1 to 3, in = "private/")) memory(archive)(path) shouldBe (State.Indexed, 0)
+      liveAssets should not contain beside.persistedId
+    }
+
+    scanAndSettle(archive)
+    before.removed(beside.persistedId).toSet.subsetOf(originalsOf(archive).toSet) shouldBe true
+  }
+
+  test("No asset is removed while a file is there that may be its own, and an Admin is asked of one that cannot be read") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with four assets. The file of one is deleted, and a new one of its size is there: first one that the
+     * server may not read, which is out of attempts in the end, and that is let be read after it was held.
+     *
+     * Assertions:
+     *
+     * For a day the asset is there, and the External folder available. Then it is on a Removal hold. Once the server may read the
+     * file, which is told by no change of it, the next scan does, and where it turns out to be another the Admin's removal goes
+     * through.
+     *
+     * Edge cases:
+     *
+     * Where it turns out to be the same, the asset has it for its original, and the hold has ended.
+     */
+    for (isSame <- List(false, true)) withClue(s"the same file: $isSame: ") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 4))
+      val asset = assetAt(archive, "1.png")
+      val content = Files.readAllBytes(dir.resolve("1.png"))
+      Files.delete(dir.resolve("1.png"))
+      val secret = if (isSame) written(dir, "secret.png", content) else image(dir, "secret.png", size = 30)
+
+      withPermissions("---------", secret) {
+        for (_ <- 1 to 6) scanAndSettle(archive)
+        memory(archive)("secret.png") shouldBe (State.Parked, 3)
+        (statusOf(archive), remembered(archive)) shouldBe (ExternalFolderStatus.Available, numbered(1 to 4).toSet)
+        testContext.letExternalFilesRest(Duration.ofDays(1))
+        scanAndSettle(archive)
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        liveAssets should contain(asset.persistedId)
+      }
+
+      scanAndSettle(archive)
+      if (isSame) {
+        (statusOf(archive), originalsOf(archive)(asset.persistedId)) shouldBe (ExternalFolderStatus.Available, "secret.png")
+      } else {
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        val hold = externalFolders.removalHold(archive.persistedId).get
+        externalFolders.removeGone(archive.persistedId, hold.bound) shouldBe RemovedGone(removed = 1, kept = 0, firstKept = Nil)
+        eventually(isPurged(asset) shouldBe true)
+        statusOf(archive) shouldBe ExternalFolderStatus.Available
+      }
+    }
+  }
+
+  test("The directory is walked again before a removal, so a file that is back by then, at any path, keeps its asset") {
+
+    /**
+     * Setup:
+     *
+     * External folders with five assets. One file is gone, as a first scan has found. While the next scan hands over a new file,
+     * after its walk, the one that is gone comes back, at its path or at another one; or the directory goes; or the External
+     * folder is paused, or edited to another path.
+     *
+     * Assertions:
+     *
+     * That scan removes nothing. The scans after it have the asset's original where it is, or find the External folder closed.
+     *
+     * Edge cases:
+     *
+     * Where none of it happens, that very scan removes the asset.
+     */
+    for (meanwhile <- List("nothing", "back", "moved", "directory gone", "paused", "edited")) withClue(s"$meanwhile: ") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 5))
+      val asset = assetAt(archive, "1.png")
+      val away = directory("away")
+      Files.move(dir.resolve("1.png"), away.resolve("1.png"))
+      image(dir, "new.png", size = 70)
+      scanAndSettle(archive)
+      val repository = testContext.repository
+
+      withPipeline(pipelineThat(asAdmin(repository) {
+        meanwhile match {
+          case "back" => Files.move(away.resolve("1.png"), dir.resolve("1.png")): Unit
+          case "moved" => Files.move(away.resolve("1.png"), Files.createDirectory(dir.resolve("Trips")).resolve("1.png")): Unit
+          case "directory gone" => Files.move(dir, away.resolve("all")): Unit
+          case "paused" => externalFolders.pause(archive.persistedId)
+          case "edited" => externalFolders.update(archive.persistedId, ExternalFolderSpec(s"Edited $dir", away.toString)): Unit
+          case _ => ()
+        }
+      }))(scan(archive, _)) shouldBe ScanResult.Scanned(1)
+      settle(archive)
+
+      liveAssets.contains(asset.persistedId) shouldBe (meanwhile != "nothing")
+      if (meanwhile == "back" || meanwhile == "moved") {
+        testContext.letExternalFilesRest()
+        scanTwice(archive)
+        originalsOf(archive)(asset.persistedId) shouldBe (if (meanwhile == "back") "1.png" else "Trips/1.png")
+      }
+    }
+  }
+
+  test("A Removal hold keeps every asset until none of its files is gone, while the scans go on indexing and following files") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with ten assets and a removal limit of 4. The files of four are gone, and it is on a Removal hold. Then
+     * one more is deleted and one is moved, a new one is added, and the four come back: one as it was, one under another name,
+     * one with its directory renamed, and at last the fourth.
+     *
+     * Assertions:
+     *
+     * The one that is deleted is held with the four, though it is one alone. The moved one has its asset, and the new one is
+     * imported. The files that come back are their assets' originals as before, one after another, and the hold lasts while one
+     * is gone. Once the last is back it ends, with one line in the log, and the one that stays deleted is what it waits for
+     * before that.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "4") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 10))
+      val before = originalsOf(archive)
+      def idOf(path: String): String = before.find(_._2 == path).get._1
+      val away = directory("away")
+      def takeAway(path: String): Unit = Files.move(dir.resolve(path), away.resolve(path)): Unit
+      numbered(1 to 4).foreach(takeAway)
+
+      val lines = holdLines {
+        scanTwice(archive)
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        takeAway("5.png")
+        Files.move(dir.resolve("6.png"), dir.resolve("six.png"))
+        image(dir, "new.png", size = 70)
+        scanTwice(archive) shouldBe ScanResult.Scanned(1)
+        memory(archive).filter(_._2._1 == State.Gone).keySet shouldBe numbered(1 to 5).toSet
+        externalFolders.removalHold(archive.persistedId).map(hold => (hold.assets, hold.firstGone)) shouldBe
+          Some((5, numbered(1 to 5).toList))
+        originalsOf(archive)(idOf("6.png")) shouldBe "six.png"
+
+        Files.move(away.resolve("1.png"), dir.resolve("1.png"))
+        Files.move(away.resolve("2.png"), dir.resolve("two.png"))
+        Files.move(away.resolve("3.png"), Files.createDirectory(dir.resolve("Renamed")).resolve("3.png"))
+        scanTwice(archive)
+        memory(archive)("1.png") shouldBe (State.Indexed, 0)
+        List("2.png", "3.png").map(path => originalsOf(archive)(idOf(path))) shouldBe List("two.png", "Renamed/3.png")
+        (statusOf(archive), memory(archive).count(_._2._1 == State.Gone)) shouldBe (ExternalFolderStatus.OnHold, 2)
+
+        Files.move(away.resolve("4.png"), dir.resolve("4.png"))
+        scanTwice(archive)
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        Files.move(away.resolve("5.png"), dir.resolve("5.png"))
+        scanAndSettle(archive)
+        statusOf(archive) shouldBe ExternalFolderStatus.Available
+      }
+      lines shouldBe List("WARN begun", "INFO ended")
+      before.keySet.subsetOf(liveAssets) shouldBe true
+      externalFolders.removalHold(archive.persistedId) shouldBe None
+      scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    }
+  }
+
+  test("An Admin removes what a Removal hold holds as they were shown it, or nothing") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with eight assets and three text files, with a removal limit of 3. The files of three assets and a text
+     * file are gone, and held. What was shown of it is asked to be removed after something has changed on the disk that no scan
+     * has seen: a file is back at its path; one is back under another name; one more went.
+     *
+     * Assertions:
+     *
+     * With a file back at its path nothing is removed, and the Admin is told to look again. Shown anew, the one that is nowhere
+     * is removed with the text file. The one that is back under another name stays on hold, as that file was not read yet, and
+     * the answer says so. The one that went meanwhile is not removed with them, as it was not shown. The next scan gives the
+     * first its file, which ends the hold, and removes the second, as it is one alone.
+     *
+     * Edge cases:
+     *
+     * What is remembered of the text file goes too. Nothing is removed for what was shown a second time. Where every file is back
+     * by the time the Admin asks, nothing is removed, and the hold has ended at once.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
+      val dir = directory()
+      for (n <- 1 to 3) textFile(dir, s"$n.txt", text = "x" * n)
+      for ((path, n) <- numbered(1 to 8).zipWithIndex) image(dir, path, size = 30 + n)
+      val archive = external(dir)
+      scanTwice(archive) shouldBe ScanResult.Scanned(11)
+      val before = originalsOf(archive).map(_.swap)
+      val away = directory("away")
+      for (path <- numbered(1 to 3) :+ "1.txt") Files.move(dir.resolve(path), away.resolve(path))
+      scanTwice(archive)
+      def shown: RemovalHold = externalFolders.removalHold(archive.persistedId).get
+      def remove(hold: RemovalHold): RemovedGone = externalFolders.removeGone(archive.persistedId, hold.bound)
+      val first = shown
+      (first.assets, first.otherFiles, first.changed, first.firstGone) shouldBe
+        (3, 1, 0, List("1.png", "1.txt", "2.png", "3.png"))
+
+      Files.move(away.resolve("1.png"), dir.resolve("1.png"))
+      refusalOf(remove(first)) shouldBe E.EXTERNAL_HOLD_CHANGED
+      before.values.toSet.subsetOf(liveAssets) shouldBe true
+      memory(archive)("1.png") shouldBe (State.Indexed, 0)
+
+      val (second, asset3) = (shown, assets.getById(before("3.png")))
+      (second.assets, second.otherFiles) shouldBe (2, 1)
+      Files.move(away.resolve("2.png"), dir.resolve("two.png"))
+      Files.delete(dir.resolve("4.png"))
+      remove(second) shouldBe RemovedGone(1, 1, List(KeptFile("2.png", C.KEPT_UNREAD.format("two.png"))))
+      eventually(isPurged(asset3) shouldBe true)
+      (statusOf(archive), shown.assets, shown.otherFiles) shouldBe (ExternalFolderStatus.OnHold, 1, 0)
+      memory(archive).keySet should contain noneOf ("3.png", "1.txt")
+      liveAssets shouldBe before.values.toSet - before("3.png")
+      refusalOf(remove(second)) shouldBe E.EXTERNAL_HOLD_CHANGED
+
+      testContext.letExternalFilesRest()
+      scanTwice(archive)
+      originalsOf(archive)(before("2.png")) shouldBe "two.png"
+      (statusOf(archive), externalFolders.removalHold(archive.persistedId)) shouldBe (ExternalFolderStatus.Available, None)
+      liveAssets shouldBe before.values.toSet - before("3.png") - before("4.png")
+
+      for (n <- 5 to 7) Files.move(dir.resolve(s"$n.png"), away.resolve(s"$n.png"))
+      scanTwice(archive)
+      val third = shown
+      for (n <- 5 to 7) Files.move(away.resolve(s"$n.png"), dir.resolve(s"$n.png"))
+      refusalOf(remove(third)) shouldBe E.EXTERNAL_HOLD_CHANGED
+      (statusOf(archive), externalFolders.removalHold(archive.persistedId)) shouldBe (ExternalFolderStatus.Available, None)
+      liveAssets shouldBe before.values.toSet - before("3.png") - before("4.png")
+    }
+  }
+
+  test("An Admin's removal is refused while the directory is unavailable, the External folder is paused, or a scan runs") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with six assets, four of whose files are gone, on a Removal hold. Its directory is moved away; it is
+     * paused; a scan of it hands over a file; and it is asked for by the ID of no External folder, and from another Library.
+     *
+     * Assertions:
+     *
+     * Each time the removal is refused with the reason, and no asset is removed. It goes through once none of that is so.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 6))
+    numbered(1 to 4).foreach(path => Files.delete(dir.resolve(path)))
+    scanTwice(archive)
+    val shown = externalFolders.removalHold(archive.persistedId).get
+    def remove(): Int = externalFolders.removeGone(archive.persistedId, shown.bound).removed
+
+    val away = directory("away").resolve("all")
+    Files.move(dir, away)
+    refusalOf(remove()) shouldBe E.EXTERNAL_FOLDER_UNAVAILABLE.format(C.PATH_MISSING)
+    Files.createDirectory(dir)
+    refusalOf(remove()) shouldBe E.EXTERNAL_FOLDER_UNAVAILABLE.format(C.DIRECTORY_EMPTIED)
+    Files.delete(dir)
+    Files.move(away, dir)
+
+    externalFolders.pause(archive.persistedId)
+    refusalOf(remove()) shouldBe E.EXTERNAL_FOLDER_PAUSED
+    externalFolders.resume(archive.persistedId)
+
+    image(dir, "new.png", size = 70)
+    scanAndSettle(archive)
+    val repository = testContext.repository
+    var meanwhile = ""
+    withPipeline(pipelineThat(asAdmin(repository) { meanwhile = refusalOf(remove()) }))(scan(archive, _))
+    meanwhile shouldBe E.EXTERNAL_FOLDER_SCANNING
+    settle(archive)
+
+    intercept[NotFoundException](externalFolders.removeGone(java.util.UUID.randomUUID.toString, shown.bound))
+    switchContextRepo(addLibrary())
+    intercept[NotFoundException](remove())
+    intercept[NotFoundException](externalFolders.removalHold(archive.persistedId))
+    switchContextRepo(repository)
+    originalsOf(archive) should have size 7
+
+    remove() shouldBe 4
+    originalsOf(archive) should have size 3
+  }
+
+  test("Originals that another drive has other files for are held, and are as they were once the right drive is back") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a symbolic link to a drive with five photos. The link then leads to another drive that has other
+     * photos at the same paths, as after a restart, and two of its own.
+     *
+     * Assertions:
+     *
+     * The scans find the five originals changed, and the External folder goes on a Removal hold. The checksums that their assets
+     * were made from are kept. The other drive's own two are imported. Once the link leads back the five are their assets'
+     * originals again, with no Import, and the two are gone: fewer than half, so they are removed.
+     *
+     * Edge cases:
+     *
+     * Where an Admin says that the changed ones are to be taken as they are, the hold ends, and they are remembered as changed
+     * for the scans to go on with. What was shown before another one changed is not accepted. An Admin's removal takes none of
+     * them.
+     */
+    val (drive, other) = (directory("drive"), directory("other"))
+    val paths = numbered(1 to 5, in = "DCIM/")
+    for ((path, n) <- paths.zipWithIndex) image(drive, path, size = 40 + n)
+    for ((path, n) <- (paths ++ List("own/1.png", "own/2.png")).zipWithIndex) image(other, path, size = 60 + n)
+    val link = directory("links").resolve("drive")
+    def leadTo(target: Path): Unit = {
+      Files.deleteIfExists(link)
+      Files.createSymbolicLink(link, target): Unit
+    }
+    leadTo(drive)
+    val archive = external(link)
+    scanTwice(archive) shouldBe ScanResult.Scanned(5)
+    val before = originalsOf(archive)
+    def checksums =
+      testContext.externalMemory(archive).filter(_.relPath.startsWith("DCIM")).map(file => (file.assetId, file.checksum))
+    val known = checksums
+
+    leadTo(other)
+    val lines = holdLines(for (_ <- 1 to 3) scanAndSettle(archive))
+    lines shouldBe List("WARN begun")
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+    memory(archive).filter(_._1.startsWith("DCIM")).values.toSet shouldBe Set((State.Changed, 0))
+    checksums shouldBe known
+    val shown = externalFolders.removalHold(archive.persistedId).get
+    (shown.assets, shown.otherFiles, shown.changed) shouldBe (0, 0, 5)
+    refusalOf(externalFolders.removeGone(archive.persistedId, shown.bound)) shouldBe E.EXTERNAL_HOLD_CHANGED
+    before.keySet.subsetOf(liveAssets) shouldBe true
+
+    leadTo(drive)
+    holdLines(scanTwice(archive)) shouldBe List("INFO ended")
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+    originalsOf(archive) shouldBe before
+    memory(archive) shouldBe paths.map(_ -> (State.Indexed, 0)).toMap
+    importsOf(archive) should have size 2
+
+    leadTo(other)
+    scanTwice(archive)
+    val stale = externalFolders.removalHold(archive.persistedId).get
+    image(other, "DCIM/1.png", size = 90)
+    scanTwice(archive)
+    refusalOf(externalFolders.acceptChanges(archive.persistedId, stale.bound)) shouldBe E.EXTERNAL_HOLD_CHANGED
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+    externalFolders.acceptChanges(archive.persistedId, externalFolders.removalHold(archive.persistedId).get.bound)
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+    scanAndSettle(archive)
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+    for ((id, path) <- before) {
+      originalsOf(archive)(id) shouldBe path
+      assets.getById(id).isRecycled shouldBe false
+    }
+  }
+
+  test("An edit of the path has the files that are gone looked for anew in the other directory, and ends no Removal hold") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with five assets and a removal limit of 1. One file is gone, as a first scan has found. The path is then
+     * edited to another directory, which has copies of the other four.
+     *
+     * Assertions:
+     *
+     * The next scan does not put the External folder on a Removal hold, as it is the first that misses the file there. The file
+     * is then copied there too, and is its asset's original again.
+     *
+     * Edge cases:
+     *
+     * With the file deleted there, the External folder is on a Removal hold. An edit of the path back to the first directory,
+     * which has not the file either, leaves it on the hold, and scans do, until the file is back there as well. So it is with a
+     * file that had changed before it was deleted.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "1") {
+      val (dir, other) = (directory("first"), directory("second"))
+      val archive = withImages(dir, numbered(1 to 5))
+      val before = originalsOf(archive)
+      def copy(from: Path, to: Path, n: Int): Unit =
+        Files.copy(from.resolve(s"$n.png"), to.resolve(s"$n.png"), StandardCopyOption.COPY_ATTRIBUTES): Unit
+      def editTo(path: Path): Unit =
+        externalFolders.update(archive.persistedId, ExternalFolderSpec(s"Edited ${path.getFileName}", path.toString)): Unit
+      for (n <- 2 to 5) copy(dir, other, n)
+      val away = directory("away")
+      Files.move(dir.resolve("1.png"), away.resolve("1.png"))
+      scanAndSettle(archive)
+
+      editTo(other)
+      scanAndSettle(archive)
+      (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.Available, before)
+      copy(away, other, 1)
+      scanTwice(archive) shouldBe ScanResult.Scanned(0)
+      (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.Available, before)
+
+      Files.delete(other.resolve("1.png"))
+      scanTwice(archive)
+      statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+      editTo(dir)
+      statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+      scanTwice(archive)
+      (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.OnHold, before)
+      copy(away, dir, 1)
+      scanAndSettle(archive)
+      (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.Available, before)
+
+      image(dir, "1.png", size = 70)
+      scanTwice(archive)
+      Files.delete(dir.resolve("1.png"))
+      scanTwice(archive)
+      editTo(other)
+      scanAndSettle(archive)
+      (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.OnHold, before)
+      memory(archive)("1.png") shouldBe (State.Changed, 0)
+    }
+  }
+
+  test("A file that the pipeline has from an earlier scan holds up no removal once it was read, and is not taken for a place") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three assets, found by a first scan beside a new file of the size of one of them. The next scan
+     * hands the new one to a pipeline that passes it on only when the test says so. The file of the asset of that size is then
+     * deleted.
+     *
+     * Assertions:
+     *
+     * While the new file is still in the pipeline, the scans remove the asset whose file is gone: the new one was read, and is
+     * another. It is imported once it is passed on.
+     *
+     * Edge cases:
+     *
+     * The same with a copy of the asset's file in place of the new one: the asset stays where it was, and is not removed, until
+     * the pipeline has told that the file is a duplicate. The next scan then gives it the copy.
+     */
+    for (isCopy <- List(false, true)) withClue(s"a copy: $isCopy: ") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 3))
+      val asset = assetAt(archive, "1.png")
+      if (isCopy) Files.copy(dir.resolve("1.png"), dir.resolve("new.png")) else image(dir, "new.png", size = 30)
+      scanAndSettle(archive)
+      val passOn = new CountDownLatch(1)
+      val slow = new ImportPipelineService(testApp) {
+        override def addToQueue(element: TDataAssetWithContext): Future[Unit] = {
+          val passing = new Thread(() => { passOn.await(); testApp.service.importPipeline.addToQueue(element): Unit })
+          passing.setDaemon(true)
+          passing.start()
+          Future.unit
+        }
+      }
+
+      withPipeline(slow) {
+        pipeline =>
+          scan(archive, pipeline) shouldBe ScanResult.Scanned(1)
+          Files.delete(dir.resolve("1.png"))
+          for (_ <- 1 to 3) {
+            scan(archive) shouldBe ScanResult.Scanned(0)
+            testContext.letExternalFilesRest()
+          }
+          memory(archive)("new.png") shouldBe (State.Seen, 0)
+          liveAssets.contains(asset.persistedId) shouldBe isCopy
+          if (isCopy) originalsOf(archive)(asset.persistedId) shouldBe "1.png"
+          passOn.countDown()
+          settle(archive)
+      }
+      if (isCopy) {
+        memory(archive)("new.png") shouldBe (State.Duplicate, 0)
+        scanAndSettle(archive)
+        originalsOf(archive)(asset.persistedId) shouldBe "new.png"
+      }
+      memory(archive) shouldBe List("2.png", "3.png", "new.png").map(_ -> (State.Indexed, 0)).toMap
+    }
+  }
+
+  test("A file that could not be described by a scan that a stop cut off removes nothing") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with five assets, of which the file of one is gone, as a first scan found, and a new file. The service
+     * of a server that is about to stop scans it, and is stopped as it reads the new file.
+     *
+     * Assertions:
+     *
+     * The scan removes nothing, though the file has been gone for long enough. The app's own service does after it.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 5))
+    val asset = assetAt(archive, "1.png")
+    Files.delete(dir.resolve("1.png"))
+    image(dir, "new.png", size = 70)
+    scanAndSettle(archive)
+    lazy val stopping: ExternalFolderService = new ExternalFolderService(testApp) {
+      override def describe(externalFolder: ExternalFolder, file: Found): altitude.core.models.AssetWithData = {
+        stopping.stop()
+        super.describe(externalFolder, file)
+      }
+    }
+
+    scan(archive, service = stopping)
+    // The pipeline tells the app's own service what became of the file
+    eventually(importsOf(archive).map(_.isInProgress) shouldBe List(false, false))
+    liveAssets should contain(asset.persistedId)
+    scanAndSettle(archive)
+    liveAssets should not contain asset.persistedId
+  }
+
+  test("A removal and a recycle or a purge of other assets of the same people take turns, whichever is first") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two people each with a Face on an asset of an External folder and on two assets of the Library's own, one of
+     * them in the Trash. The External asset is removed, while its transaction is held open by the other operation or holds it up:
+     * the recycle of the Library's live asset, and the purge of the one in the Trash, to its end.
+     *
+     * Assertions:
+     *
+     * Both go through in either order, with no deadlock. Each Person is left with the Faces that are left, counted right.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    for (kind <- List("recycle", "purge"); isRemovalFirst <- List(true, false))
+      withClue(s"$kind, removal first: $isRemovalFirst: ") {
+        val dir = directory()
+        val archive = withImages(dir, numbered(1 to 3))
+        val asset = assetAt(archive, "1.png")
+        val List(live, recycled) = List.fill(2)(testContext.persistAsset(user = Some(admin))): @unchecked
+        val both = List.fill(2)(people.addPerson(Person()))
+        for ((person, n) <- both.zipWithIndex; (on, m) <- List(asset, live, recycled).zipWithIndex)
+          testContext.addTestFace(person, on, TestContext.unitVector(10 * n + m))
+        library.recycleAssets(Set(recycled.persistedId)): Unit
+
+        def removal(): Unit = library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(()) shouldBe 1
+        def other(): Unit = kind match {
+          case "recycle" => library.recycleAssets(Set(live.persistedId)).recycled shouldBe Set(live.persistedId)
+          case _ =>
+            testApp.service.person.moveCoversOff(Set(recycled.persistedId))
+            update("UPDATE asset SET is_purged = TRUE WHERE id = ?", recycled.persistedId)
+            library.deletePurgedAsset(recycled.persistedId)
+        }
+        if (isRemovalFirst) contend(removal(), other()) else contend(other(), removal())
+
+        eventually(isPurged(asset) shouldBe true)
+        for (person <- both) people.getById(person.persistedId).numOfFaces shouldBe (if (kind == "recycle") 0 else 1)
+      }
+  }
+
+  test("A removal and a Removal hold wait for an edit of the path that is under way, and then do nothing for the old directory") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an External folder with five assets, whose directory is copied to another one. One file is then gone from
+     * the first directory, as a first scan has found, and a new one is there. As the next scan has read the new one, an Admin
+     * edits the path to the second directory, and the edit is not committed until the scan waits for it: to remove the asset, or
+     * with a removal limit of 1 to put the External folder on a Removal hold.
+     *
+     * Assertions:
+     *
+     * No asset is removed, and there is no hold: all five files are in the directory that the External folder is on now.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    for (limit <- List("50", "1"))
+      withClue(s"limit $limit: ")(withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, limit)(scansUnderAnEdit()))
+  }
+
+  private def scansUnderAnEdit(): Unit = {
+    val (dir, other) = (directory("first"), directory("second"))
+    val archive = withImages(dir, numbered(1 to 5))
+    val before = originalsOf(archive)
+    FileUtils.copyDirectory(dir.toFile, other.toFile)
+    Files.delete(dir.resolve("1.png"))
+    image(dir, "new.png", size = 70)
+    scanAndSettle(archive)
+
+    val repository = testContext.repository
+    val (edited, committed) = (new CountDownLatch(1), new CountDownLatch(1))
+    var (editing, editor) = (Option.empty[Thread], Option.empty[AnyRef])
+    // Keeps the file, whose import would wait for the edit too
+    val keeping = new ImportPipelineService(testApp) {
+      override def addToQueue(element: TDataAssetWithContext): Future[Unit] = {
+        val (thread, _) = onAnotherThread(asAdmin(repository)(testApp.txManager.withTransaction {
+          externalFolders.update(archive.persistedId, ExternalFolderSpec(s"Edited $other", other.toString)): Unit
+          editor = Some(backendPid())
+          edited.countDown()
+          holdUntil(committed)
+        }))
+        editing = Some(thread)
+        edited.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
+        Future.unit
+      }
+    }
+
+    withPipeline(keeping) {
+      pipeline =>
+        val scanning = externalFolders.scan(archive.persistedId, pipeline)
+        try eventually((scanning.isCompleted || editor.exists(backendsWaitingOn(_) > 0)) shouldBe true)
+        finally committed.countDown()
+        Await.result(scanning, 60.seconds)
+    }
+    editing.foreach(joined)
+    (stored(archive).path, stored(archive).heldUpTo) shouldBe (other.toRealPath().toString, None)
+    before.keySet.subsetOf(liveAssets) shouldBe true
+    originalsOf(archive) shouldBe before
+  }
+
+  test("The directory is as it was through all that becomes of its files, but for what the user does to it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a directory with files in several directories, copies and a text file. They are indexed; some are
+     * renamed, a directory is moved, one is moved over another and two swap names; one is deleted; more than may be removed
+     * unasked are, and an Admin removes them.
+     *
+     * Assertions:
+     *
+     * After the scans of each step, every file and directory has the name, size, modified time and bytes that the user left it
+     * with. The assets that are left are those whose files are.
+     */
+    val dir = directory()
+    val paths = numbered(1 to 6) ++ numbered(1 to 6, in = "Trips/Lisbon/") ++ numbered(1 to 3, in = "Pets/")
+    for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 30 + n)
+    Files.copy(dir.resolve("1.png"), dir.resolve("Pets/copy.png"))
+    textFile(dir, "Trips/notes.txt")
+    val archive = external(dir)
+
+    def after(step: String)(change: => Unit): Unit = withClue(s"$step: ") {
+      change
+      val left = aged(dir)
+      for (_ <- 1 to 3) scanAndSettle(archive)
+      contentsOf(dir) shouldBe left
+    }
+    def move(from: String, to: String): Unit = {
+      Files.createDirectories(dir.resolve(to).getParent)
+      Files.move(dir.resolve(from), dir.resolve(to)): Unit
+    }
+
+    after("indexed")(())
+    originalsOf(archive) should have size 15
+    after("moved") {
+      move("1.png", "one.png")
+      move("Trips", "2026/Travel")
+      move("2.png", "meanwhile")
+      move("3.png", "2.png")
+      move("meanwhile", "3.png")
+    }
+    after("moved over another") {
+      Files.delete(dir.resolve("4.png"))
+      move("5.png", "4.png")
+    }
+    originalsOf(archive) should have size 14
+    after("deleted")(Files.delete(dir.resolve("6.png")))
+    originalsOf(archive) should have size 13
+    after("held") {
+      FileUtils.deleteDirectory(dir.resolve("2026").toFile)
+      Files.delete(dir.resolve("Pets/2.png"))
+    }
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+    originalsOf(archive) should have size 13
+    after("decided") {
+      val hold = externalFolders.removalHold(archive.persistedId).get
+      externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe 7
+    }
+
+    originalsOf(archive).values.toSet shouldBe
+      Set("one.png", "2.png", "3.png", "4.png", "Pets/1.png", "Pets/3.png")
+    for ((id, path) <- originalsOf(archive)) assets.getById(id).checksum shouldBe Sha256.hex(dir.resolve(path))
+    mirroredFolders(archive) shouldBe Set("Pets")
+  }
+}

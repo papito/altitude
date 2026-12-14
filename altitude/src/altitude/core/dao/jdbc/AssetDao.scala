@@ -8,6 +8,7 @@ import scalasql.Table
 import altitude.core.{ Const => C }
 import altitude.core.FieldConst
 import altitude.core.RequestContext
+import altitude.core.dao.AssetDao.ContentHolder
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
 import altitude.core.models.AccountSnapshot
@@ -194,8 +195,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       nativeUtcTimestamp(Util.utcNow),
       asset.width,
       asset.height,
-      // In 64 bits: an image over 2^31 pixels (46,341 × 46,341) overflows an Int
-      asset.width.toLong * asset.height,
+      areaOf(asset),
       durationMs,
       UserMetadata.withIds(asset.userMetadata).toJson.toString,
       asset.extractedMetadata.toJson.toString,
@@ -224,6 +224,61 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     s"$assetWithoutBulkyMetadata, ${SceneModel.values.map(model => s"asset.${model.column}").mkString(", ")}"
 
   override def markAsCompleted(asset: Asset): Int =
+    val (measurements, measured) = measurementsOf(asset)
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE,
+             $measurements
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+    """
+    updateByBySql(sql, measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
+
+  override def setOfFile(asset: Asset): Int =
+    val (measurements, measured) = measurementsOf(asset)
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.CHECKSUM} = ?,
+             ${FieldConst.Asset.SIZE_BYTES} = ?,
+             ${FieldConst.AssetType.MEDIA_TYPE} = ?,
+             ${FieldConst.AssetType.MEDIA_SUBTYPE} = ?,
+             ${FieldConst.AssetType.MIME_TYPE} = ?,
+             ${FieldConst.Asset.WIDTH} = ?,
+             ${FieldConst.Asset.HEIGHT} = ?,
+             ${FieldConst.Asset.AREA_SIZE} = ?,
+             ${FieldConst.Asset.DURATION_MS} = ?,
+             ${FieldConst.Asset.ORIGINAL_CREATED_AT} = ?,
+             ${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE} = ?,
+             ${FieldConst.Asset.LATITUDE} = ?,
+             ${FieldConst.Asset.LONGITUDE} = ?,
+             ${FieldConst.Asset.EXTRACTED_METADATA} = $jsonFunc,
+             ${FieldConst.Asset.PUBLIC_METADATA} = $jsonFunc,
+             $measurements
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+    """
+    val ofFile = List[Any](
+      asset.checksum,
+      asset.sizeBytes,
+      asset.assetType.mediaType,
+      asset.assetType.mediaSubtype,
+      asset.assetType.mime,
+      asset.width,
+      asset.height,
+      areaOf(asset),
+      asset.durationMs.map(Long.box).orNull,
+      asset.originalCreatedAt.map(nativeLocalDateTime).orNull,
+      asset.originalCreatedAtSource.map(_.dbValue).orNull,
+      asset.latitude.map(Double.box).orNull,
+      asset.longitude.map(Double.box).orNull,
+      asset.extractedMetadata.toJson.toString,
+      asset.publicMetadata.toJson.toString
+    )
+    updateByBySql(sql, ofFile ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
+
+  // In 64 bits: an image over 2^31 pixels (46,341 × 46,341) overflows an Int
+  private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
+
+  /** The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values */
+  private def measurementsOf(asset: Asset): (String, List[Any]) =
     SceneModel.values.foreach {
       model =>
         asset.sceneEmbeddings.of(model).foreach {
@@ -234,36 +289,19 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         }
     }
 
-    val sql = s"""
-      UPDATE asset
-         SET ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE,
-             ${FieldConst.Asset.SHARPNESS} = ?,
-             ${FieldConst.Asset.LUMINANCE} = ?,
-             ${FieldConst.Asset.CLIPPED_HIGHLIGHTS} = ?,
-             ${FieldConst.Asset.CRUSHED_SHADOWS} = ?,
-             ${FieldConst.Asset.IMAGE_QUALITY} = ?,
-             ${FieldConst.Asset.PERCEPTUAL_HASH} = ?,
-             ${FieldConst.Asset.HISTOGRAM} = ?,
-             ${SceneModel.Dinov2.column} = $vectorPlaceholder,
-             ${SceneModel.Siglip2.column} = $vectorPlaceholder
-       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
-    """
-
     val quality = asset.imageQuality
-    val values: List[Any] = List(
-      quality.map(q => Double.box(q.sharpness)).orNull,
-      quality.map(q => Double.box(q.luminance)).orNull,
-      quality.map(q => Double.box(q.clippedHighlights)).orNull,
-      quality.map(q => Double.box(q.crushedShadows)).orNull,
-      quality.map(q => Int.box(q.score)).orNull,
-      asset.perceptualHash.map(h => Long.box(h.bits)).orNull,
-      asset.histogram.map(_.toBytes).orNull,
-      vectorBind(asset.sceneEmbeddings.dinov2),
-      vectorBind(asset.sceneEmbeddings.siglip2),
-      RequestContext.getRepository.persistedId,
-      asset.persistedId
+    val columns = List[(String, Any)](
+      FieldConst.Asset.SHARPNESS -> quality.map(q => Double.box(q.sharpness)).orNull,
+      FieldConst.Asset.LUMINANCE -> quality.map(q => Double.box(q.luminance)).orNull,
+      FieldConst.Asset.CLIPPED_HIGHLIGHTS -> quality.map(q => Double.box(q.clippedHighlights)).orNull,
+      FieldConst.Asset.CRUSHED_SHADOWS -> quality.map(q => Double.box(q.crushedShadows)).orNull,
+      FieldConst.Asset.IMAGE_QUALITY -> quality.map(q => Int.box(q.score)).orNull,
+      FieldConst.Asset.PERCEPTUAL_HASH -> asset.perceptualHash.map(h => Long.box(h.bits)).orNull,
+      FieldConst.Asset.HISTOGRAM -> asset.histogram.map(_.toBytes).orNull
     )
-    updateByBySql(sql, values)
+    val embeddings = SceneModel.values.toList.map(model => model.column -> vectorBind(asset.sceneEmbeddings.of(model)))
+    val assignments = columns.map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
+    (assignments.mkString(", "), (columns ::: embeddings).map(_._2))
 
   override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int =
     if assetIds.isEmpty then return 0
@@ -279,6 +317,16 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       RequestContext.getRepository.persistedId,
       idSet(assetIds))
     updateByBySql(sql, values)
+
+  override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int =
+    if assetIds.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.IS_RECYCLED} = TRUE, ${FieldConst.Asset.IS_PURGED} = TRUE, ${FieldConst.Asset.RECYCLED_AT} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    updateByBySql(sql, List(nativeUtcTimestamp(at), RequestContext.getRepository.persistedId, idSet(assetIds)))
 
   override def clearRecycledAt(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
@@ -370,6 +418,50 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(folderIds)))
       .map(_(FieldConst.ID).asInstanceOf[String])
       .toSet
+
+  // By `asset_external`
+  override def getIdsOfExternalFolder(externalFolderId: String): Set[String] =
+    val sql =
+      s"SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} = ?"
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, externalFolderId)).map(_(FieldConst.ID).toString).toSet
+
+  // Streamed straight into the map, as the other reads of a whole Library's assets are
+  override def getSizes(assetIds: Set[String]): Map[String, Long] =
+    if assetIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    val sizes = Map.newBuilder[String, Long]
+    foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))) {
+      rec => sizes += rec(FieldConst.ID).toString -> getLongField(rec(FieldConst.Asset.SIZE_BYTES)).get
+    }: Unit
+    sizes.result()
+
+  // By `asset_01`
+  override def getContentHolders(checksums: Set[String]): List[ContentHolder] =
+    if checksums.isEmpty then return List.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.CHECKSUM}, ${FieldConst.Asset.EXTERNAL_FOLDER_ID},
+             ${FieldConst.Asset.IS_PIPELINE_PROCESSED}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND ${FieldConst.Asset.CHECKSUM} $inIdSet
+    """
+    collectBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(checksums))) {
+      rec =>
+        Some(
+          ContentHolder(
+            assetId = rec(FieldConst.ID).toString,
+            checksum = rec(FieldConst.Asset.CHECKSUM).toString,
+            isExternal = rec(FieldConst.Asset.EXTERNAL_FOLDER_ID) != null,
+            isPipelineProcessed = getBooleanField(rec(FieldConst.Asset.IS_PIPELINE_PROCESSED))
+          ))
+    }.kept
 
   // Only a recycled asset is ever marked for purging, so the recycled flag adds nothing to the match, but it narrows the read to
   // the Trash through the indexes led by (repository_id, is_recycled)

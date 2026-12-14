@@ -1,4 +1,3 @@
-@import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.util.ImageMeasurement
@@ -20,7 +19,7 @@
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
 }
 
-@defining(Urls.Content.item(Const.DataStore.FILE, asset.persistedId)) { imgUrl =>
+@defining(Urls.Content.original(asset)) { imgUrl =>
 <div id="imageDetailView"
      data-app-fragment="image-detail"
      data-app-image-detail-url="@{imgUrl}"
@@ -32,6 +31,7 @@
      @for(json <- edit) {data-app-image-detail-edit="@json"}
      data-app-image-detail-editable="@editable"
      @for(why <- editRefusal) {data-app-image-detail-edit-refusal="@why"}
+     @for(key <- asset.contentKey) {data-app-image-detail-content-key="@key"}
      data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
      data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
      data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}"

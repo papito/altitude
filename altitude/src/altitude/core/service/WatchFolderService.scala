@@ -58,6 +58,7 @@ import altitude.core.models.WatchFolderStatus
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.scan.Availability
+import altitude.core.service.scan.Compared
 import altitude.core.service.scan.DirectoryWalk
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.Listings
@@ -642,8 +643,6 @@ class WatchFolderService(val app: Altitude):
     val flying = inFlight.values.asScala.filter(_.watchFolderId == id).map(_.file.relPath).toSet
     val remembered = fileDao.memoryOf(id)
 
-    val fresh = mutable.ListBuffer[WatchFolderFile]()
-    val changedFiles = mutable.ListBuffer[WatchFolderFile]()
     val foundAgain = mutable.ListBuffer[String]()
     val toRead = mutable.ListBuffer[InFlight]()
     val kept = mutable.ListBuffer[InFlight]()
@@ -655,32 +654,32 @@ class WatchFolderService(val app: Altitude):
         file.folders.headOption,
         app.service.imports.externalInTheWay(watchFolder.destFolderId, file.folders).isDefined)
 
-    found.foreach {
-      file =>
-        val modifiedAt = file.modifiedAt.toMillis
-        remembered.get(file.relPath) match
-          case None =>
-            fresh += WatchFolderFile(
-              watchFolderId = id,
-              relPath = file.relPath,
-              sizeBytes = file.sizeBytes,
-              modifiedAt = modifiedAt)
-          case Some(known) if known.sizeBytes != file.sizeBytes || known.modifiedAt != modifiedAt =>
-            changedFiles += known.copy(sizeBytes = file.sizeBytes, modifiedAt = modifiedAt)
-          case Some(known) =>
-            val lastSeen = known.lastSeenAt.map(Util.instantOf)
-            if lastSeen.forall(_.isBefore(stale)) then foundAgain += file.relPath
-            val one = InFlight(id, file, foundAt = lastSeen.getOrElse(walkStarted))
-            known.state match
-              case _ if flying.contains(file.relPath) => ()
-              case WatchFileState.Retry => if !waits(file) then toRead += one
-              case WatchFileState.Seen => if lastSeen.forall(!_.isAfter(restedBy)) then toRead += one
-              case WatchFileState.Imported => if watchFolder.deletesImported then kept += one
-              case WatchFileState.Handled | WatchFileState.Final | WatchFileState.Parked => ()
+    val files = Compared.of(found, remembered)
+    files.same.foreach {
+      (file, known) =>
+        val lastSeen = known.lastSeenAt.map(Util.instantOf)
+        if lastSeen.forall(_.isBefore(stale)) then foundAgain += file.relPath
+        val one = InFlight(id, file, foundAt = lastSeen.getOrElse(walkStarted))
+        known.state match
+          case _ if flying.contains(file.relPath) => ()
+          case WatchFileState.Retry => if !waits(file) then toRead += one
+          case WatchFileState.Seen => if lastSeen.forall(!_.isAfter(restedBy)) then toRead += one
+          case WatchFileState.Imported => if watchFolder.deletesImported then kept += one
+          case WatchFileState.Handled | WatchFileState.Final | WatchFileState.Parked => ()
     }
 
-    fileDao.addAll(fresh.toList, now)
-    fileDao.changed(id, changedFiles.toList, now)
+    val fresh = files.fresh.map {
+      file =>
+        WatchFolderFile(
+          watchFolderId = id,
+          relPath = file.relPath,
+          sizeBytes = file.sizeBytes,
+          modifiedAt = file.modifiedAt.toMillis)
+    }
+    val changedFiles =
+      files.changed.map((file, known) => known.copy(sizeBytes = file.sizeBytes, modifiedAt = file.modifiedAt.toMillis))
+    fileDao.addAll(fresh, now)
+    fileDao.changed(id, changedFiles, now)
     fileDao.seenAgain(id, foundAgain.toList, now): Unit
     availability.store(watchFolder, watchFolder.name, problem)
     // A kept file that is no more, or is another by now, is kept no more
@@ -697,7 +696,7 @@ class WatchFolderService(val app: Altitude):
    */
   private def take(run: Run, file: Found): Taken =
     if rounds.isStopping || !isAsScanned(run) then Taken.Stop
-    else if !isAsFound(file) then Taken.Skipped
+    else if !file.isAsFound then Taken.Skipped
     else
       var staged: Option[Path] = None
       try
@@ -705,12 +704,12 @@ class WatchFolderService(val app: Altitude):
           case Some(reason) =>
             logger.info(
               s"A file of Watch folder [${run.watchFolder.persistedId}] is not read, as an External folder has the name of its " +
-                s"folder: ${Util.printable(file.relPath, Const.ScannedDirectory.MAX_PATH_BYTES)}")
+                s"folder: ${file.logged}")
             unread(run, file, reason)(fileDao.setState(_, _, _, _, WatchFileState.Retry))
             Taken.Skipped
           case None =>
             staged = Some(Using.resource(Files.newInputStream(file.path, LinkOption.NOFOLLOW_LINKS))(app.service.staging.stage))
-            if Files.size(staged.get) != file.sizeBytes || !isAsFound(file) then
+            if Files.size(staged.get) != file.sizeBytes || !file.isAsFound then
               logger.debug(s"${file.path} changed while it was copied: left for a later scan")
               staged.foreach(app.service.staging.discard)
               Taken.Skipped
@@ -743,9 +742,6 @@ class WatchFolderService(val app: Altitude):
           now.accountId == run.watchFolder.accountId && !now.destFolderId.map(app.service.folder.getById).exists(_.isRecycled)
       }
     }
-
-  // Whether the file is still the regular file the walk found, not a symbolic link
-  private def isAsFound(file: Found): Boolean = DirectoryWalk.isUnchanged(file.path, file.sizeBytes, file.modifiedAt)
 
   // A file that could not be staged or described: failed in the scan's Import and counted as an attempt
   private def unreadable(run: Run, file: Found, failure: Throwable): Unit =
@@ -907,7 +903,7 @@ class WatchFolderService(val app: Altitude):
    * Library has no longer is to be imported again, by the next scan.
    */
   private def recheck(flown: InFlight): Unit =
-    if isToGo(flown, checksum = None) && isAsFound(flown.file) then
+    if isToGo(flown, checksum = None) && flown.file.isAsFound then
       val checksum = Sha256.hex(flown.file.path)
       whatCopyBecame(flown, checksum) match
         case Settled.Now(WatchFileState.Handled) => judge(flown, checksum)
@@ -960,7 +956,7 @@ class WatchFolderService(val app: Altitude):
       val parent = source.getParent
       if !DirectoryWalk.isWithin(root, source) then
         logger.warn(s"$source is not in the directory of Watch folder [${watchFolder.persistedId}] any more: not deleted")
-      else if !isAsFound(file) then logger.info(s"$source changed since it was read, or is gone: not deleted")
+      else if !file.isAsFound then logger.info(s"$source changed since it was read, or is gone: not deleted")
       else if OwnDirectories.of(app).at(parent).isDefined then
         logger.warn(
           s"$source is in a directory of the app's own data, which Watch folder [${watchFolder.persistedId}] reaches under " +

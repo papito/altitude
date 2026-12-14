@@ -1,0 +1,184 @@
+package altitude.core.service.scan
+
+import java.io.IOException
+import java.nio.file.Path
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+
+import scala.collection.mutable
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.UnreadableFileException
+import altitude.core.models.AssetType
+import altitude.core.models.AssetWithData
+import altitude.core.models.ExternalFolder
+import altitude.core.models.Repository
+import altitude.core.models.User
+import altitude.core.pipeline.PipelineTypes.PipelineContext
+import altitude.core.pipeline.PipelineUtils
+import altitude.core.service.ImportPipelineService
+import altitude.core.service.LibraryService
+import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.DirectoryWalk.Walked
+import altitude.core.transactions.TransactionManager
+
+/** An External folder as a scan read it, with the name of its top folder and its owner */
+case class FolderRead(externalFolder: ExternalFolder, name: String, owner: User):
+  def id: String = externalFolder.persistedId
+
+  /** What the log calls it */
+  def named: String = s"External folder [$id] \"$name\""
+
+  /** Whether the External folder is still to be scanned as it was read */
+  def isAs(now: ExternalFolder): Boolean =
+    !now.isPaused && now.path == externalFolder.path && now.accountId == externalFolder.accountId
+
+object ExternalRun:
+  /** What a file was read to have, and where */
+  private case class Content(path: Path, checksum: String, assetType: AssetType, sizeBytes: Long)
+
+/**
+ * A scan of an External folder past its walk, which began at `walkStarted`: what it has found, and what it has read since.
+ * `expectedFiles` is how many files it is about to hand over, and `describe` reads one.
+ */
+class ExternalRun(
+    app: Altitude,
+    rounds: ScanRounds,
+    describe: (ExternalFolder, Found) => AssetWithData,
+    val read: FolderRead,
+    val walked: Walked,
+    val walkStarted: Instant,
+    val found: ExternalMemory.Remembered,
+    val scan: ScanRun,
+    val expectedFiles: AtomicInteger):
+
+  // What the files were read to have, for an import or a refresh that takes one after all. There may be as many as the directory
+  // has files, so nothing else of them is kept
+  private val contents = mutable.Map[String, ExternalRun.Content]()
+
+  /** The contents that originals have now whose assets are not refreshed yet: each comes before a new asset of the content */
+  var awaited: Set[String] = Set.empty
+
+  lazy val foundAt: Map[String, Found] = walked.files.map(file => file.relPath -> file).toMap
+
+  /** The folders that mirror the directories which have files */
+  lazy val mirrored: Set[List[String]] = LibraryService.mirrored(walked.files.map(_.folders).toSet)
+
+  def externalFolder: ExternalFolder = read.externalFolder
+
+  /** Whether the scan is to go on: the server is not stopping, and the External folder is as the scan read it */
+  def goesOn: Boolean =
+    !rounds.isStopping && app.txManager.asReadOnly(app.DAO.externalFolder.find(read.id).exists(read.isAs))
+
+  /** Keeps what the file was read to have for whoever is to [[take]] it, so that it is not read once more for that */
+  def keep(file: Found, described: AssetWithData): Unit =
+    // The path is the one that the walk has too, but where a link above it was led elsewhere
+    val path = if described.path == file.path then file.path else described.path
+    contents(file.relPath) =
+      ExternalRun.Content(path, described.asset.checksum, described.asset.assetType, described.asset.sizeBytes)
+
+  /** The file described, as it was read before ([[keep]]), or read now */
+  def take(file: Found): AssetWithData =
+    contents.remove(file.relPath) match
+      case Some(content) =>
+        import content.*
+        app.service.library.assetOf(path.getFileName.toString, path, checksum, assetType, sizeBytes)
+      case None => readSurely(file)
+
+  /**
+   * Reads a file, and once more where no import takes one of its type. That would be the last word on it, since no scan reads it
+   * again until it changes, and a disk or a share that gives it wrong for a moment has a good one look so. It stands only where
+   * the file is of the same bytes and the same type again, as the verdict of a decoder does (`PipelineUtils.guarded`). Otherwise
+   * the file cannot be read.
+   */
+  def readSurely(file: Found): AssetWithData =
+    val described = describe(externalFolder, file)
+    def looks(dataAsset: AssetWithData) = (dataAsset.asset.checksum, dataAsset.asset.assetType)
+    if !app.service.library.isSupported(described.asset) && looks(describe(externalFolder, file)) != looks(described) then
+      throw UnreadableFileException(IOException("The file reads as another one the second time"))
+    described
+
+/**
+ * Begins the scans of External folders: reads one, walks its directory, and has what it finds remembered ([[ExternalMemory]]).
+ * `problemOf` says what keeps the path of one from being scanned, if anything, and `describe` reads a file for a run.
+ */
+class ExternalRuns(
+    app: Altitude,
+    rounds: ScanRounds,
+    availability: Availability,
+    memory: ExternalMemory,
+    problemOf: (ExternalFolder, OwnDirectories) => Option[String],
+    describe: (ExternalFolder, Found) => AssetWithData):
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
+  private val txManager: TransactionManager = app.txManager
+
+  /** A scan up to its walk's end: why the External folder is not scanned, or the scan with the files to read */
+  def begin(repository: Repository, id: String, pipeline: ImportPipelineService): Either[ScanResult, ExternalRun] =
+    // The repository alone: the work is nobody's until the files are read
+    PipelineUtils.withContext(PipelineContext(repository, account = None)) {
+      for
+        read <- readOf(id).toRight(ScanResult.Blocked(ExternalMemory.REMOVED))
+        _ <- availability.heldBack(read.externalFolder, read.name, read.owner).toLeft(())
+        // Before the walk: no file of it is looked at earlier than this
+        walkStarted = Instant.now()
+        walked <- walk(read).left.map {
+          reason =>
+            availability.store(read.externalFolder, read.name, Some(reason))
+            ScanResult.Blocked(reason)
+        }
+        found <- memory.remember(read, walked, walkStarted).left.map {
+          reason =>
+            logger.info(s"${read.named} is not scanned, as during its walk $reason")
+            ScanResult.Blocked(reason)
+        }
+      yield
+        logger.debug(s"${read.named}: ${walked.files.size} files found, ${found.due.size} to read")
+        of(read, walked, walkStarted, found, pipeline)
+    }
+
+  /** The run of what a walk has found, in the context repository */
+  def of(
+      read: FolderRead,
+      walked: Walked,
+      walkStarted: Instant,
+      found: ExternalMemory.Remembered,
+      pipeline: ImportPipelineService): ExternalRun =
+    val expectedFiles = AtomicInteger(found.due.size)
+    val scan = ScanRun(app, RequestContext.getRepository, read.owner, pipeline, s"External folder [${read.id}]") {
+      app.service.imports.openExternal(read.id, expectedFiles = Some(expectedFiles.get))
+    }
+    ExternalRun(app, rounds, describe, read, walked, walkStarted, found, scan, expectedFiles)
+
+  /** The External folder as a scan reads it, unless it was removed */
+  def readOf(id: String): Option[FolderRead] =
+    txManager.asReadOnly {
+      app.DAO.externalFolder.find(id).map {
+        externalFolder =>
+          FolderRead(
+            externalFolder,
+            app.service.folder.getById(externalFolder.folderId).name,
+            app.DAO.user.getById(externalFolder.accountId))
+      }
+    }
+
+  /**
+   * The walk of the directory, or why the directory is unavailable: it breaks a rule of its path, the walk met a directory of the
+   * app's own in it, it could not be listed to its end, or it has nothing in it at all though files of it are assets' originals.
+   * The last is what the folder a volume is mounted on looks like while the volume is away.
+   */
+  def walk(read: FolderRead): Either[String, Walked] =
+    val own = OwnDirectories.of(app)
+
+    problemOf(read.externalFolder, own).toLeft(Path.of(read.externalFolder.path).toRealPath()).flatMap {
+      root =>
+        val R = Const.ExternalFolder
+        val walked = DirectoryWalk.walk(root, own)
+        if walked.own.isDefined then Left(R.PATH_HOLDS_DATA.format(walked.own.get))
+        else if !walked.isListed then Left(R.PATH_UNREADABLE)
+        else if walked.isEmpty && txManager.asReadOnly(app.DAO.externalFile.hasOriginals(read.id)) then Left(R.DIRECTORY_EMPTIED)
+        else Right(walked)
+    }

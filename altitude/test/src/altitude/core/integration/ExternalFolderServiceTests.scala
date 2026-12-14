@@ -702,24 +702,26 @@ import altitude.core.util.Util
     intercept[NotFoundException](externalFolders.getById(unknown))
   }
 
-  test("An External folder is available, unavailable or paused, and a pause is what it says while there is one") {
+  test("An External folder is available, on hold, unavailable or paused, and the last of them that it is, is what it says") {
 
     /**
      * Setup:
      *
-     * Four External folders: one whose directory was found available, one whose directory was found missing, one an Admin paused,
-     * and one paused because its owner was deactivated, which has a reason as the second has. A fifth is in another Library.
+     * Five External folders: one whose directory was found available, one whose directory was found missing, one an Admin paused,
+     * one paused because its owner was deactivated, which has a reason as the second has, and one on a Removal hold. A sixth is
+     * in another Library.
      *
      * Assertions:
      *
-     * The first is available, the second unavailable, and the third and the fourth paused, each by the ID of its top folder. The
-     * folder tree and the four statuses, which its JSON takes together, are read by three statements.
+     * The first is available, the second unavailable, the third and the fourth paused, and the fifth on hold, each by the ID of
+     * its top folder. The folder tree and the five statuses, which its JSON takes together, are read by three statements.
      *
      * Edge cases:
      *
      * The other Library's is not among them, though it shows the first one's directory. Paused, the second is paused and no more
-     * unavailable, and resumed it is available until a scan finds its directory missing again. With no External folder there is
-     * no status.
+     * unavailable, and resumed it is available until a scan finds its directory missing again. The one on hold is unavailable
+     * while its directory is missing, paused once it is paused, and on hold again once it is resumed. With no External folder
+     * there is no status.
      */
     externalFolders.statuses() shouldBe empty
 
@@ -727,14 +729,15 @@ import altitude.core.util.Util
     val (found, missing, paused) =
       (external(directory(), "Found"), external(directory(), "Missing"), external(directory(), "Paused"))
     val ofDeactivated = externalOf(owner, name = "Deactivated")
+    val held = external(directory(), "Held")
     asAdmin(addLibrary())(external(Path.of(found.path), "Found"))
     switchContextRepo(testContext.repository)
-    testApp.txManager.withTransaction {
-      testApp.DAO.externalFolder.setStatusReason(
-        missing.persistedId,
-        missing.path,
-        Some(Const.ScannedDirectory.PATH_MISSING)) shouldBe 1
+    def foundMissing(externalFolder: ExternalFolder): Unit = testApp.txManager.withTransaction {
+      val reason = Some(Const.ScannedDirectory.PATH_MISSING)
+      testApp.DAO.externalFolder.setStatusReason(externalFolder.persistedId, externalFolder.path, reason) shouldBe 1
     }
+    foundMissing(missing)
+    testApp.txManager.withTransaction(testApp.DAO.externalFolder.setHeld(held.persistedId, Some(Util.utcNow)) shouldBe 1)
     externalFolders.pause(paused.persistedId)
     testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
 
@@ -743,7 +746,8 @@ import altitude.core.util.Util
         found.folderId -> ExternalFolderStatus.Available,
         missing.folderId -> ofMissing,
         paused.folderId -> ExternalFolderStatus.Paused,
-        ofDeactivated.folderId -> ExternalFolderStatus.Paused
+        ofDeactivated.folderId -> ExternalFolderStatus.Paused,
+        held.folderId -> ExternalFolderStatus.OnHold
       )
     externalFolders.statuses() shouldBe expected(ExternalFolderStatus.Unavailable)
     testApp.txManager
@@ -759,6 +763,14 @@ import altitude.core.util.Util
     externalFolders.statuses() shouldBe expected(ExternalFolderStatus.Paused)
     externalFolders.resume(missing.persistedId)
     externalFolders.statuses() shouldBe expected(ExternalFolderStatus.Available)
+
+    def ofHeld: ExternalFolderStatus = externalFolders.statuses()(held.folderId)
+    foundMissing(held)
+    ofHeld shouldBe ExternalFolderStatus.Unavailable
+    externalFolders.pause(held.persistedId)
+    ofHeld shouldBe ExternalFolderStatus.Paused
+    externalFolders.resume(held.persistedId)
+    ofHeld shouldBe ExternalFolderStatus.OnHold
   }
 
   test("A resume that finds the owner gone keeps the owner a concurrent edit made") {

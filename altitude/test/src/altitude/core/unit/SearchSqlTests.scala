@@ -1374,7 +1374,7 @@ import altitude.core.util.TriageSubset
         text.contains("WINDOW w AS (PARTITION BY cell_x, cell_y)") shouldBe true
         // The cell's asset is read within the repository
         text.contains(
-          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
+          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev, CASE WHEN asset.external_folder_id IS NOT NULL THEN asset.checksum END FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
         text.contains("NULLS FIRST") shouldBe false
         text.contains("NULLS LAST") shouldBe false
         text.count(_ == '?') shouldBe binds(statement)

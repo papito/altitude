@@ -34,10 +34,10 @@ import scala.util.control.NonFatal
 import altitude.core.QueueRefusedException
 
 /**
- * A pipeline flow run for the life of the app behind a queue (the import, purge and edit-render queues). An offer made while the
- * queue is full waits, offers taking turns in order. [[shutdown]] finishes what the queue holds, [[stop]] drops it. A failed
- * stream stays down unless `restartOnFailure` (development only, `dev.restart_pipeline`) restarts it after a backoff with a new
- * queue.
+ * A pipeline flow run for the life of the app behind a queue (the import, refresh, purge and edit-render queues). An offer made
+ * while the queue is full waits, offers taking turns in order. [[shutdown]] finishes what the queue holds, [[stop]] drops it. A
+ * failed stream stays down unless `restartOnFailure` (development only, `dev.restart_pipeline`) restarts it after a backoff with
+ * a new queue.
  */
 class QueuedPipeline[In](
     name: String,

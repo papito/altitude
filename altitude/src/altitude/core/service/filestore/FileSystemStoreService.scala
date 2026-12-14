@@ -78,9 +78,27 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
 
     putBinaryData(new File(destFilePath), preview.data)
 
+  override def stagePreview(preview: MimedPreviewData): Unit =
+    stage(Path.of(previewFilePath(preview.assetId)), preview.data, s"the preview of asset [${preview.assetId}]")
+
+  // None was staged for a file of a type that no Preview is made of
+  override def publishPreview(assetId: String): Unit =
+    val destination = Path.of(previewFilePath(assetId))
+    if Files.exists(temporaryPathOf(destination)) then publish(destination, s"the preview of asset [$assetId]")
+
+  override def discardStagedPreview(assetId: String): Unit =
+    deleteFile(temporaryPathOf(Path.of(previewFilePath(assetId))), assetId)
+
   override def stageEditedImage(assetId: String, kind: String, data: Array[Byte]): Unit =
-    val staged = temporaryPathOf(editedImagePath(assetId, kind))
-    logger.trace(s"Staging the edited $kind of asset [$assetId] as $staged")
+    stage(editedImagePath(assetId, kind), data, s"the edited $kind of asset [$assetId]")
+
+  override def publishEditedImage(assetId: String, kind: String): Unit =
+    publish(editedImagePath(assetId, kind), s"the edited $kind of asset [$assetId]")
+
+  /** Writes what is to be at `destination` to its temporary file; `named` is what the log and an error call it */
+  private def stage(destination: Path, data: Array[Byte], named: String): Unit =
+    val staged = temporaryPathOf(destination)
+    logger.trace(s"Staging $named as $staged")
     try
       Files.createDirectories(staged.getParent)
       Using.resource(
@@ -91,16 +109,11 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
           // On the disk before the rename that publishes it, so a crash after the commit never leaves a truncated image
           channel.force(true)
       }
-    catch
-      case ex: IOException =>
-        throw StorageException(s"Error staging the edited $kind of asset [$assetId]: $ex")
+    catch case ex: IOException => throw StorageException(s"Error staging $named: $ex")
 
-  override def publishEditedImage(assetId: String, kind: String): Unit =
-    val destination = editedImagePath(assetId, kind)
+  private def publish(destination: Path, named: String): Unit =
     try Files.move(temporaryPathOf(destination), destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    catch
-      case ex: IOException =>
-        throw StorageException(s"Error publishing the edited $kind of asset [$assetId]: $ex")
+    catch case ex: IOException => throw StorageException(s"Error publishing $named: $ex")
 
   override def discardStagedEditedImages(assetId: String): Unit =
     for kind <- List(C.DataStore.PREVIEW, C.DataStore.DISPLAY) do
@@ -126,7 +139,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       deleteFile(path, assetId)
       deleteFile(temporaryPathOf(path), assetId)
 
-  /** The hidden file beside `destination` that an edited image is staged in */
+  /** The hidden file beside `destination` that an edited image or a refreshed Preview is staged in */
   private def temporaryPathOf(destination: Path): Path = destination.resolveSibling(s".${destination.getFileName}.tmp")
 
   private def deleteFile(file: Path, assetId: String): Unit =
@@ -203,6 +216,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
         case ex: IOException =>
           logger.error(s"Error deleting file for asset id [$id]: $ex")
 
+    discardStagedPreview(id)
     deleteEditedImages(id)
 
   override def purgeFaceById(id: String): Unit =

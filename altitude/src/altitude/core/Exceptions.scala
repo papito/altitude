@@ -61,8 +61,8 @@ case class ImporterUnavailableException(msg: String) extends Exception(msg)
 case class ImportDestinationException(msg: String) extends Exception(msg)
 
 /**
- * An External folder takes no more files: it was paused or removed since the file was read, or since its scan began. The fault is
- * no file's, and the message says which it was.
+ * An External folder takes no more files, or not this one: it was paused, removed or led to another directory since the file was
+ * read, or since its scan began. The fault is no file's, and the message says which it was.
  */
 case class ExternalFolderClosedException(msg: String) extends Exception(msg)
 

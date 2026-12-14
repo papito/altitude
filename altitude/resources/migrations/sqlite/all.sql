@@ -83,7 +83,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('import.parallelism', '0', '0'),
   ('import.history.days', '90', '90'),
   ('watch_folder.scan_interval', '10', '10'),
-  ('external_folder.scan_interval', '10', '10');
+  ('external_folder.scan_interval', '10', '10'),
+  ('external_folder.removal_limit', '50', '50');
 
 -- email_key and username_key are name keys (NameKey.of), folded in Scala so both engines fold alike: SQLite's lower() folds
 -- ASCII only
@@ -754,6 +755,9 @@ CREATE TABLE external_folder (
   -- The absolute path as entered. Unique in the Library, as another one may show the same directory; the code also refuses an
   -- overlap with an External folder of the Library or a Watch folder of any
   path TEXT NOT NULL,
+  -- An Admin's edit led it to another directory, which no scan has found to have every original yet: whatever is gone from it or
+  -- is another picture there is held, however few they are, as the path may be wrong
+  is_path_unproven TINYINT NOT NULL DEFAULT 0,
   -- Paused by an Admin, or because its owner was deactivated or is no Admin any more
   is_paused TINYINT NOT NULL DEFAULT 0,
   -- The Admin who added or last edited it, who owns the assets its scans add. No delete action: a deleted Admin's External
@@ -766,6 +770,12 @@ CREATE TABLE external_folder (
   -- What that scan went past in a directory it could otherwise read: directories that could not be read, files it skipped. NULL
   -- for nothing. Unlike status_reason it does not make the External folder unavailable
   scan_note TEXT,
+  -- On a Removal hold (CONTEXT.md) while not NULL: the files that were gone by this time (external_file.gone_at) are held, and a
+  -- scan removes none until an Admin has decided or they are back
+  held_up_to DATETIME,
+  -- An Admin removed it: it is in no list any more, and its name and path are free. The row goes once its assets are purged
+  -- (ExternalFolderService.finishRemovals)
+  is_removed TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
   UNIQUE (id, repository_id),
@@ -777,8 +787,8 @@ CREATE TRIGGER external_folder_updated_at AFTER UPDATE ON external_folder BEGIN
   UPDATE external_folder SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- A Library's External folders, by their paths: its list, and the cascade from a deleted Library
-CREATE UNIQUE INDEX external_folder_01 ON external_folder (repository_id, path);
+-- A Library's External folders, by their paths: one to a path, but for those that were removed and are still being purged
+CREATE UNIQUE INDEX external_folder_01 ON external_folder (repository_id, path) WHERE is_removed = FALSE;
 -- An Admin's External folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
 CREATE INDEX external_folder_02 ON external_folder (account_id);
 -- The External folder a folder is the top of, one at most: the key is checked as the folder is deleted (FolderDao.getSpent)
@@ -798,12 +808,33 @@ CREATE TABLE external_file (
   -- When a scan first found the file with this size and modified time, from which its rest is counted: a file that is still being
   -- written is not read
   found_at DATETIME NOT NULL,
-  -- SHA-256 of the file as it was last read (Sha256.hex); NULL until it has been
+  -- When a scan first found the file gone, which no scan has found since; NULL for one that is there as far as the scans can tell
+  gone_at DATETIME,
+  -- For an original that is gone, when a scan last found another file changed or gone that may have been it until then: it had its
+  -- content, or was not read and had its size. NULL for none. The scans that miss the file count from the later of the two
+  maybe_seen_at DATETIME,
+  -- When a scan first found an asset's original to be other than the asset was made from, however often it changed since; NULL
+  -- for one that is as it was
+  changed_at DATETIME,
+  -- The directory below the one walked that a volume is mounted on which has the file, as the last scan that found it saw; NULL for
+  -- a file of the directory's own volume. An original that changed keeps the one its asset was made on
+  volume TEXT,
+  -- SHA-256 of the file as it was last read (Sha256.hex); NULL until it has been. An asset's original keeps that of the content
+  -- its asset was made from
   checksum CHAR(64),
+  -- SHA-256 of the content that a changed original has now; NULL until it has been read, and for any other file
+  new_checksum CHAR(64),
+  -- Whether that content is the picture its asset was made from still, with other metadata alone; NULL until a scan has looked
+  is_same_picture TINYINT,
+  -- SHA-256 of a content with which a changed original is to be taken as it is: an Admin was asked and said so, or it is another
+  -- asset's content, which this one cannot have too. NULL for none
+  accepted_checksum CHAR(64),
+  -- When a refresh of its asset began to write, NULL once it is done: until then the asset's Preview may be of the new content
+  refresh_began_at DATETIME,
   -- seen: not read yet, or changed since; indexed: an asset's original; changed: an asset's original of another size or modified
   -- time than was read; duplicate: its content is another asset's; final: unsupported or undecodable, until the file changes;
   -- retry: failed, to be read again; parked: failed `attempts` times, left alone; gone: an asset's original that a scan no longer
-  -- finds
+  -- finds, kept under a Removal hold. One that changed stays so when it cannot be read again: `attempts` says whether it is tried
   state TEXT NOT NULL DEFAULT 'seen'
     CHECK (state IN ('seen', 'indexed', 'changed', 'duplicate', 'final', 'retry', 'parked', 'gone')),
   attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
@@ -826,11 +857,55 @@ END;
 CREATE UNIQUE INDEX external_file_01 ON external_file (external_folder_id, rel_path);
 -- The file that is an asset's original, one at most: what serves it, and the cascade from a purged asset
 CREATE UNIQUE INDEX external_file_02 ON external_file (asset_id) WHERE asset_id IS NOT NULL;
--- The files of an External folder that have a content: what tells a file that moved from one that is gone
-CREATE INDEX external_file_03 ON external_file (external_folder_id, checksum) WHERE checksum IS NOT NULL;
 -- The files of an External folder that are not simply an asset's original, by state: few beside those that are. A statement says
 -- `state <> 'indexed'` beside the state it asks for, or SQLite does not match the predicate
-CREATE INDEX external_file_04 ON external_file (external_folder_id, state) WHERE state <> 'indexed';
+CREATE INDEX external_file_03 ON external_file (external_folder_id, state) WHERE state <> 'indexed';
+
+-- A directory below an External folder's that its last scan could not look into whole, as the server may not list it. A file that
+-- went since a scan first found it closed may have been moved there
+CREATE TABLE external_closed_directory (
+  repository_id CHAR(36) NOT NULL,
+  external_folder_id CHAR(36) NOT NULL,
+  -- Its path under the directory, '' for that itself, of which an entry could not be read
+  rel_path TEXT NOT NULL,
+  -- What tells whether something came into it since (DirectoryWalk): compared for equality, never shown
+  look BIGINT NOT NULL,
+  -- When a scan first found it closed and of this look
+  found_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER external_closed_directory_updated_at AFTER UPDATE ON external_closed_directory BEGIN
+  UPDATE external_closed_directory SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+CREATE UNIQUE INDEX external_closed_directory_01 ON external_closed_directory (external_folder_id, rel_path);
+
+-- What a scan removed of an External folder with no Admin asked. It is kept for a day, as the removals of a day count together:
+-- a directory that is moved elsewhere goes a few files at a time
+CREATE TABLE external_removal (
+  repository_id CHAR(36) NOT NULL,
+  external_folder_id CHAR(36) NOT NULL,
+  removed_at DATETIME NOT NULL,
+  -- When the first of the files was lost
+  lost_at DATETIME NOT NULL,
+  assets INT NOT NULL CHECK (assets >= 0),
+  -- The files with those that were no asset's
+  files INT NOT NULL CHECK (files >= assets),
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER external_removal_updated_at AFTER UPDATE ON external_removal BEGIN
+  UPDATE external_removal SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+CREATE INDEX external_removal_01 ON external_removal (external_folder_id, removed_at);
 
 -- One delivery of files to a Library: a browser upload, or a scan of a Watch folder or an External folder that found files. The
 -- five counters count its files by outcome, kept by the write that sets an outcome, so a listing reads no file.

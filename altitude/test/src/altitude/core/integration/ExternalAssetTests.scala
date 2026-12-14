@@ -120,11 +120,6 @@ import altitude.core.util.Util
 
   private def allAssets: List[Asset] = assets.queryAll(new Query()).records
 
-  private def intoTheTrash(folderId: String): Unit =
-    testApp.txManager.withTransaction {
-      testApp.DAO.folder.updateById(folderId, Map(FieldConst.Folder.IS_RECYCLED -> true)) shouldBe 1
-    }
-
   test("A file of an External folder becomes an asset where it is, in a folder named as its directory is") {
 
     /**
@@ -485,13 +480,12 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with an image in "2026", offered to the pipeline. Before it is imported the External folder is paused;
-     * or its top folder is put in the Trash, as its removal begins; or its owner is demoted, which pauses it.
+     * or its owner is demoted, which pauses it; or another one, with an image of its own, is removed.
      *
      * Assertions:
      *
      * Each time the file fails because the External folder takes no files, the reason in its Import file saying which it is. No
-     * asset is left, no folder for it, and the file is remembered as not read. After a resume, or with the top folder back, it is
-     * imported.
+     * asset is left, no folder for it, and the file is remembered as not read. After a resume it is imported.
      *
      * Edge cases:
      *
@@ -524,39 +518,41 @@ import altitude.core.util.Util
     }
     externalFolders.resume(archive.persistedId)
 
-    failsAs(E.EXTERNAL_FOLDER_REMOVED)(intoTheTrash(archive.folderId))
-    testApp.txManager.withTransaction {
-      testApp.DAO.folder.updateById(archive.folderId, Map(FieldConst.Folder.IS_RECYCLED -> false))
-    }
-
     val tram = imported(externalFolders.getById(archive.persistedId), "2026/tram.png")
     placeOf(tram) shouldBe List("Archive", "2026")
 
-    val second = external(directory("second"), name = "Second")
-    image(Path.of(second.path), "boat.png")
-    val (_, elements) = testContext.offeredExternal(second, "boat.png")
-    testApp.txManager.withTransaction {
-      update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id = ?", second.persistedId)
-      update("DELETE FROM external_folder WHERE id = ?", second.persistedId)
+    def failsOnceRemoved(remove: ExternalFolder => Any): Unit = {
+      val other = external(directory("other"), name = "Other")
+      image(Path.of(other.path), "2026/boat.png")
+      val (opened, elements) = testContext.offeredExternal(other, "2026/boat.png")
+      remove(other)
+      causeOf(testContext.runImport(elements).head) shouldBe an[ExternalFolderClosedException]
+      recorded(opened)("2026/boat.png") shouldBe (ImportOutcome.Failed, Some(E.EXTERNAL_FOLDER_REMOVED), None)
+      allAssets.map(_.id) shouldBe List(tram.id)
     }
-    causeOf(testContext.runImport(elements).head).getMessage shouldBe E.EXTERNAL_FOLDER_REMOVED
-    allAssets.map(_.id) shouldBe List(tram.id)
+    failsOnceRemoved(other => externalFolders.remove(other.persistedId))
+    failsOnceRemoved {
+      other =>
+        testApp.txManager.withTransaction {
+          update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id = ?", other.persistedId)
+          update("DELETE FROM external_folder WHERE id = ?", other.persistedId)
+        }
+    }
   }
 
-  test("A completion waits for the External folder's removal or its owner's demotion under way, and a demotion for it") {
+  test("A completion waits for the demotion of its External folder's owner under way, and a demotion for it") {
 
     /**
      * Setup:
      *
-     * Files of an External folder that have each gone through the pipeline up to their completion, as its top folder is put in
-     * the Trash, which its removal begins with, or as another Admin demotes its owner.
+     * Files of an External folder that have each gone through the pipeline up to their completion, as another Admin demotes its
+     * owner.
      *
      * Assertions:
      *
-     * A completion that comes while the top folder goes waits for that, and then fails as the External folder is removed. One
-     * that comes while the demotion is open waits for it, finds the External folder paused and fails. Each leaves its asset
-     * unfinished. The demotion that comes while a completion is open waits for that: both commit, the asset imported and then the
-     * External folder paused.
+     * A completion that comes while the demotion is open waits for it, finds the External folder paused and fails, which leaves
+     * its asset unfinished. The demotion that comes while a completion is open waits for that: both commit, the asset imported
+     * and then the External folder paused.
      */
     val dir = directory()
     image(dir, "first.png")
@@ -570,21 +566,11 @@ import altitude.core.util.Util
     }
 
     val archive = external(dir)
-    def failsAs(reason: String)(first: => Unit): Unit = {
-      val complete = unfinished(archive, "first.png")
-      intercept[ExternalFolderClosedException](contend(first, complete(): Unit)).getMessage shouldBe reason
-      allAssets.map(_.isPipelineProcessed) shouldBe List(false)
-      library.pruneDanglingAssets()
-    }
-
-    failsAs(E.EXTERNAL_FOLDER_REMOVED) {
-      folders.lockTree()
-      intoTheTrash(archive.folderId)
-    }
-    testApp.txManager.withTransaction {
-      testApp.DAO.folder.updateById(archive.folderId, Map(FieldConst.Folder.IS_RECYCLED -> false))
-    }
-    failsAs(E.EXTERNAL_FOLDER_PAUSED)(demote(actor, admin))
+    val completeFirst = unfinished(archive, "first.png")
+    intercept[ExternalFolderClosedException](contend(demote(actor, admin), completeFirst(): Unit)).getMessage shouldBe
+      E.EXTERNAL_FOLDER_PAUSED
+    allAssets.map(_.isPipelineProcessed) shouldBe List(false)
+    library.pruneDanglingAssets()
 
     val owner = testContext.persistAdmin()
     val other = RequestContext.account.withValue(Some(owner)) {
@@ -608,8 +594,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Its Import is in progress, named after it, into its top folder, with the number of files expected. While it is paused, and
-     * while its top folder is in the Trash, none is opened, and the refusal says which it is. Neither is one for the other
-     * Library's or for an ID of none.
+     * once it was removed, none is opened, and the refusal says which it is. Neither is one for the other Library's or for an ID
+     * of none.
      *
      * Edge cases:
      *
@@ -644,7 +630,7 @@ import altitude.core.util.Util
     testApp.service.externalFolder.pause(archive.persistedId)
     refusedAs(E.EXTERNAL_FOLDER_PAUSED)
     testApp.service.externalFolder.resume(archive.persistedId)
-    intoTheTrash(top.persistedId)
+    testApp.service.externalFolder.remove(archive.persistedId) shouldBe 0
     refusedAs(E.EXTERNAL_FOLDER_REMOVED)
     testContext.imports.map(_.id) shouldBe List(opened.id)
   }
@@ -785,7 +771,7 @@ import altitude.core.util.Util
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
   }
 
-  test("An External asset whose original cannot be read is edited no more, as any asset whose original is missing") {
+  test("An External asset whose original cannot be read is edited no more until it can be, and the Edit it has waits") {
 
     /**
      * Setup:
@@ -794,8 +780,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A save and auto-straighten are refused as for a missing original, the Edit is answered without the original's size, and its
-     * render leaves the asset showing its original. With the directory back, a save is taken, over the original's size, and
+     * A save and auto-straighten are refused as for a missing original, and the Edit is answered without the original's size. Its
+     * render waits, and leaves the Edit as one to render. With the directory back, a save is taken, over the original's size, and
      * rendered.
      */
     val dir = directory()
@@ -814,7 +800,8 @@ import altitude.core.util.Util
     intercept[IllegalOperationException](edits.autoStraighten(tram.persistedId, EditRecipe.Identity)).msg shouldBe
       E.ORIGINAL_MISSING
     edits.get(tram.persistedId).upright shouldBe None
-    testApp.service.editRender.render(tram.persistedId) shouldBe Outcome.Unrenderable(1)
+    testApp.service.editRender.render(tram.persistedId) shouldBe Outcome.Waiting
+    edits.status(tram.persistedId).renderedVersion shouldBe None
 
     Files.move(unmounted, dir)
     edits.save(tram.persistedId, 1, brighter.copy(exposure = 2), admin).upright shouldBe Some((60, 60))

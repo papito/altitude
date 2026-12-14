@@ -280,6 +280,20 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       dao.recycleFacesForAssets(assetIds)
     }
 
+  /**
+   * Deletes the Faces of a live asset, as a purge does those of the assets it deletes, and answers them: each cover moves off
+   * them ([[moveCoversOff]]) and their people lose the asset from their counts. The people keep their rows, for the caller to
+   * give them a Face or to delete those left with none. The Faces' files are to go once the caller's transaction has committed.
+   */
+  def deleteAssetFaces(assetId: String): List[Face] =
+    txManager.withTransaction {
+      moveCoversOff(Set(assetId))
+      recycleFacesForAssets(Set(assetId))
+      val faces = faceDao.getAllAssetFaces(assetId)
+      faceDao.deleteByQuery(new Query().add(FieldConst.Face.ASSET_ID -> assetId)): Unit
+      faces
+    }
+
   def restoreFacesForAssets(assetIds: Set[String]): Unit =
     logger.trace(s"Restoring the faces of assets: ${Util.inBrief(assetIds)}")
 

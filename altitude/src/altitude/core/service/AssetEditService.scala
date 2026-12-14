@@ -4,6 +4,8 @@ import java.util.concurrent.Semaphore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.annotation.tailrec
+
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
 import altitude.core.BusyException
@@ -74,7 +76,8 @@ class AssetEditService(val app: Altitude):
 
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
-   * identity.
+   * identity. Where the original of an External asset is read as another one meanwhile (`LibraryService.completeRefresh`), the
+   * save starts over with the size of that.
    *
    * @throws IllegalOperationException
    *   for an asset that is not a still image, is in the trash, or whose original is missing
@@ -83,18 +86,21 @@ class AssetEditService(val app: Altitude):
    */
   def save(assetId: String, base: Int, recipe: EditRecipe, account: User): EditState =
     // Normalized as a client's is, so the Edit compared, stored and answered is the same one
-    val normalized = EditRecipe.parse(recipe.toJson)
-    val upright = uprightSizeOf(assetId)
+    saveNormalized(assetId, base, EditRecipe.parse(recipe.toJson), account)
 
-    txManager.withTransaction {
+  @tailrec private def saveNormalized(assetId: String, base: Int, normalized: EditRecipe, account: User): EditState =
+    val (read, upright) = uprightSizeOf(assetId)
+
+    val saved = txManager.withTransaction {
       // The saver first, whom the Edit's row references, as an import locks its importer: an account write, which locks the
       // account and then rewrites its assets, waits for this save or is waited for
       app.service.user.lockActor(account.persistedId): Unit
       val (asset, edit) = lockAt(assetId, base, upright)
 
-      if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
+      if asset.checksum != read.checksum then None
+      else if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
         logger.debug(s"Edit of asset [$assetId]: the save is the Edit at version [$base], nothing to save")
-        stateOf(asset, edit, upright = Some(upright))
+        Some(stateOf(asset, edit, upright = Some(upright)))
       else
         val editVersion = base + 1
         val (width, height) = normalized.editedSize(upright._1, upright._2)
@@ -111,7 +117,22 @@ class AssetEditService(val app: Altitude):
           logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
           app.service.editRender.enqueue(assetId)
         }
-        stateOf(asset, dao.get(assetId), upright = Some(upright))
+        Some(stateOf(asset, dao.get(assetId), upright = Some(upright)))
+    }
+    saved match
+      case Some(state) => state
+      case None => saveNormalized(assetId, base, normalized, account)
+
+  /**
+   * Has the asset's Edit, if it has one, be of the original that the asset has now, in the caller's transaction, which holds the
+   * asset's lock: the Edit stays, with the size it gives that original (`upright`, none for one that no Edit can change), and its
+   * edited images are rendered again once the transaction has committed.
+   */
+  private[service] def originalReplaced(assetId: String, upright: Option[(Int, Int)]): Unit =
+    dao.getForUpdate(assetId).foreach {
+      edit =>
+        dao.setToRender(assetId, upright.map((width, height) => edit.recipe.editedSize(width, height))): Unit
+        txManager.afterCommit(app.service.editRender.enqueue(assetId))
     }
 
   /**
@@ -159,10 +180,10 @@ class AssetEditService(val app: Altitude):
    * Read before a save's transaction opens, so reading the original's metadata holds no lock (on SQLite, the one write
    * connection). The save checks editability again under its lock.
    */
-  private def uprightSizeOf(assetId: String): (Int, Int) =
+  private def uprightSizeOf(assetId: String): (Asset, (Int, Int)) =
     val asset = app.service.asset.getById(assetId)
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
-    app.service.asset.uprightSize(asset)
+    (asset, app.service.asset.uprightSize(asset))
 
   /** None for no still image or a missing original: a state's answer can do without it */
   private def uprightSizeIfKnown(asset: Asset): Option[(Int, Int)] =

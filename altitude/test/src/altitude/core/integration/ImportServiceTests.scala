@@ -40,6 +40,8 @@ import altitude.core.ValidationException
 import altitude.core.VideoException
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.Asset
+import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Folder
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
@@ -1246,22 +1248,27 @@ import altitude.core.util.SortKey
   }
 
   /**
-   * On PostgreSQL, two closed Imports of the context account into the folders, and of the Watch folder if given: `low`, of the
-   * lower ID, and `high`. `high`'s row comes first in the table's physical order, so a write that finds the two by one key of
-   * theirs, or by a scan of the table, reaches it first. `low` is the older unless `isHighOlder`.
+   * On PostgreSQL, two closed Imports of the context account into the folders, and of the Watch folder or the External folder if
+   * given: `low`, of the lower ID, and `high`. `high`'s row comes first in the table's physical order, so a write that finds the
+   * two by one key of theirs, or by a scan of the table, reaches it first. `low` is the older unless `isHighOlder`.
    */
   private def closedOutOfIdOrder(
       lowInto: Folder,
       highInto: Folder,
       isHighOlder: Boolean = false,
-      watchFolder: Option[WatchFolder] = None): (Import, Import) = {
+      watchFolder: Option[WatchFolder] = None,
+      externalFolder: Option[ExternalFolder] = None): (Import, Import) = {
     def closed(id: String, into: Folder): Import = {
       val added = testApp.txManager.withTransaction {
         testApp.DAO.imports.add(
           Import(
             id = Some(id),
-            source = if (watchFolder.isDefined) ImportSource.WatchFolder else ImportSource.Upload,
+            source =
+              if (watchFolder.isDefined) ImportSource.WatchFolder
+              else if (externalFolder.isDefined) ImportSource.ExternalFolder
+              else ImportSource.Upload,
             watchFolderId = watchFolder.flatMap(_.id),
+            externalFolderId = externalFolder.flatMap(_.id),
             accountId = RequestContext.getAccount.id,
             destFolderId = into.id
           ))
@@ -1400,6 +1407,45 @@ import altitude.core.util.SortKey
 
     for (anImport <- List(older, newer)) intercept[NotFoundException](stored(anImport))
     for (watchFolder <- List(swept, pruned)) intercept[NotFoundException](watchFolders.getById(watchFolder.persistedId))
+  }
+
+  test("The delete of a removed External folder and a prune that writes its Imports at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports of an External folder, the one of the higher ID first in the table. The External folder
+     * was removed and has no asset left. A third transaction holds the Import of the lower ID while a prune of both starts and
+     * waits on it; then the rows of the External folder are deleted, which waits; then the Import is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails. The External folder, its top folder and the Imports are gone.
+     *
+     * Edge cases:
+     *
+     * A delete that let its key clear the Imports in the order it finds them would deadlock with the prune, as a Watch folder's
+     * removal would.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val externalFolders = testApp.service.externalFolder
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-imports")
+    try {
+      val archive = externalFolders.add(ExternalFolderSpec("Archive", directory.toString))
+      val top = testApp.service.folder.getById(archive.folderId)
+      val (older, newer) = closedOutOfIdOrder(lowInto = top, highInto = top, externalFolder = Some(archive))
+      testApp.txManager.withTransaction {
+        testApp.DAO.externalFolder.setRemoved(archive.persistedId) shouldBe 1
+        testApp.service.folder.recycleExternal(archive.persistedId)
+      }
+
+      whileHoldingRow(older)(() => pruneByAge(), () => externalFolders.finishRemovals())
+
+      for (anImport <- List(older, newer)) intercept[NotFoundException](stored(anImport))
+      testApp.txManager.asReadOnly(testApp.DAO.externalFolder.removed()) shouldBe empty
+      intercept[NotFoundException](testApp.service.folder.getById(top.persistedId))
+    } finally Files.delete(directory)
   }
 
   test("A sweep of spent folders and a prune that reach the same closed Imports at once both commit") {

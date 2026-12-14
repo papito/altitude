@@ -9,6 +9,8 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.jdk.CollectionConverters.*
+
 import altitude.core.Const
 import altitude.core.service.scan.DirectoryWalk
 import altitude.core.service.scan.DirectoryWalk.Walked
@@ -92,6 +94,40 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
+  test("A file says which volume it is on, where one is mounted in the directory") {
+
+    /**
+     * Setup:
+     *
+     * A directory on a device with "usb", on another one, as a volume mounted there is. In it are "usb/sub", on that one too, and
+     * "usb/card", on a third. "local" is on the directory's own, and nothing can be said of the device of "unknown". The devices
+     * are the test's own, since no test can mount a volume everywhere.
+     *
+     * Assertions:
+     *
+     * A file at the top, of "local" and of "unknown" is on the directory's own volume. Those of "usb" and "usb/sub" are on the
+     * one mounted at "usb", and that of "usb/card" on the one mounted there. A path at which nothing is says the same of itself.
+     *
+     * Edge cases:
+     *
+     * Where the system tells no device at all, as Windows does, every file is on the directory's own.
+     */
+    withDirectory {
+      dir =>
+        val paths = List("a.png", "local/a.png", "unknown/a.png", "usb/a.png", "usb/card/a.png", "usb/sub/a.png")
+        paths.foreach(file(dir, _))
+        val devices = Map("" -> 1L, "local" -> 1L, "usb" -> 2L, "usb/sub" -> 2L, "usb/card" -> 3L)
+        def nameOf(directory: Path) = dir.relativize(directory).iterator.asScala.mkString("/")
+        val walked = DirectoryWalk.walk(dir, OwnDirectories(Nil), device = directory => devices.get(nameOf(directory)))
+
+        walked.files.map(_.volume) shouldBe List(None, None, None, Some("usb"), Some("usb/card"), Some("usb"))
+        List("gone.png", "local/gone.png", "usb/Trips/gone.png", "usb/card/gone.png").map(walked.volumeOf) shouldBe
+          List(None, None, Some("usb"), Some("usb/card"))
+        DirectoryWalk.walk(dir, OwnDirectories(Nil), device = _ => None).files.map(_.volume).distinct shouldBe List(None)
+        walk(dir).files.map(_.volume).distinct shouldBe List(None)
+    }
+  }
+
   test("A path at or below a symbolic link is not gone, as the link is not followed") {
 
     /**
@@ -158,6 +194,75 @@ import altitude.core.service.scan.OwnDirectories
           walked.problem shouldBe Some(R.DIRECTORY_UNREADABLE.format(locked))
           walked.fullProblem shouldBe Some(R.DIRECTORIES_UNREADABLE.format(2, locked))
         } finally List(locked, named).foreach(Files.setPosixFilePermissions(_, PosixFilePermissions.fromString("rwxr-xr-x")))
+    }
+  }
+
+  test("A directory that the server may not look into is told, and by its look when something came into it") {
+
+    /**
+     * Setup:
+     *
+     * A directory with three others: "open"; "locked", which the server may not list; and "named", whose names the server may
+     * list but nothing more. It is walked twice, and again once a file was moved into "locked" and one into "named".
+     *
+     * Assertions:
+     *
+     * "locked" and "named" are closed, each with the look it had, until a file came into it: then it has another one.
+     */
+    assume(posixPermissions)
+    withDirectory {
+      dir =>
+        List("open/1.png", "open/2.png", "locked/photo.png", "named/photo.png").foreach(file(dir, _))
+        val List(locked, named) = List("locked", "named").map(dir.resolve): @unchecked
+        def set(directory: Path, permissions: String): Unit =
+          Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString(permissions)): Unit
+        def close(): Unit = { set(locked, "---------"); set(named, "r--r--r--") }
+        def open(): Unit = List(locked, named).foreach(set(_, "rwxr-xr-x"))
+        try {
+          close()
+          assume(!Files.isReadable(locked))
+          val closed = walk(dir).closed
+          closed.keySet shouldBe Set("locked", "named")
+          walk(dir).closed shouldBe closed
+
+          set(locked, "-wx------")
+          Files.move(dir.resolve("open/1.png"), locked.resolve("1.png"))
+          set(named, "rwxr-xr-x")
+          Files.move(dir.resolve("open/2.png"), named.resolve("2.png"))
+          close()
+          val after = walk(dir).closed
+          after.keySet shouldBe closed.keySet
+          after.keySet.filter(name => after(name) == closed(name)) shouldBe Set.empty
+
+          open()
+          walk(dir).closed shouldBe Map.empty
+        } finally open()
+    }
+  }
+
+  test("What a symbolic link or an empty file stands for is covered, with all that was below it") {
+
+    /**
+     * Setup:
+     *
+     * A directory with a symbolic link "Trips" to one elsewhere, an empty file and a file.
+     *
+     * Assertions:
+     *
+     * What was at the link, below it or at the empty file is covered. The file is not, and neither is a path where nothing is.
+     */
+    withDirectory {
+      dir =>
+        val shown = Files.createDirectories(dir.resolve("shown"))
+        file(dir, "elsewhere/moved.png")
+        file(shown, "empty.png", bytes = 0)
+        file(shown, "photo.png")
+        try Files.createSymbolicLink(shown.resolve("Trips"), dir.resolve("elsewhere")): Unit
+        catch { case _: java.io.IOException => cancel("This system makes no symbolic links") }
+
+        val walked = walk(shown)
+        List("Trips", "Trips/moved.png", "Trips/Lisbon/tram.png", "empty.png", "photo.png", "gone.png")
+          .filter(walked.isCovered) shouldBe List("Trips", "Trips/moved.png", "Trips/Lisbon/tram.png", "empty.png")
     }
   }
 

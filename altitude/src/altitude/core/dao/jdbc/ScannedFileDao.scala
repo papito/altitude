@@ -8,7 +8,7 @@ import altitude.core.models.ScannedFile
 import altitude.core.util.ServerPath
 
 object ScannedFileDao:
-  // How many rows one statement inserts: 7 values a row, well within what either engine binds
+  // How many rows one statement inserts: 9 values a row at most, well within what either engine binds
   private val CHUNK = 500
 
 /** The statements every kind of scanned directory's files share, written once over the table of each */
@@ -20,6 +20,9 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
 
   /** The column of when a scan saw the file as it is remembered, which a file found changed or for the first time is stamped in */
   protected def seenColumn: String
+
+  /** The columns that a file of the kind has beside the shared ones as a scan first finds it, each with its value */
+  protected def ownColumns: List[(String, File => Any)] = Nil
 
   /** What else a file found changed becomes, its state with it, as SQL assignments that bind no value */
   protected def changedFile: String
@@ -53,33 +56,28 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
     }: Unit
     memory.result()
 
-  // A new file is `seen` and never tried, by the columns' defaults; several rows a statement, since a first scan may find many
+  // A new file is `seen` and never tried, by the columns' defaults; several rows a statement, since a first scan may find many.
+  // The row is stamped as the file is, so that what the same scan stamps otherwise compares with it
   override def addAll(files: Seq[File], seenAt: OffsetDateTime): Unit =
     // A scan skips such a file (`DirectoryWalk.walk`); PostgreSQL's index would refuse the whole statement
     require(!files.exists(file => ServerPath.isTooLong(file.relPath)), "A file path too long for the memory")
     files.grouped(ScannedFileDao.CHUNK).foreach {
       chunk =>
-        val sql = s"""
-          INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, $directoryColumn, ${C.REL_PATH}, ${C.SIZE_BYTES},
-                                  ${C.MODIFIED_AT}, $seenColumn)
-               VALUES ${chunk.map(_ => "(?, ?, ?, ?, ?, ?, ?)").mkString(", ")}
-        """
-
         val seen = nativeUtcTimestamp(seenAt)
-        addRecord(
-          sql,
-          chunk.toList.flatMap {
-            file =>
-              List(
-                file.id.getOrElse(BaseDao.genId),
-                repositoryId,
-                file.directoryId,
-                file.relPath,
-                file.sizeBytes,
-                file.modifiedAt,
-                seen)
-          }
-        )
+        val columns = List[(String, File => Any)](
+          FieldConst.ID -> (_.id.getOrElse(BaseDao.genId)),
+          FieldConst.REPO_ID -> (_ => repositoryId),
+          directoryColumn -> (_.directoryId),
+          C.REL_PATH -> (_.relPath),
+          C.SIZE_BYTES -> (_.sizeBytes),
+          C.MODIFIED_AT -> (_.modifiedAt),
+          seenColumn -> (_ => seen),
+          FieldConst.CREATED_AT -> (_ => seen)
+        ) ::: ownColumns
+        val row = columns.map(_ => "?").mkString("(", ", ", ")")
+        val sql = s"INSERT INTO $tableName (${columns.map(_._1).mkString(", ")}) VALUES ${chunk.map(_ => row).mkString(", ")}"
+
+        addRecord(sql, chunk.toList.flatMap(file => columns.map(_._2(file))))
     }
 
   override def changed(directoryId: String, files: Seq[File], seenAt: OffsetDateTime): Unit =

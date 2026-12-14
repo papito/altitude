@@ -63,11 +63,21 @@ trait ServerDirectories extends IntegrationTestCore {
     try
       testApp.txManager.withTransaction {
         update("DELETE FROM import_watch_folder")
-        update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
-        update("UPDATE asset SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
-        update("DELETE FROM external_folder")
+        forgetExternalFolders()
       }
     finally super.afterEach()
+
+  /**
+   * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own. The rows are
+   * written before those of the folders, as the app takes them in deleting one that was removed (**Lock order** in
+   * `altitude/AGENTS.md`): a test that removes one may leave the purge queue about to do that.
+   */
+  protected def forgetExternalFolders(): Unit = testApp.txManager.withTransaction {
+    update("UPDATE external_folder SET is_paused = is_paused")
+    update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
+    update("UPDATE asset SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
+    update("DELETE FROM external_folder")
+  }
 
   /** A fresh, empty directory under the suite's temporary directory */
   protected def directory(prefix: String = "directory"): Path = Files.createTempDirectory(tempRoot, prefix).toRealPath()

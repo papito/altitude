@@ -38,8 +38,9 @@ leaves the detections behind.
 
 Whatever a stage throws for one asset drops that asset and the queue goes on; a `DuplicateException` (see **Storage**)
 rolls back that asset's faces and is reported as `SamePersonDetectedTwiceException`. Each Face's files are written as it
-is stored, inside that transaction, and a rollback deletes the files already written (`withFaceFiles`), so a Face in the
-database always has its files and a rolled-back one leaves none.
+is stored, inside that transaction, and its failure deletes the files already written, wherever in it that comes: the
+Faces may be stored by then and the caller's transaction go on, as the completion of a refresh does (`withFaceFiles`,
+`TransactionManager.afterRollback`). So a Face in the database always has its files and a rolled-back one leaves none.
 
 `withFaceVector` (`transactions/TransactionManager.scala`) wraps every read or write that touches the `features`
 column. On SQLite every connection, as it is opened, loads the `sqlite-vector` extension and runs `vector_init('face',
@@ -212,6 +213,21 @@ queue again, so the cover's key (below) never drops a cover without a repick. An
 cut off (pruned at startup), is undone (`LibraryService.discardImport`): a cover on one of its faces moves off it as on
 purge, the assets it added to the counts are given back, its faces and their files go, and a person it started, left with
 no face, is deleted. Moving a live asset into a folder, or sorting it out of triage, does not touch the counts.
+
+An External asset whose file was rewritten is refreshed (**A file that was rewritten** in
+[altitude/AGENTS.md](../altitude/AGENTS.md)). Where a still image has the same picture, as where a program wrote its tags,
+every Face stays as it is, with its person, their name, the corrections made, the cover and its files. Where the picture is another one, and for a Video always, the Faces are detected again
+and take the place of the ones there were, in the transaction of the refresh (`FaceRecognitionService.replaceFaces`):
+
+- The new detections are matched while the former Faces are still there to vote. So a person who is in the picture still has
+  the new Face, though they are on no other asset, and a Face that was given to somebody by hand, or whose person was named,
+  votes for them. Nothing else of a correction is kept: a Face that a user removed is found again, as by a new import.
+- The former Faces then go as a purged asset's do: covers move off them, the people lose the asset from their counts, the
+  rows are deleted, and after the commit their files. The new ones are stored as an import's are, under new IDs, so no URL of
+  a Face's image ever names another image. An unnamed person left with no Face goes, and a named one stays with none.
+- The people of the former Faces and those that the vote gives a new one to are locked at once, in ID order. A correction that
+  moved or removed one of the former Faces while the search ran has changed the candidates, so every detection is searched and
+  voted again once the locks show it. One that comes later finds its Face gone.
 
 A person with no cover, no Face of theirs being left to be one, shows a placeholder in its place (`.no-cover`, `fa-user`)
 in the People tab, the results title and the merge modal. `person.cover_face_id` references `face (id)` with
@@ -476,6 +492,9 @@ own detections in the vote, a stored Face's checksum against the SHA-256 of its
 stored crop, the same crop twice in one asset, and the Video rules on clips synthesized by [TestVideos](../altitude/test/src/altitude/test/TestVideos.scala);
 [FaceClusteringTests](../altitude/test/src/altitude/core/unit/FaceClusteringTests.scala) covers the pure clustering and
 [FaceVoteTests](../altitude/test/src/altitude/core/unit/FaceVoteTests.scala) the pure vote (`assign`, `vote`);
+[ExternalFolderRefreshTests](../altitude/test/src/altitude/core/integration/ExternalFolderRefreshTests.scala) covers the
+Faces that a refresh keeps and those it replaces, with their people, covers and files, and its turns with a correction, a
+recycle of another asset of the person and a removal (PostgreSQL);
 [FaceCorrectionTests](../altitude/test/src/altitude/core/integration/FaceCorrectionTests.scala) covers Remove and
 Change on both engines, their four races included (`contend`: two moves of one Person's Faces on an asset, a move of a Face
 a concurrent request removed, two moves to one new name, and a recycle of an asset during a removal of a Face on it), the

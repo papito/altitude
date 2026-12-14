@@ -15,6 +15,8 @@ import org.mindrot.jbcrypt.BCrypt
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import altitude.core.Const
+
 object Util:
 
   /**
@@ -31,6 +33,9 @@ object Util:
 
   /** The instant a model's `LocalDateTime` of an instant column stands for: its UTC wall clock, on both engines */
   def instantOf(utc: LocalDateTime): Instant = utc.toInstant(ZoneOffset.UTC)
+
+  /** The instant as a model holds one, which [[instantOf]] reads back */
+  def utcClockOf(instant: Instant): LocalDateTime = LocalDateTime.ofInstant(instant, ZoneOffset.UTC)
 
   /**
    * A model's instant as the server zone's wall clock: the zone a Date Imported range cuts its days in
@@ -172,6 +177,9 @@ object Util:
         else escaped ++= String(Character.toChars(codePoint))
     }
     escaped.take(maxLength).toString
+
+  /** A failure as a log line has it: its message may name a file as the disk does */
+  def printable(failure: Throwable): String = printable(failure.toString, Const.ScannedDirectory.MAX_PATH_BYTES)
 
   def randomStr(size: Int = 10): String = scala.util.Random.alphanumeric.take(size).mkString
 

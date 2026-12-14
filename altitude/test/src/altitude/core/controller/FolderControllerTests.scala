@@ -9,6 +9,7 @@ import altitude.core.Const
 import altitude.core.models.AccountType
 import altitude.core.models.Folder
 import altitude.core.models.Permissions
+import altitude.core.util.Util
 
 @DoNotDiscover class FolderControllerTests extends ControllerTestCore {
 
@@ -136,15 +137,17 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A Library with three External folders: Archive, whose directory is available, with 2026 in it and Lisbon in that; Backup,
-     * whose directory a scan found gone; and Camera, paused because its owner is no Admin any more. Beside them Trips, a folder
-     * of the Library's own, and an Admin, a User with no Permission and a Guest of the Library, logged in.
+     * A Library with four External folders: Archive, whose directory is available, with 2026 in it and Lisbon in that; Backup,
+     * whose directory a scan found gone; Camera, paused because its owner is no Admin any more; and Drive, on a Removal hold.
+     * Beside them Trips, a folder of the Library's own, and an Admin, a User with no Permission and a Guest of the Library,
+     * logged in.
      *
      * Assertions:
      *
-     * The folder tree API answers each of the three alike. Archive, 2026 and Lisbon name Archive's External folder, Backup and
-     * Camera each its own, and the root and Trips none. The top folders alone have a status: available, unavailable and paused.
-     * Neither the path of a directory, nor the reason of a status, nor the owner's ID is anywhere in the answer.
+     * The folder tree API answers each of the three alike. Archive, 2026 and Lisbon name Archive's External folder, Backup,
+     * Camera and Drive each its own, and the root and Trips none. The top folders alone have a status: available, unavailable,
+     * paused and on hold. Neither the path of a directory, nor the reason of a status, nor the owner's ID is anywhere in the
+     * answer.
      *
      * Edge cases:
      *
@@ -152,13 +155,15 @@ import altitude.core.models.Permissions
      */
     val library = testContext.persistRepository()
     val folders = testApp.service.folder
-    val List(archive, backup, camera) = List("Archive", "Backup", "Camera").map(addExternalFolder): @unchecked
+    val all = List("Archive", "Backup", "Camera", "Drive").map(addExternalFolder)
+    val List(archive, backup, camera, drive) = all: @unchecked
     folders.ensurePath(archive.folderId, Seq("2026", "Lisbon"), archive.id)
     folders.add("Trips")
     val reasons = List(Const.ScannedDirectory.PATH_MISSING, Const.ScannedDirectory.OWNER_DEMOTED)
     testApp.txManager.withTransaction {
       testApp.DAO.externalFolder.setStatusReason(backup.persistedId, backup.path, Some(reasons.head)) shouldBe 1
       testApp.DAO.externalFolder.setPaused(camera.persistedId, isPaused = true, Some(reasons.last)) shouldBe 1
+      testApp.DAO.externalFolder.setHeld(drive.persistedId, Some(Util.utcNow)) shouldBe 1
     }
 
     /** Each folder of the tree by its path, with the External folder it names and its status */
@@ -187,10 +192,10 @@ import altitude.core.models.Permissions
             "/Archive/2026/Lisbon" -> (archive.id, None),
             "/Backup" -> (backup.id, Some("unavailable")),
             "/Camera" -> (camera.id, Some("paused")),
+            "/Drive" -> (drive.id, Some("on_hold")),
             "/Trips" -> (None, None)
           )
-          val unsaid =
-            reasons ::: archive.accountId :: List(archive, backup, camera).map(_.path).map(Path.of(_).getFileName.toString)
+          val unsaid = reasons ::: archive.accountId :: all.map(_.path).map(Path.of(_).getFileName.toString)
           unsaid.foreach(answer should not include _)
         }
     }

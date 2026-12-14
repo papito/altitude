@@ -1016,7 +1016,7 @@ It renders in full instead when the answer differs from the one the tree was ren
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it, or the status of
 an External folder changed. So a sort needs no reload of its own, and every other mutation patches counts alone.
 A folder of an External folder names it in the tree JSON (`externalFolderId`), and its top folder has its status there
-(`externalFolderStatus`: `available`, `scanning`, `paused` or `unavailable`; **External folders** in `altitude/AGENTS.md`). No row
+(`externalFolderStatus`: `available`, `scanning`, `paused`, `unavailable` or `on_hold`; **External folders** in `altitude/AGENTS.md`). No row
 shows either yet.
 Assets also come with no mutation of the page's own: by a Watch folder, or from another tab or account. So results that
 land for a folder with something found while its row counts nothing ask for the counts too (`recountIfEmpty`, called by
@@ -1877,7 +1877,7 @@ mechanics: `infinite-scroll.js`, `page-window.js` and `lazy-images.js`, bound by
   because no visible control is behind the request.
 - Only a first page's thumbnails (`isContinuousScroll` false in `htmx/result_cell`) carry `src` as well as `data-src`,
   so the first viewport paints before any script runs. Lazy images release an image more than a viewport away. Coming
-  back is a cache hit, because the content route sends `immutable` caching.
+  back is a cache hit, because the content route sends `immutable` caching for a Preview, by the URL that the page built.
 - The page window folds the top page into a `.page-spacer` past `MAX_LOADED_CELLS`, reloads a spacer as a continuation,
   and drops the bottom page. Its scroll pane is `#mapPanelContent` for the panel's grid, else `#content`.
   `page-window.js` imports `infinite-scroll.js`, never the reverse (eslint forbids import cycles). A scrollbar jump can
@@ -3756,7 +3756,7 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the Move to menu, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |
 | `static/js/common/context-menu-markup.js`, `views/includes/menu_ctrl.scala.html` | The two builders of the same menu markup, kept in step: `buildContextMenuCtrl` for the ⋯ menus of the rows the client renders (folder, album, Location), `menu_ctrl` for the menus the server renders (an account card's and a Watch folder card's ⋯, the Batch ops' Move to menu). The JS module also builds the Add and dialog triggers, and every choice menu from its server-rendered host (`buildChoiceMenuCtrl`); see **Context menus** |
 | `static/js/search-results/click-suppression.js` | The one way a drag swallows the click its release fires: `suppressNextClick()` (an asset drag, a box gesture) or `suppressClickAfterRelease()`, armed at drag start (a Person, a folder), not in `end`, because with inertia a flick's `end` fires after the click. A new drag source uses it |
-| `static/js/common/content-urls.js` | The one place the client builds an asset's content URLs (`previewUrl`, `displayUrl`, `originalUrl`; the server's twin is `Urls.Content`) and repoints an image at a new Preview (`repointImage`). An edited image's URL carries its revision (`?v=<rev>`) as its cache key (**Edited images and caching** in `altitude/AGENTS.md`) |
+| `static/js/common/content-urls.js` | The one place the client builds an asset's content URLs (`previewUrl`, `displayUrl`, `originalUrl`; the server's twin is `Urls.Content`) and repoints an image at a new Preview (`repointImage`). An edited image's URL carries its revision (`?v=<rev>`) as its cache key (**Edited images and caching** in `altitude/AGENTS.md`), and an External asset's original and unedited Preview the key of their content (`?c=<key>`), as its file may be rewritten under the one ID (**Serving** under **Video** there). The server gives the key with the asset, and whoever builds one of these URLs hands it on: a cell's image has it as `data-content-key`, Asset detail as `contentKey`, a map cell as `contentKey`. It is absent for any other asset |
 | `views/includes/html_common.scala.html` | Besides the snackbar and the four dialog hosts (**Modals**), Asset detail's toolbar: the title with its "Edited" badge and the toggles (Edit for a holder of Edit images, Show original, Detail panel, Face highlights, fullscreen). The fragment swaps in below it |
 | `views/htmx/view_image_detail_modal.scala.html` | Asset detail's fragment for every media type, a Video included (**Detail navigation**); its data attributes are under **DOM Addressing Convention** |
 

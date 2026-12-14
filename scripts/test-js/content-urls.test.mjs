@@ -1,6 +1,6 @@
 /**
  * The content URLs the client builds (`altitude/static/js/common/content-urls.js`), which must
- * match the server's `Urls.Content.preview` and content route, and the repointing of a grid cell's image
+ * match the server's `Urls.Content.preview`, `Urls.Content.original` and content route, and the repointing of a grid cell's image
  * at a new Preview after a render. Run by `make test-js`.
  */
 import { test } from "node:test"
@@ -38,6 +38,32 @@ test("the Display image is named by its revision, the original by nothing", () =
         `/content/r/${repo}/display/${asset}?v=2`,
     )
     assert.equal(originalUrl(repo, asset), `/content/r/${repo}/file/${asset}`)
+})
+
+test("an External asset's original and unedited Preview carry the key of their content, an edited image its revision alone", () => {
+    const key = "0f3a5c7e9b1d2f46"
+    assert.equal(
+        previewUrl(repo, asset, 0, key),
+        `/content/r/${repo}/preview/${asset}?c=${key}`,
+    )
+    assert.equal(
+        previewUrl(repo, asset, 3, key),
+        `/content/r/${repo}/preview/${asset}?v=3`,
+    )
+    assert.equal(
+        originalUrl(repo, asset, key),
+        `/content/r/${repo}/file/${asset}?c=${key}`,
+    )
+    for (const none of [null, undefined]) {
+        assert.equal(
+            previewUrl(repo, asset, 0, none),
+            `/content/r/${repo}/preview/${asset}`,
+        )
+        assert.equal(
+            originalUrl(repo, asset, none),
+            `/content/r/${repo}/file/${asset}`,
+        )
+    }
 })
 
 /** A stand-in for a cell's `<img>`: its `src` attribute, its `data-src` and the `src` property's writes */

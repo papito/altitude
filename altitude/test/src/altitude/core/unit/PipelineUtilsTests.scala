@@ -117,7 +117,8 @@ import altitude.core.util.Sha256
         sizeBytes = Files.size(file),
         folderId = ""
       )
-      val source = ImportOrigin.Source.External("external-folder", "a.png", file, Files.size(file), modifiedAt)
+      val source =
+        ImportOrigin.Source.External("external-folder", file.getParent.toString, "a.png", file, Files.size(file), modifiedAt)
       val external = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file", source = source)))
       val staged = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file")))
 

@@ -71,11 +71,18 @@ object Urls:
 
     /**
      * An asset's Preview: the edited one (`?v=<editRev>`, which a new render changes) for an edited asset, the original's
-     * otherwise. Curation uses the original's ([[item]]): it judges captures, not edits.
+     * otherwise. That of an External asset, whose file may be rewritten, carries its content's key (`?c=`, `Asset.contentKey`).
+     * Curation uses the original's ([[item]]): it judges captures, not edits, and shows no External asset.
      */
     def preview(asset: Asset): String =
-      val url = item(Const.DataStore.PREVIEW, asset.persistedId)
-      if asset.editRev > 0 then withQuery(url, "v" -> asset.editRev.toString) else url
+      if asset.editRev > 0 then withQuery(item(Const.DataStore.PREVIEW, asset.persistedId), "v" -> asset.editRev.toString)
+      else keyed(Const.DataStore.PREVIEW, asset)
+
+    /** An asset's original, an External asset's with its content's key: a page that shows it again then asks for what it is now */
+    def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset)
+
+    private def keyed(dataType: String, asset: Asset): String =
+      withQuery(item(dataType, asset.persistedId), asset.contentKey.map("c" -> _).toList*)
 
   object Account:
     val infoDialog: InLibrary = InLibrary("/htmx/account/r/:repoId/dialogs/info")

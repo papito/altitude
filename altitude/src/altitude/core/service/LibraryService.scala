@@ -27,6 +27,7 @@ import altitude.core.util.BoundingBox
 import altitude.core.util.GroupedSearchResult
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
+import altitude.core.util.RelPath
 import altitude.core.util.SearchCursor
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchResult
@@ -46,6 +47,16 @@ object LibraryService:
   // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
   private val COMPLETION_ATTEMPTS = 3
 
+  /** The names that folders have for directories of these names */
+  private def mirroredNames(directories: Seq[String]): List[String] =
+    directories.map(Util.withControlCharactersReplaced).toList
+
+  /**
+   * The folders that mirror the directories, each by the names on the way to it, with every one above them, which may have no
+   * file of its own
+   */
+  def mirrored(directories: Set[List[String]]): Set[List[String]] = directories.flatMap(mirroredNames(_).inits)
+
 class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
@@ -64,14 +75,23 @@ class LibraryService(val app: Altitude):
    * and the context account as owner. The file is only read; a staged one is the pipeline's from here.
    */
   def fileToAsset(fileName: String, file: Path): AssetWithData =
+    assetOf(
+      fileName,
+      file,
+      checksum = Sha256.hex(file),
+      assetType = app.service.metadataExtractor.detectAssetType(file),
+      sizeBytes = Files.size(file))
+
+  /** [[fileToAsset]] of a file that was read before, by what it had then */
+  def assetOf(fileName: String, file: Path, checksum: String, assetType: AssetType, sizeBytes: Long): AssetWithData =
     val importer = RequestContext.getAccount
     val asset = Asset(
       ownerUserId = importer.persistedId,
       originalOwner = AccountSnapshot.of(importer),
       fileName = fileName,
-      checksum = Sha256.hex(file),
-      assetType = app.service.metadataExtractor.detectAssetType(file),
-      sizeBytes = Files.size(file),
+      checksum = checksum,
+      assetType = assetType,
+      sizeBytes = sizeBytes,
       isTriaged = true,
       folderId = ""
     )
@@ -119,8 +139,8 @@ class LibraryService(val app: Altitude):
    *
    * A file of an External folder is sorted into the folder that mirrors its directory, which its asset and the folder then say
    * they are in, and is remembered as the asset's original. It fails when it changed while it was read (`FileChangedException`),
-   * which is asked before the transaction, so that none waits for a slow directory; and when the External folder was paused or
-   * removed meanwhile (`ExternalFolderClosedException`).
+   * which is asked before the transaction, so that none waits for a slow directory; and when the External folder was paused,
+   * removed or led to another directory meanwhile (`ExternalFolderClosedException`).
    */
   def completeImport(asset: Asset, origin: Option[ImportOrigin] = None): Asset =
     val external = origin.flatMap(_.external)
@@ -135,7 +155,7 @@ class LibraryService(val app: Altitude):
       // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds
       val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(asset.ownerUserId)
       val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = owner))
-      external.foreach(file => app.service.externalFolder.requireOpen(file.externalFolderId))
+      external.foreach(app.service.externalFolder.requireOpenFor)
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath, external.map(_.externalFolderId))
@@ -156,7 +176,7 @@ class LibraryService(val app: Altitude):
    * it is read (`ImportService.externalInTheWay`), so one that fails here had the name taken while it was imported.
    */
   private def sortInto(asset: Asset, destination: Folder, folderPath: Seq[String], externalFolderId: Option[String]): Asset =
-    val names = folderPath.map(Util.withControlCharactersReplaced)
+    val names = LibraryService.mirroredNames(folderPath)
     val folder =
       try app.service.folder.ensurePath(destination.persistedId, names, externalFolderId)
       catch
@@ -175,6 +195,48 @@ class LibraryService(val app: Altitude):
   /** The failure of a completion whose folder cannot be created, for the reason given */
   private def uncreatable(reason: String) =
     ImportDestinationException(altitude.core.Const.Msg.Err.DESTINATION_FOLDER_NAME.format(reason))
+
+  /**
+   * The last stage of a refresh, in one transaction: has the External asset whose original was rewritten be what an import would
+   * make of the file as it is now. The asset stays the one it is, and only what is read off a file is written anew
+   * (`AssetDao.setOfFile`), with its Preview, its bytes in the stats, its edited images, which are rendered again, and its Faces,
+   * unless the file has the same picture (`AssetRefresh`). What a user has given it stays: its albums, Locations, metadata values
+   * and Edit. So does its Search document, which holds nothing of the file but its name. In the same transaction the file is
+   * remembered as of the content it has (`ExternalFolderService.setRefreshed`).
+   *
+   * It is a drop that changes nothing where the file changed or went since it was read (`FileChangedException`) or the asset did;
+   * where the External folder takes no more files (`ExternalFolderClosedException`); and where another asset of the Library has
+   * come to have the content (`DuplicateException`).
+   *
+   * The Preview was made before (`AssetService.stagePreview`) and is moved into its place as the last thing before the commit. So
+   * that a commit which then fails, or a server that stops in between, leaves no Preview of another content than the asset's, the
+   * file is marked before (`ExternalFolderService.refreshBegins`): a scan then refreshes the asset whatever the file has.
+   *
+   * The locks are those of a library operation (**Lock order**): the tree's turn, the asset, the stats, then the people.
+   */
+  def completeRefresh(dataAsset: AssetWithData): Asset =
+    val file = dataAsset.refresh.map(_.file).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
+    val fresh = dataAsset.asset
+    val assetId = fresh.persistedId
+    app.service.externalFolder.requireAsRead(file)
+    val upright = Option.when(fresh.isStillImage)(app.service.asset.uprightSize(dataAsset))
+    app.service.externalFolder.refreshBegins(file, fresh)
+
+    txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", LibraryService.COMPLETION_ATTEMPTS) {
+      app.service.externalFolder.requireOpenFor(file)
+      val stored = app.DAO.asset.lockCompleted(Set(assetId)).find(!_.isRecycled).getOrElse(throw FileChangedException())
+      val refreshed = app.service.asset.setOfFile(fresh)
+      app.service.stats.transition(before = List(stored), after = List(stored.copy(sizeBytes = fresh.sizeBytes)))
+      dataAsset.detectedFaces.foreach {
+        detected =>
+          val former = app.service.faceRecognition.replaceFaces(refreshed, detected)
+          txManager.afterCommit(app.service.person.purgeFaceFiles(former))
+      }
+      app.service.assetEdit.originalReplaced(assetId, upright)
+      app.service.externalFolder.setRefreshed(file, fresh)
+      app.service.fileStore.publishPreview(assetId)
+      refreshed
+    }
 
   /**
    * Undoes what an asset's import wrote, for an asset the pipeline dropped or a crash cut off; nothing for one never persisted or
@@ -639,26 +701,34 @@ class LibraryService(val app: Altitude):
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
       logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable")
-
-      if assetsToRecycle.isEmpty then RecycleResult(Set.empty, Memberships(), None)
-      else
-        // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
-        val recycledAt = Util.utcNow
-        app.service.asset.setRecycled(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt))
-
-        // Only the assets not already in the recycle bin are counted and lose their faces
-        app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
-
-        val recycledIds = assetsToRecycle.map(_.persistedId).toSet
-        app.service.person.recycleFacesForAssets(recycledIds)
-
-        // Albums and Locations only point at assets; a recycled asset leaves every one of them and a restore does not bring
-        // it back. What it left is read first, for a Curation Undo to put back
-        val memberships = membershipsOf(recycledIds)
-        app.service.album.removeAssetsFromAllAlbums(recycledIds)
-        app.service.location.removeAssetsFromAllLocations(recycledIds)
-        RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
+      recycleLocked(assetsToRecycle)(membershipsOf)
     }
+
+  /** Recycles live assets whose rows the caller's transaction has locked, whoever may; `membershipsOf` as in [[recycle]] */
+  private def recycleLocked(assets: List[Asset])(membershipsOf: Set[String] => Memberships): RecycleResult =
+    if assets.isEmpty then RecycleResult(Set.empty, Memberships(), None)
+    else
+      // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
+      val recycledAt = Util.utcNow
+      val recycledIds = assets.map(_.persistedId).toSet
+      app.service.asset.setRecycled(recycledIds, Some(recycledAt))
+
+      // Only the assets not already in the recycle bin are counted and lose their faces
+      app.service.stats.transition(before = assets, after = assets.map(_.copy(isRecycled = true)))
+      val memberships = leaveEverything(recycledIds)(membershipsOf)
+      RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
+
+  /**
+   * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
+   * alone: their Faces leave the counts of their people, and the assets every album and Location. These only point at assets, and
+   * a restore does not bring one back there, so what it left is read first (`membershipsOf`), for a Curation Undo to put back
+   */
+  private def leaveEverything(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): Memberships =
+    app.service.person.recycleFacesForAssets(assetIds)
+    val memberships = membershipsOf(assetIds)
+    app.service.album.removeAssetsFromAllAlbums(assetIds)
+    app.service.location.removeAssetsFromAllLocations(assetIds)
+    memberships
 
   /**
    * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled. No Undo
@@ -747,6 +817,72 @@ class LibraryService(val app: Altitude):
     assets
 
   /**
+   * Removes External assets for good, whose files are gone from their External folder's directory or whose External folder is
+   * removed, and answers how many. They are recycled and marked for purging in one transaction, so none is ever in the Trash to
+   * be restored, and are handed to the purge queue once that has committed; a server that stops between the two queues them at
+   * its next start ([[requeuePurgePending]]). No Permission is asked: no account acts, or an Admin whom the route has checked.
+   * The folders they leave empty go to the Trash (`FolderService.recycleEmptied`).
+   *
+   * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so the
+   * rows are written once for both (`AssetDao.setRemoved`).
+   *
+   * `choose` names the assets and `after` then writes what else goes with them, the External folder's memory of their files or
+   * its own row, both in that transaction. It takes the tree's turn first, so `choose` decides on what no import, edit or other
+   * removal of the External folder changes any more, and then locks the assets before `after` writes (**Lock order**). So it is
+   * called in no transaction.
+   */
+  def removeExternalAssets(externalFolderId: String)(choose: => Set[String])(after: => Unit): Int =
+    purgeMarked(txManager.withTransaction {
+      app.service.folder.lockTree()
+      val assets = app.DAO.asset.lockCompleted(choose)
+      if assets.nonEmpty then
+        app.DAO.asset.setRemoved(assets.map(_.persistedId).toSet, Util.utcNow): Unit
+        app.service.stats.transition(before = assets, after = Nil)
+        leaveEverything(assets.filterNot(_.isRecycled).map(_.persistedId).toSet)(_ => Memberships()): Unit
+      app.service.folder.recycleEmptied(externalFolderId)
+      after
+      assets
+    })
+
+  /**
+   * Puts External assets where their files are now, each by its path below the directory, after the files were moved or renamed
+   * there: in the folder that mirrors the directory, which is made or restored as for an import ([[completeImport]]), under the
+   * file's name, which the Search document follows. Nothing else of them changes. The folders they leave empty go to the Trash.
+   * It takes the tree's turn, then locks the assets (**Lock order**); one that is marked for purging is left as it is.
+   *
+   * A folder is found by its name key, so where a directory was renamed in case or accents alone it is the folder that was there,
+   * which is then given the directory's name as it is spelled now. `mirrored` are the folders of all the directories that have
+   * files ([[LibraryService.mirrored]]): while one spelled as the folder is there too, the two are one folder, which keeps its
+   * name.
+   */
+  def placeExternalAssets(externalFolder: ExternalFolder, relPaths: Map[String, String], mirrored: Set[List[String]]): Unit =
+    txManager.withTransaction {
+      app.service.folder.lockTree()
+      val placed = app.DAO.asset.lockCompleted(relPaths.keySet).map {
+        asset =>
+          val names = relPaths(asset.persistedId).split(RelPath.SEPARATOR).toList
+          (asset, LibraryService.mirroredNames(names.init), names.last)
+      }
+
+      placed.groupBy((_, folderNames, _) => folderNames).foreach {
+        (folderNames, inFolder) =>
+          val folder = app.service.folder.ensurePath(externalFolder.folderId, folderNames, externalFolder.id)
+          app.service.folder.getPath(folder.persistedId).tail.zip(folderNames.inits.toList.reverse.tail).foreach {
+            (mirror, names) =>
+              if mirror.name != names.last && !mirrored.contains(names.init :+ mirror.name) then
+                app.service.folder.respell(mirror, names.last)
+          }
+          val moved = inFolder.map(_._1).filter(_.folderId != folder.persistedId)
+          if moved.nonEmpty then
+            app.service.asset.updateByQuery(withIds(moved), Map(FieldConst.Asset.FOLDER_ID -> folder.persistedId)): Unit
+      }
+      placed.filter((asset, _, fileName) => asset.fileName != fileName).foreach {
+        (asset, _, fileName) => app.service.asset.renamed(asset.persistedId, fileName): Unit
+      }
+      app.service.folder.recycleEmptied(externalFolder.persistedId)
+    }
+
+  /**
    * The purge's last step for an asset: deletes its row, which cascades to its Faces and its Edit, and then the unnamed people it
    * leaves with no Face. A named person keeps their row and name with no Face, still someone a Face can be given to.
    *
@@ -765,6 +901,7 @@ class LibraryService(val app: Altitude):
       val deleted = app.service.person.deleteUnnamedPeopleWithoutFaces(people)
       logger.debug(s"Deleted purged asset [$assetId] and ${deleted.size} unnamed people it left with no face")
     }
+    app.service.editRender.forget(assetId)
 
   /** Hands assets marked for purging to the purge queue, with the context account, if any, as the pipeline's */
   private def queueForPurging(assets: List[Asset], account: Option[User] = RequestContext.account.value): Unit =

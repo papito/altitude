@@ -29,7 +29,7 @@ object SettleImportFileFlow:
     given ExecutionContext = app.importDispatcher
     Flow[TDataAssetOrInvalidWithContext].mapAsync(1) {
       // Not under the guard, as the discard is not: the drop is reported with its own cause
-      case dropped @ (Right(InvalidAsset(asset, cause, _, Some(origin))), ctx) =>
+      case dropped @ (Right(InvalidAsset(asset, cause, _, Some(origin), _)), ctx) =>
         Future {
           withContext(ctx) {
             debugInfo(s"\tSettling the Import file of dropped asset ${asset.fileName}")

@@ -14,6 +14,12 @@ object Asset:
 
   def fromJson(json: ujson.Value): Asset = JsonCodec.read[Asset](json)
 
+  // Long enough that no two contents an asset has had share it
+  private val CONTENT_KEY_LENGTH = 16
+
+  /** What stands for a content in a URL, from its checksum: [[Asset.contentKey]] */
+  def contentKeyOf(checksum: String): String = checksum.take(CONTENT_KEY_LENGTH)
+
   def getPublicMetadata(extractedMetadata: ExtractedMetadata): PublicMetadata =
     PublicMetadata(
       // A phone video names its model in the QuickTime keys rather than EXIF
@@ -83,6 +89,12 @@ case class Asset(
 
   /** Whether its original is a file of an External folder's directory, where it stays, and not one of the store's */
   def isExternal: Boolean = externalFolderId.isDefined
+
+  /**
+   * What the URLs of an External asset's original and Preview carry of its content, so that each content has URLs of its own: the
+   * asset keeps its ID as its file is rewritten. None for any other asset, whose content never changes.
+   */
+  def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
 
   /** An image that is one picture: a Video is no image, and an animated image has a duration */
   def isStillImage: Boolean = assetType.mediaType == "image" && durationMs.isEmpty

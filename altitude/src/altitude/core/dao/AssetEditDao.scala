@@ -31,5 +31,11 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
   /** Records the edit version whose edited images are stored, and the highest image revision the asset has used */
   def setRendered(assetId: String, editVersion: Int, lastRev: Int): Unit
 
+  /**
+   * Has the asset's Edit be rendered again, as its original is another one now, whose edited size is that given, or not known for
+   * one that no Edit changes; how many rows changed
+   */
+  def setToRender(assetId: String, editedSize: Option[(Int, Int)]): Int
+
   /** The assets whose Edit's edit version is not rendered */
   def pendingRenders(): List[String]

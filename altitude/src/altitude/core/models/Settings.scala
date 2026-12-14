@@ -178,6 +178,9 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** Minutes between two scans of the External folders */
   val externalFolderScanInterval: Int = number(EXTERNAL_FOLDER_SCAN_INTERVAL).toInt
 
+  /** From how many files on that are gone at once an External folder is put on a Removal hold */
+  val externalFolderRemovalLimit: Int = number(EXTERNAL_FOLDER_REMOVAL_LIMIT).toInt
+
 object Settings:
   val FACE_YUNET_CONFIDENCE_THRESHOLD = "face.yunet.confidence_threshold"
   val FACE_YUNET_NMS_THRESHOLD = "face.yunet.nms_threshold"
@@ -216,6 +219,7 @@ object Settings:
   val IMPORT_HISTORY_DAYS = "import.history.days"
   val WATCH_FOLDER_SCAN_INTERVAL = "watch_folder.scan_interval"
   val EXTERNAL_FOLDER_SCAN_INTERVAL = "external_folder.scan_interval"
+  val EXTERNAL_FOLDER_REMOVAL_LIMIT = "external_folder.removal_limit"
 
   import SettingGroup.*
   import SettingType.*
@@ -530,6 +534,17 @@ object Settings:
       "Minutes between two scans of the External folders, after the scan at startup. A scan only reads their directories: it " +
         "never writes to one.",
       Integer(2, 360)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_REMOVAL_LIMIT,
+      Operations,
+      "External folder removal limit (files)",
+      "An asset leaves the Library once two scans have found its file gone from an External folder's directory. Where this " +
+        "many files are gone, or more than half of the folder's, none is removed, as a drive may be away or the files be on " +
+        "their way to another one: the folder is on a Removal hold until an Admin removes the assets or the files are back. " +
+        "Counted are the files that are gone now and those of the last 24 hours whose assets the scans have removed, against " +
+        "all that were there before the first of them went.",
+      Integer(1)
     )
   )
 

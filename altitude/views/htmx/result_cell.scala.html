@@ -10,7 +10,8 @@
    the client finds an asset's cells by `data-asset-id`. A first page's cell sets `src` as well as `data-src`, so the first
    viewport paints before any script runs. In Triage the metadata opens with the asset's TODO row (`todos`, its Triage
    to-dos, none elsewhere). `folderPath` is the path of its folder, none for an asset in no folder or at the top level, and
-   `data-folder-id` that folder, by which js/search-results/folder-paths.js keeps the path current. *@
+   `data-folder-id` that folder, by which js/search-results/folder-paths.js keeps the path current. An External asset's
+   image has the key of its content, by which js/edit/render-status.js names its unedited Preview. *@
 @(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None)
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
@@ -40,6 +41,7 @@
         }
 
         <img data-asset-id="@{asset.persistedId}"
+             @for(key <- asset.contentKey) {data-content-key="@key"}
              draggable="false"
              hx-trigger="click[!event.shiftKey]"
              hx-target="#imageDetailModalContent"

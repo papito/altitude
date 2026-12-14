@@ -73,10 +73,16 @@ export async function waitForRender({
 
 /** Points every grid cell of `assetId` at its Preview of revision `rev`; answers how many cells changed */
 export function swapGridPreviews({ repoId, assetId, rev }) {
-    const url = previewUrl(repoId, assetId, rev)
     return cellsOf(assetId)
         .map((cellEl) => cellEl.querySelector("img[data-asset-id]"))
-        .filter((imgEl) => imgEl && repointImage(imgEl, url)).length
+        .filter(
+            (imgEl) =>
+                imgEl &&
+                repointImage(
+                    imgEl,
+                    previewUrl(repoId, assetId, rev, imgEl.dataset.contentKey),
+                ),
+        ).length
 }
 
 /** Waits for the render of `editVersion` and swaps the grid's Previews to it; resolves as `waitForRender` does */

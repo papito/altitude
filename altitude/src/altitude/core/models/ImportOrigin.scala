@@ -14,10 +14,10 @@ object ImportOrigin:
 
     /**
      * A file of an External folder's directory, read where it is, at `path`: it has no staged copy, and nothing writes, moves or
-     * deletes it. `relPath`, its path below the directory, the size and the modified time are as the scan found it, which the
-     * External folder's memory has it by.
+     * deletes it. `directory` is the External folder's path as it was read there. `relPath`, its path below the directory, the
+     * size and the modified time are as the scan found it, which the External folder's memory has it by.
      */
-    case External(externalFolderId: String, relPath: String, path: Path, sizeBytes: Long, modifiedAt: FileTime)
+    case External(externalFolderId: String, directory: String, relPath: String, path: Path, sizeBytes: Long, modifiedAt: FileTime)
 
 /**
  * Where a file in the import pipeline came from: the Import file to settle, the folders under the Import's destination it lands

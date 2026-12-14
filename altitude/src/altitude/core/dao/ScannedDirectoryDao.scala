@@ -3,8 +3,17 @@ package altitude.core.dao
 import java.time.OffsetDateTime
 
 object ScannedDirectoryDao:
-  /** The directory of a Watch folder or of an External folder of any Library: that one's ID and name, and the Library it is in */
-  case class Placed(id: String, path: String, name: String, repositoryId: String, repositoryName: String)
+  /**
+   * The directory of a Watch folder or of an External folder of any Library: that one's ID and name, and the Library it is in.
+   * `isRemoved` is whether it is an External folder that was removed and whose row is still there.
+   */
+  case class Placed(
+      id: String,
+      path: String,
+      name: String,
+      repositoryId: String,
+      repositoryName: String,
+      isRemoved: Boolean = false)
 
 /**
  * What the DAO of every kind of scanned directory holds, a Watch folder's and an External folder's: the reads and the writes of

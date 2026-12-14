@@ -11,7 +11,6 @@ import scala.util.Success
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
-import altitude.core.Const
 import altitude.core.models.AssetWithData
 import altitude.core.models.Import
 import altitude.core.models.ImportOutcome
@@ -22,7 +21,6 @@ import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
-import altitude.core.util.Util
 
 object ScanRun:
   /** What taking one file to hand it to the pipeline came to */
@@ -45,9 +43,21 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
     open: => Import):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val opened = AtomicReference[Option[Import]](None)
-  private val context = PipelineContext(repository, Some(owner), Permissions.all)
+
+  /** What the pipeline's work on its files runs in */
+  val context: PipelineContext = PipelineContext(repository, Some(owner), Permissions.all)
 
   def asOwner[A](work: => A): A = PipelineUtils.withContext(context)(work)
+
+  /**
+   * Does the work for one item after another, each as a task of its own, as the owner. The import dispatcher has few threads, and
+   * the stages of every import are to get one between two of these, however many they are and however long each takes. The first
+   * that fails ends it.
+   */
+  def oneByOne[A](items: List[A])(work: A => Unit)(using ExecutionContext): Future[Unit] =
+    items match
+      case Nil => Future.unit
+      case item :: rest => Future(asOwner(work(item))).flatMap(_ => oneByOne(rest)(work))
 
   /** The scan's Import, opened by the first call. As the owner */
   def importOfScan: Import =
@@ -81,9 +91,7 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
                 case Failure(refusal) =>
                   Future {
                     refused(importFileId)
-                    // A name on the disk may hold a line break
-                    val at = Util.printable(file.relPath, Const.ScannedDirectory.MAX_PATH_BYTES)
-                    logger.warn(s"The scan of $named ends at $at: the import queue refused it")
+                    logger.warn(s"The scan of $named ends at ${file.logged}: the import queue refused it")
                     asOwner {
                       val reason = PipelineUtils.dropReason(Some(refusal))
                       app.service.imports.settle(importFileId, ImportOutcome.Failed, reason = Some(reason))

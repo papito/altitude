@@ -2,26 +2,41 @@ package altitude.core.models
 
 import java.time.LocalDateTime
 
+import altitude.core.Const
+
 /**
  * An External folder (`CONTEXT.md`): the directory on the server (`path`, absolute) that its top folder, `folderId`, shows as it
  * is. The top folder has its name. `accountId`, the Admin who added or last edited it, owns the assets its scans add. `isPaused`
  * is an Admin's pause, or a forced one when the owner was deactivated or is no Admin any more, which `statusReason` then says;
  * otherwise `statusReason` is why the last scan found the directory unavailable. `scanNote` is what the last scan that walked the
  * directory went past in it: directories it could not read and files it skipped, which leave it available.
+ *
+ * It is on a Removal hold (`CONTEXT.md`) while it has a `heldUpTo`: the files that were gone by then are held
+ * ([[ExternalFile.goneAt]]).
+ *
+ * `isPathUnproven` is from an edit of the path until a scan has found every original in the directory it leads to, or an Admin
+ * has decided on what is missing there: the path may be wrong meanwhile, so nothing is removed unasked, nor refreshed.
+ * `isRemoved` is from its removal until its row goes too: nobody is told of it, and nothing is done with it but to finish that.
  */
 case class ExternalFolder(
     id: Option[String] = None,
     folderId: String,
     path: String,
+    isPathUnproven: Boolean = false,
     isPaused: Boolean = false,
     accountId: String,
     statusReason: Option[String] = None,
     lastScanAt: Option[LocalDateTime] = None,
     scanNote: Option[String] = None,
+    heldUpTo: Option[LocalDateTime] = None,
+    isRemoved: Boolean = false,
     createdAt: Option[LocalDateTime] = None,
     updatedAt: Option[LocalDateTime] = None)
   extends BaseModel
-  with ScannedDirectory
+  with ScannedDirectory:
+
+  /** Whether its Removal hold, if it is on one, holds the file */
+  def holds(file: ExternalFile): Boolean = heldUpTo.zip(file.goneAt).exists((upTo, goneAt) => !goneAt.isAfter(upTo))
 
 /** What an Admin enters to add or edit an External folder: the name is its top folder's */
 case class ExternalFolderSpec(name: String, path: String)
@@ -60,6 +75,17 @@ object ExternalFileState:
  * An External folder's memory of one file of its directory. `relPath` is "/"-separated; `modifiedAt` is epoch milliseconds as the
  * last scan saw it, and `foundAt` when a scan first found it so; `checksum` is of the file as it was last read, none until it has
  * been. `assetId` is the asset it is the original of.
+ *
+ * `goneAt` is when a scan first found it gone, none while it is there, and `maybeSeenAt` when one last found that another file
+ * changed or went which may have been this one until then ([[missedSince]]). `volume` is the directory that a volume is mounted
+ * on which has the file, by its path below the External folder's, none for the directory's own volume.
+ *
+ * An asset's original keeps the checksum of the content that its asset was made from, and the volume it had that on. `changedAt`
+ * is when a scan first found it other than that, however often it changed since. `newChecksum` is of what one that changed has
+ * now, once it has been read, and `isSamePicture` whether that is the picture its asset was made from, with other metadata alone.
+ * `acceptedChecksum` is of a content that it is to be taken as it is with ([[isTold]]). `refreshBeganAt` is when a refresh of the
+ * asset began to write, none once it is done: what the store has of the asset may be of the new content until then. `createdAt`
+ * is when a scan first found the file, at its path or, for an original that moved, where it was first.
  */
 case class ExternalFile(
     id: Option[String] = None,
@@ -68,7 +94,15 @@ case class ExternalFile(
     sizeBytes: Long,
     modifiedAt: Long,
     foundAt: Option[LocalDateTime] = None,
+    goneAt: Option[LocalDateTime] = None,
+    maybeSeenAt: Option[LocalDateTime] = None,
+    changedAt: Option[LocalDateTime] = None,
+    volume: Option[String] = None,
     checksum: Option[String] = None,
+    newChecksum: Option[String] = None,
+    isSamePicture: Option[Boolean] = None,
+    acceptedChecksum: Option[String] = None,
+    refreshBeganAt: Option[LocalDateTime] = None,
     state: ExternalFileState = ExternalFileState.Seen,
     attempts: Int = 0,
     assetId: Option[String] = None,
@@ -77,6 +111,51 @@ case class ExternalFile(
   with ScannedFile:
 
   override def directoryId: String = externalFolderId
+
+  def isOriginal: Boolean = assetId.isDefined
+
+  /** The checksum of what the file has at its path, where that has been read; of one that changed, of what it has now */
+  def content: Option[String] = if state == ExternalFileState.Changed then newChecksum else checksum
+
+  /** An asset's original that is there and has another content, as it was read. Not one whose refresh was cut off and that is back */
+  def isRewritten: Boolean = isOriginal && goneAt.isEmpty && content.exists(!checksum.contains(_))
+
+  /**
+   * An asset's original that changed and is not read again until it changes: it is no image and no video any more, or failed
+   * `Const.ExternalFolder.MAX_ATTEMPTS` times. Its asset stays as it was.
+   */
+  def isGivenUp: Boolean = state == ExternalFileState.Changed && attempts >= Const.ExternalFolder.MAX_ATTEMPTS
+
+  /**
+   * Whether an original that changed is to be taken as it is, with no question to an Admin any more: it is the same picture
+   * still, or what it has now was accepted. An Admin accepts what they were shown of a Removal hold, and a scan what is another
+   * asset's content, where the file is no part of a hold: this asset cannot have it too, and stays as it was.
+   */
+  def isTold: Boolean = isSamePicture.contains(true) || isAccepted
+
+  /** Whether what an original that changed has now was accepted, by an Admin or a scan ([[isTold]]) */
+  def isAccepted: Boolean = newChecksum.exists(acceptedChecksum.contains)
+
+  /**
+   * Whether an original is there with another picture and an Admin may have to be asked of it. One that was given up is no
+   * question to anybody, as nothing is done with it.
+   */
+  def isInQuestion: Boolean = isRewritten && !isTold && !isGivenUp
+
+  /**
+   * Whether an Admin may still have to decide on the file where the path is not proven: it is gone, or is an original that
+   * changed and is not told of, or not read yet
+   */
+  def isUndecided: Boolean = goneAt.isDefined || state == ExternalFileState.Changed && !isTold && !isGivenUp
+
+  /** When the content that the file is remembered with was lost: the file was found changed, or gone */
+  def lostAt: Option[LocalDateTime] = changedAt.orElse(goneAt)
+
+  /** From when on the scans have missed the file wherever it may have been, for one that is gone */
+  def missedSince: Option[LocalDateTime] = goneAt.map(gone => maybeSeenAt.filter(_.isAfter(gone)).getOrElse(gone))
+
+  /** Whether a scan has stamped it later than `now`, as it has where the clock was set back since */
+  def isOfLater(now: LocalDateTime): Boolean = List(foundAt, goneAt, maybeSeenAt, changedAt).flatten.exists(_.isAfter(now))
 
 /**
  * What an External folder is doing, as everyone who sees the Library is told; its reason is an Admin's to see
@@ -91,3 +170,64 @@ enum ExternalFolderStatus(val jsonValue: String):
 
   /** Its directory cannot be read (`CONTEXT.md`) */
   case Unavailable extends ExternalFolderStatus("unavailable")
+
+  /** On a Removal hold (`CONTEXT.md`) */
+  case OnHold extends ExternalFolderStatus("on_hold")
+
+/**
+ * What an External folder's Removal hold holds, as an Admin is shown it before they decide. `assets` is how many assets have
+ * their file gone, `otherFiles` how many more files are gone that are no asset's, and `changed` how many originals are there with
+ * another picture. `copies` of those cannot be given to their assets, as their content is another asset's or will be that of
+ * another one of them: where the changes are accepted the other assets are refreshed, and these stay as they were. `firstGone`
+ * are the first of the files gone, by their paths, and `removedLately` how many assets the scans have removed unasked within the
+ * last day, which count with them. `bound` stands for what the Admin decides on, and holds what they then ask for to what they
+ * were shown (`ExternalFolderService.removeGone`).
+ */
+case class RemovalHold(
+    assets: Int,
+    otherFiles: Int,
+    changed: Int,
+    copies: Int,
+    firstGone: List[String],
+    removedLately: Int,
+    bound: String)
+
+/**
+ * What came of an Admin's removal of what a Removal hold holds: how many assets were `removed`, and how many of the files stay on
+ * hold (`kept`), as it cannot be told that each is gone. `firstKept` are the first of those, by their paths, each with why.
+ */
+case class RemovedGone(removed: Int, kept: Int, firstKept: List[KeptFile])
+
+case class KeptFile(relPath: String, reason: String)
+
+/**
+ * What the scans removed of an External folder with no Admin asked, within the last day: `assets` is how many assets, `files` how
+ * many files, those of the assets among them, and `lostSince` when the first of them was lost, none for nothing
+ */
+case class Removals(assets: Int = 0, files: Int = 0, lostSince: Option[LocalDateTime] = None)
+
+/**
+ * A directory below an External folder's that a scan could not look into whole, by its path there. `look` changes as something
+ * comes into it (`DirectoryWalk.Walked.closed`), and `foundAt` is when a scan first found it closed with that look.
+ */
+case class ClosedDirectory(relPath: String, look: Long, foundAt: LocalDateTime):
+  /** Whether a file that is gone may be in it: a scan found it closed, or changed, no sooner than the file was lost */
+  def mayHave(file: ExternalFile): Boolean = file.goneAt.isDefined && file.lostAt.exists(!foundAt.isBefore(_))
+
+object ClosedDirectory:
+  /**
+   * Which files that are gone may be in one of the directories, where `gone` are all that are. One may be there by another file
+   * too, which had the content of it and went there first, as a copy of it or as an original that it was copied over
+   */
+  def mayHave(directories: Iterable[ClosedDirectory], gone: Iterable[ExternalFile]): ExternalFile => Boolean =
+    // Whatever any of them may have, the one that was found last may
+    directories.maxByOption(_.foundAt) match
+      case None => _ => false
+      case Some(last) =>
+        val contents = gone.filter(last.mayHave).flatMap(_.content).toSet
+        file => last.mayHave(file) || file.checksum.exists(contents.contains)
+
+  /** Those that a walk found closed, by their paths with the look of each, where `known` are the ones remembered */
+  def foundBy(closed: Map[String, Long], known: List[ClosedDirectory], now: LocalDateTime): List[ClosedDirectory] =
+    val before = known.map(directory => (directory.relPath, directory.look) -> directory).toMap
+    closed.toList.map((relPath, look) => before.getOrElse((relPath, look), ClosedDirectory(relPath, look, now)))

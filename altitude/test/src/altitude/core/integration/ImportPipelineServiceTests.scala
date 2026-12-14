@@ -11,7 +11,6 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
@@ -137,13 +136,6 @@ import altitude.core.util.Query
       .toString
       .toInt
   }
-
-  /** Every face file of the test's repository */
-  private def faceFiles: List[Path] =
-    val facesDir =
-      Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId, Const.DataStore.FACES)
-    if !Files.exists(facesDir) then Nil
-    else Files.walk(facesDir).iterator.asScala.filter(Files.isRegularFile(_)).toList
 
   /** A staged copy of an import fixture, its checksum the file's own, in the test's context */
   private def staged(relPath: String): (AssetWithData, PipelineContext) =
@@ -697,7 +689,7 @@ import altitude.core.util.Query
     rowCount("face") shouldBe 0
     rowCount("person") shouldBe 0
     rowCount("search_document") shouldBe 0
-    faceFiles shouldBe empty
+    testContext.faceFiles shouldBe empty
     Files.exists(photo._1.path) shouldBe false
   }
 
@@ -717,7 +709,7 @@ import altitude.core.util.Query
     val first = imported(runPipeline(staged("people/meme-ben2.png")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(first.persistedId).head
     testApp.service.person.setVisibility(person, isHidden = true)
-    val filesOfFirstFace = faceFiles
+    val filesOfFirstFace = testContext.faceFiles
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(staged("people/meme-ben3.png"))).cause.get shouldBe a[StorageException]
@@ -726,7 +718,7 @@ import altitude.core.util.Query
     after.numOfFaces shouldBe 1
     after.coverFaceId shouldBe Some(face.persistedId)
     rowCount("face") shouldBe 1
-    faceFiles should contain theSameElementsAs filesOfFirstFace
+    testContext.faceFiles should contain theSameElementsAs filesOfFirstFace
   }
 
   test("A file dropped for a reason that has passed imports when it is uploaded again") {
@@ -767,7 +759,7 @@ import altitude.core.util.Query
      */
     val original = imported(runPipeline(staged("people/affleck.jpg")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(original.persistedId).head
-    val filesOfOriginal = faceFiles
+    val filesOfOriginal = testContext.faceFiles
 
     dropped(runPipeline(staged("people/affleck.jpg"))).cause.get shouldBe a[DuplicateException]
 
@@ -776,7 +768,7 @@ import altitude.core.util.Query
     testApp.service.asset.getPreview(original.persistedId).data should not be empty
     testApp.service.person.getAssetFacesWithPeople(original.persistedId).map(_._1.persistedId) shouldBe List(face.persistedId)
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
-    faceFiles should contain theSameElementsAs filesOfOriginal
+    testContext.faceFiles should contain theSameElementsAs filesOfOriginal
   }
 
   test("More photos of one person than the import has threads, imported at once, are one Person", Slow) {

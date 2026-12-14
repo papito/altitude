@@ -284,9 +284,55 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   def renameExternal(externalFolder: ExternalFolder, newName: String): Folder = renamed(externalFolder.folderId, newName)
 
   /**
+   * Gives a folder of an External folder the name of its directory as that is spelled now, which has the same name key: the
+   * directory was renamed in case or accents alone. The caller holds the tree's turn ([[lockTree]]).
+   */
+  def respell(mirror: Folder, name: String): Unit =
+    val respelled = mirror.copy(name = name)
+    require(respelled.nameKey == mirror.nameKey, s"[$name] is another name than [${mirror.name}]")
+    logger.debug(s"Folder [${mirror.persistedId}] \"${mirror.name}\" is spelled \"$name\" now, as its directory is")
+    updateById(mirror.persistedId, Map(FieldConst.Folder.NAME -> name)): Unit
+
+  /**
+   * Puts the folders of an External folder in the Trash that hold no live asset any more, in them or below them, once assets of
+   * it were removed or went with their files to another directory: a directory is mirrored only while it has an indexed file. The
+   * next file indexed there brings the folder back ([[ensurePath]]), and the sweep of spent folders deletes one that stays empty
+   * ([[deleteSpent]]). The top folder stays. The caller holds the tree's turn ([[lockTree]]), so no import is on its way into
+   * one.
+   */
+  def recycleEmptied(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      val recycled = dao.recycleEmptied(externalFolderId)
+      if recycled > 0 then logger.debug(s"$recycled folder(s) of External folder [$externalFolderId] hold no asset any more")
+    }
+
+  /**
+   * Puts every folder of an External folder that is removed in the Trash, its top folder too. They are in no tree from here on,
+   * and their names are free. They wait there for the External folder to be deleted ([[deleteExternal]]), and nothing brings one
+   * back. The caller holds the tree's turn ([[lockTree]]).
+   */
+  def recycleExternal(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      dao.updateByQuery(
+        new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId),
+        Map(FieldConst.Folder.IS_RECYCLED -> true)): Unit
+    }
+
+  /**
+   * Deletes every folder of an External folder for good, its top folder too, as the External folder is deleted, whose row goes
+   * next: that one refers to its top folder, which is checked at the commit. No asset is in them any more and no Import goes into
+   * one (`ExternalFolderService.finishRemovals`). The caller holds the tree's turn ([[lockTree]]).
+   */
+  def deleteExternal(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      val folders = dao.query(new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId)).records
+      deleteForGood(folders.map(_.persistedId).toSet): Unit
+    }
+
+  /**
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
-   * restores, folder adds, moves and renames, an External folder's add and edit, moves of assets into folders, sorts out of
-   * Triage, the sweep of spent folders ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is
+   * restores, folder adds, moves and renames, an External folder's add, edit and removal, moves of assets into folders, sorts out
+   * of Triage, the sweep of spent folders ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is
    * opened, a Watch folder added or edited) and every operation on a whole search (`LibraryService.onMatching`), a recycle, a
    * purge or an album or Location membership change among them, which take no turn for a selection. Each takes it before reading,
    * so the second sees what the first committed: a completion, an add, a move, an asset move, an Import or a Watch folder finds
@@ -580,16 +626,19 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   def deleteSpent(): Int =
     val deleted = txManager.withTransaction {
       dao.lockTree()
-      val spent = dao.getSpent()
-      if spent.isEmpty then 0
-      else
-        app.service.imports.releaseDestinations(spent)
-        dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(spent.toSet[Any])))
+      deleteForGood(dao.getSpent())
     }
 
     if deleted > 0 then logger.info(s"Deleted $deleted spent folders. Repo: ${contextRepo.name}")
     else logger.debug(s"No spent folder to delete. Repo: ${contextRepo.name}")
     deleted
+
+  // Deletes folders that nothing needs any more, the closed Imports that went into one keeping its path; how many
+  private def deleteForGood(folderIds: Set[String]): Int =
+    if folderIds.isEmpty then 0
+    else
+      app.service.imports.releaseDestinations(folderIds)
+      dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(folderIds.toSet[Any])))
 
   /**
    * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash, a move into the folder itself or below

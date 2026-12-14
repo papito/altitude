@@ -228,13 +228,37 @@ object FieldConst:
     val NAME = "name"
     val FOLDER_ID = "folder_id"
     val SCAN_NOTE = "scan_note"
+    val HELD_UP_TO = "held_up_to"
+    val IS_PATH_UNPROVEN = "is_path_unproven"
+    val IS_REMOVED = "is_removed"
 
   object ExternalFile:
     export ScannedFile.*
     val EXTERNAL_FOLDER_ID = "external_folder_id"
     val FOUND_AT = "found_at"
+    val GONE_AT = "gone_at"
+    val MAYBE_SEEN_AT = "maybe_seen_at"
+    val CHANGED_AT = "changed_at"
+    val VOLUME = "volume"
     val CHECKSUM = "checksum"
+    val NEW_CHECKSUM = "new_checksum"
+    val IS_SAME_PICTURE = "is_same_picture"
+    val ACCEPTED_CHECKSUM = "accepted_checksum"
+    val REFRESH_BEGAN_AT = "refresh_began_at"
     val ASSET_ID = "asset_id"
+
+  object ExternalClosedDirectory:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REL_PATH = "rel_path"
+    val LOOK = "look"
+    val FOUND_AT = "found_at"
+
+  object ExternalRemoval:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REMOVED_AT = "removed_at"
+    val LOST_AT = "lost_at"
+    val ASSETS = "assets"
+    val FILES = "files"
 
   object Location:
     val CATEGORY_ID = "category_id"

@@ -251,7 +251,12 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
 
     if matchesNothing(query) then return Nil
     val statement = SearchQueries.mapCells(searchDialect, query, RequestContext.getRepository.persistedId, bbox, cellDegrees)
-    val cells = Db.read(dialect)(_.runSql[(Int, Double, Double, String, Int)](statement)).map(MapCell.apply).toList
+    val cells = Db
+      .read(dialect)(_.runSql[(Int, Double, Double, String, Int, Option[String])](statement))
+      .map(
+        (count, latitude, longitude, assetId, editRev, checksum) =>
+          MapCell(count, latitude, longitude, assetId, editRev, checksum.map(Asset.contentKeyOf)))
+      .toList
     logger.trace(s"Map cells of $cellDegrees degrees in $bbox: ${cells.length} cells over ${cells.map(_.count).sum} points")
     cells
 

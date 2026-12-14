@@ -12,9 +12,13 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   private val C = FieldConst.ScannedDirectory
   private val NAME = "name"
   private val REPOSITORY_NAME = "repository_name"
+  private val IS_REMOVED = "is_removed"
 
   /** The name of a directory of the table as SQL, `d` naming its row */
   protected def nameSql: String
+
+  /** Whether a directory of the table is one that was removed and whose row is still there, as SQL; its row is `d` */
+  protected def isRemovedSql: String = "FALSE"
 
   protected def repositoryId: String = RequestContext.getRepository.persistedId
 
@@ -26,7 +30,8 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   // Across Libraries: a directory may overlap none of certain others, in any Library
   override def everywhere(): List[Placed] =
     val sql = s"""
-      SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME
+      SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME,
+             $isRemovedSql AS $IS_REMOVED
         FROM $tableName d
         JOIN repository r ON r.${FieldConst.ID} = d.${FieldConst.REPO_ID}
        ORDER BY d.${C.PATH}, d.${FieldConst.ID}
@@ -35,7 +40,13 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
     manyBySqlQuery(sql).map {
       rec =>
         def text(field: String): String = rec(field).toString
-        Placed(text(FieldConst.ID), text(C.PATH), text(NAME), text(FieldConst.REPO_ID), text(REPOSITORY_NAME))
+        Placed(
+          text(FieldConst.ID),
+          text(C.PATH),
+          text(NAME),
+          text(FieldConst.REPO_ID),
+          text(REPOSITORY_NAME),
+          isRemoved = getBooleanField(rec(IS_REMOVED)))
     }
 
   override def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int =

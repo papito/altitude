@@ -2,7 +2,10 @@ package altitude.core.routes.web
 
 import cask.Request
 import cask.model.Response
+import java.nio.channels.FileChannel
 import org.slf4j.Logger
+
+import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
 import altitude.core.App
@@ -10,6 +13,8 @@ import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.Validators
+import altitude.core.models.Asset
+import altitude.core.models.MimedPreviewData
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.visibleOnly
@@ -26,6 +31,10 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
    * Display image needs `v`. An earlier revision, held only by a page built before the last render, is redirected to the current
    * one, so the browser never keeps new bytes under an old revision.
    *
+   * `c` is the key of an External asset's content, which its original's and its unedited Preview's URLs carry
+   * (`Asset.contentKey`), as the file may be rewritten under the one ID. Whatever it is, the item as it is now is served: a page
+   * built before the rewrite shows what there is. Only a Preview of that very content is kept by the browser ([[keyedPreview]]).
+   *
    * `exp` and `sig` are declared only because cask answers an undeclared query parameter with a 400.
    */
   @requireLoginOrSignature()
@@ -35,6 +44,7 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
       dataType: String,
       itemId: String,
       v: Option[String] = None,
+      c: Option[String] = None,
       exp: Option[String] = None,
       sig: Option[String] = None)(using request: Request): Response.Raw =
     if !Validators.isUuid(itemId) then
@@ -47,13 +57,14 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
       logger.debug(s"Content [$dataType] [$itemId] requested with a revision that is no whole number: [${v.get}]")
       return plainText(C.Msg.Err.REVISION_NOT_A_NUMBER, 400)
 
-    try content(dataType, itemId, revision.flatten)
+    try content(dataType, itemId, revision.flatten, c)
     catch
       case ex: NotFoundException =>
         logger.debug(s"Content [$dataType] [$itemId] not found: ${ex.getMessage}")
         notFound
 
-  private def content(dataType: String, itemId: String, revision: Option[Int])(using request: Request): Response.Raw =
+  private def content(dataType: String, itemId: String, revision: Option[Int], contentKey: Option[String])(using
+      request: Request): Response.Raw =
     dataType match {
       case C.DataStore.PREVIEW =>
         // Only a Guest's request reads the asset, to refuse one Browse does not show
@@ -61,7 +72,7 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         revision match
           case None =>
             val preview = App.altitude.service.fileStore.getPreviewById(itemId)
-            image(preview.data, preview.mimeType)
+            contentKey.fold(image(preview.data, preview.mimeType))(keyedPreview(itemId, preview, _))
           case Some(rev) => editedImage(C.DataStore.PREVIEW, itemId, rev)
 
       case C.DataStore.DISPLAY =>
@@ -76,8 +87,8 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         val file = App.altitude.service.asset
           .openOriginal(asset)
           .getOrElse(throw NotFoundException(s"Asset [$itemId] has no original to read"))
-        val range = Option(request.exchange.getRequestHeaders.getFirst("Range"))
-        withContentHeaders(RangeStreaming.respond(file, asset.assetType.mime, asset.fileName, range))
+        if asset.isExternal then externalOriginal(asset, file)
+        else withContentHeaders(RangeStreaming.respond(file, asset.assetType.mime, asset.fileName, header("Range")))
 
       case C.DataStore.FACE =>
         val faceData = App.altitude.service.fileStore.getDisplayFaceById(itemId)
@@ -87,6 +98,50 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         logger.debug(s"Content of an unknown data type [$dataType] requested: [$itemId]")
         notFound
     }
+
+  private def header(name: String)(using request: Request): Option[String] =
+    Option(request.exchange.getRequestHeaders.getFirst(name))
+
+  /**
+   * An External asset's original, open at `file`, which may be rewritten at any time: the browser keeps it, but asks each time
+   * whether it is still that. Its `ETag` is the checksum of what the file has, as the scans have read it; a file that was touched
+   * or rewritten since the last one has none, and is sent whole to whoever asks. The checksum is asked for once the file is open,
+   * so it is of what is sent.
+   *
+   * A browser that has this content is answered a 304 (`If-None-Match`). One that asks for a range to go on from what it has gets
+   * the whole file where that is of another content (`If-Range`), or it would join the parts of two.
+   */
+  private def externalOriginal(asset: Asset, file: FileChannel)(using request: Request): Response.Raw =
+    def respond: Response.Raw =
+      val tag = App.altitude.service.externalFolder.contentOf(asset.persistedId).map(checksum => s"\"$checksum\"")
+      val isHeld = tag.exists(current => header("If-None-Match").exists(isAmong(current, _)))
+      val response: Response.Raw =
+        if isHeld then
+          file.close()
+          cask.Response("", 304, Seq(RangeStreaming.ACCEPT_RANGES))
+        else
+          val range = header("Range").filter(_ => header("If-Range").forall(asked => tag.contains(asked.trim)))
+          RangeStreaming.respond(file, asset.assetType.mime, asset.fileName, range)
+      withContentHeaders(response, cacheControl = "private, no-cache", tag.map("ETag" -> _).toList)
+    try respond
+    catch
+      case NonFatal(failure) =>
+        file.close()
+        throw failure
+
+  // By a comma-separated list of tags, or `*` for any. A tag marked weak is as good: the client has the same bytes
+  private def isAmong(tag: String, asked: String): Boolean =
+    asked.split(",").map(_.trim.stripPrefix("W/")).exists(one => one == tag || one == "*")
+
+  /**
+   * An External asset's unedited Preview, asked for by the key of a content. The browser keeps it for good if it is that
+   * content's, which is asked once it was read. A key of an earlier content is answered with the Preview there is, as is any
+   * while a refresh is writing it, and that is not kept: nothing may be cached under a key whose content it is not.
+   */
+  private def keyedPreview(itemId: String, preview: MimedPreviewData, key: String): Response.Raw =
+    val response = cask.Response(preview.data, headers = Seq("Content-Type" -> preview.mimeType))
+    if App.altitude.service.externalFolder.isPreviewOf(itemId, key) then withContentHeaders(response)
+    else withContentHeaders(response, cacheControl = "no-store")
 
   /**
    * An earlier revision is a `no-store` 302 to the current one, since that moves on with the next render. A signed request's
@@ -118,13 +173,17 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
 
   /**
    * The bytes under a content URL never change for a page that builds it (previews and faces are written once, an edited image is
-   * named by its revision, an original is unique by checksum), so the browser keeps them privately for good. An original is a
-   * user's upload served on the app's origin with its cookie: `nosniff` and a sandbox CSP stop it being rendered as a document
-   * that acts as the user.
+   * named by its revision, an original in the store is unique by checksum), so the browser keeps them privately for good. Only an
+   * External asset's change, of its original and its unedited Preview, and each says so in a `cacheControl` of its own. An
+   * original is a user's upload served on the app's origin with its cookie: `nosniff` and a sandbox CSP stop it being rendered as
+   * a document that acts as the user.
    */
-  private def withContentHeaders(response: Response.Raw): Response.Raw =
-    response.copy(headers = response.headers ++ Seq(
-      "Cache-Control" -> "private, max-age=31536000, immutable",
+  private def withContentHeaders(
+      response: Response.Raw,
+      cacheControl: String = "private, max-age=31536000, immutable",
+      more: Seq[(String, String)] = Nil): Response.Raw =
+    response.copy(headers = response.headers ++ more ++ Seq(
+      "Cache-Control" -> cacheControl,
       "X-Content-Type-Options" -> "nosniff",
       "Content-Security-Policy" -> "sandbox"))
 

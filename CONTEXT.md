@@ -92,9 +92,17 @@ folder, which takes its files into the Library and is no folder of it.
 An asset whose original is a file of an External folder's directory, where it
 stays. What the Library itself holds of it can change (its albums, Locations,
 people, metadata values and Edit); it is never moved, recycled or renamed, and
-it leaves the Library when its file leaves the directory. A file whose content
-the Library already has is no asset: it is already in the Library.
+it leaves the Library when its file leaves the directory. It stays the asset it
+is when its file is rewritten there (Refresh). A file whose content the Library
+already has is no asset: it is already in the Library.
 _Avoid_: Linked asset, Referenced asset, Remote asset, Read-only asset.
+
+**Refresh**:
+What becomes of an External asset whose file was rewritten in its directory:
+what is read off a file is read again, and what the Library itself holds of it
+stays. Its people stay too where the file has the same picture still, as with
+other tags. A refresh is no Import.
+_Avoid_: Reimport, Resync, Reindex.
 
 **Unavailable**:
 The state of an External folder whose directory cannot be read: gone, not
@@ -105,9 +113,13 @@ _Avoid_: Offline, Missing, Disconnected, Orphaned.
 
 **Removal hold**:
 What an External folder is on when a scan finds more of its files gone than it
-may remove unasked: more than half of its assets, or as many as the removal
-limit, a Setting. Their assets stay, their originals unavailable, until an
-Admin removes them or the files are back.
+may remove unasked within 24 hours: more than half of its assets, or as many as
+the removal limit, a Setting. So it is when the files gone may be on a drive
+that is away, when another drive is in the place of that, when as many files are
+other pictures now, or when it cannot be told for a day whether a file is gone.
+After an Admin has led it to another directory, one such file is enough, until
+that directory has proved to be the right one. Their assets stay as they are
+until an Admin has decided or the files are back.
 _Avoid_: Pending removal, Needs review, Quarantine.
 
 **Location**:

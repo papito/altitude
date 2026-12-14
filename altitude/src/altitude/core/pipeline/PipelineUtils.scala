@@ -78,7 +78,7 @@ object PipelineUtils:
     // A fixed text (Const.Msg.Err.DESTINATION_IN_TRASH), or DESTINATION_FOLDER_NAME around another (FOLDER_NAME_EXTERNAL) or
     // around the folder rule's, which names a length at most
     case Some(destination: ImportDestinationException) => destination.getMessage
-    // Fixed texts (Const.Msg.Err.EXTERNAL_FOLDER_PAUSED or EXTERNAL_FOLDER_REMOVED, and FILE_CHANGED)
+    // Fixed texts (Const.Msg.Err.EXTERNAL_FOLDER_PAUSED, EXTERNAL_FOLDER_REMOVED or EXTERNAL_FOLDER_MOVED, and FILE_CHANGED)
     case Some(closed: ExternalFolderClosedException) => closed.getMessage
     case Some(changed: FileChangedException) => changed.getMessage
     // A fixed text (Const.ScannedDirectory.UNREADABLE_FILE)
@@ -93,7 +93,7 @@ object PipelineUtils:
    */
   private def causeOf(failure: Throwable, dataAsset: AssetWithData): Throwable =
     val isAsFound =
-      dataAsset.origin.flatMap(_.external).forall(file => DirectoryWalk.isUnchanged(file.path, file.sizeBytes, file.modifiedAt))
+      dataAsset.external.forall(file => DirectoryWalk.isUnchanged(file.path, file.sizeBytes, file.modifiedAt))
     if isAsFound then failure else FileChangedException()
 
   /**
@@ -105,7 +105,7 @@ object PipelineUtils:
   private def lookedAtTwice(dataAsset: AssetWithData)(work: => TDataAssetOrInvalid): TDataAssetOrInvalid =
     try work
     catch
-      case _: ImageException | _: VideoException if dataAsset.origin.exists(_.external.isDefined) =>
+      case _: ImageException | _: VideoException if dataAsset.external.isDefined =>
         requireReadsAsDescribed(dataAsset)
         work
 

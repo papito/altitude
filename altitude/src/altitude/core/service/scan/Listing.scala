@@ -16,6 +16,7 @@ import altitude.core.Const
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.DirectoryWalk.parentOf
 import altitude.core.service.scan.Listing.Entry
 import altitude.core.util.IgnoredFiles
 import altitude.core.util.NameKey
@@ -219,9 +220,6 @@ object Listing:
       val relPath = DirectoryWalk.relPathOf(root, directory)
       if directory != root then firstFound.get(relPath).foreach(has(parentOf(relPath), _))
       FileVisitResult.CONTINUE
-
-  // The path of the directory that the path is in, below the directory walked, whose own is empty
-  private def parentOf(relPath: String): String = relPath.take(relPath.lastIndexOf(RelPath.SEPARATOR).max(0))
 
   private def nameOf(relPath: String): String = relPath.drop(relPath.lastIndexOf(RelPath.SEPARATOR) + 1)
 

@@ -84,6 +84,12 @@ object ImageMeasurement:
     val exposureTerm = 1 - Math.min(1.0, exposurePenalty)
     Math.round(100 * sharpnessTerm * exposureTerm).toInt
 
+  /** The hash that [[measure]] gives the image */
+  def hashOf(image: Mat): PerceptualHash =
+    val scaled = fitToBox(image, fitScale(image))
+    try hash(scaled)
+    finally if scaled ne image then scaled.release()
+
   /** OpenCV's pHash, the DCT hash of a 32 x 32 downscale: eight bytes, read as one big-endian Long */
   def hash(image: Mat): PerceptualHash =
     val out = new Mat()

@@ -21,6 +21,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration.Duration
 import scala.jdk.CollectionConverters.*
 import scala.util.Random
+import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const as C
@@ -179,6 +180,8 @@ object TestContext {
     "watch_folder_file",
     "external_folder",
     "external_file",
+    "external_closed_directory",
+    "external_removal",
     "asset_edit"
   )
 }
@@ -418,6 +421,13 @@ class TestContext(val testApp: Altitude) {
   def importFiles(importId: String, outcome: Option[ImportOutcome] = None): List[ImportFile] =
     testApp.service.imports.filesShown(importId, outcome, shown = Int.MaxValue).files
 
+  /** Every file that the store has of the Faces of the context repository */
+  def faceFiles: List[Path] = {
+    val faces = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, C.DataStore.FACES)
+    if (!Files.exists(faces)) Nil
+    else Using.resource(Files.walk(faces))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList.sorted)
+  }
+
   /** What a Watch folder of the context repository remembers of the files of its directory */
   def watchFolderMemory(watchFolderId: String): List[WatchFolderFile] =
     testApp.txManager.asReadOnly(testApp.DAO.watchFolderFile.memoryOf(watchFolderId).values.toList)
@@ -499,11 +509,18 @@ class TestContext(val testApp: Altitude) {
       externalFolderId: String,
       service: ExternalFolderService = testApp.service.externalFolder): Boolean = {
     val rounds = fieldOf(classOf[ExternalFolderService], service, "rounds").asInstanceOf[ScanRounds]
-    val inFlight =
-      fieldOf(classOf[ExternalFolderService], service, "inFlight")
-        .asInstanceOf[java.util.Map[String, ImportOrigin.Source.External]]
-    rounds.scanning.contains(externalFolderId) || inFlight.values.asScala.exists(_.externalFolderId == externalFolderId)
+    rounds.scanning.contains(externalFolderId) ||
+    externalInFlight(service).values.asScala.exists(_.externalFolderId == externalFolderId)
   }
+
+  /**
+   * The files of External folders that `service` has in a pipeline, not yet settled: by their Import file's ID where they are
+   * imported, and by their asset's where that is refreshed
+   */
+  def externalInFlight(
+      service: ExternalFolderService = testApp.service.externalFolder): java.util.Map[String, ImportOrigin.Source.External] =
+    fieldOf(classOf[ExternalFolderService], service, "inFlight")
+      .asInstanceOf[java.util.Map[String, ImportOrigin.Source.External]]
 
   // A private field of the service by its name in the source; the compiler prefixes the name of one a closure reads
   private def fieldOf[Service <: AnyRef](kind: Class[Service], service: Service, name: String): AnyRef = {
@@ -521,18 +538,49 @@ class TestContext(val testApp: Altitude) {
     stampUnread("watch_folder_file", "last_seen_at", OffsetDateTime.now(ZoneOffset.UTC).minus(ago))
 
   /**
-   * Has every file of every External folder that is not read yet, or that changed, remembered as first found so `ago`: past the
-   * rest by default, so the next scan may read it
+   * Has `time` pass for every External folder: all that its scans have stamped is that much longer ago. By default it is past the
+   * rest of a file that was found new, changed or gone, so the next scan may read it or take it for gone. Where `time` is
+   * negative it is as if the clock was set back by so much.
    */
-  def letExternalFilesRest(ago: java.time.Duration = java.time.Duration.ofMinutes(1)): Unit =
-    stampUnread("external_file", "found_at", OffsetDateTime.now(ZoneOffset.UTC).minus(ago))
+  def letExternalFilesRest(time: java.time.Duration = java.time.Duration.ofMinutes(2)): Unit =
+    testApp.txManager.withTransaction {
+      val seconds = -time.toMillis / 1000.0
+      def earlier(column: String): String = testApp.dataSourceType match {
+        case C.DbEngineName.SQLITE =>
+          s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '$seconds seconds'), '0'), '.')"
+        case _ => s"$column = $column + INTERVAL '$seconds seconds'"
+      }
+      for (
+        (table, columns) <- List(
+          "external_file" -> List("created_at", "found_at", "gone_at", "maybe_seen_at", "changed_at"),
+          "external_folder" -> List("held_up_to"),
+          "external_closed_directory" -> List("found_at"),
+          "external_removal" -> List("removed_at", "lost_at")
+        )
+      ) new QueryRunner().update(RequestContext.getConn, s"UPDATE $table SET ${columns.map(earlier).mkString(", ")}"): Unit
+    }
 
-  // Both kinds call a file that is not read yet `seen`; the others are each the state of one of them alone
+  /**
+   * Remembers the files of an External folder that are in `directory` as ones on a volume of their own that is mounted there, as
+   * its scans note it of one that is
+   */
+  def noteVolume(externalFolder: ExternalFolder, directory: String): Unit =
+    testApp.txManager.withTransaction {
+      new QueryRunner().update(
+        RequestContext.getConn,
+        "UPDATE external_file SET volume = ? WHERE external_folder_id = ? AND rel_path LIKE ?",
+        directory,
+        externalFolder.persistedId,
+        s"$directory/%"
+      ): Unit
+    }
+
+  // The states of a Watch folder's file that a scan is to read, or to delete
   private def stampUnread(table: String, column: String, at: OffsetDateTime): Unit =
     testApp.txManager.withTransaction {
       new QueryRunner().update(
         RequestContext.getConn,
-        s"UPDATE $table SET $column = ? WHERE state IN ('seen', 'changed', 'imported')",
+        s"UPDATE $table SET $column = ? WHERE state IN ('seen', 'imported')",
         storedInstant(at)): Unit
     }
 

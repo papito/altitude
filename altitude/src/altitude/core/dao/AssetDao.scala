@@ -14,6 +14,9 @@ object AssetDao:
   /** One live copy of a content per repository */
   val LIVE_CHECKSUM_INDEX: BaseDao.UniqueIndex = BaseDao.UniqueIndex("asset_01", "asset.repository_id, asset.checksum")
 
+  /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
+  case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
+
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */
   def getUserMetadata(assetId: String): UserMetadata
@@ -61,6 +64,15 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
   def getIdsInFolders(folderIds: Set[String]): Set[String]
+
+  /** The IDs of the External folder's assets, recycled or not, not locked */
+  def getIdsOfExternalFolder(externalFolderId: String): Set[String]
+
+  /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
+  def getSizes(assetIds: Set[String]): Map[String, Long]
+
+  /** The live assets that hold these contents, one each, those still being imported included */
+  def getContentHolders(checksums: Set[String]): List[AssetDao.ContentHolder]
 
   /**
    * The assets marked for purging, not locked and without the bulky metadata: the purge queue reads an asset's ID alone, and a
@@ -111,6 +123,12 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
 
+  /**
+   * Puts the assets in the trash and marks them for purging in one statement, so that each row, which is in many indexes, is
+   * written once: for those that nobody is to find there. How many rows changed.
+   */
+  def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int
+
   /** Clears the recycle stamp, for assets a move took out of the trash with its own update; how many rows changed */
   def clearRecycledAt(assetIds: Set[String]): Int
 
@@ -132,6 +150,13 @@ trait AssetDao extends BaseDao[Asset]:
    * never holds one.
    */
   def markAsCompleted(asset: Asset): Int
+
+  /**
+   * Writes everything of the asset that an import reads off its file: the checksum, size and type, the dimensions and duration,
+   * the extracted metadata with the capture time and the coordinates resolved from it, and the measurements and embeddings, as
+   * [[markAsCompleted]] does. Nothing that a user has set is among them. How many rows changed.
+   */
+  def setOfFile(asset: Asset): Int
 
   /** Asset ID to Histogram, for those that have one: the one read that selects the column */
   def getHistograms(assetIds: Set[String]): Map[String, Histogram]

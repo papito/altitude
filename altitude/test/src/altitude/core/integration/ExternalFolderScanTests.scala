@@ -9,14 +9,9 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import org.apache.pekko.actor.Cancellable
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.time.Millis
-import org.scalatest.time.Seconds
-import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -31,10 +26,8 @@ import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
-import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
-import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
@@ -49,7 +42,6 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.RealPaths
 import altitude.core.service.scan.ScanResult
-import altitude.core.util.Query
 import altitude.core.util.Sha256
 
 /**
@@ -57,87 +49,9 @@ import altitude.core.util.Sha256
  * unavailable, and that a file is taken for gone only where the walk could tell. Every directory a test names is a fresh one
  * under the suite's own temporary directory.
  */
-@DoNotDiscover class ExternalFolderScanTests(override val testApp: Altitude) extends IntegrationTestCore with ServerDirectories {
-
-  private def externalFolders = testApp.service.externalFolder
-  private def imports = testApp.service.imports
-  private def assets = testApp.service.asset
-  private val C = Const.ExternalFolder
-  private val E = Const.Msg.Err
-  private val State = ExternalFileState
-
-  private def eventually[T](f: => T): T =
-    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(50, Millis)))(f)
-
-  /** An External folder of the context repository on the directory, added by the context account */
-  private def external(dir: Path, name: String = "Archive"): ExternalFolder =
-    externalFolders.add(ExternalFolderSpec(name, dir.toString))
-
-  private def stored(externalFolder: ExternalFolder): ExternalFolder = externalFolders.getById(externalFolder.persistedId)
-
-  private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
-    externalFolders.statuses()(externalFolder.folderId)
-
-  /** One scan, up to its last file's offer to the import queue */
-  private def scan(
-      externalFolder: ExternalFolder,
-      pipeline: ImportPipelineService = testApp.service.importPipeline,
-      service: ExternalFolderService = externalFolders): ScanResult =
-    Await.result(service.scan(externalFolder.persistedId, pipeline), 60.seconds)
-
-  /** Waits until nothing of the External folder is being scanned or is in the import pipeline */
-  private def settle(externalFolder: ExternalFolder): Unit =
-    eventually(testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false)
-
-  /** One scan, settled, then the rest of the files it has not read yet let pass, so the next scan may read them */
-  private def scanAndSettle(externalFolder: ExternalFolder): ScanResult = {
-    val result = scan(externalFolder)
-    settle(externalFolder)
-    testContext.letExternalFilesRest()
-    result
-  }
-
-  /** Two settled scans a rest apart, as it takes to read a file found for the first time */
-  private def scanTwice(externalFolder: ExternalFolder): ScanResult = {
-    scanAndSettle(externalFolder)
-    scanAndSettle(externalFolder)
-  }
-
-  /** What the External folder remembers: each file's state and attempts, by its path */
-  private def memory(externalFolder: ExternalFolder): Map[String, (ExternalFileState, Int)] =
-    testContext.externalMemory(externalFolder).map(file => file.relPath -> (file.state, file.attempts)).toMap
-
-  /** The Imports of the External folder's scans, the oldest first */
-  private def importsOf(externalFolder: ExternalFolder): List[Import] =
-    testContext.imports.filter(_.externalFolderId == externalFolder.id).sortBy(_.createdAt)
-
-  /** The files of those Imports, the oldest Import's first: path, outcome and reason */
-  private def recorded(externalFolder: ExternalFolder): List[(String, ImportOutcome, Option[String])] =
-    importsOf(externalFolder)
-      .flatMap(anImport => testContext.importFiles(anImport.persistedId))
-      .map(file => (file.relPath, file.outcome, file.reason))
-
-  /** The live asset of the Library that has the file's content, if any */
-  private def assetOf(file: Path): Option[Asset] = assets.getByChecksum(Sha256.hex(file))
-
-  private def placeOf(asset: Asset): List[String] = testApp.service.folder.getPath(asset.folderId).map(_.name)
-
-  /** Every asset of the repository, as stored */
-  private def allAssets: List[Asset] = assets.queryAll(new Query()).records
-
-  /** An import pipeline that runs `before` as the scan offers its first file, then offers to the instance's own queue */
-  private def pipelineThat(before: => Unit): ImportPipelineService = new ImportPipelineService(testApp) {
-    private val isDone = new AtomicBoolean(false)
-
-    override def addToQueue(asset: TDataAssetWithContext): Future[Unit] = {
-      if (isDone.compareAndSet(false, true)) before
-      testApp.service.importPipeline.addToQueue(asset)
-    }
-  }
-
-  private def withPipeline[T](pipeline: ImportPipelineService)(work: ImportPipelineService => T): T =
-    try work(pipeline)
-    finally pipeline.shutdown()
+@DoNotDiscover class ExternalFolderScanTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with ExternalDirectories {
 
   test("A scan reads a file once two scans find it the same, and makes it an asset in the folder of its directory") {
 
@@ -461,6 +375,59 @@ import altitude.core.util.Sha256
     described.asScala.toList.groupMapReduce(identity)(_ => 1)(_ + _) shouldBe Map("blank.png" -> 3, "untyped.png" -> 3)
   }
 
+  test("A file that was read in another directory than the walk found it in is not taken for the one that was found") {
+
+    /**
+     * Setup:
+     *
+     * An External folder whose path is a symbolic link to a directory with an image, which a first scan has found. As the next
+     * scan is about to read the image, the link is led to another directory, where the image has other metadata.
+     *
+     * Assertions:
+     *
+     * Nothing comes of what was read, and no attempt is counted. The later scans find what is there now, and import that.
+     *
+     * Edge cases:
+     *
+     * An asset whose original was rewritten is not refreshed from the other directory's file either, until a scan finds it there.
+     */
+    for (isRewritten <- List(false, true)) withClue(s"rewritten: $isRewritten, ") {
+      val (first, second) = (directory(), directory())
+      val picture = Files.readAllBytes(image(first, "tram.png"))
+      def tagged(dir: Path, comment: String) =
+        written(dir, "tram.png", IntegrationTestUtil.pngWithTextChunk(picture, "Comment", comment))
+      val elsewhere = tagged(second, "elsewhere")
+      val link = Files.createSymbolicLink(directory("links").resolve("archive"), first)
+      val archive = external(link, name = s"Archive $isRewritten")
+      scanAndSettle(archive)
+      if (isRewritten) {
+        scanAndSettle(archive)
+        tagged(first, "here")
+        scanAndSettle(archive)
+      }
+      def known = (allAssets.filter(_.externalFolderId == archive.id), memory(archive)("tram.png")._2)
+      val before = known
+      before._1 should have size (if (isRewritten) 1 else 0)
+      val service = new ExternalFolderService(testApp) {
+        override def describe(externalFolder: ExternalFolder, file: Found): AssetWithData = {
+          Files.delete(link)
+          Files.createSymbolicLink(link, second)
+          super.describe(externalFolder, file)
+        }
+      }
+
+      LoggedLine.capturing {
+        lines =>
+          scan(archive, service = service)
+          eventually(lines().exists(_.message.contains("is left for a later scan")) shouldBe true)
+      }
+      known shouldBe before
+
+      scanTwice(archive)
+      eventually(assetAt(archive, "tram.png").checksum shouldBe Sha256.hex(elsewhere))
+    }
+  }
+
   test("What is no fault of a file's counts no attempt: a pause, a change under the import, and the server's stop") {
 
     /**
@@ -657,21 +624,22 @@ import altitude.core.util.Sha256
     memory(archive).values.toSet shouldBe Set((State.Indexed, 0))
   }
 
-  test("A file that is gone is forgotten unless it is an asset's original, and only where the walk could tell") {
+  test("A file that is gone is forgotten by the second scan that finds it so, and only where the walk could tell") {
 
     /**
      * Setup:
      *
-     * An External folder on a directory with two images, imported, and seven text files, which are final. Then one image is
-     * deleted and the other rewritten. Of the text files one is deleted, and one with its directory; the others are still there
-     * in a way: one in a directory the server may no longer list, one emptied, one replaced by a symbolic link to where it was
-     * moved, one below a directory replaced by a link, and one whose name now reads as no text.
+     * An External folder on a directory with four images, imported, and seven text files, which are final. One of these is in a
+     * directory that the server may no longer list, as a scan has found. Then one image is deleted and another rewritten. Of the
+     * text files one is deleted, and one with its directory; the others are still there in a way: one emptied, one replaced by a
+     * symbolic link to where it was moved, one below a directory replaced by a link, and one whose name now reads as no text.
      *
      * Assertions:
      *
-     * The next scan forgets the two text files that are gone, and keeps the others as they were. The deleted image is still its
-     * asset's original, and the asset is as it was. The rewritten one is too, and is remembered as changed, at its new size and
-     * with the checksum its asset has. Neither is read again by later scans, and no Import is opened.
+     * The next scan keeps all of them: the deleted image is still its asset's original, and the asset is as it was. The one after
+     * that forgets the two text files that are gone and the deleted image, whose asset it removes, and keeps the other text files
+     * as they were. The rewritten image is remembered as changed by the first, and its asset is refreshed from it by the second:
+     * it is the same asset, with the content there is now. No Import is opened.
      *
      * Edge cases:
      *
@@ -683,50 +651,55 @@ import altitude.core.util.Sha256
     val elsewhere = directory("elsewhere")
     val deleted = image(dir, "deleted.png")
     val rewritten = image(dir, "rewritten.png")
+    val others = List("one.png", "two.png")
+    others.foreach(image(dir, _))
     val texts = List("gone.txt", "Gone/a.txt", "locked/a.txt", "emptied.txt", "link.txt", "Linked/a.txt", "Café.txt")
     texts.foreach(textFile(dir, _))
     val archive = external(dir)
-    scanTwice(archive) shouldBe ScanResult.Scanned(9)
+    scanTwice(archive) shouldBe ScanResult.Scanned(11)
     val List(assetDeleted, assetRewritten) = List(deleted, rewritten).map(assetOf(_).get): @unchecked
-    val known = texts.map(_ -> (State.Final, 0)).toMap
+    val known = texts.map(_ -> (State.Final, 0)).toMap ++ others.map(_ -> (State.Indexed, 0))
 
-    Files.delete(deleted)
-    image(dir, "rewritten.png", size = 70)
-    Files.delete(dir.resolve("gone.txt"))
-    Files.delete(dir.resolve("Gone/a.txt"))
-    Files.delete(dir.resolve("Gone"))
-    Files.write(dir.resolve("emptied.txt"), Array.emptyByteArray)
-    for (name <- List("link.txt", "Linked")) {
-      Files.move(dir.resolve(name), elsewhere.resolve(name))
-      Files.createSymbolicLink(dir.resolve(name), elsewhere.resolve(name))
-    }
-    Files.move(dir.resolve("Café.txt"), dir.resolve("Caf\uFFFD.txt"))
     val locked = dir.resolve("locked")
+    def change(): Unit = {
+      Files.delete(deleted)
+      image(dir, "rewritten.png", size = 70)
+      Files.delete(dir.resolve("gone.txt"))
+      Files.delete(dir.resolve("Gone/a.txt"))
+      Files.delete(dir.resolve("Gone"))
+      Files.write(dir.resolve("emptied.txt"), Array.emptyByteArray)
+      for (name <- List("link.txt", "Linked")) {
+        Files.move(dir.resolve(name), elsewhere.resolve(name))
+        Files.createSymbolicLink(dir.resolve(name), elsewhere.resolve(name))
+      }
+      Files.move(dir.resolve("Café.txt"), dir.resolve("Caf\uFFFD.txt"))
+    }
 
     val notes = withPermissions("---------", locked) {
       LoggedLine.capturing {
         lines =>
           scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-          memory(archive) shouldBe known -- List("gone.txt", "Gone/a.txt") ++ Map(
-            "deleted.png" -> (State.Indexed, 0),
-            "rewritten.png" -> (State.Changed, 0),
-            "Caf\uFFFD.txt" -> (State.Seen, 0))
+          change()
+          scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+          val found = Map("rewritten.png" -> (State.Changed, 0), "Caf\uFFFD.txt" -> (State.Seen, 0))
+          memory(archive) shouldBe known ++ found + ("deleted.png" -> (State.Indexed, 0))
+          assets.getById(assetDeleted.persistedId).isRecycled shouldBe false
           (statusOf(archive), stored(archive).statusReason) shouldBe (ExternalFolderStatus.Available, None)
           stored(archive).scanNote shouldBe Some(C.DIRECTORY_UNREADABLE.format(locked))
-          scanAndSettle(archive)
+          scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+          memory(archive) shouldBe known -- List("gone.txt", "Gone/a.txt") ++
+            Map("rewritten.png" -> (State.Indexed, 0), "Caf\uFFFD.txt" -> (State.Final, 0))
           lines().filter(line => line.level == Level.WARN && line.message.contains(locked.toString))
       }
     }
     notes should have size 1
 
-    val originals = testContext.externalMemory(archive).filter(_.assetId.isDefined)
-    originals.map(file => (file.relPath, file.sizeBytes, file.assetId, file.checksum)) shouldBe List(
-      ("deleted.png", assetDeleted.sizeBytes, assetDeleted.id, Some(assetDeleted.checksum)),
-      ("rewritten.png", Files.size(rewritten), assetRewritten.id, Some(assetRewritten.checksum))
-    )
-    allAssets.map(asset => (asset.id, asset.checksum, asset.isRecycled)).toSet shouldBe
-      List(assetDeleted, assetRewritten).map(asset => (asset.id, asset.checksum, false)).toSet
-    recorded(archive).map(_._1).toSet shouldBe Set("deleted.png", "rewritten.png", "Caf\uFFFD.txt") ++ texts
+    val original = testContext.externalMemory(archive).find(_.relPath == "rewritten.png").get
+    (original.sizeBytes, original.assetId, original.checksum) shouldBe
+      (Files.size(rewritten), assetRewritten.id, Some(Sha256.hex(rewritten)))
+    assets.getById(assetRewritten.persistedId).checksum shouldBe Sha256.hex(rewritten)
+    allAssets.filterNot(_.isRecycled).map(_.fileName).toSet shouldBe Set("rewritten.png") ++ others
+    recorded(archive).map(_._1).toSet shouldBe Set("deleted.png", "rewritten.png", "Caf\uFFFD.txt") ++ others ++ texts
 
     textFile(dir, "gone.txt")
     scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
@@ -751,8 +724,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The reason is logged once for as long as it holds. An empty directory of which no file is an asset's original is available,
-     * and what was remembered of it stays.
+     * The reason is logged once for as long as it holds. An empty directory of which no file is an asset's original is available.
+     * What was remembered of it stays, at last on a Removal hold.
      */
     val dir = directory()
     image(dir, "a.png")
@@ -798,6 +771,9 @@ import altitude.core.util.Sha256
     Files.delete(text)
     scan(second) shouldBe ScanResult.Scanned(0)
     (statusOf(second), memory(second)) shouldBe (ExternalFolderStatus.Available, Map("b.txt" -> (State.Final, 0)))
+    testContext.letExternalFilesRest()
+    scan(second)
+    (statusOf(second), memory(second)) shouldBe (ExternalFolderStatus.OnHold, Map("b.txt" -> (State.Final, 0)))
   }
 
   test("Files are not forgotten while most that the External folder had are gone at once, whatever is found instead") {
@@ -811,11 +787,12 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Three scans find the files of the other drive, and forget none of the first one's: those found later do not make them fewer
-     * than most. With the link led back, what is remembered of the first drive is as it was.
+     * than most. The External folder is on a Removal hold. With the link led back, what is remembered of the first drive is as it
+     * was, and the hold is over for it.
      *
      * Edge cases:
      *
-     * Nor are the files of the other drive forgotten then, as they are most of those there were.
+     * Nor are the files of the other drive forgotten then, as they are most of those there were: they are held in their turn.
      */
     val (drive, other) = (directory("drive"), directory("other"))
     image(drive, "a.png")
@@ -829,17 +806,25 @@ import altitude.core.util.Sha256
     leadTo(drive)
     val archive = external(link)
     scanTwice(archive) shouldBe ScanResult.Scanned(5)
-    val remembered = testContext.externalMemory(archive)
+    def files = testContext
+      .externalMemory(archive)
+      .filterNot(_.relPath.startsWith("other"))
+      .map(
+        file => (file.relPath, file.state, file.sizeBytes, file.modifiedAt, file.assetId, file.checksum, file.goneAt.isDefined))
+    val remembered = files
 
     leadTo(other)
     for (_ <- 1 to 3) scanAndSettle(archive)
-    testContext.externalMemory(archive).filterNot(_.relPath.startsWith("other")) shouldBe remembered
+    files.map(_._1) shouldBe remembered.map(_._1)
+    files.forall(_._7) shouldBe true
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
     memory(archive) should have size 15
 
     leadTo(drive)
-    scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-    testContext.externalMemory(archive).filterNot(_.relPath.startsWith("other")) shouldBe remembered
+    for (_ <- 1 to 3) scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    files shouldBe remembered
     memory(archive) should have size 15
+    externalFolders.removalHold(archive.persistedId).map(hold => (hold.assets, hold.otherFiles)) shouldBe Some((0, 10))
   }
 
   test("As many files as a volume may have are not forgotten when they are gone at once, though more are left") {
@@ -852,8 +837,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * With 49 of the first ones deleted, the next scan forgets them. With "drive" gone, the scans after it forget none of the 50,
-     * though 61 are left.
+     * With 49 of the first ones deleted, the second scan after that forgets them. With "drive" gone, the scans after it forget
+     * none of the 50, though 61 are left.
      */
     val dir = directory()
     for (n <- 1 to 110) textFile(dir, s"local/$n.txt")
@@ -863,11 +848,11 @@ import altitude.core.util.Sha256
     memory(archive) should have size 160
 
     for (n <- 1 to 49) Files.delete(dir.resolve(s"local/$n.txt"))
-    scan(archive)
+    for (_ <- 1 to 2) scanAndSettle(archive)
     memory(archive) should have size 111
 
     Files.move(dir.resolve("drive"), directory("away").resolve("drive"))
-    for (_ <- 1 to 2) scan(archive)
+    for (_ <- 1 to 3) scanAndSettle(archive)
     memory(archive).keySet.count(_.startsWith("drive/")) shouldBe 50
   }
 
@@ -1027,13 +1012,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Another Admin's External folder on a directory with an image, not paused though its owner was deactivated, as a scan finds
-     * one whose deactivation did not pause it. Then one paused by the suite's Admin, and one whose top folder is in the Trash, as
-     * its removal begins.
+     * one whose deactivation did not pause it. Then one paused by the suite's Admin, and one that was removed.
      *
      * Assertions:
      *
      * The scan of the first is blocked for its owner, and pauses it with that reason. A scan of each of the others is blocked
-     * too, and "Scan now" refuses the three, saying that they are paused or removed. Nothing is remembered of any of them. Once
+     * too. "Scan now" refuses the first two, as they are paused, and finds no third. Nothing is remembered of any of them. Once
      * it is resumed, "Scan now" scans the first, whose owner is the Admin who resumed it.
      *
      * Edge cases:
@@ -1056,13 +1040,13 @@ import altitude.core.util.Sha256
     externalFolders.pause(paused.persistedId)
     scan(paused) shouldBe ScanResult.Blocked(C.PAUSED)
     val removed = external(directory("removed"), name = "Removed")
-    testApp.txManager.withTransaction(update("UPDATE folder SET is_recycled = ? WHERE id = ?", true, removed.folderId))
+    externalFolders.remove(removed.persistedId) shouldBe 0
     scan(removed) shouldBe ScanResult.Blocked(ExternalFolderService.REMOVED)
 
     def refusal(externalFolder: ExternalFolder): String =
       intercept[IllegalOperationException](externalFolders.scanNow(externalFolder.persistedId)).msg
-    List(theirs, paused, removed).map(refusal) shouldBe
-      List(E.EXTERNAL_FOLDER_PAUSED, E.EXTERNAL_FOLDER_PAUSED, E.EXTERNAL_FOLDER_REMOVED)
+    List(theirs, paused).map(refusal) shouldBe List.fill(2)(E.EXTERNAL_FOLDER_PAUSED)
+    intercept[NotFoundException](externalFolders.scanNow(removed.persistedId))
     List(theirs, paused, removed).flatMap(memory) shouldBe empty
 
     val first = testContext.repository
@@ -1121,6 +1105,31 @@ import altitude.core.util.Sha256
 
     memory(archive) shouldBe empty
     (stored(archive).path, stored(archive).lastScanAt) shouldBe (moved.toString, None)
+  }
+
+  test("A scan whose External folder is removed meanwhile remembers nothing") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a directory with an image it has not seen, beside a Watch folder. As a scan of it checks its path
+     * against the Watch folder's, the External folder is removed.
+     *
+     * Assertions:
+     *
+     * The scan is blocked, as the External folder was removed, and no file is remembered.
+     */
+    val watched = directory("watched")
+    testApp.service.watchFolder.add(WatchFolderSpec("Phone sync", watched.toString)): Unit
+    val dir = directory()
+    image(dir, "a.png")
+    val archive = external(dir)
+
+    val repository = testContext.repository
+    val meanwhile = askedFirst(watched)(asAdmin(repository)(externalFolders.remove(archive.persistedId)): Unit)
+    val service = new ExternalFolderService(testApp) { override protected def realPaths: RealPaths = meanwhile }
+    scan(archive, service = service) shouldBe ScanResult.Blocked(ExternalFolderService.REMOVED)
+    memory(archive) shouldBe empty
   }
 
   test("A scan that finds the old directory unavailable says nothing of the one an edit has moved the External folder to") {

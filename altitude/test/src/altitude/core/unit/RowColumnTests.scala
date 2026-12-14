@@ -37,8 +37,10 @@ import altitude.core.dao.sql.tables._
       AssetRow -> DbApi.renderSql(AssetRow.select, Db.config, dialect),
       AssetEditRow -> DbApi.renderSql(AssetEditRow.select, Db.config, dialect),
       AuditEventRow -> DbApi.renderSql(AuditEventRow.select, Db.config, dialect),
+      ExternalClosedDirectoryRow -> DbApi.renderSql(ExternalClosedDirectoryRow.select, Db.config, dialect),
       ExternalFileRow -> DbApi.renderSql(ExternalFileRow.select, Db.config, dialect),
       ExternalFolderRow -> DbApi.renderSql(ExternalFolderRow.select, Db.config, dialect),
+      ExternalRemovalRow -> DbApi.renderSql(ExternalRemovalRow.select, Db.config, dialect),
       FaceRow -> DbApi.renderSql(FaceRow.select, Db.config, dialect),
       FolderRow -> DbApi.renderSql(FolderRow.select, Db.config, dialect),
       ImportRow -> DbApi.renderSql(ImportRow.select, Db.config, dialect),
@@ -66,7 +68,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 25 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 27 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:

@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.Cancellable
 import org.apache.pekko.actor.typed.ActorSystem
@@ -27,6 +28,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetEditDao
+import altitude.core.models.Asset
 import altitude.core.models.EditRecipe
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils.withContext
@@ -34,6 +36,7 @@ import altitude.core.pipeline.QueuedPipeline
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.EditRenderer
 import altitude.core.util.ImageUtil
+import altitude.core.util.Util
 
 object EditRenderService:
 
@@ -50,8 +53,15 @@ object EditRenderService:
     /** The Edit is the identity: the asset shows its original again and has no edited images */
     case Original(editVersion: Int)
 
-    /** The Edit was saved again while the render ran: nothing is stored, and the asset is queued again */
+    /** The Edit was saved again while the render ran, or the original replaced: nothing is stored, and the asset is queued again */
     case Discarded
+
+    /**
+     * The original of the External asset is away, as on a drive that is, or was rewritten and the asset is not of what it has now
+     * yet. Nothing is stored: the asset shows what it did, and the Edit is rendered once a scan finds the original as the asset
+     * was made from it ([[EditRenderService.enqueueWaiting]]), or the asset is refreshed (`LibraryService.completeRefresh`)
+     */
+    case Waiting
 
     case UpToDate
 
@@ -59,8 +69,8 @@ object EditRenderService:
     case Gone
 
     /**
-     * The original is missing or cannot be decoded. The Edit is recorded rendered with no edited images, so the asset shows its
-     * original and the next startup does not retry it; a later save is rendered anew.
+     * The original cannot be decoded, or is missing where the Library keeps it. The Edit is recorded rendered with no edited
+     * images, so the asset shows its original and the next startup does not retry it; a later save is rendered anew.
      */
     case Unrenderable(editVersion: Int)
 
@@ -74,6 +84,9 @@ object EditRenderService:
 
     /** Nothing: the Edit cannot be rendered, and why */
     case Failed(why: String)
+
+    /** Nothing yet: the original of the External asset is away, or is not the one that the asset was made from */
+    case AwaitsOriginal
 
 /**
  * Renders an asset's Edit into its edited Preview and Display image on the `edit-render` queue. [[enqueue]] is debounced, so a
@@ -118,6 +131,10 @@ class EditRenderService(app: Altitude):
   // By asset: how many renders in a row have failed, which sets the retry delay
   private val failures = ConcurrentHashMap[String, Int]()
 
+  // The assets whose last render was [[Outcome.Waiting]], each with its External folder. In memory, as the startup renders every
+  // Edit that is left
+  private val waiting = ConcurrentHashMap[String, String]()
+
   private val queue = QueuedPipeline[(String, PipelineContext)](
     "edit-render",
     Flow[(String, PipelineContext)].mapAsyncUnordered(app.editRenderParallelism) {
@@ -149,6 +166,25 @@ class EditRenderService(app: Altitude):
         next
     ): Unit
     logger.debug(s"Render of the Edit of asset [$assetId] queued in $delay")
+
+  /**
+   * Queues the Edits of the External folder's assets whose render waits ([[Outcome.Waiting]]), where a scan has found the
+   * originals there as the assets were made from them. Each scan that could look into the directory calls it: the originals may
+   * be back with a drive, and then nothing of them has changed. The others go on waiting.
+   */
+  def enqueueWaiting(externalFolderId: String): Unit =
+    val assetIds = waiting.asScala.collect { case (assetId, `externalFolderId`) => assetId }.toSet
+    if assetIds.nonEmpty then
+      txManager.asReadOnly(app.DAO.externalFile.asTheyWere(assetIds)).foreach {
+        assetId =>
+          waiting.remove(assetId)
+          enqueue(assetId)
+      }
+
+  /** Forgets what is kept of the asset between its renders, as it is gone for good */
+  def forget(assetId: String): Unit =
+    failures.remove(assetId)
+    waiting.remove(assetId): Unit
 
   // The delay is over: the render is offered unless a later call replaced it, whose own delay runs on
   private def fire(assetId: String, mine: Scheduled): Unit =
@@ -267,13 +303,17 @@ class EditRenderService(app: Altitude):
       case Some(Some((editVersion, recipe, asset))) =>
         val made =
           if recipe.isIdentity then Made.Original
+          // An External asset's file can come to be a Video, which is not read into memory
+          else if !asset.isStillImage then Made.Failed("its original is no still image any more")
           else
-            try
-              val (preview, display) = editedImagesOf(app.service.asset.readOriginal(asset)(_.readAllBytes()), recipe)
-              Made.Images(preview, display)
-            catch
-              case _: IllegalOperationException => Made.Failed("its original is missing")
-              case NonFatal(ex) => Made.Failed(s"its original cannot be rendered: $ex")
+            originalFor(asset).fold(
+              identity,
+              original =>
+                try
+                  val (preview, display) = editedImagesOf(original, recipe)
+                  Made.Images(preview, display)
+                catch case NonFatal(ex) => Made.Failed(s"its original cannot be rendered: ${Util.printable(ex)}")
+            )
         val outcome =
           try
             made match
@@ -282,7 +322,10 @@ class EditRenderService(app: Altitude):
                 app.service.fileStore.stageEditedImage(assetId, C.DataStore.DISPLAY, display)
               case _ => ()
             beforeWrite()
-            store(assetId, editVersion, made, beforeDelete)
+            if made == Made.AwaitsOriginal then
+              asset.externalFolderId.foreach(waiting.put(assetId, _))
+              Outcome.Waiting
+            else store(asset, editVersion, made, beforeDelete)
           // Drops what was staged and not published; published files are no longer staged
           finally if made.isInstanceOf[Made.Images] then app.service.fileStore.discardStagedEditedImages(assetId)
         val ms = (System.nanoTime() - started) / 1000000
@@ -299,10 +342,22 @@ class EditRenderService(app: Altitude):
             logger.warn(
               s"Edit of asset [$assetId]: edit version [$rendered] cannot be rendered, $why; the asset shows its original")
           case Outcome.Discarded =>
-            logger.debug(s"Edit of asset [$assetId]: saved again during the render of edit version [$editVersion], queued again")
+            logger.debug(s"Edit of asset [$assetId]: edit version [$editVersion] is out of date once rendered, queued again")
             enqueue(assetId)
           case other => logger.debug(s"Edit of asset [$assetId]: $other")
         outcome
+
+  /** The bytes of the original that the asset was made from, or what the render makes without them */
+  private def originalFor(asset: Asset): Either[Made, Array[Byte]] =
+    try
+      val original = app.service.asset.readOriginal(asset)(_.readAllBytes())
+      // Asked once it has been read, so that a file which changed under the read is not taken for the asset's
+      Either.cond(app.service.asset.isOfItsOriginal(asset), original, Made.AwaitsOriginal)
+    catch
+      // The file, the drive that has it, or the leave to read it may be back
+      case _: IllegalOperationException | _: IOException if asset.isExternal => Left(Made.AwaitsOriginal)
+      case _: IllegalOperationException => Left(Made.Failed("its original is missing"))
+      case NonFatal(ex) => Left(Made.Failed(s"its original cannot be read: ${Util.printable(ex)}"))
 
   /** The edited Preview and the Display image of the Edit, as WebP bytes */
   private def editedImagesOf(original: Array[Byte], recipe: EditRecipe): (Array[Byte], Array[Byte]) =
@@ -314,18 +369,21 @@ class EditRenderService(app: Altitude):
     finally image.release()
 
   /**
-   * Writes a render if the Edit is still at `editVersion`, under the locks of the asset and its Edit (in that order, as a purge's
-   * delete takes them). Staged images are published by rename under a revision after every one the asset has used, before the
-   * commit that names it in `edit_rev`, so the files are in place first. The identity or an unrenderable Edit sets `edit_rev` to
-   * 0, and the edited images are deleted after the commit ([[deleteUnshownImages]]).
+   * Writes a render if the Edit is still at `editVersion` and the asset still of the content it was read with, under the locks of
+   * the asset and its Edit (in that order, as a purge's delete takes them). Staged images are published by rename under a
+   * revision after every one the asset has used, before the commit that names it in `edit_rev`, so the files are in place first.
+   * The identity or an unrenderable Edit sets `edit_rev` to 0, and the edited images are deleted after the commit
+   * ([[deleteUnshownImages]]).
    */
-  private def store(assetId: String, editVersion: Int, made: Made, beforeDelete: () => Unit): Outcome =
+  private def store(asset: Asset, editVersion: Int, made: Made, beforeDelete: () => Unit): Outcome =
+    val assetId = asset.persistedId
     txManager.withTransaction {
       val edit = if assetDao.lockUnpurged(assetId) then dao.getForUpdate(assetId) else None
       edit match
         case None => Outcome.Gone
         case Some(edit) if edit.renderedVersion.contains(edit.editVersion) => Outcome.UpToDate
-        case Some(edit) if edit.editVersion != editVersion => Outcome.Discarded
+        case Some(edit) if edit.editVersion != editVersion || assetDao.getById(assetId).checksum != asset.checksum =>
+          Outcome.Discarded
         case Some(edit) =>
           val (rev, outcome) = made match
             case Made.Images(_, _) =>
@@ -334,7 +392,7 @@ class EditRenderService(app: Altitude):
               app.service.fileStore.publishEditedImage(assetId, C.DataStore.DISPLAY)
               (next, Outcome.Rendered(editVersion, next))
             case Made.Original => (0, Outcome.Original(editVersion))
-            case Made.Failed(_) => (0, Outcome.Unrenderable(editVersion))
+            case _ => (0, Outcome.Unrenderable(editVersion))
           dao.setRendered(assetId, editVersion, Math.max(edit.lastRev, rev))
           assetDao.updateById(assetId, Map(FieldConst.Asset.EDIT_REV -> rev))
           if rev == 0 then

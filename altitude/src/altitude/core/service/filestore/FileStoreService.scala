@@ -25,6 +25,18 @@ trait FileStoreService:
   def purgeAssetById(id: String): Unit
 
   def addPreview(preview: MimedPreviewData): Unit
+
+  /**
+   * Writes a Preview to a temporary file beside the asset's, flushed to disk, for [[publishPreview]]: that of an asset being
+   * refreshed, made before the refresh's transaction opens. One refresh of an asset runs at a time, so one temporary file does.
+   */
+  def stagePreview(preview: MimedPreviewData): Unit
+
+  /** Moves the staged Preview, if there is one, over the asset's in one atomic rename, so a reader sees the one or the other */
+  def publishPreview(assetId: String): Unit
+
+  /** Deletes the staged Preview of a refresh that did not publish it */
+  def discardStagedPreview(assetId: String): Unit
   def getPreviewById(assetId: String): MimedPreviewData
 
   /**

@@ -401,8 +401,8 @@ class ImportService(val app: Altitude):
 
   /**
    * Has the closed Imports into the folders keep each folder's path, as the Import history shows it, in place of the folder,
-   * which is about to be deleted (`FolderService.deleteSpent`): called once, while the folders above them are still there, so the
-   * Imports are locked in one pass
+   * which is about to be deleted (`FolderService.deleteSpent`, `deleteExternal`): called once, while the folders above them are
+   * still there, so the Imports are locked in one pass
    */
   def releaseDestinations(folderIds: Set[String]): Unit =
     txManager.withTransaction {

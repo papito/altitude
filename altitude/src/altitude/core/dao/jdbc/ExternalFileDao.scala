@@ -1,6 +1,8 @@
 package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import scalasql.Sc
 import scalasql.Table
 
@@ -26,13 +28,24 @@ abstract class ExternalFileDao(override val config: Config)
   override protected def retryState: String = ExternalFileState.Retry.dbValue
   override protected def parkedState: String = ExternalFileState.Parked.dbValue
 
+  override protected def ownColumns: List[(String, ExternalFile => Any)] = List(F.VOLUME -> (_.volume.orNull))
+
   // An asset's original stays one, with the checksum of the content the asset was made from; any other file is a new one. The
-  // row says which it is: a completion may have linked it since the scan read the memory
+  // row says which it is: a completion may have linked it since the scan read the memory. Either is there
   override protected def changedFile: String = s"""
     ${F.STATE} = CASE WHEN ${F.ASSET_ID} IS NULL THEN '${ExternalFileState.Seen.dbValue}'
                       ELSE '${ExternalFileState.Changed.dbValue}' END,
-    ${F.CHECKSUM} = CASE WHEN ${F.ASSET_ID} IS NULL THEN NULL ELSE ${F.CHECKSUM} END
+    ${F.CHECKSUM} = CASE WHEN ${F.ASSET_ID} IS NULL THEN NULL ELSE ${F.CHECKSUM} END,
+    ${F.NEW_CHECKSUM} = NULL,
+    ${F.IS_SAME_PICTURE} = NULL,
+    $thereAgain
   """
+
+  // What is no longer so of a file that is found again
+  private def thereAgain: String = s"${F.GONE_AT} = NULL, ${F.MAYBE_SEEN_AT} = NULL"
+
+  // What is no longer so of an original that is as its asset was made from it
+  private def asItWas: String = s"${F.CHANGED_AT} = NULL, ${F.ACCEPTED_CHECKSUM} = NULL"
 
   override protected def toModel(row: ExternalFileRow[Sc]): ExternalFile =
     ExternalFile(
@@ -42,7 +55,15 @@ abstract class ExternalFileDao(override val config: Config)
       sizeBytes = row.sizeBytes,
       modifiedAt = row.modifiedAt,
       foundAt = Some(toLocalDateTime(row.foundAt)),
+      goneAt = row.goneAt.map(toLocalDateTime),
+      maybeSeenAt = row.maybeSeenAt.map(toLocalDateTime),
+      changedAt = row.changedAt.map(toLocalDateTime),
+      volume = row.volume,
       checksum = row.checksum,
+      newChecksum = row.newChecksum,
+      isSamePicture = row.isSamePicture,
+      acceptedChecksum = row.acceptedChecksum,
+      refreshBeganAt = row.refreshBeganAt.map(toLocalDateTime),
       state = ExternalFileState.fromDbValue(row.state),
       attempts = row.attempts,
       assetId = row.assetId,
@@ -57,17 +78,57 @@ abstract class ExternalFileDao(override val config: Config)
       sizeBytes = getLongField(rec(F.SIZE_BYTES)).get,
       modifiedAt = getLongField(rec(F.MODIFIED_AT)).get,
       foundAt = getDateTimeField(rec.get(F.FOUND_AT)),
+      goneAt = getDateTimeField(rec.get(F.GONE_AT)),
+      maybeSeenAt = getDateTimeField(rec.get(F.MAYBE_SEEN_AT)),
+      changedAt = getDateTimeField(rec.get(F.CHANGED_AT)),
+      volume = Option(rec(F.VOLUME)).map(_.toString),
       checksum = Option(rec(F.CHECKSUM)).map(_.toString),
+      newChecksum = Option(rec(F.NEW_CHECKSUM)).map(_.toString),
+      isSamePicture = Option(rec(F.IS_SAME_PICTURE)).map(getBooleanField),
+      acceptedChecksum = Option(rec(F.ACCEPTED_CHECKSUM)).map(_.toString),
+      refreshBeganAt = getDateTimeField(rec.get(F.REFRESH_BEGAN_AT)),
       state = ExternalFileState.fromDbValue(rec(F.STATE).asInstanceOf[String]),
       attempts = getIntField(rec(F.ATTEMPTS)),
       assetId = Option(rec(F.ASSET_ID)).map(_.toString),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
+  // The stamp of the first change, by `external_file_03`: one that had changed before keeps its own
+  override def changed(externalFolderId: String, files: Seq[ExternalFile], seenAt: OffsetDateTime): Unit =
+    super.changed(externalFolderId, files, seenAt)
+    if files.exists(_.isOriginal) then
+      val sql = s"""
+        UPDATE $tableName
+           SET ${F.CHANGED_AT} = ?
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${F.EXTERNAL_FOLDER_ID} = ?
+           AND ${F.STATE} = ?
+           AND ${F.STATE} <> '${ExternalFileState.Indexed.dbValue}'
+           AND ${F.CHANGED_AT} IS NULL
+      """
+      updateByBySql(
+        sql,
+        List(nativeUtcTimestamp(seenAt), repositoryId, externalFolderId, ExternalFileState.Changed.dbValue)): Unit
+
   // By `external_file_02`
   override def ofAsset(assetId: String): Option[ExternalFile] =
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${F.ASSET_ID} = ?"
     manyBySqlQuery(sql, List(repositoryId, assetId)).headOption.map(makeModel)
+
+  // By `external_file_02`
+  override def asTheyWere(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+
+    val sql = s"""
+      SELECT ${F.ASSET_ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.ASSET_ID} IS NOT NULL
+         AND ${F.ASSET_ID} $inIdSet
+         AND ${F.STATE} = ?
+         AND ${F.GONE_AT} IS NULL
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), ExternalFileState.Indexed.dbValue)).map(_(F.ASSET_ID).toString).toSet
 
   override def hasOriginals(externalFolderId: String): Boolean =
     val sql = s"""
@@ -116,6 +177,18 @@ abstract class ExternalFileDao(override val config: Config)
 
     updateByBySql(sql, List(state.dbValue, checksum.orNull) ++ valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt))
 
+  override def clockWasSetBack(externalFolderId: String, now: OffsetDateTime): Int =
+    val stamps = List(F.FOUND_AT, F.GONE_AT, F.MAYBE_SEEN_AT, F.CHANGED_AT)
+    val sql = s"""
+      UPDATE $tableName
+         SET ${stamps.map(stamp => s"$stamp = CASE WHEN $stamp > ? THEN ? ELSE $stamp END").mkString(", ")}
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.EXTERNAL_FOLDER_ID} = ?
+         AND (${stamps.map(stamp => s"$stamp > ?").mkString(" OR ")})
+    """
+    val at = nativeUtcTimestamp(now)
+    updateByBySql(sql, stamps.flatMap(_ => List(at, at)) ::: List(repositoryId, externalFolderId) ::: stamps.map(_ => at))
+
   // Streamed straight into the set, as `memoryOf` is into its map
   override def pathsOf(externalFolderId: String): Set[String] =
     val sql = s"SELECT ${F.REL_PATH} FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${F.EXTERNAL_FOLDER_ID} = ?"
@@ -123,7 +196,7 @@ abstract class ExternalFileDao(override val config: Config)
     foreachBySqlQuery(sql, List(repositoryId, externalFolderId))(rec => paths += rec(F.REL_PATH).toString): Unit
     paths.result()
 
-  // By `external_file_04`, and `asset_01` for each duplicate
+  // By `external_file_03`, and `asset_01` for each duplicate
   override def rereadFreed(externalFolderId: String): Int =
     val sql = s"""
       UPDATE $tableName
@@ -142,16 +215,209 @@ abstract class ExternalFileDao(override val config: Config)
 
     updateByBySql(sql, List(ExternalFileState.Seen.dbValue, repositoryId, externalFolderId, ExternalFileState.Duplicate.dbValue))
 
-  // The paths bound as one set parameter, as a set of IDs is (`inIdSet`), however many a scan finds gone
-  override def forget(externalFolderId: String, relPaths: Seq[String]): Int =
+  /**
+   * Writes the files of the External folder at the paths, where `condition` holds of them. The paths are bound as one set
+   * parameter, as a set of IDs is (`inIdSet`), however many a scan finds gone.
+   */
+  private def updateAt(externalFolderId: String, relPaths: Set[String])(assignments: String, condition: String = "TRUE")(
+      values: Any*): Int =
     if relPaths.isEmpty then return 0
 
     val sql = s"""
-      DELETE FROM $tableName
+      UPDATE $tableName
+         SET $assignments
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${F.EXTERNAL_FOLDER_ID} = ?
          AND ${F.REL_PATH} $inIdSet
-         AND ${F.ASSET_ID} IS NULL
+         AND $condition
     """
 
-    updateByBySql(sql, List(repositoryId, externalFolderId, idSet(relPaths.toSet)))
+    updateByBySql(sql, values.toList ++ List(repositoryId, externalFolderId, idSet(relPaths)))
+
+  override def wentAway(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
+    updateAt(externalFolderId, relPaths)(s"${F.GONE_AT} = ?", s"${F.GONE_AT} IS NULL")(nativeUtcTimestamp(at))
+
+  override def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
+    updateAt(externalFolderId, relPaths)(s"${F.MAYBE_SEEN_AT} = ?", s"${F.GONE_AT} IS NOT NULL")(nativeUtcTimestamp(at))
+
+  override def cameBack(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
+    val indexedAgain =
+      s"CASE WHEN ${F.STATE} = '${ExternalFileState.Gone.dbValue}' THEN '${ExternalFileState.Indexed.dbValue}' ELSE ${F.STATE} END"
+    updateAt(externalFolderId, relPaths)(
+      s"$thereAgain, ${F.FOUND_AT} = ?, ${F.STATE} = $indexedAgain",
+      s"${F.GONE_AT} IS NOT NULL")(nativeUtcTimestamp(at))
+
+  override def lookAgain(externalFolderId: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET $thereAgain
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.EXTERNAL_FOLDER_ID} = ?
+         AND ${F.GONE_AT} IS NOT NULL
+         AND NOT EXISTS (
+               SELECT 1 FROM external_folder e
+                WHERE e.${FieldConst.ID} = ${F.EXTERNAL_FOLDER_ID}
+                  AND e.${FieldConst.ExternalFolder.HELD_UP_TO} >= ${F.GONE_AT})
+    """
+
+    updateByBySql(sql, List(repositoryId, externalFolderId))
+
+  override def setVolume(externalFolderId: String, relPaths: Set[String], volume: Option[String]): Int =
+    updateAt(externalFolderId, relPaths)(s"${F.VOLUME} = ?")(volume.orNull)
+
+  override def setRead(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      isSamePicture: Boolean): Int =
+    val (seen, changed, indexed) =
+      (ExternalFileState.Seen.dbValue, ExternalFileState.Changed.dbValue, ExternalFileState.Indexed.dbValue)
+    val isOriginal = s"${F.ASSET_ID} IS NOT NULL"
+    // Not where a refresh was cut off as it wrote: what the store has of the asset may be of another content then
+    val isAsItWas = s"$isOriginal AND ${F.CHECKSUM} = ? AND ${F.REFRESH_BEGAN_AT} IS NULL"
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = CASE WHEN $isAsItWas THEN '$indexed' ELSE ${F.STATE} END,
+             ${F.ATTEMPTS} = CASE WHEN $isAsItWas THEN 0 ELSE ${F.ATTEMPTS} END,
+             ${F.CHANGED_AT} = CASE WHEN $isAsItWas THEN NULL ELSE ${F.CHANGED_AT} END,
+             ${F.ACCEPTED_CHECKSUM} = CASE WHEN $isAsItWas THEN NULL ELSE ${F.ACCEPTED_CHECKSUM} END,
+             ${F.NEW_CHECKSUM} = CASE WHEN $isOriginal AND NOT ($isAsItWas) THEN ? ELSE NULL END,
+             ${F.IS_SAME_PICTURE} = CASE WHEN $isOriginal AND NOT ($isAsItWas) THEN ? ELSE NULL END,
+             ${F.CHECKSUM} = CASE WHEN $isOriginal THEN ${F.CHECKSUM} ELSE ? END
+      $asIs
+         AND ${F.STATE} IN ('$seen', '$changed', '${ExternalFileState.Retry.dbValue}', '${ExternalFileState.Parked.dbValue}')
+    """
+
+    updateByBySql(
+      sql,
+      List(checksum, checksum, checksum, checksum, checksum, checksum, checksum, nativeBool(isSamePicture), checksum)
+        ++ valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt)
+    )
+
+  // One that changed, with this content and as it was read, and the original of this asset still
+  private def isToRefresh: String = s"""
+      $asIs
+         AND ${F.STATE} = '${ExternalFileState.Changed.dbValue}'
+         AND ${F.ASSET_ID} = ?
+         AND ${F.NEW_CHECKSUM} = ?
+  """
+
+  override def refreshBegins(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      assetId: String,
+      at: OffsetDateTime): Int =
+    updateByBySql(
+      s"UPDATE $tableName SET ${F.REFRESH_BEGAN_AT} = ? $isToRefresh",
+      nativeUtcTimestamp(at) :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt) ::: List(assetId, checksum)
+    )
+
+  override def setRefreshed(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      assetId: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = '${ExternalFileState.Indexed.dbValue}', ${F.ATTEMPTS} = 0, ${F.CHECKSUM} = ?,
+             ${F.NEW_CHECKSUM} = NULL, ${F.IS_SAME_PICTURE} = NULL, ${F.REFRESH_BEGAN_AT} = NULL, $asItWas
+      $isToRefresh
+    """
+
+    updateByBySql(sql, checksum :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt) ::: List(assetId, checksum))
+
+  // The right-hand side reads the row as it is before this update
+  override def refreshFailed(externalFolderId: String, relPath: String, sizeBytes: Long, modifiedAt: Long, attempts: Int): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.ATTEMPTS} = ${F.ATTEMPTS} + ?
+      $asIs
+         AND ${F.STATE} = '${ExternalFileState.Changed.dbValue}'
+    """
+
+    updateByBySql(sql, attempts :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt))
+
+  override def accept(ids: Set[String]): Int =
+    if ids.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.ACCEPTED_CHECKSUM} = ${F.NEW_CHECKSUM}
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${F.STATE} = '${ExternalFileState.Changed.dbValue}'
+         AND ${F.NEW_CHECKSUM} IS NOT NULL
+    """
+    updateByBySql(sql, List(repositoryId, idSet(ids)))
+
+  // Only one whose file was its asset's original to the last: one that had changed stays so, for its content to be told once the
+  // file is back
+  override def hold(externalFolderId: String, upTo: OffsetDateTime): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = ?
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.EXTERNAL_FOLDER_ID} = ?
+         AND ${F.STATE} = ?
+         AND ${F.GONE_AT} <= ?
+    """
+
+    updateByBySql(
+      sql,
+      List(
+        ExternalFileState.Gone.dbValue,
+        repositoryId,
+        externalFolderId,
+        ExternalFileState.Indexed.dbValue,
+        nativeUtcTimestamp(upTo)))
+
+  // An asset has one file at most (`external_file_02`), also while two files change places, so each lets go of its asset first
+  override def relink(files: Seq[ExternalFile]): Unit =
+    if files.nonEmpty then
+      val let = s"""
+        UPDATE $tableName
+           SET ${F.ASSET_ID} = NULL, ${F.STATE} = ?
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${FieldConst.ID} $inIdSet
+      """
+      updateByBySql(let, List(ExternalFileState.Seen.dbValue, repositoryId, idSet(files.map(_.persistedId).toSet))): Unit
+
+      def instant(at: Option[java.time.LocalDateTime]): Any = at.map(_.atOffset(ZoneOffset.UTC)).map(nativeUtcTimestamp).orNull
+      val columns = List[(String, ExternalFile => Any)](
+        F.SIZE_BYTES -> (_.sizeBytes),
+        F.MODIFIED_AT -> (_.modifiedAt),
+        F.FOUND_AT -> (file => instant(file.foundAt)),
+        F.GONE_AT -> (file => instant(file.goneAt)),
+        F.MAYBE_SEEN_AT -> (file => instant(file.maybeSeenAt)),
+        F.CHANGED_AT -> (file => instant(file.changedAt)),
+        F.VOLUME -> (_.volume.orNull),
+        F.CHECKSUM -> (_.checksum.orNull),
+        F.NEW_CHECKSUM -> (_.newChecksum.orNull),
+        F.IS_SAME_PICTURE -> (_.isSamePicture.map(nativeBool).orNull),
+        F.ACCEPTED_CHECKSUM -> (_.acceptedChecksum.orNull),
+        F.REFRESH_BEGAN_AT -> (file => instant(file.refreshBeganAt)),
+        F.STATE -> (_.state.dbValue),
+        F.ATTEMPTS -> (_.attempts),
+        F.ASSET_ID -> (_.assetId.orNull),
+        FieldConst.CREATED_AT -> (file => instant(file.createdAt))
+      )
+      val link = s"""
+        UPDATE $tableName
+           SET ${columns.map(column => s"${column._1} = ?").mkString(", ")}
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${FieldConst.ID} = ?
+      """
+      batchBySql(link, files.map(file => columns.map(_._2(file)) ++ List(repositoryId, file.persistedId))): Unit
+
+  override def forget(ids: Set[String]): Int =
+    if ids.isEmpty then return 0
+
+    val sql = s"DELETE FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
+    updateByBySql(sql, List(repositoryId, idSet(ids)))

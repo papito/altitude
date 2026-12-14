@@ -196,6 +196,14 @@ import altitude.core.util.Util
         sizeBytes = 1,
         modifiedAt = 1)
       testApp.DAO.externalFile.addAll(Seq(file), Util.utcNow)
+      testApp.DAO.externalFolder.setClosedDirectories(
+        externalFolder.persistedId,
+        List(ClosedDirectory(name, look = 1, foundAt = Util.utcNow.toLocalDateTime)))
+      testApp.DAO.externalFolder.addRemoval(
+        externalFolder.persistedId,
+        Removals(assets = 1, files = 1),
+        Util.utcNow,
+        forgottenBy = Util.utcNow.minusDays(1))
       (externalFolder, file)
     }
 
@@ -440,18 +448,28 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two repositories, the second holding an External folder, and an Admin.
+     * Two repositories, the second holding an External folder, whose one file is an asset's original that changed, and an Admin.
      *
      * Assertions:
      *
      * From the first repository, the External folder service's read, edit, pause and resume of the second repository's are
      * `NotFoundException`, its DAO locks no row of it, and the list is empty. "Scan now" is not found either, and a scan finds no
-     * such External folder. The statements of a scan, given its ID and its file's path, read nothing of its memory and change no
-     * row. Every row of the second repository is as it was.
+     * such External folder. The statements of a scan and of a refresh, given its ID and its file's path, read nothing of its
+     * memory and change no row. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
-    val before = testContext.rowsOf(repos.second)
     val id = idOf(repos, "external_folder")
+    val file = RequestContext.repository.withValue(Some(repos.second)) {
+      testApp.txManager.withTransaction {
+        val files = testApp.DAO.externalFile
+        val file = files.memoryOf(id).values.head
+        files.setIndexed(id, file.relPath, file.sizeBytes, file.modifiedAt, "content", idOf(repos, "asset")) shouldBe 1
+        files.changed(id, Seq(file), Util.utcNow)
+        files.setRead(id, file.relPath, file.sizeBytes, file.modifiedAt, "changed", isSamePicture = true) shouldBe 1
+        files.memoryOf(id).values.head
+      }
+    }
+    val before = testContext.rowsOf(repos.second)
     switchContextUser(testContext.persistAdmin())
     val externalFolders = testApp.service.externalFolder
 
@@ -459,25 +477,49 @@ import altitude.core.util.Util
     intercept[NotFoundException](externalFolders.update(id, ExternalFolderSpec("changed", "/nonexistent/changed")))
     intercept[NotFoundException](externalFolders.pause(id))
     intercept[NotFoundException](externalFolders.resume(id))
+    intercept[NotFoundException](externalFolders.remove(id))
+    externalFolders.finishRemovals()
     testApp.txManager.withTransaction(testApp.DAO.externalFolder.lock(id)) shouldBe None
     externalFolders.all() shouldBe empty
     intercept[NotFoundException](externalFolders.scanNow(id))
     Await.result(externalFolders.scan(id), 10.seconds) shouldBe ScanResult.Blocked(ExternalFolderService.REMOVED)
 
-    val file = RequestContext.repository.withValue(Some(repos.second)) {
-      testApp.txManager.asReadOnly(testApp.DAO.externalFile.memoryOf(id)).values.head
-    }
     testApp.txManager.withTransaction {
       val files = testApp.DAO.externalFile
       files.memoryOf(id) shouldBe empty
       files.hasOriginals(id) shouldBe false
       files.changed(id, Seq(file.copy(sizeBytes = 2)), Util.utcNow)
-      files.forget(id, Seq(file.relPath)) shouldBe 0
+      files.wentAway(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.cameBack(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.lookAgain(id) shouldBe 0
+      files.setVolume(id, Set(file.relPath), Some("changed")) shouldBe 0
+      val (size, modifiedAt) = (file.sizeBytes, file.modifiedAt)
+      files.setRead(id, file.relPath, size, modifiedAt, checksum = "changed", isSamePicture = true) shouldBe 0
+      files.refreshBegins(id, file.relPath, size, modifiedAt, "changed", file.assetId.get, Util.utcNow) shouldBe 0
+      files.setRefreshed(id, file.relPath, size, modifiedAt, "changed", file.assetId.get) shouldBe 0
+      files.refreshFailed(id, file.relPath, size, modifiedAt, attempts = 1) shouldBe 0
+      files.asTheyWere(Set(file.assetId.get)) shouldBe empty
+      files.hold(id, Util.utcNow) shouldBe 0
+      files.relink(Seq(file.copy(assetId = None, state = ExternalFileState.Seen)))
+      files.forget(Set(file.persistedId)) shouldBe 0
       files.rereadFreed(id) shouldBe 0
       files.failed(id, file.relPath, file.sizeBytes, file.modifiedAt, maxAttempts = 1) shouldBe 0
       files.setState(id, file.relPath, file.sizeBytes, file.modifiedAt, ExternalFileState.Duplicate, checksum = None) shouldBe 0
       testApp.DAO.externalFolder.scanned(id, Util.utcNow, externalFolderOf(repos).path) shouldBe 0
       testApp.DAO.externalFolder.setScanNote(id, Some("changed")) shouldBe 0
+      testApp.DAO.externalFolder.setHeld(id, Some(Util.utcNow)) shouldBe 0
+      files.maybeSeen(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.accept(Set(file.persistedId)) shouldBe 0
+      testApp.DAO.externalFolder.closedDirectories(id) shouldBe empty
+      testApp.DAO.externalFolder.setClosedDirectories(id, Nil)
+      testApp.DAO.externalFolder.removalsSince(id, Util.utcNow.minusDays(1)) shouldBe Removals()
+      testApp.DAO.externalFolder.addRemoval(id, Removals(1, 1), Util.utcNow, forgottenBy = Util.utcNow)
+      testApp.DAO.externalFolder.setPathProven(id, externalFolderOf(repos).path) shouldBe 0
+      testApp.DAO.externalFolder.setRemoved(id) shouldBe 0
+      testApp.DAO.asset.getIdsOfExternalFolder(id) shouldBe empty
+      testApp.service.folder.recycleExternal(id)
+      testApp.service.folder.deleteExternal(id)
+      testApp.DAO.folder.recycleEmptied(id) shouldBe 0
     }
 
     testContext.rowsOf(repos.second) shouldEqual before
@@ -850,6 +892,35 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
+  test("Another repository's asset is not refreshed, nor its Edit put to be rendered, and it loses no Face") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the second holding an asset with a Face and one with a rendered Edit.
+     *
+     * Assertions:
+     *
+     * From the first repository, what is read off a file is not written to the second repository's asset, which is not found; its
+     * Faces are not deleted, and its Edit is not put to be rendered. Every row of the second repository is as it was.
+     */
+    val repos = twoRepositories()
+    val (asset, edited) = RequestContext.repository.withValue(Some(repos.second)) {
+      val edited = testApp.service.asset.queryAll(new Query()).records.find(_.editRev > 0).get
+      (testApp.service.asset.getById(idOf(repos, "asset")), edited)
+    }
+    val before = testContext.rowsOf(repos.second)
+
+    testApp.txManager.withTransaction {
+      testApp.DAO.asset.setOfFile(asset.copy(checksum = "changed")) shouldBe 0
+      testApp.DAO.assetEdit.setToRender(edited.persistedId, Some((1, 1))) shouldBe 0
+      testApp.service.person.deleteAssetFaces(asset.persistedId) shouldBe empty
+    }
+    intercept[NotFoundException](testApp.service.asset.setOfFile(asset.copy(checksum = "changed")))
+
+    testContext.rowsOf(repos.second) shouldEqual before
+  }
+
   /** A constraint the database checks, as each engine reports its violation */
   private enum Violation(val sqlState: String, val sqliteMessage: String):
     case ForeignKey extends Violation("23503", "FOREIGN KEY constraint failed")
@@ -965,6 +1036,8 @@ import altitude.core.util.Util
       idOf(repos, "external_folder"),
       mine("external_file"))
     foreignKey("UPDATE external_file SET asset_id = ? WHERE id = ?", theirAsset, mine("external_file"))
+    for (table <- List("external_closed_directory", "external_removal"))
+      foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore

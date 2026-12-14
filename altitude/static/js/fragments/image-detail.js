@@ -54,6 +54,7 @@ export function hydrateImageDetailFragment({
         edit: parseEdit(fragmentEl.dataset.appImageDetailEdit),
         editable: fragmentEl.dataset.appImageDetailEditable === "true",
         editRefusal: fragmentEl.dataset.appImageDetailEditRefusal ?? null,
+        contentKey: fragmentEl.dataset.appImageDetailContentKey ?? null,
         cellEl: getModalOpenSource()?.closest?.(".cell") ?? null,
     })
 }

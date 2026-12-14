@@ -40,6 +40,7 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.Listings
 import altitude.core.service.scan.ShownFiles
 import altitude.core.service.scan.ShownFiles.Verdict
+import altitude.core.util.Sha256
 
 /**
  * What a Watch folder that deletes imported files deletes beside External folders, whose files nothing may delete. The two reach
@@ -95,13 +96,6 @@ import altitude.core.service.scan.ShownFiles.Verdict
     val lost =
       testContext.externalMemory(externalFolder).filterNot(file => Files.exists(Path.of(externalFolder.path, file.relPath)))
     testApp.txManager.withTransaction(lost.foreach(file => update("DELETE FROM external_file WHERE id = ?", file.persistedId)))
-  }
-
-  /** Removes every External folder there is, its assets staying, so that the next part of a test is beside its own alone */
-  private def removeExternalFolders(): Unit = testApp.txManager.withTransaction {
-    update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
-    update("UPDATE asset SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
-    update("DELETE FROM external_folder")
   }
 
   /** The Watch folder service of a test's own, whose listings of the External folders' directories call `looking` */
@@ -361,13 +355,14 @@ import altitude.core.service.scan.ShownFiles.Verdict
      * Setup:
      *
      * An External folder with a file of its own and an image in "private", which the server may not read, as "lost+found" of a
-     * volume. The External folder is scanned. A Watch folder that deletes imported files, on a directory with an image of its own.
+     * volume. The External folder is scanned. A Watch folder that deletes imported files, on a directory with an image of its
+     * own.
      *
      * Assertions:
      *
-     * The image is deleted. The server may then read "private" for two scans of the External folder, and no more, as where a volume
-     * is mounted there and its mount point is one that nobody may read. The image of "private" and a second one arrive in the Watch
-     * folder's directory: both are imported and stay for now.
+     * The image is deleted. The server may then read "private" for two scans of the External folder, and no more, as where a
+     * volume is mounted there and its mount point is one that nobody may read. The image of "private" and a second one arrive in
+     * the Watch folder's directory: both are imported and stay for now.
      *
      * Once the server may read it again, the next scan deletes the second image and keeps that of "private" for good, as the
      * External folder's.
@@ -397,8 +392,11 @@ import altitude.core.service.scan.ShownFiles.Verdict
       Map("own.png" -> (State.Handled, 0), "second.png" -> (State.Imported, 0), "secret.png" -> (State.Imported, 0))
     isKeeping(watchFolder) shouldBe true
 
-    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
-    deleted(second)
+    // A listing that failed is good for five times as long as it took, so a scan a moment later may still go by it
+    eventually {
+      scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+      deleted(second)
+    }
     kept(theirs)
     memory(watchFolder)("secret.png") shouldBe (State.Final, 0)
     isKeeping(watchFolder) shouldBe false
@@ -409,10 +407,11 @@ import altitude.core.service.scan.ShownFiles.Verdict
     /**
      * Setup:
      *
-     * An External folder with an image of its own and "volume/known.png", which it has scanned. The volume then goes, with an
-     * image that has arrived on it since. Its mount point is left empty, or goes with it, as that of a drive plugged in does, or
-     * is left with a file written there without the volume. The External folder is scanned again. A Watch folder that deletes
-     * imported files reaches the volume by another path.
+     * An External folder with an image of its own and "volume/known.png", which it has scanned. The scans note that this one is
+     * on a volume, which the test writes for them, as it cannot mount one. The volume then goes, with an image that has arrived
+     * on it since. Its mount point is left empty, or goes with it, as that of a drive plugged in does, or is left with a file
+     * written there without the volume. The External folder is scanned again. A Watch folder that deletes imported files reaches
+     * the volume by another path.
      *
      * Assertions:
      *
@@ -433,6 +432,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
       mirrored(image(volume, "known.png", size + 4), dir, "known.png")
       val (archive, library) = elsewhere(shown, name = s"Archive ($left)")
       for (_ <- 1 to 2) scanExternal(archive, library)
+      testContext.noteVolume(archive, "volume")
 
       val away = directory("away").resolve("volume")
       Files.move(volume, away)
@@ -508,6 +508,120 @@ import altitude.core.service.scan.ShownFiles.Verdict
     isKeeping(watchFolder) shouldBe false
   }
 
+  test("The files of a directory that an External folder was led away from by mistake are kept until an Admin has decided") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory with six images, which an External folder shows by another path
+     * and has scanned. Then the External folder's path is edited to an older copy of its directory, which lacks one of them, and
+     * it is scanned there.
+     *
+     * Assertions:
+     *
+     * All six are imported and stay. The five that the copy has are final. The one that it lacks is kept for now, however often
+     * either is scanned, since the External folder remembers it: it is on a Removal hold of that one, few as it is.
+     *
+     * Once an Admin has removed its asset from the External folder's Library, the next scan of the Watch folder deletes it.
+     */
+    val (dir, shown) = (directory("watched"), directory("shown"))
+    val files = (1 to 6).map(n => image(dir, s"$n.png", size = 40 + 4 * n)).toList
+    files.foreach(file => mirrored(file, shown, file.getFileName.toString))
+    val (archive, library) = elsewhere(shown)
+    for (_ <- 1 to 2) scanExternal(archive, library)
+    val older = directory("older")
+    files.tail.foreach(file => copied(file, older, file.getFileName.toString))
+    in(library)(externalFolders.update(archive.persistedId, ExternalFolderSpec("Archive", older.toString)))
+    for (_ <- 1 to 3) scanExternal(archive, library)
+    val watchFolder = watch(dir, deletesImported = true)
+
+    scanTwice(watchFolder) shouldBe ScanResult.Scanned(6)
+    for (_ <- 1 to 2) {
+      scanExternal(archive, library)
+      scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    }
+    kept(files*)
+    memory(watchFolder) shouldBe
+      files.tail.map(_.getFileName.toString -> (State.Final, 0)).toMap.updated("1.png", (State.Imported, 0))
+    isKeeping(watchFolder) shouldBe true
+
+    in(library) {
+      val hold = externalFolders.removalHold(archive.persistedId).get
+      externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe 1
+    }
+    // The listing that the last scan was told by tells of the file that is forgotten now
+    val afresh = new WatchFolderService(testApp)
+    Await.result(afresh.scan(watchFolder.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
+    eventually(testContext.filesInFlight(watchFolder.persistedId, afresh) shouldBe 0)
+    deleted(files.head)
+    kept(files.tail*)
+  }
+
+  test("Where an External folder was removed a Watch folder deletes again, and only what the Library keeps") {
+
+    /**
+     * Setup:
+     *
+     * An External folder of the Watch folder's own Library with three images, one of them a copy of an asset whose original the
+     * Library keeps. A Watch folder that deletes imported files reaches the directory by another path. The three have gone
+     * through its pipeline and are about to settle as copies of assets, as the External folder is removed. That has come to its
+     * end by then, or one of the assets is still to be purged.
+     *
+     * Assertions:
+     *
+     * Where the External folder is gone, the copy of the Library's own asset is deleted. The other two stay: their assets were
+     * removed, so the Library has their content no more. The next scan imports them, and then they are deleted, with the Library
+     * keeping their originals.
+     *
+     * Edge cases:
+     *
+     * Until the External folder is gone every file stays, as nothing may delete one of its directory.
+     */
+    for ((isGone, n) <- List(true, false).zipWithIndex) withClue(s"gone: $isGone: ") {
+      val library = testContext.repository
+      val (dir, shown) = (directory("watched"), directory("shown"))
+      val files = List("a.png", "b.png", "own.png").zipWithIndex.map((name, m) => image(dir, name, size = 40 + 12 * n + 4 * m))
+      val own = testApp.service.library
+        .addAsset(testApp.service.library.fileToAsset("own.png", testApp.service.staging.stageCopy(files.last)))
+      files.foreach(file => mirrored(file, shown, file.getFileName.toString))
+      val archive = externalFolders.add(ExternalFolderSpec(s"Archive $n", shown.toString))
+      for (_ <- 1 to 2) scanExternal(archive, library)
+      val shownAssets = files.init.map(file => assetOf(file).get)
+      shownAssets.map(_.externalFolderId) shouldBe List.fill(2)(archive.id)
+
+      val watchFolder = watch(dir, name = s"Phone $n", deletesImported = true)
+      scanAndSettle(watchFolder)
+      val service = listing(_ => ())
+      val settlings = offeredBy(service, watchFolder)
+      settlings should have size 3
+      val letGo = if (isGone) () => () else refuse("DELETE", "asset", shownAssets.head.persistedId)
+      externalFolders.remove(archive.persistedId) shouldBe 2
+      if (isGone) eventually(externalFolders.everywhere() shouldBe empty)
+
+      settlings.foreach(_())
+      eventually(testContext.filesInFlight(watchFolder.persistedId, service) shouldBe 0)
+      kept(files.init*)
+      Files.exists(files.last) shouldBe !isGone
+      if (isGone) {
+        val contents = files.init.map(file => Sha256.hex(file))
+        scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(2)
+        deleted(files*)
+        for (checksum <- contents) {
+          val kept = testApp.service.asset.getByChecksum(checksum).get
+          Sha256.hex(testApp.service.asset.originalOf(kept).get) shouldBe checksum
+        }
+        tree(dir) shouldBe empty
+      } else {
+        scanTwice(watchFolder)
+        kept(files*)
+        letGo()
+        testApp.service.library.requeuePurgePending()
+        eventually(externalFolders.everywhere() shouldBe empty)
+      }
+      testApp.service.asset.getById(own.persistedId).isRecycled shouldBe false
+    }
+  }
+
   test("Files deleted from an External folder, or moved in it, hold up no deletion unless a directory of it has none left") {
 
     /**
@@ -546,8 +660,12 @@ import altitude.core.service.scan.ShownFiles.Verdict
     isKeeping(watchFolder) shouldBe true
 
     forgetLost(archive, library)
-    scanAndSettle(watchFolder)
-    deleted(second)
+    // That the directory could not say what it has is good for five times as long as its listing took (`ShownFiles`), so a scan
+    // that comes sooner still keeps the file
+    eventually {
+      scanAndSettle(watchFolder)
+      deleted(second)
+    }
     isKeeping(watchFolder) shouldBe false
   }
 
@@ -611,7 +729,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
         scanTwice(watchFolder) shouldBe ScanResult.Scanned(if (cardPaths.isEmpty) 1 else cardPaths.size)
         tree(drive) shouldBe before
         if (!isScanned) deleted(cardPaths.map(card.resolve)*)
-        removeExternalFolders()
+        forgetExternalFolders()
       }
   }
 
@@ -658,7 +776,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
 
       kept(paths.map(drive.resolve)*)
       memory(watchFolder).values.toSet shouldBe Set((State.Imported, 0))
-      removeExternalFolders()
+      forgetExternalFolders()
     }
   }
 
@@ -696,7 +814,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
       Files.move(away, shown)
       scanAndSettle(watchFolder)
       memory(watchFolder) shouldBe Map("theirs.png" -> (State.Final, 0))
-      removeExternalFolders()
+      forgetExternalFolders()
     }
   }
 
@@ -742,7 +860,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
       isDone.get shouldBe true
       kept(file)
       memory(watchFolder) shouldBe Map("a.png" -> (State.Final, 0))
-      removeExternalFolders()
+      forgetExternalFolders()
     }
   }
 
@@ -780,7 +898,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
         files.verdictOn(file, since) shouldBe Verdict.NotShown
         files.verdictOn(file, Instant.now()) shouldBe Verdict.Shown(link)
       }
-      removeExternalFolders()
+      forgetExternalFolders()
     }
   }
 
@@ -960,7 +1078,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
           deleted(file)
         }
         memory(watchFolder) shouldBe Map("a.png" -> (State.Handled, 0))
-        removeExternalFolders()
+        forgetExternalFolders()
       }
   }
 
@@ -1009,7 +1127,7 @@ import altitude.core.service.scan.ShownFiles.Verdict
     elsewhere(directory("empty"))
     scanTwice(watchFolder) shouldBe ScanResult.Scanned(1)
     kept(later)
-    removeExternalFolders()
+    forgetExternalFolders()
     scanAndSettle(watchFolder)
     deleted(later)
   }

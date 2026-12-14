@@ -76,3 +76,13 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
         catch case NonFatal(e) => Future.failed(e)
       started.andThen { case _ => underway.remove(id) }
     }
+
+  /**
+   * Does the work in the place of a scan of the directory of this ID, on the caller's thread; none, and nothing done, while one
+   * of it runs or once the rounds are stopped
+   */
+  def inPlaceOfScan[A](id: String)(work: => A): Option[A] =
+    Option.when(!isStopping && underway.add(id)) {
+      try work
+      finally underway.remove(id): Unit
+    }

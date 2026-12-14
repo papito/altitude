@@ -1,0 +1,1278 @@
+package altitude.core.integration
+
+import altitude.test.IntegrationTestUtil
+import altitude.test.IntegrationTestUtil.pngWithTextChunk
+import altitude.test.LoggedLine
+import altitude.test.TestContext
+import altitude.test.TestResources
+import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.PosixFilePermissions
+import java.time.LocalDateTime
+import java.util.UUID
+import org.apache.commons.io.FileUtils
+import org.opencv.core.Core
+import org.opencv.core.Mat
+import org.opencv.core.MatOfByte
+import org.opencv.core.Size
+import org.opencv.imgcodecs.Imgcodecs
+import org.opencv.imgproc.Imgproc
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters.*
+import scala.util.Random
+import scala.util.Try
+import scala.util.Using
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.ExternalFolderClosedException
+import altitude.core.FileChangedException
+import altitude.core.NotFoundException
+import altitude.core.RequestContext
+import altitude.core.StorageException
+import altitude.core.models.Asset
+import altitude.core.models.AssetRefresh
+import altitude.core.models.AssetWithData
+import altitude.core.models.CaptureDateSource
+import altitude.core.models.EditCrop
+import altitude.core.models.EditRecipe
+import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.Face
+import altitude.core.models.ImportOrigin
+import altitude.core.models.Permissions
+import altitude.core.models.Person
+import altitude.core.models.Settings
+import altitude.core.models.Stats
+import altitude.core.pipeline.PipelineTypes.PipelineContext
+import altitude.core.service.EditRenderService
+import altitude.core.service.EditRenderService.Outcome
+import altitude.core.service.PersonService.FaceTarget
+import altitude.core.service.scan.ScanResult
+import altitude.core.util.Sha256
+import altitude.core.util.Util
+
+/**
+ * What becomes of the assets of an External folder as their files are rewritten in its directory: each stays the asset it is,
+ * with all that the Library holds of it, and what an import reads off a file is read again. Only the tests write to the
+ * directory.
+ */
+@DoNotDiscover class ExternalFolderRefreshTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with ExternalDirectories {
+
+  private def people = testApp.service.person
+  private def edits = testApp.service.assetEdit
+  private def library = testApp.service.library
+  private val darker = EditRecipe.Identity.copy(exposure = -1)
+  private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
+
+  /** A fixture of `import/` */
+  private def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
+
+  /** The portrait of one person as a PNG, at a `scale` of its own size */
+  private def portrait(name: String, scale: Double = 1): Array[Byte] = {
+    val image = Imgcodecs.imread(TestResources.importFile(s"people/$name.jpg").toString, Imgcodecs.IMREAD_COLOR)
+    val scaled = new Mat()
+    Imgproc.resize(image, scaled, new Size(), scale, scale, Imgproc.INTER_AREA)
+    val file = Files.createTempFile(tempRoot, name, ".png")
+    try {
+      Imgcodecs.imwrite(file.toString, scaled)
+      Files.readAllBytes(file)
+    } finally {
+      Files.delete(file)
+      image.release()
+      scaled.release()
+    }
+  }
+
+  private lazy val bullock = portrait("bullock", scale = 0.5)
+  private lazy val damon = portrait("damon", scale = 0.5)
+
+  /** Other metadata in a PNG, and nothing else */
+  private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
+
+  /** An External folder on a directory with the files, and as many small images as make each of them one among many, all indexed */
+  private def archiveOf(files: (String, Array[Byte])*): (Path, ExternalFolder) = {
+    val dir = directory()
+    for ((path, bytes) <- files) written(dir, path, bytes)
+    for (n <- 0 to files.size * 2) image(dir, s"others/$n.png", size = 40 + n)
+    val archive = external(dir, name = s"Archive ${UUID.randomUUID}")
+    scanTwice(archive) shouldBe ScanResult.Scanned(files.size * 3 + 1)
+    (dir, archive)
+  }
+
+  /**
+   * The scans that find the files rewritten and then refresh their assets, which make no Import and write nothing to the
+   * directory
+   */
+  private def refreshed(dir: Path, archive: ExternalFolder): Unit = {
+    val (before, onDisk) = (importsOf(archive).map(_.id), contentsOf(dir))
+    scanTwice(archive) shouldBe ScanResult.Scanned(0)
+    importsOf(archive).map(_.id) shouldBe before
+    contentsOf(dir) shouldBe onDisk
+  }
+
+  private def fileAt(archive: ExternalFolder, relPath: String): ExternalFile =
+    testContext.externalMemory(archive).find(_.relPath == relPath).getOrElse(fail(s"Nothing is remembered at $relPath"))
+
+  /** An asset of the Library's own, imported from an image of `size` with the checksum that the image has, unlike a fixture's */
+  private def ownAsset(size: Int): Asset = {
+    val file = Files.createTempFile(tempRoot, "own", ".png")
+    Files.write(file, IntegrationTestUtil.generateRandomImagBytesBgr(size))
+    try library.addAsset(library.fileToAsset("own.png", testApp.service.staging.stageCopy(file)))
+    finally Files.delete(file)
+  }
+
+  /** What an asset's row has of its file, as the import or the refresh wrote it: every column that is not of the asset itself */
+  private def ofFile(asset: Asset): Map[String, Any] = {
+    val ofAsset = Set(
+      "id",
+      "repository_id",
+      "owner_user_id",
+      "original_owner",
+      "folder_id",
+      "external_folder_id",
+      "filename",
+      "filename_sort",
+      "user_metadata",
+      "edit_rev",
+      "created_at",
+      "updated_at"
+    )
+    testApp.txManager
+      .asReadOnly(query("SELECT * FROM asset WHERE id = ?", asset.persistedId))
+      .head
+      .filterNot((column, _) => ofAsset.contains(column))
+      .map {
+        case (column, bytes: Array[Byte]) => column -> bytes.toSeq
+        // Without the name and the time that the file had where it was read
+        case ("extracted_metadata", value) =>
+          "extracted_metadata" -> ujson.Obj.from(ujson.read(value.toString).obj.filterNot(_._1 == "File"))
+        case (column, value) => column -> Option(value).map(_.toString)
+      }
+  }
+
+  private def faceOf(asset: Asset): Face = people.getAllAssetFaces(asset.persistedId) match {
+    case List(face) => face
+    case faces => fail(s"Not one Face: $faces")
+  }
+
+  private def personOf(face: Face): Person = people.getById(face.personId.get)
+  private def exists(person: Person): Boolean = Try(people.getById(person.persistedId)).isSuccess
+  private def hasFiles(face: Face): Boolean = Try(testApp.service.fileStore.getDetectedFaceById(face.persistedId)).isSuccess
+  private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
+
+  /** The asset as it is stored now */
+  private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
+
+  private def editRow(asset: Asset): Map[String, Any] =
+    testApp.txManager.asReadOnly(query("SELECT * FROM asset_edit WHERE asset_id = ?", asset.persistedId)).head
+
+  private def rendered(asset: Asset): Unit =
+    eventually {
+      val state = edits.status(asset.persistedId)
+      state.renderedVersion shouldBe Some(state.editVersion)
+    }
+
+  test("A file rewritten with other metadata is the same asset, with every Face and all that a user gave it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with the portrait of a person, which names no capture date, and a picture taken in the north-east. The
+     * portrait has work of every kind done on it; the person detected in it has been given a name, one Face was removed, and one
+     * was given to another person. Both files are then rewritten with the same picture: the portrait with a capture date, and the
+     * other with coordinates in the south-west.
+     *
+     * Assertions:
+     *
+     * The assets are refreshed by the scan after the one that finds the files changed, with no Import, and the External folder is
+     * on no hold. Each has the checksum, the size, the capture date, the coordinates and the metadata of the file as it is now,
+     * and the original that is served is that. The dimensions, the hash and the Preview are what they were.
+     *
+     * All that is not read off the file is as it was: the ID, the name, the folder, the owner, the albums, the Locations, the
+     * metadata values with the words it is found by, the Edit, and every Face with its person, its cover and its files. The stats
+     * have the new bytes. The edited images are rendered again, under a revision that was not used before.
+     *
+     * Edge cases:
+     *
+     * The refresh is logged once at INFO for all of them, and no name of a file is in the log above DEBUG. Further scans find
+     * nothing to do.
+     */
+    val undated = bullock
+    val (dir, archive) =
+      archiveOf("Trips/portrait.png" -> undated, "place.jpg" -> fixture("images/exif/gps-north-east.jpg"))
+    val (before, place) = (assetAt(archive, "Trips/portrait.png"), assetAt(archive, "place.jpg"))
+    val named = people.updateName(personOf(faceOf(before)), "Sandra")
+    val detected = faceOf(before)
+    workOn(before)
+    val List(mistaken, moved) = List.fill(2)(
+      testContext
+        .addTestFace(people.addPerson(Person()), before, TestContext.unitVector(Random.nextInt()), withFiles = true)): @unchecked
+    people.removeFace(mistaken.persistedId)
+    people.moveFace(moved.persistedId, FaceTarget.Named("Somebody else"))
+    rendered(before)
+    val (work, words) = (workOf(before.persistedId), searchWordsOf(before.persistedId))
+    val facesBefore =
+      people.getAssetFacesWithPeople(before.persistedId).map((face, person) => (face.persistedId, person.persistedId)).toSet
+    val (edited, revision) = (editRow(before), now(before).editRev)
+    val (shown, ofFileBefore, bytes) = (preview(before), ofFile(before), storedStats(Stats.SORTED_BYTES))
+    before.originalCreatedAt shouldBe None
+
+    val dated = pngWithTextChunk(undated, "Creation Time", "Thu, 4 Jul 2024 08:09:10 GMT")
+    written(dir, "Trips/portrait.png", dated)
+    written(dir, "place.jpg", fixture("images/exif/gps-south-west.jpg"))
+    val lines = LoggedLine.during(refreshed(dir, archive)).filter(_.level.isGreaterOrEqual(Level.INFO))
+    lines.count(_.message.contains("Refreshing 2 assets")) shouldBe 1
+    lines.filter(_.message.contains("portrait.png")) shouldBe empty
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+
+    val after = now(before)
+    (after.checksum, after.sizeBytes) shouldBe (Sha256.hex(dir.resolve("Trips/portrait.png")), dated.length.toLong)
+    after.originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))
+    after.originalCreatedAtSource.isDefined shouldBe true
+    after.extractedMetadata.toJson.toString should include("2024")
+    val changedColumns = ofFile(after).filter((column, value) => value != ofFileBefore(column)).keySet
+    changedColumns shouldBe Set(
+      "checksum",
+      "size_bytes",
+      "original_created_at",
+      "original_created_at_source",
+      "extracted_metadata")
+    (after.fileName, after.folderId, after.ownerUserId, after.originalOwner, after.createdAt, after.externalFolderId) shouldBe
+      (before.fileName, before.folderId, before.ownerUserId, before.originalOwner, before.createdAt, before.externalFolderId)
+    assets.readOriginal(after)(_.readAllBytes()).toSeq shouldBe dated.toSeq
+
+    workOf(before.persistedId) shouldBe work
+    work.values.foreach(_ should not be empty)
+    searchWordsOf(before.persistedId) shouldBe words
+    people
+      .getAssetFacesWithPeople(before.persistedId)
+      .map((face, person) => (face.persistedId, person.persistedId))
+      .toSet shouldBe
+      facesBefore
+    facesBefore should contain(detected.persistedId -> named.persistedId)
+    hasFiles(detected) shouldBe true
+    preview(after) shouldBe shown
+    storedStats(Stats.SORTED_BYTES) shouldBe
+      bytes + (dated.length - undated.length) + (Files.size(dir.resolve("place.jpg")) - place.sizeBytes)
+
+    (now(place).latitude.get, now(place).longitude.get) match {
+      case (latitude, longitude) => (place.latitude.get > 0, latitude < 0, longitude < 0) shouldBe (true, true, true)
+    }
+    (now(place).width, now(place).perceptualHash) shouldBe (place.width, place.perceptualHash)
+
+    rendered(before)
+    now(before).editRev should be > revision
+    for (column <- List("recipe", "edit_version", "width", "height"))
+      editRow(before)(column).toString shouldBe edited(column).toString
+
+    for (path <- List("Trips/portrait.png", "place.jpg")) {
+      val file = fileAt(archive, path)
+      (file.state, file.attempts, file.newChecksum, file.isSamePicture, file.refreshBeganAt) shouldBe
+        (State.Indexed, 0, None, None, None)
+      file.checksum shouldBe Some(Sha256.hex(dir.resolve(path)))
+    }
+    LoggedLine.during(refreshed(dir, archive)).filter(_.message.contains("efresh")) shouldBe empty
+  }
+
+  test("A file rewritten with another picture has its asset be what an import of the file makes, and its people settled") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with the portrait of one person, alone in it, and two more pictures of theirs, in one of which a second
+     * person was marked by hand, whom only that one shows. The first file is rewritten with the portrait of somebody else.
+     *
+     * Mocks:
+     *
+     * The real Scene models run, so that the embeddings are among what is compared.
+     *
+     * Assertions:
+     *
+     * Every column that is read off a file is as another Library has it that imports the same file: the checksum, the type, the
+     * dimensions, the metadata, the Image quality, the hash, the Histogram and the embeddings. So is the Preview. The asset has
+     * one Face, of somebody else. The person who was in it keeps the Faces on the other pictures, a cover among them, and their
+     * count is one less; the files of the Face are gone.
+     *
+     * Edge cases:
+     *
+     * Rewritten with a picture without a person, the asset has no Face. The person whom only this one showed goes with the Face
+     * where they have no name, and stays without a Face where they have.
+     */
+    withSceneModels {
+      val (dir, archive) = archiveOf(
+        "portrait.png" -> bullock,
+        "second.png" -> portrait("bullock", scale = 0.4),
+        "third.png" -> portrait("bullock", scale = 0.45),
+        "nameless.png" -> portrait("affleck", scale = 0.4),
+        "named.png" -> portrait("damon", scale = 0.4)
+      )
+      val List(asset, nameless, named) = List("portrait.png", "nameless.png", "named.png").map(assetAt(archive, _)): @unchecked
+      val sandra = personOf(faceOf(asset))
+      sandra.numOfFaces shouldBe 3
+      people.setFaceAsCover(sandra.persistedId, faceOf(asset).persistedId)
+      val (gone, matt) = (faceOf(asset), people.updateName(personOf(faceOf(named)), "Matt"))
+      val ben = personOf(faceOf(nameless))
+
+      written(dir, "portrait.png", portrait("affleck", scale = 0.5))
+      refreshed(dir, archive)
+
+      val repository = testContext.repository
+      val other = addLibrary()
+      switchContextRepo(repository)
+      val anew = asAdmin(other) {
+        val copy =
+          library.addAsset(library.fileToAsset("a copy.png", testApp.service.staging.stageCopy(dir.resolve("portrait.png"))))
+        (ofFile(copy), preview(copy))
+      }
+      val after = now(asset)
+      for ((column, value) <- anew._1 if column != "is_triaged") withClue(s"$column: ")(ofFile(after)(column) shouldBe value)
+      preview(after) shouldBe anew._2
+      ofFile(after).filter((column, _) => column.endsWith("_embedding")).values.foreach(_ should not be None)
+
+      personOf(faceOf(asset)).persistedId shouldBe ben.persistedId
+      val sandraNow = people.getById(sandra.persistedId)
+      sandraNow.numOfFaces shouldBe 2
+      sandraNow.coverFaceId.exists(_ != gone.persistedId) shouldBe true
+      Try(people.getFaceById(gone.persistedId)).isFailure shouldBe true
+      hasFiles(gone) shouldBe false
+      hasFiles(faceOf(asset)) shouldBe true
+
+      written(dir, "portrait.png", fixture("images/3.png"))
+      written(dir, "nameless.png", fixture("images/cactus.jpg"))
+      written(dir, "named.png", fixture("images/4.jpg"))
+      refreshed(dir, archive)
+      for (changed <- List(asset, nameless, named)) people.getAllAssetFaces(changed.persistedId) shouldBe empty
+      exists(ben) shouldBe false
+      val mattNow = people.getById(matt.persistedId)
+      (mattNow.name, mattNow.numOfFaces, mattNow.coverFaceId) shouldBe (Some("Matt"), 0, None)
+      now(nameless).assetType.mediaSubtype shouldBe "jpeg"
+    }
+  }
+
+  test("A person who is in the picture still has the new Face, though they were in no other") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with the portrait of a person who has a name and is in no other picture, and that of a second one, whose
+     * Face was given by hand to somebody who has none but that. Both files are rewritten with the same portrait at another size.
+     *
+     * Assertions:
+     *
+     * Each asset has a new Face of the person who had the one before, who is the same, with their name, one asset and the new
+     * Face for a cover. The files of the former Faces are gone.
+     */
+    val (dir, archive) = archiveOf("one.png" -> bullock, "two.png" -> damon)
+    val (one, two) = (assetAt(archive, "one.png"), assetAt(archive, "two.png"))
+    people.updateName(personOf(faceOf(one)), "Sandra")
+    people.moveFace(faceOf(two).persistedId, FaceTarget.Named("Matt"))
+    val before = List(one, two).map(asset => (faceOf(asset), personOf(faceOf(asset))))
+
+    written(dir, "one.png", portrait("bullock", scale = 0.4))
+    written(dir, "two.png", portrait("damon", scale = 0.4))
+    refreshed(dir, archive)
+
+    for ((asset, (former, person)) <- List(one, two).zip(before)) withClue(s"${person.name}: ") {
+      val face = faceOf(asset)
+      face.persistedId should not be former.persistedId
+      val after = people.getById(face.personId.get)
+      (after.persistedId, after.name, after.numOfFaces, after.coverFaceId) shouldBe
+        (person.persistedId, person.name, 1, face.id)
+      (hasFiles(former), hasFiles(face)) shouldBe (false, true)
+    }
+  }
+
+  /** A JPEG whose metadata says no more than how it is to be turned: its EXIF orientation */
+  private def turned(jpeg: Array[Byte], orientation: Int): Array[Byte] = {
+    // Little-endian TIFF with one directory of one entry: tag 0x0112, a SHORT, once
+    val tiff = Array(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0)
+    val segment = "Exif".getBytes ++ Array[Byte](0, 0) ++ tiff.map(_.toByte)
+    val length = segment.length + 2
+    jpeg.take(2) ++ Array(0xff, 0xe1, length >> 8, length & 0xff).map(_.toByte) ++ segment ++ jpeg.drop(2)
+  }
+
+  test("A picture that its metadata alone turns is another picture, and its Faces are where they are on it now") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait that is stored upside down. It is rewritten with the metadata that turns it upright, as
+     * a viewer does, and no pixel of it changed.
+     *
+     * Assertions:
+     *
+     * The dimensions are the same, and the Preview is upright. The asset has the Face that a portrait stored upright has, at its
+     * place, and none of the ones it had.
+     */
+    val image = Imgcodecs.imread(TestResources.importFile("people/bullock.jpg").toString, Imgcodecs.IMREAD_COLOR)
+    val upsideDown = new Mat()
+    Core.rotate(image, upsideDown, Core.ROTATE_180)
+    val encoded = new MatOfByte()
+    Imgcodecs.imencode(".jpg", upsideDown, encoded)
+    val bytes = encoded.toArray
+    List(image, upsideDown, encoded).foreach(_.release())
+
+    val (dir, archive) = archiveOf("turned.jpg" -> bytes)
+    val asset = assetAt(archive, "turned.jpg")
+    val (before, shown) = (people.getAllAssetFaces(asset.persistedId).map(_.persistedId), preview(asset))
+    written(dir, "turned.jpg", turned(bytes, orientation = 3))
+    readOnly(archive)
+    fileAt(archive, "turned.jpg").isSamePicture shouldBe Some(false)
+    refreshed(dir, archive)
+
+    val List((expected, _)) = testApp.service.faceDetection.extractFaces(fixture("people/bullock.jpg")): @unchecked
+    val face = faceOf(asset)
+    before should not contain face.persistedId
+    math.abs(face.x1 - expected.x1) should be < 20
+    math.abs(face.y1 - expected.y1) should be < 20
+    (now(asset).width, now(asset).height) shouldBe (asset.width, asset.height)
+    preview(asset) should not be shown
+  }
+
+  test("A Video's Faces are detected again whatever was rewritten of it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a Video of one person, with a name, which is rewritten with the same frames and a date.
+     *
+     * Assertions:
+     *
+     * The asset has the capture date and the length of the file, and one Face, which is a new one, of the same person.
+     */
+    val scene = TestVideos.person("affleck.jpg", 2)
+    val (dir, archive) = archiveOf("clip.mp4" -> Files.readAllBytes(TestVideos.clip(Seq(scene))))
+    val asset = assetAt(archive, "clip.mp4")
+    val before = faceOf(asset)
+    people.updateName(personOf(before), "Ben")
+
+    val dated =
+      TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 2)), metadata = Map("creation_time" -> "2023-06-09T12:34:56Z"))
+    written(dir, "clip.mp4", Files.readAllBytes(dated))
+    scanAndSettle(archive)
+    refreshed(dir, archive)
+
+    now(asset).originalCreatedAt shouldBe Some(LocalDateTime.of(2023, 6, 9, 12, 34, 56))
+    now(asset).originalCreatedAtSource shouldBe Some(CaptureDateSource.ContainerCreationTime)
+    now(asset).durationMs shouldBe asset.durationMs
+    val after = faceOf(asset)
+    after.persistedId should not be before.persistedId
+    (personOf(after).name, after.personId) shouldBe (Some("Ben"), before.personId)
+  }
+
+  test("An Edit stays with its asset whatever its file becomes, with the size it has on the picture there is") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture of which an Edit keeps the left half. Its file is rewritten with a picture of another
+     * size that its metadata turns a quarter, then with a Video, and then with a still picture again.
+     *
+     * Assertions:
+     *
+     * The Edit is the same each time. Its size is half of the picture as that is shown, and it is rendered anew. While the file
+     * is a Video the asset shows the original, as nothing can be rendered of it, and is as any Video: it has a length and its
+     * Preview, and cannot be edited.
+     */
+    val (dir, archive) = archiveOf("photo.jpg" -> fixture("images/1.jpg"))
+    val asset = assetAt(archive, "photo.jpg")
+    edits.save(asset.persistedId, 0, leftHalf, admin)
+    rendered(asset)
+    val revision = now(asset).editRev
+
+    written(dir, "photo.jpg", fixture("images/exif/orientation-6.jpg"))
+    refreshed(dir, archive)
+    rendered(asset)
+    val turned = edits.get(asset.persistedId)
+    (turned.recipe, turned.editVersion) shouldBe (leftHalf, 1)
+    turned.upright shouldBe Some((now(asset).height, now(asset).width))
+    (turned.width, turned.height) shouldBe (Some(Math.round(now(asset).height / 2.0).toInt), Some(now(asset).width))
+    now(asset).editRev should be > revision
+
+    written(dir, "photo.jpg", Files.readAllBytes(TestVideos.oneFace))
+    refreshed(dir, archive)
+    rendered(asset)
+    (now(asset).assetType.mediaType, now(asset).editRev, now(asset).durationMs.isDefined) shouldBe ("video", 0, true)
+    now(asset).perceptualHash shouldBe None
+    edits.get(asset.persistedId).recipe shouldBe leftHalf
+
+    written(dir, "photo.jpg", fixture("images/2.jpg"))
+    refreshed(dir, archive)
+    rendered(asset)
+    now(asset).editRev should be > turned.rev
+    edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
+  }
+
+  test("A file that becomes no picture leaves its asset as it was, and the External folder says so until it is one again") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with four pictures. One file is cut off in its middle, one becomes a text, one may not be read by the
+     * server any more as its metadata is rewritten, and the last goes on as it is.
+     *
+     * Assertions:
+     *
+     * No asset is removed, refreshed or changed, its Preview neither. The first two are tried once, the third by three scans,
+     * each an attempt, and none of them after that, until the file changes. Each is logged once at WARN as it is given up. The
+     * next scan's note names them: the External folder is available.
+     *
+     * Edge cases:
+     *
+     * Once the files are what they were, or a picture again, the assets are as any and the note is gone.
+     */
+    assume(posixPermissions)
+    val names = List("cut.png", "text.png", "locked.png")
+    val (dir, archive) = archiveOf(names.map(_ -> IntegrationTestUtil.generateRandomImagBytesBgr(60))*)
+    val before = names.map(name => name -> assetAt(archive, name)).toMap
+    val state = before.view.mapValues(asset => (ofFile(asset), preview(asset))).toMap
+    val bytes = names.map(name => name -> Files.readAllBytes(dir.resolve(name))).toMap
+
+    written(dir, "cut.png", bytes("cut.png").take(bytes("cut.png").length / 2))
+    textFile(dir, "text.png")
+    written(dir, "locked.png", retagged(bytes("locked.png"), "locked"))
+    withPermissions("---------", dir.resolve("locked.png")) {
+      val lines = LoggedLine.during(for (_ <- 1 to 6) scanAndSettle(archive))
+      for ((name, attempts) <- List("cut.png" -> 1, "text.png" -> 1, "locked.png" -> C.MAX_ATTEMPTS)) withClue(s"$name: ") {
+        lines.count(line => line.level == Level.WARN && line.message.contains(before(name).persistedId)) shouldBe attempts
+        memory(archive)(name) shouldBe (State.Changed, C.MAX_ATTEMPTS)
+        (ofFile(now(before(name))), preview(before(name))) shouldBe state(name)
+        now(before(name)).isRecycled shouldBe false
+      }
+      statusOf(archive) shouldBe ExternalFolderStatus.Available
+      stored(archive).scanNote shouldBe Some(C.ORIGINALS_GIVEN_UP.format(3, "cut.png"))
+    }
+
+    written(dir, "cut.png", bytes("cut.png"))
+    written(dir, "text.png", retagged(bytes("text.png"), "once a text"))
+    written(dir, "locked.png", retagged(bytes("locked.png"), "not locked"))
+    refreshed(dir, archive)
+    memory(archive).values.toSet shouldBe Set((State.Indexed, 0))
+    now(before("cut.png")).checksum shouldBe before("cut.png").checksum
+    for (name <- List("text.png", "locked.png")) now(before(name)).checksum shouldBe Sha256.hex(dir.resolve(name))
+    scan(archive)
+    stored(archive).scanNote shouldBe None
+  }
+
+  /**
+   * The asset of the file at the path, which was rewritten and read by a scan, as the stages of a refresh hand it on: what is
+   * left to do is to complete it. Its new Preview is staged
+   */
+  private def readyToComplete(archive: ExternalFolder, relPath: String): AssetWithData = {
+    val (file, asset) = (fileAt(archive, relPath), assetAt(archive, relPath))
+    val path = assets.originalOf(asset).get
+    val source =
+      new ImportOrigin.Source.External(
+        archive.persistedId,
+        archive.path,
+        relPath,
+        path,
+        file.sizeBytes,
+        Files.getLastModifiedTime(path))
+    val described = library.fileToAsset(asset.fileName, path)
+    val (width, height, durationMs) = assets.getDimensionsAndDuration(described)
+    val element = described.copy(
+      asset = described.asset.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
+      refresh = Some(AssetRefresh(source, keptFaces = None)))
+    val measured = assets.measureImage(element.copy(detectedFaces = Some(testApp.service.faceRecognition.detect(element))))
+    assets.stagePreview(measured)
+    measured
+  }
+
+  test("A refresh that is cut off leaves the asset as it was, or has the next scan refresh it whatever the file is by then") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait, which is rewritten with another one. The server stops once a scan has read the file, as
+     * the new Preview is made, or as the refresh commits. Each time another instance then scans the directory.
+     *
+     * Assertions:
+     *
+     * In the first two cases the asset, its Face and its Preview are as they were, and the next scan refreshes the asset. In the
+     * third the rows are as they were, but the store has the new Preview already, so no page is told that it is the asset's for
+     * good. The file is then put back as it was: the next scan refreshes the asset all the same, and it has its own Preview
+     * again.
+     *
+     * Edge cases:
+     *
+     * A refresh whose file was found changed again meanwhile, or whose asset is in the Trash, changes nothing.
+     */
+    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val asset = assetAt(archive, "portrait.png")
+    def stateNow = (ofFile(now(asset)), people.getAllAssetFaces(asset.persistedId).map(_.persistedId), preview(asset))
+    val before = stateNow
+    def key = now(asset).contentKey.get
+
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val file = fileAt(archive, "portrait.png")
+    (file.state, file.isSamePicture, file.newChecksum) shouldBe (State.Changed, Some(false), Some(Sha256.hex(damon)))
+    stateNow shouldBe before
+    val element = readyToComplete(archive, "portrait.png")
+    stateNow shouldBe before
+
+    val source = element.refresh.get.file
+    externalFolders.refreshBegins(source, element.asset)
+    intercept[IllegalStateException](testApp.txManager.withTransaction {
+      library.completeRefresh(element): Unit
+      throw new IllegalStateException("The commit fails")
+    })
+    (stateNow._1, stateNow._2) shouldBe (before._1, before._2)
+    stateNow._3 should not be before._3
+    externalFolders.isPreviewOf(asset.persistedId, key) shouldBe false
+
+    written(dir, "portrait.png", bullock)
+    refreshed(dir, archive)
+    (ofFile(now(asset)), preview(asset)) shouldBe (before._1, before._3)
+    (fileAt(archive, "portrait.png").state, fileAt(archive, "portrait.png").refreshBeganAt) shouldBe (State.Indexed, None)
+    externalFolders.isPreviewOf(asset.persistedId, key) shouldBe true
+
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val stale = readyToComplete(archive, "portrait.png")
+    val unchanged = stateNow
+    testApp.service.asset.setRecycled(Set(asset.persistedId), Some(Util.utcNow))
+    intercept[FileChangedException](library.completeRefresh(stale))
+    testApp.service.asset.setRecycled(Set(asset.persistedId), None)
+    Files.setLastModifiedTime(dir.resolve("portrait.png"), FileTime.fromMillis(1_600_000_000_000L))
+    intercept[FileChangedException](library.completeRefresh(stale))
+    scanAndSettle(archive)
+    intercept[FileChangedException](library.completeRefresh(stale))
+    stateNow shouldBe unchanged
+    refreshed(dir, archive)
+    stateNow._1("checksum") shouldBe Some(Sha256.hex(damon))
+  }
+
+  test("A refresh that fails on the last of its writes has written nothing") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait that is rewritten with another one. The store cannot put the new Preview in its place,
+     * as the directory takes no more writes.
+     *
+     * Assertions:
+     *
+     * The asset is as it was, with its Face, its Person and the files of both, and no other Person is there. The store has the
+     * files of no other Face, however often the refresh was tried. The file is marked all the same, as the Preview might have
+     * been written, so none is taken for that of the asset's content. The scans meanwhile try again and count no attempt, as
+     * nothing is the matter with the file. Once the store can be written, the next refreshes it, and leaves the files of the new
+     * Face alone.
+     */
+    assume(posixPermissions)
+    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val asset = assetAt(archive, "portrait.png")
+    val (before, face, files) = (ofFile(asset), faceOf(asset), testContext.faceFiles)
+    files should not be empty
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val element = readyToComplete(archive, "portrait.png")
+    val previews = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW).getParent
+
+    Files.setPosixFilePermissions(previews, PosixFilePermissions.fromString("r-xr-xr-x"))
+    try {
+      intercept[StorageException](library.completeRefresh(element))
+      for (_ <- 1 to C.MAX_ATTEMPTS + 1) scanAndSettle(archive)
+      memory(archive)("portrait.png") shouldBe (State.Changed, 0)
+    } finally Files.setPosixFilePermissions(previews, PosixFilePermissions.fromString("rwxr-xr-x"))
+    ofFile(now(asset)) shouldBe before
+    (faceOf(asset).persistedId, hasFiles(face), people.getAll.map(_.id)) shouldBe (face.persistedId, true, List(face.personId))
+    testContext.faceFiles shouldBe files
+    fileAt(archive, "portrait.png").refreshBeganAt.isDefined shouldBe true
+    externalFolders.isPreviewOf(asset.persistedId, asset.contentKey.get) shouldBe false
+
+    refreshed(dir, archive)
+    now(asset).checksum shouldBe Sha256.hex(damon)
+    eventually {
+      testContext.faceFiles should have size files.size
+      testContext.faceFiles.foreach(_.getFileName.toString should startWith(faceOf(asset).persistedId))
+    }
+  }
+
+  test(
+    "An asset whose file becomes a copy of another asset's stays as it was, or goes with its own content where that is there") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with six assets beside others, and an asset of the Library's own. Three files are overwritten with
+     * copies: one of the Library's own asset, one of another file there, whose first content a copy has that a scan found before,
+     * and one of a file there that is rewritten itself at that moment. A fourth and a fifth swap their contents.
+     *
+     * Assertions:
+     *
+     * The first asset is there as it was, with no hold, as a content has one asset. The second has the copy for its original,
+     * with its work. The third takes the content that the other one gave up. The fourth and the fifth have each other's files,
+     * with their work. The assets whose contents were copied are as they were.
+     *
+     * Edge cases:
+     *
+     * Once the Library's own asset is purged, its content is free, and the first asset is refreshed to it.
+     */
+    val contents = List.tabulate(6)(n => IntegrationTestUtil.generateRandomImagBytesBgr(70 + n))
+    val names = List("a.png", "b.png", "c.png", "d.png", "e.png", "f.png")
+    val (dir, archive) = archiveOf(names.zip(contents)*)
+    val List(a, b, c, d, e, f) = names.map(assetAt(archive, _)): @unchecked
+    List(b, c, d, e).foreach(workOn)
+    val work = List(b, c, d, e).map(asset => workOf(asset.persistedId))
+    val own = ownAsset(size = 100)
+    written(dir, "copies/b.png", contents(1))
+    scanTwice(archive)
+    memory(archive)("copies/b.png")._1 shouldBe State.Duplicate
+
+    written(dir, "a.png", assets.readOriginal(own)(_.readAllBytes()))
+    written(dir, "b.png", Files.readAllBytes(dir.resolve("others/0.png")))
+    written(dir, "c.png", contents(5))
+    written(dir, "f.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
+    written(dir, "d.png", contents(4))
+    written(dir, "e.png", contents(3))
+    for (_ <- 1 to 5) scanAndSettle(archive)
+
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+    (now(a).checksum, memory(archive)("a.png")._1) shouldBe (a.checksum, State.Changed)
+    now(own).isRecycled shouldBe false
+    val originals = originalsOf(archive)
+    (originals(b.persistedId), originals(d.persistedId), originals(e.persistedId)) shouldBe
+      ("copies/b.png", "e.png", "d.png")
+    (now(b).checksum, now(d).checksum, now(e).checksum) shouldBe (b.checksum, d.checksum, e.checksum)
+    List(b, c, d, e)
+      .map(asset => workOf(asset.persistedId))
+      .zip(work)
+      .foreach((after, before) => after("albums") shouldBe before("albums"))
+    List(b, d, e).map(asset => workOf(asset.persistedId)) shouldBe List(work(0), work(2), work(3))
+    originals.keySet should contain(f.persistedId)
+    val contentsNow = List(c, f).map(asset => now(asset).checksum).toSet
+    contentsNow shouldBe Set("c.png", "f.png").map(name => Sha256.hex(dir.resolve(name)))
+
+    library.recycleAssets(Set(own.persistedId)): Unit
+    for (_ <- 1 to 2) scanAndSettle(archive)
+    (now(a).checksum, originalsOf(archive)(a.persistedId)) shouldBe (own.checksum, "a.png")
+  }
+
+  test("A new content that two files have is the asset's that was there, and a picture that was renamed keeps its asset") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with four pictures that have work done on them. One is rewritten with a new picture, of which a copy is
+     * put beside it under a name that comes before. Two are rewritten with one new picture. And one is renamed, while another
+     * picture takes its name.
+     *
+     * Assertions:
+     *
+     * The first asset has the new picture, and the copy is already in the Library. Of the two, the first asset has the new
+     * picture and the other stays as it was, as its file is a copy. The asset of the renamed picture went along with it, with its
+     * work, and the picture that took its name is a new asset.
+     *
+     * Edge cases:
+     *
+     * Where the file is the same picture with other metadata, and what it was is beside it under a new name, as a program leaves
+     * it that writes tags, the asset stays at its path.
+     */
+    val names = List("one.png", "two.png", "three.png", "renamed.png", "tagged.png")
+    val contents = names.indices.map(n => IntegrationTestUtil.generateRandomImagBytesBgr(70 + n))
+    val (dir, archive) = archiveOf(names.zip(contents)*)
+    val List(one, two, three, renamed, tagged) = names.map(assetAt(archive, _)): @unchecked
+    workOn(renamed)
+    val work = workOf(renamed.persistedId)
+
+    val List(n1, n2, n3) = List(80, 81, 82).map(IntegrationTestUtil.generateRandomImagBytesBgr(_)): @unchecked
+    written(dir, "a copy of one.png", n1)
+    written(dir, "one.png", n1)
+    written(dir, "two.png", n2)
+    written(dir, "three.png", n2)
+    Files.move(dir.resolve("renamed.png"), dir.resolve("zz old.png"))
+    written(dir, "renamed.png", n3)
+    Files.move(dir.resolve("tagged.png"), dir.resolve("tagged.png_original"))
+    written(dir, "tagged.png", retagged(contents(4), "tagged"))
+    for (_ <- 1 to 6) scanAndSettle(archive)
+
+    val originals = originalsOf(archive)
+    originals(one.persistedId) shouldBe "one.png"
+    now(one).checksum shouldBe Sha256.hex(n1)
+    memory(archive)("a copy of one.png")._1 shouldBe State.Duplicate
+    List(two, three).map(asset => originals(asset.persistedId)) shouldBe List("two.png", "three.png")
+    List(two, three).map(now(_).checksum) should contain oneElementOf List(two, three).map(_.checksum)
+    List(two, three).map(now(_).checksum) should contain(Sha256.hex(n2))
+    originals(renamed.persistedId) shouldBe "zz old.png"
+    (now(renamed).checksum, workOf(renamed.persistedId)) shouldBe (renamed.checksum, work)
+    assetAt(archive, "renamed.png").checksum shouldBe Sha256.hex(n3)
+    originals(tagged.persistedId) shouldBe "tagged.png"
+    now(tagged).checksum shouldBe Sha256.hex(dir.resolve("tagged.png"))
+  }
+
+  test("A whole library that a program has written tags into is refreshed unasked, and another one at its paths is held") {
+
+    /**
+     * Setup:
+     *
+     * An External folder of twelve images and a Video, with a removal limit of 5. All are rewritten with other metadata alone.
+     * Then all are overwritten with other pictures of the same sizes, as another volume has them.
+     *
+     * Assertions:
+     *
+     * The first time the External folder is on no hold, and every asset is refreshed. The second it is on a Removal hold of all
+     * thirteen, and none is refreshed, however many scans there are: each asset is as it was, and the checksum that it was made
+     * from is remembered. One that has the same picture by then is refreshed though the others are held.
+     *
+     * Once an Admin has said that the files are to be taken as they are, the assets are refreshed from them.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "5") {
+      val dir = directory()
+      val paths = (1 to 12).map(n => s"DCIM/$n.png")
+      for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 40 + n)
+      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 1)))))
+      val archive = external(dir)
+      scanTwice(archive) shouldBe ScanResult.Scanned(13)
+      val all = originalsOf(archive)
+      def contentsNow = all.keySet.map(id => all(id) -> assets.getById(id).checksum).toMap
+      def onDisk = all.values.map(path => path -> Sha256.hex(dir.resolve(path))).toMap
+
+      for (path <- paths) written(dir, path, retagged(Files.readAllBytes(dir.resolve(path)), s"tag of $path"))
+      written(
+        dir,
+        "DCIM/clip.mp4",
+        Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 1)), metadata = Map("comment" -> "a tag"))))
+      val lines = LoggedLine.during(refreshed(dir, archive))
+      lines.filter(_.message.contains("Removal hold")) shouldBe empty
+      contentsNow shouldBe onDisk
+
+      val before = contentsNow
+      for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 40 + n)
+      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("bullock.jpg", 1)))))
+      for (_ <- 1 to 4) scanAndSettle(archive)
+      statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+      contentsNow shouldBe before
+      testContext.externalMemory(archive).flatMap(_.checksum).toSet shouldBe before.values.toSet
+      val shown = externalFolders.removalHold(archive.persistedId).get
+      (shown.assets, shown.otherFiles, shown.changed, shown.copies) shouldBe (0, 0, 13, 0)
+
+      externalFolders.acceptChanges(archive.persistedId, shown.bound)
+      scanAndSettle(archive)
+      statusOf(archive) shouldBe ExternalFolderStatus.Available
+      contentsNow shouldBe onDisk
+      originalsOf(archive) shouldBe all
+    }
+  }
+
+  test("An Admin who takes the files as they are is told how many assets stay as they were, as copies of others") {
+
+    /**
+     * Setup:
+     *
+     * An External folder of eight images with a removal limit of 4. Three are overwritten with other pictures, and two with
+     * copies of assets of the Library's own.
+     *
+     * Assertions:
+     *
+     * The External folder is on a Removal hold of five that changed, two of them copies. Once an Admin has taken them as they
+     * are, the three are refreshed, and the two stay as they were, as a content has one asset. So do the assets of the Library's
+     * own.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "4") {
+      val dir = directory()
+      for (n <- 1 to 8) image(dir, s"$n.png", size = 40 + n)
+      val archive = external(dir)
+      scanTwice(archive)
+      val before = (1 to 5).map(n => assetAt(archive, s"$n.png"))
+      val own = List(100, 101).map(ownAsset)
+      for (n <- 1 to 3) image(dir, s"$n.png", size = 60 + n)
+      for ((asset, n) <- own.zipWithIndex) written(dir, s"${n + 4}.png", assets.readOriginal(asset)(_.readAllBytes()))
+      for (_ <- 1 to 3) scanAndSettle(archive)
+
+      val shown = externalFolders.removalHold(archive.persistedId).get
+      (shown.assets, shown.changed, shown.copies) shouldBe (0, 5, 2)
+      before.foreach(asset => now(asset).checksum shouldBe asset.checksum)
+      externalFolders.acceptChanges(archive.persistedId, shown.bound)
+      scanTwice(archive)
+
+      statusOf(archive) shouldBe ExternalFolderStatus.Available
+      for ((asset, n) <- before.take(3).zipWithIndex)
+        now(asset).checksum shouldBe Sha256.hex(dir.resolve(s"${n + 1}.png"))
+      before.drop(3).map(now(_).checksum) shouldBe before.drop(3).map(_.checksum)
+      own.foreach(asset => now(asset).isRecycled shouldBe false)
+    }
+  }
+
+  test("An Edit is never rendered from a file that its asset is not refreshed to, whichever of the two comes first") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture, whose file is rewritten with another one. An Edit of the asset is saved before a scan
+     * finds that. The file is then put back as it was and scanned. Last, the file is rewritten again and the asset refreshed
+     * while another Edit is rendered, between its reading of the original and its write. No render comes but those the test asks
+     * for.
+     *
+     * Assertions:
+     *
+     * The first render stores nothing, and leaves the Edit as one to render. A scan that finds the original as it was has it
+     * rendered. The render that the refresh overtook stores nothing either, and the next one is of the new picture: its edited
+     * image is of the new one's shape.
+     */
+    val renders = testApp.service.editRender
+    val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
+    val asset = assetAt(archive, "photo.png")
+    val path = dir.resolve("photo.png")
+    val before = Files.readAllBytes(path)
+    def isToRender = edits.status(asset.persistedId).renderedVersion.isEmpty
+    def shape: (Int, Int) = {
+      val file = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.DISPLAY)
+      val image = Imgcodecs.imread(file.toString, Imgcodecs.IMREAD_COLOR)
+      try (image.cols, image.rows)
+      finally image.release()
+    }
+
+    renders.debounce = DurationInt(1).hour
+    try {
+      written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
+      edits.save(asset.persistedId, 0, darker, admin)
+      renders.render(asset.persistedId) shouldBe Outcome.Waiting
+      (isToRender, now(asset).editRev) shouldBe (true, 0)
+
+      written(dir, "photo.png", before)
+      scanAndSettle(archive)
+      renders.debounce = EditRenderService.DEBOUNCE
+      scanAndSettle(archive)
+      rendered(asset)
+      (now(asset).checksum, now(asset).editRev, shape) shouldBe (asset.checksum, 1, (asset.width, asset.height))
+
+      renders.debounce = DurationInt(1).hour
+      edits.save(asset.persistedId, 1, darker.copy(contrast = 10), admin)
+      renders.render(
+        asset.persistedId,
+        beforeWrite = () => {
+          written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
+          refreshed(dir, archive)
+        }) shouldBe Outcome.Discarded
+      (isToRender, now(asset).editRev) shouldBe (true, 1)
+      renders.render(asset.persistedId) shouldBe Outcome.Rendered(2, 2)
+      shape shouldBe (90, 90)
+    } finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("An Edit that is to be rendered while its original is away waits for it, and the asset shows what it did until then") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture that has an Edit, rendered, and then another one, saved and not rendered when the server
+     * stops. At the next start, whose step for such Edits has it rendered, the drive with the directory is away, or the file
+     * alone is, or the server may not read it. A scan later it is back as it was, and no file has changed.
+     *
+     * Assertions:
+     *
+     * Meanwhile the Edit is one to render still, and the asset has the edited images that it had. The first scan that finds the
+     * original has the Edit rendered, with nobody saving it again.
+     *
+     * Edge cases:
+     *
+     * The scan between asks for no render where it has not found the file as it was. Of one that is there it cannot tell that the
+     * server may not read it, so it asks, and the Edit goes on waiting.
+     */
+    val renders = testApp.service.editRender
+    for (kind <- List("the drive is away", "the file is away", "the file may not be read")) withClue(s"$kind: ") {
+      // A content of its own each time, as the Library has one asset of each
+      val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("affleck", scale = 0.2), kind))
+      val asset = assetAt(archive, "photo.png")
+      val file = dir.resolve("photo.png")
+      val (driveAway, fileAway) = (dir.resolveSibling(s"away-${UUID.randomUUID}"), directory().resolve("photo.png"))
+      def setAway(isAway: Boolean): Unit = kind match {
+        case "the drive is away" => if (isAway) Files.move(dir, driveAway): Unit else Files.move(driveAway, dir): Unit
+        case "the file is away" => if (isAway) Files.move(file, fileAway): Unit else Files.move(fileAway, file): Unit
+        case _ =>
+          Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(if (isAway) "---------" else "rw-r--r--")): Unit
+      }
+      def shown = testApp.service.fileStore.getEditedImage(asset.persistedId, Const.DataStore.PREVIEW).data.toSeq
+
+      try {
+        renders.debounce = DurationInt(50).millis
+        edits.save(asset.persistedId, 0, darker, admin)
+        rendered(asset)
+        val before = shown
+        renders.debounce = DurationInt(1).hour
+        edits.save(asset.persistedId, 1, darker.copy(contrast = 10), admin)
+        setAway(true)
+        LoggedLine.capturing {
+          lines =>
+            def waits = lines().count(_.message == s"Edit of asset [${asset.persistedId}]: Waiting")
+            renders.requeuePendingRenders()
+            eventually(waits shouldBe 1)
+            renders.debounce = DurationInt(50).millis
+            scanAndSettle(archive)
+            // Long enough for a render that the scan queues to have run
+            Thread.sleep(500)
+            waits shouldBe (if (kind == "the file may not be read") 2 else 1)
+        }
+        edits.status(asset.persistedId).renderedVersion shouldBe Some(1)
+        (now(asset).editRev, shown) shouldBe (1, before)
+
+        setAway(false)
+        scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+        rendered(asset)
+        now(asset).editRev shouldBe 2
+        shown should not be before
+      } finally renders.debounce = EditRenderService.DEBOUNCE
+    }
+  }
+
+  test("A file name with a line break starts no line of the log, whatever becomes of the file") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a directory and files in it whose names have a line break each, and what looks like a line of the
+     * log after it. The server may not read one of its files any more, which is rewritten, nor another one that comes. Then most
+     * files are gone, and an Admin asks for their removal, where the one that cannot be read may be one of them.
+     *
+     * Assertions:
+     *
+     * No line that is logged of it all has the line break. The failures are logged, with the names escaped.
+     */
+    assume(posixPermissions)
+    val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
+    val forged = "a\n12:00:00 ERROR forged"
+    val paths = (1 to 5).map(n => s"$forged/$n $forged.png")
+    for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 60 + n)
+    scanTwice(archive) shouldBe ScanResult.Scanned(5)
+    def mayNotRead(path: Path): Unit = Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("---------")): Unit
+
+    val lines = LoggedLine.during {
+      mayNotRead(image(dir, paths.head, size = 90))
+      for (_ <- 1 to C.MAX_ATTEMPTS + 1) scanAndSettle(archive)
+      // Of the size of one that goes
+      val twin = dir.resolve(s"$forged.png")
+      Files.write(twin, Files.readAllBytes(dir.resolve(paths(1))))
+      mayNotRead(twin)
+      paths.drop(1).foreach(path => Files.delete(dir.resolve(path)))
+      for (n <- 0 to 1) Files.delete(dir.resolve(s"others/$n.png"))
+      for (_ <- 1 to 3) scanAndSettle(archive)
+      statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+      val hold = externalFolders.removalHold(archive.persistedId).get
+      externalFolders.removeGone(archive.persistedId, hold.bound).kept should be > 0
+    }
+
+    val named = lines.filter(_.message.contains("12:00:00 ERROR forged"))
+    withClue(named.map(_.message).mkString("\n"))(named.filter(_.message.contains("\n")) shouldBe empty)
+    for (said <- List("stays as it was for now", "stay on the Removal hold"))
+      named.exists(_.message.contains(said)) shouldBe true
+  }
+
+  test("An asset whose refresh is under way is not offered again by the next scan") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture that is rewritten with another one and read by a scan. Its asset is put among those that
+     * the refresh queue has, and then taken out.
+     *
+     * Assertions:
+     *
+     * The scans meanwhile leave the asset as it is, and the one after that refreshes it.
+     */
+    val (dir, archive) = archiveOf("photo.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(80))
+    val asset = assetAt(archive, "photo.png")
+    written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
+    readOnly(archive)
+    // In another External folder by what it says, so that this one counts as settled
+    val source = readyToComplete(archive, "photo.png").refresh.get.file.copy(externalFolderId = "another")
+    val inFlight = testContext.externalInFlight()
+    inFlight.put(asset.persistedId, source)
+    try {
+      for (_ <- 1 to 2) scanAndSettle(archive)
+      now(asset).checksum shouldBe asset.checksum
+    } finally inFlight.remove(asset.persistedId)
+    scanAndSettle(archive)
+    now(asset).checksum shouldBe Sha256.hex(dir.resolve("photo.png"))
+  }
+
+  test("A refresh is begun by no scan of a paused External folder, and one that is under way as it is paused changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait that is rewritten with another one. It is paused as the refresh is about to complete,
+     * and as the refresh queue has the asset.
+     *
+     * Assertions:
+     *
+     * The asset is as it was each time and no attempt is counted, and the Preview that was made for it is gone from the store.
+     * Once the External folder is resumed the next scan refreshes it.
+     */
+    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val asset = assetAt(archive, "portrait.png")
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val element = readyToComplete(archive, "portrait.png")
+
+    externalFolders.pause(archive.persistedId)
+    intercept[ExternalFolderClosedException](library.completeRefresh(element))
+    val preview = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW)
+    def staged =
+      Using.resource(Files.list(preview.getParent))(_.iterator.asScala.map(_.toString).filter(_.endsWith(".tmp")).toList)
+    staged should have size 1
+    val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
+    Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
+    eventually(staged shouldBe empty)
+    scan(archive) shouldBe a[ScanResult.Blocked]
+    now(asset).checksum shouldBe asset.checksum
+    externalFolders.resume(archive.persistedId)
+    memory(archive)("portrait.png") shouldBe (State.Changed, 0)
+    refreshed(dir, archive)
+    now(asset).checksum shouldBe Sha256.hex(damon)
+  }
+
+  test("A refresh that is under way as the path is edited changes nothing, and the asset is told by the new directory's file") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait that is rewritten with another one. Its path is edited to a copy of its directory that
+     * has the portrait as it was, with a time of its own, as the refresh is about to complete.
+     *
+     * Assertions:
+     *
+     * The refresh is dropped, as the path was changed. The asset has the checksum, the Preview and the Face that it had, also
+     * after the scans of the new directory, which take its file for the original as it was and prove the path.
+     */
+    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val asset = assetAt(archive, "portrait.png")
+    val (face, former) = (faceOf(asset), preview(asset))
+    val copy = directory("copy")
+    FileUtils.copyDirectory(dir.toFile, copy.toFile)
+    Files.setLastModifiedTime(copy.resolve("portrait.png"), FileTime.fromMillis(1_000_000_000_000L))
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val element = readyToComplete(archive, "portrait.png")
+    editTo(archive, copy)
+
+    intercept[ExternalFolderClosedException](library.completeRefresh(element)).getMessage shouldBe E.EXTERNAL_FOLDER_MOVED
+    def isAsItWas(): Unit = (now(asset).checksum, preview(asset), faceOf(asset).id) shouldBe (asset.checksum, former, face.id)
+    isAsItWas()
+    scanTwice(archive)
+    isAsItWas()
+    memory(archive)("portrait.png") shouldBe (State.Indexed, 0)
+    stored(archive).isPathUnproven shouldBe false
+  }
+
+  test("A refresh that is under way as its External folder is removed writes nothing, and no file of the asset is left") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a portrait that is rewritten with another one. As the refresh queue is about to have the asset,
+     * with the new Preview made, the External folder is removed.
+     *
+     * Assertions:
+     *
+     * The refresh is dropped. Once the purge is done there is no row of the asset, and no file of it in the store, neither its
+     * Preview nor the one that was made for it.
+     */
+    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val asset = assetAt(archive, "portrait.png")
+    written(dir, "portrait.png", damon)
+    readOnly(archive)
+    val element = readyToComplete(archive, "portrait.png")
+    val former = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW)
+    def inTheStore: List[String] =
+      Using
+        .resource(Files.list(former.getParent))(_.iterator.asScala.map(_.getFileName.toString).toList)
+        .filter(_.contains(asset.persistedId))
+    inTheStore should have size 2
+
+    externalFolders.remove(archive.persistedId) should be > 0
+    val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
+    Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
+    eventually {
+      inTheStore shouldBe empty
+      allAssets shouldBe empty
+      testApp.txManager.asReadOnly(testApp.DAO.externalFolder.removed()) shouldBe empty
+    }
+  }
+
+  test("A refresh takes turns with an Edit's save, a Face's correction, a recycle and the removal of the External folder") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an External folder with a portrait of a person who has a name and is on an asset of the Library's own too.
+     * The file is rewritten with a portrait of theirs at another size, and the refresh is ready to complete. Its transaction is
+     * held open by one other operation or holds it up: the save of an Edit, a Face of the asset that is given to somebody else,
+     * the recycle of the Library's own asset, or the removal of the External folder with its assets.
+     *
+     * Assertions:
+     *
+     * Both go through in either order, with no deadlock, or the refresh finds the asset gone and changes nothing.
+     *
+     *   - The Edit is of the new picture: its size is that of the Edit on it, and it is not rendered from the old one.
+     *   - The asset has one Face. It is of the person it was given to where that came first. Where the refresh did, the Face that
+     *     was to be given away is gone, and the correction says so.
+     *   - The person is left with one asset, the External one.
+     *   - No asset and no Face is left, nor any memory of the file.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    for (kind <- List("edit", "correction", "recycle", "removal"); isRefreshFirst <- List(true, false))
+      withClue(s"$kind, refresh first: $isRefreshFirst: ") {
+        // A Library of its own, where nobody has a Face of another round's
+        switchContextRepo(addLibrary())
+        val (dir, archive) = archiveOf("portrait.png" -> bullock)
+        val asset = assetAt(archive, "portrait.png")
+        val former = faceOf(asset)
+        val sandra = people.updateName(personOf(former), s"Sandra ${UUID.randomUUID}")
+        val own = testContext.persistAsset(repository = Some(RequestContext.getRepository), user = Some(admin))
+        testContext.addTestFace(people.getById(sandra.persistedId), own, TestContext.unitVector(1)): Unit
+        written(dir, "portrait.png", portrait("bullock", scale = 0.4))
+        readOnly(archive)
+        val element = readyToComplete(archive, "portrait.png")
+        externalFolders.refreshBegins(element.refresh.get.file, element.asset)
+        var (refreshDropped, correctionRefused) = (false, false)
+
+        def refresh(): Unit =
+          try library.completeRefresh(element): Unit
+          catch { case _: FileChangedException | _: ExternalFolderClosedException => refreshDropped = true }
+        def other(): Unit = kind match {
+          case "edit" => edits.save(asset.persistedId, 0, leftHalf, admin): Unit
+          case "correction" =>
+            try people.moveFace(former.persistedId, FaceTarget.Named("Gemma")): Unit
+            catch { case _: NotFoundException => correctionRefused = true }
+          case "recycle" => library.recycleAssets(Set(own.persistedId)).recycled shouldBe Set(own.persistedId)
+          case _ => externalFolders.remove(archive.persistedId) should be > 0
+        }
+        // A refused correction has ended its transaction, so it is run in its own as the second one
+        if (isRefreshFirst) contend(refresh(), other()) else contend(other(), refresh())
+
+        if (kind == "removal") {
+          refreshDropped shouldBe !isRefreshFirst
+          eventually(Try(now(asset)).isFailure shouldBe true)
+          eventually(testContext.externalMemory(archive) shouldBe empty)
+        } else {
+          refreshDropped shouldBe false
+          now(asset).checksum shouldBe element.asset.checksum
+          val owner = personOf(faceOf(asset))
+          kind match {
+            case "edit" =>
+              edits.get(asset.persistedId).width shouldBe Some(Math.round(element.asset.width / 2.0).toInt)
+              editRow(asset)("height") shouldBe element.asset.height
+              rendered(asset)
+              now(asset).editRev should be > 0
+            case "correction" =>
+              correctionRefused shouldBe isRefreshFirst
+              owner.name shouldBe Some(if (isRefreshFirst) sandra.name.get else "Gemma")
+            case _ => (owner.persistedId, people.getById(sandra.persistedId).numOfFaces) shouldBe (sandra.persistedId, 1)
+          }
+        }
+      }
+  }
+}
