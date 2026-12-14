@@ -175,6 +175,9 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** Minutes between two scans of the Watch folders */
   val watchFolderScanInterval: Int = number(WATCH_FOLDER_SCAN_INTERVAL).toInt
 
+  /** Minutes between two scans of the External folders */
+  val externalFolderScanInterval: Int = number(EXTERNAL_FOLDER_SCAN_INTERVAL).toInt
+
 object Settings:
   val FACE_YUNET_CONFIDENCE_THRESHOLD = "face.yunet.confidence_threshold"
   val FACE_YUNET_NMS_THRESHOLD = "face.yunet.nms_threshold"
@@ -212,6 +215,7 @@ object Settings:
   val IMPORT_PARALLELISM = "import.parallelism"
   val IMPORT_HISTORY_DAYS = "import.history.days"
   val WATCH_FOLDER_SCAN_INTERVAL = "watch_folder.scan_interval"
+  val EXTERNAL_FOLDER_SCAN_INTERVAL = "external_folder.scan_interval"
 
   import SettingGroup.*
   import SettingType.*
@@ -517,6 +521,14 @@ object Settings:
       "Watch folder scan interval (min)",
       "Minutes between two scans of the Watch folders, after the scan at startup. A file is read once it has been seen " +
         "unchanged for at least 5 seconds, so a new file is normally read by the second scan after it appears.",
+      Integer(2, 360)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_SCAN_INTERVAL,
+      Operations,
+      "External folder scan interval (min)",
+      "Minutes between two scans of the External folders, after the scan at startup. A scan only reads their directories: it " +
+        "never writes to one.",
       Integer(2, 360)
     )
   )

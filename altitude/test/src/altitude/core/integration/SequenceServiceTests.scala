@@ -736,7 +736,7 @@ import altitude.core.util.SequenceRule
 
     val staged = testApp.service.staging.stage(frame(3))
     // The size the pipeline's metadata stage would read: the burst's frames share it
-    val uploaded = testApp.service.library.stagedFileToAsset("frame.jpg", staged).asset
+    val uploaded = testApp.service.library.fileToAsset("frame.jpg", staged).asset
     val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
     handOver(persisted)
     val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset

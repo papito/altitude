@@ -24,9 +24,6 @@ class StagingService(app: Altitude):
 
   val dir: Path = Path.of(app.dataPath, Const.DataStore.STAGING)
 
-  def stageMove(source: Path): Path =
-    logStaged(source.toString, Files.move(source, freshPath(), StandardCopyOption.REPLACE_EXISTING))
-
   def stageCopy(source: Path): Path =
     logStaged(source.toString, Files.copy(source, freshPath(), StandardCopyOption.REPLACE_EXISTING))
 
@@ -44,9 +41,15 @@ class StagingService(app: Altitude):
         Files.deleteIfExists(staged)
         throw failure
 
+  /**
+   * Whether the path is of a file in staging, which is the app's own to move and to delete. Staged files are in the directory
+   * itself, so a path that leads out of it, or into another one through it, is none.
+   */
+  def holds(path: Path): Boolean = path.toAbsolutePath.normalize.getParent == dir.toAbsolutePath.normalize
+
   /** Deletes a staged file; a path outside staging, such as a file already renamed into the store, is left alone */
   def discard(path: Path): Unit =
-    if path.toAbsolutePath.startsWith(dir.toAbsolutePath) then
+    if holds(path) then
       logger.debug(s"Discarding staged file $path")
       Files.deleteIfExists(path)
 

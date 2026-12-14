@@ -47,6 +47,7 @@ case class AssetRow[T[_]](
     publicMetadata: T[Option[String]],
     extractedMetadata: T[Option[String]],
     folderId: T[Option[String]],
+    externalFolderId: T[Option[String]],
     filename: T[String],
     sizeBytes: T[Long],
     isTriaged: T[Boolean],

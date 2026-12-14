@@ -39,6 +39,9 @@ case class Asset(
     checksum: String,
     sizeBytes: Long,
     folderId: String,
+    // The External folder whose file is the asset's original, which makes it an External asset (`CONTEXT.md`); None for one whose
+    // original the Library keeps
+    externalFolderId: Option[String] = None,
     width: Int = 0,
     height: Int = 0,
     // How long a Video or an animated GIF plays; None for a still image
@@ -77,6 +80,9 @@ case class Asset(
    * anyone who can see the Library
    */
   lazy val toBrowserJson: ujson.Obj = toJson -- (FieldConst.Asset.ORIGINAL_OWNER, FieldConst.Asset.OWNER_USER_ID)
+
+  /** Whether its original is a file of an External folder's directory, where it stays, and not one of the store's */
+  def isExternal: Boolean = externalFolderId.isDefined
 
   /** An image that is one picture: a Video is no image, and an animated image has a duration */
   def isStillImage: Boolean = assetType.mediaType == "image" && durationMs.isEmpty

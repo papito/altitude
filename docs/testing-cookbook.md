@@ -283,6 +283,31 @@ val dir = directory()
 val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", dir.toString))
 ```
 
+`image(dir, "2026/beach.png")` writes a random image into it, `textFile` a file no import supports, and `written` any bytes.
+`contentsOf(dir)` is everything in it with sizes, modified times and bytes, to compare before and after; `aged(dir)` sets it all
+back an hour first, so that any write shows.
+
+A scan reads a file only once it has rested. So a test that imports a directory's files scans twice, and lets the files rest
+in between:
+
+```scala
+Await.result(testApp.service.externalFolder.scan(archive.persistedId), 60.seconds)
+eventually(testContext.isExternalFolderWorking(archive.persistedId) shouldBe false)
+testContext.letExternalFilesRest()
+```
+
+For a Watch folder these are `isWatchFolderWorking` and `letWatchedFilesRest`.
+
+`TestContext.importExternal(archive, "2026/beach.png")` imports the files named alone, with no scan, and answers what the
+pipeline made of each. `offeredExternal` stops short of the pipeline, for a test that changes something between a file's
+description and its import, and `runImport` then runs the elements:
+
+```scala
+val (opened, elements) = testContext.offeredExternal(archive, "2026/beach.png")
+Files.delete(dir.resolve("2026/beach.png"))
+testContext.runImport(elements).head.isRight shouldBe true
+```
+
 `refusal(write)` answers the errors a refused add or edit names, by field, and `asAdmin(repository)(work)` runs the work
 as that Admin on another thread.
 
@@ -292,6 +317,31 @@ in which that one does, until the test counts `release` down. A service built ov
 ```scala
 val hanging = hangingAt(dir, release, limit = 100.millis)(())
 val service = new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
+```
+
+`askedFirst(directory)(once)` runs something as that directory is first asked where it is, between a scan's read of its row
+and what it writes of it.
+
+Nor can it mount one directory at two places. Where the two paths are to be told to be one, macOS gives each directory a
+second real path, which `secondPathOf(dir)` answers, and cancels the test on any other system. Where nothing is to tell it,
+as of a share mounted twice, a second directory with hard links to the same files stands for the second mount: the server
+sees no more in common there. Copies with the same sizes, and another name or modified time, stand for one by another
+protocol (`WatchFolderDeletionTests`, `mirrored` and `copied`). Two images of one size in pixels have one size in bytes, so
+give a file that is not to look like another one another size.
+
+The directories of the External folders are listed before a file is deleted, and a listing serves the files that had been
+there for 90 seconds when it began. `testContext.letWatchedFilesRest()` remembers every file not read or deleted yet as first
+found exactly that long ago, so after it a directory is listed anew, and a listing of before is no evidence. `scanAndSettle`
+calls it after each scan. A file is deleted on a thread of its own, which `settle` waits for.
+
+`Listings(stall, looking)` calls `looking` with each entry it comes to, so a test that waits there makes a directory hang, and
+one that writes there comes between a listing and what is made of it:
+
+```scala
+val service = new WatchFolderService(testApp) {
+  override protected val listings: Listings =
+    new Listings(stall = 500.millis, looking = entry => if (entry == hung) release.await(60, TimeUnit.SECONDS): Unit)
+}
 ```
 
 ## Accounts and Permissions

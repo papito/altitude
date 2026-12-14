@@ -58,6 +58,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       publicMetadata = getJsonFromColumn(row.publicMetadata.orNull): PublicMetadata,
       userMetadata = getJsonFromColumn(row.userMetadata.orNull): UserMetadata,
       folderId = row.folderId.fold("")(_.trim),
+      externalFolderId = row.externalFolderId,
       isRecycled = row.isRecycled,
       isTriaged = row.isTriaged,
       isPipelineProcessed = row.isPipelineProcessed,
@@ -97,6 +98,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       userMetadata = getJsonFromColumn(rec.get(FieldConst.Asset.USER_METADATA).orNull): UserMetadata,
       // NULL for a triaged asset (in no folder), empty in the model
       folderId = Option(rec(FieldConst.Asset.FOLDER_ID)).fold("")(_.toString.trim),
+      externalFolderId = Option(rec(FieldConst.Asset.EXTERNAL_FOLDER_ID)).map(_.toString),
       isRecycled = getBooleanField(rec(FieldConst.Asset.IS_RECYCLED)),
       isTriaged = getBooleanField(rec(FieldConst.Asset.IS_TRIAGED)),
       isPipelineProcessed = getBooleanField(rec(FieldConst.Asset.IS_PIPELINE_PROCESSED)),

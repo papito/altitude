@@ -23,6 +23,7 @@ case class WatchFolder(
     createdAt: Option[LocalDateTime] = None,
     updatedAt: Option[LocalDateTime] = None)
   extends BaseModel
+  with ScannedDirectory
 
 /** What an Admin enters to add or edit a Watch folder */
 case class WatchFolderSpec(name: String, path: String, destFolderId: Option[String] = None, deletesImported: Boolean = false)
@@ -35,7 +36,8 @@ enum WatchFolderStatus(val label: String, val cssClass: String):
 
 /**
  * A Watch folder as the Import page's card shows it. `destination` is a folder path, none for Triage; `imported` and `failed`
- * count the files of its Imports in the Import history.
+ * count the files of its Imports in the Import history. `isKeeping` is whether it keeps for now imported files that it is to
+ * delete, as it cannot be told whether an External folder has them.
  */
 case class WatchFolderCard(
     watchFolder: WatchFolder,
@@ -45,7 +47,8 @@ case class WatchFolderCard(
     lastScanAt: Option[Instant],
     isScanning: Boolean,
     imported: Int,
-    failed: Int)
+    failed: Int,
+    isKeeping: Boolean)
 
 /** What a Watch folder's memory holds of a file. Persist `dbValue`, never the enum name. */
 enum WatchFileState(val dbValue: String):
@@ -54,6 +57,12 @@ enum WatchFileState(val dbValue: String):
 
   /** Imported, or a duplicate: not read again */
   case Handled extends WatchFileState("handled")
+
+  /**
+   * Imported, or a duplicate, and to be deleted from the directory once it is known that no External folder has it. Each scan has
+   * it looked at again until then, and before it goes whether the Library has its content still
+   */
+  case Imported extends WatchFileState("imported")
 
   /** Of an unsupported type, or an image or video that cannot be decoded: not read again until the file changes */
   case Final extends WatchFileState("final")
@@ -86,3 +95,6 @@ case class WatchFolderFile(
     lastSeenAt: Option[LocalDateTime] = None,
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel
+  with ScannedFile:
+
+  override def directoryId: String = watchFolderId

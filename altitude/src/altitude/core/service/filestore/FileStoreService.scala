@@ -10,10 +10,16 @@ import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 
 trait FileStoreService:
-  /** Renames the asset's staged file into the store; the asset's data is at [[assetFile]] after */
+  /**
+   * Renames the asset's staged file into the store; the asset's data is at [[assetFile]] after. Any other file is a
+   * `StorageException` and stays where it is.
+   */
   def addAsset(assetWithData: AssetWithData): Unit
 
-  /** The stored original of an asset, for streaming; it need not exist */
+  /**
+   * Where the store keeps the original of an asset; it need not exist, and for an External asset it never does. What reads an
+   * asset's original asks `AssetService.originalOf`.
+   */
   def assetFile(assetId: String): Path
   def getAssetById(id: String): MimedAssetData
   def purgeAssetById(id: String): Unit

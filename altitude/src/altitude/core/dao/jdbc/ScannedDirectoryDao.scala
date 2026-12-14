@@ -70,18 +70,20 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
     updateByBySql(sql, List(accountId, id, repositoryId))
 
-  // The row decides, not the scan's earlier read of it, so a pause committed since keeps its reason
-  override def setStatusReason(id: String, reason: Option[String]): Int =
+  // The row decides, not the scan's earlier read of it, so a pause committed since keeps its reason, and a directory that an
+  // edit moved to has none from the one before it
+  override def setStatusReason(id: String, path: String, reason: Option[String]): Int =
     val sql = s"""
       UPDATE $tableName
          SET ${C.STATUS_REASON} = ?
        WHERE ${FieldConst.ID} = ?
          AND ${FieldConst.REPO_ID} = ?
+         AND ${C.PATH} = ?
          AND ${C.IS_PAUSED} = ?
          AND ${C.STATUS_REASON} IS DISTINCT FROM ?
     """
 
-    updateByBySql(sql, List(reason.orNull, id, repositoryId, nativeBool(false), reason.orNull))
+    updateByBySql(sql, List(reason.orNull, id, repositoryId, path, nativeBool(false), reason.orNull))
 
   // The path as the scan read it: what was walked is not the directory an edit moved to meanwhile
   override def scanned(id: String, at: OffsetDateTime, path: String): Int =

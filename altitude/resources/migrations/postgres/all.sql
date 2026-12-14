@@ -14,7 +14,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 -- A repository's table holds repository_id NOT NULL, and a reference between its rows is a foreign key over
 -- (repository_id, <ref>_id), so the database refuses a reference into another repository. Each referenced table has
 -- UNIQUE (id, repository_id), led by the ID so it never competes with the indexes that lead with the repository. The exceptions
--- are single columns: a person's cover, an Import file's asset and an Import's Watch folder.
+-- are single columns: a person's cover, an Import file's asset, and an Import's Watch folder and External folder.
 
 CREATE TABLE _core (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
@@ -91,7 +91,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('pipeline.shutdown_timeout', '30', '30'),
   ('import.parallelism', '0', '0'),
   ('import.history.days', '90', '90'),
-  ('watch_folder.scan_interval', '10', '10');
+  ('watch_folder.scan_interval', '10', '10'),
+  ('external_folder.scan_interval', '10', '10');
 
 -- email_key and username_key are name keys (NameKey.of), folded in Scala so both engines fold alike: SQLite's lower() folds
 -- ASCII only
@@ -236,6 +237,9 @@ CREATE TABLE asset (
   extracted_metadata jsonb,
   -- NULL for an asset in no folder: a triaged one
   folder_id CHAR(36) COLLATE "C",
+  -- The External folder the asset's original is a file of (external_file); NULL for an asset whose original the Library keeps. No
+  -- delete action: the assets of an External folder go before it does
+  external_folder_id CHAR(36) COLLATE "C",
   filename TEXT NOT NULL,
   -- SortKey.of(filename), which the file name sort orders by: natural order (SortKey), case and accents aside
   filename_sort BYTEA NOT NULL,
@@ -321,6 +325,8 @@ CREATE INDEX asset_triage_undated ON asset (repository_id, owner_user_id, width,
   WHERE is_triaged AND original_created_at IS NULL;
 -- Folder browsing and the folder source of Search text
 CREATE INDEX asset_folder ON asset (folder_id);
+-- The assets of an External folder: whether any is left, and the key's check when it is deleted
+CREATE INDEX asset_external ON asset (external_folder_id) WHERE external_folder_id IS NOT NULL;
 -- Map viewport queries: a bounding-box range over the located assets of a repository only. It carries the ID and the capture
 -- time a map cell is ranked by, and the triage flag, so a viewport's own points are read from the index alone.
 CREATE INDEX asset_geo ON asset (repository_id, is_recycled, is_pipeline_processed, latitude, longitude)
@@ -581,7 +587,7 @@ CREATE TABLE import_watch_folder (
   name TEXT NOT NULL,
   -- SortKey.of(name), which the list orders by: natural order (SortKey), case and accents aside
   name_sort BYTEA NOT NULL,
-  -- The absolute path as entered. Unique in the instance; the code also refuses an overlap by real path, in any Library
+  -- The absolute path as entered. Unique in the instance; the code also refuses an overlap, in any Library
   path TEXT COLLATE "C" NOT NULL UNIQUE,
   -- The folder its files go into, the directory's tree mirrored under it; NULL = Triage
   dest_folder_id CHAR(36) COLLATE "C",
@@ -620,10 +626,11 @@ CREATE TABLE watch_folder_file (
   size_bytes BIGINT NOT NULL,
   -- The file's modified time in milliseconds since the epoch: compared for equality, never shown
   modified_at BIGINT NOT NULL,
-  -- seen: not read yet, or changed since; handled: imported, or a duplicate of an asset of the Library; final: unsupported or
-  -- undecodable, until the file changes; retry: failed, to be read again; parked: failed `attempts` times, left alone
+  -- seen: not read yet, or changed since; handled: imported, or a duplicate of an asset of the Library; imported: the same, and
+  -- to be deleted once no External folder can have it; final: unsupported or undecodable, or an External folder's, until the
+  -- file changes; retry: failed, to be read again; parked: failed `attempts` times, left alone
   state TEXT NOT NULL DEFAULT 'seen'
-    CHECK (state IN ('seen', 'handled', 'final', 'retry', 'parked')),
+    CHECK (state IN ('seen', 'handled', 'imported', 'final', 'retry', 'parked')),
   attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   -- When a scan last found the file, to the day (a scan moves it once it is a day old); an absent file is forgotten once this
   -- passes the retention period. For a file not read yet, when it was first seen as it is, from which its rest is counted
@@ -645,7 +652,7 @@ CREATE TABLE external_folder (
   -- inserted first and deleted last
   folder_id CHAR(36) COLLATE "C" NOT NULL,
   -- The absolute path as entered. Unique in the Library, as another one may show the same directory; the code also refuses an
-  -- overlap by real path, with an External folder of the Library or a Watch folder of any
+  -- overlap with an External folder of the Library or a Watch folder of any
   path TEXT COLLATE "C" NOT NULL,
   -- Paused by an Admin, or because its owner was deactivated or is no Admin any more
   is_paused BOOLEAN NOT NULL DEFAULT FALSE,
@@ -656,6 +663,9 @@ CREATE TABLE external_folder (
   status_reason TEXT,
   -- When its directory was last walked; NULL until the first scan that finds it available
   last_scan_at TIMESTAMP WITH TIME ZONE,
+  -- What that scan went past in a directory it could otherwise read: directories that could not be read, files it skipped. NULL
+  -- for nothing. Unlike status_reason it does not make the External folder unavailable
+  scan_note TEXT,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id) DEFERRABLE INITIALLY DEFERRED
 ) INHERITS (_core);
@@ -665,6 +675,8 @@ CREATE TRIGGER external_folder_updated_at BEFORE UPDATE ON external_folder FOR E
 -- Each refers to the other, so one key is added once both tables are there
 ALTER TABLE folder ADD CONSTRAINT folder_external_folder
   FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id);
+ALTER TABLE asset ADD CONSTRAINT asset_external_folder
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id);
 
 -- A Library's External folders, by their paths: its list, and the cascade from a deleted Library
 CREATE UNIQUE INDEX external_folder_01 ON external_folder (repository_id, path);
@@ -673,18 +685,63 @@ CREATE INDEX external_folder_02 ON external_folder (account_id);
 -- The External folder a folder is the top of, one at most: the key is checked as the folder is deleted (FolderDao.getSpent)
 CREATE UNIQUE INDEX external_folder_03 ON external_folder (folder_id);
 
--- One delivery of files to a Library: a browser upload, or a Watch folder scan that found files. The five counters count its
--- files by outcome, kept by the write that sets an outcome, so a listing reads no file.
+-- An External folder's memory of a file of its directory, by its path: what the last scan saw, and the asset it is the original
+-- of. An External asset's original is found by it alone.
+CREATE TABLE external_file (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  external_folder_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The file's path under the directory, its names separated by "/"
+  rel_path TEXT COLLATE "C" NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  -- The file's modified time in milliseconds since the epoch: compared for equality, never shown
+  modified_at BIGINT NOT NULL,
+  -- When a scan first found the file with this size and modified time, from which its rest is counted: a file that is still being
+  -- written is not read
+  found_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  -- SHA-256 of the file as it was last read (Sha256.hex); NULL until it has been
+  checksum CHAR(64) COLLATE "C",
+  -- seen: not read yet, or changed since; indexed: an asset's original; changed: an asset's original of another size or modified
+  -- time than was read; duplicate: its content is another asset's; final: unsupported or undecodable, until the file changes;
+  -- retry: failed, to be read again; parked: failed `attempts` times, left alone; gone: an asset's original that a scan no longer
+  -- finds
+  state TEXT COLLATE "C" NOT NULL DEFAULT 'seen'
+    CHECK (state IN ('seen', 'indexed', 'changed', 'duplicate', 'final', 'retry', 'parked', 'gone')),
+  attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  -- The asset it is the original of; NULL for a file that is none's. It goes with its asset, so a purge leaves no file that says
+  -- it is indexed: one still in the directory is new to the next scan
+  asset_id CHAR(36) COLLATE "C",
+  CHECK (asset_id IS NOT NULL OR state NOT IN ('indexed', 'changed', 'gone')),
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER external_file_updated_at BEFORE UPDATE ON external_file FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- An External folder's memory, which a scan reads whole, and a file of it by its path; the cascade from a deleted External folder
+CREATE UNIQUE INDEX external_file_01 ON external_file (external_folder_id, rel_path);
+-- The file that is an asset's original, one at most: what serves it, and the cascade from a purged asset
+CREATE UNIQUE INDEX external_file_02 ON external_file (asset_id) WHERE asset_id IS NOT NULL;
+-- The files of an External folder that have a content: what tells a file that moved from one that is gone
+CREATE INDEX external_file_03 ON external_file (external_folder_id, checksum) WHERE checksum IS NOT NULL;
+-- The files of an External folder that are not simply an asset's original, by state: few beside those that are. A statement says
+-- `state <> 'indexed'` beside the state it asks for, or SQLite does not match the predicate
+CREATE INDEX external_file_04 ON external_file (external_folder_id, state) WHERE state <> 'indexed';
+
+-- One delivery of files to a Library: a browser upload, or a scan of a Watch folder or an External folder that found files. The
+-- five counters count its files by outcome, kept by the write that sets an outcome, so a listing reads no file.
 CREATE TABLE import (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   source TEXT NOT NULL
-    CHECK (source IN ('upload', 'watch_folder')),
-  -- The uploaded folder's or the Watch folder's name; NULL for an upload of files
+    CHECK (source IN ('upload', 'watch_folder', 'external_folder')),
+  -- The uploaded folder's, the Watch folder's or the External folder's name; NULL for an upload of files
   name TEXT,
   -- NULL for an upload, and once the Watch folder is removed (its Imports stay in the history). A single column: a composite
   -- key's SET NULL would clear repository_id too, so the code checks that the Watch folder is the Library's.
   watch_folder_id CHAR(36) COLLATE "C" REFERENCES import_watch_folder (id) ON DELETE SET NULL,
+  -- The External folder it is a scan of; NULL for any other, and once that one is deleted. A single column for the same reason
+  external_folder_id CHAR(36) COLLATE "C" REFERENCES external_folder (id) ON DELETE SET NULL,
   -- The account that delivered it; NULL once that account is deleted
   account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
   -- The folder its files are sorted into; NULL for Triage, and once that folder is deleted (dest_path)
@@ -724,6 +781,8 @@ CREATE INDEX import_04 ON import (account_id) WHERE account_id IS NOT NULL;
 -- The Imports into a folder: the closed ones let go of it before it is deleted (ImportDao.releaseDestinations), one in progress
 -- keeps it (FolderDao.getSpent), and the key is checked as the folder is deleted
 CREATE INDEX import_05 ON import (dest_folder_id) WHERE dest_folder_id IS NOT NULL;
+-- An External folder's Imports, for the key's delete action when it is deleted
+CREATE INDEX import_06 ON import (external_folder_id) WHERE external_folder_id IS NOT NULL;
 
 -- An Import file: one file of an Import with its outcome. rel_path is the file's path as it was delivered, its name for an
 -- upload of files.

@@ -119,8 +119,9 @@ object App extends cask.Main:
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.library.reconcileStats()
-    // After the interrupted Imports are failed, so no Watch folder scan's Import is taken for one of them
+    // After the interrupted Imports are failed, so no scan's Import is taken for one of them
     instance.service.watchFolder.start()
+    instance.service.externalFolder.start()
 
     instance
 

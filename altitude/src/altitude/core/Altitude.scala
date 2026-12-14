@@ -299,6 +299,12 @@ class Altitude(
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
+    val externalFile: dao.ExternalFileDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFileDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFileDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
     val setting: dao.SettingDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
@@ -461,13 +467,14 @@ class Altitude(
     this.isInitialized = service.system.readMetadata.isInitialized
 
   /**
-   * Stops the instance: no more Watch folder scans, then each queue finishes what it accepted, each within the Pipeline shutdown
-   * timeout Setting as it reads now, then the embedders and the database close. In a running server it is a task of the
+   * Stops the instance: no more scans of directories, then each queue finishes what it accepted, each within the Pipeline
+   * shutdown timeout Setting as it reads now, then the embedders and the database close. In a running server it is a task of the
    * coordinated shutdown (`ServerShutdown`), run before the HTTP server stops and the actor system terminates.
    */
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // Before the import queue closes, so no Watch folder scan feeds it
+    // Before the import queue closes, so no scan feeds it
+    service.externalFolder.stop()
     service.watchFolder.stop()
     // Before the pools close: each queue finishes what it has accepted, up to a limit
     service.importPipeline.shutdown()

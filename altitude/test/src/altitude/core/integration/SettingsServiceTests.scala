@@ -100,6 +100,7 @@ import altitude.core.models.SettingType
     current.importParallelism shouldBe 0
     current.importHistoryDays shouldBe 90
     current.watchFolderScanInterval shouldBe 10
+    current.externalFolderScanInterval shouldBe 10
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -141,6 +142,46 @@ import altitude.core.models.SettingType
 
     testApp.settings.save(Map(name -> "15"))
     testApp.settings.current.watchFolderScanInterval shouldBe 15
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder scan interval, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in minutes, with a default of 10. A whole number
+     * of minutes from 2 to 360 is valid, both bounds included. A saved value applies at once, with no restart waiting, and leaves
+     * the Watch folders' interval as it was.
+     *
+     * Edge cases:
+     *
+     * One minute, 361 minutes and a fraction are refused, each saying why. The help says that a scan writes nothing.
+     */
+    val name = Settings.EXTERNAL_FOLDER_SCAN_INTERVAL
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder scan interval (min)"
+    testApp.settings.current.default(name) shouldBe "10"
+
+    testApp.settings.validate(Map(name -> "2")) shouldBe empty
+    testApp.settings.validate(Map(name -> "360")) shouldBe empty
+    testApp.settings.validate(Map(name -> "1")) shouldBe Map(name -> "Must be at least 2")
+    testApp.settings.validate(Map(name -> "361")) shouldBe Map(name -> "Must be at most 360")
+    testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
+
+    definition.help should startWith("Minutes between two scans of the External folders, after the scan at startup.")
+    definition.help should include("never writes")
+
+    testApp.settings.save(Map(name -> "15"))
+    testApp.settings.current.externalFolderScanInterval shouldBe 15
+    testApp.settings.current.watchFolderScanInterval shouldBe 10
     testApp.settings.pendingRestart shouldBe empty
   }
 

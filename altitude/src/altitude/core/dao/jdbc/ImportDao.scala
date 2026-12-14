@@ -33,6 +33,7 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
       source = ImportSource.fromDbValue(row.source),
       name = row.name,
       watchFolderId = row.watchFolderId,
+      externalFolderId = row.externalFolderId,
       accountId = row.accountId,
       destFolderId = row.destFolderId,
       destPath = row.destPath,
@@ -56,6 +57,7 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
       source = ImportSource.fromDbValue(rec(FieldConst.Import.SOURCE).asInstanceOf[String]),
       name = text(FieldConst.Import.NAME),
       watchFolderId = text(FieldConst.Import.WATCH_FOLDER_ID),
+      externalFolderId = text(FieldConst.Import.EXTERNAL_FOLDER_ID),
       accountId = text(FieldConst.Import.ACCOUNT_ID),
       destFolderId = text(FieldConst.Import.DEST_FOLDER_ID),
       destPath = text(FieldConst.Import.DEST_PATH),
@@ -73,10 +75,10 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
   override def add(model: Import): Import =
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Import.SOURCE}, ${FieldConst.Import.NAME},
-                                ${FieldConst.Import.WATCH_FOLDER_ID}, ${FieldConst.Import.ACCOUNT_ID},
-                                ${FieldConst.Import.DEST_FOLDER_ID}, ${FieldConst.Import.EXPECTED_FILES},
-                                ${FieldConst.CREATED_AT})
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ${FieldConst.Import.WATCH_FOLDER_ID}, ${FieldConst.Import.EXTERNAL_FOLDER_ID},
+                                ${FieldConst.Import.ACCOUNT_ID}, ${FieldConst.Import.DEST_FOLDER_ID},
+                                ${FieldConst.Import.EXPECTED_FILES}, ${FieldConst.CREATED_AT})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     val id = model.id.getOrElse(BaseDao.genId)
@@ -91,6 +93,7 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
         model.source.dbValue,
         model.name.orNull,
         model.watchFolderId.orNull,
+        model.externalFolderId.orNull,
         model.accountId.orNull,
         model.destFolderId.orNull,
         model.expectedFiles.map(Int.box).orNull,

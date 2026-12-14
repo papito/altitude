@@ -26,10 +26,11 @@ trait ScannedDirectoryDao[Directory] extends AdminOwnedDao:
   def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int
 
   /**
-   * Why the directory is unavailable, none when available, written only while it is not paused, since a paused one's reason is
-   * its pause's, and only where it differs. How many rows changed.
+   * Why the directory at `path` is unavailable, none when available, written only while that is still its path, since the reason
+   * is of no other; while it is not paused, since a paused one's reason is its pause's; and only where it differs. How many rows
+   * changed.
    */
-  def setStatusReason(id: String, reason: Option[String]): Int
+  def setStatusReason(id: String, path: String, reason: Option[String]): Int
 
   /**
    * Records a scan at `at`, which found the directory available at `path`, only while that is still its path; how many rows

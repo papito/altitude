@@ -1,15 +1,23 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.must.Matchers.be
-import org.scalatest.matchers.should.Matchers.{ convertNumericToPlusOrMinusWrapper, convertToStringShouldWrapperForVerb, should }
+import org.scalatest.matchers.should.Matchers.*
+
+import scala.util.Try
 
 import altitude.core.Altitude
+import altitude.core.UnreadableFileException
 import altitude.core.models.AssetType
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.ExtractedMetadata
+import altitude.core.service.MetadataExtractionService
 import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationResolver, JsonCodec }
 
 @DoNotDiscover class MetadataParserTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -169,6 +177,85 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     }
     resolved("gps-no-ref") should be(None)
     resolved("gps-zero") should be(None)
+  }
+
+  test("A file that cannot be opened fails the extraction, and one that makes no sense has no metadata") {
+
+    /**
+     * Setup:
+     *
+     * A path to a missing file, and staged files: an empty one, text, and a JPEG and a PNG cut off in the middle of their
+     * metadata.
+     *
+     * Assertions:
+     *
+     * The extraction of the missing one is an IOException, and that of each other has no metadata, as before its import goes on.
+     */
+    val metadata = testApp.service.metadataExtractor
+    val staging = testApp.service.staging
+    an[IOException] should be thrownBy metadata.extract(staging.dir.resolve("missing"))
+
+    val List(jpeg, png) = List("images/cactus.jpg", "images/3.png").map(IntegrationTestUtil.getImportAsset(_).bytes): @unchecked
+    for (bytes <- List(Array.emptyByteArray, "no image".getBytes, jpeg.take(3000), png.take(30)))
+      metadata.extract(staging.stage(bytes)).data should be(empty)
+  }
+
+  test("A read that fails in the middle of a file fails the extraction, wherever it is and whatever the reader makes of it") {
+
+    /**
+     * Setup:
+     *
+     * A JPEG, a PNG and a GIF, each read from a disk that fails after a number of its bytes: at its start and at each tenth of
+     * it.
+     *
+     * Assertions:
+     *
+     * The extraction fails as of a file that cannot be read wherever it came to the failure, and has the file's whole metadata
+     * where it was done before: never a part of it.
+     *
+     * Edge cases:
+     *
+     * The GIF's reader goes on past the failure, and would give what it had by then.
+     */
+    for (name <- List("images/cactus.jpg", "images/3.png", "images/2.gif")) {
+      val file = testApp.service.staging.stage(IntegrationTestUtil.getImportAsset(name).bytes)
+      val whole = testApp.service.metadataExtractor.extract(file)
+      val size = Files.size(file)
+
+      val failures = for (tenth <- 0 to 9) yield {
+        val failingAt = tenth * size / 10
+        var hasFailed = false
+        val failing = new MetadataExtractionService {
+          override protected def open(path: Path): InputStream =
+            new FilterInputStream(super.open(path)) {
+              private var left = failingAt
+              private def upTo[A](read: => A): A =
+                if (left > 0) read
+                else {
+                  hasFailed = true
+                  throw new IOException("Input/output error")
+                }
+              override def read(): Int = upTo { left -= 1; super.read() }
+              override def read(bytes: Array[Byte], offset: Int, length: Int): Int = upTo {
+                val count = super.read(bytes, offset, length.toLong.min(left).toInt)
+                left -= count.max(0)
+                count
+              }
+              override def skip(count: Long): Long = upTo {
+                val skipped = super.skip(count.min(left))
+                left -= skipped
+                skipped
+              }
+            }
+        }
+        withClue(s"$name at $failingAt of $size: ") {
+          val extracted = Try(failing.extract(file))
+          if (hasFailed) extracted.failed.get shouldBe an[UnreadableFileException] else extracted.get shouldBe whole
+        }
+        hasFailed
+      }
+      failures.head should be(true)
+    }
   }
 
   test("A GPS coordinate without a ref has no description and is skipped rather than stored as null") {

@@ -16,7 +16,10 @@ object PipelineTypes:
    */
   case class PipelineContext(repository: Repository, account: Option[User], permissions: Permissions = Permissions.none)
 
-  /** An asset the pipeline dropped, with its staged file for the pipeline's end to discard and its Import file to settle */
+  /**
+   * An asset the pipeline dropped, with its staged file for the pipeline's end to discard, none for a file of an External folder,
+   * and its Import file to settle
+   */
   case class InvalidAsset(
       payload: Asset,
       cause: Option[Throwable],
@@ -25,7 +28,7 @@ object PipelineTypes:
 
   object InvalidAsset:
     def apply(dataAsset: AssetWithData, cause: Throwable): InvalidAsset =
-      InvalidAsset(dataAsset.asset, Some(cause), Some(dataAsset.path), dataAsset.origin)
+      InvalidAsset(dataAsset.asset, Some(cause), dataAsset.ownFile, dataAsset.origin)
 
   type TAssetOrInvalid = Either[Asset, InvalidAsset]
   type TDataAssetOrInvalid = Either[AssetWithData, InvalidAsset]

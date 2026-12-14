@@ -90,6 +90,7 @@ object FieldConst:
     val CHECKSUM = "checksum"
     val ASSET_TYPE = "asset_type"
     val FOLDER_ID = "folder_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
     val WIDTH = "width"
     val HEIGHT = "height"
     val AREA_SIZE = "area_size"
@@ -176,6 +177,7 @@ object FieldConst:
     val SOURCE = "source"
     val NAME = "name"
     val WATCH_FOLDER_ID = "watch_folder_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
     val ACCOUNT_ID = "account_id"
     val DEST_FOLDER_ID = "dest_folder_id"
     val DEST_PATH = "dest_path"
@@ -207,13 +209,17 @@ object FieldConst:
     val DEST_FOLDER_ID = "dest_folder_id"
     val DELETES_IMPORTED = "deletes_imported"
 
-  object WatchFolderFile:
-    val WATCH_FOLDER_ID = "watch_folder_id"
+  /** The columns of the memory of every kind of scanned directory, a Watch folder's and an External folder's */
+  object ScannedFile:
     val REL_PATH = "rel_path"
     val SIZE_BYTES = "size_bytes"
     val MODIFIED_AT = "modified_at"
     val STATE = "state"
     val ATTEMPTS = "attempts"
+
+  object WatchFolderFile:
+    export ScannedFile.*
+    val WATCH_FOLDER_ID = "watch_folder_id"
     val LAST_SEEN_AT = "last_seen_at"
 
   object ExternalFolder:
@@ -221,6 +227,14 @@ object FieldConst:
     // No column of it: its top folder has the name. It is the field a refused one is named by
     val NAME = "name"
     val FOLDER_ID = "folder_id"
+    val SCAN_NOTE = "scan_note"
+
+  object ExternalFile:
+    export ScannedFile.*
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val FOUND_AT = "found_at"
+    val CHECKSUM = "checksum"
+    val ASSET_ID = "asset_id"
 
   object Location:
     val CATEGORY_ID = "category_id"

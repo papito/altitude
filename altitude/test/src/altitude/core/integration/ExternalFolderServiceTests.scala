@@ -35,7 +35,6 @@ import altitude.core.models.Folder
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
-import altitude.core.models.Permissions
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
@@ -128,17 +127,6 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction {
       testApp.DAO.externalFolder.setPaused(externalFolder.persistedId, isPaused = true, Some(reason)) shouldBe 1
     }
-
-  /** Makes the Admin a User of the context Library, renamed as `owner` has it, as the Admin `actor` does on the Users page */
-  private def demote(actor: User, owner: User): Unit = {
-    val users = testApp.service.user
-    users.update(
-      actor.persistedId,
-      owner.copy(accountType = AccountType.User),
-      Map(testContext.repository.persistedId -> Permissions.all),
-      users.openForEdit(owner.persistedId).state
-    ): Unit
-  }
 
   /** Whether the External folder is paused, its status reason and its owner's ID, as stored */
   private def ownership(externalFolder: ExternalFolder): (Boolean, Option[String], String) = {
@@ -407,6 +395,40 @@ import altitude.core.util.Util
     switchContextRepo(firstLibrary)
   }
 
+  test("An External folder overlaps neither a Watch folder nor another of its Library under a second path no link explains") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder "Phone sync" and an External folder "Archive", each on a directory that has a subdirectory and a parent of
+     * its own, and a second real path to each directory, as a volume mounted twice gives.
+     *
+     * Assertions:
+     *
+     * An External folder on the second path to either directory, to its subdirectory or to its parent is refused on the path's
+     * field, in the words of what it overlaps. An edit of "Archive" that gives its own directory by the second path is taken.
+     */
+    val (parent, otherParent) = (directory("parent"), directory("other-parent"))
+    val watched = Files.createDirectory(parent.resolve("watched"))
+    val shown = Files.createDirectory(otherParent.resolve("shown"))
+    val List(inWatched, inShown) = List(watched, shown).map(dir => Files.createDirectory(dir.resolve("inside"))): @unchecked
+    watch(watched)
+    val archive = external(shown)
+
+    List(
+      watched -> E.WATCH_PATH_SAME.format("Phone sync", ""),
+      inWatched -> E.WATCH_PATH_INSIDE.format("Phone sync", watched, ""),
+      parent -> E.WATCH_PATH_CONTAINS.format("Phone sync", watched, ""),
+      shown -> E.EXTERNAL_PATH_SAME.format("Archive", ""),
+      inShown -> E.EXTERNAL_PATH_INSIDE.format("Archive", shown, ""),
+      otherParent -> E.EXTERNAL_PATH_CONTAINS.format("Archive", shown, "")
+    ).foreach {
+      (path, expected) =>
+        withClue(s"[$path]: ")(refusal(external(secondPathOf(path), name = "Another")) shouldBe Map(F.PATH -> expected))
+    }
+    edit(archive, "Archive", secondPathOf(shown)).path shouldBe secondPathOf(shown).toString
+  }
+
   test("A directory of a Watch folder that never answers holds up neither an add nor an edit of an External folder") {
 
     /**
@@ -555,7 +577,10 @@ import altitude.core.util.Util
     val paused = external(directory(), name = "Paused")
     switchContextUser(admin)
     testApp.txManager.withTransaction {
-      testApp.DAO.externalFolder.setStatusReason(archive.persistedId, Some(Const.ScannedDirectory.PATH_MISSING)) shouldBe 1
+      testApp.DAO.externalFolder.setStatusReason(
+        archive.persistedId,
+        archive.path,
+        Some(Const.ScannedDirectory.PATH_MISSING)) shouldBe 1
     }
     pausedFor(paused, Const.ScannedDirectory.OWNER_DEACTIVATED)
     val moved = directory()
@@ -705,7 +730,10 @@ import altitude.core.util.Util
     asAdmin(addLibrary())(external(Path.of(found.path), "Found"))
     switchContextRepo(testContext.repository)
     testApp.txManager.withTransaction {
-      testApp.DAO.externalFolder.setStatusReason(missing.persistedId, Some(Const.ScannedDirectory.PATH_MISSING)) shouldBe 1
+      testApp.DAO.externalFolder.setStatusReason(
+        missing.persistedId,
+        missing.path,
+        Some(Const.ScannedDirectory.PATH_MISSING)) shouldBe 1
     }
     externalFolders.pause(paused.persistedId)
     testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
@@ -1408,19 +1436,22 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two Libraries, each with an External folder on the same directory, a folder of its own and a Watch folder into it.
+     * Two Libraries, each with an External folder on the same directory, which shows its one image as an asset of each, a folder
+     * of its own and a Watch folder into it.
      *
      * Assertions:
      *
-     * Deleting the second Library's row deletes its External folder, its Watch folder and every folder of it, though the External
-     * folder and its top folder refer to each other. Every row of the first Library is as it was.
+     * Deleting the second Library's row deletes its External folder, the asset and what is remembered of its file, its Import,
+     * its Watch folder and every folder of it, though the External folder and its top folder refer to each other. Every row of
+     * the first Library is as it was.
      */
     val first = testContext.repository
     val second = addLibrary()
     val dir = directory()
+    image(dir, "2026/beach.png")
     for (library <- List(first, second)) {
       switchContextRepo(library)
-      external(dir)
+      testContext.importExternal(external(dir), "2026/beach.png").map(_.isLeft) shouldBe List(true)
       val own = folders.add("Scans")
       watchFolders.add(WatchFolderSpec("Scanner", directory().toString, own.id))
     }

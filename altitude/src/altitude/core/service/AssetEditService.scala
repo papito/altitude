@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import java.nio.file.Files
 import java.util.concurrent.Semaphore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -143,13 +142,11 @@ class AssetEditService(val app: Altitude):
   def autoStraighten(assetId: String, recipe: EditRecipe): Option[Double] =
     val asset = app.service.asset.getById(assetId)
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
-    val original = app.service.fileStore.assetFile(assetId)
-    if !Files.isRegularFile(original) then throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING)
     if !autoStraightenSlots.tryAcquire() then
       logger.info(s"Auto-straighten of asset [$assetId] refused: every slot is taken")
       throw BusyException(C.Msg.Err.AUTO_STRAIGHTEN_BUSY)
     try
-      val angle = EditRenderer.autoStraightenAngle(original, recipe)
+      val angle = EditRenderer.autoStraightenAngle(app.service.asset.readOriginal(asset)(_.readAllBytes()), recipe)
       logger.debug(s"Edit of asset [$assetId]: auto-straighten answers [$angle]")
       angle
     catch

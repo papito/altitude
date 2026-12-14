@@ -950,6 +950,63 @@ object ImportControllerTests {
     }
   }
 
+  test("The Import history tells an External folder's scan by its name, its owner and a glyph of its own") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import in a Library. Its Import history has a scan of an Admin's External folder "Archive" with one
+     * file imported, one already in the Library and one unsupported, a Watch folder's scan, an upload of a folder and an upload
+     * of files.
+     *
+     * Assertions:
+     *
+     * The scan of Archive has its name, the Admin's name and not the Watch folder's words, went into Archive, and counts its
+     * files by outcome. Each of the four has a glyph no other has, and says in words for a screen reader what it is.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+    val archive = addExternalFolder("Archive")
+    val owner = testApp.service.user.getById(archive.accountId)
+    val scan = RequestContext.account.withValue(Some(owner))(imports.openExternal(archive.persistedId)).persistedId
+    for (
+      (path, outcome) <- List(
+        "2026/a.jpg" -> ImportOutcome.Imported,
+        "2026/b.jpg" -> ImportOutcome.Duplicate,
+        "notes.txt" -> ImportOutcome.Unsupported)
+    )
+      imports.settle(imports.addFile(scan, path, sizeBytes = 10).persistedId, outcome)
+    imports.close(scan)
+    val watched = imports.open(ImportSource.WatchFolder, name = Some("Phone sync")).persistedId
+    val folder = imports.open(ImportSource.Upload, name = Some("Wedding")).persistedId
+    val files = imports.open(ImportSource.Upload).persistedId
+
+    withServer(App) {
+      host =>
+        val history = partial(host, s"$repoId/history").text()
+        def entry(importId: String): String = {
+          val start = history.indexOf(s"""data-import-id="$importId"""")
+          history.substring(start, history.indexOf("<details", start))
+        }
+
+        for (said <- List("Archive", owner.name, "into Archive", "1 imported", "1 already in the Library", "1 unsupported"))
+          entry(scan) should include(said)
+        (entry(scan) should not).include("Watch folder")
+
+        for (
+          (importId, glyph, kind) <- List(
+            (scan, "fa-eye", "External folder scan"),
+            (watched, "fa-binoculars", "Watch folder scan"),
+            (folder, "fa-folder", "Folder upload"),
+            (files, "fa-file", "File upload")
+          )
+        ) {
+          val named = s"""<i class="fas $glyph" aria-hidden="true"></i><span class="visually-hidden">$kind</span>"""
+          entry(importId) should include(named)
+          occurrences(history, named) shouldBe 1
+        }
+    }
+  }
+
   test("The Import history shows a number of Imports at a time and offers the earlier ones") {
 
     /**

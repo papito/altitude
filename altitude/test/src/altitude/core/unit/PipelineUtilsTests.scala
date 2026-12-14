@@ -1,23 +1,35 @@
 package altitude.core.unit
 
 import altitude.test.TestFocus
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite
+import org.scalatest.matchers.should.Matchers.a
 import org.scalatest.matchers.should.Matchers.include
 import org.scalatest.matchers.should.Matchers.should
 import org.scalatest.matchers.should.Matchers.shouldBe
 
+import altitude.core.ImageException
 import altitude.core.RequestContext
+import altitude.core.VideoException
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
+import altitude.core.models.Asset
+import altitude.core.models.AssetType
+import altitude.core.models.AssetWithData
+import altitude.core.models.ImportOrigin
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.User
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
+import altitude.core.util.Sha256
 
 @DoNotDiscover class PipelineUtilsTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -71,6 +83,75 @@ import altitude.core.pipeline.PipelineUtils
       grantsIn(PipelineContext(repository, None)) shouldBe Map.empty
       RequestContext.grants.value shouldBe elsewhere
     }
+  }
+
+  test("What a decoder cannot make of an External folder's file stands only where the file reads as it did, twice over") {
+
+    /**
+     * Setup:
+     *
+     * A file of an External folder, described with its checksum, size and modified time, and an upload's staged file. Each goes
+     * through a stage whose work finds it undecodable, as an image or as a video.
+     *
+     * Assertions:
+     *
+     * The External file that reads whole, as it was described, is dropped as undecodable, once the work has found it so a second
+     * time. The one that another content is read of, its size and modified time as they were, is dropped as one that cannot be
+     * read, as is one the server may not read, where the system has permissions: that counts an attempt, and the other is final.
+     *
+     * Edge cases:
+     *
+     * Work that a second look finds to succeed goes on, as after a read that failed for a moment. The staged file's work is done
+     * once, and its cause stands. A failure of any other kind is looked at once.
+     */
+    val file = Files.createTempFile("external", ".png")
+    try {
+      Files.write(file, "as described".getBytes)
+      val modifiedAt = Files.getLastModifiedTime(file)
+      val asset = Asset(
+        ownerUserId = "account",
+        originalOwner = AccountSnapshot.of(account),
+        assetType = AssetType("image", "png", "image/png"),
+        fileName = "a.png",
+        checksum = Sha256.hex(file),
+        sizeBytes = Files.size(file),
+        folderId = ""
+      )
+      val source = ImportOrigin.Source.External("external-folder", "a.png", file, Files.size(file), modifiedAt)
+      val external = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file", source = source)))
+      val staged = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file")))
+
+      /** What drops the asset, if anything, and how often the work was done, which fails as `failures` has it and then succeeds */
+      def dropped(dataAsset: AssetWithData, failures: Throwable*): (Option[Throwable], Int) = {
+        var times = 0
+        val (result, _) = PipelineUtils.guarded("Test", dataAsset, PipelineContext(repository, None)) {
+          times += 1
+          failures.lift(times - 1).foreach(throw _)
+          Left(dataAsset)
+        }
+        (result.toOption.flatMap(_.cause), times)
+      }
+
+      for (undecodable <- List(ImageException("no image"), VideoException("no video"))) {
+        dropped(external, undecodable, undecodable) shouldBe (Some(undecodable), 2)
+        dropped(external, undecodable) shouldBe (None, 2)
+        dropped(staged, undecodable) shouldBe (Some(undecodable), 1)
+      }
+      val other = IllegalStateException("no decoder's")
+      dropped(external, other) shouldBe (Some(other), 1)
+
+      Files.write(file, "read else ...".getBytes.take(12))
+      Files.setLastModifiedTime(file, modifiedAt)
+      dropped(external, ImageException("no image"))._1.get shouldBe a[IOException]
+
+      if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
+        Files.write(file, "as described".getBytes)
+        Files.setLastModifiedTime(file, modifiedAt)
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"))
+        // Root reads whatever the permissions say
+        if (!Files.isReadable(file)) dropped(external, ImageException("no image"))._1.get shouldBe a[IOException]
+      }
+    } finally Files.delete(file)
   }
 
   test("A pooled thread started under a request's context does not work under it") {

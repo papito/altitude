@@ -188,7 +188,7 @@ shows the renderers' colors.
 **The server's** (`EditRenderer.render(original, recipe, longEdge)`, an 8-bit BGRA `Mat` the caller releases; None for
 `longEdge` is the edited size):
 
-- **Decode.** The original as stored, its EXIF orientation ignored (`ImageUtil.decodeUnchanged`: 8 or 16 bits, alpha
+- **Decode.** The original, given as the bytes of its file, as stored, its EXIF orientation ignored (`ImageUtil.decodeUnchanged`: 8 or 16 bits, alpha
   kept), and only an image of 8 or 16 bits and 1, 3 or 4 channels is rendered (an `ImageException` otherwise). A JPEG the
   output samples at half its size or less (the lesser of the output's width and height over the crop's in frame pixels)
   is decoded by the decoder at a half, a quarter or an eighth (`ImageUtil.decodeReduced`, `IMREAD_REDUCED_COLOR_*`), the

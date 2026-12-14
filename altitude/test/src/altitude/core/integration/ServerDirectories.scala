@@ -1,22 +1,34 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestContext
 import java.nio.file.Files
+import java.nio.file.FileSystems
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.nio.file.attribute.PosixFilePermissions
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.apache.commons.io.FileUtils
 import org.scalatest.Assertions.intercept
 
 import scala.concurrent.duration.FiniteDuration
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.ValidationException
+import altitude.core.models.AccountType
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.User
+import altitude.core.service.scan.Place
 import altitude.core.service.scan.RealPaths
+import altitude.core.util.Sha256
 
 /**
  * What the suites of the features that scan directories on the server share (Watch folders, External folders): fresh directories
@@ -46,12 +58,13 @@ trait ServerDirectories extends IntegrationTestCore {
   }
 
   // A bundle's database keeps every test's Libraries, so no Watch folder and no External folder outlives its test: a scan of all
-  // of a kind then reads the test's own alone. The folders of an External folder stay, as folders of their Library's own
+  // of a kind then reads the test's own alone. The folders and the assets of an External folder stay, as their Library's own
   override def afterEach(): Unit =
     try
       testApp.txManager.withTransaction {
         update("DELETE FROM import_watch_folder")
         update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
+        update("UPDATE asset SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
         update("DELETE FROM external_folder")
       }
     finally super.afterEach()
@@ -59,9 +72,87 @@ trait ServerDirectories extends IntegrationTestCore {
   /** A fresh, empty directory under the suite's temporary directory */
   protected def directory(prefix: String = "directory"): Path = Files.createTempDirectory(tempRoot, prefix).toRealPath()
 
+  /** A random image written at the path under the directory; `size` is its side in pixels */
+  protected def image(dir: Path, relPath: String, size: Int = 40): Path =
+    written(dir, relPath, IntegrationTestUtil.generateRandomImagBytesBgr(size))
+
+  /** A file no import supports, written at the path under the directory, its content unique and ending in `text` */
+  protected def textFile(dir: Path, relPath: String, text: String = ""): Path =
+    written(dir, relPath, s"not an image ${java.util.UUID.randomUUID} $text".getBytes)
+
+  /**
+   * A second path to the directory that no symbolic link explains, as a volume mounted twice gives one. macOS has one for each
+   * directory of its data volume, below that volume's own mount point, which the system reaches by a firmlink: one directory, by
+   * its file key, with two real paths. Elsewhere only root can make one, so the test is cancelled.
+   */
+  protected def secondPathOf(dir: Path): Path = {
+    assume(System.getProperty("os.name").startsWith("Mac"))
+    val second = Path.of("/System/Volumes/Data", dir.toString)
+    assume(Files.isDirectory(second) && Files.isSameFile(second, dir) && second.toRealPath() == second)
+    second
+  }
+
+  /** A file of those bytes at the path under the directory, in directories made for it */
+  protected def written(dir: Path, relPath: String, bytes: Array[Byte]): Path = {
+    val path = dir.resolve(relPath)
+    Files.createDirectories(path.getParent)
+    Files.write(path, bytes)
+  }
+
+  /**
+   * Everything in the directory, by path: each file's modified time, size and content, and each directory's modified time, which
+   * a file added, renamed or removed in it moves. A symbolic link is one, and is not followed.
+   */
+  protected def contentsOf(dir: Path): Map[String, (FileTime, Option[(Long, String)])] =
+    Using.resource(Files.walk(dir)) {
+      _.iterator.asScala
+        .map {
+          path =>
+            val file = Option.when(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))((Files.size(path), Sha256.hex(path)))
+            dir.relativize(path).toString -> (Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS), file)
+        }
+        .toMap
+    }
+
+  /** Sets every file and directory of the directory back to an hour ago, so that any write to it shows in its modified time */
+  protected def aged(dir: Path): Map[String, (FileTime, Option[(Long, String)])] = {
+    val anHourAgo = FileTime.from(Instant.now().minusSeconds(3600))
+    val paths = Using.resource(Files.walk(dir))(_.iterator.asScala.filterNot(Files.isSymbolicLink).toList)
+    paths.foreach(Files.setLastModifiedTime(_, anHourAgo))
+    contentsOf(dir)
+  }
+
+  /**
+   * Whether the file system takes POSIX permissions, which the tests of an unreadable or unwritable directory set. Windows' does
+   * not, and its read-only attribute means nothing on a folder, so those tests are cancelled there.
+   */
+  protected val posixPermissions: Boolean = FileSystems.getDefault.supportedFileAttributeViews.contains("posix")
+
+  /** Runs the work with the permissions set on the paths, which are the owner's to change back after it */
+  protected def withPermissions[T](permissions: String, paths: Path*)(work: => T): T = {
+    assume(posixPermissions)
+    try {
+      paths.foreach(Files.setPosixFilePermissions(_, PosixFilePermissions.fromString(permissions)))
+      // Root reads whatever the permissions say
+      assume(paths.forall(path => !Files.isReadable(path)))
+      work
+    } finally paths.foreach(Files.setPosixFilePermissions(_, PosixFilePermissions.fromString("rwxr-xr-x")))
+  }
+
   /** The errors a refused add or edit names, by field */
   protected def refusal(write: => Any): Map[String, String] =
     intercept[ValidationException](write).errors.toMap
+
+  /** Makes the Admin a User of the context Library, renamed as `owner` has it, as the Admin `actor` does on the Users page */
+  protected def demote(actor: User, owner: User): Unit = {
+    val users = testApp.service.user
+    users.update(
+      actor.persistedId,
+      owner.copy(accountType = AccountType.User),
+      Map(testContext.repository.persistedId -> Permissions.all),
+      users.openForEdit(owner.persistedId).state
+    ): Unit
+  }
 
   /** Runs the work in the repository as the test's Admin, on whatever thread calls it */
   protected def asAdmin[T](repository: Repository)(work: => T): T =
@@ -83,10 +174,22 @@ trait ServerDirectories extends IntegrationTestCore {
           // A test that fails before it lets go leaves the thread to end by itself
           release.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS): Unit
         }
-        directory.toRealPath()
+        Place.of(directory)
       },
       limit
     )
+
+  /** Real paths that run `once`, on a thread of their own, as the directory is first asked where it is */
+  protected def askedFirst(directory: Path)(once: => Unit): RealPaths = {
+    val isAsked = new AtomicBoolean(false)
+    RealPaths(
+      asked => {
+        if (asked == directory && isAsked.compareAndSet(false, true)) once
+        Place.of(asked)
+      },
+      limit = FiniteDuration(THREAD_WAIT_SECONDS, TimeUnit.SECONDS)
+    )
+  }
 
   protected def addLibrary(): Repository =
     testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = Const.StorageEngineName.FS)

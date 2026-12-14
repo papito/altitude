@@ -14,6 +14,7 @@ import altitude.core.unit.CoreModelTests
 import altitude.core.unit.CurationRuleTests
 import altitude.core.unit.DataScrubberTests
 import altitude.core.unit.DescribeEmbedderTests
+import altitude.core.unit.DirectoryWalkTests
 import altitude.core.unit.DynamicFilterTests
 import altitude.core.unit.EditRecipeTests
 import altitude.core.unit.EditRendererTests
@@ -29,6 +30,7 @@ import altitude.core.unit.ImportParallelismTests
 import altitude.core.unit.ImportStatusTests
 import altitude.core.unit.ImportStatusWsActorTests
 import altitude.core.unit.LauncherTests
+import altitude.core.unit.ListingsTests
 import altitude.core.unit.LogSettingsTests
 import altitude.core.unit.ModelDownloaderTests
 import altitude.core.unit.MoveToFolderDialogTests
@@ -36,6 +38,7 @@ import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
 import altitude.core.unit.NaturalOrderTests
 import altitude.core.unit.NetPoolTests
+import altitude.core.unit.PathRulesTests
 import altitude.core.unit.PermissionsTests
 import altitude.core.unit.PersonModelTests
 import altitude.core.unit.PipelineUtilsTests
@@ -113,7 +116,10 @@ abstract class AllUnitTestSuites
     new ImportStatusTests,
     new ImportStatusWsActorTests,
     new ScanRoundsTests,
+    new DirectoryWalkTests,
     new RealPathsTests,
+    new ListingsTests,
+    new PathRulesTests,
     new VideoServiceTests,
     new ImageUtilTests,
     new ImageMeasurementTests,

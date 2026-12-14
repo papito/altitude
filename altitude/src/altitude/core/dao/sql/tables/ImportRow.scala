@@ -10,6 +10,7 @@ case class ImportRow[T[_]](
     source: T[String],
     name: T[Option[String]],
     watchFolderId: T[Option[String]],
+    externalFolderId: T[Option[String]],
     accountId: T[Option[String]],
     destFolderId: T[Option[String]],
     destPath: T[Option[String]],

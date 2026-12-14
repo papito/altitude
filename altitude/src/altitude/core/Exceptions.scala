@@ -1,5 +1,7 @@
 package altitude.core
 
+import java.io.IOException
+
 import scala.collection.mutable
 
 import altitude.core.models.Asset
@@ -57,6 +59,24 @@ case class ImporterUnavailableException(msg: String) extends Exception(msg)
  * has a name the folder rule refuses or an External folder has. The file fails with this, saying which.
  */
 case class ImportDestinationException(msg: String) extends Exception(msg)
+
+/**
+ * An External folder takes no more files: it was paused or removed since the file was read, or since its scan began. The fault is
+ * no file's, and the message says which it was.
+ */
+case class ExternalFolderClosedException(msg: String) extends Exception(msg)
+
+/**
+ * A file of an External folder is not as it was when its import began: it changed, or is gone. What was read of it may be of two
+ * contents, so nothing of it is kept.
+ */
+case class FileChangedException() extends Exception(Const.Msg.Err.FILE_CHANGED)
+
+/**
+ * A file that an import is of cannot be read, or reads as other bytes than it was described by: the fault may be the disk's or
+ * the network's and be over the next time, so it says nothing of what the file is.
+ */
+case class UnreadableFileException(cause: IOException) extends IOException(Const.ScannedDirectory.UNREADABLE_FILE, cause)
 
 /** The external geocoder could not be reached or did not answer with a list of places */
 case class GeocoderException(msg: String) extends Exception(msg)

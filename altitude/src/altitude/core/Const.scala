@@ -173,6 +173,8 @@ object Const:
     // leaves a margin below them all.
     val MAX_PATH_BYTES = 2600
 
+    // Why a scan of a paused one does not start, when no reason is stored
+    val PAUSED = "Paused"
     // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
@@ -195,17 +197,23 @@ object Const:
     val NAME_READS_AS_ANOTHER = "a file's name reads as another file's and is skipped, the rest is scanned: %s"
     val NAMES_READ_AS_OTHERS = "%d files' names read as other files' and are skipped, the rest is scanned; the first: %s"
 
-  object WatchFolder:
-    // How many times in all a file whose import fails is read before it is parked
-    val MAX_ATTEMPTS = 3
-    // The days a file absent from its directory stays remembered when the Import history is kept forever
-    // (`import.history.days` at 0); otherwise it stays as long as an Import does
-    val FORGET_AFTER_DAYS = 30
     // A scan reads a file only when an earlier scan, at least this many seconds before, saw the same size and modified time.
     // A shorter rest would take a file a slow copy is still writing.
     val REST_SECONDS = 5
-    // The path limits of every scanned directory, and the reasons any is paused for its owner or unavailable, which a Watch
-    // folder's card shows as they are
+    // How many times in all a file whose import fails is read before it is parked
+    val MAX_ATTEMPTS = 3
+    // Why a file of one that could not be read failed
+    val UNREADABLE_FILE = "Cannot read the file"
+
+  object WatchFolder:
+    // The days a file absent from its directory stays remembered when the Import history is kept forever
+    // (`import.history.days` at 0); otherwise it stays as long as an Import does
+    val FORGET_AFTER_DAYS = 30
+    // How long a file has been there before a listing of an External folder's directory says whether that has it, so that it may
+    // be deleted (`WatchFolderService`)
+    val REST_TO_DELETE_SECONDS = 90
+    // The limits of every scanned directory, and the reasons any is paused for its owner or unavailable, which a Watch folder's
+    // card shows as they are
     export ScannedDirectory.*
     // Why a Watch folder alone is paused, as its card shows it
     val DESTINATION_LOST = "destination folder is in the Trash"
@@ -214,15 +222,38 @@ object Const:
     // Why a Watch folder whose directory overlaps another's is unavailable. Which one it is is not said, here or of an External
     // folder: the reason is shown to every holder of Import, and the other may be of a Library they cannot open
     val PATH_OVERLAPS = "the path overlaps another Watch folder"
-    // Why a file of a Watch folder that could not be read failed
-    val UNREADABLE_FILE = "Cannot read the file"
 
     def menuButtonId(watchFolderId: String): String = s"watchFolderMenuBtn-$watchFolderId"
     def menuId(watchFolderId: String): String = s"watchFolderMenu-$watchFolderId"
 
   object ExternalFolder:
-    // Why a scanned directory that overlaps an External folder's is unavailable
+    // The limits of every scanned directory, and the reasons any is paused for its owner or unavailable
+    export ScannedDirectory.*
+    // Why a Watch folder whose directory overlaps an External folder's is unavailable
     val PATH_OVERLAPS = "the path overlaps an External folder"
+    // Why an External folder is unavailable whose directory overlaps a Watch folder's, or another External folder's
+    val PATH_OVERLAPS_WATCH_FOLDER = "the path overlaps a Watch folder"
+    val PATH_OVERLAPS_ANOTHER = "the path overlaps another External folder"
+    // Why one is unavailable whose directory has nothing in it though it held files that are assets' originals, as the folder a
+    // volume is mounted on is while the volume is away
+    val DIRECTORY_EMPTIED = "the directory is empty, though it held files: its volume may not be mounted"
+    // From how many files on that are gone at once their volume is taken to be away (`ExternalFolderService.mayBeAway`)
+    val GONE_LIMIT = 50
+    // Why it cannot be told which files are in one's directory: the listing of it failed, gets no further, or finds it changed
+    // each time; it has no file; or it, or a directory in it, has none of the files it had, as where a volume is mounted that is
+    // away or another one's
+    val NOT_LISTED_WHOLE = "it could not be listed whole: %s"
+    val NO_ANSWER = "it does not answer"
+    val CHANGES_MEANWHILE = "it changes while it is listed"
+    val NO_FILES = "it has no file: its volume may not be mounted"
+    val FILES_LOST = "it, or a directory in it, has none of the files it had: a volume may not be mounted there"
+    // Why it cannot be told of one file: one like it is no longer where it was, an entry has its name that cannot be looked into,
+    // or a mount may not show yet what is so new
+    val FILE_LOST = "it had a file like it, which is not where it was"
+    val ENTRY_CLOSED = "it has an entry of its name that cannot be looked into, such as a link"
+    val FILE_TOO_NEW = "the file is so new that it may not show it yet"
+    // Why a file failed whose name the server cannot spell as it is on the disk, so that nothing would find it again by its path
+    val UNREADABLE_NAME = "Cannot read the file's name"
 
   /** The shared nav's entries, by the key a page marks its own entry with: the main page's three views, then a page each */
   object NavEntry:
@@ -331,6 +362,11 @@ object Const:
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "An External folder shows a directory on the server as it is, so it cannot be changed here"
+      // Why a file of an External folder that takes no more files fails, and why no scan of it starts
+      val EXTERNAL_FOLDER_PAUSED = "The External folder is paused"
+      val EXTERNAL_FOLDER_REMOVED = "The External folder was removed"
+      // Why a file of an External folder fails that is not as it was found, or is gone
+      val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
       val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only

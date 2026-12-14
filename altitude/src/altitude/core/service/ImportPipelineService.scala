@@ -101,8 +101,8 @@ class ImportPipelineService(app: Altitude):
       .runWith(outputSink)
 
   /**
-   * Offers a staged upload to the import queue. One the queue refuses has its staged file deleted, since nothing else would
-   * before the next startup, and fails with `QueueRefusedException`.
+   * Offers a file to the import queue. One the queue refuses fails with `QueueRefusedException`, its staged file deleted, since
+   * nothing else would before the next startup; a file of an External folder has none.
    */
   def addToQueue(asset: TDataAssetWithContext): Future[Unit] =
     val (dataAsset, _) = asset
@@ -110,7 +110,7 @@ class ImportPipelineService(app: Altitude):
       .offer(asset)
       .andThen {
         case Success(_) => logger.debug(s"Added asset to the import queue: ${dataAsset.asset.fileName}")
-        case Failure(_) => app.service.staging.discard(dataAsset.path)
+        case Failure(_) => dataAsset.ownFile.foreach(app.service.staging.discard)
       }(system.executionContext)
 
   def shutdown(): Unit = queue.shutdown()

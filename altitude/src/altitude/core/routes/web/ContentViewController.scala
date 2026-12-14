@@ -18,7 +18,7 @@ import altitude.core.service.AssetEditService
 class ContentViewController(using logger: Logger) extends cask.Routes:
 
   /**
-   * A preview, an edited asset's Display image, a face or a stored original. The file store builds paths from the item ID, so a
+   * A preview, an edited asset's Display image, a face or an original. The file store builds paths from the item ID, so a
    * non-UUID is a 400. A Guest is answered a triaged or recycled asset's images as an unknown one; a Face's crop is served, since
    * it may be the cover of a Person the Guest sees.
    *
@@ -73,7 +73,9 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
 
       case C.DataStore.FILE =>
         val asset = visibleOnly(App.altitude.service.asset.getById(itemId))
-        val file = App.altitude.service.fileStore.assetFile(itemId)
+        val file = App.altitude.service.asset
+          .openOriginal(asset)
+          .getOrElse(throw NotFoundException(s"Asset [$itemId] has no original to read"))
         val range = Option(request.exchange.getRequestHeaders.getFirst("Range"))
         withContentHeaders(RangeStreaming.respond(file, asset.assetType.mime, asset.fileName, range))
 

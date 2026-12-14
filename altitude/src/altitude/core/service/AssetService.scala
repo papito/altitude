@@ -1,10 +1,19 @@
 package altitude.core.service
 
 import com.drew.imaging.ImageProcessingException
+import java.io.InputStream
 import java.io.IOException
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import javax.imageio.ImageIO
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
+import scala.util.Using
 import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
@@ -26,6 +35,23 @@ import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
+import altitude.core.util.Util
+
+object AssetService:
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  /**
+   * An original as `open` opens it, or none when it is gone, or is there and cannot be read: its permissions, its disk or its
+   * server do not let it, which is worth a warning, as a file that is gone is not
+   */
+  def opened(open: => FileChannel): Option[FileChannel] =
+    try Some(open)
+    catch
+      case _: NoSuchFileException => None
+      case unreadable: IOException =>
+        // It names the file, whose name on the disk may hold control characters
+        logger.warn(s"An original cannot be read: ${Util.printable(unreadable.toString, C.ScannedDirectory.MAX_PATH_BYTES)}")
+        None
 
 class AssetService(val app: Altitude) extends BaseService[Asset]:
   override protected val dao: AssetDao = app.DAO.asset
@@ -112,6 +138,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    * and the asset imports unmeasured rather than being dropped. The embedder fails a model at a time the same way, so an image
    * can carry one embedding and not the other. Touches no database.
    *
+   * A file that cannot be read is no failed measurement either: nothing measures the asset again, so one read that fails for a
+   * moment would leave it unmeasured for good. Its `UnreadableFileException` is thrown on, and the import fails, to be tried
+   * again.
+   *
    * A closed Scene embedder is no failed measurement: the server is stopping, and the image would be stored for good as one the
    * models could not embed. Its `SceneEmbedderClosedException` is thrown on, so the stage drops the asset and its file fails.
    */
@@ -122,8 +152,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       return dataAsset
 
     val detected = dataAsset.detectedFaces.toList.flatMap(_.faces)
+    val bytes = dataAsset.bytes
     try
-      val image = ImageUtil.matFromBytes(dataAsset.bytes)
+      val image = ImageUtil.matFromBytes(bytes)
       val (measurement, embeddings) =
         try (ImageMeasurement.measure(image, detected.map(_._1)), app.sceneEmbedder.embed(image, asset.fileName))
         finally image.release()
@@ -208,15 +239,36 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    * orientations 5 to 8, which turn it a quarter. Unreadable metadata is taken as upright.
    */
   def uprightSize(asset: Asset): (Int, Int) =
-    val file = app.service.fileStore.assetFile(asset.persistedId)
-    if !Files.isRegularFile(file) then throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING)
-    val orientation =
-      try ImageUtil.exifOrientation(file)
-      catch
-        case ex @ (_: ImageProcessingException | _: IOException) =>
-          logger.warn(s"Cannot read the metadata of the original of $asset, taking it as upright: ${ex.getMessage}")
-          1
+    val orientation = readOriginal(asset) {
+      original =>
+        try ImageUtil.exifOrientation(original)
+        catch
+          case ex @ (_: ImageProcessingException | _: IOException) =>
+            logger.warn(s"Cannot read the metadata of the original of $asset, taking it as upright: ${ex.getMessage}")
+            1
+    }
     if orientation >= 5 && orientation <= 8 then (asset.height, asset.width) else (asset.width, asset.height)
+
+  /**
+   * The asset's original, or none when there is no file to read: the store's, or for an External asset the one of its External
+   * folder's directory (`ExternalFolderService.originalOf`). The one place that says where an original is. The file is not to be
+   * written, moved or deleted, as an External asset's is not the app's; and whatever reads it asks [[openOriginal]], since
+   * another file may be at the path by the time it is opened.
+   */
+  def originalOf(asset: Asset): Option[Path] =
+    if asset.isExternal then app.service.externalFolder.originalOf(asset.persistedId)
+    else Some(app.service.fileStore.assetFile(asset.persistedId)).filter(Files.isRegularFile(_))
+
+  /** The asset's original opened to read, for the caller to close, or none when there is none that the server may read */
+  def openOriginal(asset: Asset): Option[FileChannel] =
+    if asset.isExternal then app.service.externalFolder.openOriginal(asset.persistedId)
+    else originalOf(asset).flatMap(file => AssetService.opened(FileChannel.open(file, StandardOpenOption.READ)))
+
+  /** What `read` makes of the asset's original, or `ORIGINAL_MISSING` when there is none that the server may read */
+  @throws[IllegalOperationException]
+  def readOriginal[A](asset: Asset)(read: InputStream => A): A =
+    val original = openOriginal(asset).getOrElse(throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING))
+    Using.resource(Channels.newInputStream(original))(read)
 
   def getPreview(assetId: String): MimedPreviewData =
     app.service.fileStore.getPreviewById(assetId)

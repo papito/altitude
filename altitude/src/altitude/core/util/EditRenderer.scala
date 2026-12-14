@@ -2,8 +2,6 @@ package altitude.core.util
 
 import com.drew.imaging.ImageProcessingException
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.Path
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -300,21 +298,20 @@ object EditRenderer:
         Owned(result, ours = true)
 
   /**
-   * The Edit rendered from the original file at `longEdge` at most (None: the edited size), an 8-bit BGRA image the caller
-   * releases. The original is turned upright by its EXIF orientation, unreadable metadata counting as upright, as in
+   * The Edit rendered from the bytes of the original at `longEdge` at most (None: the edited size), an 8-bit BGRA image the
+   * caller releases. The original is turned upright by its EXIF orientation, unreadable metadata counting as upright, as in
    * `AssetService.uprightSize`. A JPEG the output samples at half its size or less is decoded reduced (`IMREAD_REDUCED_*`), as
    * fine as the output needs.
    */
-  def render(original: Path, recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    val data = Files.readAllBytes(original)
-    val orientation = orientationOf(data)
-    val jpegUpright = ImageUtil.jpegSize(data).map(uprightSizeOf(_, orientation))
+  def render(original: Array[Byte], recipe: EditRecipe, longEdge: Option[Int]): Mat =
+    val orientation = orientationOf(original)
+    val jpegUpright = ImageUtil.jpegSize(original).map(uprightSizeOf(_, orientation))
     val reduction = jpegUpright.fold(1)(upright => reductionFor(frameScale(upright, recipe, longEdge)))
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(data, reduction) else ImageUtil.decodeUnchanged(data)
+    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
     val upright = jpegUpright.getOrElse(uprightSizeOf((stored.width, stored.height), orientation))
     rendered(Owned(stored, ours = true), orientation, upright, recipe, longEdge)
 
-  /** The Edit rendered from the upright original, as [[render]] of a file; the input stays the caller's */
+  /** The Edit rendered from the upright original, as [[render]] of its bytes; the input stays the caller's */
   def render(upright: Mat, recipe: EditRecipe, longEdge: Option[Int]): Mat =
     rendered(Owned(upright, ours = false), 1, (upright.width, upright.height), recipe, longEdge)
 
@@ -639,14 +636,13 @@ object EditRenderer:
    * any Straighten) is read small, through Canny and `HoughLinesP`; long segments near level or plumb vote by length, a plumb one
    * at half weight, and [[levelOf]] finds their consensus. A portrait or a busy scene with no horizon gets None, not a guess.
    */
-  def autoStraightenAngle(original: Path, recipe: EditRecipe): Option[Double] =
-    val data = Files.readAllBytes(original)
-    val orientation = orientationOf(data)
+  def autoStraightenAngle(original: Array[Byte], recipe: EditRecipe): Option[Double] =
+    val orientation = orientationOf(original)
     // A JPEG is decoded as small as keeps its long edge at the size read, or above
-    val reduction = ImageUtil.jpegSize(data).fold(1) {
+    val reduction = ImageUtil.jpegSize(original).fold(1) {
       (width, height) => List(8, 4, 2).find(k => Math.max(width, height) / k >= STRAIGHTEN_LONG_EDGE).getOrElse(1)
     }
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(data, reduction) else ImageUtil.decodeUnchanged(data)
+    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
     val frame = Owned(stored, ours = true)
       .map(turned(_, frameOrientation(orientation, recipe)))
       .map {

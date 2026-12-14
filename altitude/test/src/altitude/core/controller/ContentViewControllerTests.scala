@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
@@ -698,6 +699,138 @@ import altitude.core.routes.decorators
         val lastTooMany = range("bytes=-99999999999999999999")
         lastTooMany.statusCode shouldBe 206
         lastTooMany.bytes shouldBe importAsset.bytes
+    }
+  }
+
+  test("An External asset's original is served from its directory, in ranges too, and is a 404 once its file is gone") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an External folder, whose directory has a photo in "2026" and a video, both imported. A logged-in user and a
+     * Guest with access to the Library.
+     *
+     * Assertions:
+     *
+     * The user, the Guest and a signed URL with no login get the photo's bytes, whole, typed as detected and under its own name.
+     * The video is served in windows as any other: one at its start, one at its end, and a 416 past it.
+     *
+     * Once the two files are gone, each original is a plain-text 404 that names nothing of the directory and is not cached, whole
+     * or in a range, while the Previews are served as before.
+     *
+     * Edge cases:
+     *
+     * Nothing of a request names the file but the asset: the ID of what the External folder remembers of it is an unknown item,
+     * and its path is no ID.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+    val archive = addExternalFolder("Archive")
+    val dir = java.nio.file.Path.of(archive.path)
+    java.nio.file.Files.createDirectory(dir.resolve("2026"))
+    val photoFile =
+      java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("2026/beach.jpg"))
+    val clipFile = java.nio.file.Files
+      .move(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", seconds = 1))), dir.resolve("clip.mp4"))
+
+    try {
+      val List(photo, clip) =
+        testContext.importExternal(archive, "2026/beach.jpg", "clip.mp4").map(_.left.toOption.get): @unchecked
+      val fileIds = testContext.externalMemory(archive).map(_.persistedId)
+      val (photoBytes, clipBytes) = (java.nio.file.Files.readAllBytes(photoFile), java.nio.file.Files.readAllBytes(clipFile))
+
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          def get(url: String, range: Option[String] = None): requests.Response =
+            requests.get(url, headers = range.map("Range" -> _).toMap, cookies = user, check = false)
+
+          val whole = List(
+            get(fileUrl(host, repoId, photo.persistedId)),
+            requests.get(fileUrl(host, repoId, photo.persistedId), cookies = cookiesOf(host, guest)),
+            requests.get(signedUrl(host, repoId, Const.DataStore.FILE, photo.persistedId))
+          )
+          whole.foreach {
+            response =>
+              response.statusCode shouldBe 200
+              response.contentType.head should startWith("image/jpeg")
+              response.headers("content-disposition").head should startWith("inline; filename=\"beach.jpg\"")
+              response.bytes shouldBe photoBytes
+          }
+
+          val clipUrl = fileUrl(host, repoId, clip.persistedId)
+          val first = get(clipUrl, Some("bytes=0-99"))
+          (first.statusCode, first.headers("content-range")) shouldBe (206, Seq(s"bytes 0-99/${clipBytes.length}"))
+          first.contentType.head should startWith(clip.assetType.mime)
+          first.bytes shouldBe clipBytes.take(100)
+          get(clipUrl, Some("bytes=-10")).bytes shouldBe clipBytes.takeRight(10)
+          get(clipUrl, Some(s"bytes=${clipBytes.length}-")).statusCode shouldBe 416
+
+          fileIds.foreach(id => get(fileUrl(host, repoId, id)).statusCode shouldBe 404)
+          get(fileUrl(host, repoId, "2026%2Fbeach.jpg")).statusCode shouldBe 400
+
+          List(photoFile, clipFile).foreach(java.nio.file.Files.delete)
+          for (asset <- List(photo, clip); range <- List(None, Some("bytes=0-99"))) {
+            val gone = get(fileUrl(host, repoId, asset.persistedId), range)
+            (gone.statusCode, gone.text()) shouldBe (404, "Not found")
+            gone.contentType.head should startWith("text/plain")
+            gone.headers.contains("cache-control") shouldBe false
+            get(previewUrl(host, repoId, asset.persistedId)).statusCode shouldBe 200
+          }
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
+  }
+
+  test("An original that is there and that the server may not read is a 404, as one that is gone") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an External asset and an asset whose original it keeps. The server may then read neither's file. Where the
+     * file system has no such permissions the test is cancelled.
+     *
+     * Assertions:
+     *
+     * Each original is a plain-text 404 that is not cached, whole or in a range, not a 200 whose body breaks off. The Previews
+     * are served, and once the files can be read again, so are the originals.
+     */
+    assume(java.nio.file.FileSystems.getDefault.supportedFileAttributeViews.contains("posix"))
+    val repoId = testContext.persistRepository().persistedId
+    val archive = addExternalFolder("Archive")
+    val dir = java.nio.file.Path.of(archive.path)
+    val shown = java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("beach.jpg"))
+    val external = testContext.importExternal(archive, "beach.jpg").head.left.toOption.get
+    val kept = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val files = List(shown, testApp.service.fileStore.assetFile(kept.persistedId))
+    def permit(permissions: String): Unit = files.foreach(
+      java.nio.file.Files.setPosixFilePermissions(_, java.nio.file.attribute.PosixFilePermissions.fromString(permissions)))
+
+    try
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          permit("---------")
+          // Root reads whatever the permissions say
+          assume(files.forall(file => !java.nio.file.Files.isReadable(file)))
+          for (asset <- List(external, kept)) {
+            for (range <- List(Map.empty, Map("Range" -> "bytes=0-99"))) {
+              val refused =
+                requests.get(fileUrl(host, repoId, asset.persistedId), headers = range, cookies = user, check = false)
+              (refused.statusCode, refused.text()) shouldBe (404, "Not found")
+              refused.headers.contains("cache-control") shouldBe false
+            }
+            requests.get(previewUrl(host, repoId, asset.persistedId), cookies = user).statusCode shouldBe 200
+          }
+          permit("rw-r--r--")
+          for ((asset, file) <- List(external, kept).zip(files))
+            requests.get(fileUrl(host, repoId, asset.persistedId), cookies = user).bytes shouldBe
+              java.nio.file.Files.readAllBytes(file)
+      }
+    finally {
+      permit("rw-r--r--")
+      org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
     }
   }
 

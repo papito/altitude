@@ -86,7 +86,8 @@ class ImportService(val app: Altitude):
    *
    * A destination is read under `FolderService.lockTree`, held until the Import is committed: a delete of the folder at the same
    * time is seen here and refuses the Import, or waits, and the sweep of spent folders after it sees the Import in progress. One
-   * of an External folder is refused too (`FolderService.requireDestination`). The caller holds no row yet (**Lock order**).
+   * of an External folder is refused too (`FolderService.requireDestination`): the one Import that goes into one is its scan's,
+   * which [[openExternal]] opens. The caller holds no row yet (**Lock order**).
    */
   def open(
       source: ImportSource,
@@ -94,9 +95,7 @@ class ImportService(val app: Altitude):
       destFolderId: Option[String] = None,
       watchFolderId: Option[String] = None,
       expectedFiles: Option[Int] = None): Import =
-    // Checked here: the column's CHECK would refuse it as a raw constraint failure on either engine, a 500 (**Schema guards**)
-    if expectedFiles.exists(_ < 0) then throw ValidationException(Const.Msg.Err.EXPECTED_FILES_INVALID)
-
+    require(source != ImportSource.ExternalFolder, "openExternal opens the Import of an External folder's scan")
     txManager.withTransaction {
       destFolderId.foreach {
         folderId =>
@@ -105,21 +104,45 @@ class ImportService(val app: Altitude):
       }
       // The Import's key to its Watch folder is a single column, so the Watch folder's repository is checked here
       watchFolderId.foreach(app.service.watchFolder.getById)
-      val opened = importDao.add(
+      opened(
         Import(
           source = source,
           name = name.map(Util.withControlCharactersReplaced),
           watchFolderId = watchFolderId,
-          // Every Import is an account's: an upload's, or a Watch folder's owner's
-          accountId = Some(RequestContext.getAccount.persistedId),
           destFolderId = destFolderId,
-          expectedFiles = expectedFiles
-        ))
-      logger.info(
-        s"Opened Import [${opened.persistedId}]: ${source.dbValue}${ImportService.logged(opened.name)}. Repo: ${RequestContext.getRepository.persistedId}")
-      changed(opened.persistedId)
-      opened
+          expectedFiles = expectedFiles))
     }
+
+  /**
+   * Opens the Import of a scan of an External folder, delivered by the context account, its owner. It has the name of the
+   * External folder's top folder and goes into that folder: the one destination [[open]] gives to nobody, so it is given to no
+   * other Import and this one takes no other. One that takes no files any more is an `ExternalFolderClosedException`
+   * (`ExternalFolderService.requireOpen`, which takes the tree's turn, as [[open]] does).
+   */
+  def openExternal(externalFolderId: String, expectedFiles: Option[Int] = None): Import =
+    txManager.withTransaction {
+      val top = app.service.folder.getById(app.service.externalFolder.requireOpen(externalFolderId).folderId)
+      opened(
+        Import(
+          source = ImportSource.ExternalFolder,
+          name = Some(top.name),
+          externalFolderId = Some(externalFolderId),
+          destFolderId = top.id,
+          expectedFiles = expectedFiles))
+    }
+
+  // Adds the Import as one of the context account's, as every Import is an account's: an upload's, or the owner's of what a scan
+  // is of
+  private def opened(wanted: Import): Import =
+    // Checked here: the column's CHECK would refuse it as a raw constraint failure on either engine, a 500 (**Schema guards**)
+    if wanted.expectedFiles.exists(_ < 0) then throw ValidationException(Const.Msg.Err.EXPECTED_FILES_INVALID)
+
+    val added = importDao.add(wanted.copy(accountId = Some(RequestContext.getAccount.persistedId)))
+    logger.info(
+      s"Opened Import [${added.persistedId}]: ${added.source.dbValue}${ImportService.logged(added.name)}. " +
+        s"Repo: ${RequestContext.getRepository.persistedId}")
+    changed(added.persistedId)
+    added
 
   /**
    * Opens the Import of a browser upload. A destination also takes Organize, since its files arrive sorted; it is checked after
@@ -277,7 +300,7 @@ class ImportService(val app: Altitude):
 
     try
       val described = app.service.library
-        .stagedFileToAsset(names.last, staged)
+        .fileToAsset(names.last, staged)
         .copy(origin = Some(ImportOrigin(file.persistedId, names.init)))
       val context =
         PipelineContext(RequestContext.getRepository, Some(RequestContext.getAccount), RequestContext.permissions.value)

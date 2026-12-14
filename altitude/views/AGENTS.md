@@ -1016,7 +1016,7 @@ It renders in full instead when the answer differs from the one the tree was ren
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it, or the status of
 an External folder changed. So a sort needs no reload of its own, and every other mutation patches counts alone.
 A folder of an External folder names it in the tree JSON (`externalFolderId`), and its top folder has its status there
-(`externalFolderStatus`: `available`, `paused` or `unavailable`; **External folders** in `altitude/AGENTS.md`). No row
+(`externalFolderStatus`: `available`, `scanning`, `paused` or `unavailable`; **External folders** in `altitude/AGENTS.md`). No row
 shows either yet.
 Assets also come with no mutation of the page's own: by a Watch folder, or from another tab or account. So results that
 land for a folder with something found while its row counts nothing ask for the counts too (`recountIfEmpty`, called by
@@ -2984,7 +2984,7 @@ remaining), sends one request per file, three at a time, and closes the Import.
 
 The **Import history** (`htmx/import_history`, `static/css/htmx/import_history.css`; read again from
 `GET /htmx/import/r/:repoId/history?shown=`) is a timeline of `li.import[data-import-id]`, "In progress" above
-"Earlier". An entry is its header (title `includes/import_title`), its status (`includes/import_status`,
+"Earlier". An entry is its header (the glyph of its kind, title `includes/import_title`), its status (`includes/import_status`,
 `static/css/includes/import_status.css`) and a `<details>` ("Files") hosting its files. Both includes take the Import as
 a parameter and read no request context, since the status feed's actor renders them too.
 
@@ -3024,6 +3024,9 @@ folder" (`#addWatchFolderBtn`) and each card's actions; anyone else reads the ca
   account cards): Pause or Resume, Retry failed, Edit…, Remove…. Scan now, Pause, Resume and Retry failed are direct
   `PUT`s naming the Watch folder in JSON, `hx-swap="none"`, declaring `WATCH_FOLDERS_CHANGED_EVENT` with the snackbar's
   message. A refused scan (paused, destination in the Trash) is a 409, shown in the server's words.
+- The last line of a card counts what was imported, and says of a Watch folder that deletes imported files that it does, or,
+  while that cannot be told, that it keeps them while an External folder may have them (`WatchFolderCard.isKeeping`,
+  **Deletion** in altitude/AGENTS.md). It names no External folder: the cards are every holder of Import's to read.
 - `js/import/watch-folders.js` reads the cards again, through `readAgain`, on `Const.events.watchFoldersChanged`, and
   shows its `detail.message` when there is one. An Admin's action on the page announces it with a message; the status
   feed's `{"watchFolders": true}` announces it with none, for any change the server tells of. The read replaces the

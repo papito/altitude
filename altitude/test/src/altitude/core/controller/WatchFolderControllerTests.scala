@@ -257,6 +257,48 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
+  test("A card says that imported files are kept while an External folder cannot say whether it has them, and not which one") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
+     * whose directory is empty, as one whose volume is not mounted.
+     *
+     * Assertions:
+     *
+     * Before its scans the card says that the Watch folder deletes imported files. Once a scan has imported the image, the image
+     * is there still, and the card says that such files are kept for now, why, and neither the name nor the path of the External
+     * folder.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = addExternalFolder("Archive")
+    val phoneSync = watch("Phone sync", deletesImported = true)
+    val file = image(Path.of(phoneSync.path), "a.png")
+    val keeps = "keeps imported files while an External folder may have them"
+
+    withServer(App) {
+      host =>
+        def card: String = cardOf(get(route(host, repoId, "list")).text(), phoneSync)
+        def scan(): Unit = {
+          send("PUT", route(host, repoId, "scan"), named(phoneSync.persistedId)).statusCode shouldBe 204
+          eventually(testContext.isWatchFolderWorking(phoneSync.persistedId, App.altitude.service.watchFolder) shouldBe false)
+          testContext.letWatchedFilesRest()
+        }
+        card should include("""<span class="deletes">deletes imported files</span>""")
+
+        scan()
+        scan()
+
+        val kept = card
+        kept should include("""<span class="imported">1</span> imported""")
+        kept should include(s"""<span class="deletes">$keeps</span>""")
+        (kept should not).include("deletes imported files")
+        for (secret <- List("Archive", archive.path)) (kept should not).include(secret)
+        Files.exists(file) shouldBe true
+    }
+  }
+
   test("Every write of a Watch folder, and each of its dialogs, is an Admin's") {
 
     /**

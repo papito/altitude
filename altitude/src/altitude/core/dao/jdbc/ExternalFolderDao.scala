@@ -33,6 +33,7 @@ abstract class ExternalFolderDao(override val config: Config)
       accountId = row.accountId,
       statusReason = row.statusReason,
       lastScanAt = row.lastScanAt.map(toLocalDateTime),
+      scanNote = row.scanNote,
       createdAt = row.createdAt.map(toLocalDateTime),
       updatedAt = row.updatedAt.map(toLocalDateTime)
     )
@@ -46,6 +47,7 @@ abstract class ExternalFolderDao(override val config: Config)
       accountId = rec(F.ACCOUNT_ID).asInstanceOf[String],
       statusReason = Option(rec(F.STATUS_REASON)).map(_.toString),
       lastScanAt = getDateTimeField(rec.get(F.LAST_SCAN_AT)),
+      scanNote = Option(rec(F.SCAN_NOTE)).map(_.toString),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT)),
       updatedAt = getDateTimeField(rec.get(FieldConst.UPDATED_AT))
     )
@@ -67,9 +69,20 @@ abstract class ExternalFolderDao(override val config: Config)
   override def update(externalFolder: ExternalFolder): Int =
     val sql = s"""
       UPDATE $tableName
-         SET ${F.PATH} = ?, ${F.ACCOUNT_ID} = ?, ${F.STATUS_REASON} = NULL
+         SET ${F.PATH} = ?, ${F.ACCOUNT_ID} = ?, ${F.STATUS_REASON} = NULL, ${F.SCAN_NOTE} = NULL
        WHERE ${FieldConst.ID} = ?
          AND ${FieldConst.REPO_ID} = ?
     """
 
     updateByBySql(sql, List(externalFolder.path, externalFolder.accountId, externalFolder.persistedId, repositoryId))
+
+  override def setScanNote(id: String, note: Option[String]): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.SCAN_NOTE} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${F.SCAN_NOTE} IS DISTINCT FROM ?
+    """
+
+    updateByBySql(sql, List(note.orNull, id, repositoryId, note.orNull))

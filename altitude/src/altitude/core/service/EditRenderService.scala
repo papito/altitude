@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.Cancellable
 import org.apache.pekko.actor.typed.ActorSystem
@@ -24,6 +23,7 @@ import altitude.core.{ Const => C }
 import altitude.core.Altitude
 import altitude.core.AltitudeActorSystem
 import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetEditDao
@@ -251,7 +251,10 @@ class EditRenderService(app: Altitude):
     val read = txManager.asReadOnly {
       dao
         .get(assetId)
-        .map(edit => Option.unless(edit.renderedVersion.contains(edit.editVersion))((edit.editVersion, edit.recipe)))
+        .map(
+          edit =>
+            Option.unless(edit.renderedVersion.contains(edit.editVersion))(
+              (edit.editVersion, edit.recipe, assetDao.getById(assetId))))
     }
 
     read match
@@ -261,16 +264,16 @@ class EditRenderService(app: Altitude):
       case Some(None) =>
         logger.debug(s"The Edit of asset [$assetId] is rendered at its edit version already")
         Outcome.UpToDate
-      case Some(Some((editVersion, recipe))) =>
-        val original = app.service.fileStore.assetFile(assetId)
+      case Some(Some((editVersion, recipe, asset))) =>
         val made =
           if recipe.isIdentity then Made.Original
-          else if !Files.isRegularFile(original) then Made.Failed("its original is missing")
           else
             try
-              val (preview, display) = editedImagesOf(original, recipe)
+              val (preview, display) = editedImagesOf(app.service.asset.readOriginal(asset)(_.readAllBytes()), recipe)
               Made.Images(preview, display)
-            catch case NonFatal(ex) => Made.Failed(s"its original cannot be rendered: $ex")
+            catch
+              case _: IllegalOperationException => Made.Failed("its original is missing")
+              case NonFatal(ex) => Made.Failed(s"its original cannot be rendered: $ex")
         val outcome =
           try
             made match
@@ -302,7 +305,7 @@ class EditRenderService(app: Altitude):
         outcome
 
   /** The edited Preview and the Display image of the Edit, as WebP bytes */
-  private def editedImagesOf(original: java.nio.file.Path, recipe: EditRecipe): (Array[Byte], Array[Byte]) =
+  private def editedImagesOf(original: Array[Byte], recipe: EditRecipe): (Array[Byte], Array[Byte]) =
     val image: Mat = EditRenderer.render(original, recipe, Some(C.Edit.DISPLAY_LONG_EDGE))
     try
       (

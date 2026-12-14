@@ -17,6 +17,7 @@ import org.scalatest.time.Span
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 
+import altitude.core.service.scan.Place
 import altitude.core.service.scan.RealPaths
 
 /**
@@ -44,14 +45,20 @@ import altitude.core.service.scan.RealPaths
     /** Lets a directory that hangs answer, what was asked of it already too */
     def answer(directory: Path): Unit = hanging.remove(directory).countDown()
 
-    def resolve(directory: Path): Path = {
+    def resolve(directory: Path): Place = {
       asked.add((directory, Thread.currentThread)): Unit
       // A test that fails before it lets go leaves the thread to end by itself
       Option(hanging.get(directory)).foreach(_.await(60, TimeUnit.SECONDS))
       if (missing.contains(directory)) throw new IOException("No such directory")
-      links.getOrDefault(directory, directory)
+      Place(links.getOrDefault(directory, directory), key = Some(directory))
     }
   }
+
+  /** The directory as it is told of while it answers, with what its file system knows it by, as this one does by its path */
+  private def there(directory: Path, at: Path): (Path, Place) = directory -> Place(at, key = Some(directory))
+
+  /** The directory as it is told of while it does not answer: by a path alone */
+  private def assumed(directory: Path, at: Path): (Path, Place) = directory -> Place(at)
 
   private def elapsed(work: => Any): FiniteDuration = {
     val started = System.nanoTime
@@ -83,9 +90,9 @@ import altitude.core.service.scan.RealPaths
     val realPaths = RealPaths(disk.resolve)
 
     realPaths.of(List(photos, link, missing)) shouldBe
-      Map(photos -> photos, link -> path("volume", "scans"), missing -> path("gone"))
+      Map(there(photos, photos), there(link, path("volume", "scans")), assumed(missing, path("gone")))
     disk.links.put(link, path("other"))
-    realPaths.of(List(link)) shouldBe Map(link -> path("other"))
+    realPaths.of(List(link)) shouldBe Map(there(link, path("other")))
 
     disk.asked.asScala.map(_._2) should not contain Thread.currentThread
     disk.asked.asScala.forall(_._2.isDaemon) shouldBe true
@@ -116,13 +123,13 @@ import altitude.core.service.scan.RealPaths
     hung.foreach(disk.hang)
     val limit = 500.millis
     val realPaths = RealPaths(disk.resolve, limit)
-    val answers = ConcurrentLinkedQueue[(Map[Path, Path], FiniteDuration)]()
+    val answers = ConcurrentLinkedQueue[(Map[Path, Place], FiniteDuration)]()
 
     try {
       val threads = List.fill(8)(
         new Thread(
           () => {
-            var answer = Map.empty[Path, Path]
+            var answer = Map.empty[Path, Place]
             val took = elapsed { answer = realPaths.of(hung :+ link) }
             answers.add((answer, took)): Unit
           }))
@@ -131,17 +138,17 @@ import altitude.core.service.scan.RealPaths
 
       answers.size shouldBe 8
       for ((answer, took) <- answers.asScala) {
-        answer shouldBe (hung.map(directory => directory -> directory) :+ (link -> path("photos"))).toMap
+        answer shouldBe (hung.map(directory => assumed(directory, directory)) :+ there(link, path("photos"))).toMap
         took should be < limit * 20
       }
       hung.map(disk.timesAsked).toSet shouldBe Set(1)
 
-      elapsed(for (_ <- 1 to 40) realPaths.of(List(hung.head)) shouldBe Map(hung.head -> hung.head)) should be < limit * 20
+      elapsed(for (_ <- 1 to 40) realPaths.of(List(hung.head)) shouldBe Map(assumed(hung.head, hung.head))) should be < limit * 20
       disk.timesAsked(hung.head) shouldBe 1
     } finally hung.foreach(disk.answer)
   }
 
-  test("A directory that hangs is taken to be where it last was, until it answers again") {
+  test("A directory that hangs is taken to be at the path it last was at, until it answers again") {
 
     /**
      * Setup:
@@ -150,7 +157,8 @@ import altitude.core.service.scan.RealPaths
      *
      * Assertions:
      *
-     * While it hangs it is at "photos". Once it answers, it is at "scans".
+     * While it hangs it is at "photos", by that path alone: nothing is told of what the file system knew it by, which may be
+     * another directory's by then. Once it answers, it is at "scans".
      *
      * Edge cases:
      *
@@ -160,21 +168,21 @@ import altitude.core.service.scan.RealPaths
     val link = path("link")
     disk.links.put(link, path("photos"))
     val realPaths = RealPaths(disk.resolve, 50.millis)
-    def now: Path = realPaths.of(List(link))(link)
-    def eventually(expected: Path): Unit =
+    def now: (Path, Place) = link -> realPaths.of(List(link))(link)
+    def eventually(expected: (Path, Place)): Unit =
       Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis)))(now shouldBe expected)
 
-    eventually(path("photos"))
+    eventually(there(link, path("photos")))
     disk.hang(link)
     disk.links.put(link, path("scans"))
-    now shouldBe path("photos")
+    now shouldBe assumed(link, path("photos"))
     disk.answer(link)
-    eventually(path("scans"))
+    eventually(there(link, path("scans")))
 
     disk.missing.add(link)
-    eventually(link)
+    eventually(assumed(link, link))
     disk.hang(link)
-    now shouldBe path("scans")
+    now shouldBe assumed(link, path("scans"))
     disk.answer(link)
   }
 }

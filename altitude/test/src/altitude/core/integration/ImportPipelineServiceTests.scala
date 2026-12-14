@@ -744,7 +744,7 @@ import altitude.core.util.Query
     val bytes = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def upload(): (AssetWithData, PipelineContext) =
-      (testApp.service.library.stagedFileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
+      (testApp.service.library.fileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(upload())).cause.get shouldBe a[StorageException]
@@ -798,9 +798,7 @@ import altitude.core.util.Query
       i =>
         val png = new ByteArrayOutputStream()
         ImageIO.write(portraitFrame(extraWidth = i), "png", png)
-        (
-          testApp.service.library.stagedFileToAsset(s"affleck-$i.png", testApp.service.staging.stage(png.toByteArray)),
-          pipelineContext)
+        (testApp.service.library.fileToAsset(s"affleck-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
     }
 
     val pipelineRes = runPipeline(photos*)
@@ -844,7 +842,7 @@ import altitude.core.util.Query
      * It is dropped with `ImageException`.
      */
     val corrupt = pngWithUndecodableData(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
-    val upload = testApp.service.library.stagedFileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
+    val upload = testApp.service.library.fileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
 
     dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.get shouldBe a[
       ImageException]
@@ -899,9 +897,7 @@ import altitude.core.util.Query
      */
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def gif(name: String, frames: Seq[BufferedImage], delaysCs: Seq[Int]): (AssetWithData, PipelineContext) =
-      (
-        testApp.service.library.stagedFileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))),
-        pipelineContext)
+      (testApp.service.library.fileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))), pipelineContext)
 
     val still = imported(runPipeline(gif("still.gif", Seq(portraitFrame()), Seq(0))))
     testApp.service.person.getAssetFacesWithPeople(still.persistedId) should have size 1
@@ -937,7 +933,7 @@ import altitude.core.util.Query
     val gif = new ByteArrayOutputStream()
     ImageIO.write(image, "gif", gif)
 
-    val upload = testApp.service.library.stagedFileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
+    val upload = testApp.service.library.fileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
     val asset = imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user)))))
 
     val preview = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data)
@@ -1187,7 +1183,7 @@ import altitude.core.util.Query
 
   /** Burst frame `n` staged as an upload stages it, its camera model and time seeded as `BurstFrames.importFrame` seeds them */
   private def stagedFrame(n: Int): AssetWithData = {
-    val staged = testApp.service.library.stagedFileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
+    val staged = testApp.service.library.fileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
     val metadata = ExtractedMetadata()
     metadata.addValue("Exif IFD0", "Model", BurstFrames.MODEL)
     metadata.addValue("Exif SubIFD", "Date/Time Original", BurstFrames.takenAt(n))

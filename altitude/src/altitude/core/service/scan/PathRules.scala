@@ -68,26 +68,31 @@ object PathRules:
     else None
 
   /**
-   * Which of the app's own directories or of those in use the path overlaps, if any, each compared by real path. Those in use are
-   * asked through `realPaths`, which waits for none for long. The caller has listed the path by then ([[unreadable]]), which is
-   * why it may go on without them ([[RealPaths]]).
+   * Which of the app's own directories or of those in use the path overlaps, if any. Those in use are compared by real path and
+   * by what the file system knows a directory and each one above it by ([[Place]]), so a second path to one, as a macOS firmlink
+   * gives, is an overlap too. They are asked through `realPaths`, which waits for none for long.
+   *
+   * It is an early refusal, for an Admin to see what they are about to do, and no safeguard of a file: a second path that neither
+   * tells is taken. Whatever deletes a file asks the External folders for that file itself ([[ShownFiles]]).
    */
   def overlap(path: Path, own: OwnDirectories, inUse: List[InUse], realPaths: RealPaths): Option[PathProblem] =
-    val real = realOrWritten(path)
+    val here =
+      try Place.of(path)
+      catch case _: IOException => Place(written(path))
 
-    if own.overlaps(real) then
+    if own.overlaps(here.real) then
       Some(PathProblem(Const.Msg.Err.SERVER_PATH_OVERLAPS_DATA, Const.ScannedDirectory.PATH_OVERLAPS_DATA))
     else
-      val realOf = realPaths.of(inUse.map(_.directory))
+      val places = realPaths.of(inUse.map(_.directory))
       inUse.iterator
         .flatMap {
           other =>
-            val theirs = realOf(other.directory)
+            val theirs = places(other.directory)
             val library = other.library.fold("")(Const.Msg.Err.SERVER_PATH_OTHER_LIBRARY.format(_))
             val error =
-              if real == theirs then Some(other.words.same.format(other.name, library))
-              else if real.startsWith(theirs) then Some(other.words.inside.format(other.name, other.path, library))
-              else if theirs.startsWith(real) then Some(other.words.contains.format(other.name, other.path, library))
+              if here.isSameAs(theirs) then Some(other.words.same.format(other.name, library))
+              else if here.isIn(theirs) then Some(other.words.inside.format(other.name, other.path, library))
+              else if theirs.isIn(here) then Some(other.words.contains.format(other.name, other.path, library))
               else None
             error.map(PathProblem(_, other.words.reason))
         }

@@ -4,6 +4,9 @@ import altitude.test.IntegrationTestUtil.generateRandomImagBytesBgr
 import altitude.test.IntegrationTestUtil.generateRandomImagBytesGray
 import java.lang.Thread.sleep
 import java.net.HttpCookie
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -11,8 +14,11 @@ import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.dbutils.handlers.MapListHandler
+import org.apache.pekko.stream.scaladsl.Source
 
 import scala.collection.mutable
+import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 import scala.jdk.CollectionConverters.*
 import scala.util.Random
 
@@ -26,6 +32,8 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
 import altitude.core.models.Folder
@@ -33,6 +41,7 @@ import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
+import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.Location
 import altitude.core.models.Permissions
@@ -41,11 +50,18 @@ import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.User
 import altitude.core.models.UserMetadata
-import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderFile
+import altitude.core.pipeline.PipelineTypes.PipelineContext
+import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
+import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
+import altitude.core.pipeline.PipelineUtils
+import altitude.core.pipeline.sinks.AssetSeqOutputSink
+import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.WatchFolderService
+import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.ScanRounds
 import altitude.core.util.Util
 
 object TestContext {
@@ -156,6 +172,7 @@ object TestContext {
     "import_watch_folder",
     "watch_folder_file",
     "external_folder",
+    "external_file",
     "asset_edit"
   )
 }
@@ -400,50 +417,119 @@ class TestContext(val testApp: Altitude) {
   def watchFolderMemory(watchFolderId: String): List[WatchFolderFile] =
     testApp.txManager.asReadOnly(testApp.DAO.watchFolderFile.memoryOf(watchFolderId).values.toList)
 
+  /** What an External folder of the context repository remembers of the files of its directory, by path */
+  def externalMemory(externalFolder: ExternalFolder): List[ExternalFile] =
+    testApp.txManager.asReadOnly(testApp.DAO.externalFile.memoryOf(externalFolder.persistedId)).values.toList.sortBy(_.relPath)
+
+  /**
+   * Files of an External folder of the context repository, by their paths below its directory, as a scan of it offers them to the
+   * import pipeline: each remembered as it is on the disk now and not read yet, and described where it is, as a file of one
+   * Import, which is marked complete. All of it as the External folder's owner.
+   */
+  def offeredExternal(externalFolder: ExternalFolder, relPaths: String*): (Import, List[TDataAssetWithContext]) = {
+    val owner = testApp.service.user.getById(externalFolder.accountId)
+    val root = Path.of(externalFolder.path).toRealPath()
+    PipelineUtils.withContext(PipelineContext(RequestContext.getRepository, Some(owner), Permissions.all)) {
+      val opened = testApp.service.imports.openExternal(externalFolder.persistedId, expectedFiles = Some(relPaths.size))
+      val elements = relPaths.toList.map {
+        relPath =>
+          val path = root.resolve(relPath)
+          val attributes = Files.readAttributes(path, classOf[BasicFileAttributes])
+          val found = Found(relPath, path, attributes.size, attributes.lastModifiedTime)
+          rememberExternal(externalFolder, found)
+          val described = testApp.service.externalFolder.describe(externalFolder, found)
+          val file = testApp.service.imports.addFile(opened.persistedId, relPath, found.sizeBytes)
+          val dataAsset = testApp.service.externalFolder.toImport(externalFolder, found, described, file.persistedId)
+          (dataAsset, PipelineContext(RequestContext.getRepository, Some(owner), Permissions.all))
+      }
+      testApp.service.imports.close(opened.persistedId)
+      (opened, elements)
+    }
+  }
+
+  // A file found for the first time, or found changed: not read yet either way
+  private def rememberExternal(externalFolder: ExternalFolder, found: Found): Unit = {
+    val id = externalFolder.persistedId
+    val dao = testApp.DAO.externalFile
+    val file =
+      ExternalFile(
+        externalFolderId = id,
+        relPath = found.relPath,
+        sizeBytes = found.sizeBytes,
+        modifiedAt = found.modifiedAt.toMillis)
+    testApp.txManager.withTransaction {
+      if (dao.memoryOf(id).contains(found.relPath)) dao.changed(id, Seq(file), Util.utcNow)
+      else dao.addAll(Seq(file), Util.utcNow)
+    }
+  }
+
+  /** Imports files of an External folder, as [[offeredExternal]] offers them; what the pipeline made of each, in their order */
+  def importExternal(externalFolder: ExternalFolder, relPaths: String*): List[TAssetOrInvalid] =
+    runImport(offeredExternal(externalFolder, relPaths*)._2)
+
+  /** Runs elements through the import pipeline, apart from its queue; what it made of each, in their order */
+  def runImport(elements: List[TDataAssetWithContext]): List[TAssetOrInvalid] =
+    Await.result(testApp.service.importPipeline.run(Source(elements), AssetSeqOutputSink()), Duration.Inf).map(_._1).toList
+
   /**
    * Whether `service` is scanning the Watch folder or still has a file of it in the import pipeline, not yet settled. Both live
    * only in the service's memory, so they are read off its private fields, whatever Library the Watch folder is in.
    */
   def isWatchFolderWorking(watchFolderId: String, service: WatchFolderService = testApp.service.watchFolder): Boolean = {
-    // A field of the service by its name in the source; the compiler prefixes the name of one a closure reads
-    def state(name: String): AnyRef = {
-      val field =
-        classOf[WatchFolderService].getDeclaredFields.find(f => f.getName == name || f.getName.endsWith("$$" + name)).get
-      field.setAccessible(true)
-      field.get(service)
-    }
+    val scanning = fieldOf(classOf[WatchFolderService], service, "scanning").asInstanceOf[java.util.Set[String]]
+    scanning.contains(watchFolderId) || filesInFlight(watchFolderId, service) > 0
+  }
 
-    val scanning = state("scanning").asInstanceOf[java.util.Set[String]]
-    val inFlight = state("inFlight").asInstanceOf[java.util.Map[String, AnyRef]].values.asScala.map {
+  /** How many files of the Watch folder `service` has in the import pipeline, or imported and about to be deleted */
+  def filesInFlight(watchFolderId: String, service: WatchFolderService): Int =
+    fieldOf(classOf[WatchFolderService], service, "inFlight").asInstanceOf[java.util.Map[String, AnyRef]].values.asScala.count {
       file =>
         val watchFolder = file.getClass.getDeclaredMethod("watchFolderId")
         watchFolder.setAccessible(true)
-        watchFolder.invoke(file)
+        watchFolder.invoke(file) == watchFolderId
     }
 
-    scanning.contains(watchFolderId) || inFlight.exists(_ == watchFolderId)
+  /** [[isWatchFolderWorking]], of an External folder */
+  def isExternalFolderWorking(
+      externalFolderId: String,
+      service: ExternalFolderService = testApp.service.externalFolder): Boolean = {
+    val rounds = fieldOf(classOf[ExternalFolderService], service, "rounds").asInstanceOf[ScanRounds]
+    val inFlight =
+      fieldOf(classOf[ExternalFolderService], service, "inFlight")
+        .asInstanceOf[java.util.Map[String, ImportOrigin.Source.External]]
+    rounds.scanning.contains(externalFolderId) || inFlight.values.asScala.exists(_.externalFolderId == externalFolderId)
+  }
+
+  // A private field of the service by its name in the source; the compiler prefixes the name of one a closure reads
+  private def fieldOf[Service <: AnyRef](kind: Class[Service], service: Service, name: String): AnyRef = {
+    val field = kind.getDeclaredFields.find(f => f.getName == name || f.getName.endsWith("$$" + name)).get
+    field.setAccessible(true)
+    field.get(service)
   }
 
   /**
-   * Skips the Watch folders' rest: every file not read yet, of every Watch folder, is remembered as last seen a minute ago, so
-   * the next scan may read it.
+   * Has every file of every Watch folder that is not read yet, or imported and to be deleted, remembered as first seen so `ago`.
+   * By default that is as long as a file rests that is to be deleted beside an External folder, to the moment: the next scan may
+   * read it, and a directory listed from now on is evidence for it, one listed before is not.
    */
-  def letWatchedFilesRest(): Unit = {
-    val aMinuteAgo = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1)
-    val firstSeen: Any = testApp.dataSourceType match {
-      case C.DbEngineName.SQLITE => aMinuteAgo.toLocalDateTime.format(SqliteOverrides.DATETIME_FORMATTER)
-      case C.DbEngineName.POSTGRES => aMinuteAgo
-      case _ => throw new IllegalArgumentException("Unsupported data source type")
-    }
+  def letWatchedFilesRest(ago: java.time.Duration = java.time.Duration.ofSeconds(C.WatchFolder.REST_TO_DELETE_SECONDS)): Unit =
+    stampUnread("watch_folder_file", "last_seen_at", OffsetDateTime.now(ZoneOffset.UTC).minus(ago))
 
+  /**
+   * Has every file of every External folder that is not read yet, or that changed, remembered as first found so `ago`: past the
+   * rest by default, so the next scan may read it
+   */
+  def letExternalFilesRest(ago: java.time.Duration = java.time.Duration.ofMinutes(1)): Unit =
+    stampUnread("external_file", "found_at", OffsetDateTime.now(ZoneOffset.UTC).minus(ago))
+
+  // Both kinds call a file that is not read yet `seen`; the others are each the state of one of them alone
+  private def stampUnread(table: String, column: String, at: OffsetDateTime): Unit =
     testApp.txManager.withTransaction {
       new QueryRunner().update(
         RequestContext.getConn,
-        "UPDATE watch_folder_file SET last_seen_at = ? WHERE state = ?",
-        firstSeen.asInstanceOf[Object],
-        WatchFileState.Seen.dbValue): Unit
+        s"UPDATE $table SET $column = ? WHERE state IN ('seen', 'changed', 'imported')",
+        storedInstant(at)): Unit
     }
-  }
 
   /** The type of an asset, so a persisted image fixture can stand for a Video without a file to decode */
   def setAssetType(assetId: String, assetType: AssetType): Unit = {

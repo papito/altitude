@@ -42,6 +42,8 @@
     case None => {not scanned yet}
 }}
 
+@deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps imported files while an External folder may have them} else {deletes imported files}}
+
 @menu(card: WatchFolderCard) = {
     @includes.html.menu_ctrl(Const.WatchFolder.menuButtonId(idOf(card)), Const.WatchFolder.menuId(idOf(card)), s"Actions for ${card.watchFolder.name}") {⋯} {
         @if(card.watchFolder.isPaused) {
@@ -89,7 +91,7 @@
                 @for(reason <- card.reason) {<span class="reason">@reason</span>}
             </div>
             <div class="counts">
-                <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">deletes imported files</span>}
+                <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">@deletion(card)</span>}
             </div>
         </article>
         }

@@ -50,30 +50,32 @@ class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
 
-  def checkMediaType(asset: Asset): Unit =
-    if !LibraryService.SUPPORTED_MEDIA_TYPES.contains(asset.assetType.mediaType) then throw UnsupportedMediaTypeException(asset)
+  def checkMediaType(asset: Asset): Unit = if !isSupported(asset) then throw UnsupportedMediaTypeException(asset)
 
-  /** Stages a copy of the file to import and describes it; see [[stagedFileToAsset]] */
+  /** Whether an import takes a file of the asset's type */
+  def isSupported(asset: Asset): Boolean = LibraryService.SUPPORTED_MEDIA_TYPES.contains(asset.assetType.mediaType)
+
+  /** Stages a copy of the file to import and describes it; see [[fileToAsset]] */
   def convImportAsset2dataAsset(importAsset: ImportAsset): AssetWithData =
-    stagedFileToAsset(importAsset.fileName, app.service.staging.stageCopy(importAsset.path))
+    fileToAsset(importAsset.fileName, app.service.staging.stageCopy(importAsset.path))
 
   /**
-   * The asset of a staged file: its media type by content, its SHA-256 checksum, its size, and the context account as owner. The
-   * pipeline owns the file from here.
+   * The asset of a file, staged or an External folder's where it is: its media type by content, its SHA-256 checksum, its size,
+   * and the context account as owner. The file is only read; a staged one is the pipeline's from here.
    */
-  def stagedFileToAsset(fileName: String, staged: Path): AssetWithData =
+  def fileToAsset(fileName: String, file: Path): AssetWithData =
     val importer = RequestContext.getAccount
     val asset = Asset(
       ownerUserId = importer.persistedId,
       originalOwner = AccountSnapshot.of(importer),
       fileName = fileName,
-      checksum = Sha256.hex(staged),
-      assetType = app.service.metadataExtractor.detectAssetType(staged),
-      sizeBytes = Files.size(staged),
+      checksum = Sha256.hex(file),
+      assetType = app.service.metadataExtractor.detectAssetType(file),
+      sizeBytes = Files.size(file),
       isTriaged = true,
       folderId = ""
     )
-    AssetWithData(asset, staged)
+    AssetWithData(asset, file)
 
   def addImportAsset(importAsset: ImportAsset): Asset =
     logger.debug(s"Importing asset '$importAsset'")
@@ -114,8 +116,15 @@ class LibraryService(val app: Altitude):
    * lost destination or an uncreatable folder fails it with `ImportDestinationException`, a drop that creates nothing and is
    * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted. A completion PostgreSQL
    * ends as a deadlock's victim runs again in a transaction of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
+   *
+   * A file of an External folder is sorted into the folder that mirrors its directory, which its asset and the folder then say
+   * they are in, and is remembered as the asset's original. It fails when it changed while it was read (`FileChangedException`),
+   * which is asked before the transaction, so that none waits for a slow directory; and when the External folder was paused or
+   * removed meanwhile (`ExternalFolderClosedException`).
    */
   def completeImport(asset: Asset, origin: Option[ImportOrigin] = None): Asset =
+    val external = origin.flatMap(_.external)
+    external.foreach(app.service.externalFolder.requireAsRead)
     txManager.withTransactionRetryingDeadlocks(
       s"The completion of asset [${asset.persistedId}]",
       LibraryService.COMPLETION_ATTEMPTS) {
@@ -126,11 +135,13 @@ class LibraryService(val app: Altitude):
       // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds
       val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(asset.ownerUserId)
       val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = owner))
+      external.foreach(file => app.service.externalFolder.requireOpen(file.externalFolderId))
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
-        case Some((folder, folderPath)) => sortInto(completed, folder, folderPath)
+        case Some((folder, folderPath)) => sortInto(completed, folder, folderPath, external.map(_.externalFolderId))
         case None => app.service.sequence.assign(completed)
       app.service.stats.addAsset(placed)
+      external.foreach(app.service.externalFolder.linkOriginal(_, placed))
       origin.foreach(o => app.service.imports.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
       placed
@@ -144,9 +155,10 @@ class LibraryService(val app: Altitude):
    * name that an External folder has there, which takes no file of an import: the reason says so. Such a file is refused before
    * it is read (`ImportService.externalInTheWay`), so one that fails here had the name taken while it was imported.
    */
-  private def sortInto(asset: Asset, destination: Folder, folderPath: Seq[String]): Asset =
+  private def sortInto(asset: Asset, destination: Folder, folderPath: Seq[String], externalFolderId: Option[String]): Asset =
+    val names = folderPath.map(Util.withControlCharactersReplaced)
     val folder =
-      try app.service.folder.ensurePath(destination.persistedId, folderPath.map(Util.withControlCharactersReplaced))
+      try app.service.folder.ensurePath(destination.persistedId, names, externalFolderId)
       catch
         case refused: ValidationException => throw uncreatable(refused.message)
         // A name an External folder has, which the message says; or with none one taken meanwhile past the turn-taking, or held by
@@ -154,11 +166,11 @@ class LibraryService(val app: Altitude):
         case taken: DuplicateException =>
           throw uncreatable(taken.message.getOrElse(altitude.core.Const.Msg.Err.FOLDER_NAME_TAKEN))
 
-    app.service.asset.updateById(
-      asset.persistedId,
-      Map(FieldConst.Asset.FOLDER_ID -> folder.persistedId, FieldConst.Asset.IS_TRIAGED -> false)): Unit
+    val place = Map[String, Any](FieldConst.Asset.FOLDER_ID -> folder.persistedId, FieldConst.Asset.IS_TRIAGED -> false)
+    val external = externalFolderId.map(FieldConst.Asset.EXTERNAL_FOLDER_ID -> _)
+    app.service.asset.updateById(asset.persistedId, place ++ external): Unit
     logger.debug(s"Sorted asset [${asset.persistedId}] into folder [${folder.persistedId}]")
-    asset.copy(folderId = folder.persistedId, isTriaged = false)
+    asset.copy(folderId = folder.persistedId, externalFolderId = externalFolderId, isTriaged = false)
 
   /** The failure of a completion whose folder cannot be created, for the reason given */
   private def uncreatable(reason: String) =

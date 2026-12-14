@@ -157,7 +157,7 @@ import altitude.core.models.Permissions
     folders.add("Trips")
     val reasons = List(Const.ScannedDirectory.PATH_MISSING, Const.ScannedDirectory.OWNER_DEMOTED)
     testApp.txManager.withTransaction {
-      testApp.DAO.externalFolder.setStatusReason(backup.persistedId, Some(reasons.head)) shouldBe 1
+      testApp.DAO.externalFolder.setStatusReason(backup.persistedId, backup.path, Some(reasons.head)) shouldBe 1
       testApp.DAO.externalFolder.setPaused(camera.persistedId, isPaused = true, Some(reasons.last)) shouldBe 1
     }
 

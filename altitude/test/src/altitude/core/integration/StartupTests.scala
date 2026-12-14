@@ -29,6 +29,7 @@ import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ContentSigner
 import altitude.core.service.MigrationService
+import altitude.core.service.scan.ScanResult
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
@@ -103,6 +104,26 @@ import altitude.core.util.Sha256
 
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a man in a suit")
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
+  }
+
+  test("An instance that was cleaned up starts no scan, of a Watch folder or of an External folder") {
+
+    /**
+     * Setup:
+     *
+     * A second instance, cleaned up as a stop cleans it up.
+     *
+     * Assertions:
+     *
+     * A scan of either kind is not started, though its database is closed: no scan feeds an import queue that is closed.
+     */
+    var cleanedUp: Option[Altitude] = None
+    withFreshInstance(other => cleanedUp = Some(other))
+
+    val id = java.util.UUID.randomUUID.toString
+    val other = cleanedUp.value.service
+    Await.result(other.watchFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
+    Await.result(other.externalFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
   }
 
   test("A new instance against a migrated database keeps the schema version and starts with the Settings loaded") {

@@ -44,6 +44,9 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     MimedPreviewData(assetId = assetId, data = byteArray.get)
 
   override def addAsset(dataAsset: AssetWithData): Unit =
+    // A move takes the file from where it is, so it is asked of no file but the app's own
+    if !app.service.staging.holds(dataAsset.path) then
+      throw StorageException(s"Not a staged file, so not moved into the store: ${dataAsset.path}")
     val destFile = assetFile(dataAsset.asset.persistedId)
     try
       Files.createDirectories(destFile.getParent)

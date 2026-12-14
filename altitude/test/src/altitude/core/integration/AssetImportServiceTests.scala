@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.TestVideos
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -642,6 +643,25 @@ import altitude.core.util.SearchQuery
     val videoFaces = testApp.service.person.getAssetFaces(video.persistedId)
     videoFaces should not be empty
     all(videoFaces.map(_.sharpness)) shouldBe None
+  }
+
+  test("An image whose file cannot be read is not measured as one that cannot be decoded: the stage fails") {
+
+    /**
+     * Setup:
+     *
+     * A JPEG asset whose file is gone as the measurement comes to it.
+     *
+     * Assertions:
+     *
+     * The measurement throws, so the asset is not imported unmeasured for good.
+     */
+    val staged = testApp.service.staging.stage("an image".getBytes)
+    val unreadable =
+      AssetWithData(testContext.makeAsset().copy(assetType = AssetType("image", "jpeg", "image/jpeg")), staged)
+    testApp.service.staging.discard(staged)
+
+    an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
   }
 
   test("An image the measurement cannot decode imports unmeasured") {

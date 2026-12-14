@@ -12,6 +12,7 @@ case class ExternalFolderRow[T[_]](
     accountId: T[String],
     statusReason: T[Option[String]],
     lastScanAt: T[Option[OffsetDateTime]],
+    scanNote: T[Option[String]],
     createdAt: T[Option[OffsetDateTime]],
     updatedAt: T[Option[OffsetDateTime]])
 
