@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.HexFormat
@@ -14,6 +15,10 @@ import org.apache.commons.io.FileUtils
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.imgcodecs.Imgcodecs
+
+import scala.annotation.tailrec
+import scala.util.Failure
+import scala.util.Try
 
 import altitude.core.Altitude
 import altitude.core.Const as C
@@ -33,12 +38,19 @@ object IntegrationTestUtil {
   def createFileStoreDir(testApp: Altitude): Unit = {
     val dataDir = new File(testApp.config.getString(C.Conf.FS_DATA_DIR))
 
-    if (dataDir.exists()) {
-      FileUtils.cleanDirectory(dataDir)
-    } else {
-      FileUtils.forceMkdir(dataDir)
-    }
+    if (dataDir.exists()) emptyDirectory(dataDir) else FileUtils.forceMkdir(dataDir)
   }
+
+  /**
+   * Deletes what is in the directory. A purge that the test before only queued may still be deleting files of it, and one that
+   * goes while the directory is read fails the read, so it starts over with what is left. Not for ever: a file that cannot be
+   * deleted fails the test.
+   */
+  @tailrec def emptyDirectory(directory: File, attempts: Int = 20): Unit =
+    Try(FileUtils.cleanDirectory(directory)) match {
+      case Failure(_: IOException) if attempts > 1 => emptyDirectory(directory, attempts - 1)
+      case emptied => emptied.get
+    }
 
   /** A file system resource as an import asset; the pipeline stages a copy, so the resource is never touched */
   def fileToImportAsset(file: File): ImportAsset =

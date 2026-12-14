@@ -82,6 +82,12 @@ object TestContext {
   /** A checksum of the stored form, 64 lowercase hex characters of random bytes, distinct for every call */
   def randomChecksum: String = HexFormat.of().formatHex(Random.nextBytes(32))
 
+  /**
+   * A file name no Search text of a test finds by chance. A search matches the start of each word of a name, and letters and
+   * digits in random order hold words: `x7oneK` has "one". This is one word, in one case, that starts as no word does.
+   */
+  def randomFileName: String = "qzx" + Util.randomStr(47).toLowerCase.filter(_.isLetter)
+
   /** A reproducible unit vector; two seeds give vectors about a cosine distance of 1 apart */
   def unitVector(seed: Int): Array[Float] = {
     val random = new Random(seed)
@@ -245,7 +251,7 @@ class TestContext(val testApp: Altitude) {
 
   def makeAsset(
       repository: Option[Repository] = None,
-      filename: String = Util.randomStr(50),
+      filename: String = TestContext.randomFileName,
       user: Option[User] = None,
       folder: Option[Folder] = None,
       userMetadata: UserMetadata = UserMetadata(),
@@ -308,7 +314,6 @@ class TestContext(val testApp: Altitude) {
 
     val asset = makeAsset(
       repository = Some(persistedRepository),
-      filename = Util.randomStr(50),
       user = user,
       folder = folder,
       userMetadata = metadata,
