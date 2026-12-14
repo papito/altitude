@@ -9,7 +9,7 @@
    `root` being the root folder), so no External folder is in it. It has two forms: of picked assets, whose IDs the page writes
    into the hidden assetIds from the Selection as the dialog opens, or, with `over`, of everything a search matches but its
    Exclusions. That one is the move's confirmation as well, so it states how many assets move and carries the search instead. They
-   are all of the results only where no External asset is among those, which the move leaves where they are.
+   are all of the results only where no External asset is among those, which the move leaves where they are: it says how many.
    Both submit to the same route, the folder as `targetId`, since `folderId` is a filter of the search. The search says by itself
    whether the Triaged folders are listed and whether a new folder is one, so only the form of picked assets carries the view and
    the triaged field.
@@ -129,14 +129,15 @@
       hx-json-enc>
   <div class="dialog-body">
     @if(isOfNone) {
-    <p>@Const.UI.NOTHING_TO_MOVE</p>
+    <p>@Const.UI.NOTHING_TO_MOVE @over.map(counted => BatchOp.externalStay(counted.external))</p>
     } else {
     @over.map(counted => includes.html.batch_assets(
       counted.count,
       one = html"<strong>1 asset</strong> of these results moves to the folder you choose.",
       many = html"${if (counted.external == 0) "All " else ""}<strong>${counted.count} assets</strong> of these results move to the folder you choose.",
       counted.search.filters,
-      counted.search.exceptIds))
+      counted.search.exceptIds,
+      external = counted.external))
     @if(over.isEmpty) {
     <input type="hidden" name="@Api.Field.ASSET_IDS" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
     @includes.html.view_field(fromTriage)

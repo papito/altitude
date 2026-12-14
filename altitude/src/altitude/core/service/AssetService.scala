@@ -327,10 +327,22 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     if asset.isExternal then app.service.externalFolder.openOriginal(asset.persistedId)
     else originalOf(asset).flatMap(file => AssetService.opened(FileChannel.open(file, StandardOpenOption.READ)))
 
-  /** What `read` makes of the asset's original, or `ORIGINAL_MISSING` when there is none that the server may read */
+  /**
+   * Whether the asset is an External one whose original cannot be read now, as while its drive is away
+   * (`ExternalFolderService.hasOriginal`). One the Library keeps is there.
+   */
+  def isOriginalUnavailable(asset: Asset): Boolean =
+    asset.isExternal && !app.service.externalFolder.hasOriginal(asset.persistedId)
+
+  /**
+   * What `read` makes of the asset's original. With none that the server may read it is `ORIGINAL_MISSING`, or for an External
+   * asset, whose may be back later, `ORIGINAL_UNAVAILABLE`.
+   */
   @throws[IllegalOperationException]
   def readOriginal[A](asset: Asset)(read: InputStream => A): A =
-    val original = openOriginal(asset).getOrElse(throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING))
+    val original = openOriginal(asset).getOrElse {
+      throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
+    }
     Using.resource(Channels.newInputStream(original))(read)
 
   /**

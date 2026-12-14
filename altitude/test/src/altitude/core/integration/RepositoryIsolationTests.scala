@@ -454,8 +454,9 @@ import altitude.core.util.Util
      *
      * From the first repository, the External folder service's read, edit, pause and resume of the second repository's are
      * `NotFoundException`, its DAO locks no row of it, and the list is empty. "Scan now" is not found either, and a scan finds no
-     * such External folder. The statements of a scan and of a refresh, given its ID and its file's path, read nothing of its
-     * memory and change no row. Every row of the second repository is as it was.
+     * such External folder. Nor are its overview, what its removal would take and a retry of its failed files. The statements of
+     * a scan and of a refresh, given its ID and its file's path, read nothing of its memory and change no row. Every row of the
+     * second repository is as it was.
      */
     val repos = twoRepositories()
     val id = idOf(repos, "external_folder")
@@ -478,6 +479,9 @@ import altitude.core.util.Util
     intercept[NotFoundException](externalFolders.pause(id))
     intercept[NotFoundException](externalFolders.resume(id))
     intercept[NotFoundException](externalFolders.remove(id))
+    intercept[NotFoundException](externalFolders.retryFailed(id))
+    intercept[NotFoundException](externalFolders.overview(id))
+    intercept[NotFoundException](externalFolders.workOf(id))
     externalFolders.finishRemovals()
     testApp.txManager.withTransaction(testApp.DAO.externalFolder.lock(id)) shouldBe None
     externalFolders.all() shouldBe empty
@@ -503,6 +507,9 @@ import altitude.core.util.Util
       files.relink(Seq(file.copy(assetId = None, state = ExternalFileState.Seen)))
       files.forget(Set(file.persistedId)) shouldBe 0
       files.rereadFreed(id) shouldBe 0
+      files.rereadFailed(id) shouldBe 0
+      files.countsOf(id).byState shouldBe empty
+      testApp.DAO.asset.getWork(Set(file.assetId.get)) shouldBe AssetWork(1, 0, 0, 0, 0)
       files.failed(id, file.relPath, file.sizeBytes, file.modifiedAt, maxAttempts = 1) shouldBe 0
       files.setState(id, file.relPath, file.sizeBytes, file.modifiedAt, ExternalFileState.Duplicate, checksum = None) shouldBe 0
       testApp.DAO.externalFolder.scanned(id, Util.utcNow, externalFolderOf(repos).path) shouldBe 0

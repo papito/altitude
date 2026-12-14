@@ -4,12 +4,13 @@
    box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
 
 /* The box is no taller than the window has room for, so the buttons stay in sight: the tree, which scrolls by itself, gives its
-   rows up first, and once it has none left to give the body scrolls between the title bar and the buttons */
-#modalContainer:has(#moveToFolder) {
+   rows up first, and once it has none left to give the body scrolls between the title bar and the buttons. That of an External
+   folder's dialogs is bounded so too (external_folder_dialog.css) */
+#modalContainer:has(#moveToFolder, .external-folder) {
     padding-bottom: var(--viewport-gap);
 }
 
-#modalContainer:has(#moveToFolder) .modal-box {
+#modalContainer:has(#moveToFolder, .external-folder) .modal-box {
     grid-template-rows: var(--modal-toolbar-height) minmax(0, 1fr);
     max-height: 100%;
 }

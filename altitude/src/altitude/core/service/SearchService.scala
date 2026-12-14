@@ -238,7 +238,7 @@ class SearchService(val app: Altitude):
         app.service.location.getLocationsByIds(locationIds.toSet).map(location => location.persistedId -> location).toMap
 
       val found = SearchFilterNames(
-        folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name))),
+        folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name), path.last.externalFolderId)),
         people = personIds.flatMap(people.get),
         locations = locationIds
           .flatMap(locations.get)

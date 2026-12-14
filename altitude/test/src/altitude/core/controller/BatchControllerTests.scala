@@ -494,7 +494,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of a move and of a recycle counts what it takes, and its submit says how many External assets stay") {
+  test("The dialog of a move and of a recycle says what it takes and how many External assets stay, as its submit does") {
 
     /**
      * Setup:
@@ -505,15 +505,16 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Each says that three assets are taken and that the 2 excluded stay, where the results hold five, and its action is of the
-     * three and not of all. Its submit says that it took three, and that it left two External assets. Those are as they were, and
-     * the three are in Summer, and then in the Trash.
+     * Each says that three assets are taken, that the 2 excluded stay and that the 2 in External folders do, where the results
+     * hold five, and its action is of the three and not of all. Its submit says that it took three, and that it left two External
+     * assets. Those are as they were, and the three are in Summer, and then in the Trash.
      *
      * Edge cases:
      *
-     * Over Archive alone each says that there is nothing to take, with no action, and leaves the results be as it closes, since
-     * they hold what is there; its submit takes none and says that three stay, which changes no row. Any other op counts the
-     * External assets with the rest: an add to an album is of all five.
+     * Where one External asset is left it says so of one, and where none is it says nothing of them. Over Archive alone each says
+     * that there is nothing to take and that the three stay, with no action, and leaves the results be as it closes, since they
+     * hold what is there; its submit takes none and says that three stay, which changes no row. Any other op counts the External
+     * assets with the rest and says nothing of them: an add to an album is of all five.
      */
     val library = testContext.persistRepository()
     login()
@@ -535,7 +536,8 @@ import altitude.core.util.TriageSubset
           response.statusCode shouldBe 200
           response.text()
         }
-        val stay = "The 2 you excluded stay as they are."
+        val external2 = "The 2 in External folders stay as they are."
+        val stay = s"The 2 you excluded stay as they are. $external2"
 
         plain(dialog(BatchOp.Move, search + toSummer)) shouldBe s"""3 assets move to folder "Summer". $stay Cancel Move 3"""
         val ownDialog = plain(dialog(BatchOp.Move, search))
@@ -544,7 +546,15 @@ import altitude.core.util.TriageSubset
         val recycling = plain(dialog(BatchOp.Recycle, search))
         recycling should startWith("3 assets go to the Trash.")
         recycling should endWith(s"$stay Cancel Recycle 3")
-        plain(dialog(BatchOp.AddToAlbum, search)) should startWith("All 5 assets of these results are added")
+        val adding = plain(dialog(BatchOp.AddToAlbum, search))
+        adding should startWith("All 5 assets of these results are added")
+        adding shouldNot include("External")
+
+        def but(assets: Asset*) = ofBrowse + (Api.Field.EXCEPT_IDS -> assets.map(_.persistedId).mkString(","))
+        plain(dialog(BatchOp.Recycle, but(external.take(2)*))) should endWith(
+          "The 2 you excluded stay as they are. The 1 in an External folder stays as it is. Cancel Recycle 4")
+        for (op <- List(BatchOp.Move, BatchOp.Recycle))
+          plain(dialog(op, but(external*))) shouldNot include("External")
 
         takenAndLeft(submit(host, BatchOp.Move, hiddenFieldsOf(dialog(BatchOp.Move, search + toSummer)).toMap)) shouldBe (3, 2)
         taken shouldBe 3
@@ -562,7 +572,7 @@ import altitude.core.util.TriageSubset
           )
         ) withClue(s"$op, $fields: ") {
           val empty = dialog(op, fields)
-          plain(empty) shouldBe nothing
+          plain(empty) shouldBe s"$nothing The 3 in External folders stay as they are."
           empty shouldNot include("<button")
           searchesAgain(empty) shouldBe false
           if (op == BatchOp.Recycle || fields.contains(Api.Field.TARGET_ID))

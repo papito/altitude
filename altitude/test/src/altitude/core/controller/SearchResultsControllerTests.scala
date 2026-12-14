@@ -9,7 +9,7 @@ import altitude.test.TestContext
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ empty, include, not, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ empty, have, include, not, should, shouldBe, startWith }
 
 import altitude.core.Api
 import altitude.core.App
@@ -115,9 +115,19 @@ import altitude.core.util.Util
 
   /**
    * A cell's folder path row as read from its markup: its tooltip, what is spoken after the icon's label, and its two visible
-   * parts
+   * parts. `eye` is what its icon says of an External folder, none for a folder of the Library's own.
    */
-  private case class PathRow(title: String, spoken: String, ancestors: String, name: String, isHidden: Boolean)
+  private case class PathRow(
+      title: String,
+      spoken: String,
+      ancestors: String,
+      name: String,
+      isHidden: Boolean,
+      eye: Option[Eye] = None)
+
+  /** What marks an External asset: the eye, slashed where its original cannot be read */
+  private enum Eye:
+    case Open, Slashed
 
   /** The row of an asset in no folder */
   private val noPath = PathRow("", "", "", "", isHidden = true)
@@ -142,7 +152,9 @@ import altitude.core.util.Util
     val row = divIn(cell, """<div class="folderPath"""")
     val fileName = divIn(cell, """<div class="fileName"""")
     cell.substring(cell.indexOf(fileName) + fileName.length).trim should startWith(row)
-    row should include("""<i class="fas fa-folder" aria-hidden="true"></i><span class="visually-hidden">Folder: """)
+    val Some(icon) = """<i class="fas fa-folder([^"]*)" aria-hidden="true"></i><span class="visually-hidden">([^<:]*): """.r
+      .findFirstMatchIn(row)
+      .map(found => (found.group(1), found.group(2))): @unchecked
 
     def textOf(part: String): String = {
       val text = s"""<span class="$part">([^<]*)</span>""".r.findAllMatchIn(row).map(_.group(1)).toList
@@ -155,13 +167,35 @@ import altitude.core.util.Util
       spoken = textOf("spoken"),
       ancestors = textOf("ancestors"),
       name = textOf("name"),
-      isHidden = opening.endsWith(" hidden>")
+      isHidden = opening.endsWith(" hidden>"),
+      eye = icon match {
+        case ("", "Folder") => None
+        case (" external-icon", "External folder") => Some(Eye.Open)
+        case (" external-icon unavailable", "External folder") => Some(Eye.Slashed)
+        case other => fail(s"The icon and its label are $other")
+      }
     )
   }
 
-  /** How many statements that read folder paths run while the block does, the server's requests included */
-  private def pathReadsDuring(block: => Unit): Int =
-    LoggedLine.tracedDuring(block).count(line => line.message.startsWith("SELECT SQL") && line.message.contains("path_of"))
+  /** The statements that read while the block runs, the server's requests included */
+  private def readsDuring(block: => Unit): List[String] =
+    LoggedLine.tracedDuring(block).map(_.message).filter(_.startsWith("SELECT SQL")).toList
+
+  /** How many of those read folder paths */
+  private def pathReadsDuring(block: => Unit): Int = readsDuring(block).count(_.contains("path_of"))
+
+  /** The badge on the thumbnail of a cell, none for one of the Library's own; what is spoken of it is told by its markup too */
+  private def badgeOf(cell: String): Option[Eye] =
+    if (!cell.contains("external-badge")) None
+    else {
+      val thumbnail = divIn(cell, """<div class="drag-drop"""")
+      val badge = divIn(thumbnail, """<div class="external-badge""")
+      badge should include(
+        """<span class="visually-hidden">External asset<span class="away">, original unavailable</span></span>""")
+      "external-badge( unavailable)?\"".r
+        .findFirstMatchIn(badge)
+        .map(found => if (found.group(1) == null) Eye.Open else Eye.Slashed)
+    }
 
   test("The cell of an External asset says that it is one, on a page scrolled to as on the first, and no other cell does") {
 
@@ -193,6 +227,225 @@ import altitude.core.util.Util
           val List(tag) = List(first, second).flatMap(page => s"<div ${cell(asset)}[^>]*>".r.findFirstIn(page)): @unchecked
           tag.contains("""data-is-external="true"""") shouldBe asset.isExternal
         }
+    }
+  }
+
+  test("The cell of an External asset has its badge and its folder's icon in all results, slashed where its original is away") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset of its own in the folder "Trips" and two External folders: "Archive" with an asset in "2026" and
+     * one in "2025" whose file a scan has missed, and "Drive", whose directory cannot be read, with one asset. All four are in an
+     * album and at a Location, and a named Person is on them. An Admin and a Guest are logged in.
+     *
+     * Assertions:
+     *
+     * Over Browse, flat and in each grouping, the album, the Person, the Location, a map area, as the map's crowded-pin panel
+     * asks for one, and each External folder, the cells of the External assets have the badge, and no other has. It is slashed on
+     * the one whose file is gone and on that of Drive. Their folder path rows have the External folder's icon, also where the
+     * folder is below its top one, and it is spoken of as an External folder. That is slashed for Drive alone, as the directory
+     * of Archive can be read. Only the cell whose file is gone says so, for the page to keep its badge slashed.
+     *
+     * Edge cases:
+     *
+     * The Guest sees the same, and neither is told a path on the server or why a directory cannot be read. Paused, Drive is not
+     * unavailable any more, and its cell is that of any External asset.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val own = testContext.insertAssetIn(testApp.service.folder.add("Trips"))
+    val (archive, drive) = (addExternalFolder("Archive"), addExternalFolder("Drive"))
+    val List(readable, gone) = List("2026", "2025").map(addExternalAsset(archive, _)): @unchecked
+    val away = addExternalAsset(drive)
+    val all = List(own, readable, gone, away)
+    val reason = "the directory is on a drive that nobody is told of"
+    testApp.txManager.withTransaction {
+      val goneFile = testContext.externalMemory(archive).find(_.assetId == gone.id).get
+      testApp.DAO.externalFile.wentAway(archive.persistedId, Set(goneFile.relPath), Util.utcNow) shouldBe 1
+      testApp.DAO.externalFolder.setStatusReason(drive.persistedId, drive.path, Some(reason)) shouldBe 1
+    }
+    val ids = all.map(_.persistedId).toSet
+    val album = testApp.service.album.addAssetsToNewAlbum("Best", ids)._1
+    val place = testApp.service.location.addLocation("Beach", 1, 2)
+    testApp.service.location.addAssets(place.persistedId, ids)
+    val ana = testApp.service.person.addPerson(Person(name = Some("Ana")))
+    for ((asset, n) <- all.zipWithIndex) testContext.addTestFace(ana, asset, TestContext.unitVector(n))
+
+    val S = Api.Field.Search
+    val views: List[(Map[String, String], List[Asset])] = List(
+      Map.empty -> all,
+      Map(S.GROUP_BY -> "dateTaken") -> all,
+      Map(S.GROUP_BY -> "location") -> all,
+      Map(S.ALBUM_ID -> album.persistedId) -> all,
+      Map(S.PERSON_ID -> ana.persistedId) -> all,
+      Map(S.LOCATION_ID -> place.persistedId) -> all,
+      Map(S.BBOX -> "0,0,10,10") -> all,
+      Map(S.FOLDER_ID -> archive.folderId) -> List(readable, gone),
+      Map(S.FOLDER_ID -> drive.folderId) -> List(away)
+    )
+    val badges = Map(own -> None, readable -> Some(Eye.Open), gone -> Some(Eye.Slashed), away -> Some(Eye.Slashed))
+    val rows = Map(
+      own -> pathRow("Trips"),
+      readable -> pathRow("Archive", "2026").copy(eye = Some(Eye.Open)),
+      gone -> pathRow("Archive", "2025").copy(eye = Some(Eye.Open)),
+      away -> pathRow("Drive").copy(eye = Some(Eye.Slashed))
+    )
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+        for ((cookies, who) <- List(testContext.cookies -> "Admin", guest -> "Guest"); (params, found) <- views)
+          withClue(s"$who, $params: ") {
+            val page = requests.get(s"$host/htmx/search/r/$repoId", params = params, cookies = cookies).text()
+            cellIds(page) should have size found.size
+            for (asset <- found) withClue(s"${asset.fileName} of ${rows(asset).title}: ") {
+              val List(cell) = cellsOf(List(page), asset): @unchecked
+              badgeOf(cell) shouldBe badges(asset)
+              pathRowOf(cell) shouldBe rows(asset)
+              cell.contains("""data-is-original-gone="true"""") shouldBe (asset == gone)
+            }
+            for (secret <- List(archive.path, drive.path, reason)) (page should not).include(secret)
+          }
+
+        testApp.service.externalFolder.pause(drive.persistedId)
+        val List(paused) = cellsOf(List(htmlSearch(host, repoId, Map.empty).text()), away): @unchecked
+        (badgeOf(paused), pathRowOf(paused).eye) shouldBe (Some(Eye.Open), Some(Eye.Open))
+    }
+  }
+
+  /**
+   * The folder icons of results beside those of their cells: what each has beside a folder's glyph, and whether an External
+   * folder's label follows it, whose second part is heard where the icon is slashed
+   */
+  private def folderIconsOf(page: String): List[(String, Boolean)] = {
+    val label = """<span class="visually-hidden">External folder<span class="away">, unavailable</span>: </span>"""
+    val icon = """<i class="fas fa-folder([^"]*)" aria-hidden="true"></i>""".r
+    val aboveCells = page.replaceAll("(?s)<div class=\"folderPath\".*?</div>", "")
+    icon.findAllMatchIn(aboveCells).map(found => (found.group(1).trim, found.after.toString.startsWith(label))).toList
+  }
+
+  test("The title of an External folder's results has its icon, as does its filter chip, slashed while it is unavailable") {
+
+    /**
+     * Setup:
+     *
+     * A Library with the folder "Trips" and two External folders with an asset each: "Archive", in its folder "2026", and
+     * "Drive", whose directory cannot be read. An Admin and a Guest are logged in.
+     *
+     * Assertions:
+     *
+     * The results of Archive, and those of its folder 2026, are under the icon of an External folder, which a screen reader hears
+     * of. Drive's is slashed, and that is heard of too. Trips has a plain folder's. Within a date range each has the icon on the
+     * filter chip of the folder. Where the results are empty, the icon there is the same.
+     *
+     * Edge cases:
+     *
+     * The Guest sees the same, and is told no path on the server nor why a directory cannot be read. Paused, Drive is not
+     * unavailable any more. The map layout has the title's icon as the grid has.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    testContext.insertAssetIn(trips): Unit
+    val (archive, drive) = (addExternalFolder("Archive"), addExternalFolder("Drive"))
+    val inArchive = addExternalAsset(archive, "2026")
+    addExternalAsset(drive): Unit
+    val reason = "the directory is on a drive that nobody is told of"
+    testApp.txManager.withTransaction {
+      testApp.DAO.externalFolder.setStatusReason(drive.persistedId, drive.path, Some(reason)) shouldBe 1
+    }
+
+    val S = Api.Field.Search
+    val (mark, slashed) = ("external-icon", "external-icon unavailable")
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+        for (
+          (cookies, isGuest) <- List(testContext.cookies -> false, guest -> true);
+          (folderId, eye) <- List(
+            archive.folderId -> Some(mark),
+            inArchive.folderId -> Some(mark),
+            drive.folderId -> Some(slashed),
+            trips.persistedId -> None)
+        ) withClue(s"${if (isGuest) "Guest" else "Admin"}, $folderId: ") {
+          // The icons over the folder's results, narrowed by the parameters too
+          def icons(params: (String, String)*): List[String] = {
+            val page =
+              requests
+                .get(s"$host/htmx/search/r/$repoId", params = Map(S.FOLDER_ID -> folderId) ++ params, cookies = cookies)
+                .text()
+            for (secret <- List(archive.path, drive.path, reason)) (page should not).include(secret)
+            folderIconsOf(page).map((classes, isLabelled) => s"$classes${if (isLabelled) ", labelled" else ""}")
+          }
+          val title = "kind-icon" + eye.fold("")(classes => s" $classes, labelled")
+          icons() shouldBe List(title)
+          icons(S.LAYOUT -> "map") shouldBe List(title)
+          icons(S.IMPORTED_FROM -> "2020-01-01") shouldBe List(eye.fold("")(classes => s"$classes, labelled"))
+          if (!isGuest)
+            icons(S.VIEW -> Const.Search.View.TRIAGE) shouldBe
+              List(title, eye.fold("")(classes => s"$classes, labelled"))
+        }
+
+        testApp.service.externalFolder.pause(drive.persistedId)
+        folderIconsOf(htmlSearch(host, repoId, Map(S.FOLDER_ID -> drive.folderId)).text()) shouldBe
+          List((s"kind-icon $mark", true))
+    }
+  }
+
+  test("Which originals of a page's External assets are away is read in one statement, and in none with no External asset") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an asset of its own in the folder "Trips", and two External folders with five and two
+     * assets, the second of which cannot be read. Pages of one to seven assets by the time of their import, the newest first, so
+     * that the asset of the Library's own comes last, on a page by itself.
+     *
+     * Assertions:
+     *
+     * A page of one External asset and one of all seven take as many statements each. One of these asks which originals are away.
+     * A page scrolled to takes one for it too. The page of the Library's own asset alone asks nothing of it, and takes one
+     * statement fewer than a page that does.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    val own = testContext.insertAssetIn(testApp.service.folder.add("Trips"))
+    val (archive, drive) = (addExternalFolder("Archive"), addExternalFolder("Drive"))
+    addExternalAssets(archive, 5)
+    addExternalAssets(drive, 2)
+    testApp.txManager.withTransaction {
+      testApp.DAO.externalFolder.setStatusReason(drive.persistedId, drive.path, Some("away")) shouldBe 1
+    }
+
+    withServer(App) {
+      host =>
+        // The page, how many statements it read by, and how many of them asked of the External folders' files
+        def read(params: (String, String)*): (String, Int, Int) = {
+          var page = ""
+          val reads = readsDuring { page = htmlSearch(host, repoId, Map("sort" -> "created_at1") ++ params).text() }
+          (page, reads.size, reads.count(_.contains("external_file")))
+        }
+        // The first request of a server reads what later ones have in memory
+        read("rpp" -> "1"): Unit
+
+        val (one, ofOne, asked) = read("rpp" -> "1")
+        val (seven, ofSeven, askedOfSeven) = read("rpp" -> "7")
+        (cellIds(one).size, cellIds(seven).size) shouldBe (1, 7)
+        (seven should not).include(own.persistedId)
+        (asked, askedOfSeven) shouldBe (1, 1)
+        ofOne shouldBe ofSeven
+
+        def after(page: String, rpp: Int) =
+          read("rpp" -> s"$rpp", "isContinuousScroll" -> "true", "after" -> cursorOf(page).head)
+        val (_, ofContinued, askedOfContinued) = after(one, rpp = 6)
+        askedOfContinued shouldBe 1
+        val (last, ofLast, askedOfLast) = after(seven, rpp = 6)
+        cellIds(last) shouldBe List(own.persistedId)
+        (ofLast, askedOfLast) shouldBe (ofContinued - 1, 0)
     }
   }
 

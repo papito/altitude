@@ -3,7 +3,7 @@
  * while its dialog is still in the DOM, and settled at `htmx:after:request` even when the dialog has
  * since closed or been replaced: the success event always fires, its declared detail merged with the
  * server's `App-Success-Detail` header, but only the still active initiating dialog is closed or has
- * its form replaced by the response. While it is out the fragment is `aria-busy`, which shows the general
+ * its form replaced by the response, which a refusal does and a success that has more to say. While it is out the fragment is `aria-busy`, which shows the general
  * modal's spinner after a second (`core.css`).
  */
 import { Const } from "../constants.js"
@@ -14,10 +14,11 @@ import {
     isRequestSuccessful,
 } from "../common/htmx-events.js"
 import { reportRequestFailure } from "../common/request-failure.js"
+import { isStrayPress } from "../common/stray-press.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { parseFragmentDetail, readSuccessEvent } from "./helpers.js"
 
-// fragment kind -> `createHandle(fragmentEl)` returning that dialog's `{ isActive, close }`
+// fragment kind -> `createHandle(fragmentEl)` returning that dialog's `{ isActive, shownAt, close }`
 const dialogKinds = new Map()
 
 // htmx request context -> operation captured when the request was issued
@@ -30,8 +31,9 @@ export function registerDialogKind(fragmentName, { createHandle }) {
 /**
  * `htmx:before:request` hook: captures an operation issued from a dialog fragment, or drops the
  * request when that fragment already has one pending, or is of a dialog that has closed: the browser
- * draws it a moment longer, and a press that lands then would confirm what the close took back.
- * Returns whether it came from a dialog.
+ * draws it a moment longer, and a press that lands then would confirm what the close took back. Nor is
+ * one sent by a press that was not made for the dialog (`common/stray-press.js`), so that no dialog
+ * deletes anything on the double click that opened it. Returns whether it came from a dialog.
  *
  * A second request from the same element gets here only once the first has settled, since htmx queues it
  * behind that one (its default `hx-sync`). It is dropped if the first closed the dialog, and after a
@@ -56,6 +58,12 @@ export function trackDialogOperationRequest(event) {
 
     if (!dialog.isActive()) {
         console.debug("Dropping a submission of a dialog that has closed")
+        event.preventDefault()
+        return true
+    }
+
+    if (isStrayPress(ctx.sourceEvent, dialog.shownAt)) {
+        console.debug("Dropping a submission by a press not made for it")
         event.preventDefault()
         return true
     }
@@ -110,9 +118,15 @@ export function settleDialogOperation(event, { dispatch }) {
         return true
     }
 
-    // A response retargeted at the submitting form is a validation failure, not a completed
-    // operation: it swaps into the active dialog, or is reported and dropped.
-    if (getResponseRetarget(event)) {
+    const successDetail = getResponseHeader(
+        event,
+        Const.http.successDetailHeader,
+    )
+    const isRetargeted = Boolean(getResponseRetarget(event))
+
+    // A response retargeted at the submitting form with no success detail is a validation failure,
+    // not a completed operation: it swaps into the active dialog, or is reported and dropped.
+    if (isRetargeted && !successDetail) {
         if (!stillActive) {
             event.preventDefault()
             showWarningSnackBar(
@@ -126,10 +140,17 @@ export function settleDialogOperation(event, { dispatch }) {
     if (operation.successEvent) {
         dispatch(operation.successEvent.name, {
             ...operation.successEvent.detail,
-            ...parseFragmentDetail(
-                getResponseHeader(event, Const.http.successDetailHeader),
-            ),
+            ...parseFragmentDetail(successDetail),
         })
+    }
+
+    // With the detail it is one that was carried out and has more to say (`dialogOutcomeResponse`): it
+    // takes the form's place in the dialog, which stays open
+    if (isRetargeted) {
+        if (!stillActive) {
+            event.preventDefault()
+        }
+        return true
     }
 
     if (stillActive) {

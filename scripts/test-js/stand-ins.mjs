@@ -91,8 +91,29 @@ export class StandInElement extends EventTarget {
     attributes = new Map()
     children = []
     style = { setProperty() {} }
-    classList = { add() {}, remove() {}, toggle() {} }
+    className = ""
     disabled = false
+
+    // Over `className`, as the page's is
+    classList = {
+        contains: (name) => this.className.split(" ").includes(name),
+        add: (...names) => {
+            for (const name of names) {
+                if (!this.classList.contains(name)) {
+                    this.className = `${this.className} ${name}`.trim()
+                }
+            }
+        },
+        remove: (...names) => {
+            this.className = this.className
+                .split(" ")
+                .filter((name) => !names.includes(name))
+                .join(" ")
+        },
+        toggle: (name, isOn = !this.classList.contains(name)) => {
+            this.classList[isOn ? "add" : "remove"](name)
+        },
+    }
 
     // The page's attributes are written by name, or as `dataset` has them
     dataset = new Proxy(this.attributes, {

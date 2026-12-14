@@ -1,6 +1,7 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.AccountType
 @import altitude.core.models.Stats
 
 @* `current` is the nav entry of the view shown (a `Const.NavEntry` key) *@
@@ -25,9 +26,9 @@
     <script src="/static/js/lib/json-enc.js" defer></script>
   </head>
 
-  @* The Permissions the account holds in this Library, and whether it may recycle what this view shows, so the controls
-     the scripts build or bind follow them as the templates' do *@
-  <body class="index" data-app-permissions="@{RequestContext.permissions.value.toList.mkString(" ")}"@if(RequestContext.recyclesIn(current)) { data-app-recycles}>
+  @* The Permissions the account holds in this Library, whether it may recycle what this view shows, and whether it is an
+     Admin's, so the controls the scripts build or bind follow them as the templates' do *@
+  <body class="index" data-app-permissions="@{RequestContext.permissions.value.toList.mkString(" ")}"@if(RequestContext.recyclesIn(current)) { data-app-recycles}@if(RequestContext.getAccount.accountType == AccountType.Admin) { data-app-admin}>
     <nav>
       @includes.html.nav(stats = stats, current = current)
     </nav>

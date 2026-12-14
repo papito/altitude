@@ -163,6 +163,63 @@ import altitude.core.service.scan.ScanRounds
     rounds.scan("first")(Future.successful(3)).get.value shouldBe Some(Success(3))
   }
 
+  test("What waits for the scan of an ID is done once that has ended, once, and at once where none runs") {
+
+    /**
+     * Setup:
+     *
+     * Scans of two IDs, each held open by a promise, and work that waits for the first: twice, as two ask for it, and the second
+     * time it starts a scan of the ID itself.
+     *
+     * Assertions:
+     *
+     * Nothing of it is done while the first scan runs, also as the second one ends. Once the first ends, the work that was given
+     * last is done alone, with the ID free for its scan. What is given while nothing runs is done at once. It waits for what is
+     * done in the place of a scan as for a scan, also where that fails.
+     *
+     * Edge cases:
+     *
+     * Once the rounds are stopped nothing is done that waited, nor anything that is given then.
+     */
+    val rounds = scanRounds()
+    val (first, second) = (Promise[Int](), Promise[Int]())
+    val done = mutable.ListBuffer[String]()
+    rounds.scan("first")(first.future) should not be empty
+    rounds.scan("second")(second.future) should not be empty
+
+    rounds.afterScan("first")(done += "the one that was asked for first")
+    val next = Promise[Int]()
+    rounds.afterScan("first") {
+      rounds.scan("first")(next.future) should not be empty
+      done += "a scan"
+    }
+    second.success(2)
+    done shouldBe empty
+    first.failure(new IllegalStateException("A scan that fails"))
+    done.toList shouldBe List("a scan")
+    rounds.scanning.contains("first") shouldBe true
+    next.success(1)
+    done.toList shouldBe List("a scan")
+
+    rounds.afterScan("first")(done += "at once")
+    done.toList shouldBe List("a scan", "at once")
+
+    intercept[IllegalStateException](rounds.inPlaceOfScan("first") {
+      rounds.afterScan("first")(done += "after it")
+      done.toList shouldBe List("a scan", "at once")
+      throw new IllegalStateException("Work that fails")
+    })
+    done.toList shouldBe List("a scan", "at once", "after it")
+
+    val last = Promise[Int]()
+    rounds.scan("first")(last.future) should not be empty
+    rounds.afterScan("first")(done += "never")
+    rounds.stop()
+    last.success(1)
+    rounds.afterScan("first")(done += "never")
+    done should have size 3
+  }
+
   test("Two features' rounds run side by side, and one is stopped without the other") {
 
     /**

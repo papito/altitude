@@ -1,7 +1,7 @@
 /**
  * The folder path rows of the grid's cells (`js/search-results/folder-paths.js`) after a move of assets
- * (`js/assets/asset-actions.js`) and after a change of the folders, by the trees the explorer reads
- * (`js/common/folder-tree.js`). The modules are the page's own, with Alpine's own stores, on stand-ins for the cells
+ * (`js/assets/asset-actions.js`) and after a change of the folders, and the eyes of the External assets' cells after a change of
+ * their External folder's state, by the trees the explorer reads (`js/common/folder-tree.js`). The modules are the page's own, with Alpine's own stores, on stand-ins for the cells
  * and the explorer's elements. Every read of the tree waits until the test answers it, so a test says in which order
  * answers come. Run by `make test-js`.
  */
@@ -19,6 +19,8 @@ let reads = []
 let asked = 0
 /** The assets whose rows were written to, once for each write */
 let written = []
+/** The icons that say which folder the results are of, where that is in an External folder: see `scopeIcon` */
+let scopeIcons = []
 /** The External assets, of which the server moves none */
 let external = []
 
@@ -30,6 +32,7 @@ standInForBrowser({
         createElement: () => new StandInElement(),
         getElementById: elementOf,
         querySelectorAll(selector) {
+            if (selector.includes("#emptyResults")) return scopeIcons
             const [isThumbnail, assetId] =
                 selector.match(/^#assets .*\[data-asset-id(?:="(.+)")?]$/) ?? []
             return isThumbnail
@@ -60,6 +63,8 @@ standInForBrowser({
         }),
     },
 })
+// A User's page: the menu of an External folder's row has none of an Admin's actions
+document.body.hasAttribute = () => false
 globalThis.htmx = {
     process() {},
     find: (selector) => elementOf(selector.slice(1)),
@@ -106,6 +111,16 @@ const family = folder("Family", folder("2024", lisbon))
 const trips = folder("Trips")
 const TREE = treeOf(family, trips)
 
+/** An External folder of the tree, which says on its top row alone what it is doing */
+const externalFolder = (name, externalFolderStatus, ...children) => {
+    const within = (one) => ({
+        ...one,
+        externalFolderId: `external-${name}`,
+        children: one.children.map(within),
+    })
+    return { ...within(folder(name, ...children)), externalFolderStatus }
+}
+
 /** A cell of the asset with the row the server rendered: the path's names, none for an asset in no folder or at the top level */
 function cell(assetId, folderId, ...path) {
     const ancestors = path.slice(0, -1).join(" › ")
@@ -132,9 +147,13 @@ function cell(assetId, folderId, ...path) {
     const cellEl = {
         dataset: { folderId },
         classList,
+        // A cell of the Library's own asset has no eye to write to
         querySelector: (selector) => {
-            assert.match(selector, /\.folderPath$/)
-            return rowEl
+            const el = selector.endsWith(".folderPath")
+                ? rowEl
+                : cellEl.eyes?.[selector]
+            assert.ok(el, `${assetId} has no ${selector}`)
+            return el
         },
         thumbnailEl: {
             dataset: { assetId },
@@ -145,6 +164,54 @@ function cell(assetId, folderId, ...path) {
     }
     return cellEl
 }
+
+/** The cell of an External asset, whose eyes the server rendered slashed where its folder `isAway` or its own file `isGone` */
+function externalCell(
+    { isAway = false, isGone = false },
+    assetId,
+    folderId,
+    ...path
+) {
+    const eye = (isSlashed) => {
+        const el = { isSlashed }
+        el.classList = {
+            toggle(name, to) {
+                assert.equal(name, "unavailable")
+                el.isSlashed = to
+            },
+        }
+        return el
+    }
+    const cellEl = cell(assetId, folderId, ...path)
+    cellEl.dataset.isExternal = "true"
+    if (isGone) cellEl.dataset.isOriginalGone = "true"
+    cellEl.eyes = {
+        ".external-badge": eye(isAway || isGone),
+        ".folderPath > .external-icon": eye(isAway),
+    }
+    return cellEl
+}
+
+/** Such an icon over results of the folder, with its eye as the server rendered it */
+function scopeIcon(folderId, { isSlashed = false } = {}) {
+    const el = {
+        isSlashed,
+        closest: () => ({ dataset: { resultsFolderId: folderId } }),
+        classList: {
+            toggle(name, to) {
+                assert.equal(name, "unavailable")
+                el.isSlashed = to
+            },
+        },
+    }
+    return el
+}
+
+/** Which eyes of each External cell are slashed, in grid order: that of its badge and that of its path row's icon */
+const slashed = () =>
+    cells
+        .filter(({ eyes }) => eyes)
+        .map(({ eyes }) => Object.values(eyes).map((el) => el.isSlashed))
 
 /** A cell's row as it is now: its title, what is spoken, its two visible parts, and whether it is hidden */
 const rowOf = ({ rowEl }) => ({
@@ -208,6 +275,7 @@ beforeEach(async () => {
     Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
     listEl = null
+    scopeIcons = []
     cells = []
     asked = 0
     written = []
@@ -303,6 +371,117 @@ test("An External asset dropped with others, which stays where it is, keeps its 
         ["trips", "2024"],
     )
     assert.deepEqual(paths(), ["Trips", "Family › 2024"])
+})
+
+for (const tab of ["the folders tab", "another explorer tab"]) {
+    test(`With ${tab} on show, the eyes of every cell below an External folder are slashed once it is unavailable, and open again once it is back`, async () => {
+        const drive = (status) =>
+            treeOf(
+                externalFolder("Drive", status, folder("Harbour")),
+                externalFolder("Family", "available"),
+                trips,
+            )
+        if (tab === "the folders tab") await showFolders(drive("available"))
+        cells = [
+            externalCell({}, "A", "drive", "Drive"),
+            externalCell({}, "B", "harbour", "Drive", "Harbour"),
+            externalCell({}, "C", "family", "Family"),
+            cell("D", "trips", "Trips"),
+        ]
+        const open = [false, false]
+        const away = [true, true]
+
+        for (const [status, below] of [
+            ["scanning", open],
+            ["unavailable", away],
+            ["paused", open],
+            ["unavailable", away],
+            ["on_hold", open],
+            ["available", open],
+        ]) {
+            refreshFolderCounts("library")
+            await answer(drive(status))
+            assert.deepEqual(slashed(), [below, below, open], status)
+        }
+        // Every path was right all along
+        assert.deepEqual(written, [])
+    })
+}
+
+test("The icon of the folder that the results are of follows its External folder, also below the top one, and keeps its eye without it", async () => {
+    for (const folderId of ["drive", "harbour"]) {
+        const [title, empty] = [scopeIcon(folderId), scopeIcon(folderId)]
+        scopeIcons = [title, empty]
+        for (const status of ["unavailable", "available", "unavailable"]) {
+            refreshFolderCounts("library")
+            await answer(
+                treeOf(externalFolder("Drive", status, folder("Harbour"))),
+            )
+            const isAway = status === "unavailable"
+            assert.deepEqual(
+                [title.isSlashed, empty.isSlashed],
+                [isAway, isAway],
+            )
+        }
+        refreshFolderCounts("library")
+        await answer(TREE)
+        assert.equal(title.isSlashed, true)
+    }
+})
+
+test("The badge of an External asset whose own file is gone stays slashed whatever its folder does, and its folder's icon does not", async () => {
+    cells = [externalCell({ isGone: true }, "A", "drive", "Drive")]
+
+    for (const [status, eyes] of [
+        ["available", [true, false]],
+        ["unavailable", [true, true]],
+        ["available", [true, false]],
+    ]) {
+        refreshFolderCounts("library")
+        await answer(treeOf(externalFolder("Drive", status)))
+        assert.deepEqual(slashed(), [eyes], status)
+    }
+})
+
+test("The tree is read again for the cells with another explorer tab on show, once the folders tab has followed it", async (t) => {
+    const drive = (status) => treeOf(externalFolder("Drive", status))
+    // The tests before left a read due by the clock, which ends with their External folder
+    refreshFolderCounts("library")
+    await answer(TREE)
+    cells = [externalCell({}, "A", "drive", "Drive")]
+    t.mock.timers.enable({ apis: ["setTimeout"] })
+    const answerNow = async (tree) => {
+        reads.shift().resolve(tree)
+        await new Promise(setImmediate)
+    }
+
+    listEl = new StandInElement()
+    listEl.id = "rootFolderList"
+    reloadFolderTree("library")
+    await answerNow(drive("available"))
+
+    listEl = null
+    refreshFolderCounts("library")
+    await answerNow(drive("available"))
+    const askedBefore = asked
+
+    t.mock.timers.tick(60_000)
+    assert.equal(asked, askedBefore + 1)
+    await answerNow(drive("unavailable"))
+    assert.deepEqual(slashed(), [[true, true]])
+
+    // With no External folder left there is nothing to follow
+    t.mock.timers.tick(60_000)
+    await answerNow(TREE)
+    t.mock.timers.tick(600_000)
+    assert.equal(asked, askedBefore + 2)
+})
+
+test("The cells of an External folder that the tree leaves out keep their eyes", async () => {
+    cells = [externalCell({ isAway: true }, "A", "drive", "Drive")]
+    refreshFolderCounts("library")
+    await answer(TREE)
+    assert.deepEqual(slashed(), [[true, true]])
 })
 
 test("A move that took no asset leaves the cells in their folder", async () => {

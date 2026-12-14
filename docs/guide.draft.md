@@ -54,6 +54,35 @@ Good to know:
 - A file you already have is not added twice. The history marks it "already in the Library".
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
 
+### Photos that stay where they are
+
+Photos on a drive of the server, such as a NAS, need not be copied. An Admin can show a whole directory as an **External
+folder**:
+
+1. In Browse, under **Folders**, press **Add External folder**.
+2. Enter the path of the directory on the server. The name is filled in for you; change it if you like.
+3. Press **Save**. The folder fills as Altitude reads the files. An eye on its icon tells it from the others.
+
+Altitude only reads these files. It never changes, moves or deletes one, so you cannot move or recycle them here either. You
+can put them in albums, name the people and edit them as any other photo. If you move or recycle a mix of photos, the ones from
+the drive stay where they are, and Altitude tells you how many.
+
+Each of these photos has the same eye in its corner, wherever you see it. The eye is crossed out while Altitude cannot get at
+the file.
+
+- Altitude looks at the directory every few minutes. To have it look at once, an Admin opens the **⋯** menu of the folder and
+  chooses **Scan now**.
+- Move or rename files on the drive as you like. Altitude follows them.
+- A photo whose file you delete on the drive leaves the Library after a while, for good, with its place in albums and its
+  edits.
+- "(unavailable)" after the name means that the directory cannot be read, as when a drive is unplugged. Nothing is lost: plug it
+  in again. Meanwhile you still see the photos, smaller, with a note that the original is unavailable. You cannot edit one
+  then, or play a video. Once the drive is back, open the photo again.
+- "(on hold)" means that many files are gone at once, or that Altitude cannot tell whether they are gone. It removes nothing
+  until an Admin says so. They choose **External folder…** in the **⋯** menu to see which files, and why.
+- **Delete…** in the same menu takes the folder and its photos out of the Library, and leaves the files on the drive. It is an
+  Admin's too: for anybody else the menu has only **Search here**.
+
 ## 3. Sort new arrivals in Triage
 
 Triage holds the photos you have imported and not yet sorted. Think of it as the desk where new photos sit until you

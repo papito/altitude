@@ -62,8 +62,13 @@ class ExternalScan(
    * Edits that wait for an original are rendered where it is there. What is gone is judged once the last file is handed over
    * ([[ExternalRemovals.conclude]]), so after every file was read that could be it. The assets whose originals were rewritten are
    * handed to the refresh queue last, as the judgment says which ([[ExternalRefreshes.offerAll]]).
+   *
+   * Where a scan of it runs already, this one does not start, and `whereOneRuns` is done.
    */
-  def scan(id: String, pipeline: ImportPipelineService = app.service.importPipeline): Future[ScanResult] =
+  def scan(
+      id: String,
+      pipeline: ImportPipelineService = app.service.importPipeline,
+      whereOneRuns: => Unit = ()): Future[ScanResult] =
     val repository = RequestContext.getRepository
     val started = rounds.scan(id) {
       Future(runs.begin(repository, id, pipeline)).flatMap {
@@ -79,9 +84,11 @@ class ExternalScan(
       }
     }
 
-    started.fold(Future.successful(ScanResult.NotStarted)) {
-      _.andThen { case Failure(e) => logger.error(s"The scan of External folder [$id] failed", e) }
-    }
+    started match
+      case Some(result) => result.andThen { case Failure(e) => logger.error(s"The scan of External folder [$id] failed", e) }
+      case None =>
+        whereOneRuns
+        Future.successful(ScanResult.NotStarted)
 
   /**
    * Describes one file where it is, as the External folder's owner, and adds it to the scan's Import. The scan ends if the server

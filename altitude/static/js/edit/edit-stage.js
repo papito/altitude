@@ -6,6 +6,10 @@
  * (a render pending or failed, and every asset while the Edit panel is open). A canvas that cannot
  * draw falls back to the original, and a Display image that does not load to the canvas.
  *
+ * The original of an External asset can be away. The asset then comes so (`isOriginalAway`), or the stage finds out as the
+ * original does not load. Whatever needs the original is then its Preview in the `<img>`, under a notice. The Display image is
+ * the store's, and is shown all the same.
+ *
  * Every presentation has a token, so one overtaken by a later one changes nothing.
  */
 import { Alpine } from "../lib/alpine.esm.min.js"
@@ -15,7 +19,7 @@ import {
     ModalHost,
     setAssetDetailSize,
 } from "../common/modal.js"
-import { displayUrl } from "../common/content-urls.js"
+import { displayUrl, isOriginalGone } from "../common/content-urls.js"
 import { setMediaSrcAndWait } from "../search-results/detail-navigator.js"
 import { editedSize, frameSize, outputSize } from "./geometry.js"
 import { isIdentity, normalize } from "./recipe.js"
@@ -24,14 +28,19 @@ import { createRenderer, decodeUpright } from "./renderer.js"
 const ORIENTATION_REFUSAL =
     "This browser turns this photo otherwise than the server, so it cannot draw its Edit"
 
+// In the server's words (`Const.Msg.Err.ORIGINAL_UNAVAILABLE`), for an original that went since the asset was read
+const GONE_REFUSAL = "The original of this asset is unavailable"
+
 const CANVAS_ID = "editCanvas"
 const STAGE_ID = "imageDetailStage"
+const NOTICE_ID = "originalUnavailable"
 const RESIZE_SETTLE_MS = 150
 
 export const Source = Object.freeze({
     original: "original",
     display: "display",
     canvas: "canvas",
+    preview: "preview",
 })
 
 /** An asset's Edit from its JSON (`EditController.stateJson`); null for an asset never edited */
@@ -59,6 +68,23 @@ export function hasDisplayImage(edit) {
         edit.renderedVersion === edit.editVersion &&
         edit.rev > 0
     )
+}
+
+/**
+ * Whether the picture in a Preview is taller than wide: a Preview is square, and the picture leaves it transparent at its sides or
+ * above and below. Null where neither is, or the picture is transparent at its edges itself
+ */
+function isTallInPreview(img) {
+    const { naturalWidth: side } = img
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = side
+    const pixels = canvas.getContext("2d")
+    pixels.drawImage(img, 0, 0)
+    const isClear = (x, y) => pixels.getImageData(x, y, 1, 1).data[3] === 0
+    const middle = Math.floor(side / 2)
+    const [atTheSide, atTheTop] = [isClear(0, middle), isClear(middle, 0)]
+
+    return atTheSide === atTheTop ? null : atTheSide
 }
 
 /** The region of the upright original the canvas shows: the crop, or the whole warped frame for the Crop tool */
@@ -140,9 +166,10 @@ export function createEditStage({ context, detailPanel }) {
     }
 
     /**
-     * Shows a still image. Stepping to another asset, or to new content of the same one, releases the
-     * Show original toggle and drops the last decoded original. Resolves, once the latest presentation
-     * settles, to whether the asset is still the one shown; rejects when not even the original loads.
+     * Shows a still image, or the Preview of a Video whose original is away. Stepping to another asset, or to new content of the
+     * same one, releases the Show original toggle and drops the last decoded original. `previewUrl` is the original's Preview,
+     * given for an External asset alone. Resolves, once the latest presentation settles, to whether the asset is still the one
+     * shown; rejects when not even the original loads, though it is there, or its Preview does not.
      */
     function showImage({
         assetId,
@@ -151,6 +178,8 @@ export function createEditStage({ context, detailPanel }) {
         width,
         height,
         url,
+        previewUrl = null,
+        isOriginalAway = false,
         isCurrent,
     }) {
         if (subject?.url !== url) {
@@ -160,7 +189,17 @@ export function createEditStage({ context, detailPanel }) {
             drawFailure = null
             dropDecoded()
         }
-        subject = { assetId, edit, editable, width, height, url, isCurrent }
+        subject = {
+            assetId,
+            edit,
+            editable,
+            width,
+            height,
+            url,
+            previewUrl,
+            isOriginalAway,
+            isCurrent,
+        }
         present()
         return settled(isCurrent)
     }
@@ -211,7 +250,12 @@ export function createEditStage({ context, detailPanel }) {
     }
 
     function sourceNow() {
-        const { edit } = subject
+        const { edit, isOriginalAway } = subject
+        if (isOriginalAway) {
+            return hasDisplayImage(edit) && !showsOriginal()
+                ? Source.display
+                : Source.preview
+        }
         if (live || editing) {
             return showsOriginal() && isEdited(edit)
                 ? Source.original
@@ -304,7 +348,7 @@ export function createEditStage({ context, detailPanel }) {
                     "The Display image did not load; the Edit is drawn from the original",
                     error,
                 )
-                source = Source.canvas
+                source = subject.isOriginalAway ? Source.preview : Source.canvas
             }
         }
         if (source === Source.canvas && current()) {
@@ -326,11 +370,21 @@ export function createEditStage({ context, detailPanel }) {
             try {
                 result = await showInImg(subject.url, current, storedUpright())
             } catch (error) {
+                const isGone =
+                    subject?.previewUrl && (await isOriginalGone(subject.url))
                 if (!current()) {
                     return false
                 }
-                throw error
+                if (!isGone) {
+                    throw error
+                }
+                // Known from here on, until Asset detail opens or comes back to the asset
+                subject.isOriginalAway = true
+                source = Source.preview
             }
+        }
+        if (source === Source.preview && current()) {
+            result = await showPreview(current)
         }
 
         if (!result || !current()) {
@@ -340,7 +394,7 @@ export function createEditStage({ context, detailPanel }) {
         // The Display image is downscaled (long edge at most 3840), so the upright size is the server's
         const upright =
             source === Source.display ? storedUpright() : result.upright
-        const recipe = source === Source.original ? null : result.recipe
+        const recipe = showsNoEdit(source) ? null : result.recipe
         const options = source === Source.canvas ? (live?.options ?? {}) : {}
         shown = { source, recipe, upright, behind: Boolean(result.behind) }
         setAssetDetailSize(result.size)
@@ -384,6 +438,25 @@ export function createEditStage({ context, detailPanel }) {
         }
     }
 
+    /**
+     * Loads the original's Preview into the `<img>` in the original's place, at its size: the one the server knows from an Edit,
+     * or the stored one, which is the file header's, turned where the picture in the Preview stands upright otherwise. Null when
+     * overtaken.
+     */
+    async function showPreview(current) {
+        const stored = storedUpright()
+        const result = await showInImg(subject.previewUrl, current, stored)
+        if (!result) {
+            return null
+        }
+        const isTall = isTallInPreview(imgEl())
+        const size =
+            isTall !== null && isTall !== stored.height > stored.width
+                ? { width: stored.height, height: stored.width }
+                : stored
+        return { size, upright: size, recipe: null }
+    }
+
     /** The original, fetched and decoded upright, once per URL */
     function decodedOriginal() {
         const { url } = subject
@@ -394,9 +467,13 @@ export function createEditStage({ context, detailPanel }) {
                 bitmap: fetch(url, { credentials: "same-origin" })
                     .then((response) => {
                         if (!response.ok) {
-                            throw new Error(
+                            const error = new Error(
                                 `The original answered ${response.status}`,
                             )
+                            if (response.status === 404) {
+                                error.refusal = GONE_REFUSAL
+                            }
+                            throw error
                         }
                         return response.blob()
                     })
@@ -576,12 +653,15 @@ export function createEditStage({ context, detailPanel }) {
 
     /**
      * The toggle, the badge and the key legend show on an edited asset alone; a held `\` leaves the
-     * toggle unpressed, and the badge says what the stage shows
+     * toggle unpressed, and the badge says what the stage shows. The notice of an original that is away is
+     * there for whatever is shown in its place
      */
     function syncControls() {
         const edited = isEdited(subject?.edit)
-        const original =
-            showsOriginal() || (shown && shown.source === Source.original)
+        const original = showsOriginal() || (shown && showsNoEdit(shown.source))
+        document
+            .getElementById(NOTICE_ID)
+            ?.toggleAttribute("hidden", !subject?.isOriginalAway)
         document
             .querySelectorAll(`[${Const.attributes.showOriginalToggle}]`)
             .forEach((buttonEl) => {
@@ -600,6 +680,11 @@ export function createEditStage({ context, detailPanel }) {
         document
             .querySelectorAll(`[${Const.attributes.showOriginalKey}]`)
             .forEach((keyEl) => (keyEl.hidden = !edited))
+    }
+
+    /** The original, or its Preview in its place */
+    function showsNoEdit(source) {
+        return source === Source.original || source === Source.preview
     }
 
     function canShowOriginal() {
@@ -699,7 +784,7 @@ export function createEditStage({ context, detailPanel }) {
         return renderer
     }
 
-    /** Asset detail closed, or shows a Video: nothing of the asset is kept, and the canvas is hidden */
+    /** Asset detail closed, or plays a Video: nothing of the asset is kept, and the canvas is hidden */
     function clear() {
         canvasEl()?.setAttribute("hidden", "")
         canvasEl()?.removeAttribute(Const.attributes.editCanvasBehind)

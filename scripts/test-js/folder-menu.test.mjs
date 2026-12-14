@@ -1,21 +1,32 @@
 /**
- * The ⋯ menu of a folder's row (`js/common/folder-tree.js`): which of its actions are disabled, for whom, and that
+ * The rows of the folder tree (`js/common/folder-tree.js`). The ⋯ menu: which of its actions are disabled, for whom, and that
  * they follow the folder's count while the menu stays as it was built (`js/common/context-menu-markup.js`,
- * `js/models/folder.js`), and when the rows are built again (`js/common/asset-count.js`). The modules are the page's own, on stand-ins for the document and its elements; a menu
- * opens by the event the browser tells its panel of. Run by `make test-js`.
+ * `js/models/folder.js`). When the rows are built again (`js/common/asset-count.js`). How the rows of an External folder differ:
+ * their glyph, their words, their menu, and that they are neither dragged nor dropped on (`js/common/external-row.js`). The
+ * modules are the page's own, on stand-ins for the document and its elements; a menu opens by the event the browser tells its
+ * panel of. Run by `make test-js`.
  */
-import { beforeEach, test } from "node:test"
+import { after, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { StandInElement, standInForBrowser } from "./stand-ins.mjs"
+import { StandInElement, standInForBrowser, turn } from "./stand-ins.mjs"
 
 const listEl = new StandInElement()
 listEl.id = "rootFolderList"
+const actionsHostEl = new StandInElement()
+actionsHostEl.id = "folderActions"
+Object.defineProperty(actionsHostEl, "childElementCount", {
+    get: () => actionsHostEl.children.length,
+})
 
-const elementOf = (id) => [...listEl.all()].find((el) => el.id === id) ?? null
+const elementOf = (id) =>
+    [...listEl.all(), ...actionsHostEl.all()].find((el) => el.id === id) ?? null
 
 /** What the server answers for the folder tree, and how many times it was asked */
 let tree
 let asked = 0
+/** What the page wrote to the server, and what that answers */
+const written = []
+let answerWrite
 
 standInForBrowser({
     page: {
@@ -26,6 +37,10 @@ standInForBrowser({
         get: async () => {
             asked++
             return { data: tree }
+        },
+        put: async (path, body) => {
+            written.push([path, body])
+            return answerWrite()
         },
     },
 })
@@ -74,6 +89,7 @@ const treeOf = ({ trips, lisbon = 0, status }) => ({
                     parentId: "trips",
                     numOfChildren: 0,
                     numOfAssets: lisbon,
+                    ...(status && { externalFolderId: "external" }),
                     children: [],
                 },
             ],
@@ -116,8 +132,15 @@ const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
 
 beforeEach(() => {
     listEl.children = []
+    actionsHostEl.children = []
+    document.body.dataset = {}
+    document.body.hasAttribute = () => false
     asked = 0
+    written.length = 0
 })
+
+// With no External folder in the tree nothing is waiting to read it again, which would keep the run going
+after(() => render({ trips: 0 }))
 
 test("A menu asks whether an action is disabled each time it opens, not as it is built or closes", () => {
     const answers = [true, false, true]
@@ -277,4 +300,194 @@ test("With Recycle, Delete is never disabled, and without Organize it is not the
     await render({ trips: 1, lisbon: 0 }, recycle)
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })
     assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
+})
+
+const STATUSES = ["available", "scanning", "paused", "unavailable", "on_hold"]
+
+/** The explorer renders the tree for an Admin, who holds every Permission */
+async function renderForAdmin(counts) {
+    document.body.hasAttribute = (name) => name === "data-app-admin"
+    await render(counts, organize, recycle)
+}
+
+const iconOf = (folderId) => elementOf(`folder-icon-${folderId}`)
+const controlsOf = (folderId) => elementOf(`folder-${folderId}`).children[0]
+const isDragged = (folderId) =>
+    controlsOf(folderId).classList.contains("drag-drop")
+const isDropTarget = (folderId) =>
+    controlsOf(folderId).classList.contains("dropzone")
+
+/** What follows the name, and what a screen reader is told after the row */
+const wordsOf = (folderId) => [
+    elementOf(`folderName-${folderId}`).dataset.externalState,
+    controlsOf(folderId)
+        .children.filter((el) => el.className === "visually-hidden")
+        .map((el) => el.textContent)
+        .join(""),
+]
+
+test("Every row of an External folder has the eye on its glyph, slashed while the directory is unavailable, and no other row has one", async () => {
+    for (const status of STATUSES) {
+        await render({ trips: 2, lisbon: 1, status })
+        for (const folderId of ["trips", "lisbon"]) {
+            const { classList } = iconOf(folderId)
+            assert.equal(classList.contains("external-icon"), true, status)
+            assert.equal(
+                classList.contains("unavailable"),
+                status === "unavailable",
+                status,
+            )
+            assert.equal(
+                elementOf(`folder-${folderId}`).dataset.isExternal,
+                "true",
+            )
+        }
+        assert.equal(iconOf("root").classList.contains("external-icon"), false)
+    }
+
+    await render({ trips: 2, lisbon: 1 })
+    assert.equal(iconOf("trips").classList.contains("external-icon"), false)
+    assert.equal(elementOf("folder-trips").dataset.isExternal, undefined)
+})
+
+test("The top row alone says what the External folder is doing, each state in words of its own, and its name stays the name", async () => {
+    const said = []
+    for (const status of STATUSES) {
+        await render({ trips: 2, lisbon: 1, status })
+        const [seen, spoken] = wordsOf("trips")
+        said.push(seen)
+        assert.equal(
+            spoken,
+            seen ? `, External folder, ${seen}` : ", External folder",
+        )
+        assert.deepEqual(wordsOf("lisbon"), [undefined, ", External folder"])
+        assert.equal(elementOf("folderName-trips").textContent, "Trips")
+    }
+    assert.deepEqual(said, [
+        undefined,
+        "scanning now",
+        "paused",
+        "unavailable",
+        "on hold",
+    ])
+
+    await render({ trips: 2 })
+    assert.deepEqual(wordsOf("trips"), [undefined, ""])
+})
+
+test("The rows of an External folder are neither dragged nor dropped on, whoever sees them, and the others are both", async () => {
+    await renderForAdmin({ trips: 2, lisbon: 1, status: "available" })
+    for (const folderId of ["trips", "lisbon"]) {
+        assert.equal(isDragged(folderId), false)
+        assert.equal(isDropTarget(folderId), false)
+    }
+    assert.equal(isDropTarget("root"), true)
+
+    await renderForAdmin({ trips: 2, lisbon: 1 })
+    for (const folderId of ["trips", "lisbon"]) {
+        assert.equal(isDragged(folderId), true)
+        assert.equal(isDropTarget(folderId), true)
+    }
+})
+
+test("An Admin's menu of an External folder scans, opens and deletes it, and those below it are only searched in", async () => {
+    for (const status of STATUSES) {
+        await renderForAdmin({ trips: 2, lisbon: 1, status })
+        assert.deepEqual(openMenuOf("trips"), {
+            "Search here": true,
+            "Scan now": !["paused", "scanning"].includes(status),
+            "External folder…": true,
+            "Delete…": true,
+        })
+        assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
+    }
+    assert.deepEqual(openMenuOf("root"), { "Add folder": true })
+
+    const actionOf = (label) =>
+        [...elementOf("menu-trips").all()].find(
+            (el) => el.textContent === label,
+        )
+    // The dialog has the room of the general host, and the delete is by the row
+    assert.equal(
+        actionOf("External folder…").getAttribute("hx-target"),
+        "#modalContent",
+    )
+    assert.equal(
+        actionOf("Delete…").getAttribute("hx-target"),
+        "#popoverContent",
+    )
+    for (const label of ["External folder…", "Delete…"]) {
+        assert.equal(
+            actionOf(label).getAttribute("hx-vals"),
+            '{"externalFolderId":"external"}',
+        )
+    }
+})
+
+test("Anybody else's menu of an External folder has Search here alone, whatever Permissions they hold", async () => {
+    await render({ trips: 2, status: "on_hold" }, organize, recycle)
+    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
+    assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
+    assert.deepEqual(openMenuOf("root"), { "Add folder": true })
+
+    await render({ trips: 2, status: "on_hold" })
+    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
+    assert.equal(elementOf("menu-root"), null)
+})
+
+test("Add External folder stands beside Add folder for an Admin, and for nobody else", async () => {
+    await renderForAdmin({ trips: 2 })
+    assert.deepEqual(
+        actionsHostEl.children.map((el) => el.id),
+        ["addFolderBtn", "addExternalFolderBtn"],
+    )
+
+    actionsHostEl.children = []
+    document.body.hasAttribute = () => false
+    await render({ trips: 2 }, organize, recycle)
+    assert.deepEqual(
+        actionsHostEl.children.map((el) => el.id),
+        ["addFolderBtn"],
+    )
+})
+
+test("Scan now asks the server for a scan and tells the page what it answered", async () => {
+    document.querySelector = () => null
+    await renderForAdmin({ trips: 2, status: "available" })
+    const told = []
+    const hear = ({ detail }) => told.push(detail)
+    document.body.addEventListener("EXTERNAL_FOLDERS_CHANGED_EVENT", hear)
+    answerWrite = () => ({
+        headers: { "app-success-detail": '{"message":"Scanning Trips"}' },
+    })
+
+    const scanEl = [...elementOf("menu-trips").all()].find(
+        (el) => el.textContent === "Scan now",
+    )
+    scanEl.dispatchEvent(new Event("click"))
+    await turn()
+
+    document.body.removeEventListener("EXTERNAL_FOLDERS_CHANGED_EVENT", hear)
+    assert.deepEqual(written, [
+        [
+            "/htmx/external-folders/r/library/scan",
+            { externalFolderId: "external" },
+        ],
+    ])
+    assert.deepEqual(told, [{ message: "Scanning Trips" }])
+})
+
+test("A read that nobody asked for leaves the rows of an open menu alone, and the next one builds them", async () => {
+    await render({ trips: 2, status: "available" })
+    const rowEl = elementOf("folder-trips")
+    tree = treeOf({ trips: 2, status: "paused" })
+
+    document.querySelector = () => elementOf("menu-trips")
+    await refreshFolderCounts("library", { isUnasked: true })
+    assert.equal(elementOf("folder-trips"), rowEl)
+
+    document.querySelector = () => null
+    await refreshFolderCounts("library", { isUnasked: true })
+    assert.notEqual(elementOf("folder-trips"), rowEl)
+    assert.equal(wordsOf("trips")[0], "paused")
 })

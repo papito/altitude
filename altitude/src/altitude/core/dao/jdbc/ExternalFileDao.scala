@@ -6,10 +6,13 @@ import java.time.ZoneOffset
 import scalasql.Sc
 import scalasql.Table
 
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.dao.sql.tables.ExternalFileRow
 import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFileCounts
 import altitude.core.models.ExternalFileState
+import altitude.core.models.UnreadableOriginals
 
 abstract class ExternalFileDao(override val config: Config)
   extends BaseDao[ExternalFile]
@@ -130,6 +133,28 @@ abstract class ExternalFileDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), ExternalFileState.Indexed.dbValue)).map(_(F.ASSET_ID).toString).toSet
 
+  // By `external_file_02`. `ExternalFolder.isUnavailable` as SQL
+  override def unreadableOf(assetIds: Set[String]): UnreadableOriginals =
+    if assetIds.isEmpty then return UnreadableOriginals()
+
+    val D = FieldConst.ExternalFolder
+    val isUnavailable = s"d.${D.IS_PAUSED} = FALSE AND d.${D.STATUS_REASON} IS NOT NULL"
+    val sql = s"""
+      SELECT f.${F.ASSET_ID}, f.${F.EXTERNAL_FOLDER_ID}, f.${F.GONE_AT},
+             CASE WHEN $isUnavailable THEN 1 ELSE 0 END AS is_unavailable
+        FROM $tableName f
+        JOIN external_folder d ON d.${FieldConst.ID} = f.${F.EXTERNAL_FOLDER_ID}
+       WHERE f.${FieldConst.REPO_ID} = ?
+         AND f.${F.ASSET_ID} IS NOT NULL
+         AND f.${F.ASSET_ID} $inIdSet
+         AND (f.${F.GONE_AT} IS NOT NULL OR $isUnavailable)
+    """
+    val unreadable = manyBySqlQuery(sql, List(repositoryId, idSet(assetIds)))
+    UnreadableOriginals(
+      gone = unreadable.filter(_(F.GONE_AT) != null).map(_(F.ASSET_ID).toString).toSet,
+      unavailable = unreadable.filter(rec => getIntField(rec("is_unavailable")) == 1).map(_(F.EXTERNAL_FOLDER_ID).toString).toSet
+    )
+
   override def hasOriginals(externalFolderId: String): Boolean =
     val sql = s"""
       SELECT 1
@@ -188,6 +213,40 @@ abstract class ExternalFileDao(override val config: Config)
     """
     val at = nativeUtcTimestamp(now)
     updateByBySql(sql, stamps.flatMap(_ => List(at, at)) ::: List(repositoryId, externalFolderId) ::: stamps.map(_ => at))
+
+  // By `external_file_01`
+  override def countsOf(externalFolderId: String): ExternalFileCounts =
+    val sql = s"""
+      SELECT CASE WHEN ${F.GONE_AT} IS NOT NULL THEN '${ExternalFileState.Gone.dbValue}'
+                  WHEN $isGivenUp THEN '${ExternalFileState.Parked.dbValue}'
+                  ELSE ${F.STATE} END AS kind,
+             COUNT(*) AS files
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.EXTERNAL_FOLDER_ID} = ?
+       GROUP BY kind
+    """
+    ExternalFileCounts(manyBySqlQuery(sql, List(repositoryId, externalFolderId)).map {
+      rec => ExternalFileState.fromDbValue(rec("kind").toString) -> getIntField(rec("files"))
+    }.toMap)
+
+  // `ExternalFile.isGivenUp` as SQL
+  private def isGivenUp: String =
+    s"${F.STATE} = '${ExternalFileState.Changed.dbValue}' AND ${F.ATTEMPTS} >= ${Const.ExternalFolder.MAX_ATTEMPTS}"
+
+  // By `external_file_03`
+  override def rereadFailed(externalFolderId: String): Int =
+    val failed = List(ExternalFileState.Final, ExternalFileState.Retry, ExternalFileState.Parked)
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = CASE WHEN ${F.ASSET_ID} IS NULL THEN '${ExternalFileState.Seen.dbValue}' ELSE ${F.STATE} END,
+             ${F.ATTEMPTS} = 0
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.EXTERNAL_FOLDER_ID} = ?
+         AND ${F.STATE} <> '${ExternalFileState.Indexed.dbValue}'
+         AND (${F.STATE} IN (${failed.map(state => s"'${state.dbValue}'").mkString(", ")}) OR $isGivenUp)
+    """
+    updateByBySql(sql, List(repositoryId, externalFolderId))
 
   // Streamed straight into the set, as `memoryOf` is into its map
   override def pathsOf(externalFolderId: String): Set[String] =

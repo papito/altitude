@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory
 import scala.annotation.tailrec
 import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.FiniteDuration
+import scala.jdk.CollectionConverters.*
 
 import altitude.core.util.DaemonThreads
 
@@ -24,6 +25,8 @@ import altitude.core.util.DaemonThreads
  * time, and nobody waits for one that has got no further for the `limit`: one that hangs holds one thread for as long as it does,
  * and those who ask its directory for the limit once, not once each time. One that dies, as for want of memory, or has no thread
  * to run on has no answer, and the next who ask its directory ask anew.
+ *
+ * A file can be asked as a directory is. There are more of those, so whoever asks them looks at [[hanging]] first.
  */
 class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Option[ThreadFactory] = None):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -34,7 +37,7 @@ class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Opti
     @volatile private var gotOn = began
     private val answer = CompletableFuture[Option[Answer]]()
     // Whether someone has gone on without its answer
-    private val isLate = AtomicBoolean(false)
+    private[DirectoryCalls] val isLate = AtomicBoolean(false)
 
     def getOn(): Unit = gotOn = Deadline.now
 
@@ -62,6 +65,9 @@ class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Opti
       if isLate.get && answered.isDefined then logger.info(s"$directory answers again")
 
   private val underway = ConcurrentHashMap[Path, Call]()
+
+  /** The directories whose calls somebody has gone on without, and which have not answered since */
+  def hanging: Set[Path] = underway.asScala.collect { case (directory, call) if call.isLate.get => directory }.toSet
 
   // As many threads as there are directories being asked: with fewer, those that hang would keep the others from being asked
   private val pool: ExecutorService = Executors.newCachedThreadPool(threads.getOrElse(DaemonThreads.named(named)))

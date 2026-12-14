@@ -10,7 +10,7 @@
  * browser's storage; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
  * it, and tells of it by htmx's own events. Run by `make test-js`.
  */
-import { beforeEach, test } from "node:test"
+import { beforeEach, mock, test } from "node:test"
 import assert from "node:assert/strict"
 import {
     keepingStorage,
@@ -18,6 +18,10 @@ import {
     standInForBrowser,
     turn,
 } from "./stand-ins.mjs"
+
+// Whoever submits a dialog here has read it: each look at the clock is a second after the one before (`js/common/stray-press.js`)
+let clock = 0
+mock.method(performance, "now", () => (clock += 1000))
 
 /** The requests the server has not answered, oldest first, each `{ ctx, url, end }` */
 let out = []
@@ -1686,7 +1690,12 @@ test("A move of picked assets by its dialog leaves the External ones picked and 
     // The answer says how many it left and not which, so the one with no cell goes with the others
     assert.deepEqual(selection().toArray(), ["X"])
     assert.deepEqual(grid, ["X", "C"])
-    assert.deepEqual(said, [["success", 'Asset moved to folder "Summer"']])
+    assert.deepEqual(said, [
+        [
+            "warning",
+            'Asset moved to folder "Summer"; the 2 in External folders stay as they are',
+        ],
+    ])
     assert.deepEqual(
         done.find(([name]) => name === "reloadNav"),
         ["reloadNav", { assetIds: ["A", "folded"] }],

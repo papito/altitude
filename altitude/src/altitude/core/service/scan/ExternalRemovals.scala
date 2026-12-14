@@ -16,6 +16,7 @@ import altitude.core.dao.ExternalFolderDao
 import altitude.core.models.ClosedDirectory
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
+import altitude.core.models.HoldInDetail
 import altitude.core.models.KeptFile
 import altitude.core.models.RemovalHold
 import altitude.core.models.Removals
@@ -173,6 +174,31 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
       Some(dao.getById(id)).filter(_.heldUpTo.isDefined).map(holdOf(_, memory.of(id)))
     }
 
+  /** [[removalHold]] with all that an Admin has to know of it before they decide */
+  def holdInDetail(id: String): Option[HoldInDetail] =
+    txManager.asReadOnly {
+      Some(dao.getById(id)).filter(_.heldUpTo.isDefined).map {
+        externalFolder =>
+          val files = memory.of(id)
+          val gone = files.filter(externalFolder.holds).toList
+          val changed = files.filter(_.isInQuestion).toList
+          val limit = app.settings.current.externalFolderRemovalLimit
+          def workOn(originals: List[ExternalFile]) = app.DAO.asset.getWork(originals.flatMap(_.assetId).toSet)
+          HoldInDetail(
+            holdOf(externalFolder, files),
+            Losses.reasonsOf(externalFolder, files, removedLately(id), limit)(gone, changed),
+            limit,
+            goneWork = workOn(gone),
+            changedWork = workOn(toRefresh(changed, memory.takenAmong(changed)))
+          )
+      }
+    }
+
+  // Those of the originals that have another picture whose assets are made anew once that is accepted: none whose content is among
+  // those `taken` by other assets, and of several that have one content the first by its path (`Losses.toRefresh`)
+  private def toRefresh(changed: List[ExternalFile], taken: Set[String]): List[ExternalFile] =
+    changed.filterNot(_.newChecksum.exists(taken.contains)).sortBy(_.relPath).distinctBy(_.newChecksum)
+
   private def holdOf(externalFolder: ExternalFolder, files: Iterable[ExternalFile]): RemovalHold =
     val gone = files.filter(externalFolder.holds).toList.sortBy(_.relPath)
     val (originals, others) = gone.partition(_.isOriginal)
@@ -187,10 +213,9 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
       assets = originals.size,
       otherFiles = others.size,
       changed = changed.size,
-      // Of those that have one content now, one asset gets it (`Losses.toRefresh`)
-      copies = changed.size - rewritten.distinctBy(_.newChecksum).size,
+      copies = changed.size - toRefresh(changed, taken).size,
       firstGone = gone.take(Const.ExternalFolder.SHOWN_GONE).map(_.relPath),
-      removedLately = removedLately(externalFolder.persistedId).assets,
+      firstChanged = changed.map(_.relPath).sorted.take(Const.ExternalFolder.SHOWN_GONE),
       bound = Sha256.hex(bound.sorted.mkString("\n").getBytes(StandardCharsets.UTF_8))
     )
 

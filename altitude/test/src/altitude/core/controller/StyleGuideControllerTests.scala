@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.ExternalFolderStatus
 import altitude.core.routes.web.StyleGuideController
 
 /** `App` as it is in dev: its decorators and routes, plus the style guide's, which `App` registers only there */
@@ -249,6 +250,54 @@ object DevApp extends cask.Main:
         for (live <- List("""id="selectAll"""", "batchOpRequests", "drag-drop\"", "data-asset-id", "Const.events.batch")) {
           withClue(s"[$live]: ")((page should not).include(live))
         }
+    }
+  }
+
+  test("The style guide shows an External folder in each state, its assets' cells, and its three dialogs, which send nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and the app with the style guide's routes registered, as in dev.
+     *
+     * Assertions:
+     *
+     * The folder tree holds a row of an External folder in each of its states, all of which but the available one follow its name
+     * and end its hidden text, and one of a folder in it. The eye of the unavailable one alone is slashed. Three cells have the
+     * badge: with both eyes open, with both slashed for a folder that is unavailable, and with the badge alone slashed for a file
+     * that is gone. The form, the dialog of one on a Removal hold and the confirmation of its deletion are there.
+     *
+     * Edge cases:
+     *
+     * None of the three names a route of the External folders.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val page = requests.get(s"$host/style-guide/r/$repoId", cookies = testContext.cookies, check = false).text()
+        def count(text: String): Int = page.split(java.util.regex.Pattern.quote(text), -1).length - 1
+
+        val states = ExternalFolderStatus.values.toList.filterNot(_ == ExternalFolderStatus.Available)
+        for (state <- states) withClue(s"$state: ") {
+          val words = state.label.toLowerCase
+          count(s"""data-external-state="$words"""") shouldBe 1
+          count(s"""<span class="visually-hidden">, External folder, $words</span>""") shouldBe 1
+          page should include(s"""<span class="status-chip ${state.jsonValue}">${state.label}</span>""")
+        }
+        count("""<span class="visually-hidden">, External folder</span>""") shouldBe 2
+        count("""folder-icon external-icon unavailable" aria-hidden="true"></i>""") shouldBe 1
+
+        val badges =
+          """(?s)<div class="external-badge( unavailable)?">.*?<div class="folderPath".*?external-icon( unavailable)?"""".r
+            .findAllMatchIn(page)
+            .map(found => (found.group(1) != null, found.group(2) != null))
+        badges.toList shouldBe List((false, false), (true, true), (true, false))
+
+        for (id <- List("externalFolderForm", "externalFolder", "deleteExternalFolder")) count(s"""id="$id"""") shouldBe 1
+        (page should not).include("external-folders/r/")
     }
   }
 

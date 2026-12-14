@@ -49,3 +49,6 @@
 @import "htmx/import_files.css";
 @import "htmx/watch_folders.css";
 @import "htmx/watch_folder_form.css";
+@import "htmx/external_folder_form.css";
+@import "htmx/external_folder_dialog.css";
+@import "htmx/delete_external_folder_dialog.css";

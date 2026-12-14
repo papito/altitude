@@ -3,6 +3,7 @@ package altitude.core.dao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
+import altitude.core.models.AssetWork
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
 import altitude.core.models.SequenceMembers
@@ -75,6 +76,9 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The IDs of the External folder's assets, recycled or not, not locked */
   def getIdsOfExternalFolder(externalFolderId: String): Set[String]
+
+  /** What people have made of the assets in the Library */
+  def getWork(assetIds: Set[String]): AssetWork
 
   /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
   def getSizes(assetIds: Set[String]): Map[String, Long]

@@ -145,6 +145,13 @@ export function getActiveTrapContainer() {
     return trappedHosts.includes(host) ? getContainer(host) : null
 }
 
+/** Whether the element is in a dialog, the general modal or the popover one, its close control included */
+export function isInDialog(el) {
+    return [ModalHost.general, ModalHost.popover].some((host) =>
+        getContainer(host)?.contains(el),
+    )
+}
+
 export function isInModalHost(el) {
     return Object.values(ModalHost).some((host) =>
         getContainer(host)?.contains(el),

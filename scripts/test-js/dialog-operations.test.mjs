@@ -1,0 +1,183 @@
+/**
+ * What a dialog submits, and what becomes of it (`js/fragments/dialog-operations.js`). A press that was not made for the dialog
+ * submits nothing (`js/common/stray-press.js`). The dialog closes on a success, stays for a refusal that answers the form again,
+ * and stays for a success that has more to say, which is announced all the same. The time is the suite's. Run by `make test-js`.
+ */
+import { beforeEach, mock, test } from "node:test"
+import assert from "node:assert/strict"
+import { standInForBrowser, StandInElement } from "./stand-ins.mjs"
+
+standInForBrowser()
+const js = "../../altitude/static/js/"
+const {
+    isDialogOperationRequest,
+    registerDialogKind,
+    settleDialogOperation,
+    trackDialogOperationRequest,
+} = await import(`${js}fragments/dialog-operations.js`)
+
+let isActive
+let closed
+let now = 0
+mock.method(performance, "now", () => now)
+registerDialogKind("modal", {
+    createHandle: () => ({
+        isActive: () => isActive,
+        shownAt: 0,
+        close: () => closed++,
+    }),
+})
+
+beforeEach(() => {
+    isActive = true
+    closed = 0
+    // Long after the dialog was shown
+    now = 5_000
+})
+
+/** Whether a dialog's operation is sent, `pressed` so long after the dialog was shown, by the event that htmx had it from */
+function isSent(sourceEvent, { after = 5_000 } = {}) {
+    now = after
+    const fragmentEl = new StandInElement()
+    Object.assign(fragmentEl, { removeAttribute() {} })
+    fragmentEl.dataset.appFragment = "modal"
+    const ctx = { sourceElement: { closest: () => fragmentEl }, sourceEvent }
+    let isDropped = false
+
+    trackDialogOperationRequest({
+        detail: { ctx },
+        preventDefault: () => (isDropped = true),
+    })
+    assert.equal(isDialogOperationRequest({ detail: { ctx } }), !isDropped)
+    return !isDropped
+}
+
+/** A click of the page, `detail` times in a row at that place; 0 is a key's press of a button */
+function click(detail) {
+    const event = new CustomEvent("click", { detail })
+    document.dispatchEvent(event)
+    return event
+}
+
+/** The submit of a form by a button that has the last click of the page, or by Return in a field of a form with none */
+const submit = ({ isByButton = true } = {}) => ({
+    type: "submit",
+    submitter: isByButton ? { contains: (el) => el === document } : null,
+})
+
+test("The second click of a double click sends nothing, on a button and on a form's", () => {
+    assert.equal(isSent(click(1)), true)
+    assert.equal(isSent(click(2)), false)
+    assert.equal(isSent(click(3)), false)
+
+    click(1)
+    assert.equal(isSent(submit()), true)
+    click(2)
+    assert.equal(isSent(submit()), false)
+})
+
+test("No press sends anything in the first half second that the dialog is on show, whether a click or a key", () => {
+    for (const press of [click(1), click(0)]) {
+        assert.equal(isSent(press, { after: 450 }), false)
+        assert.equal(isSent(press, { after: 550 }), true)
+    }
+    click(1)
+    assert.equal(isSent(submit(), { after: 450 }), false)
+    assert.equal(isSent(submit(), { after: 550 }), true)
+})
+
+test("What a dialog sends by itself as it opens is no press, and goes at once", () => {
+    assert.equal(isSent(new Event("load"), { after: 10 }), true)
+    assert.equal(isSent(undefined, { after: 10 }), true)
+})
+
+test("Return in a field is somebody's who has seen the dialog, whatever was clicked before it", () => {
+    document.activeElement = { closest: () => ({}) }
+    try {
+        // A double click that selected what is in the field, in a form with no button to press
+        click(2)
+        assert.equal(isSent(submit({ isByButton: false })), true)
+        assert.equal(
+            isSent(submit({ isByButton: false }), { after: 100 }),
+            true,
+        )
+        // Return presses the form's button too, which counts no click
+        click(0)
+        assert.equal(isSent(submit(), { after: 100 }), true)
+        click(2)
+        assert.equal(isSent(submit(), { after: 100 }), false)
+    } finally {
+        delete document.activeElement
+    }
+})
+
+/**
+ * Submits a dialog's form and settles it with an answer: `retarget` puts the answer in the form's place, and `detail` is its
+ * success detail. `isOpenStill` says whether the dialog is there by then
+ */
+function settle({ retarget, detail, isOpenStill = true }) {
+    const formEl = new StandInElement()
+    Object.assign(formEl, { removeAttribute() {}, closest: () => formEl })
+    formEl.dataset.appFragment = "modal"
+    formEl.dataset.appSuccessEvent = "DONE_EVENT"
+    const ctx = { sourceElement: formEl }
+    const told = []
+    let isSwapped = true
+
+    trackDialogOperationRequest({ detail: { ctx }, preventDefault() {} })
+    Object.assign(ctx, {
+        response: {
+            status: 200,
+            headers: new Headers(
+                detail && { "App-Success-Detail": JSON.stringify(detail) },
+            ),
+        },
+        hx: { retarget },
+        text: "",
+    })
+    isActive = isOpenStill
+    settleDialogOperation(
+        { detail: { ctx }, preventDefault: () => (isSwapped = false) },
+        { dispatch: (name, said) => told.push([name, said]) },
+    )
+    return { told, closed, isSwapped }
+}
+
+test("A success is announced with the server's detail and closes the dialog", () => {
+    assert.deepEqual(settle({ detail: { message: "Done" } }), {
+        told: [["DONE_EVENT", { message: "Done" }]],
+        closed: 1,
+        isSwapped: true,
+    })
+})
+
+test("A refusal that answers the form again is no success, and takes the form's place", () => {
+    assert.deepEqual(settle({ retarget: "this" }), {
+        told: [],
+        closed: 0,
+        isSwapped: true,
+    })
+})
+
+test("A success that has more to say is announced and takes the form's place, with the dialog open", () => {
+    assert.deepEqual(settle({ retarget: "this", detail: { kept: 1 } }), {
+        told: [["DONE_EVENT", { kept: 1 }]],
+        closed: 0,
+        isSwapped: true,
+    })
+})
+
+test("With the dialog closed by then it is announced too, and what it had to say goes into no other dialog", () => {
+    assert.deepEqual(
+        settle({
+            retarget: "this",
+            detail: { kept: 1 },
+            isOpenStill: false,
+        }),
+        {
+            told: [["DONE_EVENT", { kept: 1 }]],
+            closed: 0,
+            isSwapped: false,
+        },
+    )
+})

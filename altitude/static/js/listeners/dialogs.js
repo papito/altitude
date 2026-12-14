@@ -1,7 +1,9 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { dropRepeat } from "../common/held-key.js"
 import {
     bindPopoverHost,
     closeModal,
+    isInDialog,
     isOpenStale,
     settleModalOpenRequest,
     trackModalOpenRequest,
@@ -28,6 +30,13 @@ export function registerDialogListeners(app) {
     Alpine.watch(isOpenStale, (isStale) => {
         if (isStale && closeModal()) {
             showWarningSnackBar("The results changed, so the dialog closed")
+        }
+    })
+
+    // Enter held since the press that opened a dialog, or that one of its buttons took, presses nothing in it
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && isInDialog(event.target)) {
+            dropRepeat(event)
         }
     })
 

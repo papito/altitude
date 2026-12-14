@@ -108,7 +108,8 @@ _Avoid_: Reimport, Resync, Reindex.
 The state of an External folder whose directory cannot be read: gone, not
 listable, or found empty where it had files. Its assets stay as they are,
 their originals unavailable, and nothing is removed until it is back. An
-original is unavailable too while its file is gone under a Removal hold.
+original is unavailable too while its own file is gone and its asset is still
+there, as on a Removal hold.
 _Avoid_: Offline, Missing, Disconnected, Orphaned.
 
 **Removal hold**:

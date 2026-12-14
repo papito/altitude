@@ -256,6 +256,11 @@ import altitude.core.util.Util
      *
      * Its upright size is 724 × 640. A save with Exposure alone has the edited size 724 × 640, and one that also turns it a
      * quarter has 640 × 724.
+     *
+     * Edge cases:
+     *
+     * Asset detail is told the upright size with each of the two Edits also where the original is unavailable, and is not read:
+     * the edited size says which way it is turned.
      */
     val asset = imported("images/exif/orientation-6.jpg")
     (asset.width, asset.height) shouldBe (640, 724)
@@ -263,8 +268,11 @@ import altitude.core.util.Util
 
     val state = edits.save(asset.persistedId, 0, brighter, testContext.user)
     (state.width, state.height) shouldBe (Some(724), Some(640))
+    def uprightUnread = edits.editOf(asset, isOriginalUnavailable = true).flatMap(_.upright)
+    uprightUnread shouldBe Some((724, 640))
     val turned = edits.save(asset.persistedId, 1, brighter.copy(rotate = 90), testContext.user)
     (turned.width, turned.height) shouldBe (Some(640), Some(724))
+    uprightUnread shouldBe Some((724, 640))
   }
 
   test("Another Library's asset is not found") {

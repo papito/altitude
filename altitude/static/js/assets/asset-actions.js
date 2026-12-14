@@ -14,6 +14,7 @@ import { keepingCursor } from "../search-results/infinite-scroll.js"
 import { runSearch } from "../search-results/search.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
+const { batchOps } = Const
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
 /**
@@ -88,43 +89,78 @@ export function reportRestore({ restored, duplicates }) {
 }
 
 function reportRestored(count, duplicates) {
-    reportLeftInTrash({
+    reportWithLeft({
         doneMessage: `${countedAssets(count)} restored`,
         doneCount: count,
-        duplicates,
-        notDone: "not restored",
+        left: [leftInTrash(duplicates, "not restored")],
     })
 }
 
-/**
- * Wherever assets leave the trash (a restore, a move), those whose content is live again stay
- * there, `duplicates` of them: what was done with none, else a warning saying how many stayed, after
- * what was done if anything was
- */
-function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
-    if (duplicates === 0) {
-        reportDone(doneCount, doneMessage)
-        return
-    }
+/** What was done, and where any were `left` a warning that says so, after what was done if anything was */
+function reportWithLeft({ doneMessage, doneCount, left }) {
+    const stay = left.filter(Boolean)
 
-    const skippedMessage = `${duplicates} ${notDone}: an asset with the same content exists`
+    if (stay.length === 0) {
+        reportDone(doneCount, doneMessage)
+    } else {
+        showWarningSnackBar(
+            [...(doneCount > 0 ? [doneMessage] : []), ...stay].join("; "),
+        )
+    }
+}
+
+/** Wherever assets leave the trash (a restore, a move), those whose content is live again stay there, `count` of them */
+const leftInTrash = (count, notDone) =>
+    count > 0 && `${count} ${notDone}: an asset with the same content exists`
+
+/** The External assets a move or a recycle leaves, in the words of its dialog (`BatchOp.externalStay`) */
+const leftExternal = (count) => count > 0 && `the ${externalStay(count)}`
+
+const externalStay = (count) =>
+    String(count) === "1"
+        ? "1 in an External folder stays as it is"
+        : `${count} in External folders stay as they are`
+
+/**
+ * A move or a recycle, as `op` says, of External assets alone has nothing to take, which its dialog says in the same words. `count`
+ * is how many they are, or the text of a total that is capped
+ */
+export function reportOnlyExternal(op, count) {
+    const verb = op === batchOps.move ? "move" : "recycle"
     showWarningSnackBar(
-        doneCount > 0 ? `${doneMessage}; ${skippedMessage}` : skippedMessage,
+        `There is nothing to ${verb}. The ${externalStay(count)}.`,
     )
 }
 
-/** A move of `taken` assets into the folder `name`, or with none the root folder */
-function reportMoved({ name, taken, duplicates }) {
-    reportLeftInTrash({
+/**
+ * A move of `taken` assets into the folder `name`, or with none the root folder, which left `external` ones in their External
+ * folders. Those are what is picked still
+ */
+function reportMoved({ name, taken, duplicates, external }) {
+    if (taken + duplicates === 0 && external > 0) {
+        reportOnlyExternal(batchOps.move, external)
+        return
+    }
+
+    reportWithLeft({
         doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
-        duplicates,
-        notDone: "not moved",
+        left: [leftInTrash(duplicates, "not moved"), leftExternal(external)],
     })
 }
 
-function reportRecycled(count) {
-    reportDone(count, recycled(countedAssets(count)))
+/** As `reportMoved` */
+function reportRecycled({ taken, external }) {
+    if (taken === 0 && external > 0) {
+        reportOnlyExternal(batchOps.recycle, external)
+        return
+    }
+
+    reportWithLeft({
+        doneMessage: recycled(countedAssets(taken)),
+        doneCount: taken,
+        left: [leftExternal(external)],
+    })
 }
 
 /**
@@ -140,11 +176,9 @@ function reportSorted(count) {
     )
 }
 
-const { batchOps } = Const
-
 const batchOpReports = {
     [batchOps.move]: reportMoved,
-    [batchOps.recycle]: ({ taken }) => reportRecycled(taken),
+    [batchOps.recycle]: reportRecycled,
     [batchOps.restore]: ({ taken, duplicates }) =>
         reportRestored(taken, duplicates),
     [batchOps.purge]: ({ taken }) =>
@@ -307,10 +341,18 @@ export function createAssetActions({
      *
      * The message says the number the server answers that it moved, `taken`. One recycled since it was picked
      * stays in the Trash and is not counted. The answer to the dialog does not name it, so it is unpicked with
-     * the others, and its cell leaves where theirs do. `duplicates` counts those left in the Trash beside them.
+     * the others, and its cell leaves where theirs do. `duplicates` counts those left in the Trash beside them,
+     * and `external` those left in their External folders.
      */
-    function assetsMoved({ assetIds, folderPath, name, taken, duplicates }) {
-        reportMoved({ name, taken, duplicates })
+    function assetsMoved({
+        assetIds,
+        folderPath,
+        name,
+        taken,
+        duplicates,
+        external,
+    }) {
+        reportMoved({ name, taken, duplicates, external })
         recordDestination(folderPath.at(-1), taken)
 
         if (moveLeavesView(folderPath)) {
@@ -362,6 +404,7 @@ export function createAssetActions({
                 name: destFolderName,
                 taken,
                 duplicates: duplicates.length,
+                external: external.length,
             })
         } catch (error) {
             showErrorSnackBar(
@@ -384,7 +427,7 @@ export function createAssetActions({
             )
             const { recycled: taken, external } = response.data
 
-            reportRecycled(taken)
+            reportRecycled({ taken, external: external.length })
             assetsLeftView(withoutLeft(assetIds, external))
         } catch (error) {
             showErrorSnackBar(

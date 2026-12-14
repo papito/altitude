@@ -14,9 +14,10 @@ export function buildNoMenuCell() {
 }
 
 /**
- * An action requests its dialog into the popover dialog host (`url`, `vals`, and `liveVals`, a
- * function of the values read as the request is made), anchored to the trigger, or runs a script
- * (`run`), which closes the menu by opening a popover of its own;
+ * An action requests its dialog (`url`, `vals`, and `liveVals`, a function of the values read as the
+ * request is made) into the popover dialog host, anchored to the trigger, or with
+ * `host: ModalHost.general` into the general one, or it runs a script (`run`), which closes the menu
+ * itself, by opening a popover of its own or with `closeOpenContextMenu`;
  * `{ separator: true }` is a rule. `isDisabled`, a function, says whether the action is disabled. It is
  * asked each time the menu opens, so the answer is right however long ago the menu was built, and what
  * changes it needs no knowledge of menus. An action without one is never disabled. `triggerId` and
@@ -46,8 +47,16 @@ export function buildContextMenuCtrl({
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"
     actions.forEach((action) => {
-        const { label, url, vals, liveVals, run, isDisabled, separator } =
-            action
+        const {
+            label,
+            url,
+            vals,
+            liveVals,
+            host = ModalHost.popover,
+            run,
+            isDisabled,
+            separator,
+        } = action
         if (separator) {
             actionsEl.appendChild(document.createElement("hr"))
             return
@@ -58,11 +67,12 @@ export function buildContextMenuCtrl({
         if (run) {
             actionEl.addEventListener("click", run)
         } else {
-            _requestPopoverDialogOnClick(actionEl, {
+            _requestDialogIntoHostOnClick(actionEl, {
                 url,
                 vals,
                 liveVals,
-                anchorId: triggerId,
+                host,
+                triggerId,
             })
         }
         if (isDisabled) {
@@ -104,23 +114,13 @@ export function buildModalTriggerCtrl({
         iconClass,
         buttonClass,
     })
-    if (host === ModalHost.popover) {
-        _requestPopoverDialogOnClick(btnEl, {
-            url,
-            vals,
-            liveVals,
-            anchorId: triggerId,
-        })
-    } else if (host === ModalHost.general) {
-        _requestDialogOnClick(btnEl, {
-            url,
-            target: "#modalContent",
-            vals,
-            liveVals,
-        })
-    } else {
-        throw new Error(`Unsupported dialog host for ${triggerId}: ${host}`)
-    }
+    _requestDialogIntoHostOnClick(btnEl, {
+        url,
+        vals,
+        liveVals,
+        host,
+        triggerId,
+    })
     return btnEl
 }
 
@@ -355,6 +355,30 @@ function _requestDialogOnClick(el, { url, target, vals = {}, liveVals }) {
                 event.detail.ctx.request.body.set(name, value),
             )
         })
+    }
+}
+
+/** `triggerId` is the control that a popover dialog is placed below */
+function _requestDialogIntoHostOnClick(
+    el,
+    { url, vals, liveVals, host, triggerId },
+) {
+    if (host === ModalHost.popover) {
+        _requestPopoverDialogOnClick(el, {
+            url,
+            vals,
+            liveVals,
+            anchorId: triggerId,
+        })
+    } else if (host === ModalHost.general) {
+        _requestDialogOnClick(el, {
+            url,
+            target: "#modalContent",
+            vals,
+            liveVals,
+        })
+    } else {
+        throw new Error(`Unsupported dialog host for ${triggerId}: ${host}`)
     }
 }
 

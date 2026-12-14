@@ -7,9 +7,11 @@ import altitude.core.models.ClosedDirectory
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
+import altitude.core.models.HoldReason
 import altitude.core.models.Removals
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Walked
+import altitude.core.util.Util
 
 object Losses:
   private val REST = java.time.Duration.ofSeconds(Const.ExternalFolder.GONE_REST_SECONDS)
@@ -24,6 +26,68 @@ object Losses:
 
     /** An Admin is asked about what was gone by `upTo` */
     case Hold(upTo: LocalDateTime)
+
+  /**
+   * Whether so many files are lost at once that they may not have been deleted, and by which rule: as many as the limit, or more
+   * than half of those there were, of all the files or of the originals alone, where `memory` is all that is remembered. None
+   * where they are not. The ones that are `gone` count with those that the scans of the last day removed unasked
+   * (`removedLately`), as a directory that is moved elsewhere goes a few files at a time. Those there were are the ones that were
+   * found before the first of all these went, and the removed ones. The ones that came with that scan or later say nothing of the
+   * volume that had these: they may be of another one that is at its path.
+   */
+  def many(memory: Iterable[ExternalFile], removedLately: Removals, limit: Int)(
+      gone: List[ExternalFile],
+      rewritten: List[ExternalFile]): Option[HoldReason] =
+    val files = gone ::: rewritten
+    val removed = if gone.isEmpty then Removals() else removedLately
+    // Read for the last two rules alone: the memory may have 100,000 files
+    lazy val before =
+      val since = (files.flatMap(_.lostAt) ++ removed.lostSince).minOption
+      val ids = files.map(_.persistedId).toSet
+      memory.filter(file => ids.contains(file.persistedId) || file.createdAt.zip(since).exists(_.isBefore(_)))
+    def isMost(some: Iterable[ExternalFile], all: Iterable[ExternalFile], removed: Int) =
+      (some.size + removed) * 2 > all.size + removed
+
+    if files.isEmpty then None
+    // The originals are among the files, so they are no more than these
+    else if files.size + removed.files >= limit then Some(HoldReason.AtLimit(removed.files))
+    else if isMost(files, before, removed.files) then Some(HoldReason.MostFiles(removed.files))
+    else if isMost(files.filter(_.isOriginal), before.filter(_.isOriginal), removed.assets) then
+      Some(HoldReason.MostOriginals(removed.assets))
+    else None
+
+  /**
+   * Whether nothing is left on the volume that had the lost `file`, mounted in the directory, of what was on it along with that:
+   * `known` are the files that are there and were read. Never of a file on the directory's own volume.
+   */
+  def isVolumeBare(file: ExternalFile, known: Iterable[ExternalFile]): Boolean = file.volume.exists {
+    volume =>
+      !known.exists {
+        other =>
+          other.volume.contains(volume) && other.state != ExternalFileState.Changed && other.goneAt.isEmpty &&
+          other.foundAt.zip(file.lostAt).exists(_.isBefore(_))
+      }
+  }
+
+  /**
+   * Why an External folder is on a Removal hold of the files `held`, with the originals `rewritten` that have another picture, as
+   * far as what is remembered of its directory tells. It is for an Admin to read: the scans decide by a walk, and this walks
+   * nothing.
+   */
+  def reasonsOf(externalFolder: ExternalFolder, memory: Iterable[ExternalFile], removedLately: Removals, limit: Int)(
+      held: List[ExternalFile],
+      rewritten: List[ExternalFile]): List[HoldReason] =
+    val known = memory.filter(file => file.goneAt.isEmpty && file.content.isDefined)
+    // Of the files that were on one volume, the one that was lost first has the fewest others there before it
+    val bare = (held ::: rewritten).groupBy(_.volume).toList.collect {
+      case (Some(volume), files) if isVolumeBare(files.minBy(_.lostAt.map(Util.instantOf)), known) => volume
+    }
+    val told = List(
+      Option.when(externalFolder.isPathUnproven)(HoldReason.PathUnproven),
+      bare.sorted.map(HoldReason.VolumeAway(_)),
+      many(memory, removedLately, limit)(held, rewritten)
+    ).flatten
+    if told.isEmpty then List(HoldReason.InDoubt) else told
 
   // A file that is there and whose content is not known, and what is remembered of it, if it is so as it is
   private case class Unread(found: Found, remembered: Option[ExternalFile]):
@@ -194,36 +258,10 @@ class Losses(
    * empty says nothing.
    */
   private def mayBeAway(file: ExternalFile): Boolean =
-    walked.volumeOf(file.relPath) != file.volume || file.volume.exists {
-      volume =>
-        !known.exists {
-          other =>
-            other.volume.contains(volume) && other.state != ExternalFileState.Changed && other.goneAt.isEmpty &&
-            other.foundAt.zip(file.lostAt).exists(_.isBefore(_))
-        }
-    }
+    walked.volumeOf(file.relPath) != file.volume || isVolumeBare(file, known)
 
-  /**
-   * Whether so many files are lost at once that they may not have been deleted: as many as the limit, or more than half of those
-   * there were, of the originals alone or of all the files. The ones that are `gone` count with those that the scans of the last
-   * day removed unasked, as a directory that is moved elsewhere goes a few files at a time. Those there were are the ones that
-   * were found before the first of all these went, and the removed ones. The ones that came with that scan or later say nothing
-   * of the volume that had these: they may be of another one that is at its path.
-   */
   private def isMany(gone: List[ExternalFile], rewritten: List[ExternalFile]): Boolean =
-    val files = gone ::: rewritten
-    val removed = if gone.isEmpty then Removals() else removedLately
-    files.nonEmpty && {
-      val since = (files.flatMap(_.lostAt) ++ removed.lostSince).minOption
-      val ids = files.map(_.persistedId).toSet
-      val before =
-        memory.filter(file => ids.contains(file.persistedId) || file.createdAt.zip(since).exists(_.isBefore(_)))
-      def isMost(some: Iterable[ExternalFile], all: Iterable[ExternalFile], removed: Int) =
-        val lost = some.size + removed
-        lost >= limit || lost * 2 > all.size + removed
-      isMost(files, before, removed.files) ||
-      isMost(files.filter(_.isOriginal), before.filter(_.isOriginal), removed.assets)
-    }
+    many(memory, removedLately, limit)(gone, rewritten).isDefined
 
   /** Whether an Admin is to be asked of these losses: they are many, or there are any where the directory may be the wrong one */
   private def isToAskOf(gone: List[ExternalFile], rewritten: List[ExternalFile]): Boolean =

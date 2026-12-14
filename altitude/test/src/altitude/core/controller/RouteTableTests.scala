@@ -156,7 +156,8 @@ import altitude.core.util.Sha256
       face: String,
       sequence: String,
       anImport: String,
-      watchFolder: String) {
+      watchFolder: String,
+      externalFolder: String) {
 
     /** The other repository's IDs, which an answer may show only when the request sent them */
     def theirIds: List[String] =
@@ -172,6 +173,7 @@ import altitude.core.util.Sha256
         sequence,
         anImport,
         watchFolder,
+        externalFolder,
         theirs.rootFolderId) ++
         frames
 
@@ -190,7 +192,8 @@ import altitude.core.util.Sha256
         face = random,
         sequence = random,
         anImport = random,
-        watchFolder = random
+        watchFolder = random,
+        externalFolder = random
       )
     }
   }
@@ -220,7 +223,7 @@ import altitude.core.util.Sha256
   private val publicRoute = Access.Public
 
   // An Admin's route refuses the probes' User before it reads an ID. An Admin naming another Library's Watch folder is
-  // WatchFolderControllerTests'
+  // WatchFolderControllerTests', and one naming its External folder ExternalFolderControllerTests'
   private val ADMIN_ROUTE = "an Admin's route, which refuses the probes' User before it reads an ID"
 
   /** A probe of a route that only an Admin calls, which answers the probes' User a 403 whatever IDs it is sent */
@@ -231,6 +234,13 @@ import altitude.core.util.Sha256
   private def watchFolderOf(fx: Fixtures): Map[String, String] = Map(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
 
   private def watchFolderBody(fx: Fixtures): Option[ujson.Value] = json(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
+
+  /** The same of the other repository's External folder */
+  private def externalFolderOf(fx: Fixtures): Map[String, String] =
+    Map(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
+
+  private def externalFolderBody(fx: Fixtures): Option[ujson.Value] =
+    json(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 
   // The filters that name a row, and the search a Batch op's probe starts from, by the names a request gives them
   private val FOLDER = Api.Field.Search.FOLDER_ID
@@ -364,6 +374,27 @@ import altitude.core.util.Sha256
     probed(PUT, "/htmx/watch-folders/r/:repoId/retry")(fx => List(adminOnly(body = watchFolderBody(fx)))).forAdmins,
     probed(GET, "/htmx/watch-folders/r/:repoId/dialogs/remove")(fx => List(adminOnly(query = watchFolderOf(fx)))).forAdmins,
     probed(DELETE, "/htmx/watch-folders/r/:repoId/watch-folder")(fx => List(adminOnly(query = watchFolderOf(fx)))).forAdmins,
+    // External folders: every one an Admin's
+    none(GET, "/htmx/external-folders/r/:repoId/dialogs/add").forAdmins,
+    none(POST, "/htmx/external-folders/r/:repoId/add").forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/edit")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/edit")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/external-folder")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/scan")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/pause")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/resume")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/retry")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/remove-gone")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/remove-gone")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/accept-changes")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/accept-changes")(
+      fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/delete")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(DELETE, "/htmx/external-folders/r/:repoId/external-folder")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
     probed(GET, "/content/r/:repoId/:dataType/:itemId") {
       fx =>
         List(
@@ -1056,7 +1087,8 @@ import altitude.core.util.Sha256
       face = id,
       sequence = id,
       anImport = id,
-      watchFolder = id
+      watchFolder = id,
+      externalFolder = id
     )
   }
 
@@ -1363,6 +1395,10 @@ import altitude.core.util.Sha256
           isPaused = true,
           accountId = testContext.user.persistedId))
     }
+    // Paused as well, on a directory of its own
+    val owner = testContext.persistAdmin()
+    val externalFolder = RequestContext.account.withValue(Some(owner))(addExternalFolder(s"$MARK archive"))
+    testApp.service.externalFolder.pause(externalFolder.persistedId)
     testApp.service.repository.switchContextToRepository(mine)
 
     Fixtures(
@@ -1387,7 +1423,8 @@ import altitude.core.util.Sha256
       face = face.persistedId,
       sequence = sequence,
       anImport = anImport.persistedId,
-      watchFolder = watchFolder.persistedId
+      watchFolder = watchFolder.persistedId,
+      externalFolder = externalFolder.persistedId
     )
   }
 

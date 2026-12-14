@@ -35,7 +35,9 @@ class AssetActionController(using logger: Logger) extends BaseController:
 
   /**
    * The asset's detail modal, or its JSON when asked for. Both carry the asset's Edit when it has one, whether the account may
-   * edit it, and, for a holder of Edit images, why an asset no Edit may change is refused.
+   * edit it, and, for a holder of Edit images, why an asset no Edit may change is refused. Both say so of an External asset whose
+   * original cannot be read now, which the page then does not ask for. The disk is asked each time, so once a drive is back the
+   * next detail has the original. Everybody is told that much, and nobody here which directory it is or why.
    */
   @requireLogin()
   @cask.get(Urls.AssetDetail.modal.path)
@@ -46,28 +48,51 @@ class AssetActionController(using logger: Logger) extends BaseController:
     val isJsonFormat =
       (contentType != null && contentType.contains("application/json")) ||
         (accept != null && accept.contains("application/json"))
-    def asset: Asset = visibleOnly(App.altitude.service.asset.getById(assetId))
-    def editOf(asset: Asset): Option[ujson.Obj] = App.altitude.service.assetEdit.editOf(asset).map(EditController.stateJson)
-    // Without Edit images there is no Edit toggle, so no refusal to explain
-    def refusal(asset: Asset): Option[String] =
-      if RequestContext.holds(Permission.EditImages) then AssetEditService.whyNotEditable(asset) else None
-    def editable(asset: Asset): Boolean =
-      RequestContext.holds(Permission.EditImages) && AssetEditService.whyNotEditable(asset).isEmpty
-
     if isJsonFormat then
       answeringJson {
-        val shown = asset
-        val json = shown.toBrowserJson ++ ujson.Obj(Api.Field.Edit.EDITABLE -> editable(shown))
-        editOf(shown).foreach(edit => json(Api.Field.Edit.EDIT) = edit)
-        refusal(shown).foreach(why => json(Api.Field.Edit.REFUSAL) = why)
-        shown.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
+        val detail = detailOf(assetId)
+        import detail.asset
+        val json = asset.toBrowserJson ++ ujson.Obj(Api.Field.Edit.EDITABLE -> detail.isEditable)
+        detail.edit.foreach(edit => json(Api.Field.Edit.EDIT) = edit)
+        detail.refusal.foreach(why => json(Api.Field.Edit.REFUSAL) = why)
+        asset.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
+        if detail.isOriginalUnavailable then json(Api.Field.Asset.ORIGINAL_UNAVAILABLE) = true
         jsonResponse(json)
       }
     else
       answering {
-        val shown = asset
-        htmlResponse(htmx.html.view_image_detail_modal(shown, editOf(shown).map(ujson.write(_)), editable(shown), refusal(shown)))
+        val detail = detailOf(assetId)
+        htmlResponse(
+          htmx.html.view_image_detail_modal(
+            detail.asset,
+            detail.edit.map(ujson.write(_)),
+            detail.isEditable,
+            detail.refusal,
+            detail.isOriginalUnavailable))
       }
+
+  /** An asset as its detail shows it. `refusal` is why no Edit may change it, told a holder of Edit images alone */
+  private case class ShownAsset(
+      asset: Asset,
+      edit: Option[ujson.Obj],
+      isEditable: Boolean,
+      refusal: Option[String],
+      isOriginalUnavailable: Boolean)
+
+  private def detailOf(assetId: String): ShownAsset =
+    val asset = visibleOnly(App.altitude.service.asset.getById(assetId))
+    val isUnavailable = App.altitude.service.asset.isOriginalUnavailable(asset)
+    // Without Edit images there is no Edit toggle, so no refusal to explain
+    val holdsEdit = RequestContext.holds(Permission.EditImages)
+    val whyNot =
+      AssetEditService.whyNotEditable(asset).orElse(Option.when(isUnavailable)(C.Msg.Err.ORIGINAL_UNAVAILABLE))
+    ShownAsset(
+      asset,
+      edit = App.altitude.service.assetEdit.editOf(asset, isUnavailable).map(EditController.stateJson),
+      isEditable = holdsEdit && whyNot.isEmpty,
+      refusal = whyNot.filter(_ => holdsEdit),
+      isOriginalUnavailable = isUnavailable
+    )
 
   /** The Detail panel's People and Details sections, read in one snapshot; for an asset in the trash, People is read-only */
   @requireLogin()

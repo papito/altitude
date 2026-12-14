@@ -36,7 +36,11 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private val underway = ConcurrentHashMap.newKeySet[String]()
+  // What is to be done once an ID is free again, by the ID ([[afterScan]])
+  private val waiting = ConcurrentHashMap[String, () => Unit]()
   private val nextRound = AtomicReference[Option[Cancellable]](None)
+  // What puts the rounds off, from their start on
+  private val scheduled = AtomicReference[Option[ScanRounds.Schedule]](None)
   private val stopping = AtomicBoolean(false)
 
   /** The IDs being scanned: a live view, not a copy */
@@ -49,6 +53,7 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
    * `schedule`
    */
   def start(schedule: ScanRounds.Schedule): Unit =
+    scheduled.set(Some(schedule))
     logger.info(s"Scanning the ${named}s, now and then every ${Util.minutesText(interval().toMinutes.toInt)} ($setting)")
     tick(schedule)
 
@@ -66,6 +71,13 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
     nextRound.getAndSet(None).foreach(_.cancel())
 
   /**
+   * Does the work after the delay, once, as a round of its own between two others. Not before the rounds are started, as nothing
+   * is put off then, nor once they are stopped
+   */
+  def between(delay: FiniteDuration)(work: => Unit): Unit =
+    scheduled.get.foreach(schedule => schedule(delay, () => if !isStopping then work): Unit)
+
+  /**
    * Starts the scan of the directory of this ID; none, and nothing started, while one of it runs or once the rounds are stopped.
    * The ID is free again by the time the future completes, however the scan ends, one that throws as it starts included.
    */
@@ -74,8 +86,23 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
       val started =
         try work
         catch case NonFatal(e) => Future.failed(e)
-      started.andThen { case _ => underway.remove(id) }
+      started.andThen { case _ => free(id) }
     }
+
+  /**
+   * Does the work once the scan of the directory of this ID that runs has ended, at once where none does, and never once the
+   * rounds are stopped. Of several that wait for one scan the last alone is done
+   */
+  def afterScan(id: String)(work: => Unit): Unit =
+    waiting.put(id, () => work): Unit
+    // The scan may have ended before this was there to be found
+    if !underway.contains(id) then doWaiting(id)
+
+  private def free(id: String): Unit =
+    underway.remove(id): Unit
+    doWaiting(id)
+
+  private def doWaiting(id: String): Unit = Option(waiting.remove(id)).filterNot(_ => isStopping).foreach(_())
 
   /**
    * Does the work in the place of a scan of the directory of this ID, on the caller's thread; none, and nothing done, while one
@@ -84,5 +111,5 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
   def inPlaceOfScan[A](id: String)(work: => A): Option[A] =
     Option.when(!isStopping && underway.add(id)) {
       try work
-      finally underway.remove(id): Unit
+      finally free(id)
     }

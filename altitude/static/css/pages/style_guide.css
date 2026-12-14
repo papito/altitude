@@ -26,7 +26,8 @@
   text-decoration: none;
 }
 
-:where(body.style-guide) main section {
+/* The page's own sections: a dialog opens inside main too, and one of its own can have a section */
+:where(body.style-guide) main > :where(div) > section {
   display: grid;
   row-gap: var(--control-vertical-space);
   padding-bottom: var(--section-vertical-space);
@@ -36,12 +37,12 @@
   scroll-margin-top: var(--section-vertical-space);
 }
 
-:where(body.style-guide) main section h2, :where(body.style-guide) main section h3, :where(body.style-guide) main section p {
+:where(body.style-guide) main > :where(div) > section h2, :where(body.style-guide) main > :where(div) > section h3, :where(body.style-guide) main > :where(div) > section p {
   margin: 0;
 }
 
 /* Usage notes */
-:where(body.style-guide) main section p {
+:where(body.style-guide) main > :where(div) > section p {
   color: var(--theme-neutral-3);
 }
 

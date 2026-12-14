@@ -10,6 +10,8 @@ import java.nio.file.Path
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.util.Try
+
 import altitude.core.Altitude
 import altitude.core.FileChangedException
 import altitude.core.dao.ExternalFileDao
@@ -18,12 +20,17 @@ import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ImportOrigin
+import altitude.core.service.scan.DirectoryCalls
 import altitude.core.service.scan.DirectoryWalk
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Util
 
 object ExternalOriginals:
+  /** How many files of an External folder may hang as they are opened, each on a thread, before no other is ([[hasOriginal]]) */
+  private val MOST_HANGING = 8
+
   /**
    * A described file as the import pipeline takes it, to be settled as the Import file `importFileId`. The pipeline reads it
    * where it is too.
@@ -48,12 +55,15 @@ object ExternalOriginals:
 /**
  * The files of External folders' directories as the originals of assets: described as one for an import, remembered as one by the
  * completion of an import or of a refresh, and found, opened and told by their content for whatever reads an asset's original.
- * They are only ever read. `open` opens one.
+ * They are only ever read. `open` opens one, and `isThere` says whether a directory is there, which is asked within a time limit.
  */
-class ExternalOriginals(app: Altitude, open: Path => FileChannel):
+class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path => Boolean):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val fileDao: ExternalFileDao = app.DAO.externalFile
+  // Whether a directory is there, and whether a file of one can be opened
+  private val looks = DirectoryCalls[Boolean]("external-directories", RealPaths.LIMIT)
+  private val opens = DirectoryCalls[Boolean]("external-originals", RealPaths.LIMIT)
 
   /**
    * A file the walk of the directory found, described where it is as an asset of the context account, the External folder's
@@ -167,18 +177,53 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel):
    * what was opened is read only if it is still found where it was. What is left is a directory that is swapped for a link after
    * the first look and swapped back before the second.
    */
-  def openOriginal(assetId: String): Option[FileChannel] =
-    rememberedOf(assetId).flatMap {
-      (directory, remembered) =>
-        fileAt(directory, remembered.relPath).flatMap {
-          file =>
-            AssetService.opened(open(file)).filter {
-              channel =>
-                val isStillThere = fileAt(directory, remembered.relPath).contains(file)
-                if !isStillThere then channel.close()
-                isStillThere
-            }
+  def openOriginal(assetId: String): Option[FileChannel] = rememberedOf(assetId).flatMap(opened)
+
+  // It asks the disk alone, so it can be asked on a thread that knows no Library
+  private def opened(directory: String, remembered: ExternalFile): Option[FileChannel] =
+    fileAt(directory, remembered.relPath).flatMap {
+      file =>
+        AssetService.opened(open(file)).filter {
+          channel =>
+            val isStillThere = fileAt(directory, remembered.relPath).contains(file)
+            if !isStillThere then channel.close()
+            isStillThere
         }
+    }
+
+  /**
+   * Whether an External asset has an original that the server may read at this moment, for who is to say so before anything asks
+   * for it. The disk is asked, and not what the scans know, so a drive that was mounted again a moment ago is there.
+   *
+   * Its directory may be on a mount whose server is gone, or have one below it. So the directory is asked first and then the
+   * file, each within the limit of [[DirectoryCalls]], and what does not answer soon is no original to read. A file that hangs
+   * holds a thread. So none is asked while another of its own directory hangs, which is on the same mount, nor once
+   * `MOST_HANGING` of the External folder do.
+   */
+  def hasOriginal(assetId: String): Boolean =
+    rememberedOf(assetId).exists {
+      (path, remembered) =>
+        val directory = Path.of(path)
+        looks.to(directory)(_ => isThere(directory)).result.contains(true) && isOpened(directory, remembered)
+    }
+
+  private def isOpened(directory: Path, remembered: ExternalFile): Boolean =
+    // None for a name that is no path here, which `fileAt` would not find either
+    Try(directory.resolve(remembered.relPath)).toOption.exists {
+      file =>
+        val hanging = opens.hanging.filter(_.startsWith(directory))
+        if hanging.size >= ExternalOriginals.MOST_HANGING || hanging.exists(_.getParent == file.getParent) then false
+        else
+          opens
+            .to(file)(
+              _ =>
+                opened(directory.toString, remembered).exists {
+                  channel =>
+                    channel.close()
+                    true
+                })
+            .result
+            .contains(true)
     }
 
   /**

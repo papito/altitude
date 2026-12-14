@@ -1,15 +1,19 @@
 package altitude.core.service
 
 import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
+import scala.util.Success
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
@@ -24,13 +28,18 @@ import altitude.core.dao.ExternalFileDao
 import altitude.core.dao.ExternalFolderDao
 import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
+import altitude.core.models.AssetWork
 import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFileCounts
 import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ImportOrigin
 import altitude.core.models.Settings
+import altitude.core.models.UnreadableOriginals
 import altitude.core.service.scan.Availability
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ExternalMemory
@@ -67,6 +76,14 @@ object ExternalFolderService:
 
   export ExternalMemory.PATH_CHANGED
   export ExternalMemory.REMOVED
+
+  /** A further scan that one which was asked for leads to, `after` a while, where `isDue` says so of the files as they are then */
+  private enum LookAgain(val after: FiniteDuration, val isDue: ExternalFileCounts => Boolean):
+    /** At what was found new or changed, once it has rested */
+    case AtUnread extends LookAgain((Const.ExternalFolder.REST_SECONDS + 1).seconds, files => files.unread + files.changed > 0)
+
+    /** For what was found gone */
+    case ForGone extends LookAgain((Const.ExternalFolder.GONE_REST_SECONDS + 1).seconds, _.gone > 0)
 
 /**
  * External folders (`CONTEXT.md`): directories on the server that a Library shows as they are, each as a folder at its top level.
@@ -114,8 +131,8 @@ class ExternalFolderService(val app: Altitude):
     interval = () => app.settings.current.externalFolderScanInterval.minutes,
     scanAll = () => scanAll())
 
-  private val originals = ExternalOriginals(app, open(_))
-  export originals.{ contentOf, isPreviewOf, linkOriginal, openOriginal, originalOf, refreshBegins }
+  private val originals = ExternalOriginals(app, open(_), isThere(_))
+  export originals.{ contentOf, hasOriginal, isPreviewOf, linkOriginal, openOriginal, originalOf, refreshBegins }
   export originals.{ requireAsRead, setRefreshed, toImport }
 
   // Not private, or the compiler would keep no field of it: the tests wait for it to be empty (`TestContext.externalInFlight`)
@@ -135,7 +152,7 @@ class ExternalFolderService(val app: Altitude):
   private val removals = ExternalRemovals(app, rounds, runs, memory, moves)
   private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, inFlight, threads)
   export refreshes.ended as refreshEnded
-  export removals.{ acceptChanges, removalHold, removeGone }
+  export removals.{ acceptChanges, holdInDetail, removalHold, removeGone }
   export scans.{ scan, settled }
 
   /**
@@ -214,6 +231,19 @@ class ExternalFolderService(val app: Altitude):
     }
 
   /**
+   * Has the files that failed read again, by the next scan, as never tried: those that no import takes or that could not be read,
+   * and the originals that changed and could not be read since. Answers how many they are. It locks the External folder's row
+   * first, so it takes its turn with a scan that writes the memory.
+   */
+  def retryFailed(id: String): Int =
+    txManager.withTransaction {
+      locked(id): Unit
+      val retried = fileDao.rereadFailed(id)
+      logger.info(s"External folder [$id]: $retried failed files are read again")
+      retried
+    }
+
+  /**
    * Removes an External folder for good, as an Admin has confirmed, with every asset it shows and all that the Library holds of
    * them; answers how many assets. Nothing of its directory is touched. Neither a Removal hold nor an unavailable directory
    * stands in the way, since it is the Admin who asks.
@@ -288,6 +318,27 @@ class ExternalFolderService(val app: Altitude):
       dao.getById(id)
     }
 
+  /** The External folder with what its dialog shows of it, for an Admin alone: its path and its reasons are told nobody else */
+  def overview(id: String): ExternalFolderOverview =
+    txManager.asReadOnly {
+      val externalFolder = dao.getById(id)
+      ExternalFolderOverview(
+        externalFolder,
+        name = app.service.folder.getById(externalFolder.folderId).name,
+        status = statusOf(externalFolder),
+        owner = app.service.user.getById(externalFolder.accountId).name,
+        files = fileDao.countsOf(id),
+        unreadable = dao.closedDirectories(id).map(_.relPath).sorted,
+        hold = holdInDetail(id)
+      )
+    }
+
+  /** What its removal takes out of the Library: its assets, with what people have made of them */
+  def workOf(id: String): AssetWork =
+    txManager.asReadOnly {
+      app.DAO.asset.getWork(app.DAO.asset.getIdsOfExternalFolder(dao.getById(id).persistedId))
+    }
+
   // The External folder as its row lock finds it. A write that does not hold the tree's turn, which a removal takes, asks it
   private def locked(id: String): ExternalFolder = dao.lock(id).getOrElse(throw dao.notFound(id))
 
@@ -301,6 +352,21 @@ class ExternalFolderService(val app: Altitude):
   def statuses(): Map[String, ExternalFolderStatus] =
     all().map(externalFolder => externalFolder.folderId -> statusOf(externalFolder)).toMap
 
+  /** The status of the External folder of this ID, none where the context repository has none, as once it was removed */
+  def statusIfAny(id: String): Option[ExternalFolderStatus] = txManager.asReadOnly(dao.find(id)).map(statusOf)
+
+  /**
+   * Which originals of the assets cannot be read, as far as the scans know, in one read of the database whatever their number,
+   * and none where no asset is an External one. Whether one can be read at this moment is asked of the disk ([[hasOriginal]]).
+   */
+  def unreadable(assets: Iterable[Asset]): UnreadableOriginals =
+    val external = assets.filter(_.isExternal).map(_.persistedId).toSet
+    if external.isEmpty then UnreadableOriginals()
+    else
+      txManager.asReadOnly {
+        fileDao.unreadableOf(external)
+      }
+
   /**
    * The one place that says what status an External folder has. A pause comes first, since a status reason is the pause's while
    * there is one, and otherwise why the last scan found the directory unavailable. A Removal hold waits for an Admin, or for the
@@ -309,7 +375,7 @@ class ExternalFolderService(val app: Altitude):
    */
   private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
     if externalFolder.isPaused then ExternalFolderStatus.Paused
-    else if externalFolder.statusReason.isDefined then ExternalFolderStatus.Unavailable
+    else if externalFolder.isUnavailable then ExternalFolderStatus.Unavailable
     else if externalFolder.heldUpTo.isDefined then ExternalFolderStatus.OnHold
     else if rounds.scanning.contains(externalFolder.persistedId) then ExternalFolderStatus.Scanning
     else ExternalFolderStatus.Available
@@ -377,6 +443,9 @@ class ExternalFolderService(val app: Altitude):
   /** Describes a file of the directory as an asset ([[ExternalOriginals.describe]]), for the scans too */
   def describe(externalFolder: ExternalFolder, file: Found): AssetWithData = originals.describe(externalFolder, file)
 
+  /** Whether the directory is there, for [[ExternalOriginals.hasOriginal]] */
+  protected def isThere(directory: Path): Boolean = Files.isDirectory(directory)
+
   /** Opens a file of the directory, for [[ExternalOriginals.openOriginal]] */
   protected def open(file: Path): FileChannel = FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
 
@@ -405,10 +474,43 @@ class ExternalFolderService(val app: Altitude):
         all().filterNot(_.isPaused).foreach(externalFolder => scan(externalFolder.persistedId))
     }
 
-  /** Starts a [[scan]] at once; one that is paused is an `IllegalOperationException` */
+  /**
+   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`. Where one runs
+   * already it may have passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then
+   * `NotStarted`, and a scan starts as soon as that one has ended, once for all who asked meanwhile.
+   *
+   * One scan alone shows little of what changed: a new file is read only by one that comes after its rest, and a file that is
+   * gone is so only for a second scan that misses it. So this one is followed by those ([[LookAgain]]), each only where the one
+   * before it has left something to find, where it would else wait for the next round.
+   */
   def scanNow(id: String): Future[ScanResult] =
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
-    scan(id)
+    scanAndLookAgain(id, LookAgain.values.toList)
+
+  // The looks that are to follow the scan that waits for another of the External folder to end, by the ID of that
+  private val looksWaiting = ConcurrentHashMap[String, List[LookAgain]]()
+
+  // Each look comes once, so a file that changes all the time does not keep the scans going. The one scan that waits for another
+  // to end has the most looks of those that were asked for
+  private def scanAndLookAgain(id: String, looks: List[LookAgain]): Future[ScanResult] =
+    val repository = RequestContext.getRepository
+    def later(looks: List[LookAgain]): Unit =
+      RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, looks)): Unit
+
+    def afterTheOneThatRuns(): Unit =
+      looksWaiting.merge(id, looks, (these, those) => if these.size < those.size then those else these): Unit
+      rounds.afterScan(id)(Option(looksWaiting.remove(id)).foreach(later))
+      logger.debug(s"A scan of External folder [$id] was asked for while one runs: it starts as soon as that has ended")
+
+    scan(id, whereOneRuns = afterTheOneThatRuns()).andThen {
+      case Success(ScanResult.Scanned(_)) =>
+        RequestContext.repository.withValue(Some(repository)) {
+          val files = txManager.asReadOnly(fileDao.countsOf(id))
+          looks.dropWhile(!_.isDue(files)) match
+            case look :: rest => rounds.between(look.after)(later(rest))
+            case Nil =>
+        }
+    }(using threads)
 
   // -- The rules of a name and a path ------------------------------------------------------------------------------------------
 

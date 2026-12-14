@@ -164,6 +164,11 @@
   font-size: 1.4em;
 }
 
+/* The eye of an External folder, as faint as the folder */
+#emptyResults .message .external-icon::after {
+  color: hsl(from var(--info-color) h s l / 0.5);
+}
+
 #emptyResults .message p {
   margin: 0;
 }
@@ -351,6 +356,11 @@
 
 #assets .folderPath > i {
   color: var(--theme-neutral-3);
+}
+
+/* The eye reaches past the folder, over the gap: the path starts as far from it as from a plain folder */
+#assets .folderPath > .external-icon {
+  margin-right: var(--space-2);
 }
 
 /* The path as it is seen. `pre` keeps the space before the separator the folder's name opens with, which a flex item would
@@ -547,6 +557,24 @@
   pointer-events: none;
 }
 
+/* The badge of an External asset, in the one corner the other markers leave. Its ground is solid, so the eye reads over a light
+   picture and over a dark one. It takes no pointer: a click there is one on the image */
+#assets .cell .external-badge {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  pointer-events: none;
+}
+
+#assets .cell .external-badge::before {
+  display: grid;
+  place-items: center;
+  width: var(--marker-size);
+  height: var(--marker-size);
+  font-size: var(--font-size-xs);
+  box-shadow: var(--drop-shadow);
+}
+
 #assets .cell .drag-drop .triage-marker,
 #assets .cell .drag-drop .no-date-marker {
   position: absolute;
@@ -582,6 +610,7 @@
 #assets .cell.move-pending .drag-drop.excluded .checkmark,
 #assets .cell .drag-drop.dragging .triage-marker,
 #assets .cell.move-pending .drag-drop .triage-marker,
+#assets .cell .drag-drop.dragging .external-badge,
 #assets .cell .drag-drop.dragging .no-date-marker,
 #assets .cell.move-pending .drag-drop .no-date-marker {
   display: none;

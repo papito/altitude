@@ -74,7 +74,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   - The only literals: 0 and auto; centering offsets (`50%`, a negative half size); offsets beyond the scale (the 100 px
     of the general modal host and the unanchored popover dialog, the snackbar's top); `.visually-hidden`'s 1 px, and the
     nav's, which repeats it for the brand's name and the entries' labels in a narrow window; and
-    the em offsets and padding of a Locations category's +/− badge, which belong to its glyph.
+    the em offsets and padding of a Locations category's +/− badge and of the eye of an External folder
+    (`.external-icon`), which belong to their glyphs.
 - Type:
   - A font size is a step of `core.css`'s type scale (`--font-size-xs`, `-small`, `-base`, `-medium`, `-large`, `-xl`,
     `-display`, in rem), never a px or em literal, `smaller` or a parent-relative size. `--font-size-base` is the
@@ -88,8 +89,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
     nav's entries and quick search field, and text that reads as an identifier (a path, a username, an account type, an
     Edit panel number field).
   - A glyph's own size and leading stay in its rule: an em size for an icon glyph (spinner, merge arrow, account info
-    avatar, a category's +/− badge), `line-height: 1` for an icon-only control (menu trigger, close button, remove and
-    clear controls, toolbar toggles, …) and the vertical view band. Font Awesome's solid weight 900 selects its face.
+    avatar, a category's +/− badge, an External folder's eye), `line-height: 1` for an icon-only control (menu trigger, close
+    button, remove and clear controls, toolbar toggles, …) and the vertical view band. Font Awesome's solid weight 900 selects its face.
 - Menus and dialogs (detail under **Modals**, **Context menus**, **Explorer action dialogs**):
   - Folder, Album and Location actions, Add controls and category actions included, open popover dialogs through
     `static/js/common/modal.js`, anchored below and centered on the row's ⋯ trigger or the Add button. Add location
@@ -274,9 +275,11 @@ templates it serves, and the contracts a directory listing does not show.
   action leaves of the Selection, and a move of the grid and of the Recent destinations. `metadata-fields.js` (the shown
   fields as `localStorage` keeps them) and `todo-refresh.js` (the TODO rows' refresh queue) are DOM-free and tested
   under Node (`scripts/test-js/triage-todos.test.mjs`), so they stay free of DOM access; `todo-rows.js` reads the rows
-  and swaps them into the cells (**TODO row**). `folder-paths.js` writes the cells' folder paths from each folder tree the
-  page reads (**Folder path row**). It is tested under Node with `common/folder-tree.js` and a move's follow-up
-  (`scripts/test-js/folder-paths.test.mjs`); its `foldersOf`, which turns the tree into paths, reads no DOM and stays so.
+  and swaps them into the cells (**TODO row**). `folder-paths.js` writes the cells' folder paths, and the eyes of External
+  assets' cells, from each folder tree the page reads (**Folder path row**, **The badge of an External asset**). It is tested
+  under Node with `common/folder-tree.js` and a move's follow-up (`scripts/test-js/folder-paths.test.mjs`); its `foldersOf`,
+  which turns the tree into paths, reads no DOM and stays so. `empty-results.js` searches again once such a tree says that
+  results with nothing in them would find something (**Results title**; `scripts/test-js/empty-results.test.mjs`).
 - `edit/` — Image editing in Asset detail (`htmx/view_image_detail_modal`, `includes/edit_panel`,
   `includes/edit_stage_tools`); see **Edit panel**. `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and
   `edit-session.js` are DOM-free and tested under Node (`scripts/test-js/`, `make test-js`), so they stay free of DOM
@@ -292,8 +295,9 @@ templates it serves, and the contracts a directory listing does not show.
   - `modal.js` owns the four dialog hosts: the general modal, the popover dialog, Asset detail and Curation.
   - `edit-keys.js` is the Edit panel's part in `global.js`'s keys, registered by `edit/edit-panel.js`
     (`registerEditKeys`), so `global.js`, which every page loads, imports no edit module.
-  - `held-key.js` is `dropRepeat`, by which a held key presses a control once: Triage's button that moves assets out of it
-    and the Add folder form.
+  - `held-key.js` is `dropRepeat`, by which a held key presses a control once: Triage's button that moves assets out of it,
+    and Enter in every dialog.
+  - `stray-press.js` is `isStrayPress`: whether a press was made for the dialog that it lands in (**Modals**).
   - `text-editing.js` decides whether focus is in a field that takes typed keys, for `global.js` and Curation's keys.
     A slider, checkbox, radio, color or file input or a button-like input is not one, so the shortcuts keep working
     on the Edit panel's sliders.
@@ -304,6 +308,9 @@ templates it serves, and the contracts a directory listing does not show.
     `explorer-dock.js` is the explorer's configuration of it.
   - `clipping.js` classifies pixels in the browser the way the server's measurement does; `name-key.js` mirrors the
     server's name fold (`nameKey`, `partialMatchKey`).
+  - `external-follower.js` is when the folder tree is read again with nobody asking (**External folders in the
+    explorer**). It reads no DOM but whether the page is hidden, and is tested under Node
+    (`scripts/test-js/external-follower.test.mjs`).
   - `folder-filter.js` is which folders of a tree a typed text shows (`createFolderFilter`, **Move to folder dialog**).
     It is DOM-free and tested under Node (`scripts/test-js/folder-filter.test.mjs`), so it stays free of DOM access.
   - `request-failure.js` is how a failed htmx request reads in the snackbar (a 401 nowhere); `session.js`'s
@@ -402,7 +409,7 @@ Traps:
 Curation's stage elements (each pane's image, lens, Histogram strip and Clipping canvas) are addressed by ID; see
 **Curation**. Asset detail's fragment (`#imageDetailView`) carries the asset's Edit as JSON (`data-app-image-detail-edit`,
 absent for an asset never edited), `data-app-image-detail-editable`, for a holder of Edit images the refusal
-(`data-app-image-detail-edit-refusal`), and the measurement's `data-clipped-level`, `data-crushed-level` and
+(`data-app-image-detail-edit-refusal`), `data-app-image-detail-original-unavailable` (**Detail navigation**), and the measurement's `data-clipped-level`, `data-crushed-level` and
 `data-measurement-box`, which the Edit panel's Clipping blink reads as Curation's reads them from a set's root (the
 header comment of `htmx/view_image_detail_modal`; see **Edit panel**). The folder tree's node IDs and `Folder` model are
 under **Folder tree expansion and viewed scope**.
@@ -508,8 +515,9 @@ Domain event chains:
   with no response at all fires `htmx:error`, never `htmx:after:request`, so it is not reported either way.
 - **Requests and a refused session**: any 401 sends the window to the login, to come back to the page (`goToLogin`,
   `js/common/session.js`): first thing in `htmx-requests.js` for every htmx request (a silent poll and a dialog's submit
-  included), and in the axios interceptor of `js/http/client.js`. Nothing is reported and no success event fires. The
-  server answers an htmx request with no login with a 401 plus `HX-Redirect` (`decorators.requireLogin`), never a
+  included), and in the axios interceptor of `js/http/client.js`. Nothing is reported and no success event fires. A request
+  that the page makes with nobody asking opts out with `isUnasked` in its axios config, and its caller then asks no more: the
+  folder tree's (**External folders in the explorer**). The server answers an htmx request with no login with a 401 plus `HX-Redirect` (`decorators.requireLogin`), never a
   redirect, which htmx's fetch would follow and swap in.
 - A refusal the server words reaches the user as its words: an htmx plain-text 403 or 409 as **Event Flow** says
   (modal opens too), as does the TODO rows' axios plain-text one, which goes through the same `reportFailure`, and any
@@ -661,7 +669,9 @@ but for the detail:
 - The check and the minus are one element, `.checkmark`, drawn by `includes/search_results.css` under `selected` and
   `excluded` (by those classes alone, so the style guide can draw them with no `drag-drop` box): one disc in one place,
   `--theme-primary` with a check or `--warning-color` with a minus, the sign in `--theme-on-primary` (the minus reads
-  4.9:1 on its disc in the light theme, 9.5:1 in the dark one). Neither has a label or a title: a cell has no selection
+  4.9:1 on its disc in the light theme, 9.5:1 in the dark one). It is at the top right of the thumbnail. Each other mark has a
+  place of its own: the badge of an External asset at the top left, "TRIAGE" at the bottom right, the one for no Date Taken at the
+  bottom left and a Video's play badge in the middle. Neither has a label or a title: a cell has no selection
   by keyboard. A drag hides the dragged thumbnail's, and a move in flight (`move-pending`) an excluded cell's, or the
   minus would blink back on a cell about to leave the grid.
 
@@ -779,9 +789,9 @@ host's one attribute is `data-app-modal-title`. The success event is declared li
 copy of `Api.Field.SUCCESS_DETAIL_HEADER`), merged over the declared detail. Single-field actions and small
 confirmations tied to a control (folder, album, Location and category actions, People rename, password and delete
 dialogs) are popover dialogs; dialogs that need room (Add location's map, Add to album, Move to folder's tree, merge,
-the user and Watch folder forms) and the confirmations of what acts on a whole set (Purge recycle bin; a Batch op on
-everything the results hold, a purge and a restore of picked assets: **Batch op confirmation**) are modal. View settings
-is the one **inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced
+the user, Watch folder and External folder forms, an External folder's dialog and the decisions on its Removal hold) and
+the confirmations of what acts on a whole set (Purge recycle bin; a Batch op on everything the results hold, a purge and a
+restore of picked assets: **Batch op confirmation**) are modal. View settings is the one **inline dialog** fragment (**Inline dialogs**); the advanced search panel is no fragment kind (**Advanced
 search panel**).
 
 A dialog the page already holds needs no request: a button with `data-app-open-dialog="#id"` names a `<template>`
@@ -801,6 +811,13 @@ runs the operation lifecycle for every dialog kind (`registerDialogKind`):
   queues it behind that one (its default `hx-sync`): dropped if the first closed the dialog, and after a refusal an
   operation of its own. A dialog whose operation must not be sent again by a press made while it is out declares
   `hx-sync="drop"` on the element that issues it (**Batch op confirmation**).
+- **No operation is sent by a press that was not made for the dialog** (`isStrayPress`, `js/common/stray-press.js`). A dialog
+  opens where the control was that asked for it, so its Delete can lie where the menu's "Delete…" was: near the bottom of
+  the window both open above the ⋯. So a later click of a double click is dropped, whatever it lands on, and so is any press
+  in the first half second that the dialog is on show. Return in a field is let through, as whoever has typed there has seen
+  the dialog. It is one rule for every `modal` fragment, whatever its operation does, so a new dialog that deletes something
+  needs nothing for it. The repeats of a held Enter press nothing in a dialog either (`js/listeners/dialogs.js`,
+  `dropRepeat`). The Edit panel's warning, which is no fragment, asks `isStrayPress` for its Discard (**Edit panel**).
 - While an operation is out its fragment is `aria-busy`, and in the general modal a spinner shows in the toolbar once it
   has been out a second, as in Curation's header (`#modalContainer .busy`, `core.css` alone).
 - The response dispatches the success event exactly once and lets page updates through even if the dialog was closed
@@ -809,6 +826,10 @@ runs the operation lifecycle for every dialog kind (`registerDialogKind`):
   `BaseController.dialogFormValidationResponse`) replaces the active form in place, values and errors kept, no success
   event; once the dialog is gone it goes to the snackbar. Its `settle:0` restates the no-settle config (**HTMX 4
   conventions**), which keeps the submitted value in the focused field.
+- A response that has both, the replacement and the success detail (`BaseController.dialogOutcomeResponse`), is of an
+  operation that was done and left something to read, as a removal that kept some files. The success event is
+  dispatched, and the answer takes the form's place in the dialog, which stays open. With the dialog closed by then
+  only the event is left, so its detail has to say the main thing (`scripts/test-js/dialog-operations.test.mjs`).
 - `htmx:finally:request` clears an operation left pending by a network failure, reports it, and allows resubmission.
 - `js/listeners/dialogs.js` registers all of this on `document` (why: **HTMX 4 conventions**).
 
@@ -822,16 +843,17 @@ cell (a map pin, an asset's URL) has no previous or next (**Detail navigation**)
 (`folderMenuCtrl-<id>`, `menu-<id>`, and the album and Location equivalents) must stay stable across rebuilds:
 rebuilds restore focus by ID, and dialogs name the trigger as their return-focus control.
 
-- An action requests its dialog into `#popoverContent`, naming the trigger in `data-app-dialog-anchor`; `openModal`
-  closes the menu. An action may `run` a script instead, and `{ separator: true }` is an `hr` between groups. Panels
-  hold only action buttons, never an inline form or dialog host.
+- An action requests its dialog into `#popoverContent`, naming the trigger in `data-app-dialog-anchor`, or with
+  `host: ModalHost.general` into the general modal; `openModal` closes the menu. An action may `run` a script instead,
+  which closes the menu itself, and `{ separator: true }` is an `hr` between groups. Panels hold only action buttons,
+  never an inline form or dialog host.
 - An action that can do nothing now is disabled, not left out: it keeps its place, dimmed (**Control states**), and can be
   neither clicked nor focused. Its `isDisabled`, a function, is asked each time the menu opens (the panel's
   `beforetoggle`) and sets the button's native `disabled`. So what it asks may change under a menu that stays, as a
   folder's count does, and what changes it needs no knowledge of menus. A menu already open stays as it opened.
-- The one script action is a non-root folder's **Search here**, first and set apart by a separator: it opens the
-  advanced search panel with the folder chosen (`openSearchPanel({ folderId })`) and searches nothing until the
-  panel's Search. Anyone who sees the Library can search, so it follows no Permission (a Guest's folder menu is Search
+- Two actions run a script: an External folder's Scan now (**External folders in the explorer**), and a non-root
+  folder's **Search here**, first and set apart by a separator. Search here opens the advanced search panel with the
+  folder chosen (`openSearchPanel({ folderId })`) and searches nothing until the panel's Search. Anyone who sees the Library can search, so it follows no Permission (a Guest's folder menu is Search
   here alone). It is disabled while the folder is empty (`Folder.isEmpty()`, **Folder asset counts**), where the search
   could find nothing. The root folder has none, so without Organize its cell is empty (`buildNoMenuCell`).
 - `buildModalTriggerCtrl` builds the Add buttons, empty-state ones included: into the popover host anchored to the
@@ -1009,16 +1031,18 @@ Permissions**). `FolderService.getTree` computes the counts on every fetch; noth
 same `triaged` as the reload, and patches each `#folder-count-{id}`, and the number on its node, in place, keeping
 expansion, focus and open menus.
 It stands down where a reload of the tree, or another refresh, starts before its answer is in, since that brings the
-counts too.
-The answer also gives the grid's cells their folder paths (**Folder path row**), so it is read and used whichever explorer
-tab is on show. With another one there are no rows to patch, and the cells are all it changes.
+counts too, and settles with that one, so what its caller does next goes by the latest tree.
+The answer also gives the grid's cells their folder paths and their eyes (**Folder path row**), and has empty results searched
+again (**Results title**), so it is read and used whichever explorer tab is on show. With another one there are no rows to
+patch, and the results are all it changes.
 It renders in full instead when the answer differs from the one the tree was rendered from in more than its counts
 (`shapeOf` in `js/common/asset-count.js`): a folder come or gone, as after a restore un-recycles one, a flag cleared,
 as when a sort or a move of a sorted asset takes a Triaged folder into Browse with the folders above it, or the status of
 an External folder changed. So a sort needs no reload of its own, and every other mutation patches counts alone.
 A folder of an External folder names it in the tree JSON (`externalFolderId`), and its top folder has its status there
-(`externalFolderStatus`: `available`, `scanning`, `paused`, `unavailable` or `on_hold`; **External folders** in `altitude/AGENTS.md`). No row
-shows either yet.
+(`externalFolderStatus`: `available`, `scanning`, `paused`, `unavailable` or `on_hold`; **External folders** in
+`altitude/AGENTS.md`). How the rows show both, and when the tree is read again for them with nobody asking:
+**External folders in the explorer**.
 Assets also come with no mutation of the page's own: by a Watch folder, or from another tab or account. So results that
 land for a folder with something found while its row counts nothing ask for the counts too (`recountIfEmpty`, called by
 `js/fragments/search-results.js`), or its Search here would stay disabled over the assets on screen. It is once per
@@ -1034,6 +1058,67 @@ own (an advanced search's "Search in" pick) and when a later search drops that o
 choice (**A pick lasts one search**).
 A viewed folder the tree leaves out loses its highlight and keeps its results, as one deleted does: the results title
 of a Triaged folder stays over no results (Browse refuses no folder).
+
+**External folders in the explorer** — An External folder (the glossary's) is a row of the folder tree. An Admin adds one
+with "Add External folder" (`#addExternalFolderBtn`, beside Add folder) and manages it from its row. For anybody else it
+is a folder to look into.
+
+The rows (`markExternalRow`, `js/common/external-row.js`):
+
+- Every folder of it has the eye over its glyph (`.external-icon`, `core.css`), slashed while the directory is
+  unavailable. The folders below the top one have it too, since nothing else tells that none of them can be changed. The
+  eye is `::after` on the glyph's own `<i>`, so whatever else shows an External folder's glyph adds the same class
+  (`externalIconClasses`). It lies on a disk in the page's color. An External asset's thumbnail has the eye by itself
+  (**The badge of an External asset**).
+- The top folder's name is followed by what the External folder is doing: "(scanning now)", "(paused)", "(unavailable)" or
+  "(on hold)", and nothing while it is available. It is generated text, as " (triage)" is, from `data-external-state` on the
+  name. The words tell the states apart. The last two, which wait for somebody, are in `--warning-color` as well.
+- The row ends with ", External folder" and those words in `.visually-hidden` text.
+- It has neither the `drag-drop` nor the `dropzone` class, so it is not dragged and takes no drop.
+- Its menu has Search here. The top folder's has an Admin's actions too: Scan now (disabled while it scans or is paused),
+  External folder… (the dialog below, in the general modal) and Delete… (a popover dialog). Pause, Retry failed and Edit
+  are in the dialog, not in the menu.
+
+**The tree follows the scans.** The server tells a page nothing of them: the status feed is the Import page's, for holders of
+Import, and tells of Imports. So the page reads the tree again by itself while it lists an External folder
+(`js/common/external-follower.js`): every 5 seconds while one scans and for 2 minutes after an action, and once a minute
+otherwise. A hidden page asks nothing and catches up once it is shown. Such a read (`refreshFolderCounts` with `isUnasked`)
+patches the counts. It builds the rows again only where more than a count changed, never under an open menu or a drag,
+and without moving the explorer's scroll. It fails in silence.
+
+- It is not sent while a read is out that somebody's doing asked for, and is tried again after it. What follows an action goes
+  by the tree that is read after it, so that read is not to be overtaken.
+- Once the session has ended it stays on the page, which keeps the Selection, the scroll and what was typed: its 401 does not
+  lead to the login (`isUnasked` in the axios config, **HTMX 4 conventions**), and no further read is sent. What somebody does
+  next leads there.
+
+Once the folders tab has been on show the page goes on reading with another explorer tab open, as the cells follow the tree too:
+their paths, and whether their External folder is unavailable (**The badge of an External asset**), as does the icon of the
+folder that the results are of (**Results title**). The results do not: new assets come with the next search, as those of a
+Watch folder do. Only results with nothing in them are searched again by themselves (**Results title**).
+
+`EXTERNAL_FOLDERS_CHANGED_EVENT` (`js/listeners/external-folders.js`) follows every action: the message, and the tree at once.
+Where assets left the Library the search runs again with every count. A folder that went with the change is taken out of
+the search first, as a search in it would fail.
+
+The dialogs, each an Admin's:
+
+- **The form** (`htmx/external_folder_form`) has the path first, as the name is proposed from its last part until one is
+  typed (`externalFolderForm`, `js/alpine/components/external-folder-form.js`). An edit proposes nothing. Both say that the
+  files are never changed.
+- **The dialog** (`htmx/external_folder_dialog`, `#externalFolder`) shows what was so as it opened. An action closes it, and
+  the row says what follows. A Removal hold comes first in it: what is gone or changed, why the scans ask, what to do if
+  the files are only away, the first files, and then the buttons of the decisions. Each opens a confirmation.
+- **The confirmations** (`htmx/external_folder_removal_dialog`, `htmx/external_folder_acceptance_dialog`) and **Delete**
+  (`htmx/delete_external_folder_dialog`) say what people made of the assets, all of which goes (`includes/asset_work`), or
+  that there is nothing of the kind. They leave the initial focus on the close control (**Modals**). Their words are in
+  `MESSAGES.md` with those of the other confirmations.
+- The two confirmations and the dialog are no taller than the window has room for. Their text scrolls under the title bar,
+  which stays (`external_folder_dialog.css`, with the Move to folder dialog's rule for the box).
+- Everything returns focus to the row's ⋯, and Delete to `#addExternalFolderBtn`.
+
+Tests: `ExternalFolderControllerTests` (the routes and what the dialogs say); under Node `folder-menu.test.mjs` (the rows),
+`external-follower.test.mjs`, `external-folders.test.mjs` (what follows an action) and `external-folder-form.test.mjs`.
 
 **Albums** — The Albums tab (`views/htmx/albums.scala.html`) is a flat list rendered by `js/common/album-list.js` from
 the JSON list endpoint: one `.album` row (`#album-{id}`) per album, menu | icon | name | `.asset-count`. Icon and name
@@ -1376,7 +1461,8 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   which its message reports once it is done.
 - The action's label says how many too (`BatchOp.allOf`): "Recycle all 1231", and "Recycle 1" for one. Where a move or a
   recycle leaves External assets, whose number the dialog is given as `external`, it does not take all the results hold
-  and does not say so: "Recycle 1231". The **Move to folder dialog** goes by the same.
+  and does not say so: "Recycle 1231". The message then ends with them, after the Exclusions: "The 3 in External folders stay
+  as they are." (`BatchOp.externalStay`). The **Move to folder dialog** goes by the same.
 - Over no asset it is one sentence that there is nothing to do, with no field and no action; with none of the picked
   assets in the Trash any more it says that. Either way it declares `data-app-dialog-search-again`, and so do the other
   three over nothing: the results on show still hold what the op was asked for, and without a new search every further
@@ -1387,7 +1473,8 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   page tells, not the server, which knows how many assets were excluded but not how many the results on show say there
   are. The server does tell where a move or a recycle found External assets and nothing to take, and then its dialog,
   either one of a move, declares no search: what the results show is there still, so they stay, with the Selection, its
-  Exclusions and the scroll.
+  Exclusions and the scroll. It says why there is nothing: "There is nothing to recycle. The 3 in External folders stay as they
+  are."
 - It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it, from a drop or a
   key as well, cannot press the action; the click of a drop's release comes before any answer, and the drag swallows it.
   It names no return-focus selector either: Cancel returns focus to the control that had it as the dialog was asked for,
@@ -1478,7 +1565,7 @@ a filter of the search:
 | | Picked assets | After Select all |
 |---|---|---|
 | Asked for with | `requestPickedAssetsDialog`, a GET of `/htmx/folder/r/:repoId/dialogs/move-to-folder` | `requestBatchOpDialog` with no target, the request of every Batch op's dialog (**Batch op confirmation**) |
-| Says of the assets | Nothing | How many move to the folder chosen, "All 12 assets of these results" where the move leaves no External asset among them, and that the Exclusions stay as they are (`includes/batch_assets`) |
+| Says of the assets | Nothing | How many move to the folder chosen, "All 12 assets of these results" where the move leaves no External asset among them, and that the Exclusions and those in External folders stay as they are (`includes/batch_assets`) |
 | Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), the `view` it was opened in, and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
 | The action | "Move" | "Move all 1234", "Move 1" for one, or "Move 1234" where the move leaves an External asset |
 
@@ -1742,9 +1829,8 @@ Rename's input). Only Add folder can have more (below).
   - The link's press never submits the form it changes. A dialog above its row grows upward, so the button lands where the
     link was, and the field that takes the focus submits on Return. So the button drops the later clicks of a double click
     (the component's `dropLaterClick`: `event.detail > 1`, the rule of Triage's button, **Results title**), and their
-    `mousedown`, so the field keeps the focus. The form drops the repeats of a held Enter (`dropRepeat` of
-    `common/held-key.js`), also of one held since the menu action that opened the dialog. A click or a Return of its own
-    works at once.
+    `mousedown`, so the field keeps the focus. The repeats of a held Enter are dropped in every dialog (**Modals**), also of
+    one held since the menu action that opened it. A click or a Return of its own works at once.
   - While an add is out, the link and the button are disabled (`hx-disable`): the answer to a refused form is a new form, and
     fields the link brought meanwhile would go with what was typed in them. Return sends nothing then (`hx-sync="drop"`). In
     the form of one field no disabled button stops it, and htmx would queue it and send it once the add had failed.
@@ -1910,7 +1996,12 @@ the store's scope rules keep these exclusive except for the advanced search pane
   person). `#personName` hosts the inline name editor; only its error row wraps
 - a **folder** as its breadcrumb (`.crumbs` of `core.css`): each ancestor short of the root is a search trigger for its
   folder (routed in Triage and the trash like any trigger, **Search parameters**), then the folder as `.leaf`. The path
-  wraps instead of truncating. Built from `FolderService.getAncestors` plus the folder; the root folder renders no block
+  wraps instead of truncating. Built from `FolderService.getAncestors` plus the folder; the root folder renders no block.
+  A folder of an External folder, at any depth, has that one's icon: the eye, slashed while it is unavailable, and
+  "External folder:" or "External folder, unavailable:" spoken before the path (`includes/scope_icon`). So have the folder's
+  chip of a filtered search and the empty state's icon. The server renders it by the status of the External folder
+  (`folderStatus`), and the icon then follows each tree that the page reads, as the cells do (`writeScopeEyes`,
+  `js/search-results/folder-paths.js`)
 - an **album** (subtitle "Created *day*"), a **Location** (subtitle its category, if any)
 - a **Triage subset**, titled by its to-do's name (`TriageSubset.label`) under its to-do's glyph, slashed
   (`TriageSubset.glyph(slashed = true)`, which the TODO row's badges share plain): "No folder"
@@ -2055,7 +2146,7 @@ icon, a headline and at most one link:
   `fa-user` for a Person whatever their cover, `fa-map-marker-alt`, the slashed folder and marker for No folder and No
   Location, and so on), or
   with nothing narrowing them the view's own: `fa-database` for Browse, as the Library menu's Browse entry shows it,
-  and `fa-trash` for the Trash, as the nav does.
+  and `fa-trash` for the Trash, as the nav does. The eye of an External folder is as faint there as the folder.
 - The headline (`emptyHeadline`): "No triaged assets here" in Triage, "No assets here" in Browse, and "Trash is empty",
   or "No recycled assets here" when narrowed, in the Trash.
 - The link, in `.more-results`, follows only when `foundWithTriaged` (the server's look at the same search in Browse
@@ -2070,6 +2161,17 @@ them (`grid-template-columns: subgrid`), so the outlines stand where cells would
 margin; the rows past two collapse to nothing and a radial mask fades the rest out from the message, which sits
 centered over them, a cell's height under the toolbar. The cells are `aria-hidden` markup, `ghostCellCount` of them, enough for the widest grid. The empty
 state comes with a search; a grid emptied by moving its last cell out keeps showing nothing until the next one.
+
+The search of an empty state on show runs again by itself once there is something to find (`searchOnceFilled`,
+`js/search-results/empty-results.js`): an Admin who adds an External folder to an empty Library sees its photos come. The
+folder tree tells, so nothing is asked for this: each tree that the page reads, for whatever reason, has the number of assets in
+each folder.
+
+- Only where the tree can tell (`showsWholeFolder`, `js/stores/search-params.js`): the whole Library or one folder, in Browse, on
+  the grid, with no other filter. The tree counts what clicking a folder finds with the page's triage filter, and knows nothing
+  of a Person, a date or a text.
+- Never with anything on show. A search then would take the place, the Selection and the scroll of whoever looks at it.
+- Once for each number the tree tells. A search that finds nothing all the same is not run in a circle.
 
 **Batch ops** — What the Selection can do (`includes/batch_ops`): the Move to menu, Recycle, Remove from album while an
 album is shown, Remove from location while one Location is, in Triage alone Curate Selected for two picked assets or
@@ -2236,6 +2338,17 @@ player. Loading (`showMedia`):
   the refusal come with the fragment on opening and with the asset's JSON on a step. A step first awaits the Edit
   panel's `beforeLeave()`, which may keep the asset (**The warning** under **Edit panel**); the panel is told of each
   asset as its load starts and again once a still image is shown.
+- **The original can be away**, that of an External asset alone: its drive is unplugged, or its file is gone. The server looks as
+  it answers (`isOriginalUnavailable` in `altitude/AGENTS.md`), so it is right before any scan has seen it. The fragment has
+  `data-app-image-detail-original-unavailable` then, and a step's JSON `originalUnavailable`. Everybody sees the same: the
+  Preview under a notice (`#originalUnavailable`), which says neither where the original is nor why it is away.
+  - A Video is its Preview too, with no player. Nothing asks for the original.
+  - The Edit's toggle is there for a holder of Edit images, dimmed with the reason, as for anything that cannot be edited.
+  - An original can go while Asset detail is open. An image on show stays. What fails to load, or a Video that stops as it has to
+    read on, gives way to the Preview with the notice (`showWithoutOriginal`), once the server has said that there is no original
+    (`isOriginalGone`, `js/common/content-urls.js`, which asks for its first byte). Any other failure is an error in the
+    snackbar, as ever. The Edit panel says the reason in place of its controls.
+  - Nothing watches for its return. Opening the asset again, or stepping back to it, asks the server again.
 - A Video plays at once, falling back to muted where sound is refused, by setting `muted` on the element so media-chrome
   does not store it as the user's mute preference (volume and mute are media-chrome's `localStorage` preferences);
   `AbortError` is ignored, and a clip under `LOOP_MAX_DURATION_SECONDS` loops. It is described to the Media Session
@@ -2511,6 +2624,8 @@ coordinator's and `crop-tool.js`'s.
   - A save on its way alone is waited for up to `SAVE_SETTLE_MS` and asks nothing once answered.
   - It is a native modal `<dialog>` inside Asset detail's fragment, so it stacks over Asset detail, the one active host,
     rather than replacing it as an open of another host would.
+  - Discard takes no press that was not made for it, as the second click of the double click that asked to leave
+    (`isStrayPress`, **Modals**). Save and Keep editing lose nothing, and take any.
   - Save (the initial focus: never the destructive choice) is Done. Discard is Cancel when asked about changes held (a
     save on its way, unmentioned, still finishes), and otherwise the session's `discard`, which takes back a save on its
     way. Keep editing and Escape stay. A change waiting out its delay stays undecided while the warning is open. A leave
@@ -2536,6 +2651,11 @@ coordinator's and `crop-tool.js`'s.
     with the Edit shown (`setShownSize`, **Detail panel**): the decoded original's, or, for the Display image, the
     server's upright size, since the stored size is the file header's. Every presentation has a token, so one overtaken
     changes nothing, and `settled` waits for the latest.
+  - With the original away (**Detail navigation**) the stage shows the Display image of a rendered Edit, as that is the store's,
+    and for everything else the original's Preview, in place of the canvas too. The Preview is a small square with the picture
+    fitted into it. The box has the size of the original, so the Dimensions and the Face highlights are right, and the image
+    covers it. Which way up the picture is the Preview alone can tell where no Edit has the upright size, since the stored size
+    is the file header's (`isTallInPreview`).
 - **Show original** (`edit-stage.js`'s header), on an edited asset, for every viewer, Guests included: `\` held, or the
   toolbar's toggle. `global.js` announces the key's press and release (`Const.events.showOriginalHeld`); the release
   counts wherever focus has gone and whatever modifier is held by then, and the window's `blur` releases it too, so it
@@ -2874,6 +2994,8 @@ switch of View settings shows it, off until turned on.
 
 - A folder icon stands where the other fields have a label, plain for a Triaged folder too, whose cell has its "TRIAGE"
   marker. A screen reader hears "Folder:" instead.
+- In an External folder, at any depth, it is that folder's icon with the eye (`.external-icon`), slashed while the External
+  folder is unavailable, and a screen reader hears "External folder:".
 - A long path is cut in the folders above (`.ancestors`), which shrink to nothing before the folder's own name (`.name`) is
   cut, at its end. The separator before the own name is part of `.name`, so it shows when the names above are gone. The
   whole path is the row's `title`, cut or not, and `.spoken` has it in one piece for a screen reader and the clipboard,
@@ -2881,7 +3003,7 @@ switch of View settings shows it, off until turned on.
 - An asset in no folder, or at the top level, has the row too, `hidden` and with nothing in it. So a move into a folder
   fills a row that is there, and no script builds markup of its own.
 - The look is in `static/css/includes/search_results.css`, and the style guide's Badges & states holds the specimens: a path
-  that fits, one that is cut and one whose own name is.
+  that fits, one that is cut and one whose own name is, and those of External assets.
 
 The server renders the rows with the page (**Folder paths** in `altitude/AGENTS.md`). After that the page keeps them current
 with no request of its own (`js/search-results/folder-paths.js`), since it reads the whole folder tree after everything it
@@ -2913,6 +3035,24 @@ Some changes do not show at once:
 - A move of everything a search matched that ends after the user has selected something on other results leaves those as
   they are (**Batch op confirmation**): the page cannot name the assets it moved, so a cell of one keeps its old path until
   the next search.
+
+**The badge of an External asset** — The thumbnail of every External asset has an eye at its top left (`.external-badge`,
+`includes/external_badge`), in every result: the grid, flat or grouped, an album, a Person, a Location and the crowded-pin
+panel. The Trash holds none. It is the eye of the External folder's glyph, drawn by the same rule of `core.css`, on a solid disc
+with a shadow, so it reads over a light picture and a dark one. It takes no pointer, so a click on it is one on the image. A
+screen reader hears "External asset".
+
+- It is slashed (`.unavailable`) while the original cannot be read: the External folder is unavailable, or the last scan did not
+  find this file. ", original unavailable" is spoken then. The icon of the path row is slashed for the folder alone.
+- A paused External folder slashes nothing, also where its directory is away: nobody looks at it, so its status is "paused".
+- The server tells both with the page of results, in one statement (**Folder paths** in `altitude/AGENTS.md`). A cell of an
+  External asset has `data-is-external`, and `data-is-original-gone` where its own file was gone.
+- After that the cells follow the folder tree, with no request of their own (`writeEyes`, `js/search-results/folder-paths.js`),
+  since the tree has the status of each External folder. It says nothing of single files: a badge slashed for its own file stays
+  so until the next search.
+
+The style guide's Badges & states holds it in its three states. Tests: `SearchResultsControllerTests` (the cells of every view,
+and the statements of a page), `folder-paths.test.mjs` (what the cells do after it).
 
 **Login page** — `login.scala.html` (`GET /login` and a refused `POST /login`, `SessionController`) is a plain form
 post: no htmx, no page module, no nav; `header_common` gives it the remembered theme, `static/css/pages/login.css` its
@@ -3415,7 +3555,8 @@ values the route decorators and the services read:
   everything: Purge or `restores` in the Trash, Organize or `recyclesIn(view)` elsewhere) and `createsAccounts` (Create
   Users or Create Guests in any Library).
 - Scripts (`js/context.js`, `Const.permission` naming the Permissions): `context.holds(...)` reads the main page's
-  `data-app-permissions` on `<body>` (`index`); `context.recyclesHere()` its `data-app-recycles`;
+  `data-app-permissions` on `<body>` (`index`); `context.recyclesHere()` its `data-app-recycles`; `context.isAdmin()`
+  its `data-app-admin`, for what is an Admin's whatever they hold;
   `context.seesTriaged()` the `data-app-sees-triaged` that `#searchPanel` carries for a member on every page with the
   nav, so the scripts send the triage filter for a member alone (**Search parameters**).
 
@@ -3440,7 +3581,9 @@ Where each control follows (each template's comment carries the detail):
   opens with `includes/cannot_organize` instead of its add controls. A folder's Delete is there for Organize and disabled
   without Recycle while the folder is not empty (`Folder.isEmpty()`, by its recursive count on show, of sorted assets
   alone unless the tree was asked for the triaged ones: **Folder asset counts**), since a delete recycles what it holds.
-  It is disabled and not left out because the count changes under a menu that stays. The server checks every
+  It is disabled and not left out because the count changes under a menu that stays. "Add External folder" and an
+  External folder's actions are an Admin's, and the folder's own actions are offered on none of its rows
+  (**External folders in the explorer**). The server checks every
   asset the delete recycles, a triaged one taking a Curate Permission rather than Recycle, and refuses a delete it may
   not make, whatever the count said.
 - People: the rename pencil (`htmx/people_list`) and the results title's name editor (`htmx/view_person_name`) for Edit
@@ -3495,8 +3638,8 @@ of assets that made its folder, beside `refreshCounts` (**Move to folder dialog*
 `app.searchDetailCoordinator`, and `FrontendApp` is the composition root that wires them. A recycle, a purge and a sort
 out of Triage end the same way (`assetsLeftView`): the cells leave the grid, which lowers the total, the assets are no
 longer picked (`unpickTaken`, as after every action; **Selection**), and every count reloads. A recycle answers
-`{recycled, external}`, how many assets it took and the IDs of the External ones it left, and the snackbar says the first,
-as a warning when it took none. A purge and a restore have
+`{recycled, external}`, how many assets it took and the IDs of the External ones it left, and the snackbar says both numbers,
+as a warning when it took none or left any. A purge and a restore have
 no flow of their own there: their dialog sends them (**Batch op confirmation**), and the listener of the dialog's
 success calls `assetsLeftView`, but for a restore that left some in the Trash. A sort (`sortAssets`, `PUT
 /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the snackbar reports ("Moved 12
@@ -3508,8 +3651,8 @@ asset whose content was imported again after it was recycled stays in the Trash 
 warns about it. So it does when it is moved, since a move takes an asset out of the Trash too: it answers `{moved,
 restored, duplicates, external}`, a number and three lists of IDs, and every cell but the `duplicates`' and the
 `external` ones' is moved (and leaves the grid in the Trash, or in a folder's results, Browse's or Triage's, the
-destination is outside of), both of those stay selected while the moved ones are deselected, and `reportLeftInTrash`
-words both snackbars. What follows a move is one function's (`assetsMoved`), by a drop and by
+destination is outside of), both of those stay selected while the moved ones are deselected, and `reportWithLeft`
+words every such snackbar: what was done, and then what was left. What follows a move is one function's (`assetsMoved`), by a drop and by
 the Move to folder dialog. Each hands it the path of the folder the assets went to, as IDs from the root folder's down,
 and it decides once the answer is in whether the cells leave, by the folder of the results on show (`shownParams()`,
 **Search parameters**): others can have landed since the choice. A drop reads the path off the explorer's tree. Of a
@@ -3530,6 +3673,14 @@ is what was left. Which they are is told in two ways:
   One whose page is folded away has no cell to ask: it is unpicked with the others, and nothing else of it is on the page.
 
 After an op on a whole search the search runs again, and shows them.
+
+The message says how many were left, in the words of the dialog, so it explains what is still picked: "12 assets moved to folder
+"Trips"; the 3 in External folders stay as they are", as a warning. Of External assets alone it says that there is nothing to
+do: "There is nothing to move. The 3 in External folders stay as they are." Where the page can tell that the Selection holds no
+other, `startBatchOp` (`js/assets/batch-op.js`) says it at once and sends nothing, for a button and for a drop: each picked asset
+has a cell that says so, or after Select all the results on show are those of an External folder (`externalFolderIds`,
+`js/common/folder-tree.js`). Anywhere else the dialog says it, or the answer. The dialog of picked assets says nothing of the
+assets, so nothing of these either. The words are in `MESSAGES.md`.
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press
@@ -3585,7 +3736,9 @@ The other colors:
   blue cooler than the primary so a notice does not read as a selection. A fill (`--*-background-color`, one HSL recipe
   per scheme, so the four sit at one lightness) carries `--theme-neutral-4` text and its color only as an edge, since the
   color on its own fill reads about 3:1. A success, warning or error button takes its color at 0.16 as its fill and the
-  color itself as text and edge, but for the action of the **Batch op confirmation**, solid in its color.
+  color itself as text and edge, but for the action of the **Batch op confirmation**, solid in its color. A status chip
+  (`.status-chip`, a Watch folder's card, an External folder's dialog) has its color at 0.16 as its fill and at 0.6 as its edge,
+  and its words in `--theme-neutral-4`: at its small size a color on its own tint misses 4.5:1.
 - `--shadow-color` is the ink of shadows and scrims. A veil (listed in **Do**) follows the pair of the color it reads;
   `--popover-backdrop-filter` and the more blurred `--search-panel-backdrop-filter` are the frosts.
 
@@ -3656,8 +3809,9 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
   class meant for reuse) adds or updates its specimen in `style_guide.scala.html` in the same change.** A feature's own
   conventions can have one too (Curation, the Detail panel, the Edit panel, the People tab, the Results title, the
   explorer lists' viewed and triaged rows, the results toolbar's Select all and Batch ops bar, the Add folder dialog,
-  the Batch op confirmation, the Move to folder dialog, a selected and an excluded cell, Triage's row, the TODO row, the
-  folder path row, the empty state, the advanced search panel and more). Specimens use the real classes;
+  the Batch op confirmation, the Move to folder dialog, an External folder's rows and dialogs, a selected and an excluded cell,
+  Triage's row, the TODO row, the folder path row, the badge of an External asset, the empty state, the advanced search panel and
+  more). Specimens use the real classes;
   `static/css/pages/style_guide.css` (`sg-` classes, bare elements under `body.style-guide`) only lays the page out,
   from the `:root` variables. A specimen of a scoped feature stays inert:
   - It is the template's markup, hand-written inside an element carrying the ID or class the feature's rules are scoped
@@ -3686,8 +3840,12 @@ shared primitive of `core.css` and `tabs.css`, plus a token audit. It starts the
     by which the script finds the folder, so they are live as well. A second template for another state would repeat its
     IDs, so the notes say what to type to see the tree filtered. The script reads every part of the dialog as it binds,
     so a part the template gains is added here too, and so is a change to the markup of a Recent destination.
-  - The TODO row's cells hold the real `includes/todo_row` and the folder path row's the real
-    `includes/folder_path_row`, which bind nothing; a stand-in (`.sg-thumbnail`) takes the thumbnail's place, and the
+  - An External folder's form and its dialog are a `<template>` each too, with the real IDs and no route. The form is bound by its
+    component, so it proposes a name, and its submit closes it. The buttons of the dialog, which is on a Removal hold, do nothing.
+    The confirmation of its deletion is in the page, as the Add folder dialog's specimen is. The folder tree has a row in each
+    state of an External folder.
+  - The TODO row's cells hold the real `includes/todo_row`, the folder path row's the real
+    `includes/folder_path_row` and those of External assets the real `includes/external_badge`, which bind nothing; a stand-in (`.sg-thumbnail`) takes the thumbnail's place, and the
     cells carry no drag-drop box or asset ID. The selected, excluded and plain cells after them wear the grid's
     `selected` and `excluded` on that stand-in.
   - A real include is bound to the `styleGuide` component or to nothing: the Edit panel's Histogram draws a sample with
@@ -3775,12 +3933,12 @@ what each JS directory owns in **JS Directory ↔ Template Mapping**.
 | File | Purpose |
 |---|---|
 | `static/js/context.js` | `context`, which `app.js` also exposes as `window.ctx` for the templates' inline scripts: the Library ID (set once by `index.scala.html`, read through `getRepoId()`), what the body says the account holds (`holds`, `recyclesHere`, `seesTriaged`; see **Controls follow Permissions**), the viewed album (read from the `searchParams` store), the page's view as a request value for the add dialogs and the Move to folder dialog (`viewVals`; **Explorer action dialogs**), whether a list holds the triaged ones as a request value (`triagedVals`, the People list's, the explorer's folder tree's and Location list's, the Location dialogs' and the Move to folder dialog's; `onTriagedValsChange` calls back when its answer changes), and the grid's metadata fields (**Metadata field visibility**) |
-| `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (the one `fetch()` reads an original's bytes in `edit/edit-stage.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
+| `static/js/http/client.js` | The axios client (`http`) that every non-htmx request to a route goes through, never raw `fetch()` (two `fetch()`es ask for an original: its bytes in `edit/edit-stage.js`, and whether it is there in `common/content-urls.js`). A 401 sends the window to the login (`common/session.js`); `getHttpErrorMessage` gives a JSON refusal's reason. Override `validateStatus` with `allowHttpStatuses(...)` only on a call that handles a non-2xx answer itself (for example a `409`) |
 | `static/js/common/vendor-loader.js` | Loads Leaflet, supercluster, media-chrome and Flatpickr, with their stylesheets, when a view first needs one: one request per page that every caller awaits, and a failed load is retried by the next caller. Flatpickr's stylesheet goes into a cascade layer of its own, so every rule of the app's bundle outranks it. A library with an ES module build is a dynamic `import()` instead |
 | `static/js/common/anchored-panel.js` | `placeAnchoredPanel`: the viewport placement (flip, shrink, `--viewport-gap`) of the `contextMenu` component's panels, that is the ⋯ menus, the Move to menu, the choice menus and View settings, which close on scroll instead of following their trigger. The popover dialog, the Face highlights' badges and the comboboxes' listboxes use CSS anchor positioning instead |
 | `static/js/common/context-menu-markup.js`, `views/includes/menu_ctrl.scala.html` | The two builders of the same menu markup, kept in step: `buildContextMenuCtrl` for the ⋯ menus of the rows the client renders (folder, album, Location), `menu_ctrl` for the menus the server renders (an account card's and a Watch folder card's ⋯, the Batch ops' Move to menu). The JS module also builds the Add and dialog triggers, and every choice menu from its server-rendered host (`buildChoiceMenuCtrl`); see **Context menus** |
 | `static/js/search-results/click-suppression.js` | The one way a drag swallows the click its release fires: `suppressNextClick()` (an asset drag, a box gesture) or `suppressClickAfterRelease()`, armed at drag start (a Person, a folder), not in `end`, because with inertia a flick's `end` fires after the click. A new drag source uses it |
-| `static/js/common/content-urls.js` | The one place the client builds an asset's content URLs (`previewUrl`, `displayUrl`, `originalUrl`; the server's twin is `Urls.Content`) and repoints an image at a new Preview (`repointImage`). An edited image's URL carries its revision (`?v=<rev>`) as its cache key (**Edited images and caching** in `altitude/AGENTS.md`), and an External asset's original and unedited Preview the key of their content (`?c=<key>`), as its file may be rewritten under the one ID (**Serving** under **Video** there). The server gives the key with the asset, and whoever builds one of these URLs hands it on: a cell's image has it as `data-content-key`, Asset detail as `contentKey`, a map cell as `contentKey`. It is absent for any other asset |
+| `static/js/common/content-urls.js` | The one place the client builds an asset's content URLs (`previewUrl`, `displayUrl`, `originalUrl`; the server's twin is `Urls.Content`) and repoints an image at a new Preview (`repointImage`). It also asks the server whether an original is there (`isOriginalGone`; **Detail navigation**). An edited image's URL carries its revision (`?v=<rev>`) as its cache key (**Edited images and caching** in `altitude/AGENTS.md`), and an External asset's original and unedited Preview the key of their content (`?c=<key>`), as its file may be rewritten under the one ID (**Serving** under **Video** there). The server gives the key with the asset, and whoever builds one of these URLs hands it on: a cell's image has it as `data-content-key`, Asset detail as `contentKey`, a map cell as `contentKey`. It is absent for any other asset |
 | `views/includes/html_common.scala.html` | Besides the snackbar and the four dialog hosts (**Modals**), Asset detail's toolbar: the title with its "Edited" badge and the toggles (Edit for a holder of Edit images, Show original, Detail panel, Face highlights, fullscreen). The fragment swaps in below it |
 | `views/htmx/view_image_detail_modal.scala.html` | Asset detail's fragment for every media type, a Video included (**Detail navigation**); its data attributes are under **DOM Addressing Convention** |
 

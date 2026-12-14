@@ -521,7 +521,8 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * The form of picked assets states no number, since the page fills in which they are: its action is "Move". Where the move
-     * leaves an External asset, neither the sentence nor the action calls those it takes all of the results.
+     * leaves an External asset, neither the sentence nor the action calls those it takes all of the results, and the dialog says
+     * how many stay, in the singular for one.
      */
     def says(page: String): String = {
       page should include("""data-app-modal-title="Move to folder"""")
@@ -534,11 +535,12 @@ import altitude.core.util.BatchOp
     says(ofPicked()) shouldBe s"$choice Move"
     says(overSearch(count = 1)) shouldBe s"1 asset of these results moves to the folder you choose. $choice Move 1"
     says(overSearch()) shouldBe s"All 12 assets of these results move to the folder you choose. $choice Move all 12"
-    for (external <- List(1, 3))
+    val stay = Map(1 -> "The 1 in an External folder stays as it is.", 3 -> "The 3 in External folders stay as they are.")
+    for ((external, saysSo) <- stay)
       says(overSearch(external = external)) shouldBe
-        s"12 assets of these results move to the folder you choose. $choice Move 12"
+        s"12 assets of these results move to the folder you choose. $saysSo $choice Move 12"
     says(overSearch(count = 1, external = 3)) shouldBe
-      s"1 asset of these results moves to the folder you choose. $choice Move 1"
+      s"1 asset of these results moves to the folder you choose. ${stay(3)} $choice Move 1"
     strongIn(overSearch(count = 1)) shouldBe List("1 asset")
     strongIn(overSearch()) shouldBe List("12 assets")
   }
@@ -579,7 +581,7 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * A dialog that has something to move, one asset or those picked, does not have the page search again. Neither has one of
-     * nothing to move where the results hold External assets, which the move leaves: they are there still.
+     * nothing to move where the results hold External assets, which the move leaves: they are there still, and it says so.
      */
     val refused = Map(Api.Field.TARGET_ID -> "trips", Api.Field.Folder.NAME -> "New")
     val again = overSearch(count = 0, exceptIds = ids(2), submitted = refused, errors = Map(Api.Field.Folder.NAME -> "Taken"))
@@ -592,7 +594,7 @@ import altitude.core.util.BatchOp
     List(overSearch(count = 1), ofPicked()).foreach(page => searchesAgain(page) shouldBe false)
 
     val ofExternal = overSearch(count = 0, external = 3)
-    plain(ofExternal) shouldBe "There is nothing to move."
+    plain(ofExternal) shouldBe "There is nothing to move. The 3 in External folders stay as they are."
     ofExternal shouldNot include("<button")
     searchesAgain(ofExternal) shouldBe false
   }

@@ -1,0 +1,59 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolderOverview
+@import altitude.core.models.HoldInDetail
+@import altitude.core.util.Util
+
+@* The confirmation of what an Admin removes of a Removal hold (`detail`): the assets whose files are gone, with what people have
+   made of them, which no file brings back. Where none is an asset's, it only forgets the files. The form sends what it was shown
+   (`bound`), so that nothing else is removed. It names no field to focus: initial focus is on the close control, and opening it
+   cannot press Remove. The answer takes the form's place where there is more to say (`htmx/external_folder_dialog`). *@
+@(overview: ExternalFolderOverview, detail: HoldInDetail)
+
+@hold = @{ detail.hold }
+@assets = @{ if (hold.assets == 1) "1 asset" else s"${Util.count(hold.assets)} assets" }
+@files = @{ if (hold.otherFiles == 1) "1 file" else s"${Util.count(hold.otherFiles)} files" }
+@withoutThat = @{ if (detail.goneWork.isNone) "" else ", without any of that" }
+@title = @{ if (hold.assets > 0) s"Remove $assets" else s"Forget $files" }
+
+<form id="removeGoneFiles"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@title"
+      data-app-dialog-return-focus="#folderMenuCtrl-@overview.externalFolder.folderId"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.removeGone()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <input type="hidden" name="@Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID" value="@overview.externalFolder.persistedId">
+    <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
+
+    @if(hold.assets > 0) {
+    <p>
+        Remove <strong>@assets</strong> from the Library permanently. @if(hold.assets == 1) {Its file is} else {Their files are} gone from
+        <span class="path">@overview.externalFolder.path</span>.
+        @includes.html.asset_work(detail.goneWork)
+    </p>
+    <p>
+        @if(hold.assets == 1) {If its file comes back later, it is a new asset@withoutThat.} else {Files that come back later are new assets@withoutThat.}
+        @if(hold.otherFiles == 1) {1 more file is gone, which is no asset's: it is forgotten.}
+        @if(hold.otherFiles > 1) {@Util.count(hold.otherFiles) more files are gone, which are no asset's: they are forgotten.}
+    </p>
+    } else {
+    <p>
+        Forget <strong>@files</strong> that @if(hold.otherFiles == 1) {is gone and is no asset's.} else {are gone and are no asset's.}
+        Nothing leaves the Library.
+    </p>
+    }
+
+    <div class="actions">
+        <button type="submit" class="action-button@if(hold.assets > 0) { error} else { warning}">@title</button>
+        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    </div>
+</form>

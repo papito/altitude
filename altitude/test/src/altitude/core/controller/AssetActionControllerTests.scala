@@ -1,5 +1,7 @@
 package altitude.core.controller
 
+import java.nio.file.Files
+import java.nio.file.Path
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
@@ -9,7 +11,10 @@ import scala.util.Try
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
@@ -799,6 +804,95 @@ import altitude.core.util.ImageMeasurement
         ujson.read(detail(edited, asJson = true, cookies))("editable").bool shouldBe false
         attribute(detail(edited, asJson = false, cookies), "editable") shouldBe Some("false")
         attribute(detail(recycled, asJson = false, cookies), "edit-refusal") shouldBe None
+    }
+  }
+
+  test("The asset detail says that an External asset's original is unavailable while it is, and what cannot be done meanwhile") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset of its own and the External folder "Archive" with three: an image, an image with an Edit that is
+     * rendered, and a Video. The directory is there at first, then moved away as an unmounted drive's is, and then put back, and
+     * no scan runs. A User with every Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * While the directory is away the detail of each of the three says that its original is unavailable, as JSON and in the
+     * fragment, to the Guest as well. No image can be edited then, and the User is told why: the original is unavailable. The
+     * Edit is there with its revision. The Preview is served as ever, and the original is a 404. While the directory is there,
+     * before and after, none of this is so, with no scan to find that it is back.
+     *
+     * Edge cases:
+     *
+     * An Edit of a Video is refused for what it is, whether or not its original is there. The asset of the Library's own has none
+     * of it. Neither account is told where the directory is. The detail says unavailable of an External folder that the scans
+     * have found so only while its directory is really away.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val own = testContext.persistAsset()
+    val archive = addExternalFolder("Archive")
+    val List(plain, edited, clip) = addExternalAssets(archive, 3): @unchecked
+    testContext.setAssetType(clip.persistedId, AssetType("video", "mp4", "video/mp4"))
+    testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), testContext.user)
+    testApp.service.editRender.render(edited.persistedId)
+    testApp.txManager.withTransaction {
+      testApp.DAO.externalFolder.setStatusReason(archive.persistedId, archive.path, Some("the drive is away")) shouldBe 1
+    }
+    val directory = Path.of(archive.path)
+    val unmounted = directory.resolveSibling(s"${directory.getFileName}-unmounted")
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+
+        def get(url: String, asGuest: Boolean, headers: (String, String)*): requests.Response =
+          requests.get(host + url, headers = headers, cookies = if (asGuest) guest else testContext.cookies, check = false)
+
+        /** Whether the original is unavailable, and why the asset cannot be edited, each as the JSON and the fragment say it alike */
+        def detailOf(asset: Asset, asGuest: Boolean = false): (Boolean, Option[String]) = {
+          val url = s"/htmx/asset/r/$repoId/modals/asset-detail/${asset.persistedId}"
+          val json = ujson.read(get(url, asGuest, "Accept" -> "application/json").text()).obj
+          val fragment = get(url, asGuest).text()
+          for (text <- List(ujson.write(json), fragment); secret <- List(archive.path, "the drive is away"))
+            (text should not).include(secret)
+
+          def attribute(name: String): Option[String] =
+            s"""data-app-image-detail-$name="([^"]*)"""".r.findFirstMatchIn(fragment).map(_.group(1))
+          val (isUnavailable, refusal) = (json.get("originalUnavailable").exists(_.bool), json.get("editRefusal").map(_.str))
+          attribute("original-unavailable") shouldBe Option.when(isUnavailable)("true")
+          attribute("edit-refusal") shouldBe refusal
+          attribute("editable") shouldBe Some(json("editable").bool.toString)
+          json.get("edit").map(_("rev").num) shouldBe Option.when(asset == edited)(1)
+          if (asGuest) (json("editable").bool, refusal) shouldBe (false, None)
+          else json("editable").bool shouldBe refusal.isEmpty
+          (isUnavailable, refusal)
+        }
+
+        def contents(asset: Asset): List[Int] =
+          List(Urls.Content.preview, Urls.Content.original).map(url => get(url(asset), asGuest = true).statusCode)
+
+        def isThere(): Unit = {
+          for (asset <- List(own, plain, edited)) detailOf(asset) shouldBe (false, None)
+          detailOf(clip) shouldBe (false, Some(Const.Msg.Err.EDIT_NOT_STILL))
+          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (false, None)
+          contents(plain) shouldBe List(200, 200)
+        }
+
+        isThere()
+        Files.move(directory, unmounted)
+        try {
+          for (asset <- List(plain, edited)) withClue(s"$asset: ") {
+            detailOf(asset) shouldBe (true, Some(Const.Msg.Err.ORIGINAL_UNAVAILABLE))
+          }
+          detailOf(clip) shouldBe (true, Some(Const.Msg.Err.EDIT_NOT_STILL))
+          detailOf(own) shouldBe (false, None)
+          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (asset != own, None)
+          contents(plain) shouldBe List(200, 404)
+        } finally Files.move(unmounted, directory)
+        isThere()
     }
   }
 

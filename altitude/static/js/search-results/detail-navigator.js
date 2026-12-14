@@ -18,7 +18,11 @@ import { loadNextPage } from "./infinite-scroll.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { loadMediaChrome } from "../common/vendor-loader.js"
-import { originalUrl, previewUrl } from "../common/content-urls.js"
+import {
+    isOriginalGone,
+    originalUrl,
+    previewUrl,
+} from "../common/content-urls.js"
 
 // A Video shorter than this loops, like a Live Photo
 const LOOP_MAX_DURATION_SECONDS = 10
@@ -119,6 +123,8 @@ export function createSearchDetailCoordinator({
     // The cell the modal shows, or is loading: where navigation starts from
     let currentCell = null
     let imageRequestToken = 0
+    // Ends the listening for a failure of the Video that plays
+    let playbackFailures = null
 
     function isAssetDetailActive() {
         return getActiveModalHost() === ModalHost.assetDetail
@@ -221,33 +227,38 @@ export function createSearchDetailCoordinator({
 
     /**
      * Loads the media into the element its type calls for and unloads the other. A still image goes
-     * to the Edit's stage, which sizes the box itself. `cellEl` is null for a detail opened from no
-     * cell (a map pin, an asset's URL), which has nowhere to step to.
+     * to the Edit's stage, which sizes the box itself. So does a Video whose original is away
+     * (`isOriginalAway`), of an External asset, as its Preview: nothing then asks for the original.
+     * `cellEl` is null for a detail opened from no cell (a map pin, an asset's URL), which has nowhere
+     * to step to.
      */
-    async function showMedia({
-        openId,
-        imgEl,
-        videoEl,
-        mediaType,
-        url,
-        title,
-        width,
-        height,
-        assetId,
-        edit = null,
-        editable = false,
-        editRefusal = null,
-        contentKey = null,
-        cellEl = null,
-        token = ++imageRequestToken,
-    }) {
+    async function showMedia(media) {
+        const {
+            openId,
+            imgEl,
+            videoEl,
+            mediaType,
+            url,
+            title,
+            width,
+            height,
+            assetId,
+            edit = null,
+            editable = false,
+            editRefusal = null,
+            contentKey = null,
+            isOriginalAway = false,
+            cellEl = null,
+            token = ++imageRequestToken,
+        } = media
         const loading = Alpine.store(Const.state.imageDetailLoading)
         // Navigation starts from the requested cell while its media is still loading.
         currentCell = cellEl
         loading.value = true
 
-        const isVideo = mediaType === "video"
+        const isVideo = mediaType === "video" && !isOriginalAway
         const mediaEl = isVideo ? videoEl : imgEl
+        const unedited = previewUrl(context.getRepoId(), assetId, 0, contentKey)
         // A Video shows as its player, the media-chrome controller around the <video>
         const playerEl = videoEl.closest("media-controller")
         const shownEl = isVideo ? playerEl : imgEl
@@ -264,6 +275,7 @@ export function createSearchDetailCoordinator({
 
         // The player leaves the screen until the next Video is ready, so an emptied player never
         // shows in the previous frame
+        playbackFailures?.abort()
         unloadVideo(videoEl)
         clearMediaSession()
         playerEl.hidden = true
@@ -304,6 +316,8 @@ export function createSearchDetailCoordinator({
                     width,
                     height,
                     url,
+                    previewUrl: contentKey && unedited,
+                    isOriginalAway,
                     isCurrent,
                 }))
             ) {
@@ -324,23 +338,31 @@ export function createSearchDetailCoordinator({
                 // The element is reused across navigation; an unknown duration (NaN) does not loop.
                 // A Video is never edited, so its artwork is the original's Preview
                 videoEl.loop = videoEl.duration < LOOP_MAX_DURATION_SECONDS
+                playbackFailures = new AbortController()
+                videoEl.addEventListener(
+                    "error",
+                    () => showWithoutOriginal(media, isCurrent),
+                    { once: true, signal: playbackFailures.signal },
+                )
                 // Not awaited: the media is shown, whenever playback starts
                 playShownVideo({ videoEl, isCurrent })
                 describeInMediaSession({
                     videoEl,
                     title,
-                    artworkUrl: previewUrl(
-                        context.getRepoId(),
-                        assetId,
-                        0,
-                        contentKey,
-                    ),
+                    artworkUrl: unedited,
                     play: () => playShownVideo({ videoEl, isCurrent }),
                     previous: currentCell && handleShowPrevious,
                     next: currentCell && handleShowNext,
                 })
             }
         } catch (error) {
+            if (!isCurrent()) {
+                return
+            }
+
+            if (isVideo && (await showWithoutOriginal(media, isCurrent))) {
+                return
+            }
             if (!isCurrent()) {
                 return
             }
@@ -353,6 +375,24 @@ export function createSearchDetailCoordinator({
                     : "Could not load the image",
             )
         }
+    }
+
+    /**
+     * For a Video that failed to load, or as it played: where its original has gone since the asset was read, as that of an
+     * External asset can at any time, its Preview takes the player's place. Answers whether it has gone.
+     */
+    async function showWithoutOriginal(media, isCurrent) {
+        if (!media.contentKey || !(await isOriginalGone(media.url))) {
+            return false
+        }
+        if (isCurrent()) {
+            await showMedia({
+                ...media,
+                isOriginalAway: true,
+                token: undefined,
+            })
+        }
+        return true
     }
 
     /**
@@ -418,6 +458,7 @@ export function createSearchDetailCoordinator({
             editable: assetData.editable === true,
             editRefusal: assetData.editRefusal ?? null,
             contentKey,
+            isOriginalAway: assetData.originalUnavailable === true,
             cellEl,
             token,
         })

@@ -1,5 +1,6 @@
 /**
- * The URLs of an asset's content (`ContentViewController`). DOM-free, so the tests run it under Node.
+ * The URLs of an asset's content (`ContentViewController`), and whether an original is there. DOM-free, so the tests run it
+ * under Node.
  *
  * Edited images carry their revision (`?v=<rev>`, `asset.edit_rev`) as a cache key: each render
  * writes a revision never used before for the asset, so a page never builds a URL whose bytes it
@@ -28,6 +29,25 @@ export function displayUrl(repoId, assetId, rev) {
 
 export function originalUrl(repoId, assetId, contentKey = null) {
     return contentUrl(repoId, "file", assetId, contentKey)
+}
+
+/**
+ * Whether there is no original at the URL: it is asked for its first byte. What failed to load or to play may be there all the
+ * same, in a format the browser does not take, and a server that does not answer says nothing of it
+ */
+export async function isOriginalGone(url) {
+    try {
+        const response = await fetch(url, {
+            credentials: "same-origin",
+            // What the browser kept of it says nothing of the file
+            cache: "no-store",
+            headers: { Range: "bytes=0-0" },
+        })
+        response.body?.cancel()
+        return response.status === 404
+    } catch {
+        return false
+    }
 }
 
 /**

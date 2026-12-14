@@ -159,9 +159,9 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * The walk of a directory with "a.png", told that "private.png" cannot be read, as the file system tells it: in each of the two
-     * ways in which it denies it, as gone since its directory was listed, and as failed on the disk or the network. Then that the
-     * listing of a directory broke off midway. Remembered are "a.png", and of other sizes "b.png" and "privateer.png".
+     * The walk of a directory with "a.png", told that "private.png" cannot be read, as the file system tells it: in each of the
+     * two ways in which it denies it, as gone since its directory was listed, and as failed on the disk or the network. Then that
+     * the listing of a directory broke off midway. Remembered are "a.png", and of other sizes "b.png" and "privateer.png".
      *
      * Assertions:
      *
@@ -178,10 +178,7 @@ import altitude.core.util.DaemonThreads
         val top = file(dir, "a.png", bytes = 20)
         val entry = dir.resolve("private.png")
         val memory =
-          List(
-            remembered("a.png", 20),
-            remembered("b.png", 21),
-            remembered("privateer.png", 22).copy(checksum = Some("c")))
+          List(remembered("a.png", 20), remembered("b.png", 21), remembered("privateer.png", 22).copy(checksum = Some("c")))
         def walk: Listing.Walk = new Listing.Walk(dir, memory)
         for (
           denied <- List(
@@ -471,5 +468,34 @@ import altitude.core.util.DaemonThreads
         calls.to(dir)(_ => 2).result shouldBe Some(2)
         (Deadline.now - started) should be < 30.seconds
     }
+  }
+
+  test("The calls that nobody waits for any more are told as hanging until they answer") {
+
+    /**
+     * Setup:
+     *
+     * Calls to three paths below a directory, with a limit of 50 milliseconds. Two of them hang, and one of these is waited for.
+     *
+     * Assertions:
+     *
+     * Before anybody has waited for the limit none hangs. Then the one that was given up does, and the one that answered does
+     * not. The other that does not answer is not told of, as nobody has asked what it answered. Once it answers, the first does
+     * not hang any more.
+     */
+    val release = CountDownLatch(1)
+    val calls = DirectoryCalls[Boolean]("test-calls", 50.millis)
+    val List(givenUp, unasked, answering) = List("a", "b", "c").map(Path.of("directory").resolve): @unchecked
+
+    val first = calls.to(givenUp)(_ => release.await(60, TimeUnit.SECONDS))
+    calls.to(unasked)(_ => release.await(60, TimeUnit.SECONDS)): Unit
+    calls.hanging shouldBe empty
+    calls.to(answering)(_ => true).result shouldBe Some(true)
+    first.result shouldBe None
+    calls.hanging shouldBe Set(givenUp)
+
+    release.countDown()
+    eventually(calls.hanging shouldBe empty)
+    calls.to(givenUp)(_ => true).result shouldBe Some(true)
   }
 }

@@ -9,6 +9,7 @@
 @import altitude.core.util.SortDirection
 @import altitude.core.util.TriageSubset
 @import altitude.core.models.Album
+@import altitude.core.models.ExternalFolderStatus
 @import altitude.core.models.Folder
 @import altitude.core.models.Location
 @import altitude.core.models.Person
@@ -20,14 +21,15 @@
    text the results were matched by, which makes the Relevance sort available. `total` counts up to one past `totalCap`,
    meaning more than the cap. `person`, `folderPath` (top-level first, empty for the root), `album`, `location` and
    `subset` are the scope the results title names, `text` its title when none is set, and `filters` a filtered search's,
-   named in their place. A description makes a search a filtered one (`isDescribed`): the toolbar then offers Similarity,
+   named in their place. `folderStatus` is the status of the External folder that the folder is in, of either, by which its icon
+   has the eye. A description makes a search a filtered one (`isDescribed`): the toolbar then offers Similarity,
    its default order, and no Map, so it offers nothing the server refuses beside a description.
    `isNarrowed` is the server's: the results show less than the whole view, since the results title names something or a
    map area (`#bboxScope`) bounds them. Triage's hold the Triage-only notice in place of the Triage summary, or, empty on
    the grid, the empty state (`isEmpty`), which Browse and the Trash show too. `foundWithTriaged` says whether Browse,
    triaged items shown, finds what empty results do not, so the empty state offers it. `requestQuery` is the query string
    the request came with, which the page keeps as the search these results and their total are of. *@
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, requestQuery: String)
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, folderStatus: Option[ExternalFolderStatus] = None, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, requestQuery: String)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
@@ -107,13 +109,13 @@
 @* The results title: one block for every scope, which the search params' scope rules keep exclusive. A folder's title is
    the path's breadcrumb, each ancestor a search trigger for that folder. *@
 @if(filters.isDefined) {
-@includes.html.results_title(scopeIcon, filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE))) {
+@includes.html.results_title(scopeIcon, filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE, folderStatus = folderStatus))) {
 <span class="name">Search results</span>
 }
 } else if (person != null) {
 @htmx.html.person(person)
 } else if (folderPath.nonEmpty) {
-@includes.html.results_title(scopeIcon) {
+@includes.html.results_title(scopeIcon, external = folderStatus) {
 <span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf">@{folderPath.last.name}</span></span>
 }
 } else if (album.isDefined) {
@@ -290,7 +292,7 @@
     <div id="emptyResults" role="status">
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">
-        <i class="fas @emptyIcon" aria-hidden="true"></i>
+        @includes.html.scope_icon(emptyIcon, external = folderStatus.filter(_ => filters.isEmpty))
         <p class="headline">@emptyHeadline</p>
         @if(foundWithTriaged) {
         <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink} else {@showTriagedLink}</p>

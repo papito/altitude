@@ -273,23 +273,24 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation of a move or a recycle that leaves External assets does not call those it takes all of them") {
+  test("The confirmation of a move or a recycle that leaves External assets says how many, and does not call the others all") {
 
     /**
      * Setup:
      *
-     * The dialogs of the two ops that leave External assets, over 12 assets with one External asset left and with three, over one
-     * with three, and over none with three.
+     * The dialogs of the two ops that leave External assets, over 12 assets with one External asset left and with three, also
+     * with two Exclusions, over one with three, and over none with one and with three.
      *
      * Assertions:
      *
-     * Each has the words it has with none left, but that its action over several assets is of their number and not of "all",
-     * since the results hold more.
+     * Each has the words it has with none left, and then how many stay in External folders, in the singular for one. Its action
+     * over several assets is of their number and not of "all", since the results hold more.
      *
      * Edge cases:
      *
-     * Over External assets alone there is nothing to do, and no action. The results still show what is there, so the dialog does
-     * not have the page search for them again once it closes, which would clear what is selected.
+     * The Exclusions are told first, as they are what the user left out. Over External assets alone there is nothing to do, for
+     * the reason given in the same words, and no action. The results still show what is there, so the dialog does not have the
+     * page search for them again once it closes, which would clear what is selected.
      */
     val leaving = words.keys.filter(_.leavesExternal)
     leaving.toSet shouldBe Set(BatchOp.Move, BatchOp.Recycle)
@@ -297,14 +298,18 @@ import altitude.core.util.BatchOp
     for (op <- leaving) withClue(s"$op: ") {
       val expected = words(op)
       val doesTwelve = if (op == BatchOp.Move) "Move 12" else "Recycle 12"
-      for (external <- List(1, 3))
-        plain(dialog(op, external = external)) shouldBe s"${expected.several} Cancel $doesTwelve"
-      plain(dialog(op, count = 1, external = 3)) shouldBe s"${expected.one} Cancel ${expected.doesOne}"
+      val stay = Map(1 -> "The 1 in an External folder stays as it is.", 3 -> "The 3 in External folders stay as they are.")
+      for ((external, saysSo) <- stay) {
+        plain(dialog(op, external = external)) shouldBe s"${expected.several} $saysSo Cancel $doesTwelve"
 
-      val none = dialog(op, count = 0, external = 3)
-      plain(none) shouldBe expected.none
-      none shouldNot include("<button")
-      searchesAgain(none) shouldBe false
+        val none = dialog(op, count = 0, external = external)
+        plain(none) shouldBe s"${expected.none} $saysSo"
+        none shouldNot include("<button")
+        searchesAgain(none) shouldBe false
+      }
+      plain(dialog(op, count = 1, external = 3)) shouldBe s"${expected.one} ${stay(3)} Cancel ${expected.doesOne}"
+      plain(dialog(op, exceptIds = Set("a", "b"), external = 3)) shouldBe
+        s"${expected.several} The 2 you excluded stay as they are. ${stay(3)} Cancel $doesTwelve"
     }
   }
 

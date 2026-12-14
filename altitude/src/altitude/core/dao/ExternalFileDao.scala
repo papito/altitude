@@ -4,7 +4,9 @@ import java.time.OffsetDateTime
 
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFileCounts
 import altitude.core.models.ExternalFileState
+import altitude.core.models.UnreadableOriginals
 
 /** The External folders' memory of the files of their directories, in the context repository */
 trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[ExternalFile]:
@@ -13,6 +15,9 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
 
   /** Those of the assets whose originals are there as the assets were made from them, as far as the scans know */
   def asTheyWere(assetIds: Set[String]): Set[String]
+
+  /** Which originals of those of the assets that are External ones cannot be read, as far as the scans know */
+  def unreadableOf(assetIds: Set[String]): UnreadableOriginals
 
   /** Whether any file of the External folder is an asset's original */
   def hasOriginals(externalFolderId: String): Boolean
@@ -50,6 +55,15 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    * of one moment, which no judgment takes for evidence that a file is gone. How many rows changed
    */
   def clockWasSetBack(externalFolderId: String, now: OffsetDateTime): Int
+
+  /** How many files the External folder remembers in each state */
+  def countsOf(externalFolderId: String): ExternalFileCounts
+
+  /**
+   * Has the files that failed read again, as never tried: those that no import takes or that could not be read, and the originals
+   * that changed and could not be read since, which stay their assets'. How many rows changed.
+   */
+  def rereadFailed(externalFolderId: String): Int
 
   /** The paths of the whole memory of the External folder */
   def pathsOf(externalFolderId: String): Set[String]

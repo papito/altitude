@@ -206,10 +206,19 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * non-ASCII character.
    */
   def dialogSuccessResponse(detail: ujson.Obj): Response[String] =
-    cask.Response(
-      "",
-      200,
-      Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
+    cask.Response("", 200, Seq(("Content-Type", "text/html"), successDetail(detail)))
+
+  private def successDetail(detail: ujson.Obj): (String, String) =
+    Api.Field.SUCCESS_DETAIL_HEADER -> ujson.write(detail, escapeUnicode = true)
+
+  /**
+   * For a dialog operation that was carried out and left something to say, which no message has room for: the rendered dialog
+   * replaces the submitting form, as [[dialogFormValidationResponse]]'s does, so it stays open. `detail` announces the success
+   * all the same, as [[dialogSuccessResponse]]'s does.
+   */
+  def dialogOutcomeResponse(payload: String, detail: ujson.Obj): Response[String] =
+    val replacement = dialogFormValidationResponse(payload)
+    replacement.copy(headers = replacement.headers :+ successDetail(detail))
 
   /**
    * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what

@@ -495,6 +495,8 @@ object Const:
       val EDIT_RECYCLED = "An asset in the trash cannot be edited"
       // The stored original is gone, so its upright size is unknown
       val ORIGINAL_MISSING = "The original file of this asset is missing"
+      // The same of an External asset, whose directory or file may be back later. Everybody is told it, so neither which nor where
+      val ORIGINAL_UNAVAILABLE = "The original of this asset is unavailable"
       // A save built on an Edit version that has moved on, answered with the current state
       val EDIT_CONFLICT = "This photo was changed elsewhere"
       // A content URL's `v` (an edited image's revision) that is no whole number, or missing for a Display image
@@ -578,5 +580,10 @@ object Const:
     val ADD_WATCH_FOLDER_DIALOG_TITLE = "Add Watch folder"
     val EDIT_WATCH_FOLDER_DIALOG_TITLE = "Edit %s"
     val REMOVE_WATCH_FOLDER_DIALOG_TITLE = "Remove %s"
+    // An External folder's dialogs; a delete is titled by its name
+    val ADD_EXTERNAL_FOLDER_DIALOG_TITLE = "Add External folder"
+    val EDIT_EXTERNAL_FOLDER_DIALOG_TITLE = "Edit External folder"
+    val EXTERNAL_FOLDER_DIALOG_TITLE = "External folder"
+    val DELETE_EXTERNAL_FOLDER_DIALOG_TITLE = "Delete %s"
     // The folder, album and Location tabs' warning for an account without Organize: "folders", "albums" or "Locations"
     val CANNOT_ORGANIZE = "You cannot create %s as you do not have the Permission to organize this Library"

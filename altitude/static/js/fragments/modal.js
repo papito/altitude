@@ -21,18 +21,19 @@ import { parseFragmentDetail } from "./helpers.js"
 import { dialogSubject } from "./dialog-subject.js"
 import { hydrateMoveToFolderFragment } from "./move-to-folder.js"
 
-// The open each fragment was displayed by
-const openIds = new WeakMap()
+// The open each fragment was displayed by, and when
+const opens = new WeakMap()
 
 // An operation issued from a modal dialog belongs to the open that displayed it: none is sent once that
 // one has closed or given way to another, and only it may be closed or have its form replaced by the
 // response.
 registerDialogKind("modal", {
     createHandle: (fragmentEl) => {
-        const openId = openIds.get(fragmentEl)
+        const { openId, shownAt } = opens.get(fragmentEl) ?? {}
 
         return {
             isActive: () => isModalOpenActive(openId),
+            shownAt,
             close: () => closeModal(),
         }
     },
@@ -48,7 +49,7 @@ export function hydrateModalFragment({ fragmentEl }) {
         selectOnFocus: fragmentEl.dataset.appDialogSelectOnFocus === "true",
         returnFocusSelector: fragmentEl.dataset.appDialogReturnFocus,
     })
-    openIds.set(fragmentEl, openId)
+    opens.set(fragmentEl, { openId, shownAt: performance.now() })
 
     if (fragmentEl.dataset.appDialogKind === "add-to-location") {
         hydrateAddToLocationFragment({ fragmentEl })

@@ -2,6 +2,7 @@
 @import altitude.core.Const.FaceRecognition
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.ExternalFolderStatus
 @import altitude.core.models.Permission
 @import altitude.core.models.Person
 
@@ -9,7 +10,7 @@
    and the subtitle, or a filtered search's chips in its place. A person's title also holds the cover face and the Hide /
    Show / Discard link, rendered here from the person since they are the person scope's alone; choosing the cover and
    those links are Organize's. *@
-@(icon: String, subtitle: Option[Html] = None, person: Option[Person] = None, filters: Option[Html] = None)(title: Html)
+@(icon: String, subtitle: Option[Html] = None, person: Option[Person] = None, filters: Option[Html] = None, external: Option[ExternalFolderStatus] = None)(title: Html)
 
 @chooseCover(p: Person) = {hx-get="@Urls.Person.chooseCoverModal()"
          hx-target="#modalContent"
@@ -36,7 +37,7 @@
 
 <div class="text">
   <div class="title">
-    <i class="fas @icon kind-icon" aria-hidden="true"></i>
+    @includes.html.scope_icon(icon, classes = "kind-icon", external = external)
     @title
     @* The way back clears the person scope, which the search params' scope rules widen to every other place, the map area
        and the Search text; the view, the sort, the grouping and the layout stay *@

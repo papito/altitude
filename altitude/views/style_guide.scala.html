@@ -3,6 +3,8 @@
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.models.AccountType
+@import altitude.core.models.AssetWork
+@import altitude.core.models.ExternalFolderStatus
 @import altitude.core.models.NamedPath
 @import altitude.core.models.Person
 @import altitude.core.models.SearchFilterNames
@@ -269,7 +271,9 @@
              "No folder" and "No Location" under the folder and the marker struck through, <code>.kind-icon.slashed</code>
              laying Font Awesome's own slash glyph over <code>fa-folder</code> or <code>fa-map-marker-alt</code>, since the
              free set has neither slashed, "Unknown people" under <code>fa-user-secret</code>, and "No Date Taken" under
-             <code>fa-calendar-times</code>. A filtered search, which the advanced search panel combines, is titled "Search results" under the
+             <code>fa-calendar-times</code>. A folder of an External folder has the eye on its icon
+             (<code>includes/scope_icon</code>), slashed while the directory is unavailable, as in the second specimen, also on its
+             chip. A filtered search, which the advanced search panel combines, is titled "Search results" under the
              panel's sliders icon, over a wrapping row of its filters (<code>includes/search_filter_chips</code>): the
              chips of a chosen filter that the panel's fields hold, each led by its kind's icon, dimmed, or a Person's
              cover Face, a description first, as "Describe:" and its words in curly quotes under <code>fa-magic</code>,
@@ -292,6 +296,15 @@
                 <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
               </div>
               <div class="subtitle">A subtitle: an album's creation day, a Location's category</div>
+            </div>
+          </div>
+          <div class="results-title">
+            <div class="text">
+              <div class="title">
+                @includes.html.scope_icon("fa-folder", classes = "kind-icon", external = Some(ExternalFolderStatus.Unavailable))
+                <span class="crumbs"><a href="#" class="crumb">Old drive</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i><span class="leaf">2019</span></span>
+                <button type="button" class="clear-scope" title="Back to all results" aria-label="Back to all results">&times;</button>
+              </div>
             </div>
           </div>
           <div class="results-title">
@@ -1188,6 +1201,126 @@
               </div>
             </form>
           </template>
+          <p>An External folder has three dialogs of its own. The form that adds and edits one (<code>#externalFolderForm</code>,
+             <code>htmx/external_folder_form</code>) opens in the modal host, the path first, with what the field means in a
+             <code>.help</code> under it. The name is proposed from the last part of the path until one is typed. A refused field
+             has the fill and the edge of a field in error, with the reason under it. The specimen has a refused path.</p>
+          <p>The dialog that the row's menu opens as "External folder…" (<code>#externalFolder</code>,
+             <code>htmx/external_folder_dialog</code>) is <code>--watch-folder-form-width</code> wide, with its parts
+             <code>--space-6</code> apart: the name with its <code>.status-chip</code>, a Removal hold if there is one, what is
+             known of it as a list of terms in <code>--theme-neutral-3</code>, and its actions. The hold says what is held back and
+             why in a <code>.notice.warning</code>, then lists the files, each list in a box that scrolls, under a label in small
+             caps. A decision is a button with "…", as it opens a confirmation: <code>.error</code> where it removes assets and
+             <code>.warning</code> where it does not. In a low window the text scrolls under the title. The two confirmations of a
+             hold (<code>#removeGoneFiles</code>, <code>#acceptChangedFiles</code>) take its place and have its width and its gaps,
+             with the action in the color of the button that opened them, before Cancel. The specimen is on hold. Paths are in
+             <code>--font-nav</code> here and in all of them.</p>
+          @* The real dialogs' markup, with no route: the form closes as it is submitted, and the buttons of the other do nothing.
+             The form's script is bound by its component, so it proposes a name *@
+          <div class="sg-row">
+            <button type="button" id="styleGuideExternalFormBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideExternalFormDialog">External folder form</button>
+            <button type="button" id="styleGuideExternalFolderBtn" class="action-button"
+                    data-app-open-dialog="#styleGuideExternalFolderDialog">External folder dialog</button>
+          </div>
+          <template id="styleGuideExternalFormDialog">
+            <form id="externalFolderForm"
+                  x-data="externalFolderForm"
+                  x-on:submit.prevent="$store.modal.close()"
+                  data-app-proposes-name="true"
+                  data-app-fragment="modal"
+                  data-app-modal-title="@Const.UI.ADD_EXTERNAL_FOLDER_DIALOG_TITLE"
+                  data-app-dialog-autofocus-selector="#field-externalFolderPath"
+                  data-app-dialog-return-focus="#styleGuideExternalFormBtn">
+              <div class="field">
+                <label for="field-externalFolderPath">Path on the server</label>
+                <input type="text" id="field-externalFolderPath" value="/mnt/nas/Photos" autocomplete="off" spellcheck="false" class="error" x-ref="path" x-on:input="proposeName()">
+                <div class="error">@Const.Msg.Err.SERVER_PATH_MISSING</div>
+                <div class="help">
+                  The directory is shown with its subfolders as it is, as a folder of this Library.
+                  Its files are only read: nothing in the directory is ever changed, moved or deleted.
+                </div>
+              </div>
+              <div class="field">
+                <label for="field-externalFolderName">Name</label>
+                <input type="text" id="field-externalFolderName" value="Photos" autocomplete="off" spellcheck="false" x-ref="name" x-on:input="onNameInput()">
+              </div>
+              <p class="help">Scanned every 10 min, and at startup. The assets that its scans add belong to your account, Ann.</p>
+              <div class="actions">
+                <button type="submit" class="action-button primary">Save</button>
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+              </div>
+            </form>
+          </template>
+          <template id="styleGuideExternalFolderDialog">
+            <div id="externalFolder"
+                 class="external-folder"
+                 x-data
+                 data-app-fragment="modal"
+                 data-app-modal-title="@Const.UI.EXTERNAL_FOLDER_DIALOG_TITLE"
+                 data-app-dialog-return-focus="#styleGuideExternalFolderBtn">
+              <header>
+                <h3>Phone</h3>
+                <span class="status-chip on_hold">On hold</span>
+              </header>
+              <section class="hold">
+                <div class="notice warning">
+                  <p><strong>The files of 415 assets are gone</strong> from the directory. Nothing is removed or replaced until you decide.</p>
+                  <p>That is many at once: the scans ask before they remove 50 files or more.</p>
+                  <p>If the files are only away, put them back: mount the drive again, or edit the path to where they are now.
+                     The hold then ends by itself with the next scan.</p>
+                </div>
+                <p class="label">Gone</p>
+                <ul class="paths" tabindex="0" aria-label="Gone">
+                  <li>2023/IMG_0001.jpg</li>
+                  <li>2023/IMG_0002.jpg</li>
+                  <li>2023/IMG_0003.jpg</li>
+                  <li class="more">and 412 more</li>
+                </ul>
+                <div class="actions">
+                  <button type="button" class="action-button error">Remove 415 assets…</button>
+                </div>
+              </section>
+              <dl>
+                <dt>Path</dt>
+                <dd class="path">/mnt/nas/Phone</dd>
+                <dt>Scanned</dt>
+                <dd>Dec 14, 2026, 1:04 PM, then every 10 min</dd>
+                <dt>Files</dt>
+                <dd>
+                  <ul class="counts">
+                    <li><b>398</b> indexed</li>
+                    <li><b>2</b> unsupported, or cannot be decoded</li>
+                    <li><b>415</b> gone, on hold</li>
+                  </ul>
+                </dd>
+                <dt>Owner</dt>
+                <dd>New assets belong to Ann.</dd>
+              </dl>
+              <div class="actions">
+                <button type="button" class="action-button">Scan now</button>
+                <button type="button" class="action-button">Pause</button>
+                <button type="button" class="action-button">Retry failed</button>
+                <button type="button" class="action-button">Edit…</button>
+              </div>
+            </div>
+          </template>
+          <p>Delete, the last of the row's actions, opens its confirmation as a popover dialog (<code>#deleteExternalFolder</code>,
+             <code>htmx/delete_external_folder_dialog</code>), titled "Delete" with the name. It says how many assets
+             leave the Library and what people made of them, with the numbers semibold, that the files are not touched, and where
+             they are. Delete is <code>.error</code> and has no focus as it opens. The specimen is what is in it.</p>
+          @* The real one's markup, with the real sentence of the work, in the page and not in the popover dialog, with no route *@
+          <div id="deleteExternalFolder">
+            <p>
+              Remove its <strong>310 assets</strong> from the Library permanently, not into the Trash.
+              @includes.html.asset_work(AssetWork(assets = 310, inAlbums = 42, atLocations = 120, edited = 1, people = 3))
+            </p>
+            <p>The files in <span class="path">/mnt/old-drive</span> are not touched. If you add the directory again, they are new assets, without any of that.</p>
+            <div class="actions">
+              <button type="button" class="action-button error">Delete</button>
+              <button type="button" class="action-button">Cancel</button>
+            </div>
+          </div>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,
              is the second inline dialog in a popover panel after View settings: frosted glass of its own, clearer and
@@ -1374,6 +1507,27 @@
              count's size, generated by a <code>pages/index.css</code> rule scoped to Browse, so these rows, outside it, show
              none. On a row that is both, green wins: Iceland, a Triaged folder under the viewed Trips,
              and Lisbon, the viewed Location. Options in a combobox or a select carry no icon and no marker.</p>
+          <p>An External folder's glyph has <code>.external-icon</code> beside its own classes, wherever it is: an eye in
+             <code>--info-color</code> over the folder, as its files are only looked at, with <code>.unavailable</code> a
+             slashed one. Every folder of it has the eye in the explorer. Its top folder's name is followed by what it is doing
+             ("scanning now", "paused", "unavailable", "on hold"), written by <code>htmx/folders.css</code> from
+             <code>data-external-state</code> in <code>--theme-neutral-3</code>, and for the last two, which wait for somebody,
+             in <code>--warning-color</code>. The row ends with both for a screen reader. In a dialog or on a card a status
+             is a <code>.status-chip</code> with the status's class: its words in <code>--theme-neutral-4</code>, on a tint and
+             inside an edge of its color. The tree below has a row in each state: Family photos is
+             available, with a folder of its own, Camera scans, Scans are paused, Old drive is unavailable and Phone is on hold.</p>
+          <div class="sg-row">
+            <span class="status-chip available">Available</span>
+            <span class="status-chip scanning">Scanning now</span>
+            <span class="status-chip paused">Paused</span>
+            <span class="status-chip on_hold">On hold</span>
+            <span class="status-chip unavailable">Unavailable</span>
+            <span>.status-chip</span>
+            <i class="fas fa-folder external-icon" aria-hidden="true"></i>
+            <span>.external-icon</span>
+            <i class="fas fa-folder external-icon unavailable" aria-hidden="true"></i>
+            <span>.external-icon.unavailable</span>
+          </div>
           @* The folder tree and the Location list as js/common/folder-tree.js and location-list.js render them, inside the
              IDs their rules are scoped by, with no IDs of their own, no drag-drop or dropzone class and no search trigger, so
              nothing binds to them and the menus open nothing *@
@@ -1424,6 +1578,68 @@
                       <button type="button" class="expand-ctrl" aria-label="Open folder Archive"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></button>
                       <span class="folder-name">Archive</span>
                       <span class="asset-count">(130)</span>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-external="true" data-expanded="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Family photos">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Subfolders of Family photos" aria-expanded="true"><i class="fas fa-folder-minus folder-icon external-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name">Family photos</span>
+                      <span class="asset-count">(2048)</span>
+                      <span class="visually-hidden">, External folder</span>
+                    </div>
+                    <div class="children">
+                      <div class="folder" data-is-external="true" style="--depth: 2">
+                        <div class="controls">
+                          <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder 2019">⋯</button></div>
+                          <span class="trace"></span>
+                          <button type="button" class="expand-ctrl" aria-label="Open folder 2019"><i class="fas fa-folder folder-icon external-icon" aria-hidden="true"></i></button>
+                          <span class="folder-name">2019</span>
+                          <span class="asset-count">(540)</span>
+                          <span class="visually-hidden">, External folder</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-external="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Camera">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Camera"><i class="fas fa-folder folder-icon external-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name" data-external-state="scanning now">Camera</span>
+                      <span class="asset-count">(96)</span>
+                      <span class="visually-hidden">, External folder, scanning now</span>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-external="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Scans">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Scans"><i class="fas fa-folder folder-icon external-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name" data-external-state="paused">Scans</span>
+                      <span class="asset-count">(71)</span>
+                      <span class="visually-hidden">, External folder, paused</span>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-external="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Old drive">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Old drive"><i class="fas fa-folder folder-icon external-icon unavailable" aria-hidden="true"></i></button>
+                      <span class="folder-name" data-external-state="unavailable">Old drive</span>
+                      <span class="asset-count">(310)</span>
+                      <span class="visually-hidden">, External folder, unavailable</span>
+                    </div>
+                  </div>
+                  <div class="folder" data-is-external="true" style="--depth: 1">
+                    <div class="controls">
+                      <div class="menu-ctrl"><button type="button" class="menu-trigger" aria-label="Actions for folder Phone">⋯</button></div>
+                      <span class="trace"></span>
+                      <button type="button" class="expand-ctrl" aria-label="Open folder Phone"><i class="fas fa-folder folder-icon external-icon" aria-hidden="true"></i></button>
+                      <span class="folder-name" data-external-state="on hold">Phone</span>
+                      <span class="asset-count">(415)</span>
+                      <span class="visually-hidden">, External folder, on hold</span>
                     </div>
                   </div>
                 </div>
@@ -1497,15 +1713,24 @@
              name is cut, at its end, only once it does not fit alone: the fourth cell's path fits, the fifth's is cut and
              the sixth's own name is. The whole path is the row's <code>title</code>, cut or not. An asset in no folder has
              the row <code>hidden</code>, and with no other field shown no strip.</p>
+          <p>An External asset's thumbnail has the eye of its folder's icon by itself at its top left
+             (<code>.external-badge</code>, <code>includes/external_badge</code>), the one corner that the other marks leave: a
+             disc of <code>--marker-size</code> in <code>--theme-neutral-2</code>, solid with <code>--drop-shadow</code>, so it
+             reads over a light picture and a dark one, with the eye in <code>--info-color</code>. Its folder path row is led by
+             the External folder's icon, with room after the eye. Both are slashed with <code>.unavailable</code> while the
+             folder is unavailable, and the badge alone where the asset's own file is gone. A screen reader hears "External
+             asset", with "original unavailable" after it where the badge is slashed, and "External folder:" before the path.
+             The seventh cell's original is there, the eighth's folder is unavailable and the ninth's file is gone.</p>
           <p>A thumbnail wears its part in the Selection at its top right (<code>.checkmark</code>), one disc of
              <code>--marker-size</code> with its sign in <code>--theme-on-primary</code>: a check on
              <code>--theme-primary</code> on a selected cell (<code>.selected</code>), a minus on
              <code>--warning-color</code> on one excluded after Select all (<code>.excluded</code>), and nothing on any other.
              The last three cells are selected, excluded and plain.</p>
           @* Grid cells as htmx/result_cell renders them in Triage, the real TODO row include in each strip of the first three
-             and the real folder path row in those of the next three, inside #assets with the Preview box the server sets
-             there and the two rows' fields shown. A stand-in takes the thumbnail's place, and its box's classes in the last
-             three, and the cells carry no drag-drop box or asset ID, so nothing binds to them *@
+             and the real folder path row in those of the next six, three of them of External assets with the real badge, inside
+             #assets with the Preview box the server sets there and the two rows' fields shown. A stand-in takes the thumbnail's
+             place, and its box's classes in the last three, and the cells carry no drag-drop box or asset ID, so nothing binds to
+             them *@
           <div id="assets" class="show-triageTodos show-folderPath" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
             <div class="cell">
               <span class="sg-thumbnail"></span>
@@ -1526,6 +1751,15 @@
             <div class="cell">
               <span class="sg-thumbnail"></span>
               <div class="metadata">@includes.html.folder_path_row(Some(NamedPath("styleGuidePath", path)))</div>
+            </div>
+            }
+            @for((path, isFolderUnavailable, isGone) <- Seq(
+              (List("Family photos", "2019"), false, false),
+              (List("Old drive", "Harbour"), true, false),
+              (List("Family photos", "2019"), false, true))) {
+            <div class="cell">
+              <span class="sg-thumbnail">@includes.html.external_badge(isUnavailable = isFolderUnavailable || isGone)</span>
+              <div class="metadata">@includes.html.folder_path_row(Some(NamedPath("styleGuidePath", path)), isExternal = true, isUnavailable = isFolderUnavailable)</div>
             </div>
             }
             <div class="cell">

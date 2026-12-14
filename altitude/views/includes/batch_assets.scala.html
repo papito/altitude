@@ -1,10 +1,11 @@
 @import altitude.core.Api
+@import altitude.core.util.BatchOp
 
 @* What the dialog that confirms a Batch op says of the assets it takes: `one` or `many`, by how many they are without the
-   Exclusions (`count`), and then that those stay, unless `saysExclusions` is off. The two are markup, for what a dialog sets
-   off in its sentence. With it, as hidden fields, what says which assets they are: the fields of `assets`, by name, and the
-   Exclusions (`exceptIds`). *@
-@(count: Int, one: Html, many: Html, assets: Seq[(String, String)], exceptIds: Set[String], saysExclusions: Boolean = true)
+   Exclusions (`count`), and then that those stay, unless `saysExclusions` is off, and that the `external` ones do, which a move
+   or a recycle leaves. The two are markup, for what a dialog sets off in its sentence. With it, as hidden fields, what says
+   which assets they are: the fields of `assets`, by name, and the Exclusions (`exceptIds`). *@
+@(count: Int, one: Html, many: Html, assets: Seq[(String, String)], exceptIds: Set[String], saysExclusions: Boolean = true, external: Int = 0)
 
 @exclusions = @{ if (exceptIds.size == 1) "The 1 you excluded stays as it is." else s"The ${exceptIds.size} you excluded stay as they are." }
 
@@ -14,4 +15,4 @@
 @if(exceptIds.nonEmpty) {
 <input type="hidden" name="@{ Api.Field.EXCEPT_IDS }" value="@{ exceptIds.mkString(",") }">
 }
-<p>@if(count == 1) {@one} else {@many} @if(saysExclusions && exceptIds.nonEmpty) {@exclusions}</p>
+<p>@if(count == 1) {@one} else {@many} @if(saysExclusions && exceptIds.nonEmpty) {@exclusions} @BatchOp.externalStay(external)</p>

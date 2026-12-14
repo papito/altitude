@@ -21,6 +21,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.HoldReason
 import altitude.core.models.KeptFile
 import altitude.core.models.RemovedGone
 import altitude.core.models.Settings
@@ -633,6 +634,13 @@ import altitude.core.util.Sha256
      * A day after its last removal, one file that is deleted from an External folder is removed unasked again. What an Admin
      * removed counts for nothing: of 20 files they let go of 15, and one of the five that are left is removed unasked then.
      */
+    // How many that the scans removed count with those on hold, by the rule that has put them there
+    def removedLatelyBy(externalFolder: ExternalFolder): List[Int] =
+      externalFolders.holdInDetail(externalFolder.persistedId).get.reasons.map {
+        case HoldReason.AtLimit(removedLately) => removedLately
+        case HoldReason.MostFiles(removedLately) => removedLately
+        case other => fail(s"The hold is for $other")
+      }
     def trickle(count: Int, atOnce: Int, limit: Int): (ExternalFolder, Path, Int) =
       withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, limit.toString) {
         val (dir, disk) = (directory(), directory("disk"))
@@ -645,7 +653,7 @@ import altitude.core.util.Sha256
         for (_ <- 1 to 2) scanAndSettle(archive)
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         val left = originalsOf(archive).size
-        externalFolders.removalHold(archive.persistedId).map(_.removedLately) shouldBe Some(count - left)
+        removedLatelyBy(archive) shouldBe List(count - left)
         (archive, disk, left)
       }
 
@@ -674,7 +682,7 @@ import altitude.core.util.Sha256
     for (path <- numbered(1 to 15)) Files.delete(asked.resolve(path))
     scanTwice(fourth)
     val hold = externalFolders.removalHold(fourth.persistedId).get
-    (hold.assets, hold.removedLately) shouldBe (15, 0)
+    (hold.assets, removedLatelyBy(fourth)) shouldBe (15, List(0))
     externalFolders.removeGone(fourth.persistedId, hold.bound).removed shouldBe 15
     Files.delete(asked.resolve("16.png"))
     scanTwice(fourth)

@@ -210,6 +210,10 @@ import altitude.core.util.Sha256
         "removeGone" -> (() => externalFolders.removeGone(id, shown)),
         "acceptChanges" -> (() => externalFolders.acceptChanges(id, shown)),
         "removalHold" -> (() => externalFolders.removalHold(id)),
+        "holdInDetail" -> (() => externalFolders.holdInDetail(id)),
+        "overview" -> (() => externalFolders.overview(id)),
+        "workOf" -> (() => externalFolders.workOf(id)),
+        "retryFailed" -> (() => externalFolders.retryFailed(id)),
         "getById" -> (() => externalFolders.getById(id)),
         "remove" -> (() => externalFolders.remove(id))
       )

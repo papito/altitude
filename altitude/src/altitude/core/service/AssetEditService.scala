@@ -68,11 +68,16 @@ class AssetEditService(val app: Altitude):
 
   /**
    * The Edit for the asset's detail, None if never edited. The asset is re-read with the Edit in one snapshot: a render
-   * committing since `asset` was read would otherwise pair the new rendered version with the old revision.
+   * committing since `asset` was read would otherwise pair the new rendered version with the old revision. With the original
+   * known to be unavailable (`AssetService.isOriginalUnavailable`) it is not looked for, and the Edit says its upright size.
    */
-  def editOf(asset: Asset): Option[EditState] =
+  def editOf(asset: Asset, isOriginalUnavailable: Boolean = false): Option[EditState] =
     val (current, edit) = txManager.asReadOnly((assetDao.getById(asset.persistedId), dao.get(asset.persistedId)))
-    edit.map(edit => stateOf(current, Some(edit), upright = uprightSizeIfKnown(current)))
+    edit.map {
+      edit =>
+        val upright = if isOriginalUnavailable then uprightSizeBy(current, edit) else uprightSizeIfKnown(current)
+        stateOf(current, Some(edit), upright = upright)
+    }
 
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
@@ -194,6 +199,10 @@ class AssetEditService(val app: Altitude):
         case ex: IllegalOperationException =>
           logger.debug(s"No upright size for asset [${asset.persistedId}]: ${ex.getMessage}")
           None
+
+  /** The upright size of an original that is not there to be read: the stored one, or that turned, whichever the Edit's own is of */
+  private def uprightSizeBy(asset: Asset, edit: AssetEdit): Option[(Int, Int)] =
+    List((asset.width, asset.height), (asset.height, asset.width)).find(edit.recipe.editedSize(_, _) == (edit.width, edit.height))
 
   /**
    * Reads the asset after the lock so its revision matches the Edit's rendered version. The asset is locked before the Edit, the

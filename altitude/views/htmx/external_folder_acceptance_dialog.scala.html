@@ -1,0 +1,56 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolderOverview
+@import altitude.core.models.HoldInDetail
+@import altitude.core.util.Util
+
+@* The confirmation of what an Admin accepts of a Removal hold (`detail`): the files that have another picture than their assets
+   were made from, which are refreshed from them. What people made of the assets stays but for their Faces, which are found anew, so
+   it says whose are there now. A file that is a copy of another asset's has no asset to make, and its own stays as it was, so the
+   people on that are not counted. As the confirmation of a removal, it sends what it was shown and names no field to focus. *@
+@(overview: ExternalFolderOverview, detail: HoldInDetail)
+
+@hold = @{ detail.hold }
+@anew = @{ hold.changed - hold.copies }
+@people = @{ detail.changedWork.people }
+@title = @{ if (hold.changed == 1) "Accept 1 changed file" else s"Accept ${Util.count(hold.changed)} changed files" }
+
+<form id="acceptChangedFiles"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@title"
+      data-app-dialog-return-focus="#folderMenuCtrl-@overview.externalFolder.folderId"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.acceptChanges()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <input type="hidden" name="@Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID" value="@overview.externalFolder.persistedId">
+    <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
+
+    @if(anew > 0) {
+    <p>
+        @if(anew == 1) {Make <strong>1 asset</strong> anew from its file, which has another picture now.} else {Make <strong>@Util.count(anew) assets</strong> anew from their files, which have other pictures now.}
+        What @if(anew == 1) {it shows} else {they show} today is not kept. @if(anew == 1) {It stays in its albums, at its Locations and with its Edit.} else {They stay in their albums, at their Locations and with their Edits.}
+    </p>
+    <p>
+        @if(anew == 1) {Its Faces are found anew.} else {Their Faces are found anew.}
+        @if(people > 0) {
+        @if(people == 1) {1 named person is} else {@Util.count(people) named people are} on @if(anew == 1) {it} else {them} now, and what you corrected of the Faces is lost.
+        }
+    </p>
+    }
+    @if(hold.copies == 1) {<p>1 file is a copy of another asset's now, so its asset stays as it was.</p>}
+    @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are copies of other assets' now, so their assets stay as they were.</p>}
+    @if(hold.assets + hold.otherFiles > 0) {<p>The files that are gone stay on hold.</p>}
+
+    <div class="actions">
+        <button type="submit" class="action-button warning">@title</button>
+        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    </div>
+</form>

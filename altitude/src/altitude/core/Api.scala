@@ -132,6 +132,8 @@ object Api:
       val EXTERNAL = "external"
       // What the URLs of an External asset's original and unedited Preview carry of its content (`Asset.contentKey`)
       val CONTENT_KEY = "contentKey"
+      // In the asset detail of an External asset whose original cannot be read now, and of no other
+      val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
     // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
     // assets it took, how many of those it was to take out of the Trash stayed there as duplicates, and how many External ones
@@ -294,6 +296,17 @@ object Api:
       val KEEPS_STRUCTURE = "keepsStructure"
       val DEST_FOLDER_ID = "destFolderId"
       val DELETES_IMPORTED = "deletesImported"
+
+    object ExternalFolder:
+      val EXTERNAL_FOLDER_ID = "externalFolderId"
+      val NAME = "name"
+      val PATH = "path"
+      // What a Removal hold held as the Admin who decides on it was shown it (`RemovalHold.bound`)
+      val SHOWN = "shown"
+      // In the success detail of a write: assets have left the Library, so the page reads its results and every count again
+      val ASSETS_LEFT = "assetsLeft"
+      // There too: how many files an Admin's removal left on hold
+      val KEPT = "kept"
 
     // A message of the import status feed, as `hx-ws` reads it: markup, its target and swap, and the Import it is about; or,
     // alone, that the socket is connected

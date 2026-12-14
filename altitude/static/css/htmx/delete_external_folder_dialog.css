@@ -1,0 +1,25 @@
+/* As wide as its text, which a long name in its title wraps to */
+#popoverDialog:has(#deleteExternalFolder) {
+  max-width: min(calc(var(--popover-form-width) + 2 * var(--modal-content-padding)), calc(100vw - 2 * var(--viewport-gap)));
+}
+
+#popoverDialog:has(#deleteExternalFolder) .modal-title {
+  overflow-wrap: anywhere;
+}
+
+#deleteExternalFolder p {
+  margin: 0 0 var(--space-5);
+  max-width: var(--popover-form-width);
+  line-height: var(--line-height-text);
+  overflow-wrap: anywhere;
+}
+
+#deleteExternalFolder .path {
+  font-family: var(--font-nav);
+}
+
+#deleteExternalFolder .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

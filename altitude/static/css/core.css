@@ -166,6 +166,8 @@
     /* A Watch folder's card on the Import page, and the Watch folder dialog */
     --watch-folder-card-width: 16rem;
     --watch-folder-form-width: 32rem;
+    /* The tallest a list of paths in an External folder's dialog gets before it scrolls */
+    --external-paths-height: 12rem;
     /* The Import history: an Import's node on the timeline and the height of its progress bar */
     --import-node-size: 0.625rem;
     --import-bar-height: 0.625rem;
@@ -1677,6 +1679,70 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     line-height: 1;
     text-align: center;
     text-shadow: var(--drop-shadow);
+}
+
+/* A status in words, on a tint of its color and inside an edge of it, which alone say nothing: a Watch folder's, an External
+   folder's. The words are in the text's color, as on any fill of a semantic color: its own is too close to its tint */
+.status-chip {
+    --status-color: var(--theme-neutral-3);
+    padding: var(--chip-padding);
+    border: var(--border-hairline) hsl(from var(--status-color) h s l / 0.6);
+    border-radius: var(--chip-border-radius);
+    background-color: hsl(from var(--status-color) h s l / 0.16);
+    color: var(--theme-neutral-4);
+    font-size: var(--font-size-small);
+    white-space: nowrap;
+}
+
+.status-chip:is(.watching, .available) {
+    --status-color: var(--success-color);
+}
+
+.status-chip.scanning {
+    --status-color: var(--theme-accent);
+}
+
+.status-chip:is(.paused, .on_hold) {
+    --status-color: var(--warning-color);
+}
+
+.status-chip.unavailable {
+    --status-color: var(--error-color);
+}
+
+/* An External folder wherever it has a folder glyph: an eye over the glyph, as its files are only looked at, slashed while its
+   directory cannot be read. The eye lies on a disk of the page's surface, so it reads over the glyph, and out of the flow, so
+   the glyph stays in line with the others. It keeps its color whatever the glyph's says: a viewed scope, a Triaged folder.
+   An External asset's thumbnail has the same eye by itself, as a badge (.external-badge, placed by includes/search_results.css) */
+.external-icon {
+    position: relative;
+}
+
+.external-icon::after, .external-badge::before {
+    content: "\f06e" / "";
+    border-radius: 50%;
+    background-color: var(--theme-neutral-2);
+    color: var(--info-color);
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+    line-height: 1;
+}
+
+.external-icon::after {
+    position: absolute;
+    right: -0.65em;
+    bottom: -0.5em;
+    padding: 0.1em;
+    font-size: 0.55em;
+}
+
+.external-icon.unavailable::after, .external-badge.unavailable::before {
+    content: "\f070" / "";
+}
+
+/* What a screen reader hears of an original that cannot be read, or of the directory beside the icon of its folder */
+.external-badge:not(.unavailable) .away, .external-icon:not(.unavailable) + .visually-hidden .away {
+    display: none;
 }
 
 /*       */

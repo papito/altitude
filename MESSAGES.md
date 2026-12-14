@@ -24,6 +24,7 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Body | None (shared with the dialog in section 2) | There is nothing to move. | |
 | Button | 1 asset | Move 1 | |
 | Button | Several | Move all {n} | |
+| Button | Several, with some in External folders that stay | Move {n} | |
 
 ### Recycle assets
 
@@ -35,6 +36,7 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Body | None | There is nothing to recycle. | |
 | Button | 1 asset | Recycle 1 | |
 | Button | Several | Recycle all {n} | |
+| Button | Several, with some in External folders that stay | Recycle {n} | |
 
 ### Restore assets
 
@@ -95,12 +97,14 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 
 ### Shared by several Batch ops
 
-The two exclusion sentences are in `altitude/views/includes/batch_assets.scala.html`.
+The two exclusion sentences are in `altitude/views/includes/batch_assets.scala.html`, and the two of External folders in `BatchOp.externalStay` (`altitude/src/altitude/core/util/BatchOp.scala`). Those follow "There is nothing to move." and "There is nothing to recycle." too.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Adds | 1 asset excluded (every op but Restore, and section 2) | The 1 you excluded stays as it is. | |
 | Adds | Several excluded (every op but Restore, and section 2) | The {x} you excluded stay as they are. | |
+| Adds | 1 asset in an External folder (Move and Recycle, and Move to folder in section 2) | The 1 in an External folder stays as it is. | |
+| Adds | Several in External folders (the same) | The {x} in External folders stay as they are. | |
 | Body | Purge or Restore, the only picked asset has left the Trash | The asset you picked is not in the Trash any more. | |
 | Body | Purge or Restore, all the picked assets have left the Trash | None of the assets you picked is in the Trash any more. | |
 | Button | Every op | Cancel | |
@@ -120,6 +124,7 @@ Source: `altitude/views/htmx/move_to_folder_dialog.scala.html`. The title and th
 | Button | Picked assets | Move | |
 | Button | After Select all, 1 asset | Move 1 | |
 | Button | After Select all, several | Move all {n} | |
+| Button | After Select all, several, with some in External folders that stay | Move {n} | |
 | Button | | Cancel | |
 
 ### Add to album and Add to location
@@ -207,6 +212,74 @@ Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`.
 | Button | | Remove | |
 | Button | | Cancel | |
 
+### Delete External folder
+
+Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | | Delete {name} | |
+| Body | No assets | It has no assets, so nothing leaves the Library. | |
+| Body | 1 asset | Remove its **1 asset** from the Library permanently, not into the Trash. | |
+| Body | Several | Remove its **{n} assets** from the Library permanently, not into the Trash. | |
+| Adds | 1 asset or more | *(what goes with them, below)* | |
+| Body | | The files in {path} are not touched. | |
+| Adds | 1 asset or more | If you add the directory again, they are new assets, without any of that. | |
+| Adds | The same, where nothing goes with them | If you add the directory again, they are new assets. | |
+| Button | | Delete | |
+| Button | | Cancel | |
+
+### Remove the assets on a Removal hold
+
+Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | 1 asset | Remove 1 asset | |
+| Title | Several | Remove {n} assets | |
+| Title | Only files that are no asset's, 1 or several | Forget 1 file; Forget {n} files | |
+| Body | 1 asset | Remove **1 asset** from the Library permanently. Its file is gone from {path}. | |
+| Body | Several | Remove **{n} assets** from the Library permanently. Their files are gone from {path}. | |
+| Adds | 1 asset or more | *(what goes with them, below)* | |
+| Body | 1 asset | If its file comes back later, it is a new asset, without any of that. | |
+| Body | Several | Files that come back later are new assets, without any of that. | |
+| Adds | 1 more file | 1 more file is gone, which is no asset's: it is forgotten. | |
+| Adds | Several more files | {x} more files are gone, which are no asset's: they are forgotten. | |
+| Body | Only files that are no asset's | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | |
+| Button | | *(the title)* | |
+| Button | | Cancel | |
+
+### Accept the changed files on a Removal hold
+
+Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The assets and the people are those that are made anew, without the copies.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | 1 file | Accept 1 changed file | |
+| Title | Several | Accept {n} changed files | |
+| Body | 1 asset | Make **1 asset** anew from its file, which has another picture now. What it shows today is not kept. It stays in its albums, at its Locations and with its Edit. | |
+| Body | Several | Make **{n} assets** anew from their files, which have other pictures now. What they show today is not kept. They stay in their albums, at their Locations and with their Edits. | |
+| Body | 1 asset | Its Faces are found anew. | |
+| Body | Several | Their Faces are found anew. | |
+| Adds | Named people, 1 asset | {x} named people are on it now, and what you corrected of the Faces is lost. | |
+| Adds | Named people, several assets | {x} named people are on them now, and what you corrected of the Faces is lost. | |
+| Adds | 1 file is a copy | 1 file is a copy of another asset's now, so its asset stays as it was. | |
+| Adds | Several are | {x} files are copies of other assets' now, so their assets stay as they were. | |
+| Adds | Other files are gone | The files that are gone stay on hold. | |
+| Button | | *(the title)* | |
+| Button | | Cancel | |
+
+### What goes with the assets of an External folder
+
+Shared by Delete External folder and Remove the assets on a Removal hold. Source: `altitude/views/includes/asset_work.scala.html`.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Adds | 1 asset | It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it. | |
+| Adds | Several | Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them. | |
+| Adds | 1 asset, nothing of the kind | It is in no album and at no Location, it is not edited, and no named person is on it. | |
+| Adds | Several, nothing of the kind | None of them is in an album, at a Location or edited, and no named person is on them. | |
+
 ### Merge people
 
 Source: `altitude/views/htmx/merge_people_modal.scala.html`. The dialog has no sentence, only the two people with an arrow between them.
@@ -264,3 +337,29 @@ Source: `altitude/views/includes/watch_folder_deletion_notice.scala.html`; the b
 | Notice | The path cannot be used | **The files in this folder are deleted.** Each is deleted from the server once it is imported, | |
 | Ending | After each of the four | and so is one whose content the Library already has. Unsupported and failed files stay. | |
 | Button | The switch is on | Save and delete imported files | |
+
+## 5. What a Move and a Recycle say of External folders
+
+These are no confirmations. They are said once the op is done, or in place of it where External assets are all that is selected. A new wording of the sentences in section 1 goes for these too.
+
+Source: `altitude/static/js/assets/asset-actions.js` (`leftExternal`, `reportOnlyExternal`).
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Message | Moved, 1 left | {n} assets moved to folder "{name}"; the 1 in an External folder stays as it is | |
+| Message | Moved, several left | {n} assets moved to folder "{name}"; the {x} in External folders stay as they are | |
+| Message | Recycled, 1 left | {n} assets moved to the trash bin; the 1 in an External folder stays as it is | |
+| Message | Recycled, several left | {n} assets moved to the trash bin; the {x} in External folders stay as they are | |
+| Message | Move, External assets alone | There is nothing to move. The {x} in External folders stay as they are. | |
+| Message | Recycle, External assets alone | There is nothing to recycle. The {x} in External folders stay as they are. | |
+
+## 6. The original of an External asset is away
+
+Not a confirmation either: the notice over the picture in Asset detail, and the reason that the Edit panel does not open. Everybody sees the notice, so it says neither where the file is nor why it is away.
+
+Source: `altitude/views/htmx/view_image_detail_modal.scala.html`; the reason in `altitude/src/altitude/core/Const.scala` (`ORIGINAL_UNAVAILABLE`), with a copy in `altitude/static/js/edit/edit-stage.js`.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Notice | | The original is unavailable. This is the Library's own copy, which can be smaller. | |
+| Reason | The Edit panel | The original of this asset is unavailable | |

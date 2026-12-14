@@ -154,13 +154,22 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /** As many assets of the External folder, each of a random image in its directory, which goes as the tests end */
-  def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] = {
-    val names = List.fill(count)(s"${UUID.randomUUID}.png")
-    for (name <- names) {
-      val file = Files.write(Path.of(externalFolder.path, name), IntegrationTestUtil.generateRandomImagBytesBgr(30))
+  def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] =
+    importImages(externalFolder, List.fill(count)(s"${UUID.randomUUID}.png"))
+
+  /** One such asset, of an image in the directory `below` the External folder's, which is made for it, or in its own with none */
+  def addExternalAsset(externalFolder: ExternalFolder, below: String = ""): Asset = {
+    val directory = Files.createDirectories(Path.of(externalFolder.path, below))
+    if (below.nonEmpty) directory.toFile.deleteOnExit()
+    importImages(externalFolder, List(Path.of(below, s"${UUID.randomUUID}.png").toString.replace('\\', '/'))).head
+  }
+
+  private def importImages(externalFolder: ExternalFolder, relPaths: List[String]): List[Asset] = {
+    for (relPath <- relPaths) {
+      val file = Files.write(Path.of(externalFolder.path, relPath), IntegrationTestUtil.generateRandomImagBytesBgr(30))
       file.toFile.deleteOnExit()
     }
-    testContext.importExternal(externalFolder, names*).map(_.left.toOption.get)
+    testContext.importExternal(externalFolder, relPaths*).map(_.left.toOption.get)
   }
 
   /**

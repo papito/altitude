@@ -107,6 +107,26 @@ object Urls:
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
+  /** Every one an Admin's */
+  object ExternalFolder:
+    val addDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/add")
+    val add: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/add")
+    val editDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/edit")
+    val edit: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/edit")
+
+    /** What it is, how its last scan went and what can be done with it */
+    val dialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/external-folder")
+    val scan: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/scan")
+    val pause: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/pause")
+    val resume: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/resume")
+    val retry: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/retry")
+    val removeGoneDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/remove-gone")
+    val removeGone: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/remove-gone")
+    val acceptChangesDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/accept-changes")
+    val acceptChanges: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/accept-changes")
+    val deleteDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/delete")
+    val delete: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/external-folder")
+
   object Folder:
     val tab: InLibrary = InLibrary("/htmx/folder/r/:repoId/tab")
     val add: InLibrary = InLibrary("/htmx/folder/r/:repoId/add")

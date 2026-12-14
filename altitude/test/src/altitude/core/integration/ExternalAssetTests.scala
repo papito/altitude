@@ -9,6 +9,10 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.sql.SQLException
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.io.FileUtils
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
@@ -18,6 +22,7 @@ import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
 import scala.concurrent.Await
+import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
@@ -56,6 +61,7 @@ import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.RealPaths
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Query
 import altitude.core.util.Sha256
@@ -768,6 +774,88 @@ import altitude.core.util.Util
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
   }
 
+  test(
+    "Whether an External asset has an original to read is told by the disk as it is now, and soon where that does not answer") {
+
+    /**
+     * Setup:
+     *
+     * An External asset of "Trips/tram.png". No scan runs after its import.
+     *
+     * Assertions:
+     *
+     * It has an original while the file is there. It has none while the directory is away, and has one again as soon as that is
+     * back. It has none while a directory has the file's name, nor, where the file system takes permissions, while the server may
+     * not read the file. Looking leaves the file open nowhere and changes nothing in the directory.
+     *
+     * Edge cases:
+     *
+     * A directory that never answers, as on a mount whose server is gone, is waited for no longer than the limit, and then the
+     * asset has none. Asked once more meanwhile, it does not keep another thread. The same is so where the directory answers and
+     * the file does not, as one below it on a mount of its own: while its open hangs, neither it nor another file of the same
+     * directory is opened again. A removed External folder's asset has none.
+     */
+    val dir = directory()
+    val tramFile = image(dir, "Trips/tram.png")
+    image(dir, "Trips/pier.png", size = 40): Unit
+    val archive = external(dir)
+    val List(tram, pier) = List("Trips/tram.png", "Trips/pier.png").map(imported(archive, _).persistedId): @unchecked
+    val before = aged(dir)
+    val externalFolders = testApp.service.externalFolder
+
+    externalFolders.hasOriginal(tram) shouldBe true
+    val unmounted = dir.resolveSibling(s"${dir.getFileName}-unmounted")
+    Files.move(dir, unmounted)
+    externalFolders.hasOriginal(tram) shouldBe false
+    Files.move(unmounted, dir)
+    externalFolders.hasOriginal(tram) shouldBe true
+    if (posixPermissions) withPermissions("---------", tramFile)(externalFolders.hasOriginal(tram) shouldBe false)
+    contentsOf(dir) shouldBe before
+
+    val aside = directory("aside").resolve("tram.png")
+    Files.move(tramFile, aside)
+    Files.createDirectory(tramFile)
+    externalFolders.hasOriginal(tram) shouldBe false
+    Files.delete(tramFile)
+    Files.move(aside, tramFile)
+
+    val (release, asked) = (CountDownLatch(1), AtomicInteger())
+    val hanging = new ExternalFolderService(testApp) {
+      override protected def isThere(directory: Path): Boolean = {
+        asked.incrementAndGet()
+        release.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS)
+      }
+    }
+    try {
+      val began = Deadline.now
+      for (_ <- 1 to 2) hanging.hasOriginal(tram) shouldBe false
+      Deadline.now - began should be < RealPaths.LIMIT * 2
+      asked.get shouldBe 1
+    } finally release.countDown()
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)))(hanging.hasOriginal(tram) shouldBe true)
+
+    val (answer, opened) = (CountDownLatch(1), ConcurrentLinkedQueue[String]())
+    val stuck = new ExternalFolderService(testApp) {
+      override protected def open(file: Path): FileChannel = {
+        opened.add(file.getFileName.toString)
+        answer.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS)
+        super.open(file)
+      }
+    }
+    try {
+      val began = Deadline.now
+      for (asset <- List(tram, tram, pier)) stuck.hasOriginal(asset) shouldBe false
+      Deadline.now - began should be < RealPaths.LIMIT * 2
+      opened.asScala.toList shouldBe List("tram.png")
+    } finally answer.countDown()
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds))) {
+      List(tram, pier).map(stuck.hasOriginal) shouldBe List(true, true)
+    }
+
+    externalFolders.remove(archive.persistedId) shouldBe 2
+    externalFolders.hasOriginal(tram) shouldBe false
+  }
+
   test("An External asset whose original cannot be read is edited no more until it can be, and the Edit it has waits") {
 
     /**
@@ -777,7 +865,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A save and auto-straighten are refused as for a missing original, and the Edit is answered without the original's size. Its
+     * A save and auto-straighten are refused, as the original is unavailable, and the Edit is answered without its size. Its
      * render waits, and leaves the Edit as one to render. With the directory back, a save is taken, over the original's size, and
      * rendered.
      */
@@ -793,9 +881,9 @@ import altitude.core.util.Util
     Files.move(dir, unmounted)
 
     intercept[IllegalOperationException](edits.save(tram.persistedId, 1, brighter.copy(exposure = 2), admin)).msg shouldBe
-      E.ORIGINAL_MISSING
+      E.ORIGINAL_UNAVAILABLE
     intercept[IllegalOperationException](edits.autoStraighten(tram.persistedId, EditRecipe.Identity)).msg shouldBe
-      E.ORIGINAL_MISSING
+      E.ORIGINAL_UNAVAILABLE
     edits.get(tram.persistedId).upright shouldBe None
     testApp.service.editRender.render(tram.persistedId) shouldBe Outcome.Waiting
     edits.status(tram.persistedId).renderedVersion shouldBe None

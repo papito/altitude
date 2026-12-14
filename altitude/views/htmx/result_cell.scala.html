@@ -3,6 +3,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.Asset
 @import altitude.core.models.NamedPath
+@import altitude.core.models.UnreadableOriginals
 
 @* One cell of the results grid. The page's last cell carries the encoded cursor of the next page for
    js/search-results/infinite-scroll.js. `alt-has-no-date` keeps its name: the controller tests assert on it. The `id` is
@@ -12,8 +13,11 @@
    to-dos, none elsewhere). `folderPath` is the path of its folder, none for an asset in no folder or at the top level, and
    `data-folder-id` that folder, by which js/search-results/folder-paths.js keeps the path current. An External asset's
    cell says that it is one, by which js/listeners/assets.js tells those the move of a dialog left where they are, and its
-   image has the key of its content, by which js/edit/render-status.js names its unedited Preview. *@
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None)
+   image has the key of its content, by which js/edit/render-status.js names its unedited Preview. Its thumbnail has the badge of
+   one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
+   the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
+   directory available again. *@
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, unreadable: UnreadableOriginals = UnreadableOriginals())
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
@@ -22,6 +26,7 @@
      data-media-type="@{asset.assetType.mediaType}"
      @if(asset.isTriaged){data-is-triaged="true"}
      @if(asset.isExternal){data-is-external="true"}
+     @if(unreadable.isGone(asset)){data-is-original-gone="true"}
      @if(showNoDate && asset.originalCreatedAt.isEmpty){alt-has-no-date="true"}
      @if(nextCursor.isDefined){data-app-search-after="@{nextCursor.get}"}>
 
@@ -40,6 +45,9 @@
         }
         @if(asset.durationMs.isDefined) {
           <div class="play-badge" aria-hidden="true"><i class="fas fa-play"></i></div>
+        }
+        @if(asset.isExternal) {
+          @includes.html.external_badge(isUnavailable = unreadable.has(asset))
         }
 
         <img data-asset-id="@{asset.persistedId}"
@@ -62,7 +70,7 @@
             <span>File:</span> @{ asset.fileName }
         </div>
 
-        @includes.html.folder_path_row(folderPath)
+        @includes.html.folder_path_row(folderPath, isExternal = asset.isExternal, isUnavailable = unreadable.isFolderUnavailable(asset))
 
         @defining(Util.humanReadableDateTime(asset.originalCreatedAt)) { originalCreatedAt =>
         <div class="originalCreatedAt" title="@{ originalCreatedAt }">

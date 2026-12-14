@@ -20,6 +20,7 @@ import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.models.SearchFilters
+import altitude.core.models.UnreadableOriginals
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.decorators.maySeeView
@@ -50,7 +51,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
    * total without fetching rows. A first page's total counts up to `SearchQuery.totalCap`.
    *
    * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows. In
-   * every view it reads its assets' folder paths once too.
+   * every view it reads its assets' folder paths once too, and, where any is an External one, which of those have an original
+   * that cannot be read.
    *
    * Results are HTML only: the detail modal walks the rendered grid, so a JSON request is refused.
    */
@@ -158,6 +160,13 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             locationOf(scope.locationIds.headOption))
         catch case ex: NotFoundException => return textError(ex.getMessage, 404)
 
+    // Of the External folder that the search's folder is in, if any: what names that folder has its icon. On a first page alone, as
+    // what the filters name
+    val folderStatus = filters
+      .fold(folderPath.lastOption.filterNot(_ => isContinuousScroll).flatMap(_.externalFolderId))(
+        _.names.folder.flatMap(_.externalFolderId))
+      .flatMap(App.altitude.service.externalFolder.statusIfAny)
+
     // Narrowed results show less than the whole view: anything the results title names, or a map area
     val isNarrowed = filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined ||
       scope.subset.isDefined || scope.text.isDefined || scope.bbox.isDefined
@@ -202,6 +211,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           grid = htmx.html.map_view(bounds, settings.mapTileUrl, settings.mapTileAttribution),
           person = person,
           folderPath = folderPath,
+          folderStatus = folderStatus,
           album = album,
           location = location,
           subset = scope.subset,
@@ -245,8 +255,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val (todos, folderPaths) =
-        try (todosOf(view, results.assets), folderPathsOf(results.assets))
+      val (todos, folderPaths, unreadable) =
+        try (todosOf(view, results.assets), folderPathsOf(results.assets), unreadableOf(results.assets))
         catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
@@ -265,7 +275,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             isContinuousScroll = true,
             curatable = curatable,
             todos = todos,
-            folderPaths = folderPaths))
+            folderPaths = folderPaths,
+            unreadable = unreadable))
 
       return htmlResponse(
         includes.html.search_results(
@@ -273,10 +284,15 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           totalCap = searchQuery.totalCap,
           sort = results.sort,
           grouping = Some(results.grouping),
-          grid =
-            htmx.html.results_grid_grouped(results = results, curatable = curatable, todos = todos, folderPaths = folderPaths),
+          grid = htmx.html.results_grid_grouped(
+            results = results,
+            curatable = curatable,
+            todos = todos,
+            folderPaths = folderPaths,
+            unreadable = unreadable),
           person = person,
           folderPath = folderPath,
+          folderStatus = folderStatus,
           album = album,
           location = location,
           subset = scope.subset,
@@ -307,8 +323,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val (todos, folderPaths) =
-      try (todosOf(view, results.records), folderPathsOf(results.records))
+    val (todos, folderPaths, unreadable) =
+      try (todosOf(view, results.records), folderPathsOf(results.records), unreadableOf(results.records))
       catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
@@ -316,7 +332,12 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       if results.isEmpty then return noContentResponse
 
       return htmlResponse(
-        htmx.html.results_grid(results = results, isContinuousScroll = true, todos = todos, folderPaths = folderPaths))
+        htmx.html.results_grid(
+          results = results,
+          isContinuousScroll = true,
+          todos = todos,
+          folderPaths = folderPaths,
+          unreadable = unreadable))
 
     htmlResponse(
       includes.html.search_results(
@@ -325,9 +346,15 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         totalCap = searchQuery.totalCap,
         sort = searchSort,
         grouping = None,
-        grid = htmx.html.results_grid(isContinuousScroll = false, results = results, todos = todos, folderPaths = folderPaths),
+        grid = htmx.html.results_grid(
+          isContinuousScroll = false,
+          results = results,
+          todos = todos,
+          folderPaths = folderPaths,
+          unreadable = unreadable),
         person = person,
         folderPath = folderPath,
+        folderStatus = folderStatus,
         album = album,
         location = location,
         subset = scope.subset,
@@ -413,6 +440,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
     val folderIds = assets.map(_.folderId).toSet.filterNot(id => id.isEmpty || folders.isRootFolder(id))
     if folderIds.isEmpty then Map.empty
     else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
+
+  /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
+  private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)
 
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"

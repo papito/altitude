@@ -603,6 +603,25 @@ export function createSearchParamsStore() {
         },
 
         /**
+         * Whether the results on show are all that a folder or the whole Library holds in Browse, as the folder tree counts it
+         * (`common/folder-tree.js`): nothing else narrows them, and the tree is read with their triage filter. Of any other, and
+         * of the map's, the tree cannot say whether something is missing.
+         */
+        showsWholeFolder() {
+            const shown = paramsOf(this.shown)
+
+            return (
+                // Before the first results it has none, which its default would hide
+                this.shown.view === Const.views.repository &&
+                shown.layout === Const.search.layout.grid &&
+                shown.triaged === this.triaged &&
+                elsewhere("folderId").every(
+                    (name) => shown[name] === DEFAULTS[name],
+                )
+            )
+        },
+
+        /**
          * Makes the search whose results are on show the store's again, where it holds another: one that
          * failed, once none is in flight. What the two do not differ in stays as the store has it, the area
          * of an open crowded-pin panel among it, since the total behind the panel counts the whole search.

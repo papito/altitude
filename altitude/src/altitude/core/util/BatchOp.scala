@@ -74,3 +74,12 @@ object BatchOp:
    * `external` ones beside them ([[BatchOp.leavesExternal]]) it is not of all, so that is "1234" alone.
    */
   def allOf(count: Int, external: Int): String = if count == 1 || external > 0 then count.toString else s"all $count"
+
+  /**
+   * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]), as it says of the Exclusions; nothing
+   * of none. The page says the same once the op is done (`externalStay` in `static/js/assets/asset-actions.js`).
+   */
+  def externalStay(external: Int): String = external match
+    case 0 => ""
+    case 1 => "The 1 in an External folder stays as it is."
+    case n => s"The $n in External folders stay as they are."

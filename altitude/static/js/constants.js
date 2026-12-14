@@ -108,6 +108,10 @@ export const Const = {
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,
         // says what
         watchFoldersChanged: "WATCH_FOLDERS_CHANGED_EVENT",
+        // An External folder was added, changed, scanned or deleted, or an Admin decided on its Removal hold. `detail.message`
+        // says what, `detail.assetsLeft` that assets left the Library with it, and `detail.kept`, where a removal left files on
+        // hold, how many
+        externalFoldersChanged: "EXTERNAL_FOLDERS_CHANGED_EVENT",
         // The account changed its own password; the session carries on with the new token
         passwordChanged: "PASSWORD_CHANGED_EVENT",
         // The Dock side changed, by a pick or the viewport's orientation; `detail.side` is the new one
@@ -150,6 +154,11 @@ export const Const = {
         // On a folder tree node or a Location list node of a Triaged folder or a Triaged Location, Categories included:
         // its list's stylesheet colors the row's icon with Triage's accent
         isTriaged: "data-is-triaged",
+        // On a folder tree node of every folder of an External folder: it is neither dragged nor dropped on
+        isExternal: "data-is-external",
+        // On the name in the row of an External folder's top folder: what it is doing, in the words its stylesheet writes after
+        // the name ("on hold"); absent while it is available
+        externalState: "data-external-state",
         // On a stage pane's lens: the Loupe's level ("200%"), which its stylesheet shows
         loupeLevel: "data-level",
         isRoot: "data-is-root",

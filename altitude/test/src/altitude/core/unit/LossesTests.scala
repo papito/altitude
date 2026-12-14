@@ -14,6 +14,7 @@ import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFileState.*
 import altitude.core.models.ExternalFolder
+import altitude.core.models.HoldReason
 import altitude.core.models.Removals
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Unsure
@@ -747,5 +748,66 @@ import altitude.core.service.scan.Losses.Decision
     val all = losses(originals() ::: unread.without(80) ::: moved)
     all.movedFiles.map(_.persistedId).toSet shouldBe texts.take(79).map(_.persistedId).toSet
     removed(all.decision) shouldBe Set("Old/80.txt")
+  }
+
+  test("Why files are on hold is told from what is remembered alone: they are many, the path is not proven, a volume is bare") {
+
+    /**
+     * Setup:
+     *
+     * 100 originals with a removal limit of 50. Of them 50 are gone; 20 are, and the scans removed 30 in the last day; 50 have
+     * another picture. Then 10 originals, of which 6 are gone, or 5 and the scans removed 3 files with 2 assets, without other
+     * files and with 40 of those. Then one is gone, or has another picture, after an edit of the path; and two are gone that were
+     * on a volume mounted at "Photos/Card", with nothing else on it, with a file on it that was there before they went, and with
+     * one that came after. Last, one is gone with nothing of all that.
+     *
+     * Assertions:
+     *
+     * The first three are as many as the limit. Of the 10 originals more than half of the files are lost, and beside the other
+     * files more than half of the originals alone. Each rule says how many removals it counted: files, or the assets of the
+     * originals. After the edit the reason is the path. The two on the volume are gone with it where nothing that was there
+     * before is left, so also beside the file that came later. The last is in doubt, the one reason that is left.
+     *
+     * Edge cases:
+     *
+     * All that holds is told: many files that are gone from a bare volume after an edit of the path have three reasons. Files
+     * that have another picture count no removal, as with none that is gone the rules count none.
+     */
+    def reasons(
+        memory: List[ExternalFile],
+        removedLately: Removals = Removals(),
+        isPathUnproven: Boolean = false): List[HoldReason] =
+      Losses.reasonsOf(
+        ExternalFolder(folderId = "top", path = "/srv/photos", accountId = "admin", isPathUnproven = isPathUnproven),
+        memory,
+        removedLately,
+        limit = 50)(memory.filter(_.goneAt.isDefined), memory.filter(_.isInQuestion))
+    def onCard(files: List[ExternalFile]) = files.map(_.copy(volume = Some("Photos/Card")))
+
+    reasons(originals().without(50)) shouldBe List(HoldReason.AtLimit(0))
+    reasons(originals().without(20), Removals(assets = 29, files = 30)) shouldBe List(HoldReason.AtLimit(30))
+    reasons(originals().take(50).map(_.changed()) ::: originals().drop(50), Removals(assets = 30, files = 30)) shouldBe
+      List(HoldReason.AtLimit(0))
+
+    val others = (1 to 40).toList.map(n => other(s"$n.txt", size = n, Final))
+    val removed = Removals(assets = 2, files = 3)
+    reasons(originals(10).without(6)) shouldBe List(HoldReason.MostFiles(0))
+    reasons(originals(10).without(5), removed) shouldBe List(HoldReason.MostFiles(3))
+    reasons(originals(10).without(6) ::: others) shouldBe List(HoldReason.MostOriginals(0))
+    reasons(originals(10).without(5) ::: others, removed) shouldBe List(HoldReason.MostOriginals(2))
+
+    reasons(originals().without(1), isPathUnproven = true) shouldBe List(HoldReason.PathUnproven)
+    reasons(original(1).changed() :: originals().tail, isPathUnproven = true) shouldBe List(HoldReason.PathUnproven)
+
+    val bare = HoldReason.VolumeAway("Photos/Card")
+    val (two, rest) = (onCard(originals().take(2)).without(2), originals().drop(2))
+    reasons(two ::: rest) shouldBe List(bare)
+    val third = onCard(rest.take(1))
+    reasons(two ::: third ::: rest.tail) shouldBe List(HoldReason.InDoubt)
+    reasons(two ::: third.map(_.copy(foundAt = Some(now))) ::: rest.tail) shouldBe List(bare)
+
+    reasons(originals().without(1)) shouldBe List(HoldReason.InDoubt)
+    reasons(onCard(originals().take(50)).without(50) ::: originals().drop(50), isPathUnproven = true) shouldBe
+      List(HoldReason.PathUnproven, bare, HoldReason.AtLimit(0))
   }
 }

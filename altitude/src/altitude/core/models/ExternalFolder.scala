@@ -35,8 +35,23 @@ case class ExternalFolder(
   extends BaseModel
   with ScannedDirectory:
 
+  /** Whether the last scan found that its directory cannot be read: while it is paused, the status reason is the pause's */
+  def isUnavailable: Boolean = !isPaused && statusReason.isDefined
+
   /** Whether its Removal hold, if it is on one, holds the file */
   def holds(file: ExternalFile): Boolean = heldUpTo.zip(file.goneAt).exists((upTo, goneAt) => !goneAt.isAfter(upTo))
+
+/**
+ * Which originals of some External assets cannot be read, as far as the scans know: those of the assets `gone`, whose own files
+ * are gone, and those of every asset of the External folders `unavailable`
+ */
+case class UnreadableOriginals(gone: Set[String] = Set.empty, unavailable: Set[String] = Set.empty):
+  def isGone(asset: Asset): Boolean = gone.contains(asset.persistedId)
+
+  /** Whether the directory that has the asset's original cannot be read as a whole */
+  def isFolderUnavailable(asset: Asset): Boolean = asset.externalFolderId.exists(unavailable.contains)
+
+  def has(asset: Asset): Boolean = isGone(asset) || isFolderUnavailable(asset)
 
 /** What an Admin enters to add or edit an External folder: the name is its top folder's */
 case class ExternalFolderSpec(name: String, path: String)
@@ -159,29 +174,29 @@ case class ExternalFile(
 
 /**
  * What an External folder is doing, as everyone who sees the Library is told; its reason is an Admin's to see
- * (`ExternalFolder.statusReason`). `jsonValue` names it in the folder tree's JSON.
+ * (`ExternalFolder.statusReason`). `jsonValue` names it in the folder tree's JSON and is the class of its status chip, and
+ * `label` is what the chip says.
  */
-enum ExternalFolderStatus(val jsonValue: String):
-  case Available extends ExternalFolderStatus("available")
+enum ExternalFolderStatus(val jsonValue: String, val label: String):
+  case Available extends ExternalFolderStatus("available", "Available")
 
   /** Available, with a scan of it under way */
-  case Scanning extends ExternalFolderStatus("scanning")
-  case Paused extends ExternalFolderStatus("paused")
+  case Scanning extends ExternalFolderStatus("scanning", "Scanning now")
+  case Paused extends ExternalFolderStatus("paused", "Paused")
 
   /** Its directory cannot be read (`CONTEXT.md`) */
-  case Unavailable extends ExternalFolderStatus("unavailable")
+  case Unavailable extends ExternalFolderStatus("unavailable", "Unavailable")
 
   /** On a Removal hold (`CONTEXT.md`) */
-  case OnHold extends ExternalFolderStatus("on_hold")
+  case OnHold extends ExternalFolderStatus("on_hold", "On hold")
 
 /**
  * What an External folder's Removal hold holds, as an Admin is shown it before they decide. `assets` is how many assets have
  * their file gone, `otherFiles` how many more files are gone that are no asset's, and `changed` how many originals are there with
  * another picture. `copies` of those cannot be given to their assets, as their content is another asset's or will be that of
  * another one of them: where the changes are accepted the other assets are refreshed, and these stay as they were. `firstGone`
- * are the first of the files gone, by their paths, and `removedLately` how many assets the scans have removed unasked within the
- * last day, which count with them. `bound` stands for what the Admin decides on, and holds what they then ask for to what they
- * were shown (`ExternalFolderService.removeGone`).
+ * and `firstChanged` are the first of the files of either kind, by their paths. `bound` stands for what the Admin decides on, and
+ * holds what they then ask for to what they were shown (`ExternalFolderService.removeGone`).
  */
 case class RemovalHold(
     assets: Int,
@@ -189,8 +204,81 @@ case class RemovalHold(
     changed: Int,
     copies: Int,
     firstGone: List[String],
-    removedLately: Int,
+    firstChanged: List[String],
     bound: String)
+
+/**
+ * Why the scans ask an Admin about the files of a Removal hold and remove nothing unasked. Several may be so at once, but of the
+ * first three, by which too many are lost at once, only the first that holds is told. Each of these counts the files that are
+ * gone and those with another picture, and with any gone also what the scans removed unasked within the last day
+ * (`removedLately`).
+ */
+enum HoldReason:
+  /** As many files are lost as the scans never remove unasked; `removedLately` counts files */
+  case AtLimit(removedLately: Int)
+
+  /** More than half of the files there were are lost; `removedLately` counts files */
+  case MostFiles(removedLately: Int)
+
+  /** More than half of the files that assets were made from are lost, though not of all the files; `removedLately` counts assets */
+  case MostOriginals(removedLately: Int)
+
+  /** An edit led to the directory, and no scan has found all that is remembered there (`ExternalFolder.isPathUnproven`) */
+  case PathUnproven
+
+  /** Nothing is left of what was on the volume mounted at `directory`, by its path below the External folder's: it may be away */
+  case VolumeAway(directory: String)
+
+  /** None of these. A file there may be one that is gone, or a directory that may have it cannot be looked into */
+  case InDoubt
+
+/**
+ * A Removal hold with what an Admin has to know before they decide: the `reasons` of it, `limit` files being what the scans never
+ * remove unasked, and what people have made of the assets whose files are gone (`goneWork`) and of those that are made anew from
+ * files that have another picture (`changedWork`), which a copy's is not
+ */
+case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int, goneWork: AssetWork, changedWork: AssetWork)
+
+/**
+ * What people have made of some assets in the Library, and no file brings back. `assets` is how many assets they are. Of them
+ * `inAlbums` are in an album, `atLocations` at a Location, and `edited` have an Edit. `people` is how many named people have a
+ * Face on one of them. Metadata values are not counted: no page takes any yet.
+ */
+case class AssetWork(assets: Int, inAlbums: Int, atLocations: Int, edited: Int, people: Int):
+  def isNone: Boolean = inAlbums + atLocations + edited + people == 0
+
+/**
+ * How many files an External folder remembers in each state. One that is gone counts as [[ExternalFileState.Gone]] whatever it
+ * was, and an original that was given up (`ExternalFile.isGivenUp`) as [[ExternalFileState.Parked]].
+ */
+case class ExternalFileCounts(byState: Map[ExternalFileState, Int]):
+  private def of(states: ExternalFileState*): Int = states.map(byState.getOrElse(_, 0)).sum
+
+  /** Originals as their assets were made from them */
+  def indexed: Int = of(ExternalFileState.Indexed)
+
+  /** Originals that were rewritten, whose assets are not refreshed yet */
+  def changed: Int = of(ExternalFileState.Changed)
+
+  /** New files that no scan has read yet */
+  def unread: Int = of(ExternalFileState.Seen)
+  def inLibrary: Int = of(ExternalFileState.Duplicate)
+  def unsupported: Int = of(ExternalFileState.Final)
+  def failed: Int = of(ExternalFileState.Retry, ExternalFileState.Parked)
+  def gone: Int = of(ExternalFileState.Gone)
+
+/**
+ * An External folder as the dialog of it shows it to an Admin. `unreadable` are the directories below its own that the last scan
+ * could not look into whole, by their paths there. `hold` is there while it is on a Removal hold.
+ */
+case class ExternalFolderOverview(
+    externalFolder: ExternalFolder,
+    name: String,
+    status: ExternalFolderStatus,
+    owner: String,
+    files: ExternalFileCounts,
+    unreadable: List[String],
+    hold: Option[HoldInDetail])
 
 /**
  * What came of an Admin's removal of what a Removal hold holds: how many assets were `removed`, and how many of the files stay on

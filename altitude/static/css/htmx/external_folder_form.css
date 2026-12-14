@@ -1,0 +1,41 @@
+/* Widen the general modal for a path */
+#modalContent:has(#externalFolderForm) {
+  --modal-content-width: var(--watch-folder-form-width);
+}
+
+#externalFolderForm {
+  display: grid;
+  row-gap: var(--space-6);
+}
+
+#externalFolderForm .field {
+  min-width: 0;
+}
+
+#externalFolderForm input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* A path reads as one */
+#externalFolderForm #field-externalFolderPath {
+  font-family: var(--font-nav);
+}
+
+#externalFolderForm .help {
+  margin: var(--space-2) 0 0;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-text);
+  overflow-wrap: anywhere;
+}
+
+#externalFolderForm > .help {
+  margin: 0;
+}
+
+#externalFolderForm > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

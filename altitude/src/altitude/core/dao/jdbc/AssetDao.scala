@@ -14,6 +14,7 @@ import altitude.core.dao.sql.tables.BulkyMetadata
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
@@ -423,6 +424,25 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql =
       s"SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} = ?"
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, externalFolderId)).map(_(FieldConst.ID).toString).toSet
+
+  // Each by the index that leads with the asset, as the purge's cascade reads them
+  override def getWork(assetIds: Set[String]): AssetWork =
+    if assetIds.isEmpty then return AssetWork(0, 0, 0, 0, 0)
+
+    val F = FieldConst.Face
+    val (named, isNamed) = ("person p", s"p.${FieldConst.ID} = t.${F.PERSON_ID} AND p.${FieldConst.Person.IS_NAMED} = TRUE")
+    def countOf(column: String, table: String, where: String = "TRUE") =
+      s"(SELECT COUNT(DISTINCT t.$column) FROM $table t WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND $where)"
+    val sql = s"""
+      SELECT ${countOf("asset_id", "album_asset")} AS in_albums,
+             ${countOf("asset_id", "location_asset")} AS at_locations,
+             ${countOf("asset_id", "asset_edit", s"t.${FieldConst.AssetEdit.IS_EDITED} = TRUE")} AS edited,
+             ${countOf(F.PERSON_ID, "face", s"EXISTS (SELECT 1 FROM $named WHERE $isNamed)")} AS people
+    """
+    val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
+    val rec = executeAndGetOne(sql, List.fill(4)(values).flatten)
+    def count(column: String): Int = getIntField(rec(column))
+    AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
 
   // Streamed straight into the map, as the other reads of a whole Library's assets are
   override def getSizes(assetIds: Set[String]): Map[String, Long] =
