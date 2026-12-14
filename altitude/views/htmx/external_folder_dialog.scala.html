@@ -8,6 +8,7 @@
 @import altitude.core.models.HoldReason
 @import altitude.core.models.RemovalHold
 @import altitude.core.models.RemovedGone
+@import altitude.core.models.WatchProblem
 @import altitude.core.util.Util
 
 @* The dialog of an External folder, an Admin's: how it is and why, what its last scan found, and what can be done with it. On a
@@ -75,11 +76,23 @@
     case HoldReason.PathUnproven =>
       "The path was edited, and the directory it leads to does not have all that was there before: it may be the wrong one."
     case HoldReason.VolumeAway(directory) =>
-      s"Nothing is left of what was in $directory, where another drive was mounted: that drive may be away."
+      s"What was in $directory was on another drive, which was mounted there and may be away."
+    case HoldReason.VolumeOver(directory) =>
+      s"Another drive is mounted at $directory now. What was there before may still be there, hidden below it."
     case HoldReason.InDoubt if lost == 1 =>
       "It cannot be told whether it was deleted: a file that is there may be the same one, or it may be in a directory that cannot be read."
     case HoldReason.InDoubt =>
       "It cannot be told whether they were deleted: a file that is there may be one of them, or they may be in a directory that cannot be read."
+    case HoldReason.MayBeMany(1) =>
+      s"1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at once that they ask before they $so any."
+    case HoldReason.MayBeMany(others) =>
+      s"${Util.count(others)} more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so much at once that they ask before they $so any."
+    case HoldReason.Undecided if lost == 1 =>
+      "The scans would not ask about this one file any more, but what is on hold waits for you."
+    case HoldReason.Undecided =>
+      "The scans would not ask about so few files any more, but what is on hold waits for you."
+    case HoldReason.Unknown if lost == 1 => "It waits for your decision."
+    case HoldReason.Unknown => "They wait for your decision."
 } }
 }
 }
@@ -148,6 +161,19 @@
 </div>
 }
 
+@* Why a change waits for the next scan. Of one that is watched nothing is said, as a network mount may tell nothing of a change *@
+@unwatched(problem: WatchProblem) = @{
+  val scans = s"by the scan every ${Util.minutesText(scanInterval)} only"
+  problem match {
+    case WatchProblem.AtLimit => s"Noticed $scans, as the system lets the server watch no more directories."
+    case WatchProblem.Slow => s"Noticed $scans for now, as it takes long to have all the directories watched."
+    case WatchProblem.Other => s"Noticed $scans, as the directory cannot be watched."
+    case WatchProblem.PartlyAtLimit =>
+      s"Noticed $scans in some of its directories, as the system lets the server watch no more of them."
+    case WatchProblem.Partly => s"Noticed $scans in some of its directories, as those cannot be watched."
+  }
+}
+
 @counted(n: Int, label: String) = {@if(n > 0) {<li><b>@count(n)</b> @label</li>}}
 
 <div id="externalFolder"
@@ -201,6 +227,10 @@
             case None => {Not scanned yet}
             }
         </dd>
+        @for(problem <- overview.watchProblem) {
+        <dt>Changes</dt>
+        <dd>@unwatched(problem)</dd>
+        }
         <dt>Files</dt>
         <dd>
             <ul class="counts">

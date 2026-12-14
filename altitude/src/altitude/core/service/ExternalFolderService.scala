@@ -9,8 +9,10 @@ import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.util.Success
@@ -38,16 +40,19 @@ import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ImportOrigin
+import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.UnreadableOriginals
 import altitude.core.service.scan.Availability
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.DirectoryWatch
 import altitude.core.service.scan.ExternalMemory
 import altitude.core.service.scan.ExternalMoves
 import altitude.core.service.scan.ExternalRefreshes
 import altitude.core.service.scan.ExternalRemovals
 import altitude.core.service.scan.ExternalRuns
 import altitude.core.service.scan.ExternalScan
+import altitude.core.service.scan.ExternalWatchers
 import altitude.core.service.scan.FilesInFlight
 import altitude.core.service.scan.OwnDirectories
 import altitude.core.service.scan.OwnerRules
@@ -100,7 +105,8 @@ object ExternalFolderService:
  *   - [[ExternalScan]]: the scan, which begins with a walk ([[ExternalRuns]]) that is remembered ([[ExternalMemory]]), and has
  *     the assets go with files that moved ([[ExternalMoves]]);
  *   - [[ExternalRemovals]]: the files that are gone, and the Removal hold with what an Admin decides on it;
- *   - [[ExternalRefreshes]]: the originals that were rewritten, whose assets are refreshed.
+ *   - [[ExternalRefreshes]]: the originals that were rewritten, whose assets are refreshed;
+ *   - [[ExternalWatchers]]: the watches of the directories, by which a change starts a scan early.
  */
 class ExternalFolderService(val app: Altitude):
   import ExternalFolderService.*
@@ -120,6 +126,9 @@ class ExternalFolderService(val app: Altitude):
    * queue, and none is held from one file to the next (`ScanRun.oneByOne`)
    */
   protected def threads: ExecutionContext = app.importDispatcher
+
+  /** The time by which the changes in a directory wait for their turn, and by which it is told what a scan costs */
+  protected def now(): Deadline = Deadline.now
 
   // The rules of an External folder's owner, who owns the assets its scans add
   private val owners = OwnerRules(app, dao, "External folder")
@@ -145,12 +154,14 @@ class ExternalFolderService(val app: Altitude):
     memory,
     problemOf =
       (externalFolder, own) => pathProblem(Path.of(externalFolder.path), own, directoriesInUse(externalFolder.id)).map(_.reason),
-    describe = describe(_, _)
+    describe = describe(_, _),
+    now = () => now()
   )
   private val refreshes = ExternalRefreshes(app, inFlight)
   private val moves = ExternalMoves(app, memory, inFlight, refreshes)
   private val removals = ExternalRemovals(app, rounds, runs, memory, moves)
-  private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, inFlight, threads)
+  private val watchers = ExternalWatchers(rounds, look = lookOnChange(_, _), now = () => now())
+  private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, inFlight, watchers, threads)
   export refreshes.ended as refreshEnded
   export removals.{ acceptChanges, holdInDetail, removalHold, removeGone }
   export scans.{ scan, settled }
@@ -201,7 +212,9 @@ class ExternalFolderService(val app: Altitude):
       locked(id): Unit
       app.service.folder.renameExternal(stored, valid.name): Unit
       dao.update(stored.copy(path = valid.path, accountId = RequestContext.getAccount.persistedId)): Unit
-      if valid.path != stored.path then fileDao.lookAgain(id): Unit
+      if valid.path != stored.path then
+        fileDao.lookAgain(id): Unit
+        txManager.afterCommit(watchers.drop(id))
 
       val moved = if valid.path == stored.path then "" else s", moved from ${stored.path}"
       logger.info(s"Edited External folder [$id] \"${valid.name}\" at ${valid.path}$moved")
@@ -213,6 +226,7 @@ class ExternalFolderService(val app: Altitude):
     txManager.withTransaction {
       locked(id): Unit
       dao.setPaused(id, isPaused = true, reason = None): Unit
+      txManager.afterCommit(watchers.drop(id))
       logger.info(s"Paused External folder [$id]")
     }
 
@@ -267,7 +281,9 @@ class ExternalFolderService(val app: Altitude):
       dao.setRemoved(id): Unit
       app.service.folder.recycleExternal(id)
     })
+    watchers.drop(id)
     availability.forget(id)
+    removals.forgetReasons(id)
     moves.forget(assetIds)
     logger.info(s"Removed $named with $removed assets; the files in its directory stay")
     finishRemovals()
@@ -329,7 +345,8 @@ class ExternalFolderService(val app: Altitude):
         owner = app.service.user.getById(externalFolder.accountId).name,
         files = fileDao.countsOf(id),
         unreadable = dao.closedDirectories(id).map(_.relPath).sorted,
-        hold = holdInDetail(id)
+        hold = holdInDetail(id),
+        watchProblem = watchers.problemOf(id)
       )
     }
 
@@ -383,6 +400,7 @@ class ExternalFolderService(val app: Altitude):
   /** Pauses every External folder the account owns, in every Library, in the transaction that deactivates or demotes it */
   def pauseOwnedBy(accountId: String, reason: String): Unit =
     owners.pauseOwnedBy(accountId, reason)
+    txManager.afterCommit(if watchers.ids.nonEmpty then dropWatchersOfOthers(_ => ()))
 
   /** Gives every External folder of a deleted account, in every Library, to the Admin who deletes it, in that transaction */
   def passOn(fromAccountId: String, toAccountId: String): Unit =
@@ -454,25 +472,48 @@ class ExternalFolderService(val app: Altitude):
   /**
    * Starts the scans: a startup round now, catching up on what changed while the server was down, then one every
    * `external_folder.scan_interval` minutes (a Live Setting, read as each round is scheduled). `schedule` defers a round; a
-   * caller may drive the rounds itself.
+   * caller may drive the rounds itself. With a `watch`, each directory that a scan has walked is watched from there on, so that a
+   * change starts a scan early ([[ExternalWatchers]]).
    */
-  def start(schedule: ScanRounds.Schedule = ScanRounds.onActorSystem(app.actorSystem)(using threads)): Unit =
+  def start(
+      schedule: ScanRounds.Schedule = ScanRounds.onActorSystem(app.actorSystem)(using threads),
+      watch: Option[DirectoryWatch.Open] = None): Unit =
+    watch.foreach(watchers.start)
     rounds.start(schedule)
 
-  /** No scan starts from here on, and a scan that is running hands no more files to the pipeline: the server is stopping */
-  def stop(): Unit = rounds.stop()
+  /**
+   * No directory is watched and no scan starts from here on, and a scan that is running hands no more files to the pipeline: the
+   * server is stopping
+   */
+  def stop(): Unit =
+    watchers.stop()
+    rounds.stop()
 
   /**
    * A round: deletes what is left of the External folders of every Library that were removed ([[finishRemovals]]), and scans
    * every other that is not paused; the scans run on, each on its own
    */
   def scanAll(): Unit =
-    app.service.library.forEachRepository {
-      _ =>
+    dropWatchersOfOthers {
+      toScan =>
         finishRemovals()
         logUnfinished()
-        all().filterNot(_.isPaused).foreach(externalFolder => scan(externalFolder.persistedId))
+        toScan.foreach(externalFolder => scan(externalFolder.persistedId))
     }
+
+  // Does the work in each Library with those of its External folders that are not paused, and has no other watched any more: one
+  // that was paused with its owner's account, or went with its Library
+  private def dropWatchersOfOthers(work: List[ExternalFolder] => Unit): Unit =
+    // Asked first: one that is added and scanned meanwhile is not among those found
+    val watched = watchers.ids
+    val toScan = mutable.Set.empty[String]
+    app.service.library.forEachRepository {
+      _ =>
+        val open = all().filterNot(_.isPaused)
+        toScan ++= open.map(_.persistedId)
+        work(open)
+    }
+    (watched -- toScan).foreach(watchers.drop)
 
   /**
    * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`. Where one runs
@@ -486,6 +527,10 @@ class ExternalFolderService(val app: Altitude):
   def scanNow(id: String): Future[ScanResult] =
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     scanAndLookAgain(id, LookAgain.values.toList)
+
+  // As a change in its directory asks for, in no request. It is followed by the looks of one that somebody asked for
+  private def lookOnChange(repository: Repository, id: String): Unit =
+    RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, LookAgain.values.toList)): Unit
 
   // The looks that are to follow the scan that waits for another of the External folder to end, by the ID of that
   private val looksWaiting = ConcurrentHashMap[String, List[LookAgain]]()

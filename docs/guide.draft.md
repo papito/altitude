@@ -70,8 +70,9 @@ the drive stay where they are, and Altitude tells you how many.
 Each of these photos has the same eye in its corner, wherever you see it. The eye is crossed out while Altitude cannot get at
 the file.
 
-- Altitude looks at the directory every few minutes. To have it look at once, an Admin opens the **⋯** menu of the folder and
-  chooses **Scan now**.
+- New photos in the directory show here within a minute or so. On some network drives it takes a few minutes, since Altitude
+  is not told of changes there and only looks every now and then. To have it look at once, an Admin opens the **⋯** menu of
+  the folder and chooses **Scan now**.
 - Move or rename files on the drive as you like. Altitude follows them.
 - A photo whose file you delete on the drive leaves the Library after a while, for good, with its place in albums and its
   edits.

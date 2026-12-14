@@ -44,6 +44,7 @@ class ExternalScan(
     removals: ExternalRemovals,
     refreshes: ExternalRefreshes,
     inFlight: FilesInFlight,
+    watchers: ExternalWatchers,
     threads: => ExecutionContext):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
@@ -63,6 +64,8 @@ class ExternalScan(
    * ([[ExternalRemovals.conclude]]), so after every file was read that could be it. The assets whose originals were rewritten are
    * handed to the refresh queue last, as the judgment says which ([[ExternalRefreshes.offerAll]]).
    *
+   * Its directory is watched for changes from the walk on ([[ExternalWatchers]]), and no more where the scan could not walk it.
+   *
    * Where a scan of it runs already, this one does not start, and `whereOneRuns` is done.
    */
   def scan(
@@ -72,15 +75,22 @@ class ExternalScan(
     val repository = RequestContext.getRepository
     val started = rounds.scan(id) {
       Future(runs.begin(repository, id, pipeline)).flatMap {
-        case Left(result) => Future.successful(result)
+        case Left(result) =>
+          result match
+            case _: ScanResult.Blocked => watchers.drop(id)
+            case _ =>
+          Future.successful(result)
         case Right(run) =>
+          watchers.follow(run)
           for
             files <- moves.follow(run)
             _ <- Future(run.scan.asOwner(app.service.editRender.enqueueWaiting(id)))
             result <- run.scan.offerAll(files)(take(run, _))(refused = importFileId => inFlight.remove(importFileId): Unit)
             rewritten <- Future(run.scan.asOwner(removals.conclude(run)))
             _ <- refreshes.offerAll(run, rewritten)
-          yield result
+          yield
+            watchers.costs(run)
+            result
       }
     }
 
@@ -102,7 +112,7 @@ class ExternalScan(
     else if !file.isAsFound then Taken.Skipped
     else
       val described =
-        try Right(run.take(file))
+        try Right(run.reading(file)(run.take(file)))
         catch case NonFatal(failure) => Left(failure)
 
       described match

@@ -98,7 +98,7 @@ jar's folder.
 | `application.conf`, beside the jar | The config file, if there is one. Without it, the defaults apply. |
 | `data/`, beside the jar | The Data directory: the database, every Library's files, and the uploads not yet imported. **A backup must cover it.** |
 | `~/.cache/altitude/models/` | The Models directory: the model files. They can be downloaded again, so they are never part of a backup. |
-| `~/.cache/altitude/natives/` | ONNX Runtime's, SQLite's and sqlite-vector's native libraries. The first start of each build of a jar unpacks them into a folder of that build's own, and later starts load them from there. A folder no start has used for 30 days is removed. |
+| `~/.cache/altitude/natives/` | ONNX Runtime's, SQLite's and sqlite-vector's native libraries, and on macOS JNA's. The first start of each build of a jar unpacks them into a folder of that build's own, and later starts load them from there. A folder no start has used for 30 days is removed. |
 | `~/.javacpp/cache/` | OpenCV's, FFmpeg's and OpenBLAS's native libraries, which javacpp, the library that loads them, unpacks itself. |
 
 `~` is the home folder, `C:\Users\<you>` on Windows. Where `XDG_CACHE_HOME` names an absolute path, the

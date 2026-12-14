@@ -51,19 +51,20 @@ import altitude.core.util.LockFile
   }
 
   /**
-   * A jar in `folder` as a platform jar is to the helper: a manifest with `attributes`, a class file and the fake libraries. The
-   * default attributes are a platform jar's.
+   * A jar in `folder` as a platform jar is to the helper: a manifest with `attributes`, a class file and the fake libraries, or
+   * those it is given to hold. The default attributes are a platform jar's.
    */
   private def platformJar(
       folder: Path,
-      attributes: Map[String, String] = Map(NativeLibraries.BUILD -> build, NativeLibraries.PLATFORM -> platform)): Path = {
+      attributes: Map[String, String] = Map(NativeLibraries.BUILD -> build, NativeLibraries.PLATFORM -> platform),
+      holding: Map[String, String] = libraries): Path = {
     val jar = folder.resolve("altitude-test.jar")
     val manifest = new java.util.jar.Manifest()
     manifest.getMainAttributes.put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0")
     attributes.foreach((name, value) => manifest.getMainAttributes.putValue(name, value))
     val out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest)
     try {
-      val entries = Seq("altitude/core/App.class" -> "a class") ++ libraries.toSeq
+      val entries = Seq("altitude/core/App.class" -> "a class") ++ holding.toSeq
       // Each folder of an entry first, as a jar holds them
       val folders = entries.flatMap((name, _) => name.split('/').init.inits.toSeq.init.map(_.mkString("", "/", "/"))).distinct
       folders.sorted.foreach {
@@ -328,6 +329,45 @@ import altitude.core.util.LockFile
           NativeLibraries.SQLITE_JDBC_NAME -> Some("libsqlitejdbc.so"),
           TransactionManager.NATIVE_DIR_PROPERTY -> Some(folder.toString)
         )
+    }
+  }
+
+  test("A macOS jar's JNA library is unpacked with the others, and JNA is told to unpack nothing itself") {
+
+    /**
+     * Setup:
+     *
+     * A platform jar with the fake libraries and JNA's for macOS, beside a class of JNA's, and an empty scratch user cache.
+     *
+     * Assertions:
+     *
+     * JNA's library is in the folder with the others, and its class is not. The properties name the folder to JNA and tell it to
+     * unpack nothing, since it would make a folder of its own in the home folder all the same.
+     *
+     * Edge cases:
+     *
+     * A jar without that library, as that of any other platform, leaves both properties unset, though it has JNA's classes.
+     */
+    withScratch {
+      scratch =>
+        val aClass = Map("com/sun/jna/Native.class" -> "a class of JNA's")
+        val jna = Map("com/sun/jna/darwin-aarch64/libjnidispatch.jnilib" -> "JNA")
+        def prepared(libraries: Map[String, String]): (Path, Properties) = {
+          val scratched = Files.createTempDirectory(scratch, "jar")
+          val properties = new Properties()
+          val jar = platformJar(scratched, holding = libraries)
+          (NativeLibraries.prepare(Some(jar), nativesIn(scratched), properties, now).value, properties)
+        }
+        def ofJna(properties: Properties): (Option[String], Option[String]) =
+          (Option(properties.getProperty("jna.boot.library.path")), Option(properties.getProperty("jna.nounpack")))
+
+        val (folder, properties) = prepared(libraries ++ aClass ++ jna)
+        entriesOf(folder) shouldBe ("libjnidispatch.jnilib" :: libraries.keys.map(fileName).toList).sorted
+        ofJna(properties) shouldBe (Some(folder.toString), Some("true"))
+
+        val (other, without) = prepared(libraries ++ aClass)
+        entriesOf(other) shouldBe libraries.keys.map(fileName).toList.sorted
+        ofJna(without) shouldBe (None, None)
     }
   }
 

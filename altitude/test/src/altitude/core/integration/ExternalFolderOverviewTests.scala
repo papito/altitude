@@ -5,11 +5,9 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
-import org.apache.pekko.actor.Cancellable
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.collection.mutable
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
@@ -155,18 +153,57 @@ import altitude.core.service.scan.ScanResult
     }
   }
 
-  /** A service of the test's own whose rounds are started, and the work it puts off, each with after how long */
-  private def scheduling(service: ExternalFolderService = new ExternalFolderService(testApp))
-      : (ExternalFolderService, mutable.Buffer[(FiniteDuration, () => Unit)]) = {
-    val putOff = mutable.Buffer.empty[(FiniteDuration, () => Unit)]
-    service.start {
-      (delay, work) =>
-        putOff.synchronized(putOff += delay -> work): Unit
-        Cancellable.alreadyCancelled
+  test("An Admin is told why a hold is as the scans have judged it, and what is not known after a restart is not claimed") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with ten assets and a removal limit of 3. One has its file deleted, while a program writes another
+     * picture into the files of two before every scan, so that none reads them, for a day. Then the program rests, and the scans
+     * read the two. Last, the Admin accepts those. At each point a server that was started anew is asked too, which is another
+     * instance of the service that has scanned nothing.
+     *
+     * Assertions:
+     *
+     * The one is on hold after the day, since with the two it may be as many as the limit. Once these are read the three are
+     * that. After the acceptance and the next scan nothing is left that the scans would ask of. Before that scan this is not
+     * known, and no reason is given.
+     *
+     * Edge cases:
+     *
+     * The server that was started anew says the same of the first two, as what is remembered tells them. It does not say that the
+     * scans would not ask any more: no scan of it has looked whether a drive is mounted over the file.
+     */
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 10))
+      def reasons(service: ExternalFolderService = externalFolders): List[HoldReason] =
+        service.holdInDetail(archive.persistedId).toList.flatMap(_.reasons)
+      def afterRestart: List[HoldReason] = reasons(new ExternalFolderService(testApp))
+
+      Files.delete(dir.resolve("1.png"))
+      var size = 80
+      def scanWhileWritten(): Unit = {
+        for (path <- List("2.png", "3.png")) {
+          image(dir, path, size = size)
+          size += 1
+        }
+        scanAndSettle(archive)
+      }
+      for (_ <- 1 to 3) scanWhileWritten()
+      externalFolders.overview(archive.persistedId).hold shouldBe None
+      testContext.letExternalFilesRest(java.time.Duration.ofDays(1))
+      scanWhileWritten()
+      (reasons(), afterRestart) shouldBe (List(HoldReason.MayBeMany(2)), List(HoldReason.MayBeMany(2)))
+
+      for (_ <- 1 to 2) scanAndSettle(archive)
+      (reasons(), afterRestart) shouldBe (List(HoldReason.AtLimit(0)), List(HoldReason.AtLimit(0)))
+
+      externalFolders.acceptChanges(archive.persistedId, externalFolders.removalHold(archive.persistedId).get.bound)
+      (reasons(), afterRestart) shouldBe (List(HoldReason.Unknown), List(HoldReason.Unknown))
+      scanAndSettle(archive)
+      (reasons(), afterRestart) shouldBe (List(HoldReason.Undecided), List(HoldReason.Unknown))
     }
-    // The next round, which the start has put off
-    putOff.clear()
-    (service, putOff)
   }
 
   test("The originals of assets that cannot be read are told in one statement, and in none where no asset is an External one") {

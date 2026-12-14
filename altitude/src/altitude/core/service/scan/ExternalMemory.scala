@@ -23,6 +23,9 @@ object ExternalMemory:
   // scan interval, so two scheduled scans always span it, and manual scans in quick succession cannot shorten it
   private val REST = java.time.Duration.ofSeconds(Const.ExternalFolder.REST_SECONDS)
 
+  // A file that a scan finds changed sooner than this after the first that found it may be a new one that was still being copied
+  private val REWRITTEN_AFTER = java.time.Duration.ofMinutes(10)
+
   /** Why a scan of an External folder removed before or during it scans nothing */
   val REMOVED = "the External folder was removed"
 
@@ -34,9 +37,10 @@ object ExternalMemory:
    * and are to be read again, each with its asset's ID. `unrested` are the files of either kind whose time has not come, with the
    * ID of the asset that one is the original of, and `parked` those that are out of attempts and of which it is not known what
    * they have, with the same. `vacated` is the size and the modified time of each original that is gone or that this scan found
-   * changed, as it was before. `isQuiet` is whether every original is there as it was, or was given up and stays so, and no file
-   * is gone. Then there is nothing to follow, to refresh or to remove, nor to say of a Removal hold or of a path that is not
-   * proven.
+   * changed, as it was before. `again` are the paths of the files to read that are no new ones: they changed long after a scan
+   * first found them ([[REWRITTEN_AFTER]]). `isQuiet` is whether every original is there as it was, or was given up and stays so,
+   * and no file is gone. Then there is nothing to follow, to refresh or to remove, nor to say of a Removal hold or of a path that
+   * is not proven.
    */
   case class Remembered(
       due: List[Found],
@@ -44,6 +48,7 @@ object ExternalMemory:
       unrested: List[(Found, Option[String])],
       parked: List[(Found, Option[String])],
       vacated: Set[(Long, Long)],
+      again: Set[String],
       isQuiet: Boolean)
 
 /**
@@ -180,6 +185,10 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
         unrested,
         parked = withAssets(parked),
         vacated,
+        again = (rested ::: toReadAgain)
+          .filter((_, known) => known.createdAt.map(_.plus(REWRITTEN_AFTER)).zip(known.foundAt).exists(_.isBefore(_)))
+          .map(_._1.relPath)
+          .toSet,
         isQuiet = areAllThere && isUnchanged && !isAsked
       ))
 

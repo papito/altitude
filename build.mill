@@ -125,6 +125,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     // ONNX Runtime runs the Scene models (OnnxSceneEmbedder) and SigLIP 2's text tower (OnnxDescribeEmbedder). The CPU
     // artifact bundles its natives for Linux x64 and aarch64, macOS and Windows in the one jar.
     mvn"com.microsoft.onnxruntime:onnxruntime:1.31.1",
+
+    // The file events of the External folders' directories (TreeWatch). On Linux and Windows it listens to the JDK's own watch
+    // service, and on macOS, where the JDK's polls, to FSEvents through JNA, which nothing else here uses.
+    mvn"io.methvin:directory-watcher:0.19.1",
   )
 
   def runMvnDeps: Task.Simple[Seq[Dep]] = Seq(
@@ -135,9 +139,15 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   /**
    * A platform the native libraries are packaged for. `name` is bytedeco's classifier and a value of `ALTITUDE_PLATFORM`; the
    * rest is where that platform's libraries are in ONNX Runtime's jar (`ai/onnxruntime/native/<folder>/`), in sqlite-jdbc's
-   * (`org/sqlite/native/<file>`) and in the sqlite-vector resources (`sqlite-vector/<file>`).
+   * (`org/sqlite/native/<file>`), in the sqlite-vector resources (`sqlite-vector/<file>`) and in JNA's jar
+   * (`com/sun/jna/<folder>/`), for macOS alone: nothing loads JNA elsewhere.
    */
-  private case class NativePlatform(name: String, onnxRuntime: String, sqliteJdbc: String, sqliteVector: String) {
+  private case class NativePlatform(
+      name: String,
+      onnxRuntime: String,
+      sqliteJdbc: String,
+      sqliteVector: String,
+      jna: Option[String] = None) {
     private val family = name.takeWhile(_ != '-')
 
     /** Whether a file of a bytedeco jar is a shared library, by its name */
@@ -161,7 +171,12 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   private val nativePlatforms = Seq(
     NativePlatform("linux-x86_64", "linux-x64", "Linux/x86_64/libsqlitejdbc.so", "linux-x86/vector.so"),
     NativePlatform("linux-arm64", "linux-aarch64", "Linux/aarch64/libsqlitejdbc.so", "linux-arm64/vector.so"),
-    NativePlatform("macosx-arm64", "osx-aarch64", "Mac/aarch64/libsqlitejdbc.dylib", "macos-arm64/vector.dylib"),
+    NativePlatform(
+      "macosx-arm64",
+      "osx-aarch64",
+      "Mac/aarch64/libsqlitejdbc.dylib",
+      "macos-arm64/vector.dylib",
+      jna = Some("darwin-aarch64")),
     NativePlatform("windows-x86_64", "win-x64", "Windows/x86_64/sqlitejdbc.dll", "windows-x86/vector.dll"),
   )
 
@@ -327,15 +342,24 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   // inside it that holds them
   private val onnxRuntimeNatives = "onnxruntime-" -> "ai/onnxruntime/native/"
   private val sqliteJdbcNatives = "sqlite-jdbc-" -> "org/sqlite/native/"
-  private val nativesInJars = Seq(onnxRuntimeNatives, sqliteJdbcNatives)
+  private val jnaNatives = "jna-" -> "com/sun/jna/"
+  private val nativesInJars = Seq(onnxRuntimeNatives, sqliteJdbcNatives, jnaNatives)
 
-  private def nativesFolderOf(jar: os.Path): Option[String] =
-    nativesInJars.collectFirst { case (jarName, folder) if jar.last.startsWith(jarName) => folder }
+  // JNA has each system's library in a folder of its own beside its packages: `darwin-aarch64/`, where a package has no hyphen
+  private val jnaPlatformEntry = """com/sun/jna/[^/]+-[^/]+/.*""".r
+
+  /** Which entries of a dependency jar are its native libraries and their folders; None for a jar that carries none */
+  private def nativesIn(jar: os.Path): Option[String => Boolean] =
+    nativesInJars.collectFirst {
+      case `jnaNatives` if jar.last.startsWith(jnaNatives._1) => jnaPlatformEntry.matches(_: String)
+      case (jarName, folder) if jar.last.startsWith(jarName) => (_: String).startsWith(folder)
+    }
 
   /**
    * Where the target platform's libraries are among the dependency jars that carry every platform's: each jar, the folder of it
    * that holds them, and which files directly in that folder they are. ONNX Runtime's are every file of the platform's folder,
-   * two libraries and a third on Windows (its debug symbols are in folders below); sqlite-jdbc's is the one library.
+   * two libraries and a third on Windows (its debug symbols are in folders below); sqlite-jdbc's is the one library, and so is
+   * JNA's, where the platform has any use for it.
    */
   private def dependencyNatives(target: NativePlatform, dependencies: Seq[os.Path])(using
       mill.api.TaskCtx): Seq[(os.Path, String, String => Boolean)] = {
@@ -345,10 +369,11 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       jars.head
     }
     val sqliteJdbcFile = os.SubPath(target.sqliteJdbc)
+    val everyFile = (_: String) => true
     Seq(
-      (jarOf(onnxRuntimeNatives._1), s"${onnxRuntimeNatives._2}${target.onnxRuntime}/", _ => true),
-      (jarOf(sqliteJdbcNatives._1), s"${sqliteJdbcNatives._2}${sqliteJdbcFile / os.up}/", _ == sqliteJdbcFile.last)
-    )
+      (jarOf(onnxRuntimeNatives._1), s"${onnxRuntimeNatives._2}${target.onnxRuntime}/", everyFile),
+      (jarOf(sqliteJdbcNatives._1), s"${sqliteJdbcNatives._2}${sqliteJdbcFile / os.up}/", (_: String) == sqliteJdbcFile.last)
+    ) ++ target.jna.map(folder => (jarOf(jnaNatives._1), s"${jnaNatives._2}$folder/", everyFile))
   }
 
   /** Where the image keeps `distNative`'s `native/`: the Dockerfile copies it there and sets `LD_LIBRARY_PATH` to it */
@@ -408,8 +433,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
    * `lib/` and `altitude.jar`, the image's classpath, with no native library in either: the same bytes whatever the target
    * platform and the build machine, so an image for two architectures compiles and packages them once.
    *
-   * `lib/` is the dependency jars without bytedeco's classifier jars, and with ONNX Runtime's and sqlite-jdbc's jars rewritten
-   * without their natives (ONNX Runtime's macOS debug symbols among them). `altitude.jar` is the application's classes and
+   * `lib/` is the dependency jars without bytedeco's classifier jars, and with ONNX Runtime's, sqlite-jdbc's and JNA's jars
+   * rewritten without their natives (ONNX Runtime's macOS debug symbols among them). `altitude.jar` is the application's classes and
    * resources without the sqlite-vector builds. `distNative` puts all of those in a folder. A dependency jar still holding a
    * native library fails the build: it would be unpacked at runtime, for whatever platform the jar happens to carry.
    */
@@ -423,14 +448,14 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       Task.fail(s"Expected $buildMachineNatives bytedeco native jars for $platform among the dependencies, found: $classifierJars")
 
     jars.foreach { jar =>
-      nativesFolderOf(jar) match {
+      nativesIn(jar) match {
         case None => os.copy(jar, lib / jar.last)
-        case Some(folder) =>
+        case Some(isNative) =>
           val zip = new java.util.zip.ZipFile(jar.toIO)
           try
             writeJar(
               lib / jar.last,
-              zip.entries().asScala.filterNot(_.getName.startsWith(folder)).map { entry =>
+              zip.entries().asScala.filterNot(entry => isNative(entry.getName)).map { entry =>
                 entry.getName -> Option.unless(entry.isDirectory)(() => zip.getInputStream(entry))
               })
           finally zip.close()
@@ -471,8 +496,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
    * library load from it (`java @jvm-options`), naming the folder as the image has it. The image also sets `LD_LIBRARY_PATH`
    * to the folder, since bytedeco's libraries name each other with no path of their own.
    *
-   * The folder holds bytedeco's shared libraries (not its executables, headers or build files), ONNX Runtime's, sqlite-jdbc's
-   * and sqlite-vector's. It also holds what javacpp adds when it unpacks its jars and then loads through: OpenBLAS under the name
+   * The folder holds bytedeco's shared libraries (not its executables, headers or build files), ONNX Runtime's, sqlite-jdbc's,
+   * sqlite-vector's, and JNA's for macOS. It also holds what javacpp adds when it unpacks its jars and then loads through: OpenBLAS under the name
    * its `openblas_nolapack` preset links against, and each versioned library under its name without the version, which is what
    * `System.loadLibrary` looks for in `java.library.path`. They are links, or copies in a folder for Windows.
    */
@@ -522,6 +547,9 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
         s"-Dorg.sqlite.lib.path=$imageNativeDir",
         s"-Dorg.sqlite.lib.name=${sqliteJdbcFile.last}",
         s"-Daltitude.native.dir=$imageNativeDir",
+      ).concat(
+        // Without the second, JNA makes a folder in the home folder to unpack into, whether or not it unpacks anything
+        target.jna.toSeq.flatMap(_ => Seq(s"-Djna.boot.library.path=$imageNativeDir", "-Djna.nounpack=true"))
       ).mkString("", "\n", "\n")
     )
 
@@ -537,13 +565,14 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   // ---------------------------------------------------------------------------------------------------------------------
   // The native jars: one fat jar per platform, started with `java -jar`, holding the natives of that platform alone. A start
-  // unpacks ONNX Runtime's, sqlite-jdbc's and sqlite-vector's once into the per-user cache (`NativeLibraries`), and javacpp
-  // bytedeco's into a cache of its own.
+  // unpacks ONNX Runtime's, sqlite-jdbc's, sqlite-vector's and, on macOS, JNA's once into the per-user cache (`NativeLibraries`),
+  // and javacpp bytedeco's into a cache of its own.
 
   /**
-   * The target platform's libraries of ONNX Runtime, sqlite-jdbc and sqlite-vector, and no other platform's, each under the path
-   * its loader looks for it on the classpath: `ai/onnxruntime/native/<folder>/`, `org/sqlite/native/<OS>/<arch>/` and
-   * `sqlite-vector/<folder>/`. `NativeLibraries` unpacks what is under those three folders. Bytedeco's need no such folder: each
+   * The target platform's libraries of ONNX Runtime, sqlite-jdbc, sqlite-vector and, for macOS, JNA, and no other platform's,
+   * each under the path its loader looks for it on the classpath: `ai/onnxruntime/native/<folder>/`,
+   * `org/sqlite/native/<OS>/<arch>/`, `sqlite-vector/<folder>/` and `com/sun/jna/<folder>/`. `NativeLibraries` unpacks what is
+   * under those folders. Bytedeco's need no such folder: each
    * platform's are a classifier jar of their own.
    */
   private def platformNatives: T[PathRef] = Task {
@@ -559,7 +588,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   /** Whether an entry of a platform jar is one of the platform's native files, which `Altitude-Build` is the hash of */
   private def isPlatformNative(name: String, platform: String): Boolean =
     name.matches(s"org/bytedeco/[^/]+/$platform/.+") || name.startsWith(onnxRuntimeNatives._2) ||
-      name.startsWith(sqliteJdbcNatives._2) || name.startsWith("sqlite-vector/")
+      name.startsWith(sqliteJdbcNatives._2) || name.startsWith("sqlite-vector/") || jnaPlatformEntry.matches(name)
 
   // A bytedeco platform folder, `org/bytedeco/<preset>/<os>-<arch>/`: an entry of another platform's fails the platform jar
   private val bytedecoPlatformEntry = """org/bytedeco/[^/]+/((linux|macosx|windows|android|ios)-[^/]+)/.*""".r

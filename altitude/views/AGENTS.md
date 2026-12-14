@@ -1108,7 +1108,10 @@ The dialogs, each an Admin's:
   files are never changed.
 - **The dialog** (`htmx/external_folder_dialog`, `#externalFolder`) shows what was so as it opened. An action closes it, and
   the row says what follows. A Removal hold comes first in it: what is gone or changed, why the scans ask, what to do if
-  the files are only away, the first files, and then the buttons of the decisions. Each opens a confirmation.
+  the files are only away, the first files, and then the buttons of the decisions. Each opens a confirmation. Why the scans
+  ask is worded once for each `HoldReason`, and where the reason is not known the dialog claims none (`Unknown`). Under
+  Changes it says where the directory cannot be watched, or some of it, so that the scans alone notice what changes. While all
+  of it is watched the dialog does not say so: a network mount may tell nothing of a change.
 - **The confirmations** (`htmx/external_folder_removal_dialog`, `htmx/external_folder_acceptance_dialog`) and **Delete**
   (`htmx/delete_external_folder_dialog`) say what people made of the assets, all of which goes (`includes/asset_work`), or
   that there is nothing of the kind. They leave the initial focus on the close control (**Modals**). Their words are in
@@ -1117,7 +1120,8 @@ The dialogs, each an Admin's:
   which stays (`external_folder_dialog.css`, with the Move to folder dialog's rule for the box).
 - Everything returns focus to the row's ⋯, and Delete to `#addExternalFolderBtn`.
 
-Tests: `ExternalFolderControllerTests` (the routes and what the dialogs say); under Node `folder-menu.test.mjs` (the rows),
+Tests: `ExternalFolderControllerTests` (the routes, what the dialogs say, and a file that shows in the tree with nobody
+asking) and `ExternalFolderDialogTests` (unit: the words of each reason); under Node `folder-menu.test.mjs` (the rows),
 `external-follower.test.mjs`, `external-folders.test.mjs` (what follows an action) and `external-folder-form.test.mjs`.
 
 **Albums** — The Albums tab (`views/htmx/albums.scala.html`) is a flat list rendered by `js/common/album-list.js` from

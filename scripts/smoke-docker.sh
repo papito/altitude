@@ -2,9 +2,9 @@
 #
 # Smoke-tests the Docker image (make smoke-docker, after make docker): starts it as the caller's user on a read-only
 # root filesystem, with no capability and no new privileges, as compose.yaml does, runs Setup, imports photos with
-# faces and a video, restarts it, stops it in the middle of a second import, starts it a third time, and checks what
-# the image promises: a stop drains what was accepted, nothing is unpacked at runtime, the native libraries are the
-# image's own architecture's, and the application's files are root's.
+# faces and a video, has a photo come to an External folder's directory, restarts it, stops it in the middle of a second
+# import, starts it a third time, and checks what the image promises: a stop drains what was accepted, nothing is unpacked at
+# runtime, the native libraries are the image's own architecture's, and the application's files are root's.
 #
 # On the host it needs docker (Engine 25 or later), curl, ffmpeg and bash with the usual tools (sed, grep, find, mktemp).
 # The container is one of its own, with volumes of its own and a port Docker picks on 127.0.0.1; all of it is removed
@@ -205,9 +205,14 @@ run_setup
 say "   the Admin and Library $repo exist"
 
 # ---------------------------------------------------------------------------------------------------------------------
-say "4. an import of photos with faces and a video"
+say "4. an import of photos with faces and a video, and one by a file event"
 
 import_faces_and_video
+
+# In /tmp, a volume that the server's user can write to, as a folder of the host mounted in the container is one
+docker exec "$name" mkdir /tmp/shown || fail "a directory for an External folder" "/tmp/shown could not be made"
+copy_photo() { docker exec -i "$name" sh -c 'cat >/tmp/shown/photo.jpg' <"$1"; }
+import_by_file_event /tmp/shown copy_photo "$(find "$other_photos" -type f -name '*.jpg' | sort | head -n 1)"
 
 # ---------------------------------------------------------------------------------------------------------------------
 say "5. a stop with nothing under way, and a second start"

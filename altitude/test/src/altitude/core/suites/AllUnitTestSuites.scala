@@ -19,6 +19,8 @@ import altitude.core.unit.DynamicFilterTests
 import altitude.core.unit.EditRecipeTests
 import altitude.core.unit.EditRendererTests
 import altitude.core.unit.EnvironmentTests
+import altitude.core.unit.ExternalFolderDialogTests
+import altitude.core.unit.ExternalWatchersTests
 import altitude.core.unit.FaceClusteringTests
 import altitude.core.unit.FaceVoteTests
 import altitude.core.unit.FolderModelTests
@@ -48,6 +50,7 @@ import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
 import altitude.core.unit.RelocationTests
 import altitude.core.unit.RowColumnTests
+import altitude.core.unit.ScanPaceTests
 import altitude.core.unit.ScanRoundsTests
 import altitude.core.unit.SceneEmbedderTests
 import altitude.core.unit.SearchQueryModelTests
@@ -67,6 +70,7 @@ import altitude.core.unit.StyleGuideScanTests
 import altitude.core.unit.SystemLibrariesTests
 import altitude.core.unit.TempFolderTests
 import altitude.core.unit.TransactionBoundaryTests
+import altitude.core.unit.TreeWatchTests
 import altitude.core.unit.UrlServiceTests
 import altitude.core.unit.UtilTests
 import altitude.core.unit.VideoServiceTests
@@ -118,6 +122,10 @@ abstract class AllUnitTestSuites
     new ImportStatusTests,
     new ImportStatusWsActorTests,
     new ScanRoundsTests,
+    new ScanPaceTests,
+    new TreeWatchTests,
+    new ExternalFolderDialogTests,
+    new ExternalWatchersTests,
     new DirectoryWalkTests,
     new RealPathsTests,
     new ListingsTests,

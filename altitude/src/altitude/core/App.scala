@@ -52,6 +52,7 @@ import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
 import altitude.core.routes.web.partial.ViewSettingsActionController
 import altitude.core.routes.web.partial.WatchFolderController
+import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
   given logger: Logger = LoggerFactory.getLogger(getClass)
@@ -122,7 +123,7 @@ object App extends cask.Main:
     instance.service.library.reconcileStats()
     // After the interrupted Imports are failed, so no scan's Import is taken for one of them
     instance.service.watchFolder.start()
-    instance.service.externalFolder.start()
+    instance.service.externalFolder.start(watch = Some(TreeWatch(_)))
 
     instance
 

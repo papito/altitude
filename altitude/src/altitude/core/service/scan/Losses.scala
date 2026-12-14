@@ -1,5 +1,7 @@
 package altitude.core.service.scan
 
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.time.LocalDateTime
 
 import altitude.core.Const
@@ -57,37 +59,31 @@ object Losses:
     else None
 
   /**
-   * Whether nothing is left on the volume that had the lost `file`, mounted in the directory, of what was on it along with that:
-   * `known` are the files that are there and were read. Never of a file on the directory's own volume.
+   * What is remembered of a directory as a walk of it would find it, for whoever is to judge without one. Of the volumes mounted
+   * there it knows only those that a file which is there was found on, so what it does not tell of may be so all the same.
    */
-  def isVolumeBare(file: ExternalFile, known: Iterable[ExternalFile]): Boolean = file.volume.exists {
-    volume =>
-      !known.exists {
-        other =>
-          other.volume.contains(volume) && other.state != ExternalFileState.Changed && other.goneAt.isEmpty &&
-          other.foundAt.zip(file.lostAt).exists(_.isBefore(_))
-      }
-  }
+  def asRemembered(memory: Iterable[ExternalFile]): Walked =
+    val there = memory.filter(_.goneAt.isEmpty)
+    Walked(
+      files = there.map {
+        file => Found(file.relPath, Path.of(""), file.sizeBytes, FileTime.fromMillis(file.modifiedAt), file.volume)
+      }.toList,
+      unreadable = Nil,
+      tooLong = Nil,
+      sameName = Nil,
+      own = None,
+      isEmpty = there.isEmpty,
+      unsure = DirectoryWalk.Unsure(Set.empty, Nil, Map.empty),
+      // An original that changed is remembered with the volume its asset was made on
+      mounts = there.filter(_.state != ExternalFileState.Changed).flatMap(_.volume).toSet
+    )
 
-  /**
-   * Why an External folder is on a Removal hold of the files `held`, with the originals `rewritten` that have another picture, as
-   * far as what is remembered of its directory tells. It is for an Admin to read: the scans decide by a walk, and this walks
-   * nothing.
-   */
-  def reasonsOf(externalFolder: ExternalFolder, memory: Iterable[ExternalFile], removedLately: Removals, limit: Int)(
-      held: List[ExternalFile],
-      rewritten: List[ExternalFile]): List[HoldReason] =
-    val known = memory.filter(file => file.goneAt.isEmpty && file.content.isDefined)
-    // Of the files that were on one volume, the one that was lost first has the fewest others there before it
-    val bare = (held ::: rewritten).groupBy(_.volume).toList.collect {
-      case (Some(volume), files) if isVolumeBare(files.minBy(_.lostAt.map(Util.instantOf)), known) => volume
-    }
-    val told = List(
-      Option.when(externalFolder.isPathUnproven)(HoldReason.PathUnproven),
-      bare.sorted.map(HoldReason.VolumeAway(_)),
-      many(memory, removedLately, limit)(held, rewritten)
-    ).flatten
-    if told.isEmpty then List(HoldReason.InDoubt) else told
+  // Whether the asset of another file can go to this one, which was read: not to an unchanged original of its own asset's
+  private def canBeAnothers(file: ExternalFile): Boolean = !file.isOriginal || file.state == ExternalFileState.Changed
+
+  // The sizes that a file may have which is this one
+  private def sizesOf(file: ExternalFile, sizeOf: ExternalFile => Long): Set[Long] =
+    if file.state == ExternalFileState.Changed then Set(sizeOf(file), file.sizeBytes) else Set(sizeOf(file))
 
   // A file that is there and whose content is not known, and what is remembered of it, if it is so as it is
   private case class Unread(found: Found, remembered: Option[ExternalFile]):
@@ -153,7 +149,7 @@ class Losses(
     closed: List[ClosedDirectory],
     val removedLately: Removals,
     walkStarted: LocalDateTime,
-    limit: Int):
+    val limit: Int):
   import Losses.*
 
   private val byPath = memory.map(file => file.relPath -> file).toMap
@@ -172,7 +168,7 @@ class Losses(
   private lazy val contents: Set[String] = known.flatMap(_.content).toSet
   // Those that an asset can still go to: not the unchanged originals of others
   private lazy val places: Map[String, List[ExternalFile]] =
-    known.filter(file => !file.isOriginal || file.state == ExternalFileState.Changed).groupBy(_.content.get)
+    known.filter(canBeAnothers).groupBy(_.content.get)
   // What is remembered of the files of which the walk cannot tell now, as one that is empty for a moment, or in a directory that
   // could not be listed this time: each may be there as it was
   private lazy val untold: List[ExternalFile] =
@@ -220,12 +216,12 @@ class Losses(
   val rewritten: List[ExternalFile] = changed.filter(_.isInQuestion)
 
   /** Whether an Admin is to be asked of the originals that have another picture now */
-  def isToAskOfRewritten: Boolean = isToAskOf(Nil, rewritten) || rewritten.exists(mayBeAway)
+  def isToAskOfRewritten: Boolean = reasonsToAsk(Nil, rewritten, isAnyInDoubt = false).nonEmpty
 
   // The files that are there and may be this one, each by its path with what is remembered of it. One after another as they are
   // asked for, since thousands may have the one size of a camera's files
   private def doubles(file: ExternalFile): Iterator[(String, Option[ExternalFile])] =
-    val sizes = if file.state == ExternalFileState.Changed then Set(sizeOf(file), file.sizeBytes) else Set(sizeOf(file))
+    val sizes = sizesOf(file, sizeOf)
     val alike = sizes.iterator.flatMap(unreadBySize.getOrElse(_, Nil)) ++
       walked.foundLike(file.relPath).flatMap(found => unreadAt.get(found.relPath))
     alike.map(one => (one.found.relPath, one.remembered)) ++
@@ -252,20 +248,55 @@ class Losses(
   private def hasWaited(file: ExternalFile): Boolean = isSince(file.goneAt, DOUBT_LASTS)
 
   /**
-   * Whether what the file had may be on a volume that is away, mounted in the directory: it was on another than is there now, or
-   * none of the files that were on it along with this one is there as it was. So it is asked of one that is gone, and of an
-   * original that is there with another picture, as another volume may have files of the same names. A directory that is merely
+   * The volumes that may have what some of the files had, and are away or below another one: they were on another than is there
+   * now, or none of the files that were on it along with them is there as it was. So it is asked of those that are gone, and of
+   * originals that are there with another picture, as another volume may have files of the same names. A directory that is merely
    * empty says nothing.
    */
-  private def mayBeAway(file: ExternalFile): Boolean =
-    walked.volumeOf(file.relPath) != file.volume || isVolumeBare(file, known)
+  private def volumesOf(files: List[ExternalFile]): List[HoldReason] =
+    files
+      .groupBy(file => (file.volume, walked.volumeOf(file.relPath)))
+      .toList
+      .sortBy((volumes, _) => volumes)
+      .collect {
+        // The one that is mounted deeper hides the other
+        case ((before, Some(now)), _) if before.forall(_.length < now.length) => HoldReason.VolumeOver(now)
+        // Of the files that were on one volume, the one that was lost first has the fewest others there before it
+        case ((Some(before), now), files) if !now.contains(before) || isBare(before, files.minBy(_.lostAt.map(Util.instantOf))) =>
+          HoldReason.VolumeAway(before)
+      }
+      .distinct
+
+  // Whether nothing is left on the volume, mounted in the directory, of what was on it along with the lost file
+  private def isBare(volume: String, lost: ExternalFile): Boolean = !known.exists {
+    other =>
+      other.volume.contains(volume) && other.state != ExternalFileState.Changed && other.goneAt.isEmpty &&
+      other.foundAt.zip(lost.lostAt).exists(_.isBefore(_))
+  }
+
+  private def mayBeAway(file: ExternalFile): Boolean = volumesOf(List(file)).nonEmpty
 
   private def isMany(gone: List[ExternalFile], rewritten: List[ExternalFile]): Boolean =
     many(memory, removedLately, limit)(gone, rewritten).isDefined
 
-  /** Whether an Admin is to be asked of these losses: they are many, or there are any where the directory may be the wrong one */
-  private def isToAskOf(gone: List[ExternalFile], rewritten: List[ExternalFile]): Boolean =
-    isMany(gone, rewritten) || (gone.nonEmpty || rewritten.nonEmpty) && mayBeWrong
+  /**
+   * Why an Admin is to be asked of these losses, by each rule that says so, or none where no rule does. `isAnyInDoubt` is whether
+   * one of those that are gone may be there, or in a directory that cannot be looked into ([[isDoubtful]]), for so long that no
+   * scan is going to tell.
+   *
+   * These rules are nowhere else: the scans hold what has a reason here ([[decision]]), and an Admin is told the reasons
+   * ([[reasonsToHold]]).
+   */
+  private def reasonsToAsk(gone: List[ExternalFile], rewritten: List[ExternalFile], isAnyInDoubt: => Boolean): List[HoldReason] =
+    val told = List(
+      Option.when((gone.nonEmpty || rewritten.nonEmpty) && mayBeWrong)(HoldReason.PathUnproven),
+      volumesOf(gone ::: rewritten),
+      many(memory, removedLately, limit)(gone, rewritten)
+    ).flatten
+    if told.isEmpty && isAnyInDoubt then List(HoldReason.InDoubt) else told
+
+  // Whether it cannot be told that the file is gone for good, though the walk does not find it
+  private def isDoubtful(file: ExternalFile): Boolean = isInDoubt(file) || closedSince(file).isDefined
 
   /**
    * What a scan does about the files that are gone. One counts as gone once the scans have missed it for
@@ -276,19 +307,32 @@ class Losses(
    */
   def decision: Decision =
     val sure = lost.filter(file => if isInDoubt(file) then hasWaited(file) else isSince(file.missedSince, REST))
-    val (hidden, removable) = sure.partition(closedSince(_).isDefined)
+    val removable = sure.filter(closedSince(_).isEmpty)
     def upTo: LocalDateTime = (externalFolder.heldUpTo.toList ::: sure.flatMap(_.goneAt)).maxOption.getOrElse(walkStarted)
 
     if held.nonEmpty then Decision.Hold(upTo)
-    else if isToAskOf(sure, rewritten) || (sure ::: rewritten).exists(mayBeAway) || sure.exists(isInDoubt) ||
-      hidden.exists(hasWaited)
-    then Decision.Hold(upTo)
+    else if reasonsToAsk(sure, rewritten, isAnyInDoubt = sure.exists(file => isDoubtful(file) && hasWaited(file))).nonEmpty then
+      Decision.Hold(upTo)
     else if removable.isEmpty then Decision.Wait
     // With those that are gone for less, in doubt, or changed and not read yet, they may come to be an Admin's to decide on
     else if mayComeToBeAsked then if removable.exists(hasWaited) then Decision.Hold(upTo) else Decision.Wait
     else Decision.Remove(removable)
 
-  private def mayComeToBeAsked: Boolean = isToAskOf(lost, changed)
+  // Whether the losses would be an Admin's to decide on, were every file lost that is gone now, or changed and not read yet
+  private def mayComeToBeAsked: Boolean = isMany(lost, changed) || (lost.nonEmpty || changed.nonEmpty) && mayBeWrong
+
+  /**
+   * Why an Admin is asked of what a Removal hold of all that was gone by `upTo` holds, with the originals that have another
+   * picture, or none where the files only wait for them: the rest of it was decided on, or is back. It is as [[decision]] has it,
+   * but that a file which is held and in doubt is so from the first moment on: no scan is going to remove it.
+   */
+  def reasonsToHold(upTo: LocalDateTime): List[HoldReason] =
+    val held = heldBy(externalFolder.copy(heldUpTo = Some(upTo)))
+    val reasons = reasonsToAsk(held, rewritten, isAnyInDoubt = held.exists(isDoubtful))
+    if reasons.isEmpty && (held.nonEmpty || rewritten.nonEmpty) && isMany(lost, changed) then
+      val ofHold = (held ::: rewritten).map(_.persistedId).toSet
+      List(HoldReason.MayBeMany((lost ::: changed).count(file => !ofHold.contains(file.persistedId))))
+    else reasons
 
   /** What a removal of the files is remembered as, for the removals of a day to count together ([[isMany]]) */
   def removalOf(files: List[ExternalFile]): Removals =

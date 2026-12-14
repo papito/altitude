@@ -151,12 +151,14 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
       isSamePicture: AssetWithData => Boolean)(failed: Throwable => Unit): Unit =
     if run.goesOn && file.isAsFound then
       try
-        val described = run.readSurely(file)
-        if isWanted(described) then
-          val isSame = isSamePicture(described)
-          if file.isAsFound then
-            memory.wasRead(run.read.id, file, described.asset.checksum, isSame)
-            run.keep(file, described)
+        run.reading(file) {
+          val described = run.readSurely(file)
+          if isWanted(described) then
+            val isSame = isSamePicture(described)
+            if file.isAsFound then
+              memory.wasRead(run.read.id, file, described.asset.checksum, isSame)
+              run.keep(file, described)
+        }
       catch case NonFatal(failure) => if file.isAsFound then failed(failure)
 
   // The moves to write, each group of them in one transaction

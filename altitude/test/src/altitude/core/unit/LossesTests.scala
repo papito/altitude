@@ -750,7 +750,7 @@ import altitude.core.service.scan.Losses.Decision
     removed(all.decision) shouldBe Set("Old/80.txt")
   }
 
-  test("Why files are on hold is told from what is remembered alone: they are many, the path is not proven, a volume is bare") {
+  test("Why files are on hold is told by the rules that the scans hold them by, and that none of these holds any more") {
 
     /**
      * Setup:
@@ -758,30 +758,45 @@ import altitude.core.service.scan.Losses.Decision
      * 100 originals with a removal limit of 50. Of them 50 are gone; 20 are, and the scans removed 30 in the last day; 50 have
      * another picture. Then 10 originals, of which 6 are gone, or 5 and the scans removed 3 files with 2 assets, without other
      * files and with 40 of those. Then one is gone, or has another picture, after an edit of the path; and two are gone that were
-     * on a volume mounted at "Photos/Card", with nothing else on it, with a file on it that was there before they went, and with
-     * one that came after. Last, one is gone with nothing of all that.
+     * on a volume mounted at "Photos/Card", with nothing else on it, with a file on it that was there before they went, with one
+     * that came after, and with the volume not mounted. Last, one alone is gone, or has another picture, with nothing of all
+     * that, as where the rest of a hold was decided on: beside files that may be it and files that cannot, and with a directory
+     * that could not be looked into since it went, or long before.
      *
      * Assertions:
      *
      * The first three are as many as the limit. Of the 10 originals more than half of the files are lost, and beside the other
      * files more than half of the originals alone. Each rule says how many removals it counted: files, or the assets of the
      * originals. After the edit the reason is the path. The two on the volume are gone with it where nothing that was there
-     * before is left, so also beside the file that came later. The last is in doubt, the one reason that is left.
+     * before is left, so also beside the file that came later, and where it is not mounted whatever is left. The last has no
+     * reason, and only waits for the Admin. It is in doubt where a file is there that may be it: one that was not read and has
+     * its size or its name in another case, or one with its content; or where it may be in the directory that cannot be looked
+     * into.
      *
      * Edge cases:
      *
      * All that holds is told: many files that are gone from a bare volume after an edit of the path have three reasons. Files
-     * that have another picture count no removal, as with none that is gone the rules count none.
+     * that have another picture count no removal, as with none that is gone the rules count none. Whatever the scans would hold
+     * has a reason.
      */
     def reasons(
         memory: List[ExternalFile],
         removedLately: Removals = Removals(),
-        isPathUnproven: Boolean = false): List[HoldReason] =
-      Losses.reasonsOf(
-        ExternalFolder(folderId = "top", path = "/srv/photos", accountId = "admin", isPathUnproven = isPathUnproven),
+        isPathUnproven: Boolean = false,
+        closed: List[ClosedDirectory] = Nil,
+        mounts: Set[String] = Set.empty,
+        sizeOf: ExternalFile => Long = _.sizeBytes): List[HoldReason] = {
+      val lost = losses(
         memory,
-        removedLately,
-        limit = 50)(memory.filter(_.goneAt.isDefined), memory.filter(_.isInQuestion))
+        removedLately = removedLately,
+        isPathUnproven = isPathUnproven,
+        closed = closed,
+        mounts = mounts,
+        sizeOf = sizeOf)
+      val told = lost.reasonsToHold(upTo = now)
+      if (lost.decision.isInstanceOf[Decision.Hold]) told should not be empty
+      told
+    }
     def onCard(files: List[ExternalFile]) = files.map(_.copy(volume = Some("Photos/Card")))
 
     reasons(originals().without(50)) shouldBe List(HoldReason.AtLimit(0))
@@ -789,7 +804,7 @@ import altitude.core.service.scan.Losses.Decision
     reasons(originals().take(50).map(_.changed()) ::: originals().drop(50), Removals(assets = 30, files = 30)) shouldBe
       List(HoldReason.AtLimit(0))
 
-    val others = (1 to 40).toList.map(n => other(s"$n.txt", size = n, Final))
+    val others = (1 to 40).toList.map(n => other(s"$n.txt", size = n, Final).copy(checksum = Some(s"text $n")))
     val removed = Removals(assets = 2, files = 3)
     reasons(originals(10).without(6)) shouldBe List(HoldReason.MostFiles(0))
     reasons(originals(10).without(5), removed) shouldBe List(HoldReason.MostFiles(3))
@@ -799,15 +814,68 @@ import altitude.core.service.scan.Losses.Decision
     reasons(originals().without(1), isPathUnproven = true) shouldBe List(HoldReason.PathUnproven)
     reasons(original(1).changed() :: originals().tail, isPathUnproven = true) shouldBe List(HoldReason.PathUnproven)
 
-    val bare = HoldReason.VolumeAway("Photos/Card")
-    val (two, rest) = (onCard(originals().take(2)).without(2), originals().drop(2))
-    reasons(two ::: rest) shouldBe List(bare)
-    val third = onCard(rest.take(1))
-    reasons(two ::: third ::: rest.tail) shouldBe List(HoldReason.InDoubt)
-    reasons(two ::: third.map(_.copy(foundAt = Some(now))) ::: rest.tail) shouldBe List(bare)
+    val (card, away) = (Set("Photos/Card"), HoldReason.VolumeAway("Photos/Card"))
+    val onIt = onCard(originals().take(3).map(file => file.copy(relPath = file.relPath.replace("/", "/Card/"))))
+    val (two, third, rest) = (onIt.take(2).without(2), onIt.drop(2), originals().drop(3))
+    reasons(two ::: rest, mounts = card) shouldBe List(away)
+    reasons(two ::: third ::: rest, mounts = card) shouldBe Nil
+    reasons(two ::: third.map(_.copy(foundAt = Some(now))) ::: rest, mounts = card) shouldBe List(away)
+    reasons(two ::: third ::: rest) shouldBe List(away)
 
-    reasons(originals().without(1)) shouldBe List(HoldReason.InDoubt)
-    reasons(onCard(originals().take(50)).without(50) ::: originals().drop(50), isPathUnproven = true) shouldBe
-      List(HoldReason.PathUnproven, bare, HoldReason.AtLimit(0))
+    val one = originals().without(1)
+    reasons(one) shouldBe Nil
+    reasons(original(1).changed() :: originals().tail) shouldBe Nil
+    for (
+      double <- List(
+        other("unread.png", size = 1001, Parked),
+        other("photos/1.PNG", size = 7, Seen),
+        other("copy.png", size = 1001, Duplicate).copy(checksum = Some("content 1")))
+    ) reasons(double :: one) shouldBe List(HoldReason.InDoubt)
+    val unlike = List(other("a.png", size = 7, Parked), other("b.txt", size = 1001, Final).copy(checksum = Some("a text")))
+    reasons(unlike ::: one) shouldBe Nil
+    reasons(other("unread.png", size = 50, Seen) :: one, sizeOf = _ => 50) shouldBe List(HoldReason.InDoubt)
+    reasons(one, closed = List(ClosedDirectory("Private", look = 1, foundAt = now))) shouldBe List(HoldReason.InDoubt)
+    reasons(one, closed = List(ClosedDirectory("lost+found", look = 1, foundAt = aMonthAgo))) shouldBe Nil
+
+    reasons(onIt.without(3) ::: originals(150).drop(3).without(50), isPathUnproven = true, mounts = card) shouldBe
+      List(HoldReason.PathUnproven, away, HoldReason.AtLimit(0))
+  }
+
+  test("A hold for a drive that is mounted over the files, or for files that may be more yet, says so") {
+
+    /**
+     * Setup:
+     *
+     * 100 originals with a removal limit of 50. One is gone, or has another picture, where a volume is mounted over its directory
+     * now that has no file which is remembered; then where one is mounted in the directory of a volume that had the file. Last,
+     * one is gone for a day, while 60 others have changed and were not read yet, or 59 have and one went a moment ago.
+     *
+     * Assertions:
+     *
+     * The scans hold each of these. The reason is the volume over the file, by the directory that it is mounted at, and for the
+     * last how many files there are beside those on hold of which nobody knows yet.
+     *
+     * Edge cases:
+     *
+     * Once the 60 turn out to be the same pictures, nothing is left that would be a reason.
+     */
+    def held(memory: List[ExternalFile], mounts: Set[String] = Set.empty): List[HoldReason] = {
+      val lost = losses(memory, mounts = mounts)
+      lost.decision shouldBe a[Decision.Hold]
+      lost.reasonsToHold(upTo = sinceAWhile)
+    }
+    val over = HoldReason.VolumeOver("Photos")
+    held(originals().without(1), mounts = Set("Photos")) shouldBe List(over)
+    held(original(1).changed() :: originals().tail, mounts = Set("Photos")) shouldBe List(over)
+    val nested = original(200).copy(relPath = "usb/DCIM/1.png", volume = Some("usb"), goneAt = Some(sinceAWhile))
+    held(nested :: originals(), mounts = Set("usb", "usb/DCIM")) shouldBe List(HoldReason.VolumeOver("usb/DCIM"))
+
+    val (one, rest) = (originals().take(1).without(1, since = sinceADay), originals().drop(1))
+    val unread = rest.take(60).map(_.changed(to = None)) ::: rest.drop(60)
+    held(one ::: unread) shouldBe List(HoldReason.MayBeMany(60))
+    val going = rest.take(59).map(_.changed(to = None)) ::: rest.slice(59, 60).without(1, since = now) ::: rest.drop(60)
+    held(one ::: going) shouldBe List(HoldReason.MayBeMany(60))
+    losses(one ::: rest.take(60).map(_.changed(isSamePicture = true)) ::: rest.drop(60), heldUpTo = Some(sinceADay))
+      .reasonsToHold(upTo = sinceADay) shouldBe Nil
   }
 }

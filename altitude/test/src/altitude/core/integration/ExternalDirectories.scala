@@ -3,15 +3,18 @@ package altitude.core.integration
 import altitude.test.TestContext
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
+import org.apache.pekko.actor.Cancellable
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
+import scala.collection.mutable
 import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
 
 import altitude.core.Const
 import altitude.core.NotFoundException
@@ -33,6 +36,7 @@ import altitude.core.service.ExternalFolderService
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.DirectoryWatch
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Query
 import altitude.core.util.Sha256
@@ -76,6 +80,25 @@ trait ExternalDirectories extends ServerDirectories {
 
   protected def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
     externalFolders.statuses()(externalFolder.folderId)
+
+  /**
+   * A service of the test's own whose rounds are started, and the work it puts off, each with after how long. It has the
+   * directories watched by what `watch` makes, if anything.
+   */
+  protected def scheduling(
+      service: ExternalFolderService = new ExternalFolderService(testApp),
+      watch: Option[DirectoryWatch.Open] = None): (ExternalFolderService, mutable.Buffer[(FiniteDuration, () => Unit)]) = {
+    val putOff = mutable.Buffer.empty[(FiniteDuration, () => Unit)]
+    service.start(
+      (delay, work) => {
+        putOff.synchronized(putOff += delay -> work): Unit
+        Cancellable.alreadyCancelled
+      },
+      watch)
+    // The next round, which the start has put off
+    putOff.clear()
+    (service, putOff)
+  }
 
   /** One scan, up to its last file's offer to the import queue */
   protected def scan(

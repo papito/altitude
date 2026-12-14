@@ -475,7 +475,8 @@ class Altitude(
    */
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // Before the import queue and the refresh queue close, so no scan feeds them
+    // Before the import queue and the refresh queue close, so no scan feeds them. The watches of the External folders'
+    // directories end first of all, so nothing starts another scan
     service.externalFolder.stop()
     service.watchFolder.stop()
     // Before the pools close: each queue finishes what it has accepted, up to a limit. The refreshes are work of the import

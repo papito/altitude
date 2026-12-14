@@ -336,6 +336,14 @@ val hanging = hangingAt(dir, release, limit = 100.millis)(())
 val service = new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
 ```
 
+No test waits for the system to tell of a change either, but `TreeWatchTests`, which is about that, and one over HTTP.
+`ExternalDirectories.scheduling(service, watch = Some(root => new StandInWatch(root)))` starts a service whose rounds the test
+drives and whose directories it watches in the system's place. `StandInWatch` (`altitude/test/src/altitude/test/`) tells of a
+change (`changed()`), fails (`fail(...)`) or ends as the test says, or hangs as it is closed. It can have the system refuse a
+directory (`refuses(...)`), and not see into some (`hides(...)`). A scan that a change asks for waits for its turn by the service's
+`now()`, and what a scan costs is told by it too. The test overrides it with a time that only the test lets pass, so each wait can
+be asserted to the second (`ExternalFolderWatchTests`).
+
 The scans of a service of the test's own run on the threads that it says (`threads`), so a test may give them fewer than the app
 has, and see what those do between two files:
 

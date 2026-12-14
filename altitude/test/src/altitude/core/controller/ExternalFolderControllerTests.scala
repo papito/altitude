@@ -131,6 +131,10 @@ import altitude.core.models.Settings
   private def assetAt(externalFolder: ExternalFolder, relPath: String): Asset =
     testApp.service.asset.getById(testContext.externalMemory(externalFolder).find(_.relPath == relPath).flatMap(_.assetId).get)
 
+  /** Sets how many files the scans remove unasked, in both instances: the server's scans, and the suite's own */
+  private def limit(files: Int): Unit = for (app <- List(App.altitude, testApp))
+    app.settings.save(Map(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> files.toString))
+
   /** Deletes the files, with as many scans as take them for gone, or put them on hold */
   private def lose(externalFolder: ExternalFolder, files: String*): Unit = {
     files.foreach(file => Files.delete(Path.of(externalFolder.path, file)))
@@ -437,8 +441,7 @@ import altitude.core.models.Settings
      * One of the files is there under another name by then, unread. Its asset is not removed, and the dialog stays to say which
      * file was kept and why. The confirmation of what is over by now shows the dialog.
      */
-    App.altitude.settings.save(Map(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> "3"))
-    testApp.settings.save(Map(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> "3"))
+    limit(3)
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", (1 to 8).map(n => s"$n.png")*)
     val dir = Path.of(archive.path)
@@ -600,8 +603,6 @@ import altitude.core.models.Settings
      * Once nothing is gone any more, as one of the two files is back and the other has another picture, no removal is counted.
      * The three other pictures are more than half of the files that assets were made from, and the dialog mentions no removal.
      */
-    def limit(files: Int): Unit = for (app <- List(App.altitude, testApp))
-      app.settings.save(Map(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> files.toString))
     limit(50)
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", (1 to 5).map(n => s"$n.png")*)
@@ -641,6 +642,96 @@ import altitude.core.models.Settings
           "Of the files that assets were made from, that is more than half, and the scans ask before they replace so much.")
         (words should not).include("within the last day")
     }
+  }
+
+  test("A file that is copied into the directory of an External folder shows in the folder tree with nobody asking") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, and a directory with an image, which they add as an External folder through its form. The
+     * server watches the directory by the system's own file events. Once its scans have the image, a second one is copied there,
+     * into a directory that is made for it.
+     *
+     * Assertions:
+     *
+     * With no other request, and minutes before the next round of scans, the folder has the second image in the folder that
+     * mirrors its directory. The watch is no news to anybody: the dialog says nothing of how changes are noticed.
+     *
+     * Edge cases:
+     *
+     * Nothing but the test has written to the directory: its files are those two, with the bytes and the times they had.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val dir = directory()
+    val first = image(dir, "a.png")
+    def look(files: Path*) = files.map(file => (Files.readAllBytes(file).toSeq, Files.getLastModifiedTime(file)))
+
+    withServer(App) {
+      host =>
+        messageOf(send("POST", route(host, repoId, "add"), form("Photos", dir.toString))) should include("Photos added")
+        val photos = externalFolders.all().head
+        def shown: Map[String, Int] = {
+          val tree = ujson.read(get(s"$host/api/folder/r/$repoId/tree").text())
+          def in(folder: ujson.Value): Map[String, Int] =
+            Map(folder("name").str -> folder("numOfAssets").num.toInt) ++ folder("children").arr.flatMap(in)
+          tree("children").arr.map(in).foldLeft(Map.empty[String, Int])(_ ++ _)
+        }
+        eventually(shown shouldBe Map("Photos" -> 1))
+
+        val second = image(Files.createDirectory(dir.resolve("May")), "b.png", size = 50)
+        val before = look(first, second)
+        eventually(shown shouldBe Map("Photos" -> 2, "May" -> 1))
+        look(first, second) shouldBe before
+        Files.walk(dir).filter(Files.isRegularFile(_)).count() shouldBe 2
+        (textOf(get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${photos.persistedId}"))) should not)
+          .include("Noticed by the scan")
+    }
+  }
+
+  test("Once a part of a hold is decided, the dialog says of a rest that no rule would hold that it waits for the Admin") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, with the removal limit at 3 files, and the External folder "Archive" on a directory with
+     * eight images. One is deleted and two are overwritten with other pictures, and the scans have it on hold. Then the Admin
+     * accepts the two.
+     *
+     * Assertions:
+     *
+     * Before the decision the dialog says that 3 files are what the scans ask for. After it one file is left on hold, which the
+     * scans would not ask about, and the dialog says that and that it waits for the Admin.
+     *
+     * Edge cases:
+     *
+     * It does not say that it cannot be told whether the file was deleted, since nothing is there that may be it.
+     */
+    limit(3)
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = withImages("Archive", (1 to 8).map(n => s"$n.png")*)
+    val dir = Path.of(archive.path)
+    for (n <- 2 to 3) image(dir, s"$n.png", size = 80 + n)
+    lose(archive, "1.png")
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+
+    withServer(App) {
+      host =>
+        def words: String =
+          textOf(get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")))
+        words should include("the scans ask before they remove or replace 3 files or more")
+
+        val shown = externalFolders.removalHold(archive.persistedId).get.bound
+        messageOf(send("PUT", route(host, repoId, "accept-changes"), named(archive.persistedId, F.SHOWN -> shown))) shouldBe
+          "2 changed files of Archive accepted"
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        words should include("The file of 1 asset is gone")
+        // The scan that follows the decision finds that
+        eventually(
+          words should include("The scans would not ask about this one file any more, but what is on hold waits for you."))
+        (words should not).include("It cannot be told")
+    }
+    limit(50)
   }
 
   test("An Admin who accepts changed files is told of the people on the assets that are made anew, and of no other's") {

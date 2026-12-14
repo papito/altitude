@@ -4,10 +4,15 @@ import java.io.IOException
 import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.collection.mutable
+import scala.concurrent.duration.Deadline
+import scala.concurrent.duration.Duration
+import scala.concurrent.duration.DurationLong
+import scala.concurrent.duration.FiniteDuration
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -43,7 +48,8 @@ object ExternalRun:
 
 /**
  * A scan of an External folder past its walk, which began at `walkStarted`: what it has found, and what it has read since.
- * `expectedFiles` is how many files it is about to hand over, and `describe` reads one.
+ * `expectedFiles` is how many files it is about to hand over, and `describe` reads one. It is made once what the walk found is
+ * remembered, which has taken it `lookedFor`. `now` is a time that only passes, whatever the clock is set to.
  */
 class ExternalRun(
     app: Altitude,
@@ -54,7 +60,9 @@ class ExternalRun(
     val walkStarted: Instant,
     val found: ExternalMemory.Remembered,
     val scan: ScanRun,
-    val expectedFiles: AtomicInteger):
+    val expectedFiles: AtomicInteger,
+    lookedFor: FiniteDuration,
+    now: () => Deadline):
 
   // What the files were read to have, for an import or a refresh that takes one after all. There may be as many as the directory
   // has files, so nothing else of them is kept
@@ -67,6 +75,21 @@ class ExternalRun(
 
   /** The folders that mirror the directories which have files */
   lazy val mirrored: Set[List[String]] = LibraryService.mirrored(walked.files.map(_.folders).toSet)
+
+  private val readAgainFor = AtomicLong(0)
+
+  /**
+   * How long the scan has taken so far for what any scan of the directory as it is would: to walk it and to remember what is
+   * there, and to read what changed since an earlier scan found it, as a file that is written to all the time is read again and
+   * again. Not for what is new, which is read and imported once, however long that takes.
+   */
+  def cost: FiniteDuration = lookedFor + readAgainFor.get.nanos
+
+  /** Does the work, which reads the file, and has it count to the [[cost]] where the file is not a new one */
+  def reading[A](file: Found)(work: => A): A =
+    val began = now()
+    try work
+    finally if found.again.contains(file.relPath) then readAgainFor.addAndGet((now() - began).toNanos): Unit
 
   def externalFolder: ExternalFolder = read.externalFolder
 
@@ -104,7 +127,8 @@ class ExternalRun(
 
 /**
  * Begins the scans of External folders: reads one, walks its directory, and has what it finds remembered ([[ExternalMemory]]).
- * `problemOf` says what keeps the path of one from being scanned, if anything, and `describe` reads a file for a run.
+ * `problemOf` says what keeps the path of one from being scanned, if anything, and `describe` reads a file for a run. `now` is
+ * the time by which it is told how long a scan takes.
  */
 class ExternalRuns(
     app: Altitude,
@@ -112,7 +136,8 @@ class ExternalRuns(
     availability: Availability,
     memory: ExternalMemory,
     problemOf: (ExternalFolder, OwnDirectories) => Option[String],
-    describe: (ExternalFolder, Found) => AssetWithData):
+    describe: (ExternalFolder, Found) => AssetWithData,
+    now: () => Deadline):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
 
@@ -124,7 +149,7 @@ class ExternalRuns(
         read <- readOf(id).toRight(ScanResult.Blocked(ExternalMemory.REMOVED))
         _ <- availability.heldBack(read.externalFolder, read.name, read.owner).toLeft(())
         // Before the walk: no file of it is looked at earlier than this
-        walkStarted = Instant.now()
+        (walkStarted, began) = (Instant.now(), now())
         walked <- walk(read).left.map {
           reason =>
             availability.store(read.externalFolder, read.name, Some(reason))
@@ -137,21 +162,22 @@ class ExternalRuns(
         }
       yield
         logger.debug(s"${read.named}: ${walked.files.size} files found, ${found.due.size} to read")
-        of(read, walked, walkStarted, found, pipeline)
+        of(read, walked, walkStarted, found, pipeline, lookedFor = now() - began)
     }
 
-  /** The run of what a walk has found, in the context repository */
+  /** The run of what a walk has found, in the context repository. What it costs is asked of a scan alone, which says `lookedFor` */
   def of(
       read: FolderRead,
       walked: Walked,
       walkStarted: Instant,
       found: ExternalMemory.Remembered,
-      pipeline: ImportPipelineService): ExternalRun =
+      pipeline: ImportPipelineService,
+      lookedFor: FiniteDuration = Duration.Zero): ExternalRun =
     val expectedFiles = AtomicInteger(found.due.size)
     val scan = ScanRun(app, RequestContext.getRepository, read.owner, pipeline, s"External folder [${read.id}]") {
       app.service.imports.openExternal(read.id, expectedFiles = Some(expectedFiles.get))
     }
-    ExternalRun(app, rounds, describe, read, walked, walkStarted, found, scan, expectedFiles)
+    ExternalRun(app, rounds, describe, read, walked, walkStarted, found, scan, expectedFiles, lookedFor, now)
 
   /** The External folder as a scan reads it, unless it was removed */
   def readOf(id: String): Option[FolderRead] =

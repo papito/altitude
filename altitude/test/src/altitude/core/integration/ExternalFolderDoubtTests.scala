@@ -604,6 +604,47 @@ import altitude.core.util.Sha256
     }
   }
 
+  test("A real volume that is mounted over the files of the directory itself holds them, and the Admin is told of it") {
+
+    /**
+     * Setup:
+     *
+     * Two disk images, which macOS lets any account make and mount; elsewhere the test is cancelled. One is empty but for what
+     * the system puts there, and one has a picture under the name that a file has in "card", a directory of an External folder
+     * with 20 files beside it. Each is mounted over "card". It is cancelled too where the system does not answer.
+     *
+     * Assertions:
+     *
+     * Either way the asset of the file stays and is on hold, and the reason is the volume that is mounted there now. A server
+     * that has not scanned since its start gives no reason.
+     *
+     * Edge cases:
+     *
+     * Once the volume is gone the asset has its file, and there is no hold.
+     */
+    assume(System.getProperty("os.name").startsWith("Mac"))
+    val (images, dir) = (directory("images"), directory("shown"))
+    val archive = withImages(dir, numbered(1 to 20) :+ "card/1.png")
+    val asset = assetAt(archive, "card/1.png")
+    val at = dir.resolve("card")
+    for (name <- List("empty", "other")) withClue(s"$name: ") {
+      val isOther = name == "other"
+      run("hdiutil", "create", "-size", "8m", "-fs", "HFS+", "-volname", name, images.resolve(s"$name.dmg").toString)
+      run("hdiutil", "attach", "-nobrowse", "-mountpoint", at.toString, images.resolve(s"$name.dmg").toString)
+      try {
+        if (isOther) image(dir, "card/1.png", size = 90)
+        for (_ <- 1 to 3) scanAndSettle(archive)
+        val detail = externalFolders.holdInDetail(archive.persistedId).get
+        (detail.hold.assets, detail.hold.changed, detail.reasons) shouldBe
+          (if (isOther) 0 else 1, if (isOther) 1 else 0, List(HoldReason.VolumeOver("card")))
+        new ExternalFolderService(testApp).holdInDetail(archive.persistedId).get.reasons shouldBe List(HoldReason.Unknown)
+        now(asset).checksum shouldBe asset.checksum
+      } finally run("hdiutil", "detach", "-force", at.toString)
+      for (_ <- 1 to 2) scanAndSettle(archive)
+      (statusOf(archive), originalsOf(archive)(asset.persistedId)) shouldBe (ExternalFolderStatus.Available, "card/1.png")
+    }
+  }
+
   /** Runs a command of the system's, which may hang where others use its disk images at once: the test is cancelled then */
   private def run(command: String*): Unit = {
     val output = directory("output").resolve("output.txt")

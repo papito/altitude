@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -17,6 +18,7 @@ import altitude.core.models.ClosedDirectory
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.HoldInDetail
+import altitude.core.models.HoldReason
 import altitude.core.models.KeptFile
 import altitude.core.models.RemovalHold
 import altitude.core.models.Removals
@@ -26,17 +28,25 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
 import altitude.core.util.Util
 
+object ExternalRemovals:
+  /** What a hold was judged of: what it held (`RemovalHold.bound`), the removal limit, the path and whether that was unproven */
+  private case class HeldAs(bound: String, limit: Int, path: String, isPathUnproven: Boolean)
+
 /**
  * What becomes of the assets of an External folder whose files are gone from its directory, or have another picture: [[Losses]]
  * judges them, and this does what it says, once a scan has read every file it could ([[conclude]]), or as an Admin decides on a
  * Removal hold ([[removeGone]], [[acceptChanges]]). Both decisions are for an Admin, whom the route that calls it is to check.
  */
 class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, memory: ExternalMemory, moves: ExternalMoves):
+  import ExternalRemovals.*
+
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val dao: ExternalFolderDao = app.DAO.externalFolder
   private val fileDao: ExternalFileDao = app.DAO.externalFile
   private val E = Const.Msg.Err
+  // Why each External folder that is on a Removal hold is, as the last walk of it was judged, and of what
+  private val judged = ConcurrentHashMap[String, (HeldAs, List[HoldReason])]()
 
   // What is lost of the directory as it was walked, by the External folder and the memory as they are now; none once it is not as
   // the scan read it
@@ -80,7 +90,9 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
           if losses.externalFolder.isPathUnproven && losses.isWhole then pathIsProven(read)
           if losses.movedFiles.nonEmpty then txManager.withTransaction(forget(losses.movedFiles))
           losses.decision match
-            case Losses.Decision.Hold(upTo) => hold(read, losses, upTo)
+            case Losses.Decision.Hold(upTo) =>
+              hold(read, losses, upTo)
+              keepReasons(losses, upTo)
             case Losses.Decision.Remove(_) =>
               release(read, losses.externalFolder)
               removeLost(run)
@@ -121,15 +133,31 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
             s"${others.size} others are gone, and the files of ${losses.rewritten.size} assets have another picture. Nothing is " +
             "removed until an Admin has decided or the files are back")
 
+  // Keeps why a hold of what was gone by `upTo` is so, for the Admin ([[reasonsOf]])
+  private def keepReasons(losses: Losses, upTo: LocalDateTime): Unit =
+    val externalFolder = losses.externalFolder.copy(heldUpTo = Some(upTo))
+    judged.put(
+      externalFolder.persistedId,
+      heldAs(externalFolder, holdOf(externalFolder, losses.memory), losses.limit) -> losses.reasonsToHold(upTo)): Unit
+
+  private def heldAs(externalFolder: ExternalFolder, hold: RemovalHold, limit: Int): HeldAs =
+    HeldAs(hold.bound, limit, externalFolder.path, externalFolder.isPathUnproven)
+
+  /** Lets go of what is kept of an External folder that was removed */
+  def forgetReasons(id: String): Unit = judged.remove(id): Unit
+
   // Ends the Removal hold, if the External folder is on one
   private def release(read: FolderRead, externalFolder: ExternalFolder): Unit =
+    forgetReasons(read.id)
     if externalFolder.heldUpTo.isDefined && txManager.withTransaction(dao.setHeld(read.id, None)) > 0 then
       logger.info(s"${read.named} is no longer on a Removal hold")
 
   // Ends the Removal hold if nothing is held by it any more
   private def releaseIfOver(read: FolderRead, walked: Walked, walkStarted: Instant): Unit =
     lossesOf(read, walked, walkStarted).foreach {
-      losses => if losses.held.isEmpty && !losses.isToAskOfRewritten then release(read, losses.externalFolder)
+      losses =>
+        if losses.held.isEmpty && !losses.isToAskOfRewritten then release(read, losses.externalFolder)
+        else losses.externalFolder.heldUpTo.foreach(keepReasons(losses, _))
     }
 
   /**
@@ -184,15 +212,44 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
           val changed = files.filter(_.isInQuestion).toList
           val limit = app.settings.current.externalFolderRemovalLimit
           def workOn(originals: List[ExternalFile]) = app.DAO.asset.getWork(originals.flatMap(_.assetId).toSet)
+          val hold = holdOf(externalFolder, files)
           HoldInDetail(
-            holdOf(externalFolder, files),
-            Losses.reasonsOf(externalFolder, files, removedLately(id), limit)(gone, changed),
+            hold,
+            reasonsOf(externalFolder, hold, files, limit),
             limit,
             goneWork = workOn(gone),
             changedWork = workOn(toRefresh(changed, memory.takenAmong(changed)))
           )
       }
     }
+
+  /**
+   * Why the hold is, for an Admin: as the scan judged it that walked the directory last, where what is on hold is as it was then.
+   * Otherwise, as once a part of it was decided on or the server was started anew, as far as what is remembered tells by the same
+   * rules. That knows of no drive without a file, so where it has no reason there may be one.
+   */
+  private def reasonsOf(
+      externalFolder: ExternalFolder,
+      hold: RemovalHold,
+      files: Iterable[ExternalFile],
+      limit: Int): List[HoldReason] =
+    val id = externalFolder.persistedId
+    def remembered = Losses(
+      files,
+      Losses.asRemembered(files),
+      externalFolder,
+      memory.contentSizes(files.filter(externalFolder.holds)),
+      taken = Set.empty,
+      dao.closedDirectories(id),
+      removedLately(id),
+      Util.utcNow.toLocalDateTime,
+      limit
+    ).reasonsToHold(externalFolder.heldUpTo.get)
+
+    val (reasons, whereNone) = Option(judged.get(id)) match
+      case Some((of, reasons)) if of == heldAs(externalFolder, hold, limit) => (reasons, HoldReason.Undecided)
+      case _ => (remembered, HoldReason.Unknown)
+    if reasons.isEmpty then List(whereNone) else reasons
 
   // Those of the originals that have another picture whose assets are made anew once that is accepted: none whose content is among
   // those `taken` by other assets, and of several that have one content the first by its path (`Losses.toRefresh`)

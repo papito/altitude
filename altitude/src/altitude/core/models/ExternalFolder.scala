@@ -226,11 +226,32 @@ enum HoldReason:
   /** An edit led to the directory, and no scan has found all that is remembered there (`ExternalFolder.isPathUnproven`) */
   case PathUnproven
 
-  /** Nothing is left of what was on the volume mounted at `directory`, by its path below the External folder's: it may be away */
+  /**
+   * The files were on a volume mounted at `directory`, by its path below the External folder's, and it may be away: none is
+   * mounted there now, or nothing is left of what was on it along with them
+   */
   case VolumeAway(directory: String)
 
-  /** None of these. A file there may be one that is gone, or a directory that may have it cannot be looked into */
+  /** Another volume is mounted at `directory` than when the files were found, above them: they may be there below it */
+  case VolumeOver(directory: String)
+
+  /** A file there may be one that is gone, or a directory that may have it cannot be looked into, and none of the above */
   case InDoubt
+
+  /**
+   * None of the above, and `others` more files are gone or changed of which the scans cannot tell yet what became of them. Too
+   * many would be lost at once with those
+   */
+  case MayBeMany(others: Int)
+
+  /**
+   * None of these any more, as where the rest of the hold was decided on or is back. The scans would not ask by now, but what is
+   * on hold stays so until an Admin decides on it
+   */
+  case Undecided
+
+  /** None that is known, as no scan has looked since the server started, or since a part of the hold was decided on */
+  case Unknown
 
 /**
  * A Removal hold with what an Admin has to know before they decide: the `reasons` of it, `limit` files being what the scans never
@@ -267,9 +288,27 @@ case class ExternalFileCounts(byState: Map[ExternalFileState, Int]):
   def failed: Int = of(ExternalFileState.Retry, ExternalFileState.Parked)
   def gone: Int = of(ExternalFileState.Gone)
 
+/** Why an External folder's directory, or some of it, is not watched for changes though it was to be: its scans alone find them */
+enum WatchProblem:
+  /** The system lets the server watch no more directories, or have no more watches */
+  case AtLimit
+
+  /** So it is, and some directories in it are not watched for that. The others are */
+  case PartlyAtLimit
+
+  /** Some directories in it cannot be watched for anything else, which the log says. The others are watched */
+  case Partly
+
+  /** It takes long to have its directories watched, which may come to an end yet */
+  case Slow
+
+  /** Anything else, which the log says */
+  case Other
+
 /**
  * An External folder as the dialog of it shows it to an Admin. `unreadable` are the directories below its own that the last scan
- * could not look into whole, by their paths there. `hold` is there while it is on a Removal hold.
+ * could not look into whole, by their paths there. `hold` is there while it is on a Removal hold, and `watchProblem` while its
+ * directory was to be watched and is not, or not all of it.
  */
 case class ExternalFolderOverview(
     externalFolder: ExternalFolder,
@@ -278,7 +317,8 @@ case class ExternalFolderOverview(
     owner: String,
     files: ExternalFileCounts,
     unreadable: List[String],
-    hold: Option[HoldInDetail])
+    hold: Option[HoldInDetail],
+    watchProblem: Option[WatchProblem] = None)
 
 /**
  * What came of an Admin's removal of what a Removal hold holds: how many assets were `removed`, and how many of the files stay on
