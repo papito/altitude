@@ -701,9 +701,9 @@ import altitude.core.util.Util
     albums.removeMatching(album, browse, None) shouldBe 1
     locations.addMatching(location, browse, None) shouldBe 1
     locations.removeMatching(location, browse, None) shouldBe 1
-    library.recycleMatching(browse, None) shouldBe 1
+    library.recycleMatching(browse, None).taken shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
-    library.recycleMatching(browse, None) shouldBe 1
+    library.recycleMatching(browse, None).taken shouldBe 1
     library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
 
     testContext.rowsOf(repos.second) shouldEqual secondBefore

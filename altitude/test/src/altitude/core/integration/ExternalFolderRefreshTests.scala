@@ -58,7 +58,6 @@ import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
-import altitude.core.util.Util
 
 /**
  * What becomes of the assets of an External folder as their files are rewritten in its directory: each stays the asset it is,
@@ -607,7 +606,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A refresh whose file was found changed again meanwhile, or whose asset is in the Trash, changes nothing.
+     * A refresh whose file was found changed again meanwhile, or whose asset is marked for purging, changes nothing.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
@@ -643,9 +642,12 @@ import altitude.core.util.Util
     readOnly(archive)
     val stale = readyToComplete(archive, "portrait.png")
     val unchanged = stateNow
-    testApp.service.asset.setRecycled(Set(asset.persistedId), Some(Util.utcNow))
+    def mark(isRemoved: Boolean): Unit = testApp.txManager.withTransaction {
+      update("UPDATE asset SET is_recycled = ?, is_purged = ? WHERE id = ?", isRemoved, isRemoved, asset.persistedId)
+    }
+    mark(isRemoved = true)
     intercept[FileChangedException](library.completeRefresh(stale))
-    testApp.service.asset.setRecycled(Set(asset.persistedId), None)
+    mark(isRemoved = false)
     Files.setLastModifiedTime(dir.resolve("portrait.png"), FileTime.fromMillis(1_600_000_000_000L))
     intercept[FileChangedException](library.completeRefresh(stale))
     scanAndSettle(archive)

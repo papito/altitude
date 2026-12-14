@@ -107,9 +107,7 @@ class BatchController(using logger: Logger) extends BaseController:
   @requirePermission(BatchOp.Recycle.anyOf*)
   @cask.post(Urls.Batch.recycle.path)
   def recycle(repoId: String)(using request: Request): Response[String] =
-    submitted(BatchOp.Recycle) {
-      search => BatchCounts(App.altitude.service.library.recycleMatching(search.query, search.scope.description))
-    }
+    submitted(BatchOp.Recycle)(search => App.altitude.service.library.recycleMatching(search.query, search.scope.description))
 
   @requireLogin()
   @requirePermission(BatchOp.Restore.anyOf*)
@@ -195,7 +193,7 @@ class BatchController(using logger: Logger) extends BaseController:
     if asksForNewFolder(form) then
       // The form answered again states a count, which knows nothing of a description
       search.refuseDescription()
-      movedToNew(form, moveForm(search.counted, _, form)) {
+      movedToNew(form, moveForm(search.counted(BatchOp.Move), _, form)) {
         (name, parentId) => library.moveMatchingToNewFolder(query, description, name, parentId)
       }
     else movedResponse(library.moveMatching(query, description, uuidOf(form, Api.Field.TARGET_ID)))
@@ -263,12 +261,12 @@ class BatchController(using logger: Logger) extends BaseController:
     // Before the count, so that a refused target counts nothing
     val target = targetOf(op, form, search)
 
-    val over = search.counted
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets")
+    val over = search.counted(op)
+    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left")
     op match
       case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
-        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target)
+        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target, external = over.external)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)

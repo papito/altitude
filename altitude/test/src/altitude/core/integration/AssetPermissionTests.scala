@@ -158,7 +158,7 @@ import altitude.core.util.SearchQuery
     }
 
     refused(library.recycleMatching(browse(), None))
-    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)) shouldBe 1
+    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)) shouldBe BatchCounts(taken = 1)
     library.recycleAssets(ids(triaged))
 
     refused(library.restoreMatching(trash(), None))

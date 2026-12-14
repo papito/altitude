@@ -1279,13 +1279,18 @@ import altitude.core.util.SortKey
     val List(lowId, highId) = List.fill(2)(java.util.UUID.randomUUID.toString).sorted: @unchecked
     val (low, high) = (closed(lowId, lowInto), closed(highId, highInto))
 
-    // Each write of a row puts it at a place of its own, after the ones before it unless there is room earlier in the table
-    val isOutOfOrder = Iterator.continually {
-      age(high, days = if (isHighOlder) 300 else 200)
-      age(low, days = if (isHighOlder) 200 else 300)
-      testApp.txManager.asReadOnly(query("SELECT id FROM import WHERE id IN (?, ?) ORDER BY ctid", lowId, highId)).map(_("id"))
+    // Each write puts a row at a new place in the table: after the last one written, or earlier where there is room. `high` is
+    // written once, then `low` until it comes after it. That ends, as one transaction does it all: no place `low` leaves in it is
+    // free again, so each write that lands before `high` leaves one place fewer there. With a transaction for each write a place
+    // just left could be taken again, and the two could change places in the wrong order for good.
+    testApp.txManager.withTransaction {
+      def place(anImport: Import, isOlder: Boolean): Unit = age(anImport, days = if (isOlder) 300 else 200)
+      def first = query("SELECT id FROM import WHERE id IN (?, ?) ORDER BY ctid LIMIT 1", lowId, highId).head("id")
+
+      place(high, isOlder = isHighOlder)
+      place(low, isOlder = !isHighOlder)
+      while (first == lowId) place(low, isOlder = !isHighOlder)
     }
-    require(isOutOfOrder.take(40).contains(List(highId, lowId)), "No two Imports out of ID order")
     (low, high)
   }
 

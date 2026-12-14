@@ -77,8 +77,8 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
 
   /**
    * The asset of an original that was rewritten as the refresh queue takes it, with the file as it was read: nothing of the asset
-   * that is read off a file, and all the rest. None for one that has been changed, recycled or removed meanwhile, or that is in
-   * the queue from an earlier scan. The Faces are kept where the file has the same picture, but for a Video's.
+   * that is read off a file, and all the rest. None for one that has been changed or removed meanwhile, or that is in the queue
+   * from an earlier scan. The Faces are kept where the file has the same picture, but for a Video's.
    */
   private def toRefresh(run: ExternalRun, file: ExternalFile): Option[AssetWithData] =
     val assetId = file.assetId.get

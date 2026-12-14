@@ -386,6 +386,8 @@ object Const:
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "An External folder shows a directory on the server as it is, so it cannot be changed here"
+      // A move of External assets alone to a folder that was to be made for it
+      val NOTHING_TO_MOVE_BUT_EXTERNAL = "There is nothing to move: an asset of an External folder stays where its file is"
       // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
       val EXTERNAL_FOLDER_PAUSED = "The External folder is paused"
       val EXTERNAL_FOLDER_REMOVED = "The External folder was removed"

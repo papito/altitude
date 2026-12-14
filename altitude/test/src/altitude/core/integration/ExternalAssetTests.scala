@@ -18,7 +18,6 @@ import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
 import scala.concurrent.Await
-import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
@@ -27,7 +26,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
-import altitude.core.FieldConst
 import altitude.core.FileChangedException
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
@@ -54,7 +52,6 @@ import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
-import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.ImportPipelineService
@@ -307,8 +304,9 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store, and auto-straighten
-     * reads the file. The asset is then recycled and purged: its row, its Preview and its edited images are gone, and so is what
-     * the External folder remembers of the file. The directory is as it was all along, the photo in it.
+     * reads the file. The asset is then removed, as one is whose file is gone, and purged: its row, its Preview and its edited
+     * images are gone, and so is what the External folder remembers of the file. The directory is as it was all along, the photo
+     * in it.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path, dir.resolve("me.jpg"))
@@ -325,14 +323,13 @@ import altitude.core.util.Util
     edits.autoStraighten(photo.persistedId, EditRecipe.Identity): Unit
     contentsOf(dir) shouldBe before
 
-    library.recycleAssets(Set(photo.persistedId)).recycled shouldBe Set(photo.persistedId)
-    val element = (assets.getById(photo.persistedId), PipelineContext(testContext.repository, Some(admin)))
-    testApp.txManager.withTransaction {
-      testApp.DAO.asset.updateById(photo.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+    // The one road of an External asset to the purge: a user's recycle leaves it
+    library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
+    library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(()) shouldBe 1
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds))) {
+      intercept[NotFoundException](assets.getById(photo.persistedId))
     }
-    Await.result(testApp.service.purgePipeline.run(Source.single(element), VoidAssetSink()), Duration.Inf): Unit
 
-    intercept[NotFoundException](assets.getById(photo.persistedId))
     intercept[NotFoundException](assets.getPreview(photo.persistedId))
     kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe false)
     memoryOf(archive) shouldBe Map("readme.txt" -> (ExternalFileState.Final, None))
@@ -872,8 +869,9 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * Switching the deletion off and on again has the files that were handled read once more, and not this one. Once the External
-     * asset is in the Trash, an Admin's retry of the failed files has the copy imported, so the Library keeps the content now. It
-     * is deleted only once the External folder has forgotten its own file of that content, which may be on a volume that is away.
+     * asset is marked for purging, an Admin's retry of the failed files has the copy imported, so the Library keeps the content
+     * now. It is deleted only once the External folder has forgotten its own file of that content, which may be on a volume that
+     * is away.
      */
     val dir = directory()
     val tramFile = image(dir, "tram.png")
@@ -925,7 +923,9 @@ import altitude.core.util.Util
     scanWatched()
     spared()
 
-    testApp.txManager.withTransaction(update("UPDATE asset SET is_recycled = ? WHERE id = ?", true, tram.persistedId))
+    testApp.txManager.withTransaction {
+      update("UPDATE asset SET is_recycled = TRUE, is_purged = TRUE WHERE id = ?", tram.persistedId)
+    }
     watchFolders.retryFailed(watchFolder.persistedId) shouldBe 1
     testContext.letWatchedFilesRest()
     scanWatched()

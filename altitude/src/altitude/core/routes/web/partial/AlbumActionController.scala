@@ -175,7 +175,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
-    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors), Api.Field.TARGET_ID) {
+    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors), Api.Field.TARGET_ID) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
         case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
         case None =>

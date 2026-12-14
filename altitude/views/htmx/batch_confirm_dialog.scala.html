@@ -10,10 +10,12 @@
    a purge's with what holds it to the assets counted here (`BatchOpForm.fieldsOf`); or the IDs (`assetIds`) of the picked assets
    the op takes, which have no Exclusions. `target` is the folder, album or Location the op names; a move sends its folder back too, while a
    removal's album or Location is one of the filters. `picked` is how many assets were picked, none over a search: more than
-   `count` where some are no longer in the Trash, which a purge's dialog then says.
+   `count` where some are no longer in the Trash, which a purge's dialog then says. `external` is how many External assets a move
+   or a recycle leaves where they are, which `count` is without.
 
    Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
-   dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).
+   dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js). Not where the op leaves External assets: those
+   are what the results hold, and a search would clear what is selected for nothing.
 
    The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
    cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
@@ -27,7 +29,8 @@
   assets: Seq[(String, String)],
   exceptIds: Set[String],
   target: Option[BatchOp.Target] = None,
-  picked: Option[Int] = None
+  picked: Option[Int] = None,
+  external: Int = 0
 )
 
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
@@ -70,7 +73,7 @@
 }
 
 @* How many the action takes, as its label says it *@
-@all = @{ BatchOp.allOf(count) }
+@all = @{ BatchOp.allOf(count, external) }
 
 @* The dialog from its op's words: over no asset `none` and no action, else what it says of `one` or of `many` assets and the
    action's label and color. `saysExclusions` is off where it only asks its question *@
@@ -83,7 +86,7 @@
       data-app-dialog-kind="batch-confirm"
       data-app-success-event="BATCH_OP_DONE_EVENT"
       data-app-success-detail='@successDetail'
-      @if(count == 0) {data-app-dialog-search-again="true"}
+      @if(count == 0 && external == 0) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{ op.submitUrl() }"

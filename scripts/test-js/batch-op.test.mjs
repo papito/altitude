@@ -553,16 +553,21 @@ test("The actions on picked assets say what was done, with a number only where t
         [
             actions.moveAssets,
             { folderId: "Summer" },
-            () => ({ restored: [], duplicates: [] }),
+            (ids) => ({
+                moved: ids.length,
+                restored: [],
+                duplicates: [],
+                external: [],
+            }),
             'Asset moved to folder "Summer"',
-            'Assets moved to folder "Summer"',
+            '2 assets moved to folder "Summer"',
         ],
         [
             actions.recycleAssets,
             {},
-            () => ({}),
+            (ids) => ({ recycled: ids.length, external: [] }),
             "Asset moved to the trash bin",
-            "Assets moved to the trash bin",
+            "2 assets moved to the trash bin",
         ],
         [
             actions.sortAssets,
@@ -604,12 +609,28 @@ test("The actions on picked assets say what was done, with a number only where t
         getAttribute: () => null,
     }
     elements["folder-root"] = root
-    answer = { restored: [], duplicates: [] }
+    answer = { moved: 2, restored: [], duplicates: [], external: [] }
     await actions.moveAssets({ folderId: "root", assetIds: ["A", "B"] })
-    assert.deepEqual(said, [["success", "Assets moved to the root folder"]])
+    assert.deepEqual(said, [["success", "2 assets moved to the root folder"]])
+
+    // Of External assets the server takes none, which is no success
+    said = []
+    answer = { moved: 0, restored: [], duplicates: [], external: ["A", "B"] }
+    await actions.moveAssets({ folderId: "Summer", assetIds: ["A", "B"] })
+    answer = { recycled: 0, external: ["A", "B"] }
+    await actions.recycleAssets({ assetIds: ["A", "B"] })
+    assert.deepEqual(said, [
+        ["warning", 'No assets moved to folder "Summer"'],
+        ["warning", "No assets moved to the trash bin"],
+    ])
 
     said = []
-    answer = { restored: ["A"], duplicates: ["B", "C"] }
+    answer = {
+        moved: 1,
+        restored: ["A"],
+        duplicates: ["B", "C"],
+        external: [],
+    }
     await actions.moveAssets({
         folderId: "Summer",
         assetIds: ["A", "B", "C"],
@@ -619,7 +640,7 @@ test("The actions on picked assets say what was done, with a number only where t
     ])
 })
 
-test("What follows a move says the number its dialog's answer gives, a warning where nothing moved, and no number after a drop", () => {
+test("What follows a move says the number the server answers, with a warning where nothing moved", () => {
     const { assetsMoved } = createAssetActions({
         context,
         ...noting(
@@ -637,7 +658,7 @@ test("What follows a move says the number its dialog's answer gives, a warning w
         duplicates: 0,
     }
 
-    for (const taken of [3, 1, 0, undefined]) {
+    for (const taken of [3, 1, 0]) {
         assetsMoved({ ...moved, taken })
     }
     // The server names no root folder
@@ -647,18 +668,17 @@ test("What follows a move says the number its dialog's answer gives, a warning w
         ["success", `3 assets moved to folder "${name}"`],
         ["success", `Asset moved to folder "${name}"`],
         ["warning", `No assets moved to folder "${name}"`],
-        ["success", `Assets moved to folder "${name}"`],
         ["success", "2 assets moved to the root folder"],
     ])
 
     // Every count reloads after each, naming all that were picked, as any of them may have changed
     assert.deepEqual(
         done.filter(([action]) => action === "reloadNav"),
-        Array(5).fill(["reloadNav", { assetIds: moved.assetIds }]),
+        Array(4).fill(["reloadNav", { assetIds: moved.assetIds }]),
     )
     for (const action of ["FolderCounts", "AlbumCounts", "LocationCounts"]) {
         const reloads = done.filter(([name]) => name === `reload${action}`)
-        assert.equal(reloads.length, 5)
+        assert.equal(reloads.length, 4)
     }
 })
 

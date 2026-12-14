@@ -129,9 +129,10 @@ import altitude.core.util.BatchOp
       count: Int = 12,
       assets: Seq[(String, String)] = ofBrowse,
       exceptIds: Set[String] = Set.empty,
-      picked: Option[Int] = None): String =
+      picked: Option[Int] = None,
+      external: Int = 0): String =
     RequestContext.repository.withValue(Some(library)) {
-      htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op), picked).body
+      htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op), picked, external).body
     }
 
   test("The confirmation dialog words every Batch op but the two adds, for one asset, for several and for none") {
@@ -269,6 +270,41 @@ import altitude.core.util.BatchOp
       plain(dialog(op, exceptIds = three)) shouldBe s"${expected.several}$threeStay Cancel ${expected.doesAll}"
       plain(dialog(op, count = 1, exceptIds = three)) shouldBe s"${expected.one}$threeStay Cancel ${expected.doesOne}"
       plain(dialog(op, count = 0, exceptIds = one)) shouldBe expected.none
+    }
+  }
+
+  test("The confirmation of a move or a recycle that leaves External assets does not call those it takes all of them") {
+
+    /**
+     * Setup:
+     *
+     * The dialogs of the two ops that leave External assets, over 12 assets with one External asset left and with three, over one
+     * with three, and over none with three.
+     *
+     * Assertions:
+     *
+     * Each has the words it has with none left, but that its action over several assets is of their number and not of "all",
+     * since the results hold more.
+     *
+     * Edge cases:
+     *
+     * Over External assets alone there is nothing to do, and no action. The results still show what is there, so the dialog does
+     * not have the page search for them again once it closes, which would clear what is selected.
+     */
+    val leaving = words.keys.filter(_.leavesExternal)
+    leaving.toSet shouldBe Set(BatchOp.Move, BatchOp.Recycle)
+
+    for (op <- leaving) withClue(s"$op: ") {
+      val expected = words(op)
+      val doesTwelve = if (op == BatchOp.Move) "Move 12" else "Recycle 12"
+      for (external <- List(1, 3))
+        plain(dialog(op, external = external)) shouldBe s"${expected.several} Cancel $doesTwelve"
+      plain(dialog(op, count = 1, external = 3)) shouldBe s"${expected.one} Cancel ${expected.doesOne}"
+
+      val none = dialog(op, count = 0, external = 3)
+      plain(none) shouldBe expected.none
+      none shouldNot include("<button")
+      searchesAgain(none) shouldBe false
     }
   }
 

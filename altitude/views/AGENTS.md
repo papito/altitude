@@ -638,12 +638,13 @@ It holds one of two forms (the glossary's **Selection**):
   leave the label one short.
 - What an action on given IDs leaves of the Selection is one function's, `unpickTaken` (`js/assets/asset-actions.js`),
   for every action: the assets it took are unpicked, shown in the grid or not, and what was picked while it ran stays. A
-  move's duplicates, which stay in the Trash, were not taken and stay picked. From the **Move to folder dialog** every
-  asset it was of is unpicked, also one the move left out. An add its dialog confirmed goes through it as well
-  (`unselectAdded`, which ends the all state instead after an add of a whole search: **Batch op confirmation**). After
-  Select all it changes nothing: the action took an excluded asset alone, or assets picked before Select all and settled
-  after it, and unpicking those would turn every loaded cell into a picked one, which the next Batch op, any but a
-  purge, takes with no confirmation.
+  move's duplicates, which stay in the Trash, were not taken and stay picked, shown or not, and so do the External
+  assets a move or a recycle left where they are: the answer names both (**Nav refresh**). From the **Move to folder
+  dialog**, whose answer names none, the External assets that have a cell stay picked, and every other asset it was of is
+  unpicked, also one the move left out. An add its dialog confirmed goes through it as well (`unselectAdded`, which ends
+  the all state instead after an add of a whole search: **Batch op confirmation**). After Select all it changes nothing:
+  the action took an excluded asset alone, or assets picked before Select all and settled after it, and unpicking those
+  would turn every loaded cell into a picked one, which the next Batch op, any but a purge, takes with no confirmation.
 
 What a click on a cell's thumbnail box (`.drag-drop`) does, decided by one listener for the grid (`bindAssetSelection`),
 but for the detail:
@@ -1373,6 +1374,9 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   and a purge's dialog says how many are ("2 of the 3 you picked are no longer in the Trash."). A restore's only asks
   ("Restore 189 assets?"): nothing of the Exclusions, of those left out or of an asset whose content was imported again,
   which its message reports once it is done.
+- The action's label says how many too (`BatchOp.allOf`): "Recycle all 1231", and "Recycle 1" for one. Where a move or a
+  recycle leaves External assets, whose number the dialog is given as `external`, it does not take all the results hold
+  and does not say so: "Recycle 1231". The **Move to folder dialog** goes by the same.
 - Over no asset it is one sentence that there is nothing to do, with no field and no action; with none of the picked
   assets in the Trash any more it says that. Either way it declares `data-app-dialog-search-again`, and so do the other
   three over nothing: the results on show still hold what the op was asked for, and without a new search every further
@@ -1381,7 +1385,9 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   where others have landed meanwhile or are on their way, nor where the Exclusions are all the results hold
   (`isAllExcluded`, **Selection**): they alone explain that nothing is left, so the results and the Exclusions stay. The
   page tells, not the server, which knows how many assets were excluded but not how many the results on show say there
-  are.
+  are. The server does tell where a move or a recycle found External assets and nothing to take, and then its dialog,
+  either one of a move, declares no search: what the results show is there still, so they stay, with the Selection, its
+  Exclusions and the scroll.
 - It names no autofocus selector, so initial focus is the close control (**Modals**) and opening it, from a drop or a
   key as well, cannot press the action; the click of a drop's release comes before any answer, and the drag swallows it.
   It names no return-focus selector either: Cancel returns focus to the control that had it as the dialog was asked for,
@@ -1408,17 +1414,16 @@ a purge and a restore, on picked assets as well: neither runs unasked. A drop of
   hydration adds the `search` the op is of (`dialogSubject`), which the page compares with the one on show once the op
   is done, or the picked `assetIds`: the Selection as the dialog opens, which is what it was asked for, with those the
   server left out. The IDs never come back from the server: a header cannot hold thousands. The submit's answer adds
-  `taken`, how many assets the op took, and `duplicates`, how many a restore left in the Trash (`App-Success-Detail`,
-  **Modals**), both for every op. A move's adds `name` as well, what its folder is called by
-  then, which takes the place of the one declared.
+  `taken`, how many assets the op took, `duplicates`, how many a restore left in the Trash, and `external`, how many
+  External assets a move or a recycle left where they are (`App-Success-Detail`, **Modals**), all three for every op. A
+  move's adds `name` as well, what its folder is called by then, which takes the place of the one declared.
 - One listener of `js/listeners/assets.js` ends every op confirmed here, the sort too:
   - It reports the server's numbers, which can differ from the one the dialog stated, through `reportBatchOp`
-    (`js/assets/asset-actions.js`), in the words of the same action on picked assets: one function words both, the
-    assets being "Assets" of picked ones and "1231 assets" here, those of a purge and a restore on picked assets too,
-    and of a move from the Move to folder dialog. A move names its folder ("the root folder" for that one, in both), a
-    removal its album or Location. Duplicates left in the Trash make it a warning that says how many. None taken is a
-    warning too ("No assets restored"): the assets can have gone between the dialog and the submit. A new op needs its
-    words there.
+    (`js/assets/asset-actions.js`), in the words of the same action on picked assets: one function words both, with
+    "1231 assets", and "Asset" for one, wherever the server answers a number. A move names its folder ("the root folder"
+    for that one, in both), a removal its album or Location. Duplicates left in the Trash make it a warning that says
+    how many. None taken is a warning too ("No assets restored"): the assets can have gone between the dialog and the
+    submit. A new op needs its words there.
   - After a purge or a restore of picked assets (`assetIds` in the detail) what follows is what follows any action on
     given IDs that takes them out of the view (`assetsLeftView`, **Nav refresh**): their cells leave the grid in place,
     they are unpicked, what was picked since stays, and every count reloads, with no search. The cell of one the dialog
@@ -1473,9 +1478,9 @@ a filter of the search:
 | | Picked assets | After Select all |
 |---|---|---|
 | Asked for with | `requestPickedAssetsDialog`, a GET of `/htmx/folder/r/:repoId/dialogs/move-to-folder` | `requestBatchOpDialog` with no target, the request of every Batch op's dialog (**Batch op confirmation**) |
-| Says of the assets | Nothing | How many move to the folder chosen, and that the Exclusions stay as they are (`includes/batch_assets`) |
+| Says of the assets | Nothing | How many move to the folder chosen, "All 12 assets of these results" where the move leaves no External asset among them, and that the Exclusions stay as they are (`includes/batch_assets`) |
 | Hidden fields | `assetIds`, filled from the Selection as it opens (`dialogSubject`), the `view` it was opened in, and `triaged` where it lists the Triaged folders | The search's filters and the Exclusions |
-| The action | "Move" | "Move all 1234", or "Move 1" for one |
+| The action | "Move" | "Move all 1234", "Move 1" for one, or "Move 1234" where the move leaves an External asset |
 
 From its top, under what it says of the assets, the dialog has the Recent destinations, the filter box with the New folder
 button beside it, the folder tree, the Destination, which states the choice in words, and Cancel and the action.
@@ -1627,9 +1632,9 @@ button beside it, the folder tree, the Destination, which states the choice in w
   writes the detail as the choice changes: what the dialog is of, the picked `assetIds` or the `search`
   (`dialogSubject`), and `folderPath`, the IDs of the folders from the root folder's down to the one chosen. It reads
   the path off the dialog's own tree, since the explorer's is not rendered while another of its tabs is open. The
-  submit's answer adds `taken` and `duplicates`, as any op's does, and `name`, what the folder is called, which the root
-  folder has none of. A new folder has no ID before the move, so its path ends at its parent. The answer gives the ID in
-  `newFolder`, beside its name in `adoptedNames` where it was a Triaged folder, and the event's listener
+  submit's answer adds `taken`, `duplicates` and `external`, as any op's does, and `name`, what the folder is called,
+  which the root folder has none of. A new folder has no ID before the move, so its path ends at its parent. The answer
+  gives the ID in `newFolder`, beside its name in `adoptedNames` where it was a Triaged folder, and the event's listener
   (`js/listeners/assets.js`) puts it at the end of the path before anything reads that: the path of any move ends in the
   folder the assets are in.
 - **What follows** is the listener's, by what moved, and then for a folder the move made:
@@ -1643,7 +1648,9 @@ button beside it, the folder tree, the Destination, which states the choice in w
     refresh**). It decides whether the cells leave the grid, not the dialog, which can close, and other results land,
     before the move is done: the dialog says where the assets went, and they leave results of a folder that is not on
     that path. The message has the server's number. An asset recycled since it was picked stays in the Trash and is not
-    counted; the answer does not name it, so it is unpicked and its cell goes where theirs do.
+    counted; the answer does not name it, so it is unpicked and its cell goes where theirs do. Nor does it name the
+    External assets it left, so the listener tells them by their cells and follows up the others (**Nav refresh**). A new
+    folder for External assets alone is refused, and the dialog stays open.
   - Over a search: what follows any op on it, the move's words (`reportBatchOp`) and `wholeResultsTaken` (**Batch op
     confirmation**).
   - A folder the move made is then announced as the explorer's Add folder announces one, by `folderAdded` (**Event
@@ -2881,7 +2888,8 @@ with no request of its own (`js/search-results/folder-paths.js`), since it reads
 does that changes a path:
 
 - `assetsMoved` (**Nav refresh**) puts the destination in `data-folder-id` on every cell the moved assets still have
-  (`setFolderOf`). A Location grouping's cells of one asset all take it.
+  (`setFolderOf`). A Location grouping's cells of one asset all take it. Those of an External asset, which no move takes,
+  keep the folder they have.
 - `js/common/folder-tree.js` hands every tree it reads to `showFolderPaths`, from a reload and from a count refresh, once no
   later read has taken its place (**Folder tree expansion and viewed scope**, **Folder asset counts**). The path of every
   loaded cell whose folder the tree lists is written from it, and the row of one at the top level is emptied and hidden.
@@ -3486,7 +3494,9 @@ of assets that made its folder, beside `refreshCounts` (**Move to folder dialog*
 `js/dragdrop/` the interact.js bindings; listeners reach them through `app.assetActions` /
 `app.searchDetailCoordinator`, and `FrontendApp` is the composition root that wires them. A recycle, a purge and a sort
 out of Triage end the same way (`assetsLeftView`): the cells leave the grid, which lowers the total, the assets are no
-longer picked (`unpickTaken`, as after every action; **Selection**), and every count reloads. A purge and a restore have
+longer picked (`unpickTaken`, as after every action; **Selection**), and every count reloads. A recycle answers
+`{recycled, external}`, how many assets it took and the IDs of the External ones it left, and the snackbar says the first,
+as a warning when it took none. A purge and a restore have
 no flow of their own there: their dialog sends them (**Batch op confirmation**), and the listener of the dialog's
 success calls `assetsLeftView`, but for a restore that left some in the Trash. A sort (`sortAssets`, `PUT
 /api/asset/r/:repoId/sort`) answers `{sorted}`, the number the server sorted, which the snackbar reports ("Moved 12
@@ -3495,10 +3505,11 @@ than were asked, since an asset recycled or sorted meanwhile is left out; none o
 longer, so every cell leaves all the same. A refusal is an error in the snackbar and nothing leaves. An op on a whole
 search takes no cell off the grid: it searches again, and is reported in the same words (**Batch op confirmation**). An
 asset whose content was imported again after it was recycled stays in the Trash when it is restored, and the snackbar
-warns about it. So it does when it is moved, since a move takes an asset out of the Trash too: it answers `{restored,
-duplicates}`, and every cell but the `duplicates`' is moved (and leaves the grid in the Trash, or in a folder's results,
-Browse's or Triage's, the destination is outside of), the duplicates stay selected while the moved ones are deselected,
-and `reportLeftInTrash` words both snackbars. What follows a move is one function's (`assetsMoved`), by a drop and by
+warns about it. So it does when it is moved, since a move takes an asset out of the Trash too: it answers `{moved,
+restored, duplicates, external}`, a number and three lists of IDs, and every cell but the `duplicates`' and the
+`external` ones' is moved (and leaves the grid in the Trash, or in a folder's results, Browse's or Triage's, the
+destination is outside of), both of those stay selected while the moved ones are deselected, and `reportLeftInTrash`
+words both snackbars. What follows a move is one function's (`assetsMoved`), by a drop and by
 the Move to folder dialog. Each hands it the path of the folder the assets went to, as IDs from the root folder's down,
 and it decides once the answer is in whether the cells leave, by the folder of the results on show (`shownParams()`,
 **Search parameters**): others can have landed since the choice. A drop reads the path off the explorer's tree. Of a
@@ -3506,6 +3517,19 @@ folder that tree does not list it is that folder's ID alone, so the cells leave 
 also keeps the folder the path ends in as a Recent destination, where any asset moved (**Move to folder dialog**), and puts
 it on the cells that stay, before the counts reload: the folder tree read for the counts then gives them its path
 (**Folder path row**).
+
+**A move and a recycle leave the External assets** (**What a user does with its assets** in `altitude/AGENTS.md`), and what
+follows is of the others alone. Their cells stay in the grid with their folder and their pick, so what is still picked then
+is what was left. Which they are is told in two ways:
+
+- After a drop and the Recycle button by the JSON answer, whose `external` names them (`withoutLeft`,
+  `js/assets/asset-actions.js`), so one whose page is folded away stays picked too.
+- After the Move to folder dialog by the cells. Its submit answers in a header, as every dialog's does, which says how
+  many and cannot hold thousands of IDs. The cell of an External asset has `data-is-external` (`htmx/result_cell`), which
+  never changes for an asset, and the listener leaves those assets out (`isExternalAsset`, `js/search-results/cells.js`).
+  One whose page is folded away has no cell to ask: it is unpicked with the others, and nothing else of it is on the page.
+
+After an op on a whole search the search runs again, and shows them.
 
 **Control states** — The action buttons, a toggle group's segments, the filter chip, the menu trigger, a context menu's
 actions and the switch share one transition rule in the DEFAULT CORE section of `core.css`. The hover lift and the press

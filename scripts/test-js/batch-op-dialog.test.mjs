@@ -31,10 +31,14 @@ let said = []
 let leftTrash = []
 /** Whether the server finds no asset for an op on everything the results hold */
 let findsNone = false
+/** Whether External assets are what it finds then, which a move and a recycle leave: those are no results to search for again */
+let findsExternal = false
 /** What the server calls the folder, album or Location of an op, none of one that names none */
 let targetName = null
 /** The assets with a cell in the grid, in its order */
 let grid = []
+/** The External assets, of which each cell says that it is one */
+let external = []
 /** The elements of the explorer's folder tree by ID, none while another of its tabs is open */
 let explorer = {}
 /** What fails each request for the folder tree, oldest first */
@@ -75,9 +79,10 @@ function element(more = {}) {
 /** The thumbnail box of the asset, whose cell leaves the grid as it is removed */
 function thumbnailOf(assetId) {
     const remove = () => (grid = grid.filter((id) => id !== assetId))
+    const dataset = external.includes(assetId) ? { isExternal: "true" } : {}
     return element({
         dataset: { assetId },
-        closest: () => element({ remove }),
+        closest: () => element({ remove, dataset }),
     })
 }
 
@@ -285,7 +290,7 @@ function dialogOf({ op, targetId }) {
 /**
  * The form the server answers a request for a dialog with. Of picked assets it has the field for their IDs,
  * which holds those of the request of a purge or a restore that are still in the Trash. Of no asset, picked or matched, it has
- * no field, and says that the results are to be searched for again
+ * no field, and says that the results are to be searched for again, unless they hold External assets
  */
 function dialogFor({ values, url }) {
     const { kind, success } =
@@ -368,7 +373,9 @@ function dialogFor({ values, url }) {
                       }
                     : {},
             ),
-            ...(isOfNone ? { appDialogSearchAgain: "true" } : {}),
+            ...(isOfNone && !findsExternal
+                ? { appDialogSearchAgain: "true" }
+                : {}),
         },
     })
     formEl.closest = (selector) =>
@@ -607,8 +614,10 @@ beforeEach(async () => {
     at("view=repository")
     leftTrash = []
     findsNone = false
+    findsExternal = false
     targetName = null
     grid = []
+    external = []
     explorer = {}
     failTree = []
     treeHas = []
@@ -1663,6 +1672,27 @@ test("The cells of a move of picked assets by its dialog leave the results of a 
     }
 })
 
+test("A move of picked assets by its dialog leaves the External ones picked and in the grid, as their cells say, and follows up the others alone", async () => {
+    external = ["X", "folded"]
+    grid = ["A", "X", "C"]
+    at("view=repository&folderId=winter")
+    for (const id of ["A", "X", "folded"]) selection().select(id)
+    app.dispatch(events.batchMoveToFolderRequested)
+    await answer()
+    choose("root", "trips", "summer")
+    const { header } = toSummer(1)
+    await answer(submit(), { header: { ...header, external: 2 } })
+
+    // The answer says how many it left and not which, so the one with no cell goes with the others
+    assert.deepEqual(selection().toArray(), ["X"])
+    assert.deepEqual(grid, ["X", "C"])
+    assert.deepEqual(said, [["success", 'Asset moved to folder "Summer"']])
+    assert.deepEqual(
+        done.find(([name]) => name === "reloadNav"),
+        ["reloadNav", { assetIds: ["A", "folded"] }],
+    )
+})
+
 test("A move over a search by its dialog, answered late, keeps what was selected since on other results, with their grid", async () => {
     await openWhole(batchOps.move, {
         event: events.batchMoveToFolderRequested,
@@ -2236,6 +2266,26 @@ test("Any op over results that hold nothing for it any more searches for them ag
         failAll()
     }
     assert.deepEqual(said, [])
+})
+
+test("Where External assets are all the results hold, the dialog of a move and of a recycle leaves the Selection and the results be", async () => {
+    findsNone = true
+    findsExternal = true
+    for (const { op, event, detail } of asks) {
+        if (op !== batchOps.move && op !== batchOps.recycle) continue
+        at("view=repository")
+        selection().selectAll()
+        selection().toggleExclusion("A")
+        app.dispatch(event, detail)
+        await answer()
+        assert.equal(isOpen(), true, event)
+
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), [], event)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A"])
+    }
 })
 
 test("Where the Exclusions are all the results hold, a dialog of nothing leaves them and the results be", async () => {

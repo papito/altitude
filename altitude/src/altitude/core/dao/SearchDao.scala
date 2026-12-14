@@ -41,6 +41,9 @@ trait SearchDao:
   /** Exact, without reading any asset */
   def count(query: SearchQuery): Int
 
+  /** How many of the matches [[count]] counts are External assets */
+  def countExternal(query: SearchQuery): Int
+
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int
 

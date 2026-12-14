@@ -375,11 +375,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         rec(FieldConst.ID).asInstanceOf[String] -> Histogram.fromBytes(rec(FieldConst.Asset.HISTOGRAM).asInstanceOf[Array[Byte]])
     }.toMap
 
-  override def getAssetsToRecycle(assetIds: Set[String]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled = Some(false))
+  override def getAssetsToRecycle(assetIds: Set[String]): List[Asset] = lockManaged(assetIds, isRecycled = Some(false))
 
   override def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled)
+    lockManaged(assetIds, isRecycled)
+
+  override def getExternalIds(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+    changeableIds(amongThose(assetIds, areExternal = true), isRecycled = false)
 
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
@@ -400,11 +403,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getIdsInTrash(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
-
-    val (condition, values) = changeable(among(assetIds), isRecycled = Some(true), triagedOnly = false)
-    manyBySqlQuery(s"SELECT ${FieldConst.ID} FROM asset WHERE $condition", values)
-      .map(_(FieldConst.ID).asInstanceOf[String])
-      .toSet
+    changeableIds(among(assetIds), isRecycled = true)
 
   override def getIdsInFolders(folderIds: Set[String]): Set[String] =
     if folderIds.isEmpty then return Set.empty
@@ -563,8 +562,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     // Each row's map goes as its asset is built: a whole search can match every asset of the Library
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
 
+  /** [[lockAssets]] of the assets among these whose original the Library keeps, which are all that a user moves or recycles */
+  private def lockManaged(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+    lockWhere(amongThose(assetIds, areExternal = false), isRecycled, triagedOnly = false)
+
   /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
+
+  /** [[among]], of these the External assets alone, or the others alone */
+  private def amongThose(assetIds: Set[String], areExternal: Boolean): (String, List[Any]) =
+    val (picked, values) = among(assetIds)
+    (s"$picked AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS ${if areExternal then "NOT NULL" else "NULL"}", values)
 
   /**
    * Which rows a library operation may change: the repository's completed, unpurged assets that `selection` picks, in the state
@@ -582,6 +591,13 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          $recycledFilter
          $triagedFilter"""
     (condition, RequestContext.getRepository.persistedId :: selection._2)
+
+  /** The IDs of the rows [[changeable]] tells, read with no lock */
+  private def changeableIds(selection: (String, List[Any]), isRecycled: Boolean): Set[String] =
+    val (condition, values) = changeable(selection, Some(isRecycled), triagedOnly = false)
+    manyBySqlQuery(s"SELECT ${FieldConst.ID} FROM asset WHERE $condition", values)
+      .map(_(FieldConst.ID).asInstanceOf[String])
+      .toSet
 
   override def getSequenceCandidates(asset: Asset, gapMs: Int)(keep: Asset => Boolean): BaseDao.Collected[Asset] =
     sequenceCandidatesStatement(asset, gapMs).fold(BaseDao.Collected(List.empty[Asset], 0)) {

@@ -125,16 +125,21 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
-      // How many assets a sort of a selection took out of Triage
+      // How many assets a move, a recycle and a sort of a selection took, and which External ones the first two left
+      val MOVED = "moved"
+      val RECYCLED = "recycled"
       val SORTED = "sorted"
+      val EXTERNAL = "external"
       // What the URLs of an External asset's original and unedited Preview carry of its content (`Asset.contentKey`)
       val CONTENT_KEY = "contentKey"
 
     // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
-    // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates
+    // assets it took, how many of those it was to take out of the Trash stayed there as duplicates, and how many External ones
+    // a move or a recycle left where they are
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
+      val EXTERNAL = "external"
       // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
       // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"

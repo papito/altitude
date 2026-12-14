@@ -441,6 +441,72 @@ import altitude.core.models.Asset
     }
   }
 
+  test("A move and a recycle of a selection leave its External assets and name them, and answer how many assets they took") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "target-folder", an asset, and two assets of an External folder. All three
+     * are moved into the folder and then recycled, and the two External ones are alone.
+     *
+     * Assertions:
+     *
+     * The move answers one moved, none restored and no duplicate, and the recycle one recycled. Each names the two External
+     * assets it left, by which the page keeps them picked. The asset is in the folder and then in the Trash. Of the External ones
+     * alone each answers none and names the two, and changes no row. The External assets are as they were.
+     *
+     * Edge cases:
+     *
+     * Of the asset of the Library's own alone each names none.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val folder = testApp.service.folder.add("target-folder")
+        val own = testContext.insertAsset()
+        val external = addExternalAssets(addExternalFolder("Archive"), 2)
+        def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+        val before = external.map(stored)
+
+        /** The answer, and apart from the rest of it the External assets it names, which come in any order */
+        def send(method: String, assets: List[Asset], more: (String, ujson.Value)*): (ujson.Value, Set[String]) = {
+          val body = ujson.Obj(Api.Field.ASSET_IDS -> assets.map(_.persistedId))
+          body.value ++= more
+          val response = requests.send(method)(
+            s"$host/api/asset/r/${repo.persistedId}/move",
+            cookies = testContext.cookies,
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(body),
+            check = false
+          )
+          response.statusCode shouldBe 200
+          val answer = ujson.read(response.text()).obj
+          val left = answer.remove("external").get.arr
+          (ujson.Obj.from(answer), left.map(_.str).toSet)
+        }
+        def move(assets: List[Asset]) = send("PUT", assets, Api.Field.FOLDER_ID -> folder.persistedId)
+        def recycle(assets: List[Asset]) = send("DELETE", assets)
+        def moved(count: Int) = ujson.Obj("restored" -> ujson.Arr(), "duplicates" -> ujson.Arr(), "moved" -> count)
+        def recycled(count: Int) = ujson.Obj("recycled" -> count)
+        val left = external.map(_.persistedId).toSet
+
+        val rows = testContext.rowsOf(repo)
+        move(external) shouldBe (moved(0), left)
+        recycle(external) shouldBe (recycled(0), left)
+        testContext.rowsOf(repo) shouldBe rows
+
+        move(own :: external) shouldBe (moved(1), left)
+        stored(own).folderId shouldBe folder.persistedId
+        move(List(own)) shouldBe (moved(1), Set.empty)
+        recycle(own :: external) shouldBe (recycled(1), left)
+        stored(own).isRecycled shouldBe true
+        recycle(List(own)) shouldBe (recycled(0), Set.empty)
+        external.map(stored) shouldBe before
+    }
+  }
+
   test("Restoring another repository's asset, or one that does not exist, is a JSON 404 that restores nothing") {
 
     /**

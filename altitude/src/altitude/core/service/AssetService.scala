@@ -86,10 +86,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def liveWithContent(checksums: Set[String]): List[AssetDao.ContentHolder] =
     if checksums.isEmpty then Nil else txManager.asReadOnly(dao.getContentHolders(checksums))
 
+  /** An External asset is refused, as its name is its file's */
   def rename(assetId: String, newFilename: String): Asset =
     txManager.withTransaction {
       val asset: Asset = getById(assetId)
 
+      if asset.isExternal then throw IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
       if asset.isRecycled then throw IllegalOperationException(s"Cannot rename a recycled asset: [$asset]")
       renamed(assetId, newFilename)
     }
@@ -394,6 +396,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
     txManager.withTransaction {
       dao.getAssetsToMove(assetIds, isRecycled)
+    }
+
+  /** The External assets among these, which a move or a recycle leaves as they are */
+  def getExternalIds(assetIds: Set[String]): Set[String] =
+    txManager.asReadOnly {
+      dao.getExternalIds(assetIds)
     }
 
   def getAssetsToSort(assetIds: Set[String]): List[Asset] =

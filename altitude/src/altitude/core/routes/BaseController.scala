@@ -81,13 +81,14 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    */
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
 
-  /** The shape the client reads to report duplicates, wherever assets leave the trash */
-  def restoreResponse(result: RestoreResult): Response[String] =
-    jsonResponse(
-      ujson.Obj(
-        Api.Field.Asset.RESTORED -> result.restored.toSeq,
-        Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
-      ))
+  /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
+  def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =
+    val answer = ujson.Obj(
+      Api.Field.Asset.RESTORED -> result.restored.toSeq,
+      Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
+    )
+    answer.value ++= more
+    jsonResponse(answer)
 
   /**
    * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
@@ -211,10 +212,13 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
 
   /**
-   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what only
-   * its op has to say (`more`), as a move does of its folder
+   * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what
+   * only its op has to say (`more`), as a move does of its folder
    */
   def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
-    val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
+    val detail = ujson.Obj(
+      Api.Field.Batch.TAKEN -> counts.taken,
+      Api.Field.Batch.DUPLICATES -> counts.duplicates,
+      Api.Field.Batch.EXTERNAL -> counts.external)
     detail.value ++= more
     dialogSuccessResponse(detail)

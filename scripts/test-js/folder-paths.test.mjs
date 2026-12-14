@@ -19,6 +19,8 @@ let reads = []
 let asked = 0
 /** The assets whose rows were written to, once for each write */
 let written = []
+/** The External assets, of which the server moves none */
+let external = []
 
 const elementOf = (id) =>
     (listEl && [...listEl.all()].find((el) => el.id === id)) ?? null
@@ -49,7 +51,13 @@ standInForBrowser({
                     reject: () => reject(new Error("No answer")),
                 })
             }),
-        put: async () => ({ data: { duplicates: [] } }),
+        put: async (_url, { assetIds }) => ({
+            data: {
+                moved: assetIds.filter((id) => !external.includes(id)).length,
+                duplicates: [],
+                external: assetIds.filter((id) => external.includes(id)),
+            },
+        }),
     },
 })
 globalThis.htmx = {
@@ -203,6 +211,7 @@ beforeEach(async () => {
     cells = []
     asked = 0
     written = []
+    external = []
 })
 
 test("A folder's path is the names from the top level down to its own, and the root has none", () => {
@@ -281,6 +290,19 @@ test("A move to the top level empties the row and hides it, and one into a top-l
         name: "Trips",
         hidden: false,
     })
+})
+
+test("An External asset dropped with others, which stays where it is, keeps its folder and its path", async () => {
+    external = ["X"]
+    cells = [cell("A", "root"), cell("X", "2024", "Family", "2024")]
+
+    await MOVES["A drop"](["A", "X"], ["root", "trips"])
+    await answer(TREE)
+    assert.deepEqual(
+        cells.map(({ dataset }) => dataset.folderId),
+        ["trips", "2024"],
+    )
+    assert.deepEqual(paths(), ["Trips", "Family › 2024"])
 })
 
 test("A move that took no asset leaves the cells in their folder", async () => {

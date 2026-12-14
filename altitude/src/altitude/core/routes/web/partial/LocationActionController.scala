@@ -227,7 +227,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => WholeSearchAdds.addToLocationForm(search.counted, json, errors),
+      errors => WholeSearchAdds.addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
       target
     ) {
       validate(json, required = List(target), uuid = List(target))

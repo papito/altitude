@@ -1377,13 +1377,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * The folder "Archive" of the Library's own, with an asset, is deleted, and an External folder "Archive" is then added. An
-     * asset of the External folder is put in the Trash by its row alone, with the folder it is in.
+     * The folder "Archive" of the Library's own, with an asset, is deleted, and an External folder "Archive" is then added.
+     * Another asset of the Library's own is given a folder of that one by its row alone, where no write puts it, and is put in
+     * the Trash with the folder.
      *
      * Assertions:
      *
-     * Restoring the External folder's asset is refused, in the words of any write to one, and changes no row. Restoring the
-     * Library's own brings its folder back beside the External one, under the first free numbered name.
+     * Restoring the asset in the External folder is refused, in the words of any write to one, and changes no row. Restoring the
+     * first brings its folder back beside the External one, under the first free numbered name.
      */
     val library = testApp.service.library
     val deleted = folders.add("Archive")
@@ -1391,11 +1392,11 @@ import altitude.core.util.Util
     library.deleteFolderById(deleted.persistedId)
     val archive = external(directory())
     val lisbon = mirrored(archive, "Lisbon")
-    val shown = asset(Some(lisbon))
-    testApp.service.asset.setRecycled(Set(shown.persistedId), Some(Util.utcNow))
+    val astray = asset(Some(lisbon))
+    testApp.service.asset.setRecycled(Set(astray.persistedId), Some(Util.utcNow))
     intoTheTrash(lisbon)
 
-    refusesExternal(library.restoreRecycledAssets(Set(shown.persistedId)))
+    refusesExternal(library.restoreRecycledAssets(Set(astray.persistedId)))
 
     library.restoreRecycledAssets(Set(own.persistedId)).restored shouldBe Set(own.persistedId)
     val restored = folders.getById(deleted.persistedId)

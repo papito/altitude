@@ -126,6 +126,17 @@ object SearchQueries:
       Nil,
       sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), None)}) AS m")
 
+  /** The exact count of the matches that are External assets, uncapped */
+  def countExternal(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    val external: AssetRow[Expr] => Expr[Boolean] =
+      asset => Expr[Boolean](implicit ctx => sql"${asset.externalFolderId} IS NOT NULL")
+    statement(
+      engine,
+      query,
+      repositoryId,
+      Nil,
+      sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(external))}) AS m")
+
   /** The count of the matches up to one past the query's cap, which means more than the cap; no more rows are read */
   def cappedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(

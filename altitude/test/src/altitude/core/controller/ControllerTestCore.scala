@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ TestContext, TestFocus }
+import altitude.test.{ IntegrationTestUtil, TestContext, TestFocus }
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -14,6 +14,8 @@ import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
 import org.scalatest.matchers.should.Matchers.shouldBe
 import org.slf4j.LoggerFactory
@@ -149,6 +151,16 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     RequestContext.account.withValue(Some(owner)) {
       testApp.service.externalFolder.add(ExternalFolderSpec(name, directory.toString))
     }
+  }
+
+  /** As many assets of the External folder, each of a random image in its directory, which goes as the tests end */
+  def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] = {
+    val names = List.fill(count)(s"${UUID.randomUUID}.png")
+    for (name <- names) {
+      val file = Files.write(Path.of(externalFolder.path, name), IntegrationTestUtil.generateRandomImagBytesBgr(30))
+      file.toFile.deleteOnExit()
+    }
+    testContext.importExternal(externalFolder, names*).map(_.left.toOption.get)
   }
 
   /**

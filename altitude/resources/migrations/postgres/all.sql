@@ -285,6 +285,12 @@ CREATE TABLE asset (
   -- The revision of the edited Preview and Display image, carried in their URLs as a cache key; 0 when there are none, so the
   -- original's are shown
   edit_rev INT NOT NULL DEFAULT 0,
+  -- An External asset is sorted as it is imported, so it is never triaged nor in a Sequence, and goes to the trash only as it is
+  -- marked for purging, never to be found or restored there
+  CHECK (
+    external_folder_id IS NULL
+    OR (is_triaged = FALSE AND sequence_id IS NULL AND (is_recycled = FALSE OR is_purged = TRUE))
+  ),
   UNIQUE (id, repository_id),
   -- No delete action: a deleted folder is recycled, and its row goes only once no asset is in it (FolderDao.getSpent)
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)

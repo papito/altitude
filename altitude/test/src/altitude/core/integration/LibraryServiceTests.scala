@@ -898,7 +898,7 @@ import altitude.core.util.Util
       library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.moveMatchingToNewFolder(excluding(BROWSE), None, "Beach", folder.persistedId)._2.moved.size shouldBe 2
-      library.recycleMatching(excluding(BROWSE), None) shouldBe 2
+      library.recycleMatching(excluding(BROWSE), None).taken shouldBe 2
       val trash = excluding(TRASH, sorted)
       library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
 

@@ -129,8 +129,8 @@ import altitude.core.util.TriageSubset
   private def sortedBy(response: requests.Response): Int = {
     response.statusCode shouldBe 200
     val detail = ujson.read(response.headers("app-success-detail").head)
-    // Nothing a sort takes is in the Trash
-    detail("duplicates").num shouldBe 0
+    // Nothing a sort takes is in the Trash, nor an External asset
+    (detail("duplicates").num, detail("external").num) shouldBe (0, 0)
     detail("taken").num.toInt
   }
 

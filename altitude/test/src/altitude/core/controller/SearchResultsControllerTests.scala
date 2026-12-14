@@ -163,6 +163,39 @@ import altitude.core.util.Util
   private def pathReadsDuring(block: => Unit): Int =
     LoggedLine.tracedDuring(block).count(line => line.message.startsWith("SELECT SQL") && line.message.contains("path_of"))
 
+  test("The cell of an External asset says that it is one, on a page scrolled to as on the first, and no other cell does") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two assets of the Library's own and two of an External folder, three cells to a page by
+     * file name.
+     *
+     * Assertions:
+     *
+     * On the two pages the cells with the mark of an External asset (`data-is-external`), by which the page's script leaves them
+     * as they are after a move by its dialog, are those of the two External ones.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    val own = List.fill(2)(testContext.insertAsset())
+    val external = addExternalAssets(addExternalFolder("Archive"), 2)
+
+    withServer(App) {
+      host =>
+        val params = Map("rpp" -> "3", "sort" -> "filename0")
+        val first = htmlSearch(host, repoId, params).text()
+        val scrolledTo = params ++ Map("isContinuousScroll" -> "true", "after" -> cursorOf(first).head)
+        val second = htmlSearch(host, repoId, scrolledTo).text()
+
+        List(first, second).map(cellIds(_).size) shouldBe List(3, 1)
+        for (asset <- own ++ external) withClue(s"$asset: ") {
+          val List(tag) = List(first, second).flatMap(page => s"<div ${cell(asset)}[^>]*>".r.findFirstIn(page)): @unchecked
+          tag.contains("""data-is-external="true"""") shouldBe asset.isExternal
+        }
+    }
+  }
+
   test("A cell has its folder's path, the folders above apart from the folder's own name") {
 
     /**

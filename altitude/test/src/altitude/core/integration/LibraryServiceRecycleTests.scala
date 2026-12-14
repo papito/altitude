@@ -211,7 +211,7 @@ import altitude.core.util.Util
      */
     val search = new NarrowedSearch()
 
-    search.run(testApp.service.library.recycleMatching) shouldBe 3
+    search.run(testApp.service.library.recycleMatching) shouldBe BatchCounts(taken = 3)
 
     inTheTrash(search.matches ++ search.left) shouldBe search.matches
   }
@@ -233,7 +233,7 @@ import altitude.core.util.Util
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
 
     val arrived = whileTheTreeIsHeld(recycled)(
-      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 2): Unit)
+      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 2): Unit)
 
     val all = Set(recycled, other, arrived).map(_.persistedId)
     inTheTrash(all) shouldBe all
@@ -271,7 +271,7 @@ import altitude.core.util.Util
     } shouldBe Set("album_asset", "location_asset")
 
     membershipTablesReadBy {
-      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 1
+      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 1
     } shouldBe Set.empty
 
     inTheTrash(Set(bySearch)) shouldBe Set(bySearch)

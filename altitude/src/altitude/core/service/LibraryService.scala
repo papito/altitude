@@ -224,7 +224,7 @@ class LibraryService(val app: Altitude):
 
     txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", LibraryService.COMPLETION_ATTEMPTS) {
       app.service.externalFolder.requireOpenFor(file)
-      val stored = app.DAO.asset.lockCompleted(Set(assetId)).find(!_.isRecycled).getOrElse(throw FileChangedException())
+      val stored = app.DAO.asset.lockCompleted(Set(assetId)).headOption.getOrElse(throw FileChangedException())
       val refreshed = app.service.asset.setOfFile(fresh)
       app.service.stats.transition(before = List(stored), after = List(stored.copy(sizeBytes = fresh.sizeBytes)))
       dataAsset.detectedFaces.foreach {
@@ -294,6 +294,17 @@ class LibraryService(val app: Altitude):
   def count(query: SearchQuery): Int =
     txManager.asReadOnly {
       app.service.search.count(app.service.search.withResolvedScope(query))
+    }
+
+  /**
+   * What an operation that leaves External assets where they are, a move or a recycle, would take now of everything a search
+   * matches, and how many External ones it would leave, both exact and read from one snapshot, scoped like `count`
+   */
+  def countManaged(query: SearchQuery): BatchCounts =
+    txManager.asReadOnly {
+      val scoped = app.service.search.withResolvedScope(query)
+      val external = app.service.search.countExternal(scoped)
+      BatchCounts(taken = app.service.search.count(scoped) - external, external = external)
     }
 
   /**
@@ -483,12 +494,13 @@ class LibraryService(val app: Altitude):
    * [[sortAssets]] takes an asset out of Triage. A Triaged folder that is given a sorted asset, one out of the Trash included,
    * enters Browse with every folder above it (`FolderService.enterBrowse`); triaged assets alone leave it triaged. An asset moved
    * out of the Trash is restored, taking what recycling it would; as in [[restoreRecycledAssets]], one whose content is live
-   * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). A destination in
-   * the Trash, as a stale folder picker may still offer one, or of an External folder is refused (`IllegalOperationException`,
-   * `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder delete do, so of two restores
-   * or moves of copies of one content the second sees the first's, and a delete of the destination at the same time is seen done.
-   * Answers the destination, read whether or not there is anything to move, the assets it moved and, of the recycled ones, which
-   * it restored and which stayed.
+   * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). An External asset
+   * stays in its folder, which mirrors the directory its file is in, and is named as left; only [[placeExternalAssets]] puts one
+   * elsewhere. A destination in the Trash, as a stale folder picker may still offer one, or of an External folder is refused
+   * (`IllegalOperationException`, `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder
+   * delete do, so of two restores or moves of copies of one content the second sees the first's, and a delete of the destination
+   * at the same time is seen done. Answers the destination, read whether or not there is anything to move, the assets it moved,
+   * of the recycled ones which it restored and which stayed, and the External ones it left.
    *
    * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
    * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
@@ -530,12 +542,14 @@ class LibraryService(val app: Altitude):
       MoveResult(
         destination = destination,
         moved = assetsToMove.map(_.persistedId).toSet,
-        fromTrash = RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet)
+        fromTrash = RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet),
+        external = app.service.asset.getExternalIds(assetIds)
       )
     }
 
     val duplicates = result.fromTrash.duplicates
     if duplicates.nonEmpty then logger.debug(s"Moving assets left ${duplicates.size} in the trash as duplicates")
+    if result.external.nonEmpty then logger.debug(s"Moving assets left ${result.external.size} External ones in their folders")
     result
 
   /**
@@ -551,7 +565,8 @@ class LibraryService(val app: Altitude):
    * [[moveAssetsToFolder]] into a folder added for the move under `parentId`, in one transaction: the folder and the move, or
    * neither. The folder is added as `FolderService.addOrAdopt` adds one: in Triage (`fromTriage`) a Triaged folder; in Browse,
    * under a name a Triaged folder holds there, that folder, adopted; and under a deleted folder's name that one, restored. A name
-   * or a parent the add refuses moves nothing. The folder is added even where there is nothing to move.
+   * or a parent the add refuses moves nothing. The folder is added even where there is nothing to move, but where External assets
+   * are all there is: then the move is refused (`IllegalOperationException`) and no folder is added, adopted or restored.
    *
    * Answers the add and the move. Both have the folder as it was before the assets were moved into it: one added in Triage that a
    * sorted asset then took into Browse, as one sorted since it was picked does, is still marked as a Triaged folder.
@@ -566,6 +581,9 @@ class LibraryService(val app: Altitude):
       // Takes the tree's turn and then the name's, before the move locks the assets' rows (**Lock order**)
       val added = app.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
       val result = moveAssetsToFolder(assetIds, added.row.persistedId, isRecycled)
+      // Takes the folder back too
+      if result.moved.isEmpty && result.external.nonEmpty then
+        throw IllegalOperationException(altitude.core.Const.Msg.Err.NOTHING_TO_MOVE_BUT_EXTERNAL)
       // Worded for a folder adopted or restored too, which `FolderService` logs as such
       logger.info(s"Moved ${result.moved.size} asset(s) to folder [${added.row.name}], added with the move")
       (added, result)
@@ -687,8 +705,9 @@ class LibraryService(val app: Altitude):
 
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
-   * (`AssetRules.requireRecycle`) recycles nothing. Answers the assets it recycled and the album and Location memberships it took
-   * them out of, which only the Undo of a Curation recycling puts back.
+   * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
+   * does ([[removeExternalAssets]]). Answers the assets it recycled, the External ones it left, and the album and Location
+   * memberships it took the first out of, which only the Undo of a Curation recycling puts back.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
     recycle(assetIds) {
@@ -700,8 +719,9 @@ class LibraryService(val app: Altitude):
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
-      logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable")
-      recycleLocked(assetsToRecycle)(membershipsOf)
+      val external = app.service.asset.getExternalIds(assetIds)
+      logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable, ${external.size} External")
+      recycleLocked(assetsToRecycle)(membershipsOf).copy(external = external)
     }
 
   /** Recycles live assets whose rows the caller's transaction has locked, whoever may; `membershipsOf` as in [[recycle]] */
@@ -731,11 +751,11 @@ class LibraryService(val app: Altitude):
     memberships
 
   /**
-   * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled. No Undo
-   * puts them back, so the memberships they leave are not read.
+   * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled and how
+   * many it left. No Undo puts them back, so the memberships they leave are not read.
    */
-  def recycleMatching(query: SearchQuery, description: Option[String]): Int =
-    onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).recycled.size
+  def recycleMatching(query: SearchQuery, description: Option[String]): BatchCounts =
+    onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).counts
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
@@ -836,9 +856,10 @@ class LibraryService(val app: Altitude):
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
       if assets.nonEmpty then
-        app.DAO.asset.setRemoved(assets.map(_.persistedId).toSet, Util.utcNow): Unit
+        val removedIds = assets.map(_.persistedId).toSet
+        app.DAO.asset.setRemoved(removedIds, Util.utcNow): Unit
         app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(assets.filterNot(_.isRecycled).map(_.persistedId).toSet)(_ => Memberships()): Unit
+        leaveEverything(removedIds)(_ => Memberships()): Unit
       app.service.folder.recycleEmptied(externalFolderId)
       after
       assets

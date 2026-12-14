@@ -35,14 +35,22 @@ trait AssetDao extends BaseDao[Asset]:
 
   /*
    * The rows a library operation may change, read and locked in one select: completed assets not marked for purging. An
-   * operation counts its stat changes from these rows and updates exactly them.
+   * operation counts its stat changes from these rows and updates exactly them. A move and a recycle change no External asset,
+   * whose file says where it is and whether it is there. The others need not ask: the schema has no External asset that is
+   * triaged, or in the trash and not marked for purging.
    */
 
-  /** The live assets among the IDs */
+  /** The live assets among the IDs, but the External ones ([[getExternalIds]]) */
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset]
 
-  /** The live and recycled assets among the IDs, or only those `isRecycled` says */
+  /** The live and recycled assets among the IDs, or only those `isRecycled` says, but the External ones ([[getExternalIds]]) */
   def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset]
+
+  /**
+   * The live External assets among the IDs: those that [[getAssetsToMove]] and [[getAssetsToRecycle]] leave. Not locked, as an
+   * asset that is External stays so for as long as it is live
+   */
+  def getExternalIds(assetIds: Set[String]): Set[String]
 
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]

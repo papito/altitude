@@ -134,13 +134,29 @@ import altitude.core.util.TriageSubset
     (taken, duplicates)
   }
 
-  /** The numbers of [[countsOf]], and what a move's success detail says its folder is called, if it does */
+  /**
+   * The numbers of [[countsOf]], and what a move's success detail says its folder is called, if it does. No External asset is
+   * among those of the op, so the detail says that it left none ([[takenAndLeft]])
+   */
   private def movedOf(response: requests.Response): (Int, Int, Option[String]) = {
+    val detail = detailOf(response)
+    detail.keySet - "name" shouldBe Set("taken", "duplicates", "external")
+    detail("external").num shouldBe 0
+    (detail("taken").num.toInt, detail("duplicates").num.toInt, detail.get("name").map(_.str))
+  }
+
+  /** How many assets a submit's success detail says it took, and how many External ones it left where they are */
+  private def takenAndLeft(response: requests.Response): (Int, Int) = {
+    val detail = detailOf(response)
+    detail("duplicates").num shouldBe 0
+    (detail("taken").num.toInt, detail("external").num.toInt)
+  }
+
+  /** The success detail of a submit that was not refused, whose answer is empty beside it */
+  private def detailOf(response: requests.Response): collection.Map[String, ujson.Value] = {
     response.statusCode shouldBe 200
     response.text() shouldBe ""
-    val detail = ujson.read(response.headers("app-success-detail").head).obj
-    detail.keySet - "name" shouldBe Set("taken", "duplicates")
-    (detail("taken").num.toInt, detail("duplicates").num.toInt, detail.get("name").map(_.str))
+    ujson.read(response.headers("app-success-detail").head).obj
   }
 
   /** The Move to folder dialog of picked assets, as it opens with the parameters, its hidden fields holding the IDs picked */
@@ -164,11 +180,9 @@ import altitude.core.util.TriageSubset
    * names of the folders adopted, that one's or none
    */
   private def movedToNew(response: requests.Response): (Int, String, String, List[String]) = {
-    response.statusCode shouldBe 200
-    response.text() shouldBe ""
-    val detail = ujson.read(response.headers("app-success-detail").head).obj
-    detail.keySet shouldBe Set("taken", "duplicates", "name", "newFolder")
-    detail("duplicates").num shouldBe 0
+    val detail = detailOf(response)
+    detail.keySet shouldBe Set("taken", "duplicates", "external", "name", "newFolder")
+    (detail("duplicates").num, detail("external").num) shouldBe (0, 0)
     val newFolder = detail("newFolder").obj
     newFolder.keySet shouldBe Set("id", "adoptedNames")
     (detail("taken").num.toInt, detail("name").str, newFolder("id").str, newFolder("adoptedNames").arr.map(_.str).toList)
@@ -477,6 +491,126 @@ import altitude.core.util.TriageSubset
           radiosIn(shown(dialog.text())) shouldBe listed
           hiddenFieldsOf(dialog.text()) shouldBe search.toList
         }
+    }
+  }
+
+  test("The dialog of a move and of a recycle counts what it takes, and its submit says how many External assets stay") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, a fourth elsewhere, the empty folder
+     * "Summer", and the External folder "Archive" with three assets. A move's dialog, with Summer as its folder and with none,
+     * and a recycle's are asked for over the whole of Browse but an External asset and one of Trips, the Exclusions.
+     *
+     * Assertions:
+     *
+     * Each says that three assets are taken and that the 2 excluded stay, where the results hold five, and its action is of the
+     * three and not of all. Its submit says that it took three, and that it left two External assets. Those are as they were, and
+     * the three are in Summer, and then in the Trash.
+     *
+     * Edge cases:
+     *
+     * Over Archive alone each says that there is nothing to take, with no action, and leaves the results be as it closes, since
+     * they hold what is there; its submit takes none and says that three stay, which changes no row. Any other op counts the
+     * External assets with the rest: an add to an album is of all five.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val archive = addExternalFolder("Archive")
+    val external = addExternalAssets(archive, 3)
+    val excluded = List(external.head, browsed.head)
+    val search = ofBrowse + (Api.Field.EXCEPT_IDS -> excluded.map(_.persistedId).mkString(","))
+    val toSummer = Api.Field.TARGET_ID -> summer.persistedId
+    val before = (external ++ excluded).map(stored)
+    def taken = testApp.service.library.count(
+      new SearchQuery(folderIds = Set(summer.persistedId), params = SearchQuery.repositoryView(withTriaged = false)))
+
+    withServer(App) {
+      host =>
+        def dialog(op: BatchOp, fields: Map[String, String]): String = {
+          val response = dialogOf(host, op.apiValue, fields)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+        val stay = "The 2 you excluded stay as they are."
+
+        plain(dialog(BatchOp.Move, search + toSummer)) shouldBe s"""3 assets move to folder "Summer". $stay Cancel Move 3"""
+        val ownDialog = plain(dialog(BatchOp.Move, search))
+        ownDialog should startWith(s"3 assets of these results move to the folder you choose. $stay")
+        ownDialog should endWith("Cancel Move 3")
+        val recycling = plain(dialog(BatchOp.Recycle, search))
+        recycling should startWith("3 assets go to the Trash.")
+        recycling should endWith(s"$stay Cancel Recycle 3")
+        plain(dialog(BatchOp.AddToAlbum, search)) should startWith("All 5 assets of these results are added")
+
+        takenAndLeft(submit(host, BatchOp.Move, hiddenFieldsOf(dialog(BatchOp.Move, search + toSummer)).toMap)) shouldBe (3, 2)
+        taken shouldBe 3
+        takenAndLeft(submit(host, BatchOp.Recycle, hiddenFieldsOf(dialog(BatchOp.Recycle, search)).toMap)) shouldBe (3, 2)
+        taken shouldBe 0
+        (external ++ excluded).map(stored) shouldBe before
+
+        val rows = testContext.rowsOf(library)
+        val inArchive = ofBrowse + (fields.FOLDER_ID -> archive.folderId)
+        for (
+          (op, fields, nothing) <- List(
+            (BatchOp.Move, inArchive + toSummer, "There is nothing to move."),
+            (BatchOp.Move, inArchive, "There is nothing to move."),
+            (BatchOp.Recycle, inArchive, "There is nothing to recycle.")
+          )
+        ) withClue(s"$op, $fields: ") {
+          val empty = dialog(op, fields)
+          plain(empty) shouldBe nothing
+          empty shouldNot include("<button")
+          searchesAgain(empty) shouldBe false
+          if (op == BatchOp.Recycle || fields.contains(Api.Field.TARGET_ID))
+            takenAndLeft(submit(host, op, fields)) shouldBe (0, 3)
+        }
+        testContext.rowsOf(library) shouldBe rows
+    }
+  }
+
+  test("A move of picked assets leaves the External ones and says how many, and makes no folder for them alone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse, the empty folder "Summer", and the
+     * External folder "Archive" with two assets. The submit of the Move to folder dialog names the two External ones alone, and
+     * then with one of Trips: with Summer for the folder, and with a new folder in it.
+     *
+     * Assertions:
+     *
+     * Into Summer the first moves nothing and the second the one, and both say that two External assets stay. A new folder for
+     * the two alone is refused as a conflict, in plain text that says there is nothing to move, and no folder is made. With the
+     * one of Trips among them it is made, and the answer counts the two.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val fixture = new Trips
+    import fixture.*
+    val external = addExternalAssets(addExternalFolder("Archive"), 2)
+    val before = external.map(stored)
+
+    withServer(App) {
+      host =>
+        val toSummer = Map(Api.Field.TARGET_ID -> summer.persistedId)
+        val inSummer = toNew("Lisbon", summer.persistedId)
+        def move(target: Map[String, String], assets: Asset*): requests.Response =
+          submit(host, BatchOp.Move, pickedForm(host, ofBrowse, assets.toList) ++ target)
+
+        val rows = testContext.rowsOf(library)
+        takenAndLeft(move(toSummer, external*)) shouldBe (0, 2)
+        refused(move(inSummer, external*), 409) shouldBe Const.Msg.Err.NOTHING_TO_MOVE_BUT_EXTERNAL
+        testContext.rowsOf(library) shouldBe rows
+
+        takenAndLeft(move(toSummer, browsed.head :: external*)) shouldBe (1, 2)
+        stored(browsed.head).folderId shouldBe summer.persistedId
+        takenAndLeft(move(inSummer, browsed.last :: external*)) shouldBe (1, 2)
+        testApp.service.folder.getById(stored(browsed.last).folderId).name shouldBe "Lisbon"
+        external.map(stored) shouldBe before
     }
   }
 

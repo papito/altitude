@@ -576,6 +576,12 @@ class SearchService(val app: Altitude):
     logger.trace(s"Counted $count matching assets in ${System.currentTimeMillis - started}ms")
     count
 
+  /** How many of the search's matches are External assets, exactly */
+  def countExternal(query: SearchQuery): Int =
+    txManager.asReadOnly {
+      searchDao.countExternal(query)
+    }
+
   /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
   def triageSummary(query: SearchQuery): TriageSummary =
     val started = System.currentTimeMillis

@@ -50,6 +50,9 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
     case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation => view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
+  /** Whether the op leaves the External assets of what it acts on where they are, so that its dialog counts them apart */
+  def leavesExternal: Boolean = this == Move || this == Recycle
+
 object BatchOp:
 
   /**
@@ -66,5 +69,8 @@ object BatchOp:
 
   def fromApiValue(value: String): Option[BatchOp] = BatchOp.values.find(_.apiValue == value)
 
-  /** How many assets an op takes, as the label of its dialog's action says it after the verb: "1", or "all 1234" */
-  def allOf(count: Int): String = if count == 1 then "1" else s"all $count"
+  /**
+   * How many assets an op takes, as the label of its dialog's action says it after the verb: "1", or "all 1234". Where it leaves
+   * `external` ones beside them ([[BatchOp.leavesExternal]]) it is not of all, so that is "1234" alone.
+   */
+  def allOf(count: Int, external: Int): String = if count == 1 || external > 0 then count.toString else s"all $count"

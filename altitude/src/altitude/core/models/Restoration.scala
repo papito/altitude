@@ -10,10 +10,18 @@ case class Memberships(albums: Map[String, Set[String]] = Map.empty, locations: 
   def isEmpty: Boolean = albums.isEmpty && locations.isEmpty
 
 /**
- * What a recycle did: the assets it put in the trash, the memberships it took them out of, and when it ran, as the UTC wall clock
- * of the `recycled_at` it stamped them with (none when it recycled nothing)
+ * What a recycle did: the assets it put in the trash, the memberships it took them out of, when it ran, as the UTC wall clock of
+ * the `recycled_at` it stamped them with (none when it recycled nothing), and the `external` ones it left, as no External asset
+ * is recycled
  */
-case class RecycleResult(recycled: Set[String], memberships: Memberships, recycledAt: Option[LocalDateTime])
+case class RecycleResult(
+    recycled: Set[String],
+    memberships: Memberships,
+    recycledAt: Option[LocalDateTime],
+    external: Set[String] = Set.empty):
+
+  /** The numbers alone, as a Batch op answers them */
+  def counts: BatchCounts = BatchCounts(taken = recycled.size, external = external.size)
 
 /**
  * What the Undo of a Curation outcome puts back, as the resolve or the recycling that made it answered: the frames it recycled,

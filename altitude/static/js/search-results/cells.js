@@ -33,6 +33,11 @@ export function loadedAssetIds() {
     ]
 }
 
+/** Whether the asset is an External one, as each of its cells says (`htmx/result_cell`): with none in the grid it is not told */
+export function isExternalAsset(assetId) {
+    return cellsOf(assetId).some((cellEl) => cellEl.dataset.isExternal)
+}
+
 /** The cell's thumbnail box, or null with no cell */
 export function thumbnailOf(cellEl) {
     return (

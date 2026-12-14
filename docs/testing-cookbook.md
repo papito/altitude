@@ -427,6 +427,7 @@ withServer(App) {
 * `addExternalFolder(name)` adds an External folder to the Library, on an empty directory made for it, whatever account the
   test acts as: its owner is an Admin. A folder below its top one is
   `folder.ensurePath(added.folderId, Seq("2026"), added.id)`, as a scan makes it.
+* `addExternalAssets(added, count)` puts random images in that directory and answers the External assets they become.
 * `FolderControllerTests` is a short example to copy.
 
 ## Settings
@@ -539,6 +540,10 @@ PostgreSQL's (each test `assume`s it); its suite is the one whose service locks 
 - `assetsOutOfIdOrder()` imports assets until two are in the table's physical order against both their ID order and their
   checksum order, so a sequential scan reaches them in the opposite order of any index the planner may read them by. Each
   writer then forces its read with `SET LOCAL enable_<scan> = off`.
+- To put two rows that are there already in an order of the table's, write the one that is to be first, then the other until
+  it comes after it, all in one transaction (`closedOutOfIdOrder` in `ImportServiceTests`). A write takes a free place
+  before the first row if there is one, and no place left in a transaction is free again before it ends, so they run out.
+  With a transaction for each write two rows can change places in the wrong order for good, and the test fails now and then.
 - `backendsWaitingOn(holderPid)` counts the backends waiting on a lock the holder's backend holds, for work on threads the
   test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
   test's leftovers can include. A holder records its PID with `backendPid()`.
