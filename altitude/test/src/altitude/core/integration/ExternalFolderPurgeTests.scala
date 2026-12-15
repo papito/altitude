@@ -337,7 +337,8 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with six images, whose first is deleted and removed by two scans, and 50 days pass. The Setting is then
-     * raised to 60 days and to 365, and the daily job runs after each; then it is lowered back to 30, and the job runs again.
+     * raised to 60 days and to 365, and the daily job runs after each; then it is lowered back to 30, and the job runs again. The
+     * External folder history is kept forever meanwhile, as a window may not be longer than the history.
      *
      * Assertions:
      *
@@ -346,11 +347,13 @@ import altitude.core.util.Sha256
     val (_, archive, gone, _) = withRemoved()
     letDaysPass(50)
 
-    for ((days, isEnded) <- List("60" -> false, "365" -> false, "30" -> true)) withClue(s"$days days: ") {
-      withSetting(Settings.EXTERNAL_FOLDER_RECOVERY_DAYS, days) {
-        val lines = LoggedLine.during(externalFolders.endRecoveryWindows()).map(_.message)
-        lines.contains(purging(archive, 1)) shouldBe isEnded
-        if (!isEnded) keptOf(gone.persistedId).isRecoverable shouldBe true
+    withSetting(Settings.EXTERNAL_FOLDER_HISTORY_DAYS, "0") {
+      for ((days, isEnded) <- List("60" -> false, "365" -> false, "30" -> true)) withClue(s"$days days: ") {
+        withSetting(Settings.EXTERNAL_FOLDER_RECOVERY_DAYS, days) {
+          val lines = LoggedLine.during(externalFolders.endRecoveryWindows()).map(_.message)
+          lines.contains(purging(archive, 1)) shouldBe isEnded
+          if (!isEnded) keptOf(gone.persistedId).isRecoverable shouldBe true
+        }
       }
     }
     purged(gone)

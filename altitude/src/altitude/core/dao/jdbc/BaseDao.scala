@@ -350,6 +350,27 @@ abstract class BaseDao[Model <: BaseModel]:
 
   protected def idSet(ids: Set[String]): Any
 
+  /**
+   * A FROM item of rows held in memory, bound as one parameter ([[jsonRowsBind]]): a JSON array of objects, each a row of the
+   * `columns`, those among `json` read as JSON and the others as text. A key that an object lacks, or has as null, is NULL. A
+   * column of a row is read as [[jsonRowColumn]] has it. So an insert of rows from memory is one statement however many they are,
+   * and neither grows with them nor meets the engine's parameter limit, as [[idSet]] binds a set. `jsonb_to_recordset` on
+   * PostgreSQL, `json_each` on SQLite.
+   */
+  protected def jsonRows(alias: String, columns: List[String], json: Set[String]): String
+
+  /** The column of a row of [[jsonRows]] named `alias` */
+  protected def jsonRowColumn(alias: String, column: String): String
+
+  /** The one bind value of [[jsonRows]] */
+  final protected def jsonRowsBind(rows: Iterable[ujson.Obj]): String = ujson.write(ujson.Arr.from(rows))
+
+  /**
+   * A new ID for each row that an `INSERT … SELECT` writes, of the form of `BaseDao.genId`, where the rows come from the database
+   * and the code has none to give them
+   */
+  protected def newId: String
+
   def add(modelIn: Model): Model = throw NotImplementedError("add method must be implemented")
 
   def getJsonFromColumn(column: AnyRef): ujson.Obj =

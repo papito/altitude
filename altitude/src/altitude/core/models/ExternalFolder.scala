@@ -444,6 +444,17 @@ enum PurgeNowTarget:
    */
   case Deleted(externalFolderId: String)
 
+  /**
+   * What an entry of the External folder's history keeps recoverable: the Recoverable assets of its files, as the entry shows
+   * them (`ExternalHistoryFate.isRecoverable`), which a later entry did not bring back, remove or purge since. The entry of a
+   * deletion stands for the deleted External folder ([[Deleted]]) while that deletion stands.
+   */
+  case Entry(externalFolderId: String, entryId: String)
+
+object PurgeNowTarget:
+  /** A target as what Purge now takes: the assets, or the deleted External folder, that an [[Entry]] stands for */
+  type Resolved = Assets | Deleted
+
 /**
  * What Purge now of a target would purge, as its confirmation shows it before an Admin confirms: what people made of the
  * Recoverable assets (`work`, whose `assets` is how many they are), until when the last of them can come back (none for none),

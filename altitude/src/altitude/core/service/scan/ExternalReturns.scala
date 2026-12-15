@@ -9,8 +9,12 @@ import altitude.core.dao.AssetDao
 import altitude.core.dao.ExternalFileDao.Recoverable
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetWithData
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryReason
 import altitude.core.service.ExternalOriginals.sourceOf
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.ExternalHistory.Listed
+import altitude.core.service.scan.ExternalHistory.why
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.NameKey
 
@@ -37,6 +41,12 @@ object ExternalReturns:
      * is none's: the IDs of those assets, sorted
      */
     case Several(assetIds: List[String])
+
+  /**
+   * The reasons that the scan's entry of the External folder history gives the files that Recoverable assets came back with: the
+   * names of the [[Match]] cases they were told by, as the return writes them. Any other file of the entry brought none back
+   */
+  val CAME_BACK: Set[String] = Set("ByContent", "ByPicture")
 
   /** What came of a file that a Recoverable asset may have come back with ([[ExternalReturns.take]]) */
   enum Outcome:
@@ -69,6 +79,13 @@ object ExternalReturns:
 
     /** The asset is no Recoverable asset any more, as the scan's look took it for: purged, or come back with another file */
     case NoLongerRecoverable(assetId: String)
+
+    /** The asset that the file was taken for, none where it was taken for several */
+    def takenFor: Option[String] = this match
+      case Several(_) => None
+      case ContentTaken(assetId, _, _) => Some(assetId)
+      case ImportedMeanwhile(assetId, _) => Some(assetId)
+      case NoLongerRecoverable(assetId) => Some(assetId)
 
   /**
    * The Recoverable assets of an External folder, as one scan looks among them for the files that it reads ([[find]]). They are
@@ -133,7 +150,7 @@ object ExternalReturns:
  * burst may have it; one that was renamed and rewritten both; and one in another External folder, as a scan looks among the
  * Recoverable assets of its own alone, and no index finds those of a Library by their content.
  */
-class ExternalReturns(app: Altitude):
+class ExternalReturns(app: Altitude, history: ExternalHistory):
   import ExternalReturns.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -149,14 +166,34 @@ class ExternalReturns(app: Altitude):
    * It is refused, as a completion is, where the file is not as the walk found it any more (`FileChangedException`), and where
    * the External folder was paused, removed or led to another directory meanwhile (`ExternalFolderClosedException`). The asset
    * then stays as it is, and the file is for a later scan.
+   *
+   * The returns of the scan are one entry of the External folder history, which the first of them opens ([[recordOf]]): each file
+   * that an asset came back with is added in the transaction of its return, with how it was told, and each that brought none back
+   * in a transaction of its own, with why.
    */
   def take(run: ExternalRun, file: Found, described: AssetWithData, found: Match): Outcome =
     val outcome = found match
       case Match.Several(assetIds) => Outcome.NotReturned(Why.Several(assetIds))
-      case Match.ByContent(asset) => returned(run, file, described, asset, newContent = None)
-      case Match.ByPicture(asset) => returned(run, file, described, asset, Some(described.asset.checksum))
+      case Match.ByContent(asset) => returned(run, file, described, found, asset, newContent = None)
+      case Match.ByPicture(asset) => returned(run, file, described, found, asset, Some(described.asset.checksum))
+    outcome match
+      case Outcome.NotReturned(notBack) => txManager.withTransaction(recordOf(run, file, notBack.takenFor, why(notBack)))
+      case Outcome.Returned(_, _) =>
     told(run, file, outcome)
     outcome
+
+  /**
+   * Adds the file to the scan's entry of the External folder history, in the caller's transaction, or opens the entry with it
+   * where the scan has none yet: the entry is the scan's once that commits, so a return that rolls back leaves the next one to
+   * open it. The scan takes one file at a time, so no two open one.
+   */
+  private def recordOf(run: ExternalRun, file: Found, assetId: Option[String], reason: Option[ExternalHistoryReason]): Unit =
+    val listed = List(Listed(file.relPath, assetId, reason))
+    run.returnsEntry.get match
+      case Some(entryId) => history.addTo(entryId, listed)
+      case None =>
+        val entryId = history.record(run.read.id, ExternalHistoryKind.Returned, None, files = listed)
+        txManager.afterCommit(run.returnsEntry.set(Some(entryId)))
 
   /**
    * Says how many assets came back with the files of the scan, and with how many files that may be theirs some stay Recoverable
@@ -185,6 +222,7 @@ class ExternalReturns(app: Altitude):
       run: ExternalRun,
       file: Found,
       described: AssetWithData,
+      by: Match,
       found: Recoverable,
       newContent: Option[String]): Outcome =
     val assetId = found.assetId
@@ -205,6 +243,7 @@ class ExternalReturns(app: Altitude):
               case Nil =>
                 val back = app.service.library.returnExternalAsset(asset, run.externalFolder, file.relPath, mirrored)
                 app.service.externalFolder.linkReturned(source, back, newContent)
+                recordOf(run, file, Some(assetId), Some(ExternalHistoryReason(by.productPrefix)))
                 Outcome.Returned(assetId, isByPicture = newContent.isDefined)
       }
     catch

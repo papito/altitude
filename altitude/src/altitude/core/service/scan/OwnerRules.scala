@@ -19,11 +19,17 @@ object OwnerRules:
  * The rules of the owner of a scanned directory, the account whose the assets of its scans are, which must be an active Admin: a
  * directory is paused when its owner is deactivated or demoted, passes to the Admin who deletes its owner, and is taken over by
  * the Admin who resumes it. `dao` holds one kind of them, and `named` is what the log calls one, its plural made with an "s".
+ * `pausedForOwner` is told of a scan's pause of one for its owner ([[pauseFor]]), in its transaction: the directory's ID, the
+ * owner as the account is then, and the reason.
  *
  * An account write locks the accounts first and then the rows they own, so whatever writes such a row with a reference to an
  * account share-locks the account before the row (**Lock order** in `docs/concurrency.md`).
  */
-class OwnerRules(app: Altitude, dao: AdminOwnedDao, named: String):
+class OwnerRules(
+    app: Altitude,
+    dao: AdminOwnedDao,
+    named: String,
+    pausedForOwner: (String, User, String) => Unit = (_, _, _) => ()):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
 
@@ -56,14 +62,16 @@ class OwnerRules(app: Altitude, dao: AdminOwnedDao, named: String):
    * or waits for the pause. None, pausing nothing, when the owner may own it again (reactivated, promoted), or when it is no
    * longer theirs or unpaused, as the scan read it: an Admin who edited or resumed it since owns it now, or one paused it.
    */
-  def pauseFor(id: String, ownerId: String): Option[String] =
+  def pauseFor(id: String, owner: User): Option[String] =
     txManager.withTransaction {
-      val now = app.DAO.user.shareLock(ownerId)
+      val now = app.DAO.user.shareLock(owner.persistedId)
       if now.exists(OwnerRules.mayOwn) then None
       else
         val R = Const.ScannedDirectory
         val reason = if now.exists(_.isActive) then R.OWNER_DEMOTED else R.OWNER_DEACTIVATED
-        Option.when(dao.pauseForOwner(id, ownerId, reason) > 0)(reason)
+        val isPaused = dao.pauseForOwner(id, owner.persistedId, reason) > 0
+        if isPaused then pausedForOwner(id, now.getOrElse(owner), reason)
+        Option.when(isPaused)(reason)
     }
 
   /** Pauses every one the account owns, in every Library, in the transaction that deactivates or demotes it */

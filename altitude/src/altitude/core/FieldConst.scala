@@ -280,6 +280,23 @@ object FieldConst:
     val FACE_ID = "face_id"
     val GIVEN_FACE_ID = "given_face_id"
 
+  object ExternalHistory:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val NAME = "name"
+    val PATH = "path"
+    val KIND = "kind"
+    val ACTOR = "actor"
+    val REASON = "reason"
+    val PARAMS = "params"
+    val ASSETS = "assets"
+
+  object ExternalHistoryFile:
+    val ENTRY_ID = "entry_id"
+    val REL_PATH = "rel_path"
+    val ASSET_ID = "asset_id"
+    val REASON = "reason"
+    val PARAMS = "params"
+
   object Location:
     val CATEGORY_ID = "category_id"
     val KIND = "kind"

@@ -329,7 +329,7 @@ import altitude.core.util.Util
 
     // The one road of an External asset out of the Library: a user's recycle leaves it
     library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
-    library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(()) shouldBe 1
+    library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(_ => ()) shouldBe 1
     val recoverable = "SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE"
     testApp.txManager.asReadOnly(query(recoverable, photo.persistedId)) should have size 1
 

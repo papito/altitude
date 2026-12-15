@@ -33,6 +33,23 @@ object Losses:
     case Hold(upTo: LocalDateTime)
 
   /**
+   * Why a file stays on a Removal hold though an Admin asked for the removal of what it holds ([[Losses.whyKept]]), with the
+   * words that tell the Admin so, which name the file that may be it or the directory that may have it by its path, shortened
+   */
+  enum Kept(val message: String):
+    /** It cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now */
+    case Untold extends Kept(Const.ExternalFolder.KEPT_UNTOLD)
+
+    /** Its content is in the directory, at `relPath`, and its asset cannot go there */
+    case Found(relPath: String) extends Kept(Const.ExternalFolder.KEPT_FOUND.format(DirectoryWalk.shortened(relPath)))
+
+    /** The file at `relPath` may be it, and was not read yet */
+    case Unread(relPath: String) extends Kept(Const.ExternalFolder.KEPT_UNREAD.format(DirectoryWalk.shortened(relPath)))
+
+    /** It may have been moved into the directory at `relPath`, which cannot be read */
+    case Closed(relPath: String) extends Kept(Const.ExternalFolder.KEPT_CLOSED.format(DirectoryWalk.shortened(relPath)))
+
+  /**
    * Whether so many files are lost at once that they may not have been deleted, and by which rule: as many as the limit, or more
    * than half of those there were, of all the files or of the originals alone, where `memory` is all that is remembered. None
    * where they are not. The ones that are `gone` count with those that the scans of the last day removed unasked
@@ -409,22 +426,21 @@ class Losses(
    * as it is. After that no scan is going to tell, and the Admin has. A file that has its content is it, for however long the
    * asset cannot go there.
    */
-  def whyKept(file: ExternalFile): Option[String] =
-    val R = Const.ExternalFolder
+  def whyKept(file: ExternalFile): Option[Kept] =
     def isYoung(foundAt: Option[LocalDateTime]) = !isSince(foundAt, DOUBT_LASTS)
-    if !walked.isGone(file.relPath) then Some(R.KEPT_UNTOLD)
+    if !walked.isGone(file.relPath) then Some(Kept.Untold)
     else
       foundIn(file).headOption
-        .map(one => R.KEPT_FOUND.format(DirectoryWalk.shortened(one.relPath)))
+        .map(one => Kept.Found(one.relPath))
         .orElse(doubles(file)
           .collectFirst {
             case (relPath, remembered) if unreadAt.get(relPath).exists(_.isToBeRead) || isYoung(remembered.flatMap(_.foundAt)) =>
               relPath
           }
-          .map(relPath => R.KEPT_UNREAD.format(DirectoryWalk.shortened(relPath))))
+          .map(Kept.Unread(_)))
         .orElse(closedSince(file)
           .filter(directory => isYoung(Some(directory.foundAt)))
-          .map(directory => R.KEPT_CLOSED.format(DirectoryWalk.shortened(directory.relPath))))
+          .map(directory => Kept.Closed(directory.relPath)))
 
   /**
    * Why the Recovery window of a Recoverable asset is not to end, though it has by the clock and a scan has walked the directory

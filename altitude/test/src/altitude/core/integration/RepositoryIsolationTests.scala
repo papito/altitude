@@ -53,7 +53,8 @@ import altitude.core.util.Util
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an imported image with a saved Edit, and a stat of its own. The context is the first repository again when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, and a stat of its own. The
+   * context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -75,6 +76,7 @@ import altitude.core.util.Util
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
     val (externalFolder, externalFile) = unscannedExternalFolder("their archive")
     recoverableAsset(second, externalFolder, album, location, person, face)
+    val entry = historyEntry(externalFolder)
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     // Imported, as an Edit reads the original's orientation
     val edited = testContext.persistAsset(repository = Some(second))
@@ -148,6 +150,11 @@ import altitude.core.util.Util
         FieldConst.ExternalFile.REL_PATH -> "changed",
         Some(FieldConst.ExternalFile.ATTEMPTS)
       ),
+      ScopedRow(
+        "external_history",
+        testApp.DAO.externalHistory,
+        FieldConst.ID -> entry.persistedId,
+        FieldConst.ExternalHistory.NAME -> "changed"),
       ScopedRow("stats", testApp.DAO.stats, FieldConst.Stat.DIMENSION -> isolationDimension, FieldConst.Stat.DIM_VAL -> 7L),
       ScopedRow(
         "asset_edit",
@@ -262,6 +269,20 @@ import altitude.core.util.Util
     }
     asset
   }
+
+  /** An entry of the External folder's history, in the context repository, with a file of it, written through the DAO */
+  private def historyEntry(externalFolder: ExternalFolder): ExternalHistoryEntry =
+    testApp.txManager.withTransaction {
+      val entry = testApp.DAO.externalHistory.add(
+        ExternalHistoryEntry(
+          externalFolderId = externalFolder.persistedId,
+          name = "archive",
+          path = externalFolder.path,
+          kind = ExternalHistoryKind.Removed))
+      testApp.DAO.externalHistory.addFiles(
+        Seq(ExternalHistoryFile(entryId = entry.persistedId, relPath = "gone.jpg", assetId = Some(BaseDao.genId))))
+      entry
+    }
 
   /** The second repository's External folder, read in it */
   private def externalFolderOf(repos: TwoRepositories): ExternalFolder =
@@ -1003,7 +1024,7 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * and a saved Edit of the asset. Its IDs by table.
+   * an entry of its history with a file ([[historyEntry]]), and a saved Edit of the asset. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1023,6 +1044,7 @@ import altitude.core.util.Util
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
     val (externalFolder, externalFile) = unscannedExternalFolder("my archive")
     recoverableAsset(repos.first, externalFolder, album, location, person, face)
+    val entry = historyEntry(externalFolder)
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
@@ -1040,7 +1062,8 @@ import altitude.core.util.Util
       "import_watch_folder" -> watchFolder.persistedId,
       "watch_folder_file" -> watchFolderFile.persistedId,
       "external_folder" -> externalFolder.persistedId,
-      "external_file" -> externalFile.persistedId
+      "external_file" -> externalFile.persistedId,
+      "external_history" -> entry.persistedId
     )
   }
 
@@ -1060,8 +1083,9 @@ import altitude.core.util.Util
      * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
      * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
      * asset, and of a Recoverable asset what it keeps: where its file was by its asset and its External folder, a membership's
-     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. Every row of
-     * both repositories is as it was.
+     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A file of the
+     * External folder history, whose rows are written once, is refused as it is written into the second repository's entry. Every
+     * row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1125,6 +1149,13 @@ import altitude.core.util.Util
     foreignKey("UPDATE recoverable_cover SET person_id = ? WHERE repository_id = ?", idOf(repos, "person"), first)
     for (column <- List("face_id", "given_face_id"))
       foreignKey(s"UPDATE recoverable_cover SET $column = ? WHERE repository_id = ?", idOf(repos, "face"), first)
+    foreignKey(
+      "INSERT INTO external_history_file (id, repository_id, entry_id, rel_path) VALUES (?, ?, ?, ?)",
+      BaseDao.genId,
+      first,
+      idOf(repos, "external_history"),
+      "mine.jpg"
+    )
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -1141,16 +1172,34 @@ import altitude.core.util.Util
      *
      * A hand-written update that clears the repository of the table's rows is refused by a NOT NULL violation, for every scoped
      * table, and every row is as it was.
+     *
+     * Edge cases:
+     *
+     * The tables of the External folder history refuse every update, so a row of each with no repository is refused as it is
+     * written instead.
      */
     val repos = twoRepositories()
-    rowsInFirst(repos)
+    val mine = rowsInFirst(repos)
     val first = repos.first.persistedId
     val before = testContext.rowsOf(repos.first)
+    // Each statement with its values
+    val written: Map[String, (String, List[Any])] = Map(
+      "external_history" -> (
+        "INSERT INTO external_history (id, repository_id, external_folder_id, name, path, kind) VALUES (?, NULL, ?, ?, ?, ?)",
+        List(BaseDao.genId, idOf(repos, "external_folder"), "archive", "/archive", ExternalHistoryKind.Deleted.dbValue)
+      ),
+      "external_history_file" -> (
+        "INSERT INTO external_history_file (id, repository_id, entry_id, rel_path) VALUES (?, NULL, ?, ?)",
+        List(BaseDao.genId, mine("external_history"), "mine.jpg")
+      )
+    )
 
     TestContext.SCOPED_TABLES.foreach {
       table =>
         withClue(s"$table: ") {
-          refusedAs(Violation.NotNull)(s"UPDATE $table SET repository_id = NULL WHERE repository_id = ?", first)
+          val (sql, values) =
+            written.getOrElse(table, (s"UPDATE $table SET repository_id = NULL WHERE repository_id = ?", List(first)))
+          refusedAs(Violation.NotNull)(sql, values*)
         }
     }
 

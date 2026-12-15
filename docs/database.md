@@ -20,9 +20,9 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 - **Never call a method that writes inside `asReadOnly`.** It joins the read, which refuses the write on both engines.
 - **Bind a set that can grow with `$inIdSet` and `idSet`**, never an `IN (?, …)` built per element: PostgreSQL's
   driver refuses more than 65,535 parameters, and a folder or the Trash can hold more assets than that.
-- **Give a new table `updated_at` and its trigger on both engines**, and add a new column of `asset` that a person
-  changes to the list its trigger names. No test notices a missing trigger. **A new table or column** has the rest of
-  what it needs.
+- **Give a new table `updated_at` and its trigger on both engines**, or the trigger that refuses an update where its
+  rows are never written again, and add a new column of `asset` that a person changes to the list its trigger names.
+  No test notices a missing trigger. **A new table or column** has the rest of what it needs.
 - **Read an ID that a request names through the scoped `getById`, in the write's transaction**, before storing it as a
   reference, and check a Permission only over rows read so. A foreign ID is then a 404 that names nothing, never a 403.
 - **Turn 0 changed rows into a `NotFoundException`.** `BaseService`'s writes by ID do. A service that calls a DAO write
@@ -51,6 +51,8 @@ the members of `BaseDao` that differ by engine, so one hand-written statement in
 | A vector | `vectorPlaceholder`, `vectorBind`, `getVectorField` | A pgvector literal or a BLOB |
 | An instant, a wall-clock time, a day | `nativeUtcTimestamp`, `nativeLocalDateTime`, `nativeLocalDate`; `getDateTimeField` to read | SQLite compares stored text, which orders as the times do in one form only |
 | A row lock or a turn | `forUpdate`, `forNoKeyUpdate`, `forKeyShare`, `advisoryLock(key)` | Empty on SQLite, whose one write connection serializes the writers |
+| Rows from memory in one statement, however many | `FROM ${jsonRows(alias, columns, json)}`, each column read as `jsonRowColumn(alias, column)`, with `jsonRowsBind(rows)` (`ExternalHistoryDao.addFiles`) | One parameter, a JSON array of an object for each row, where a multi-row `VALUES` binds one for each value |
+| A new ID for each row that an `INSERT … SELECT` writes | `newId` | `BaseDao.genId` gives one ID for the statement |
 
 - The generic path takes sets too: a `Query.IN` of strings binds as one parameter, so `getByIds` and `updateByQuery`
   take any number of IDs. A `Query.IN` of other values binds one parameter each, for small sets alone.
@@ -182,6 +184,9 @@ Both files change together. A new table needs:
 1. `created_at` and `updated_at`. On PostgreSQL `INHERITS (_core)` gives both; a table without `created_at` declares
    `updated_at` itself. No statement of the app writes `updated_at`.
 2. The trigger `<table>_updated_at`, right after the `CREATE TABLE`, on both engines: PostgreSQL does not inherit one.
+   An append-only table, whose rows are written once and never again (the External folder history's), declares
+   `created_at` alone and has `<table>_append_only` instead, which refuses any update of a row (`refuse_update()` on
+   PostgreSQL). A test writes such a row as of the time it needs, as it cannot age it.
 3. A row class in `dao/sql/tables/`, in the list that `RowColumnTests` renders. Its fields are named as the columns, and
    are an `Option` where the column is nullable, and for `created_at`.
 4. For a Library's table, the guards above, each new reference in the test of `RepositoryIsolationTests` that has the

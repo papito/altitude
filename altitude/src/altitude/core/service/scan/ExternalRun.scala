@@ -5,6 +5,7 @@ import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -82,6 +83,12 @@ class ExternalRun(
 
   /** With how many files that the scan read, which may be theirs, some of them did not come back and stay as they are */
   val notReturned: AtomicInteger = AtomicInteger(0)
+
+  /**
+   * The entry of the External folder history that the returns of the scan go into, once the first of them, or the first file that
+   * brought none back, has committed it ([[ExternalReturns.take]])
+   */
+  val returnsEntry: AtomicReference[Option[String]] = AtomicReference(None)
 
   lazy val foundAt: Map[String, Found] = walked.files.map(file => file.relPath -> file).toMap
 

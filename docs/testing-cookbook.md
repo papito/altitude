@@ -553,8 +553,9 @@ whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedI
 ### A database write that fails
 
 `refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, or the `INSERT` of a
-row by its `asset_id` (a membership), and answers the cleanup that lifts it. Use one at a time, as its trigger has one
-name:
+row by its `asset_id` (a membership), or by another column given as `key` (`refuse("INSERT", "external_history",
+externalFolderId, key = "external_folder_id")` fails every entry of the External folder history of one External folder,
+and so the change it records), and answers the cleanup that lifts it. Use one at a time, as its trigger has one name:
 
 ```scala
 val allowDeleting = refuse("DELETE", "import", expired.persistedId)

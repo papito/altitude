@@ -306,6 +306,12 @@ class Altitude(
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
+    val externalHistory: dao.ExternalHistoryDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalHistoryDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalHistoryDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
     val setting: dao.SettingDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
@@ -380,13 +386,14 @@ class Altitude(
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // The prune of the Import history, then the sweep of spent folders, so no folder's path is written onto an Import about to go,
-  // then the end of the Recovery windows that have ended. All also run at startup, the last once the first scans have ended. Each
-  // logs a failure rather than throwing: a scheduled task that throws is not run again
+  // The prunes of the Import history and of the External folder history, then the sweep of spent folders, so no folder's path is
+  // written onto an Import about to go, then the end of the Recovery windows that have ended. All also run at startup, the last
+  // once the first scans have ended. Each logs a failure rather than throwing: a scheduled task that throws is not run again
   private val dailyPruning: Cancellable =
     actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
       () => {
         service.imports.pruneOrLog()
+        service.externalFolder.pruneHistory()
         service.library.deleteSpentFolders()
         service.externalFolder.endRecoveryWindows()
       })(actorSystem.executionContext)

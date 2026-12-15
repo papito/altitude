@@ -14,11 +14,14 @@ import altitude.core.dao.ExternalFileDao.RemovedFile
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Removals
 import altitude.core.models.ToPurgeNow
 import altitude.core.models.WindowOpen
+import altitude.core.service.scan.ExternalHistory.Listed
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
 import altitude.core.util.Util
@@ -45,10 +48,15 @@ import altitude.core.util.Util
  * done. A Restore brings back no asset whose window has ended, as it asks again once it holds the row, so beside one the end
  * purges only what scans removed before the deletion.
  *
- * An Admin ends the windows sooner with Purge now ([[purgeNow]]), of some Recoverable assets of an External folder or of a
- * deleted one with all of its, whatever holds them open. It purges them as the end does, in one transaction under the same locks.
+ * An Admin ends the windows sooner with Purge now ([[purgeNow]]), of some Recoverable assets of an External folder, of what an
+ * entry of its history keeps recoverable, or of a deleted one with all of its, whatever holds them open. It purges them as the
+ * end does, in one transaction under the same locks.
+ *
+ * Each purge is an entry of the External folder history, in its transaction, with the file of each asset as its removal kept it:
+ * one for each External folder that the end of the windows purged anything of, by no one, and one for each Purge now, by the
+ * Admin, which says the kind of its target.
  */
-class ExternalPurges(app: Altitude, memory: ExternalMemory):
+class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHistory):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val E = Const.Msg.Err
@@ -81,7 +89,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
     val id = read.persistedId
     val ended = txManager.asReadOnly {
       val dao = app.DAO.externalFile
-      if dao.hasRecoverable(id) then dao.removedBy(id, window.latestEnded(now)) else Nil
+      if dao.hasRecoverable(id) then dao.removedBy(id, window.latestEnded(now), among = None) else Nil
     }
     if ended.isEmpty then return 0
 
@@ -92,6 +100,25 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
       logger.debug(
         s"${held.size} Recoverable assets of External folder [$id] stay so after their windows: ${reasons.mkString(", ")}")
     if toPurge.isEmpty then 0 else purge(read, toPurge.map(_._1))
+
+  /**
+   * Why the windows of those of the assets that are Recoverable assets of the External folder, and whose windows have ended by
+   * the clock, have not ended, as the daily job would find it now ([[whyOpen]]), asked of these alone: by the ID of each, with
+   * none where nothing holds it, so that the job's next run ends it. An External folder whose row is gone holds none. The
+   * External folder history shows them so, for the assets of a page of it.
+   */
+  def heldOpen(externalFolderId: String, assetIds: Set[String]): Map[String, Option[WindowOpen]] =
+    val window = RecoveryWindow.of(app.settings.current)
+    val now = Util.utcNow.toLocalDateTime
+    txManager.asReadOnly {
+      val dao = app.DAO.externalFolder
+      dao.find(externalFolderId).orElse(dao.findRemoved(externalFolderId)).fold(Map.empty) {
+        read =>
+          val ended = app.DAO.externalFile.removedBy(externalFolderId, window.latestEnded(now), Some(assetIds))
+          val open = whyOpen(read, ended, window, now)
+          ended.map(file => file.assetId -> open(file)).toMap
+      }
+    }
 
   /**
    * Why the window of each of the External folder's Recoverable assets whose windows have ended by the clock (`ended`) is not to
@@ -167,7 +194,13 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
       if !isAsRead then
         logger.debug(s"External folder [$id] changed as the Recovery windows of its Recoverable assets ended: none ends now")
         0
-      else app.service.library.purgeRecoverable(assets)
+      else
+        val purged = app.service.library.purgeRecoverable(assets)
+        if purged > 0 then
+          val ids = assets.map(_.persistedId).toSet
+          val listed = files.filter(file => ids.contains(file.assetId)).map(file => Listed(file.relPath, Some(file.assetId)))
+          history.record(id, ExternalHistoryKind.WindowEnded, None, files = listed): Unit
+        purged
     }
     if purged > 0 then
       logger.info(s"Purging $purged Recoverable assets of External folder [$id], whose Recovery windows have ended")
@@ -181,7 +214,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
    */
   def toPurgeNow(target: PurgeNowTarget): ToPurgeNow =
     txManager.asReadOnly {
-      val removedAt = recoverableOf(target)
+      val removedAt = recoverableOf(resolved(target))
       val window = RecoveryWindow.of(app.settings.current)
       ToPurgeNow(
         work = app.DAO.asset.getWork(removedAt.keySet),
@@ -200,7 +233,9 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
    * Refused (`IllegalOperationException`), with nothing purged: where none of the assets is a Recoverable asset any more, as they
    * came back or were purged; where the deleted External folder is not deleted any more, or was purged now already; and where the
    * assets are not the very ones that were shown, as one came back since, or one more is a Recoverable asset. An External folder
-   * that the Library does not have is a `NotFoundException`.
+   * that the Library does not have is a `NotFoundException`, as is an entry of its history that it does not have. Purge now of an
+   * entry is refused as that of what it stands for (`ExternalHistory.purgeTargetOf`), and the entry of a deletion that a Restore
+   * undid as a restored External folder.
    *
    * The locks are those of the end of the windows: the assets as Recoverable assets in ID order, with the flag checked again
    * under the lock, then the External folder's row, which only a deleted one's Purge now writes (**Lock order**). That one is
@@ -209,18 +244,28 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
    * purged, never both: the one that comes second finds the other's done.
    */
   def purgeNow(target: PurgeNowTarget, shown: String): Set[String] =
-    val isDeleted = target.isInstanceOf[PurgeNowTarget.Deleted]
     val id = target.externalFolderId
     // Who purges what is logged, and an Admin's request has an account
     val by = s"Account [${RequestContext.getAccount.persistedId}]"
+    // An entry is read before the transaction, as nothing writes it again. What it stands for is decided on under the locks, as
+    // any target is: the deleted External folder under the tree's turn, the assets as Recoverable assets, held to `shown`
+    val asked = resolved(target)
+    val isDeleted = asked.isInstanceOf[PurgeNowTarget.Deleted]
     val purged = txManager.withTransaction {
-      if isDeleted then app.service.folder.lockTree()
-      val assets = app.service.asset.lockRecoverableAmong(recoverableOf(target).keySet)
+      if isDeleted then
+        app.service.folder.lockTree()
+        // A Restore, and a deletion anew, may have come since: the entry of a deletion stands for it only while that deletion does
+        if target.isInstanceOf[PurgeNowTarget.Entry] then resolved(target): Unit
+      val assets = app.service.asset.lockRecoverableAmong(recoverableOf(asked).keySet)
       val assetIds = assets.map(_.persistedId).toSet
       if assetIds.isEmpty && !isDeleted then throw IllegalOperationException(E.RECOVERABLE_GONE)
       if Sha256.ofSet(assetIds) != shown then throw IllegalOperationException(E.PURGE_NOW_CHANGED)
+      // Read before the purge forgets them
+      val places = app.DAO.externalFile.placesOf(assetIds)
       app.service.library.purgeRecoverable(assets): Unit
       if isDeleted then app.DAO.externalFolder.setPurged(id): Unit
+      val listed = places.toList.map((assetId, relPath) => Listed(relPath, Some(assetId)))
+      history.record(id, ExternalHistoryKind.PurgedNow, history.admin, Some(reasonOf(target, asked)), files = listed): Unit
       assetIds
     }
     if isDeleted then
@@ -228,10 +273,25 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
     else logger.info(s"$by purged now Recoverable assets of External folder [$id]: ${Util.inBrief(purged)}")
     purged
 
+  // The target as the assets or the deleted External folder that it stands for: an entry of the history, what it keeps
+  // recoverable (`ExternalHistory.purgeTargetOf`)
+  private def resolved(target: PurgeNowTarget): PurgeNowTarget.Resolved = target match
+    case PurgeNowTarget.Entry(id, entryId) => history.purgeTargetOf(id, entryId)
+    case assets: PurgeNowTarget.Assets => assets
+    case deleted: PurgeNowTarget.Deleted => deleted
+
+  // Why Purge now purged, in its entry of the history: the kind of what was asked for, and of an entry, which one, unless it stood
+  // for the deleted External folder. The assets of a set are its files
+  private def reasonOf(target: PurgeNowTarget, asked: PurgeNowTarget.Resolved): ExternalHistoryReason = (target, asked) match
+    case (entry: PurgeNowTarget.Entry, _: PurgeNowTarget.Assets) =>
+      ExternalHistoryReason(entry.productPrefix, ujson.Obj("entry_id" -> entry.entryId))
+    case _ => ExternalHistoryReason(asked.productPrefix)
+
   // The Recoverable assets that Purge now of the target takes, each by its ID with when it was removed, or the refusal of the
   // target, which nothing about the assets alone tells: of an External folder that the Library does not have, of none of them any
-  // more, or of a deleted External folder that is not deleted any more or was purged now already. In the caller's transaction
-  private def recoverableOf(target: PurgeNowTarget): Map[String, LocalDateTime] =
+  // more, or of a deleted External folder that is not deleted any more or was purged now already. In the caller's transaction, of
+  // the assets or the deleted External folder that an entry stands for ([[resolved]])
+  private def recoverableOf(target: PurgeNowTarget.Resolved): Map[String, LocalDateTime] =
     val dao = app.DAO.externalFolder
     val id = target.externalFolderId
     target match

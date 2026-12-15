@@ -528,6 +528,21 @@ abstract class ExternalFileDao(override val config: Config)
       s"DELETE FROM recoverable_asset WHERE ${FieldConst.REPO_ID} = ? AND ${R.ASSET_ID} $inIdSet",
       List(repositoryId, idSet(assetIds)))
 
+  override def placesOf(assetIds: Set[String]): Map[String, String] =
+    if assetIds.isEmpty then return Map.empty
+
+    val R = FieldConst.RecoverableAsset
+    val sql = s"""
+      SELECT ${R.ASSET_ID}, ${R.REL_PATH}
+        FROM recoverable_asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${R.ASSET_ID} $inIdSet
+    """
+    val places = Map.newBuilder[String, String]
+    foreachBySqlQuery(sql, List(repositoryId, idSet(assetIds)))(
+      rec => places += rec(R.ASSET_ID).toString -> rec(R.REL_PATH).toString): Unit
+    places.result()
+
   // What a scan wrote of it otherwise stays: where it was found, and since when
   override def setReturned(
       externalFolderId: String,
@@ -617,7 +632,10 @@ abstract class ExternalFileDao(override val config: Config)
 
   // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as a deleted External folder may have as many as
   // its directory had files
-  override def removedBy(externalFolderId: String, at: LocalDateTime): List[RemovedFile] =
+  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key
+  override def removedBy(externalFolderId: String, at: LocalDateTime, among: Option[Set[String]]): List[RemovedFile] =
+    if among.exists(_.isEmpty) then return Nil
+
     val R = FieldConst.RecoverableAsset
     val A = FieldConst.Asset
     val sql = s"""
@@ -631,8 +649,10 @@ abstract class ExternalFileDao(override val config: Config)
          AND r.${R.EXTERNAL_FOLDER_ID} = ?
          AND a.${A.IS_RECOVERABLE} = TRUE
          AND a.${A.RECYCLED_AT} <= ?
+         ${if among.isDefined then s"AND r.${R.ASSET_ID} $inIdSet" else ""}
     """
-    collectBySqlQuery(sql, List(repositoryId, externalFolderId, nativeUtcTimestamp(at.atOffset(ZoneOffset.UTC)))) {
+    val values = List(repositoryId, externalFolderId, nativeUtcTimestamp(at.atOffset(ZoneOffset.UTC))) ++ among.map(idSet)
+    collectBySqlQuery(sql, values) {
       rec =>
         Some(
           RemovedFile(
@@ -670,3 +690,24 @@ abstract class ExternalFileDao(override val config: Config)
       rec => removed += rec(R.ASSET_ID).toString -> getDateTimeField(rec.get(A.RECYCLED_AT)).get
     }: Unit
     removed.result()
+
+  /**
+   * The statement of [[originalsAfter]]: by `external_file_01`, from the first path or the one after `after`, in the order of the
+   * index, so it stops at `limit`. A path is the External folder's once, so it alone tells where a page begins
+   */
+  def originalsStatement(externalFolderId: String, after: Option[String], limit: Int): (String, List[Any]) =
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${F.EXTERNAL_FOLDER_ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${F.ASSET_ID} IS NOT NULL
+         ${if after.isDefined then s"AND ${F.REL_PATH} > ?" else ""}
+       ORDER BY ${F.REL_PATH}
+       LIMIT ?
+    """
+    (sql, List(externalFolderId, repositoryId) ++ after :+ limit)
+
+  override def originalsAfter(externalFolderId: String, after: Option[String], limit: Int): List[ExternalFile] =
+    val (sql, values) = originalsStatement(externalFolderId, after, limit)
+    manyBySqlQuery(sql, values).map(makeModel)

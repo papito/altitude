@@ -22,11 +22,14 @@ import altitude.core.Altitude
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.Person
 import altitude.core.models.RemovedGone
 import altitude.core.models.Stats
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.ExternalHistory
+import altitude.core.service.scan.ExternalHistory.Listed
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 
@@ -185,12 +188,20 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Both run as many statements, the move of the cover after the removal included, so they grow with neither the assets nor
-     * what is made of them. One statement writes the rows of the assets, and puts them in the Trash and marks them for purging
-     * and recoverable. They are out of the Library and the stats, each kept with where its file was and its album and Location.
+     * Both run as many statements, the move of the cover after the removal included, and the entry of the External folder history
+     * that records it, with the file of each asset, so they grow with neither the assets nor what is made of them. One statement
+     * writes the rows of the assets, and puts them in the Trash and marks them for purging and recoverable. They are out of the
+     * Library and the stats, each kept with where its file was and its album and Location.
      */
     val removals = List[(String, (ExternalFolder, Set[String]) => Int)](
-      "a removal" -> ((archive, ids) => library.removeExternalAssets(archive.persistedId)(ids)(())),
+      "a removal" -> (
+        (archive, ids) =>
+          library.removeExternalAssets(archive.persistedId)(ids) {
+            // Recorded as a scan's removal is, with the file of each asset
+            removed =>
+              val files = removed.toList.map(id => Listed(s"$id.png", Some(id)))
+              ExternalHistory(testApp).record(archive.persistedId, ExternalHistoryKind.Removed, None, files = files): Unit
+          }),
       "a deletion" -> ((archive, _) => externalFolders.remove(archive.persistedId))
     )
     for ((name, remove) <- removals) withClue(s"$name: ") {

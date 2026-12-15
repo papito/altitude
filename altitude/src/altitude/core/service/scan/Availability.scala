@@ -15,9 +15,16 @@ import altitude.core.util.Util
  * Whether the directories of one kind can be scanned, as each scan finds it: one that is held back is not walked, and why one is
  * unavailable is stored as its status reason. Either is logged when it changes and not at every scan. `named` is what the log
  * calls a directory of the kind, `owners` are the rules of its owner, and `changed` is called with what is stored of one changed,
- * in the transaction that changes it.
+ * in the transaction that changes it. So is `flipped`, once each way, as one turns unavailable, with its ID and why, or available
+ * again, with none: not as one that stays unavailable has another reason.
  */
-class Availability(app: Altitude, dao: ScannedDirectoryDao[?], owners: OwnerRules, named: String, changed: () => Unit = () => ()):
+class Availability(
+    app: Altitude,
+    dao: ScannedDirectoryDao[? <: ScannedDirectory],
+    owners: OwnerRules,
+    named: String,
+    changed: () => Unit = () => (),
+    flipped: (String, Option[String]) => Unit = (_, _) => ()):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   // Why each directory was last not scanned, by its ID
@@ -37,7 +44,7 @@ class Availability(app: Altitude, dao: ScannedDirectoryDao[?], owners: OwnerRule
 
     if directory.isPaused then blocked(directory.statusReason.getOrElse(Const.ScannedDirectory.PAUSED))
     else if !OwnerRules.mayOwn(owner) then
-      owners.pauseFor(id, owner.persistedId) match
+      owners.pauseFor(id, owner) match
         case Some(reason) =>
           changed()
           blocked(reason)
@@ -52,14 +59,18 @@ class Availability(app: Altitude, dao: ScannedDirectoryDao[?], owners: OwnerRule
 
   /**
    * Stores and logs a change in the directory's availability: `problem` is why it is unavailable, or none. Only a problem other
-   * than the one the scan read is written, so a scan that finds it as before writes nothing; then the row decides, not that
-   * earlier read: a paused directory keeps its pause's reason, and one that an edit has moved since is not marked for what was
-   * found at its old path. The log escapes the problem, which may name a file as a name on disk spells it (`Util.printable`).
+   * than the one the scan read is written, so a scan that finds it as before writes nothing; then the row decides, as its lock
+   * finds it, not that earlier read: a paused directory keeps its pause's reason, one that an edit has moved since is not marked
+   * for what was found at its old path, and whether it was available before is the row's. The log escapes the problem, which may
+   * name a file as a name on disk spells it (`Util.printable`).
    */
   def store(directory: ScannedDirectory, name: String, problem: Option[String]): Unit =
     val isChanged = directory.statusReason != problem && app.txManager.withTransaction {
+      val wasAvailable = dao.lock(directory.persistedId).exists(_.statusReason.isEmpty)
       val updated = dao.setStatusReason(directory.persistedId, directory.path, problem) > 0
-      if updated then changed()
+      if updated then
+        changed()
+        if wasAvailable != problem.isEmpty then flipped(directory.persistedId, problem)
       updated
     }
     if isChanged then logChange(directory, name, problem)
@@ -74,6 +85,7 @@ class Availability(app: Altitude, dao: ScannedDirectoryDao[?], owners: OwnerRule
     else
       if locked.statusReason != problem then
         changed()
+        if locked.statusReason.isEmpty != problem.isEmpty then flipped(locked.persistedId, problem)
         app.txManager.afterCommit(logChange(locked, name, problem))
       problem
 

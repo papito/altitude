@@ -650,7 +650,7 @@ import altitude.core.service.scan.Losses.Decision
 
     val many = losses(originals().without(60), closed = closed(now))
     many.decision shouldBe Decision.Hold(sinceAWhile)
-    many.whyKept(original(1).copy(goneAt = Some(sinceAWhile))) shouldBe Some(C.KEPT_CLOSED.format("private"))
+    many.whyKept(original(1).copy(goneAt = Some(sinceAWhile))).map(_.message) shouldBe Some(C.KEPT_CLOSED.format("private"))
     losses(originals().without(60, since = sinceADay), closed = closed(sinceADay))
       .whyKept(original(1).copy(goneAt = Some(sinceADay))) shouldBe None
   }
@@ -707,7 +707,7 @@ import altitude.core.service.scan.Losses.Decision
     def kept(more: List[ExternalFile] = Nil, new_ : List[Found] = Nil, unlisted: Set[String] = Set.empty): List[String] = {
       val held = losses(memory ::: more, new_, heldUpTo = Some(sinceAWhile), unlisted = unlisted)
       held.held should have size 60
-      val reasons = held.held.map(held.whyKept)
+      val reasons = held.held.map(held.whyKept(_).map(_.message))
       if (unlisted.isEmpty) reasons.tail.flatten shouldBe Nil else reasons.distinct should have size 1
       reasons.head.toList
     }

@@ -1,0 +1,520 @@
+package altitude.core.integration
+
+import altitude.test.StatementCall
+import java.nio.file.Files
+import java.time.LocalDateTime
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.tagobjects.Slow
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
+import altitude.core.RequestContext
+import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.ExternalDeletion
+import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalHistoryCounts
+import altitude.core.models.ExternalHistoryEntry
+import altitude.core.models.ExternalHistoryFate
+import altitude.core.models.ExternalHistoryFile
+import altitude.core.models.ExternalHistoryFiles
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.PurgeNowTarget
+import altitude.core.models.RecoveryWindow
+import altitude.core.models.WindowOpen
+import altitude.core.util.Util
+
+/**
+ * The External folder history as an Admin reads it, on both engines: the entries of an External folder and of a Library a page at
+ * a time, the files of an entry a page at a time with what became of each since, and Purge now of what an entry keeps
+ * recoverable. The entries that a test needs in an order of its own, or of External folders that no row names, are written as
+ * their writers write them, with a time of their own.
+ */
+@DoNotDiscover class ExternalFolderHistoryReadTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with ExternalDirectories
+  with SearchPlans {
+
+  private def history = testApp.DAO.externalHistory
+
+  private val Kind = ExternalHistoryKind
+  private val Fate = ExternalHistoryFate
+
+  /** An entry of the kind with an ID of its own, so that its files can name it before it is written, of the External folder */
+  private def entryOf(externalFolderId: String, kind: ExternalHistoryKind, at: LocalDateTime): ExternalHistoryEntry =
+    ExternalHistoryEntry(
+      id = Some(BaseDao.genId),
+      externalFolderId = externalFolderId,
+      name = "Archive",
+      path = "/volumes/archive",
+      kind = kind,
+      createdAt = Some(at))
+
+  /** A file of the entry, as its writer lists it */
+  private def fileOf(
+      entry: ExternalHistoryEntry,
+      relPath: String,
+      assetId: Option[String] = None,
+      reason: Option[ExternalHistoryReason] = None): ExternalHistoryFile =
+    ExternalHistoryFile(
+      id = Some(BaseDao.genId),
+      entryId = entry.persistedId,
+      relPath = relPath,
+      assetId = assetId,
+      reason = reason)
+
+  /** The entry as stored, written with its files in one transaction */
+  private def writtenEntry(entry: ExternalHistoryEntry, files: Seq[ExternalHistoryFile] = Nil): ExternalHistoryEntry =
+    testApp.txManager.withTransaction {
+      val stored = history.add(entry)
+      history.addFiles(files)
+      stored
+    }
+
+  /** The text, 36 characters long as an ID is, that a statement seeds for the number: the prefix, then the number with zeros */
+  private def seededId(prefix: String, n: Int): String = prefix + s"%0${36 - prefix.length}d".format(n)
+
+  /** The SQL expression of the text that [[seededId]] gives for the number that `n` is in a seeding statement */
+  private def seeded(prefix: String, n: String): String =
+    if (isPostgres) s"'$prefix' || lpad(($n)::text, ${36 - prefix.length}, '0')"
+    else s"'$prefix' || printf('%0${36 - prefix.length}d', $n)"
+
+  /** So many minutes ago */
+  private def minutesAgo(minutes: Int): LocalDateTime = Util.utcNow.minusMinutes(minutes).toLocalDateTime
+
+  /** The entries of the External folder as its history reads them, oldest first */
+  private def entriesOf(archive: ExternalFolder): List[ExternalHistoryEntry] =
+    externalFolders.history(archive.persistedId, shown = 100).entries.map(_.entry).reverse
+
+  /** The last entry of the kind of the External folder, as its history reads it */
+  private def lastOf(archive: ExternalFolder, kind: ExternalHistoryKind): ExternalHistoryEntry =
+    entriesOf(archive).filter(_.kind == kind).last
+
+  /** What became of each file of the entry, by its path, as the first page of its files has it */
+  private def fatesIn(entry: ExternalHistoryEntry): List[(String, ExternalHistoryFate)] = {
+    val page = externalFolders.entryFiles(entry.persistedId)
+    page.next shouldBe None
+    page.files.map(shown => shown.file.relPath -> shown.fate)
+  }
+
+  /** Every page of the entry's files, read each from the last file of the one before, to the last page */
+  private def allPagesOf(entryId: String): List[ExternalHistoryFiles] =
+    Iterator
+      .unfold(Option(Option.empty[ExternalHistoryFiles.After])) {
+        _.map {
+          after =>
+            val page = externalFolders.entryFiles(entryId, after)
+            (page, page.next.map(Some(_)))
+        }
+      }
+      .toList
+
+  /** When the asset was removed, from which its Recovery window is counted */
+  private def removedAt(assetId: String): LocalDateTime =
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(assetId)))(assetId)
+
+  /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
+  private def windowEndOf(assetId: String): LocalDateTime = RecoveryWindow.of(testApp.settings.current).endOf(removedAt(assetId))
+
+  /** Has so many days pass for the one Recoverable asset alone: it was removed so much earlier */
+  private def removedDaysAgo(assetId: String, days: Int): Unit =
+    testApp.txManager.withTransaction {
+      update(s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE id = ?", assetId)
+    }
+
+  test("The history of an External folder, and the Library's with its deleted ones, is read newest first, as many as asked for") {
+
+    /**
+     * Setup:
+     *
+     * Three External folders of the suite's Library with no files. 30 entries are written a minute apart, every sixth of the
+     * second External folder and the others of the first, and then an Admin's removal of the first, a minute ago, whose reason is
+     * of a code that the code does not know and which lists two files that it removed, one that it kept, and one with a reason
+     * that the code does not know. Then the third is deleted. Another Library has an External folder with an entry.
+     *
+     * Assertions:
+     *
+     * The first's history reads the newest 20 of its 26 entries, newest first, and that earlier ones follow; 40 of them reads all
+     * 26, and that none follows. The Library's reads its newest 20 of the 32 newest first, the deletion first, with when the
+     * deleted External folder can be restored until and that it was not purged now, then the removal, then the others of both.
+     * The removal counts its files by their reasons as stored: two with none, one kept as unread, and one of the reason the code
+     * does not know; and its reason reads as stored. No other entry counts a file.
+     *
+     * Edge cases:
+     *
+     * The other Library's entry is in neither, and the other Library's External folder has no history in this one. Its files, and
+     * Purge now of it, are refused as an entry that the Library does not have, and so is Purge now of an entry of this Library as
+     * one of an External folder that it is not of.
+     */
+    val other = addLibrary()
+    val (theirs, theirEntry) = asAdmin(other) {
+      val theirs = external(directory(), "Theirs")
+      (theirs, writtenEntry(entryOf(theirs.persistedId, Kind.Paused, minutesAgo(1))))
+    }
+    switchContextRepo(testContext.repository)
+    val (first, second, gone) = (external(directory(), "First"), external(directory(), "Second"), external(directory(), "Gone"))
+
+    val older = (1 to 30).toList.map {
+      n =>
+        val of = if (n % 6 == 0) second else first
+        writtenEntry(entryOf(of.persistedId, if (n % 2 == 0) Kind.Paused else Kind.Resumed, minutesAgo(60 - n)))
+    }
+    val ofRemoval = entryOf(first.persistedId, Kind.RemovedGone, minutesAgo(1))
+      .copy(reason = Some(ExternalHistoryReason("RenamedSince", ujson.Obj("old_field" -> 3))))
+    val unread = ExternalHistoryReason("Unread", ujson.Obj("rel_path" -> "b.png"))
+    val vanished = ExternalHistoryReason("Vanished", ujson.Obj("since" -> "yesterday"))
+    val removal = writtenEntry(
+      ofRemoval,
+      Seq(
+        fileOf(ofRemoval, "a.png", Some(BaseDao.genId)),
+        fileOf(ofRemoval, "c.png", Some(BaseDao.genId)),
+        fileOf(ofRemoval, "d.png", Some(BaseDao.genId), Some(unread)),
+        fileOf(ofRemoval, "e.png", None, Some(vanished))
+      )
+    )
+    externalFolders.remove(gone.persistedId) shouldBe 0
+    val deletedAt = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(gone.persistedId)).get.removedAt.get
+
+    val ofFirst = removal.persistedId :: older.filterNot(_.externalFolderId == second.persistedId).reverse.map(_.persistedId)
+    val firstPage = externalFolders.history(first.persistedId, shown = 20)
+    (firstPage.entries.map(_.entry.persistedId), firstPage.hasEarlier) shouldBe (ofFirst.take(20), true)
+    val whole = externalFolders.history(first.persistedId, shown = 40)
+    (whole.entries.map(_.entry.persistedId), whole.hasEarlier) shouldBe (ofFirst, false)
+
+    val library = externalFolders.history(shown = 20)
+    library.hasEarlier shouldBe true
+    val List(deletion, removed) = library.entries.take(2): @unchecked
+    (deletion.entry.kind, deletion.entry.externalFolderId, deletion.entry.assets) shouldBe (
+      Kind.Deleted,
+      gone.persistedId,
+      Some(0))
+    deletion.deletion shouldBe Some(
+      ExternalDeletion(RecoveryWindow.of(testApp.settings.current).endOf(deletedAt), isPurged = false))
+    library.entries.drop(2).map(_.entry.persistedId) shouldBe older.reverse.take(18).map(_.persistedId)
+
+    removed.entry shouldBe removal
+    removed.files shouldBe ExternalHistoryCounts(Map(None -> 2, Some("Unread") -> 1, Some("Vanished") -> 1))
+    (removed.files.total, removed.deletion) shouldBe (4, None)
+    library.entries.filterNot(_ == removed).map(_.files.total).toSet shouldBe Set(0)
+
+    externalFolders.history(shown = 100).entries.map(_.entry.externalFolderId) should not contain theirs.persistedId
+    externalFolders.history(theirs.persistedId, shown = 20).entries shouldBe empty
+    intercept[NotFoundException](externalFolders.entryFiles(theirEntry.persistedId))
+    intercept[NotFoundException](externalFolders.toPurgeNow(PurgeNowTarget.Entry(theirs.persistedId, theirEntry.persistedId)))
+    intercept[NotFoundException](externalFolders.toPurgeNow(PurgeNowTarget.Entry(second.persistedId, removal.persistedId)))
+  }
+
+  test("The files of an entry say what became of each since, and Purge now of the entry takes those that are recoverable") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with fourteen images, whose first five files are deleted and removed by two scans: an entry of the
+     * removal. The first file comes back, and the next scans bring its asset back, and then it is deleted again and removed
+     * again. The second's asset is purged now. The third's was removed 31 days ago, as far as the asset tells, and the daily job
+     * ends its window. Then the fourth's was too, and the External folder is paused. The fifth's stays as it was. Then Purge now
+     * of the entry of the removal is confirmed and asked for, and asked for again.
+     *
+     * Assertions:
+     *
+     * The removal's files say: the first came back, by the scan's entry of the returns; the second was purged now, and the third
+     * at the end of its window, by those entries; the fourth stays a Recoverable asset past the end of its window as its External
+     * folder is paused; and the fifth can come back until its window ends. The file of the returns says that its asset was
+     * removed again, by the second removal, whose file says that it can come back until its own window ends. Purge now of the
+     * removal's entry counts and purges the fourth's and the fifth's assets alone, and is an entry that names the removal's; the
+     * removal's files then say so of both. Asked again, it is refused, as none of them is recoverable any more.
+     *
+     * Edge cases:
+     *
+     * The first's asset is a Recoverable asset again, though not by the removal's entry, which Purge now of it leaves alone.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 14))
+    val id = archive.persistedId
+    val ids = numbered(1 to 5).map(path => path -> assetAt(archive, path).persistedId).toMap
+    val bytes = Files.readAllBytes(dir.resolve("1.png"))
+    for (path <- numbered(1 to 5)) Files.delete(dir.resolve(path))
+    scanTwice(archive)
+    val removal = lastOf(archive, Kind.Removed)
+
+    written(dir, "1.png", bytes)
+    scanTwice(archive)
+    val returns = lastOf(archive, Kind.Returned)
+    Files.delete(dir.resolve("1.png"))
+    scanTwice(archive)
+    val removedAgain = lastOf(archive, Kind.Removed)
+    removedAgain should not be removal
+    confirmedPurge(PurgeNowTarget.Assets(id, Set(ids("2.png")))) shouldBe Set(ids("2.png"))
+    val purgedNow = lastOf(archive, Kind.PurgedNow)
+    removedDaysAgo(ids("3.png"), 31)
+    externalFolders.endRecoveryWindows()
+    val ended = lastOf(archive, Kind.WindowEnded)
+    removedDaysAgo(ids("4.png"), 31)
+    externalFolders.pause(id)
+
+    fatesIn(removal) shouldBe List(
+      "1.png" -> Fate.CameBack(returns),
+      "2.png" -> Fate.PurgedNow(purgedNow),
+      "3.png" -> Fate.WindowEnded(ended),
+      "4.png" -> Fate.HeldOpen(windowEndOf(ids("4.png")), Some(WindowOpen.Paused)),
+      "5.png" -> Fate.Recoverable(windowEndOf(ids("5.png")))
+    )
+    fatesIn(returns) shouldBe List("1.png" -> Fate.Removed(removedAgain))
+    fatesIn(removedAgain) shouldBe List("1.png" -> Fate.Recoverable(windowEndOf(ids("1.png"))))
+
+    val ofRemoval = PurgeNowTarget.Entry(id, removal.persistedId)
+    val keptByRemoval = Set(ids("4.png"), ids("5.png"))
+    externalFolders.toPurgeNow(ofRemoval).work.assets shouldBe 2
+    confirmedPurge(ofRemoval) shouldBe keptByRemoval
+    val purgedByEntry = lastOf(archive, Kind.PurgedNow)
+    purgedByEntry.reason shouldBe Some(ExternalHistoryReason("Entry", ujson.Obj("entry_id" -> removal.persistedId)))
+    fatesIn(removal).drop(3) shouldBe List("4.png" -> Fate.PurgedNow(purgedByEntry), "5.png" -> Fate.PurgedNow(purgedByEntry))
+    recoverable should contain(ids("1.png"))
+    intercept[IllegalOperationException](confirmedPurge(ofRemoval)).getMessage shouldBe Const.Msg.Err.RECOVERABLE_GONE
+    afterThePurgeQueue()
+  }
+
+  test("The files of an entry are read a page at a time by their paths in byte order, to the last, each once") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with an image. An entry of it lists 101 files: 97 that name no asset, among them two at one path, as two
+     * Recoverable assets may be one file; one whose name sorts first in byte order and last in a Locale's; one of the asset of
+     * the image; and one of an asset that is gone.
+     *
+     * Assertions:
+     *
+     * The files are read in three pages of 50, 50 and 1, each from the last file of the one before, by their paths in byte order,
+     * and by their IDs at one path. Every file is read once, and only the last page says that none follows. Each says what became
+     * of it: no asset, the asset in the Library, or purged.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 1))
+    val live = assetAt(archive, "1.png").persistedId
+    val goneAsset = BaseDao.genId
+    val entry = entryOf(archive.persistedId, Kind.ChangesAccepted, minutesAgo(1))
+    val twins = List("twin.png", "twin.png").map(fileOf(entry, _))
+    val numbered99 = (1 to 95).map(n => fileOf(entry, f"dir/$n%03d.png"))
+    val files = twins ++ numbered99 ++ Seq(
+      fileOf(entry, "Zebra.png"),
+      fileOf(entry, "apple.png"),
+      fileOf(entry, "live.png", Some(live)),
+      fileOf(entry, "gone.png", Some(goneAsset)))
+    files should have size 101
+    writtenEntry(entry, files)
+
+    val pages = allPagesOf(entry.persistedId)
+    pages.map(_.files.size) shouldBe List(50, 50, 1)
+    pages.map(_.next.isDefined) shouldBe List(true, true, false)
+    val read = pages.flatMap(_.files)
+    read.map(_.file.persistedId) shouldBe files.sortBy(file => (file.relPath, file.persistedId)).map(_.persistedId)
+    read.map(_.file.relPath).take(2) shouldBe List("Zebra.png", "apple.png")
+    val fates = read.map(shown => shown.file.relPath -> shown.fate).toMap
+    (fates("live.png"), fates("gone.png"), fates("twin.png"), fates("dir/001.png")) shouldBe
+      (Fate.InLibrary, Fate.Purged, Fate.NoAsset, Fate.NoAsset)
+  }
+
+  test(
+    "A deletion's entry lists what the deleted External folder remembers while its window runs, and stands for it in Purge now") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three images, which an Admin deletes; then the second's asset is purged now. Then the External
+     * folder is restored, and deleted again. 31 days pass. Purge now of the first deletion's entry is asked for; then that of the
+     * second's is confirmed and asked for, while the database refuses to delete the first asset's row, which the purge queue
+     * does, and then once it no longer refuses.
+     *
+     * Assertions:
+     *
+     * While its window runs, the deletion's entry offers its External folder to be restored until the window's end, and lists the
+     * three files that it remembers, each of whose assets can come back until then; once the purge queue has taken the second's
+     * asset, it lists the other two. Once the External folder is restored, the entry offers nothing and lists no file. The second
+     * deletion's entry offers it and lists the two, as long as its window runs; once it has ended, it lists none, and offers it
+     * until a time that has passed. Purge now of the first deletion's entry is refused, as a Restore undid that deletion. Purge
+     * now of the second's stands for the deleted External folder: it purges both of its assets, after which the entry says that
+     * it was purged now, as long as the External folder's row is there, and offers nothing once it is gone.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 3))
+    val id = archive.persistedId
+    val ids = numbered(1 to 3).map(path => assetAt(archive, path).persistedId)
+    externalFolders.remove(id) shouldBe 3
+    val firstDeletion = lastOf(archive, Kind.Deleted)
+    def deletionNow(entry: ExternalHistoryEntry): Option[ExternalDeletion] =
+      externalFolders.history(id, shown = 100).entries.find(_.entry == entry).get.deletion
+    def until = windowEndOf(ids.head)
+
+    deletionNow(firstDeletion) shouldBe Some(ExternalDeletion(until, isPurged = false))
+    fatesIn(firstDeletion) shouldBe numbered(1 to 3).map(_ -> Fate.Recoverable(until)).toList
+    confirmedPurge(PurgeNowTarget.Assets(id, Set(ids(1)))) shouldBe Set(ids(1))
+    afterThePurgeQueue()
+    fatesIn(firstDeletion).map(_._1) shouldBe List("1.png", "3.png")
+
+    externalFolders.restore(id)
+    settle(archive)
+    (deletionNow(firstDeletion), fatesIn(firstDeletion)) shouldBe (None, Nil)
+    externalFolders.remove(id) shouldBe 2
+    val secondDeletion = lastOf(archive, Kind.Deleted)
+    (deletionNow(firstDeletion), fatesIn(firstDeletion)) shouldBe (None, Nil)
+    deletionNow(secondDeletion) shouldBe Some(ExternalDeletion(until = windowEndOf(ids.head), isPurged = false))
+    fatesIn(secondDeletion).map(_._1) shouldBe List("1.png", "3.png")
+
+    letDaysPass(31)
+    val ended = deletionNow(secondDeletion).get
+    ended.isOpen(Util.utcNow.toLocalDateTime) shouldBe false
+    fatesIn(secondDeletion) shouldBe Nil
+
+    val ofFirst = PurgeNowTarget.Entry(id, firstDeletion.persistedId)
+    intercept[IllegalOperationException](externalFolders.toPurgeNow(ofFirst)).getMessage shouldBe
+      Const.Msg.Err.EXTERNAL_FOLDER_RESTORED
+    val ofDeletion = PurgeNowTarget.Entry(id, secondDeletion.persistedId)
+    externalFolders.toPurgeNow(ofDeletion).work.assets shouldBe 2
+    // The External folder's row goes once the purge queue has taken its assets
+    val allowDeleting = refuse("DELETE", "asset", ids.head)
+    try {
+      confirmedPurge(ofDeletion) shouldBe Set(ids.head, ids(2))
+      afterThePurgeQueue()
+      deletionNow(secondDeletion).map(_.isPurged) shouldBe Some(true)
+    } finally allowDeleting()
+    lastOf(archive, Kind.PurgedNow).reason shouldBe Some(ExternalHistoryReason("Deleted"))
+    testApp.service.library.requeuePurgePending()
+    eventually(deletionNow(secondDeletion) shouldBe None)
+  }
+
+  test("The history's reads use their indexes, and read no more of the entries or files than they show") {
+
+    /**
+     * Setup:
+     *
+     * 5,000 entries a minute apart of 50 External folders, the oldest of which lists 10,000 files each of an asset of its own;
+     * and an External folder that remembers the files of 10,000 assets, as a deleted one does. Analyzed, then rolled back once
+     * the plans are read.
+     *
+     * Assertions:
+     *
+     * Each statement of the reads reads an index: the newest entries of an External folder by `external_history_02`, and of the
+     * Library by `external_history_01`, neither sorting what it reads; the counts of a page's entries' files, and a page of the
+     * files of the entry from the middle on, by `external_history_file_01`, the page with no sort; the files that name the assets
+     * of a page by `external_history_file_02`; and a page of what the External folder remembers, from the middle on, by
+     * `external_file_01`, with no sort.
+     */
+    val repositoryId = RequestContext.getRepository.persistedId
+    val dao = history.asInstanceOf[altitude.core.dao.jdbc.ExternalHistoryDao]
+    val fileDao = testApp.DAO.externalFile.asInstanceOf[altitude.core.dao.jdbc.ExternalFileDao]
+    val deleted = external(directory())
+    val template = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
+    val createdAt = if (isPostgres) "now() - g.n * interval '1 minute'" else "datetime('now', '-' || g.n || ' minutes')"
+    val now = if (isPostgres) "now()" else "datetime('now')"
+    val oldest = seededId("entry-", 5000)
+    val assetIds = (1 to 50).map(seededId("asset-", _)).toSet
+
+    val plans = atScale {
+      update(
+        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 5000)
+           |INSERT INTO external_history (id, repository_id, external_folder_id, name, path, kind, created_at)
+           |SELECT ${seeded("entry-", "g.n")}, ?, ${seeded("folder-", "g.n % 50")}, 'Archive', '/archive', 'paused', $createdAt
+           |  FROM g""".stripMargin,
+        repositoryId
+      )
+      update(
+        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 10000)
+           |INSERT INTO external_history_file (id, repository_id, entry_id, rel_path, asset_id, created_at)
+           |SELECT ${seeded("file-", "g.n")}, ?, ?, ${seeded("dir/", "g.n")}, ${seeded("asset-", "g.n")}, $now
+           |  FROM g""".stripMargin,
+        repositoryId,
+        oldest
+      )
+      // Copies of the template, each the original of a file that the External folder remembers
+      seedCopies(template.persistedId, copies = 10000, folders = 1)
+      update(
+        s"""INSERT INTO external_file (id, repository_id, external_folder_id, rel_path, size_bytes, modified_at, found_at, state,
+           |                           asset_id)
+           |SELECT 'f' || substr(id, 2), repository_id, ?, 'dir/' || id || '.png', 1, 1, $now, 'indexed', id
+           |  FROM asset
+           | WHERE repository_id = ? AND id NOT LIKE '%-%'""".stripMargin,
+        deleted.persistedId,
+        repositoryId
+      )
+    } {
+      if (isPostgres) update("SET LOCAL enable_bitmapscan = off")
+      val newestOfFolder = dao.newestStatement(Some(seededId("folder-", 7)), 21)
+      val newest = dao.newestStatement(None, 21)
+      val firstPage = (1 to 20).map(seededId("entry-", _)).toSet
+      val middle = Some((seededId("dir/", 5000), seededId("file-", 5000)))
+      List(
+        newestOfFolder,
+        newest,
+        dao.countsStatement(firstPage),
+        dao.filesStatement(oldest, middle, 51),
+        dao.namingStatement(assetIds, besides = oldest),
+        fileDao.originalsStatement(deleted.persistedId, Some(s"dir/${"%036d".format(5000)}.png"), 51)
+      ).map((sql, values) => lookupPlanOf(sql, values))
+    }
+
+    val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
+    val List(ofFolder, ofLibrary, counts, files, naming, remembered) = plans: @unchecked
+    for (
+      (plan, index) <- List(
+        ofFolder -> "external_history_02",
+        ofLibrary -> "external_history_01",
+        counts -> "external_history_file_01",
+        files -> "external_history_file_01",
+        naming -> "external_history_file_02",
+        remembered -> "external_file_01"
+      )
+    )
+      withClue(plan)(plan should include(index))
+    for (plan <- List(ofFolder, ofLibrary, files, remembered)) withClue(plan)(sortOfAll.findFirstIn(plan) shouldBe None)
+  }
+
+  test("An entry of 100,000 files is read a page at a time to its last page, each page in as many statements", Slow) {
+
+    /**
+     * Setup:
+     *
+     * An entry of an External folder that lists 100,000 files, each of an asset that is gone, written in one statement, analyzed,
+     * then rolled back once its files are read.
+     *
+     * Assertions:
+     *
+     * Its files are read a page of 50 at a time, each from the last file of the one before, to the last page, which says that
+     * none follows: every file once, by its path in byte order, and each purged. The last page is read in as many statements as
+     * the first.
+     */
+    val dir = directory()
+    val archive = external(dir)
+    val entry = entryOf(archive.persistedId, Kind.Removed, minutesAgo(1))
+    val count = 100000
+    val now = if (isPostgres) "now()" else "datetime('now')"
+
+    val (pages, statements) = atScale {
+      history.add(entry): Unit
+      update(
+        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < $count)
+           |INSERT INTO external_history_file (id, repository_id, entry_id, rel_path, asset_id, created_at)
+           |SELECT ${seeded("file-", "g.n")}, ?, ?, ${seeded("dir/", "g.n")}, ${seeded("asset-", "g.n")}, $now
+           |  FROM g""".stripMargin,
+        RequestContext.getRepository.persistedId,
+        entry.persistedId
+      )
+    } {
+      def statementsOf(after: Option[ExternalHistoryFiles.After]): Int =
+        StatementCall.during(externalFolders.entryFiles(entry.persistedId, after)).count(_.isRun)
+      val pages = allPagesOf(entry.persistedId)
+      val last = pages.init.last.next
+      (pages, (statementsOf(None), statementsOf(last)))
+    }
+
+    pages should have size count / Const.ExternalHistory.FILES_PAGE
+    (pages.init.forall(_.next.isDefined), pages.last.next) shouldBe (true, None)
+    val read = pages.flatMap(_.files)
+    read.map(_.file.relPath) shouldBe (1 to count).map(seededId("dir/", _))
+    read.map(_.fate).distinct shouldBe List(Fate.Purged)
+    statements._2 shouldBe statements._1
+  }
+}

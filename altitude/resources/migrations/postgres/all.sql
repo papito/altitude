@@ -31,6 +31,13 @@ BEGIN
   RETURN NEW;
 END $$;
 
+-- Refuses the update of a row of an append-only table, whose rows are written once and never again, and which has no updated_at:
+-- its trigger is <table>_append_only. It fires for each row, so an update that matches none is not refused
+CREATE FUNCTION refuse_update() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+END $$;
+
 CREATE TABLE system (
   id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1), -- the one and only row: the key rejects a second, the check pins its id
   version INT NOT NULL,
@@ -94,7 +101,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('watch_folder.scan_interval', '10', '10'),
   ('external_folder.scan_interval', '10', '10'),
   ('external_folder.removal_limit', '50', '50'),
-  ('external_folder.recovery_days', '30', '30');
+  ('external_folder.recovery_days', '30', '30'),
+  ('external_folder.history_days', '90', '90');
 
 -- email_key and username_key are name keys (NameKey.of), folded in Scala so both engines fold alike: SQLite's lower() folds
 -- ASCII only
@@ -900,6 +908,71 @@ CREATE UNIQUE INDEX recoverable_cover_01 ON recoverable_cover (face_id, person_i
 CREATE INDEX recoverable_cover_02 ON recoverable_cover (person_id);
 -- The cascade from a deleted Face that was given
 CREATE INDEX recoverable_cover_03 ON recoverable_cover (given_face_id) WHERE given_face_id IS NOT NULL;
+
+-- The External folder history (ExternalHistoryKind): an entry for each change of an External folder that an Admin may look back
+-- on, written in the transaction of that change, so one that rolls back leaves none. It keeps the External folder's name and
+-- path as they were, and has no key to the External folder, an asset or an account, so it outlives each of them; it goes with
+-- its Library, or once it is older than external_folder.history_days and none of its assets is a Recoverable asset any more.
+-- Each change is an entry of its own, written once with its files and never again: append-only
+CREATE TABLE external_history (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  external_folder_id CHAR(36) COLLATE "C" NOT NULL,
+  -- Its top folder's
+  name TEXT NOT NULL,
+  path TEXT COLLATE "C" NOT NULL,
+  kind TEXT NOT NULL
+    CHECK (kind IN ('removed', 'removed_gone', 'hold_begun', 'hold_ended', 'changes_accepted', 'path_edited', 'path_proven',
+                    'paused', 'resumed', 'unavailable', 'available', 'deleted', 'restored', 'purged_now', 'returned',
+                    'window_ended')),
+  -- The Admin who made the change, a snapshot of the account (id, name, username, email) as in audit_event, since accounts change
+  -- and are deleted; NULL for a scan and the daily job
+  actor jsonb,
+  -- Why, where there is something to say: a code (ExternalHistoryReason) with its parameters, a JSON object, NULL for none
+  reason TEXT,
+  params jsonb,
+  -- How many assets it took or brought back that are not among its files: a deletion's, and a Restore's; NULL for one that lists
+  -- its assets as files, which are counted as it is read
+  assets INT CHECK (assets >= 0),
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  CHECK (reason IS NOT NULL OR params IS NULL),
+  UNIQUE (id, repository_id)
+);
+
+CREATE TRIGGER external_history_append_only BEFORE UPDATE ON external_history FOR EACH ROW EXECUTE FUNCTION refuse_update();
+
+-- A Library's history newest first, that of its deleted External folders included, a page at a time; and the prune by age
+CREATE INDEX external_history_01 ON external_history (repository_id, created_at, id);
+-- An External folder's history newest first, a page at a time
+CREATE INDEX external_history_02 ON external_history (external_folder_id, created_at, id);
+
+-- A file of an entry of the External folder history, by its path under the directory: one that the change took, left or brought
+-- back, with its asset and why. No key to the asset, so it outlives it: what became of the file is read from its asset and the
+-- entries after its own. Append-only, as its entry is
+CREATE TABLE external_history_file (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  entry_id CHAR(36) COLLATE "C" NOT NULL,
+  -- Its names separated by "/"
+  rel_path TEXT COLLATE "C" NOT NULL,
+  -- The asset that it was or that was taken for it; NULL for none, as for a file that several Recoverable assets may be, which
+  -- its reason names
+  asset_id CHAR(36) COLLATE "C",
+  -- Why, as an entry's reason; NULL where the entry's kind says it
+  reason TEXT,
+  params jsonb,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  CHECK (reason IS NOT NULL OR params IS NULL),
+  FOREIGN KEY (repository_id, entry_id) REFERENCES external_history (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER external_history_file_append_only BEFORE UPDATE ON external_history_file FOR EACH ROW EXECUTE FUNCTION refuse_update();
+
+-- An entry's files by path, a page at a time from the last one shown, by the ID where two have one path (as two Recoverable
+-- assets may); whether any of an entry's assets is still recoverable, which keeps it from the prune; the cascade from the entry
+CREATE INDEX external_history_file_01 ON external_history_file (entry_id, rel_path, id);
+-- The files that name an asset, from which what became of one is read in the entries after its own
+CREATE INDEX external_history_file_02 ON external_history_file (asset_id);
 
 -- One delivery of files to a Library: a browser upload, or a scan of a Watch folder or an External folder that found files. The
 -- five counters count its files by outcome, kept by the write that sets an outcome, so a listing reads no file.

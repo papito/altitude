@@ -184,7 +184,9 @@ request arrives before they are done. What decides where a new step goes:
 The startup tasks, in order:
 
 1. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
-   `pruneDanglingAssets` discards their unfinished assets.
+   `pruneDanglingAssets` discards their unfinished assets. The External folder history is pruned next
+   (`ExternalFolderService.pruneHistory`), as the Import history is in `startup`, so a server restarted more often than
+   daily keeps both within their Settings.
 2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
 3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
@@ -200,7 +202,7 @@ The startup tasks, in order:
 - A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
-  `deleteSpentFolders`, `pruneOrLog` and `endRecoveryWindows` do. So does a task on the actor system's scheduler, which
+  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's scheduler, which
   never runs again once it has thrown.
 
 ## Shutdown

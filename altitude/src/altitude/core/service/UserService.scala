@@ -335,7 +335,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
         logger.debug(s"Rewrote the importer record of [$rewritten] assets of account [${stored.persistedId}]")
 
       if typeChanged && stored.accountType == AccountType.Admin then
-        pauseScannedFor(stored.persistedId, Const.ScannedDirectory.OWNER_DEMOTED)
+        pauseScannedFor(account, Const.ScannedDirectory.OWNER_DEMOTED, actor)
 
       def record(event: AuditEventType, detail: ujson.Obj): Unit =
         app.service.audit.record(event, actor = Some(actor), target = Some(account), detail = detail, clientIp = clientIp): Unit
@@ -404,7 +404,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
       if target.isActive != active then
         dao.setActive(accountId, active)
-        if !active then pauseScannedFor(accountId, Const.ScannedDirectory.OWNER_DEACTIVATED)
+        if !active then pauseScannedFor(target, Const.ScannedDirectory.OWNER_DEACTIVATED, actor)
         app.service.audit.record(
           if active then AuditEventType.AccountReactivated else AuditEventType.AccountDeactivated,
           actor = Some(actor),
@@ -419,10 +419,11 @@ class UserService(val app: Altitude) extends BaseService[User]:
    * Pauses the Watch folders and the External folders of an account that can own none any more, in every Library, until an Admin
    * takes each over: their owner, whose the assets they bring in are, must be an active Admin. Called after the account's assets
    * are written, as a delete passes the assets on before them, and in this order (**Lock order** in `docs/concurrency.md`).
+   * `owner` is the account as the write leaves it, and `actor` the Admin who writes it, whom the External folder history names.
    */
-  private def pauseScannedFor(accountId: String, reason: String): Unit =
-    app.service.watchFolder.pauseOwnedBy(accountId, reason)
-    app.service.externalFolder.pauseOwnedBy(accountId, reason)
+  private def pauseScannedFor(owner: User, reason: String, actor: User): Unit =
+    app.service.watchFolder.pauseOwnedBy(owner.persistedId, reason)
+    app.service.externalFolder.pauseOwnedBy(owner, reason, actor)
 
   /**
    * An Admin deletes an account for good: every asset, Watch folder and External folder it owns, in every Library, becomes the

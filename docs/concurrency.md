@@ -69,7 +69,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore, memberships |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
-| Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports |
+| Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |
 | External folder: add, edit | `lockPaths`, `lockTree`, the name, share of the editor, its row, its top folder, its files |
@@ -82,8 +82,10 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | External assets: the end of the Recovery window, Purge now (`ExternalPurges`, `purgeRecoverable`) | `lockTree` for Purge now of a deleted External folder alone, the Recoverable assets (`lockRecoverableAmong`), then a deleted External folder's row (`lockRemoved`; Purge now writes it); once committed, the purge queue takes them |
 | External folder: a Restore (`restore`, `restoreExternalAssets`) | `lockPaths`, `lockTree`, the name, share of the editor, the Recoverable assets (`lockRecoverableAmong`), its folders, stats, people, the covers moved off their Faces, share of their albums and Locations, memberships, then its row (`lockRemoved`) and its files; once committed, in a transaction of its own, the people whose covers it gives back |
 | External folder: delete of what is left of it (`finishRemovals`) | `lockTree`, its row, its Imports, its folders, then its files with the row |
+| An entry of the External folder history (`ExternalHistory`), in the transaction of the change it records, after all that the change takes | share of the Library's row (`repository`), which nothing writes; then, for each file it adds, share of its entry. An entry reads the External folder's row and its top folder unlocked. The returns of a scan add to an entry that an earlier transaction committed |
 | Sweep of spent folders (`FolderService.deleteSpent`) | `lockTree`, closed Imports, folders |
 | Prune of the Import history (`deleteClosedBefore`) | closed Imports, with their files |
+| Prune of the External folder history (`ExternalHistoryDao.prune`) | the entries past the Setting, with their files, in no order: nothing else locks an entry that old |
 
 ### Why the turns and the accounts come first
 

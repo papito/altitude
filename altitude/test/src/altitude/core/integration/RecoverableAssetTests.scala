@@ -571,7 +571,7 @@ import altitude.core.util.SortDirection
         Write("a removal from the Location it was in", LeavesOut(0))(() => testApp.service.location.removeAssets(location, ids)),
         Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
         Write("a removal of its External folder's assets", LeavesOut(0)) {
-          () => library.removeExternalAssets(archive.persistedId)(ids)(())
+          () => library.removeExternalAssets(archive.persistedId)(ids)(_ => ())
         },
         Write("a placement of its External folder's assets", LeavesOut(())) {
           () => library.placeExternalAssets(archive, Map(id -> "Trams/ferry.png"), Set(List("Trams")))

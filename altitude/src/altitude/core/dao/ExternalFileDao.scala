@@ -195,6 +195,9 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    */
   def dropPlaces(assetIds: Set[String]): Int
 
+  /** Where the originals of those of the assets that are Recoverable assets were ([[keepPlaces]]): each path, by its asset's ID */
+  def placesOf(assetIds: Set[String]): Map[String, String]
+
   /**
    * Makes the file the original of a Recoverable asset that has come back with it, made from the content of `checksum`: as one
    * that has that content, or, with the `newChecksum` that it has instead, as one that changed at `at` to the same picture. Only
@@ -222,8 +225,18 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   /** The Recoverable assets of the External folder, with nothing of them but what tells a file that comes back as one's own */
   def recoverableOf(externalFolderId: String): List[ExternalFileDao.Recoverable]
 
-  /** The Recoverable assets of the External folder that were removed by `at`, each with where its file was */
-  def removedBy(externalFolderId: String, at: LocalDateTime): List[ExternalFileDao.RemovedFile]
+  /**
+   * The Recoverable assets of the External folder that were removed by `at`, all of them or those `among` the IDs, each with
+   * where its file was
+   */
+  def removedBy(externalFolderId: String, at: LocalDateTime, among: Option[Set[String]]): List[ExternalFileDao.RemovedFile]
+
+  /**
+   * The first `limit` of the files that the External folder remembers as the originals of assets, by their paths in byte order,
+   * those after `after` alone where it is given: read from there by the order of the index of the paths, so a page costs its own
+   * files
+   */
+  def originalsAfter(externalFolderId: String, after: Option[String], limit: Int): List[ExternalFile]
 
   /**
    * The Recoverable assets of the External folder, all of them or those `among` the IDs, each by its ID with when it was removed,

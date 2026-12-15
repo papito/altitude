@@ -171,7 +171,7 @@ import altitude.core.service.scan.ScanResult
     watched shouldBe List(shared, shared, theirs).sorted
     // As `UserService` does with the instance's own service in the transaction that writes the account
     testApp.txManager.withTransaction {
-      service.pauseOwnedBy(other.persistedId, C.OWNER_DEMOTED)
+      service.pauseOwnedBy(other, C.OWNER_DEMOTED, admin)
       watched shouldBe List(shared, shared, theirs).sorted
     }
     eventually(watched shouldBe List(shared, shared))

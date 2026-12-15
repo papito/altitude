@@ -9,6 +9,7 @@ import altitude.core.{ Const => C }
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao.ContentHolder
+import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
 import altitude.core.models.AccountSnapshot
@@ -405,6 +406,24 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).flatMap {
       rec => getDateTimeField(rec.get(FieldConst.Asset.RECYCLED_AT)).map(rec(FieldConst.ID).toString.trim -> _)
+    }.toMap
+
+  override def standingOf(assetIds: Set[String]): Map[String, Standing] =
+    if assetIds.isEmpty then return Map.empty
+
+    val A = FieldConst.Asset
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${A.IS_RECOVERABLE}, ${A.IS_PURGED}, ${A.RECYCLED_AT}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).map {
+      rec =>
+        val standing =
+          if getBooleanField(rec(A.IS_RECOVERABLE)) then Standing.Recoverable(getDateTimeField(rec.get(A.RECYCLED_AT)).get)
+          else if getBooleanField(rec(A.IS_PURGED)) then Standing.Purging
+          else Standing.Live
+        rec(FieldConst.ID).toString.trim -> standing
     }.toMap
 
   override def getLatestRecycle: Option[java.time.LocalDateTime] =

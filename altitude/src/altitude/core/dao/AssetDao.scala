@@ -18,6 +18,17 @@ object AssetDao:
   /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
+  /** Where an asset stands now, as the External folder history reads what became of the file of one ([[AssetDao.standingOf]]) */
+  enum Standing:
+    /** Neither a Recoverable asset nor marked for purging */
+    case Live
+
+    /** A Recoverable asset, removed at `removedAt`, from which its Recovery window is counted */
+    case Recoverable(removedAt: java.time.LocalDateTime)
+
+    /** Marked for purging, for the purge queue, which deletes its row */
+    case Purging
+
 /**
  * A read of an asset by its ID ([[getById]], [[getByIds]]) does not find a Recoverable asset, which is answered as an ID of no
  * asset: whatever a request reads by ID is then refused as if it were gone. The reads of lists and counts leave it out as one
@@ -241,6 +252,12 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
+
+  /**
+   * Where each of the assets whose rows are there stands now, a Recoverable asset too, by its key and with the flags and the
+   * stamp of its row alone: what the External folder history tells of an asset whose file it lists
+   */
+  def standingOf(assetIds: Set[String]): Map[String, AssetDao.Standing]
 
   /** The latest recycle stamp in the repository's Trash, as its UTC wall clock; None where no asset there has one */
   def getLatestRecycle: Option[java.time.LocalDateTime]

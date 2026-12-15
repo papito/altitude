@@ -103,6 +103,7 @@ import altitude.core.models.SettingType
     current.externalFolderScanInterval shouldBe 10
     current.externalFolderRemovalLimit shouldBe 50
     current.externalFolderRecoveryDays shouldBe 30
+    current.externalFolderHistoryDays shouldBe 90
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -232,8 +233,9 @@ import altitude.core.models.SettingType
      * Assertions:
      *
      * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 30, and the screen
-     * shows it right after the removal limit. A whole number of days from 30 to 365 is valid, both bounds included. A saved value
-     * applies at once, with no restart waiting. The help says that a change applies to every Recoverable asset.
+     * shows it right after the removal limit. A whole number of days from 30 to 365 is valid, both bounds included, beside an
+     * External folder history kept forever. A saved value applies at once, with no restart waiting. The help says that a change
+     * applies to every Recoverable asset.
      *
      * Edge cases:
      *
@@ -250,7 +252,7 @@ import altitude.core.models.SettingType
     order(order.indexOf(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT) + 1) shouldBe name
 
     testApp.settings.validate(Map(name -> "30")) shouldBe empty
-    testApp.settings.validate(Map(name -> "365")) shouldBe empty
+    testApp.settings.validate(Map(name -> "365", Settings.EXTERNAL_FOLDER_HISTORY_DAYS -> "0")) shouldBe empty
     testApp.settings.validate(Map(name -> "29")) shouldBe Map(name -> "Must be at least 30")
     testApp.settings.validate(Map(name -> "366")) shouldBe Map(name -> "Must be at most 365")
     testApp.settings.validate(Map(name -> "30.5")) shouldBe Map(name -> "Must be a whole number")
@@ -263,6 +265,93 @@ import altitude.core.models.SettingType
     intercept[ValidationException](testApp.settings.save(Map(name -> "29")))
     storedValues(name) shouldBe "90"
     testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+  }
+
+  test("The External folder history Setting is a Live setting of the Operations section, in whole days from 0") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder history Setting, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 90, and the screen
+     * shows it right after the recovery window. 0, which keeps the history forever, is valid, and so is a whole number of days
+     * from the recovery window up, with no upper bound. A saved value applies at once, with no restart waiting. The help says
+     * that 0 keeps the history forever, that it is never shorter than the recovery window, and that until an entry is pruned it
+     * keeps the names of the files and who acted.
+     *
+     * Edge cases:
+     *
+     * A negative number and a fraction of a day are refused, each saying why.
+     */
+    val name = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder history (days)"
+    testApp.settings.current.default(name) shouldBe "90"
+    val order = Settings.all.map(_.name)
+    order(order.indexOf(Settings.EXTERNAL_FOLDER_RECOVERY_DAYS) + 1) shouldBe name
+
+    testApp.settings.validate(Map(name -> "0")) shouldBe empty
+    testApp.settings.validate(Map(name -> "30")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36500")) shouldBe empty
+    testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
+    testApp.settings.validate(Map(name -> "90.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("0 keeps the history forever")
+    definition.help should include("never shorter than the recovery window")
+    definition.help should include("the names of the files and who acted")
+
+    testApp.settings.save(Map(name -> "400"))
+    testApp.settings.current.externalFolderHistoryDays shouldBe 400
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder history is never shorter than the recovery window, unless it is kept forever") {
+
+    /**
+     * Setup:
+     *
+     * The External folder history and the recovery window at their seeds, 90 and 30 days. Values for either or both are
+     * validated, alone, as a check sends the one just typed, and among every other Setting at its seed, as the Settings screen
+     * sends them all. Then a window past the history is saved, and a history of 0 beside the longest window.
+     *
+     * Assertions:
+     *
+     * A history shorter than the window is refused on the history where the history changed, alone or with the window. A window
+     * raised past the history is refused on the window, the value just typed, whether it is sent alone or with every field. A
+     * history as long as the window is valid, and so is one of 0, which keeps it forever, beside any window. The refused save
+     * writes nothing; the other is saved.
+     */
+    val history = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
+    val window = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
+    val shorter = "Must be 0 or at least the recovery window"
+    val longer = "Must be at most the External folder history"
+
+    val cases = List(
+      ("the history lowered under the window", Map(history -> "29"), Map(history -> shorter)),
+      ("the history lowered under the window, with every field", seeds + (history -> "29"), Map(history -> shorter)),
+      ("both, the history under the window", Map(history -> "60", window -> "61"), Map(history -> shorter)),
+      ("the window raised past the history", Map(window -> "91"), Map(window -> longer)),
+      ("the window raised past the history, with every field", seeds + (window -> "91"), Map(window -> longer)),
+      ("the history as long as the window", Map(history -> "60", window -> "60"), Map.empty[String, String]),
+      ("the window as long as the history", Map(window -> "90"), Map.empty[String, String]),
+      ("the history kept forever, beside the longest window", Map(history -> "0", window -> "365"), Map.empty[String, String])
+    )
+    for ((what, values, errors) <- cases) withClue(s"$what: ") {
+      testApp.settings.validate(values) shouldBe errors
+    }
+
+    val refused = intercept[ValidationException](testApp.settings.save(seeds + (window -> "120")))
+    refused.errors.toMap shouldBe Map(window -> longer)
+    (storedValues(history), storedValues(window)) shouldBe ("90", "30")
+
+    testApp.settings.save(Map(history -> "0"))
+    testApp.settings.save(Map(window -> "365"))
+    (testApp.settings.current.externalFolderHistoryDays, testApp.settings.current.externalFolderRecoveryDays) shouldBe (0, 365)
   }
 
   test("The Import history Setting is a Live setting of the Operations section, in whole days from 0") {

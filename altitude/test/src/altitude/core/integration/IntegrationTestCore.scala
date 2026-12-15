@@ -517,10 +517,11 @@ abstract class IntegrationTestCore
   /**
    * Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`, `UPDATE`) on the row of `table` with the ID until the
    * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, a new row's own not being known beforehand. A table whose
-   * rows have no `id` of their own is asked by the column that is their `key`, as `recoverable_asset` by `asset_id`. On
-   * PostgreSQL the refusal can carry a `sqlState` (`40P01`, as a deadlock's victim fails) and hold for the first such statement
-   * only (`once`), so a transaction run again gets through. A run killed before its cleanup leaves the trigger behind in
-   * PostgreSQL's test database, which keeps its schema between runs, so the next call there replaces it.
+   * rows have no `id` of their own is asked by the column that is their `key`, as `recoverable_asset` by `asset_id`, and so is an
+   * `INSERT` given one, as `external_history` by `external_folder_id`. On PostgreSQL the refusal can carry a `sqlState` (`40P01`,
+   * as a deadlock's victim fails) and hold for the first such statement only (`once`), so a transaction run again gets through. A
+   * run killed before its cleanup leaves the trigger behind in PostgreSQL's test database, which keeps its schema between runs,
+   * so the next call there replaces it.
    */
   protected def refuse(
       event: String,
@@ -531,7 +532,8 @@ abstract class IntegrationTestCore
       key: String = "id"): () => Unit = {
     val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
     require(isPostgres || (sqlState.isEmpty && !once), "Only PostgreSQL refuses with a SQLState or once")
-    val row = if (event == "INSERT") s"NEW.asset_id = '$rowId'" else s"OLD.$key = '$rowId'"
+    val row =
+      if (event != "INSERT") s"OLD.$key = '$rowId'" else s"NEW.${if (key == "id") "asset_id" else key} = '$rowId'"
     val (create, drop) =
       if (isPostgres) {
         val raise = s"RAISE EXCEPTION 'Refused by the test'${sqlState.fold("")(state => s" USING ERRCODE = '$state'")};"

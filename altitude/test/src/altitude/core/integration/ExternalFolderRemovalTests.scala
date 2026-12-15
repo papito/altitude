@@ -201,7 +201,7 @@ import altitude.core.util.Util
     heldTo(ids(numbered(1 to 3)))
 
     val refused = IllegalStateException("Refused by the test")
-    intercept[IllegalStateException](library.removeExternalAssets(archive.persistedId)(ids(List("4.png")))(throw refused))
+    intercept[IllegalStateException](library.removeExternalAssets(archive.persistedId)(ids(List("4.png")))(_ => throw refused))
     liveAssets should contain(all("4.png").persistedId)
     heldTo(ids(numbered(1 to 3)))
 
@@ -1092,7 +1092,7 @@ import altitude.core.util.Util
           testContext.addTestFace(person, on, TestContext.unitVector(10 * n + m))
         library.recycleAssets(Set(recycled.persistedId)): Unit
 
-        def removal(): Unit = library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(()) shouldBe 1
+        def removal(): Unit = library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
         def other(): Unit = kind match {
           case "recycle" => library.recycleAssets(Set(live.persistedId)).recycled shouldBe Set(live.persistedId)
           case _ =>

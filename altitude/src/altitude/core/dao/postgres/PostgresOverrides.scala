@@ -106,3 +106,11 @@ trait PostgresOverrides:
   // varchar[] rather than text[]: against a CHAR(36) column it is the array that is cast, and the column's index is used
   override protected def idSet(ids: Set[String]): Any =
     RequestContext.getConn.createArrayOf("varchar", ids.toArray[AnyRef])
+
+  override protected def jsonRows(alias: String, columns: List[String], json: Set[String]): String =
+    val typed = columns.map(column => s"$column ${if json.contains(column) then "jsonb" else "text"}")
+    s"jsonb_to_recordset(CAST(? AS jsonb)) AS $alias(${typed.mkString(", ")})"
+
+  override protected def jsonRowColumn(alias: String, column: String): String = s"$alias.$column"
+
+  override protected def newId: String = "CAST(gen_random_uuid() AS TEXT)"

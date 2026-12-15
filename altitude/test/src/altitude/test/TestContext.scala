@@ -185,6 +185,8 @@ object TestContext {
     "recoverable_asset",
     "recoverable_membership",
     "recoverable_cover",
+    "external_history",
+    "external_history_file",
     "asset_edit"
   )
 }

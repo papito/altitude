@@ -31,6 +31,7 @@ import altitude.core.dao.ExternalFileDao
 import altitude.core.dao.ExternalFolderDao
 import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.AssetWork
@@ -40,6 +41,10 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.ExternalHistoryCause
+import altitude.core.models.ExternalHistoryFiles
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
 import altitude.core.models.ImportOrigin
 import altitude.core.models.PurgeNowTarget
@@ -47,9 +52,13 @@ import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.UnreadableOriginals
+import altitude.core.models.User
 import altitude.core.service.scan.Availability
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWatch
+import altitude.core.service.scan.ExternalHistory
+import altitude.core.service.scan.ExternalHistory.Listed
+import altitude.core.service.scan.ExternalHistory.why
 import altitude.core.service.scan.ExternalMemory
 import altitude.core.service.scan.ExternalMoves
 import altitude.core.service.scan.ExternalPurges
@@ -120,7 +129,10 @@ object ExternalFolderService:
  *   - [[ExternalReturns]]: the files that come back, with which the Recoverable assets that a removal kept return whole;
  *   - [[ExternalPurges]]: the end of the Recovery windows, which purges the Recoverable assets that none came back for, and an
  *     Admin's Purge now, which ends them sooner;
- *   - [[ExternalWatchers]]: the watches of the directories, by which a change starts a scan early.
+ *   - [[ExternalWatchers]]: the watches of the directories, by which a change starts a scan early;
+ *   - [[ExternalHistory]]: the External folder history, which each of them, and each write here, adds an entry to for a change it
+ *     makes, in the transaction that makes it, which the daily job and the start prune, and which an Admin reads a page at a time
+ *     ([[history]], [[entryFiles]]).
  */
 class ExternalFolderService(val app: Altitude):
   import ExternalFolderService.*
@@ -144,9 +156,33 @@ class ExternalFolderService(val app: Altitude):
   /** The time by which the changes in a directory wait for their turn, and by which it is told what a scan costs */
   protected def now(): Deadline = Deadline.now
 
-  // The rules of an External folder's owner, who owns the assets its scans add
-  private val owners = OwnerRules(app, dao, "External folder")
-  private val availability = Availability(app, dao, owners, "External folder")
+  // What the External folder history records of each change, in its transaction
+  private val externalHistory = ExternalHistory(app)
+
+  // The rules of an External folder's owner, who owns the assets its scans add. A scan's pause for the owner and the turns of the
+  // directory's availability are entries of the history, by no one
+  private val owners = OwnerRules(
+    app,
+    dao,
+    "External folder",
+    pausedForOwner = (id, owner, reason) =>
+      externalHistory.record(
+        id,
+        ExternalHistoryKind.Paused,
+        None,
+        why(ExternalHistoryCause.pausedFor(reason, AccountSnapshot.of(owner))))
+  )
+  private val availability = Availability(
+    app,
+    dao,
+    owners,
+    "External folder",
+    flipped = (id, problem) =>
+      problem match
+        case Some(reason) =>
+          externalHistory.record(id, ExternalHistoryKind.Unavailable, None, why(ExternalHistoryCause.Problem(reason)))
+        case None => externalHistory.record(id, ExternalHistoryKind.Available, None)
+  )
 
   // The tests read this field by its name (`TestContext.isExternalFolderWorking`)
   private val rounds = ScanRounds(
@@ -174,11 +210,12 @@ class ExternalFolderService(val app: Altitude):
   )
   private val refreshes = ExternalRefreshes(app, inFlight)
   private val moves = ExternalMoves(app, memory, inFlight, refreshes)
-  private val removals = ExternalRemovals(app, rounds, runs, memory, moves)
-  private val returns = ExternalReturns(app)
-  private val purges = ExternalPurges(app, memory)
+  private val removals = ExternalRemovals(app, rounds, runs, memory, moves, externalHistory)
+  private val returns = ExternalReturns(app, externalHistory)
+  private val purges = ExternalPurges(app, memory, externalHistory)
   private val watchers = ExternalWatchers(rounds, look = lookOnChange(_, _), now = () => now())
   private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, returns, inFlight, watchers, threads)
+  export externalHistory.prune as pruneHistory
   export purges.{ endWindows, toPurgeNow }
   export refreshes.ended as refreshEnded
   export removals.{ acceptChanges, holdInDetail, removalHold, removeGone }
@@ -232,6 +269,11 @@ class ExternalFolderService(val app: Altitude):
       dao.update(stored.copy(path = valid.path, accountId = RequestContext.getAccount.persistedId)): Unit
       if valid.path != stored.path then
         fileDao.lookAgain(id): Unit
+        externalHistory.record(
+          id,
+          ExternalHistoryKind.PathEdited,
+          externalHistory.admin,
+          why(ExternalHistoryCause.MovedFrom(stored.path))): Unit
         txManager.afterCommit(watchers.drop(id))
 
       val moved = if valid.path == stored.path then "" else s", moved from ${stored.path}"
@@ -239,11 +281,16 @@ class ExternalFolderService(val app: Altitude):
       dao.getById(id)
     }
 
-  /** Pauses an External folder: no scan of it starts, and one that is running hands no more files to the pipeline */
+  /**
+   * Pauses an External folder: no scan of it starts, and one that is running hands no more files to the pipeline. The history
+   * records it unless the External folder was paused by an Admin already: a pause for its owner becomes the Admin's.
+   */
   def pause(id: String): Unit =
     txManager.withTransaction {
-      locked(id): Unit
+      val before = locked(id)
       dao.setPaused(id, isPaused = true, reason = None): Unit
+      if !before.isPaused || before.statusReason.isDefined then
+        externalHistory.record(id, ExternalHistoryKind.Paused, externalHistory.admin): Unit
       txManager.afterCommit(watchers.drop(id))
       logger.info(s"Paused External folder [$id]")
     }
@@ -253,13 +300,15 @@ class ExternalFolderService(val app: Altitude):
    * account, since its assets need an owner. It decides on the External folder as its row lock finds it, after the editor's share
    * lock (**Lock order** in `docs/concurrency.md`): an edit committed meanwhile made its editor, an active Admin, the owner,
    * which stands. The pause was a gap in its scans, after which they count anew for every file that is gone
-   * (`ExternalMemory.countAnew`).
+   * (`ExternalMemory.countAnew`). The history records it where it was paused.
    */
   def resume(id: String): Unit =
     txManager.withTransaction {
       owners.lockEditor()
-      owners.takeOver(id, locked(id).accountId)
+      val before = locked(id)
+      owners.takeOver(id, before.accountId)
       dao.setPaused(id, isPaused = false, reason = None): Unit
+      if before.isPaused then externalHistory.record(id, ExternalHistoryKind.Resumed, externalHistory.admin): Unit
       memory.countAnew(id)
       logger.info(s"Resumed External folder [$id]")
     }
@@ -304,10 +353,14 @@ class ExternalFolderService(val app: Altitude):
       named = s"External folder [$id] \"${app.service.folder.getById(stored.folderId).name}\" at ${stored.path}"
       assetIds = app.DAO.asset.getIdsOfExternalFolder(id, liveOnly = true)
       assetIds
-    })(txManager.withTransaction {
-      dao.setRemoved(id, at): Unit
-      app.service.folder.recycleExternal(id)
-    })
+    })(
+      removedIds =>
+        txManager.withTransaction {
+          dao.setRemoved(id, at): Unit
+          app.service.folder.recycleExternal(id)
+          // Its files are the deleted External folder's memory, which it keeps, so the entry counts its assets and lists none
+          externalHistory.record(id, ExternalHistoryKind.Deleted, externalHistory.admin, assets = Some(removedIds.size)): Unit
+        })
     watchers.drop(id)
     availability.forget(id)
     removals.forgetReasons(id)
@@ -369,6 +422,18 @@ class ExternalFolderService(val app: Altitude):
         statusReason = if endsPause then None else locked.statusReason): Unit
       fileDao.setDuplicates(restored.contentTaken.keySet): Unit
       memory.countAnew(id)
+      val places = fileDao.placesOf(restored.contentTaken.keySet)
+      val staying = restored.contentTaken.toList.flatMap {
+        (assetId, holderId) =>
+          val taken = ExternalReturns.Why.ContentTaken(assetId, holderId, isNewContent = false)
+          places.get(assetId).map(Listed(_, Some(assetId), why(taken)))
+      }
+      externalHistory.record(
+        id,
+        ExternalHistoryKind.Restored,
+        externalHistory.admin,
+        assets = Some(restored.restored.size),
+        files = staying): Unit
 
       txManager.afterCommit {
         val taken =
@@ -402,14 +467,42 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * Purges at once what the target keeps recoverable, as an Admin confirmed who was shown it ([[toPurgeNow]], whose `bound` is
-   * `shown`), and answers the IDs of the assets (`ExternalPurges.purgeNow`). A deleted External folder that this purged now goes
-   * once the purge queue has taken its assets, or at once where it has none ([[finishRemovals]]). An Admin's, whom the route that
-   * calls it is to check.
+   * `shown`), and answers the IDs of the assets (`ExternalPurges.purgeNow`). A deleted External folder that this purged now, as
+   * itself or by the entry of its deletion, goes once the purge queue has taken its assets, or at once where it has none
+   * ([[finishRemovals]]). An Admin's, whom the route that calls it is to check.
    */
   def purgeNow(target: PurgeNowTarget, shown: String): Set[String] =
     val purged = purges.purgeNow(target, shown)
-    if target.isInstanceOf[PurgeNowTarget.Deleted] then finishRemovals()
+    // An entry may be a deletion's, which stands for the deleted External folder
+    if !target.isInstanceOf[PurgeNowTarget.Assets] then finishRemovals()
     purged
+
+  // -- Its history -----------------------------------------------------------------------------------------------------------
+
+  /**
+   * The External folder's history, removed or not: its newest `shown` entries, newest first, as its dialog shows them, with
+   * whether earlier ones follow (`ExternalHistory.entries`). Each read costs the entries it shows, however long the history is.
+   * Of the context Library alone, so an External folder of another has none. An Admin's, whom the route that calls it is to
+   * check, as the history holds paths on the server, file names and reasons: the service asks nothing of who calls it.
+   */
+  def history(externalFolderId: String, shown: Int): ExternalHistoryPage =
+    externalHistory.entries(Some(externalFolderId), shown)
+
+  /**
+   * The context Library's history, that of every External folder of it, deleted ones and those whose rows are gone included, as
+   * [[history]] of one has its own. The entry of a deletion that stands has the deleted External folder, which an Admin may
+   * restore within its window ([[restore]]) or purge now ([[purgeNow]]).
+   */
+  def history(shown: Int): ExternalHistoryPage = externalHistory.entries(None, shown)
+
+  /**
+   * A page of the files of an entry of the context Library's history, with what became of each since: from its first file, or
+   * from the one after the last of the page before (`after`), however many there are (`ExternalHistory.files`). Why a Recoverable
+   * asset of the page whose window has ended stays one is asked as the daily job asks it, of those of the page alone
+   * ([[ExternalPurges.heldOpen]]): that reads what the External folder remembers. An Admin's, as [[history]] is.
+   */
+  def entryFiles(entryId: String, after: Option[ExternalHistoryFiles.After] = None): ExternalHistoryFiles =
+    externalHistory.files(entryId, after, purges.heldOpen)
 
   /**
    * Deletes each External folder of the context repository that was removed and is done with: its Recovery window has ended or an
@@ -538,9 +631,14 @@ class ExternalFolderService(val app: Altitude):
     else if rounds.scanning.contains(externalFolder.persistedId) then ExternalFolderStatus.Scanning
     else ExternalFolderStatus.Available
 
-  /** Pauses every External folder the account owns, in every Library, in the transaction that deactivates or demotes it */
-  def pauseOwnedBy(accountId: String, reason: String): Unit =
-    owners.pauseOwnedBy(accountId, reason)
+  /**
+   * Pauses every External folder that `owner` owns, in every Library, in the transaction in which the Admin `by` deactivates or
+   * demotes the account, for `reason`. The history records each that it pauses anew, or for another reason, before it is paused,
+   * in one statement for them all (`ExternalHistory.pausedFor`).
+   */
+  def pauseOwnedBy(owner: User, reason: String, by: User): Unit =
+    externalHistory.pausedFor(owner, reason, by): Unit
+    owners.pauseOwnedBy(owner.persistedId, reason)
     txManager.afterCommit(if watchers.ids.nonEmpty then dropWatchersOfOthers(_ => ()))
 
   /** Gives every External folder of a deleted account, in every Library, to the Admin who deletes it, in that transaction */

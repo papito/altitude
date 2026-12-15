@@ -166,13 +166,22 @@ object Const:
     def filesId(importId: String): String = s"importFiles-$importId"
     def fileListId(importId: String): String = s"importFileList-$importId"
 
+  // The External folder history as it is read (`ExternalFolderService.history`, `entryFiles`)
+  object ExternalHistory:
+    // The entries that a list of it shows at first, and how many more each "Show more" adds, as the Import history's
+    val ENTRIES_STEP: Int = ImportHistory.IMPORTS_STEP
+    // The files of an entry on a page. A page is read from the last file of the one before, however many there are, so a file's
+    // Purge now is reachable on any page
+    val FILES_PAGE = 50
+
   // A directory on the server that the app scans, whichever feature scans it (`service/scan`)
   object ScannedDirectory:
-    // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their unique indexes take on PostgreSQL.
-    // A btree row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37
-    // and its padding) and 4 on the path's length, leaving 2652 for `rel_path`, as `external_folder_01` does for `path` beside the
-    // Library's ID; `import_watch_folder.path`'s index leaves 2692. The index's compression is no bound to rely on, so the cap
-    // leaves a margin below them all.
+    // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their indexes take on PostgreSQL. A btree
+    // row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37 and its
+    // padding) and 4 on the path's length, leaving 2652 for `rel_path`, as `external_folder_01` does for `path` beside the
+    // Library's ID; `external_history_file_01` spends 37 more on a file's ID after the path, leaving 2615;
+    // `import_watch_folder.path`'s index leaves 2692. The index's compression is no bound to rely on, so the cap leaves a margin
+    // below them all.
     val MAX_PATH_BYTES = 2600
 
     // Why a scan of a paused one does not start, when no reason is stored

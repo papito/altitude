@@ -423,7 +423,7 @@ import altitude.core.util.SearchQuery
     external.map(stored) shouldBe asImported
 
     val removed = external.head
-    library.removeExternalAssets(archive)(ids(removed))(()) shouldBe 1
+    library.removeExternalAssets(archive)(ids(removed))(_ => ()) shouldBe 1
     val asRemoved = stored(removed)
     (asRemoved.isRecycled, asRemoved.isTriaged, asRemoved.sequenceId) shouldBe (true, false, None)
     def marked = testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE is_purged = TRUE")).map(_("id").toString)

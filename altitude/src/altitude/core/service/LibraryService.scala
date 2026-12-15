@@ -861,16 +861,19 @@ class LibraryService(val app: Altitude):
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
    * two writes of 100,000 rows took 19 s on PostgreSQL), and what is kept of them by one `INSERT … SELECT` each. The removal of
    * 100,000 assets, each in an album and at a Location, has them wait for 15 s on PostgreSQL and 4 s on SQLite (on a local SSD),
-   * over half of it on PostgreSQL in the checks of the keys of the rows kept. The deletion of an External folder is such a
-   * removal of all of its assets.
+   * over half of it on PostgreSQL in the checks of the keys of the rows kept. With the entry of the External folder history that
+   * lists the file of each, as a scan's removal writes it, it is 17 s on PostgreSQL: the entry's files are one statement too
+   * (`ExternalHistoryDao.addFiles`). The deletion of an External folder is such a removal of all of its assets, whose entry lists
+   * no file.
    *
-   * `choose` names the assets and `after` then writes what else goes with them, the External folder's memory of their files or
-   * its own row, both in that transaction: where their files were is kept before. It takes the tree's turn first, so `choose`
-   * decides on what no import, edit or other removal of the External folder changes any more, and then locks the assets before
-   * `after` writes (**Lock order**). So it is called in no transaction.
+   * `choose` names the assets and `after` then writes what else goes with them, given the IDs of those it removed: the External
+   * folder's memory of their files or its own row, and the entry of the External folder history that records the removal, all in
+   * that transaction. Where their files were is kept before. It takes the tree's turn first, so `choose` decides on what no
+   * import, edit or other removal of the External folder changes any more, and then locks the assets before `after` writes
+   * (**Lock order**). So it is called in no transaction.
    */
   def removeExternalAssets(externalFolderId: String, at: OffsetDateTime = Util.utcNow)(choose: => Set[String])(
-      after: => Unit): Int =
+      after: Set[String] => Unit): Int =
     val removed = txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
@@ -888,7 +891,7 @@ class LibraryService(val app: Altitude):
       // Before `after`, which forgets the files of a scan's removal
       val kept = app.DAO.externalFile.keepPlaces(removedIds)
       logger.debug(s"Kept where the files of $kept Recoverable assets were")
-      after
+      after(removedIds)
       assets
     }
     moveCoversOffRecoverable(removed.map(_.persistedId).toSet)
