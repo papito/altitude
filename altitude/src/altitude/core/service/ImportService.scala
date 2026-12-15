@@ -265,8 +265,8 @@ class ImportService(val app: Altitude):
   /**
    * Adds a file to an Import still taking files, failed with the reason as it never gets to the pipeline, and counts it. The
    * Import's row is written once, where [[addFile]] and then [[settle]] would write it twice: a second write would share-lock its
-   * account, Watch folder or External folder, which a write of that account or a removal holds as it waits for the Import
-   * (**Lock order**).
+   * account, Watch folder or External folder, which a write of that account or a removal holds as it waits for the Import (**Lock
+   * order**).
    */
   def addFailed(importId: String, relPath: String, sizeBytes: Long, reason: String): ImportFile =
     txManager.withTransaction {

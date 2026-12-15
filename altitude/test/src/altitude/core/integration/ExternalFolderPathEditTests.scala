@@ -186,8 +186,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The acceptance writes the External folder's row once, so it share-locks no account that the deactivation holds
-     * (**Lock order**).
+     * The acceptance writes the External folder's row once, so it share-locks no account that the deactivation holds (**Lock
+     * order**).
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val owner = testContext.persistAdmin()

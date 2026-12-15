@@ -340,7 +340,8 @@ import altitude.core.util.SequenceRule
         "UPDATE asset SET original_created_at = (SELECT original_created_at FROM asset WHERE id = ?) " +
           "WHERE id <> ? AND is_triaged = FALSE AND substr(id, 35, 1) = '0'",
         stamped.persistedId,
-        stamped.persistedId)
+        stamped.persistedId
+      )
     }(lookupPlanOf(sql, values))
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }

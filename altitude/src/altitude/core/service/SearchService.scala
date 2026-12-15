@@ -159,8 +159,8 @@ class SearchService(val app: Altitude):
    * The folders to search in offered for the typed text, each by its path, in folder-tree order: those a search finds one of the
    * `counted` assets in, whether the folder holds it or one below it does. A Triaged folder holds no sorted asset, by the
    * invariant, so it is offered only where triaged ones are counted. Only the folders that may be offered are asked whether they
-   * hold one, as many at a time as are offered (`SearchDao.foldersHolding`), so an option costs the same however many assets
-   * the Library has.
+   * hold one, as many at a time as are offered (`SearchDao.foldersHolding`), so an option costs the same however many assets the
+   * Library has.
    */
   def folderOptions(typed: String, counted: CountedAssets): List[NamedPath] =
     foldersOffered(typed)(folders => if counted == CountedAssets.Sorted then folders.filterNot(_.isTriaged) else folders)(

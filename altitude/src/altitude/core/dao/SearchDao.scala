@@ -64,9 +64,9 @@ trait SearchDao:
   def countByFolder(counted: CountedAssets): Map[String, Int]
 
   /**
-   * Of the folders, each by its ID and the IDs of the folders a search of it reaches (itself and every folder below it), those
-   * in which such a search finds one of the `counted` assets. Each is asked by an EXISTS of its own, which ends at the first
-   * asset it finds, so what a folder costs does not grow with what it holds; all of them in one statement.
+   * Of the folders, each by its ID and the IDs of the folders a search of it reaches (itself and every folder below it), those in
+   * which such a search finds one of the `counted` assets. Each is asked by an EXISTS of its own, which ends at the first asset
+   * it finds, so what a folder costs does not grow with what it holds; all of them in one statement.
    */
   def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String]
 

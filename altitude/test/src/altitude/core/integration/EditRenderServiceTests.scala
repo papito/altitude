@@ -385,9 +385,10 @@ import altitude.core.service.EditRenderService.Outcome
       LoggedLine.capturing {
         lines =>
           stopped.requeuePendingRenders()
-          def ofThese = lines().filter(line =>
-            line.level.isGreaterOrEqual(Level.WARN) &&
-              (assetIds.exists(line.message.contains) || line.message.contains(s"Repo: $repository")))
+          def ofThese = lines().filter(
+            line =>
+              line.level.isGreaterOrEqual(Level.WARN) &&
+                (assetIds.exists(line.message.contains) || line.message.contains(s"Repo: $repository")))
           eventually(ofThese should not be empty)
           // Whatever else is logged comes meanwhile, as a closed queue refuses each offer at once
           Thread.sleep(500)

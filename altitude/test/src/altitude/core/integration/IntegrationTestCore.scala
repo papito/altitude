@@ -375,10 +375,10 @@ abstract class IntegrationTestCore
 
   /**
    * On PostgreSQL, [[whileHolding]] for work whose transactions run on threads the test cannot name (a scan): runs `first` in a
-   * transaction of its own and holds it open while `work` starts and waits on a lock that `first` holds
-   * ([[backendsWaitingOn]]), then while each of `meanwhile` starts, on a thread of its own in a transaction of its own, and
-   * waits on a lock too. Then lets `first` commit. Returns what `work` came to and what each of `meanwhile` threw. One of
-   * `meanwhile` that ends without waiting fails the test.
+   * transaction of its own and holds it open while `work` starts and waits on a lock that `first` holds ([[backendsWaitingOn]]),
+   * then while each of `meanwhile` starts, on a thread of its own in a transaction of its own, and waits on a lock too. Then lets
+   * `first` commit. Returns what `work` came to and what each of `meanwhile` threw. One of `meanwhile` that ends without waiting
+   * fails the test.
    */
   def workWhileHolding[T](first: => Unit)(work: => scala.concurrent.Future[T])(
       meanwhile: (() => Unit)*): (T, List[Option[Throwable]]) = {

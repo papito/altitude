@@ -3481,8 +3481,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * Each reads the names in one statement, and asks whether those it may offer hold an asset in one statement for as many as
-     * it offers: two here, as the first that many hold none. A destination's read the names alone.
+     * Each reads the names in one statement, and asks whether those it may offer hold an asset in one statement for as many as it
+     * offers: two here, as the first that many hold none. A destination's read the names alone.
      */
     val limit = Const.Search.MAX_FILTER_OPTIONS
     for (number <- 1 to limit) {

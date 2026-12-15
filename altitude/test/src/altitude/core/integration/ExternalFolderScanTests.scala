@@ -1145,11 +1145,11 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * On PostgreSQL, two External folders, each with four images that are assets. In the first one image is rewritten. The
-     * second remembers its files as on a volume mounted at "usb" (`noteVolume`), and one image, which its last scan found gone,
-     * is back, on the volume the walk finds. For each, a third transaction holds what the External folder remembers of that
-     * image while a scan waits to write it; then the External folder is removed, which locks its assets and waits for its row;
-     * then the image's row is let go (`workWhileHolding`).
+     * On PostgreSQL, two External folders, each with four images that are assets. In the first one image is rewritten. The second
+     * remembers its files as on a volume mounted at "usb" (`noteVolume`), and one image, which its last scan found gone, is back,
+     * on the volume the walk finds. For each, a third transaction holds what the External folder remembers of that image while a
+     * scan waits to write it; then the External folder is removed, which locks its assets and waits for its row; then the image's
+     * row is let go (`workWhileHolding`).
      *
      * Assertions:
      *
@@ -1189,10 +1189,10 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL, two Admins of their own, each with an External folder of four images that are assets, one of them rewritten
-     * since. The last scan of the first found its directory missing, and it is back. In the second, another image is now an
-     * empty file, which the next scan notes. For each, a third transaction holds what the External folder remembers of the
-     * rewritten image while a scan waits to write it; then the suite's Admin deactivates the owner, which waits for the External
-     * folder's row; then the image's row is let go (`workWhileHolding`).
+     * since. The last scan of the first found its directory missing, and it is back. In the second, another image is now an empty
+     * file, which the next scan notes. For each, a third transaction holds what the External folder remembers of the rewritten
+     * image while a scan waits to write it; then the suite's Admin deactivates the owner, which waits for the External folder's
+     * row; then the image's row is let go (`workWhileHolding`).
      *
      * Assertions:
      *

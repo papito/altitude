@@ -123,10 +123,9 @@ class QueuedPipeline[In](
     }
 
   /**
-   * Offers the elements one after another, each once the queue took the one before ([[offer]]), so any number of them queue
-   * under backpressure while the caller goes on. It ends at the first that the queue refuses, as it is closed or down then (the
-   * server stopping): the refusal is logged once, with how many were left unqueued and what becomes of them (`left`), not once
-   * for each.
+   * Offers the elements one after another, each once the queue took the one before ([[offer]]), so any number of them queue under
+   * backpressure while the caller goes on. It ends at the first that the queue refuses, as it is closed or down then (the server
+   * stopping): the refusal is logged once, with how many were left unqueued and what becomes of them (`left`), not once for each.
    */
   def offerAll(elements: Seq[In], left: String): Unit =
     def next(rest: List[In]): Future[Unit] =

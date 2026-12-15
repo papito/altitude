@@ -571,8 +571,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The queue refuses the first, and the rest are not offered: two lines at WARN, the refusal and how many of the fifty are
-     * not queued, and none at ERROR.
+     * The queue refuses the first, and the rest are not offered: two lines at WARN, the refusal and how many of the fifty are not
+     * queued, and none at ERROR.
      */
     val stopped = new PurgePipelineService(testApp)
     stopped.shutdown()

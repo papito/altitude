@@ -495,8 +495,8 @@ import altitude.core.models.WatchFolderSpec
      *
      * Assertions:
      *
-     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted and
-     * that a file an External folder may have stays. The Watch folder's own directory, asked for its edit, counts 1.
+     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted and that
+     * a file an External folder may have stays. The Watch folder's own directory, asked for its edit, counts 1.
      *
      * Edge cases:
      *
