@@ -38,9 +38,12 @@ import altitude.core.util.Util
  * Recoverable asset, so an asset either comes back or is purged, never both: the one that comes second finds the other's done,
  * and a file that a scan read for an asset purged meanwhile is offered to the import.
  *
- * The end of the windows takes no tree's turn, nor locks the External folder's row: the assets are in the Trash already and stay
- * where they are, and a scan that walks the directory meanwhile does not wait. The decision is on what was remembered when it was
- * read; a file that comes back after that is a new asset's.
+ * The end of the windows takes no tree's turn: the assets are in the Trash already and stay where they are. Nor does it lock the
+ * row of an External folder that is in the Library, so a scan that walks the directory meanwhile does not wait. The decision is
+ * on what was remembered when it was read; a file that comes back after that is a new asset's. The row of a deleted one is
+ * locked, after the assets: a Restore writes it after the assets it brings back, so the one that comes second finds the other's
+ * done. A Restore brings back no asset whose window has ended, as it asks again once it holds the row, so beside one the end
+ * purges only what scans removed before the deletion.
  *
  * An Admin ends the windows sooner with Purge now ([[purgeNow]]), of some Recoverable assets of an External folder or of a
  * deleted one with all of its, whatever holds them open. It purges them as the end does, in one transaction under the same locks.
@@ -155,9 +158,13 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
     val id = read.persistedId
     val purged = txManager.withTransaction {
       val assets = app.service.asset.lockRecoverableAmong(files.map(_.assetId).toSet)
-      // After the assets, and not locked, so a scan that walks the directory meanwhile does not wait. Whatever changed it since it
-      // was read, as such a scan, the next time decides on it as it is then. A removed one changes no more
-      if !read.isRemoved && !app.DAO.externalFolder.find(id).contains(read) then
+      // After the assets. One in the Library is not locked, so a scan that walks the directory meanwhile does not wait: whatever
+      // changed it since it was read, as such a scan, the next time decides on it as it is then. A deleted one is to be the same
+      // deletion still, which a Restore ends: it writes the row, and so is waited for or waits
+      val isAsRead =
+        if read.isRemoved then app.DAO.externalFolder.lockRemoved(id).exists(_.removedAt == read.removedAt)
+        else app.DAO.externalFolder.find(id).contains(read)
+      if !isAsRead then
         logger.debug(s"External folder [$id] changed as the Recovery windows of its Recoverable assets ended: none ends now")
         0
       else app.service.library.purgeRecoverable(assets)
@@ -197,9 +204,9 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory):
    *
    * The locks are those of the end of the windows: the assets as Recoverable assets in ID order, with the flag checked again
    * under the lock, then the External folder's row, which only a deleted one's Purge now writes (**Lock order**). That one is
-   * decided on under the tree's turn, taken before any asset, which its deletion takes and a Restore of it is to take, so neither
-   * changes it or its assets meanwhile. A return takes an asset only while it is a Recoverable asset, so an asset either comes
-   * back or is purged, never both: the one that comes second finds the other's done.
+   * decided on under the tree's turn, taken before any asset, which its deletion and its Restore take, so neither changes it or
+   * its assets meanwhile. A return takes an asset only while it is a Recoverable asset, so an asset either comes back or is
+   * purged, never both: the one that comes second finds the other's done.
    */
   def purgeNow(target: PurgeNowTarget, shown: String): Set[String] =
     val isDeleted = target.isInstanceOf[PurgeNowTarget.Deleted]

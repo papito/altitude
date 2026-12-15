@@ -794,14 +794,20 @@ CREATE TABLE external_folder (
   -- On a Removal hold (CONTEXT.md) while not NULL: the files that were gone by this time (external_file.gone_at) are held, and a
   -- scan removes none until an Admin has decided or they are back
   held_up_to DATETIME,
-  -- An Admin removed it: it is in no list any more, and its name and path are free. The row goes once its assets are purged
-  -- (ExternalFolderService.finishRemovals)
+  -- An Admin removed it: it is in no list any more, and its name and path are free. Its assets are Recoverable assets, and
+  -- the row goes once its Recovery window has ended or it was purged now, and they are purged
+  -- (ExternalFolderService.finishRemovals). Until then an Admin may restore it (ExternalFolderService.restore)
   is_removed TINYINT NOT NULL DEFAULT 0,
+  -- When it was removed, from which its Recovery window is counted, as are those of the assets it removed (asset.recycled_at);
+  -- NULL while it is not
+  removed_at DATETIME,
   -- An Admin purged it now as it was removed (ExternalFolderService.purgeNow): its Recoverable assets are purged, and the row goes
   -- once they are, before its Recovery window ends
   is_purged TINYINT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
+  -- One that was removed has the time of it, and no other has one
+  CHECK ((is_removed = FALSE AND removed_at IS NULL) OR (is_removed = TRUE AND removed_at IS NOT NULL)),
   -- Only one that was removed is purged now, and it stays removed
   CHECK (is_removed = TRUE OR is_purged = FALSE),
   UNIQUE (id, repository_id),
@@ -813,7 +819,7 @@ CREATE TRIGGER external_folder_updated_at AFTER UPDATE ON external_folder BEGIN
   UPDATE external_folder SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- A Library's External folders, by their paths: one to a path, but for those that were removed and are still being purged
+-- A Library's External folders, by their paths: one to a path, but for those that were removed and wait for their rows to go
 CREATE UNIQUE INDEX external_folder_01 ON external_folder (repository_id, path) WHERE is_removed = FALSE;
 -- An Admin's External folders in every Library: pausing them, passing them on when the Admin is deleted, and the key's check
 CREATE INDEX external_folder_02 ON external_folder (account_id);
@@ -960,8 +966,8 @@ CREATE TRIGGER recoverable_asset_updated_at AFTER UPDATE ON recoverable_asset BE
   UPDATE recoverable_asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- An External folder's Recoverable assets, few beside its live ones: those a file that comes back is looked for among, those whose
--- window may end, and the key's check when the External folder is deleted
+-- An External folder's Recoverable assets, few beside its live ones but where it was removed: those a file that comes back is
+-- looked for among, those whose window may end, and the key's check when the External folder is deleted
 CREATE INDEX recoverable_asset_01 ON recoverable_asset (external_folder_id);
 
 -- An album or Location membership of a Recoverable asset, as its removal took the asset out: put back if its file comes back, as

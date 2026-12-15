@@ -233,7 +233,7 @@ import altitude.core.util.Util
         externalFolder.folderId,
         externalFolder.persistedId,
         assetId)
-      testApp.DAO.asset.setRemoved(Set(assetId), Util.utcNow, isRecoverable = true)
+      testApp.DAO.asset.setRemoved(Set(assetId), Util.utcNow)
       update(
         "INSERT INTO recoverable_asset (repository_id, asset_id, external_folder_id, rel_path, size_bytes) VALUES (?, ?, ?, ?, ?)",
         repositoryId,
@@ -577,8 +577,9 @@ import altitude.core.util.Util
       testApp.DAO.externalFolder.removalsSince(id, Util.utcNow.minusDays(1)) shouldBe Removals()
       testApp.DAO.externalFolder.addRemoval(id, Removals(1, 1), Util.utcNow, forgottenBy = Util.utcNow)
       testApp.DAO.externalFolder.setPathProven(id, externalFolderOf(repos).path) shouldBe 0
-      testApp.DAO.externalFolder.setRemoved(id) shouldBe 0
+      testApp.DAO.externalFolder.setRemoved(id, Util.utcNow) shouldBe 0
       testApp.DAO.asset.getIdsOfExternalFolder(id) shouldBe empty
+      testApp.DAO.asset.countOfExternalFolder(id) shouldBe (0, 0)
       testApp.service.folder.recycleExternal(id)
       testApp.service.folder.deleteExternal(id)
       testApp.DAO.folder.recycleEmptied(id) shouldBe 0

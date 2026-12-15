@@ -215,6 +215,50 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
         nativeBool(false),
         externalFolderId))
 
+  override def restoreExternal(externalFolderId: String): Int =
+    // The folders with a live asset and every folder above each: the climb is a `UNION`, as in `clearTriaged`
+    val sql = s"""
+      WITH RECURSIVE needed AS (
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+         WHERE f.${FieldConst.REPO_ID} = ?
+           AND f.${FieldConst.Folder.EXTERNAL_FOLDER_ID} = ?
+           AND EXISTS (
+                 SELECT 1 FROM asset a
+                  WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID}
+                    AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE)
+
+        UNION
+
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+          JOIN needed n
+            ON f.${FieldConst.ID} = n.${FieldConst.Folder.PARENT_ID}
+         WHERE f.${FieldConst.REPO_ID} = ?
+      )
+      UPDATE $tableName
+         SET ${FieldConst.Folder.IS_RECYCLED} = ?
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Folder.EXTERNAL_FOLDER_ID} = ?
+         AND ${FieldConst.Folder.IS_RECYCLED} = ?
+         AND ${FieldConst.ID} IN (SELECT ${FieldConst.ID} FROM needed)
+         AND ${FieldConst.ID} NOT IN (
+               SELECT e.${FieldConst.ExternalFolder.FOLDER_ID} FROM external_folder e WHERE e.${FieldConst.ID} = ?)
+    """
+
+    val repositoryId = RequestContext.getRepository.persistedId
+    updateByBySql(
+      sql,
+      List(
+        repositoryId,
+        externalFolderId,
+        repositoryId,
+        nativeBool(false),
+        repositoryId,
+        externalFolderId,
+        nativeBool(true),
+        externalFolderId))
+
   override def getSpent(): Set[String] =
     // The folders needed, and every folder above each: the rest are spent. The climb is a `UNION`, as in `clearTriaged`, so it
     // ends at the root and in a cycle. Each reference is a foreign key over the repository and the ID, so a folder's ID alone

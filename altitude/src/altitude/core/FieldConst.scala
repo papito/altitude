@@ -232,6 +232,7 @@ object FieldConst:
     val HELD_UP_TO = "held_up_to"
     val IS_PATH_UNPROVEN = "is_path_unproven"
     val IS_REMOVED = "is_removed"
+    val REMOVED_AT = "removed_at"
     val IS_PURGED = "is_purged"
 
   object ExternalFile:

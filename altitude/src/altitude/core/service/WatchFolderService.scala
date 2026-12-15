@@ -39,6 +39,7 @@ import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.VideoException
+import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.dao.WatchFolderDao
 import altitude.core.dao.WatchFolderFileDao
 import altitude.core.dao.jdbc.BaseDao
@@ -169,8 +170,9 @@ class WatchFolderService(val app: Altitude):
   // field, and the `watchFolderId` of each, by their names (`TestContext.filesInFlight`).
   private val inFlight = ConcurrentHashMap[String, InFlight]()
 
-  // The imported files that are kept for now, by Watch folder ID and path, as an External folder may have them ([[isToGo]])
-  private val keeping = ConcurrentHashMap.newKeySet[(String, String)]()
+  // The imported files that are kept for now, by Watch folder ID and path, as an External folder may have them ([[isToGo]]): each
+  // with the directory that could not say whether it has it, the last time it was asked
+  private val keeping = ConcurrentHashMap[(String, String), Path]()
 
   // Lazy, as it takes the listings, which a test may supply
   private lazy val shown = ShownFiles(app, listings)
@@ -256,7 +258,7 @@ class WatchFolderService(val app: Altitude):
       app.DAO.imports.lockOfWatchFolder(id)
       dao.deleteById(id): Unit
       availability.forget(id)
-      keeping.removeIf(_._1 == id): Unit
+      keeping.keySet.removeIf(_._1 == id): Unit
       logger.info(s"Removed Watch folder [$id] \"${stored.name}\" at ${stored.path}; its files and its Imports stay")
       changed()
     }
@@ -330,6 +332,18 @@ class WatchFolderService(val app: Altitude):
           )
       }
     }
+
+  /**
+   * The External folders, of any Library, that the Watch folder keeps imported files for: those whose directories could not say
+   * whether they have one of them, the last time each file was asked ([[isToGo]]). A deleted one is among them, with when it was
+   * deleted and whether it was purged now, until its rows are gone (`ExternalFolderService.everywhere`); one that is gone is not,
+   * though a file may stay kept for it until the next scan has it looked at again. Each comes with its directory and its Library,
+   * which every holder of Import who reads the card may not be shown (**Do**, `docs/watch-folders.md`).
+   */
+  def keptFor(watchFolderId: String): List[Placed] =
+    val directories = keeping.asScala.collect { case ((id, _), directory) if id == watchFolderId => directory }.toSet
+    if directories.isEmpty then Nil
+    else app.service.externalFolder.everywhere().filter(placed => directories.contains(Path.of(placed.path)))
 
   /**
    * Status and reason. A destination in the Trash pauses it without storing anything, so it resumes once the folder is restored
@@ -687,7 +701,7 @@ class WatchFolderService(val app: Altitude):
     dao.scanned(id, now, availability.afterScan(locked, watchFolder.name, problem)): Unit
     // A kept file that is no more, or is another by now, is kept no more
     val stillKept = kept.iterator.map(_.file.relPath).toSet ++ flying
-    keeping.removeIf((watchFolderId, relPath) => watchFolderId == id && !stillKept.contains(relPath)): Unit
+    keeping.keySet.removeIf((watchFolderId, relPath) => watchFolderId == id && !stillKept.contains(relPath)): Unit
     Right(Due(toRead.toList, kept.toList))
 
   /**
@@ -819,7 +833,7 @@ class WatchFolderService(val app: Altitude):
       import flown.file.*
       fileDao.setState(flown.watchFolderId, relPath, sizeBytes, modifiedAt.toMillis, state): Unit
     }
-    if state != WatchFileState.Imported && keeping.remove((flown.watchFolderId, flown.file.relPath)) &&
+    if state != WatchFileState.Imported && keeping.remove((flown.watchFolderId, flown.file.relPath)) != null &&
       !isKeeping(flown.watchFolderId)
     then tell(RequestContext.getRepository.persistedId)
 
@@ -939,7 +953,7 @@ class WatchFolderService(val app: Altitude):
   private def keep(flown: InFlight, unknown: Verdict.Unknown): Unit =
     val isFirst = !isKeeping(flown.watchFolderId)
     val why = s"${unknown.directory}: ${Util.printable(unknown.reason, unknown.reason.length * 6)}"
-    keeping.add((flown.watchFolderId, flown.file.relPath)): Unit
+    keeping.put((flown.watchFolderId, flown.file.relPath), unknown.directory): Unit
     logger.debug(s"${flown.file.path} is kept for now. $why")
     if isFirst then
       logger.info(
@@ -947,7 +961,7 @@ class WatchFolderService(val app: Altitude):
       tell(RequestContext.getRepository.persistedId)
 
   // Whether any imported file of the Watch folder is kept for now
-  private def isKeeping(watchFolderId: String): Boolean = keeping.asScala.exists(_._1 == watchFolderId)
+  private def isKeeping(watchFolderId: String): Boolean = keeping.keySet.asScala.exists(_._1 == watchFolderId)
 
   /**
    * Deletes a handled file that no External folder has, then the directories it leaves empty, up to the watched directory. Only

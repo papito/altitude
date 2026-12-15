@@ -1,6 +1,7 @@
 package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import scalasql.Sc
@@ -37,7 +38,9 @@ abstract class ExternalFolderDao(override val config: Config)
   // Its top folder has the name
   override protected def nameSql: String =
     s"(SELECT f.${FieldConst.Folder.NAME} FROM folder f WHERE f.${FieldConst.ID} = d.${F.FOLDER_ID})"
-  override protected def isRemovedSql: String = s"d.${F.IS_REMOVED}"
+  // `removed_at` is set exactly while `is_removed` is, by a CHECK
+  override protected def removedAtSql: String = s"d.${F.REMOVED_AT}"
+  override protected def isPurgedSql: String = s"d.${F.IS_PURGED}"
 
   override protected def toModel(row: ExternalFolderRow[Sc]): ExternalFolder =
     ExternalFolder(
@@ -52,6 +55,7 @@ abstract class ExternalFolderDao(override val config: Config)
       scanNote = row.scanNote,
       heldUpTo = row.heldUpTo.map(toLocalDateTime),
       isRemoved = row.isRemoved,
+      removedAt = row.removedAt.map(toLocalDateTime),
       isPurged = row.isPurged,
       createdAt = row.createdAt.map(toLocalDateTime),
       updatedAt = row.updatedAt.map(toLocalDateTime)
@@ -70,6 +74,7 @@ abstract class ExternalFolderDao(override val config: Config)
       scanNote = Option(rec(F.SCAN_NOTE)).map(_.toString),
       heldUpTo = getDateTimeField(rec.get(F.HELD_UP_TO)),
       isRemoved = getBooleanField(rec(F.IS_REMOVED)),
+      removedAt = getDateTimeField(rec.get(F.REMOVED_AT)),
       isPurged = getBooleanField(rec(F.IS_PURGED)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT)),
       updatedAt = getDateTimeField(rec.get(FieldConst.UPDATED_AT))
@@ -97,6 +102,8 @@ abstract class ExternalFolderDao(override val config: Config)
   override def lock(id: String, toDelete: Boolean): Option[ExternalFolder] =
     super.lock(id, toDelete).filter(toDelete || !_.isRemoved)
 
+  override def lockRemoved(id: String): Option[ExternalFolder] = super.lock(id, toDelete = false).filter(_.isRemoved)
+
   override def all(): List[ExternalFolder] = byRemoved(isRemoved = false)
 
   override def removed(): List[ExternalFolder] = byRemoved(isRemoved = true)
@@ -110,21 +117,26 @@ abstract class ExternalFolderDao(override val config: Config)
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${F.IS_REMOVED} = $flag ORDER BY ${F.PATH}"
     manyBySqlQuery(sql, List(repositoryId)).map(makeModel)
 
-  // By `asset_external` and `import_06`
-  override def cleared(): List[String] =
-    val sql = s"""
-      SELECT d.${FieldConst.ID}
-        FROM $tableName d
-       WHERE d.${FieldConst.REPO_ID} = ?
-         AND d.${F.IS_REMOVED} = TRUE
-         AND NOT EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.EXTERNAL_FOLDER_ID} = d.${FieldConst.ID})
-         AND NOT EXISTS (
-               SELECT 1 FROM import i
-                WHERE i.${FieldConst.Import.EXTERNAL_FOLDER_ID} = d.${FieldConst.ID}
-                  AND i.${FieldConst.Import.CLOSED_AT} IS NULL)
-    """
+  override def cleared(latestEnded: LocalDateTime): List[String] =
+    val sql = s"SELECT d.${FieldConst.ID} FROM $tableName d WHERE $isClearedSql"
+    manyBySqlQuery(sql, List(repositoryId, nativeUtcTimestamp(latestEnded.atOffset(ZoneOffset.UTC))))
+      .map(_(FieldConst.ID).toString)
 
-    manyBySqlQuery(sql, List(repositoryId)).map(_(FieldConst.ID).toString)
+  override def isCleared(id: String, latestEnded: LocalDateTime): Boolean =
+    val sql = s"SELECT d.${FieldConst.ID} FROM $tableName d WHERE $isClearedSql AND d.${FieldConst.ID} = ?"
+    manyBySqlQuery(sql, List(repositoryId, nativeUtcTimestamp(latestEnded.atOffset(ZoneOffset.UTC)), id)).nonEmpty
+
+  // Of the row `d`, by `asset_external` and `import_06`: the context repository and the latest end are its parameters
+  private def isClearedSql: String = s"""
+         d.${FieldConst.REPO_ID} = ?
+     AND d.${F.IS_REMOVED} = TRUE
+     AND (d.${F.IS_PURGED} = TRUE OR d.${F.REMOVED_AT} <= ?)
+     AND NOT EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.EXTERNAL_FOLDER_ID} = d.${FieldConst.ID})
+     AND NOT EXISTS (
+           SELECT 1 FROM import i
+            WHERE i.${FieldConst.Import.EXTERNAL_FOLDER_ID} = d.${FieldConst.ID}
+              AND i.${FieldConst.Import.CLOSED_AT} IS NULL)
+  """
 
   // The right-hand sides read the row as it is before this update, so the path compared is the one it had
   override def update(externalFolder: ExternalFolder): Int =
@@ -151,9 +163,30 @@ abstract class ExternalFolderDao(override val config: Config)
 
     updateByBySql(sql, List(id, repositoryId, path))
 
-  override def setRemoved(id: String): Int = set(id, F.IS_REMOVED, nativeBool(true))
+  override def setRemoved(id: String, at: OffsetDateTime): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.IS_REMOVED} = TRUE, ${F.REMOVED_AT} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${F.IS_REMOVED} = FALSE
+    """
+
+    updateByBySql(sql, List(nativeUtcTimestamp(at), id, repositoryId))
 
   override def setPurged(id: String): Int = set(id, F.IS_PURGED, nativeBool(true))
+
+  override def setRestored(id: String, accountId: String, isPaused: Boolean, statusReason: Option[String]): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.IS_REMOVED} = FALSE, ${F.REMOVED_AT} = NULL, ${F.ACCOUNT_ID} = ?, ${F.IS_PAUSED} = ?, ${F.STATUS_REASON} = ?
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${F.IS_REMOVED} = TRUE
+         AND ${F.IS_PURGED} = FALSE
+    """
+
+    updateByBySql(sql, List(accountId, nativeBool(isPaused), statusReason.orNull, id, repositoryId))
 
   override def scanned(id: String, at: OffsetDateTime, statusReason: Option[String], scanNote: Option[String]): Int =
     scannedWith(id, at, statusReason, F.SCAN_NOTE -> scanNote.orNull)

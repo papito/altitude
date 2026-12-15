@@ -29,7 +29,9 @@ Which assets an operation may reach:
   in its statement (`AssetDao.setUserMetadata`). Only the work that goes on with it while it is hidden reads and writes
   it, by `AssetDao.getIncludingRecoverable` or a statement of its own, and its return as its file comes back
   (`ExternalReturns`), which locks it while it is one (`AssetDao.lockRecoverable`) and takes it out of that state in one
-  write (`AssetDao.setReturned`). So do the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, both
+  write (`AssetDao.setReturned`), as a Restore of its deleted External folder does with all that the deletion took
+  (`LibraryService.restoreExternalAssets`: `lockRecoverableAmong`, `AssetDao.setRestored`). So do the end of its Recovery
+  window and an Admin's Purge now (`ExternalPurges`, both
   through `LibraryService.purgeRecoverable`), which lock it while it is one (`AssetDao.lockRecoverableAmong`) and leave
   it marked for purging, for the purge queue (`AssetDao.endRecovery`).
   Beside that, an account write writes it with every asset of the account, and a merge of people takes its Faces with

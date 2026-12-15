@@ -415,14 +415,14 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Takes the covers that were moved off the Faces of the asset as it became a Recoverable asset ([[moveCoversOffRecoverable]])
-   * out of what is kept, as it comes back, for [[restoreCovers]] to give back once that has committed. Here, a later move off one
-   * of those Faces would find its row still there. In the caller's transaction, which holds the people of the asset's Faces
+   * Takes the covers that were moved off the Faces of the assets as they became Recoverable assets ([[moveCoversOffRecoverable]])
+   * out of what is kept, as they come back, for [[restoreCovers]] to give back once that has committed. Here, a later move off
+   * one of those Faces would find its row still there. In the caller's transaction, which holds the people of the assets' Faces
    * ([[lockAssetPeople]]) as a move off holds them.
    */
-  def takeMovedCovers(assetId: String): List[PersonDao.MovedCover] =
+  def takeMovedCovers(assetIds: Set[String]): List[PersonDao.MovedCover] =
     txManager.withTransaction {
-      dao.takeMovedCovers(assetId)
+      dao.takeMovedCovers(assetIds)
     }
 
   /**

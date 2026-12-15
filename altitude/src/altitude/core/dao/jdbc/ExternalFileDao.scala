@@ -269,6 +269,19 @@ abstract class ExternalFileDao(override val config: Config)
 
     updateByBySql(sql, List(ExternalFileState.Seen.dbValue, repositoryId, externalFolderId, ExternalFileState.Duplicate.dbValue))
 
+  // Each original by its asset (`external_file_02`). It keeps its checksum, of the content that its asset was made from
+  override def setDuplicates(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = ?, ${F.ATTEMPTS} = 0, ${F.ASSET_ID} = NULL, ${F.NEW_CHECKSUM} = NULL, ${F.IS_SAME_PICTURE} = NULL,
+             ${F.CHANGED_AT} = NULL, ${F.ACCEPTED_CHECKSUM} = NULL, ${F.REFRESH_BEGAN_AT} = NULL
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.ASSET_ID} $inIdSet
+    """
+    updateByBySql(sql, List(ExternalFileState.Duplicate.dbValue, repositoryId, idSet(assetIds)))
+
   /**
    * Writes the files of the External folder at the paths, where `condition` holds of them. The paths are bound as one set
    * parameter, as a set of IDs is (`inIdSet`), however many a scan finds gone.
@@ -556,6 +569,24 @@ abstract class ExternalFileDao(override val config: Config)
        LIMIT 1
     """
     manyBySqlQuery(sql, List(repositoryId, externalFolderId)).nonEmpty
+
+  // By `external_file_01`, and each asset by its key. Streamed into the set, as a deleted External folder may have as many as its
+  // directory had files
+  override def recoverableRemembered(externalFolderId: String): Set[String] =
+    val sql = s"""
+      SELECT f.${F.ASSET_ID}
+        FROM $tableName f
+        JOIN asset a
+          ON a.${FieldConst.ID} = f.${F.ASSET_ID}
+         AND a.${FieldConst.REPO_ID} = f.${FieldConst.REPO_ID}
+       WHERE f.${FieldConst.REPO_ID} = ?
+         AND f.${F.EXTERNAL_FOLDER_ID} = ?
+         AND f.${F.ASSET_ID} IS NOT NULL
+         AND a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+    """
+    val ids = Set.newBuilder[String]
+    foreachBySqlQuery(sql, List(repositoryId, externalFolderId))(rec => ids += rec(F.ASSET_ID).toString): Unit
+    ids.result()
 
   // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as there may be as many as a removal took
   override def recoverableOf(externalFolderId: String): List[Recoverable] =

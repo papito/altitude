@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.text.Normalizer
 import java.time.Instant
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -27,6 +28,7 @@ import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ImportOutcome
+import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolder
@@ -109,6 +111,10 @@ import altitude.core.util.Sha256
 
   private def isKeeping(watchFolder: WatchFolder): Boolean =
     watchFolders.cards().find(_.watchFolder.id == watchFolder.id).get.isKeeping
+
+  /** The External folders that the Watch folder keeps imported files for: each one's ID, when it was deleted, if purged now */
+  private def keptFor(watchFolder: WatchFolder): List[(String, Option[LocalDateTime], Boolean)] =
+    watchFolders.keptFor(watchFolder.persistedId).map(placed => (placed.id, placed.removedAt, placed.isPurged))
 
   private def deleted(files: Path*): Unit = files.map(file => file -> Files.exists(file)) shouldBe files.map(_ -> false)
   private def kept(files: Path*): Unit = files.map(file => file -> Files.exists(file)) shouldBe files.map(_ -> true)
@@ -562,13 +568,13 @@ import altitude.core.util.Sha256
      *
      * An External folder of the Watch folder's own Library with three images, one of them a copy of an asset whose original the
      * Library keeps. A Watch folder that deletes imported files reaches the directory by another path. The three have gone
-     * through its pipeline and are about to settle as copies of assets, as the External folder is removed. That has come to its
-     * end by then, or one of the assets is still to be purged.
+     * through its pipeline and are about to settle as copies of assets, as the External folder is deleted. An Admin has purged it
+     * now by then, so that it is gone, or its Recovery window is still open.
      *
      * Assertions:
      *
      * Where the External folder is gone, the copy of the Library's own asset is deleted. The other two stay: their assets were
-     * removed, so the Library has their content no more. The next scan imports them, and then they are deleted, with the Library
+     * purged, so the Library has their content no more. The next scan imports them, and then they are deleted, with the Library
      * keeping their originals.
      *
      * Edge cases:
@@ -592,9 +598,12 @@ import altitude.core.util.Sha256
       val service = listing(_ => ())
       val settlings = offeredBy(service, watchFolder)
       settlings should have size 3
-      val letGo = if (isGone) () => () else refuse("DELETE", "asset", shownAssets.head.persistedId)
+      def purgedNow(): Unit = {
+        confirmedPurge(PurgeNowTarget.Deleted(archive.persistedId)) should have size 2
+        eventually(externalFolders.everywhere() shouldBe empty)
+      }
       externalFolders.remove(archive.persistedId) shouldBe 2
-      if (isGone) eventually(externalFolders.everywhere() shouldBe empty)
+      if (isGone) purgedNow()
 
       settlings.foreach(_())
       eventually(testContext.filesInFlight(watchFolder.persistedId, service) shouldBe 0)
@@ -612,11 +621,89 @@ import altitude.core.util.Sha256
       } else {
         scanTwice(watchFolder)
         kept(files*)
-        letGo()
-        testApp.service.library.requeuePurgePending()
-        eventually(externalFolders.everywhere() shouldBe empty)
+        purgedNow()
       }
       testApp.service.asset.getById(own.persistedId).isRecycled shouldBe false
+    }
+  }
+
+  test(
+    "A deleted External folder whose directory cannot be listed holds up deletions as a live one does, until its rows are gone") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory with an image of its own. An External folder of its Library has
+     * scanned a directory with an image of its own, which then goes away, as a drive that is unplugged. The External folder
+     * stays, or an Admin deletes it.
+     *
+     * Assertions:
+     *
+     * The Watch folder's image is imported and stays, remembered as imported, and the card says that files are kept. They are
+     * kept for that External folder, which is named with when it was deleted, if it was, and as not purged now. A deleted one
+     * still holds the image up 29 days later, within its Recovery window, the daily job having run. The next scan deletes the
+     * image once the live one's directory is back, once an Admin has purged the deleted one now and the purge has taken its
+     * asset, or once the deleted one's window has ended and the daily job has purged it. Nothing is kept for any External folder
+     * then.
+     *
+     * Edge cases:
+     *
+     * While the purge has not taken the asset of the one purged now, as while the database refuses to delete it, the image is
+     * still kept for it, named as purged now: its rows are still there.
+     */
+    for ((ending, n) <- List("its directory is back", "purged now", "its window ended").zipWithIndex) withClue(s"$ending: ") {
+      val (dir, shown) = (directory("watched"), directory("shown"))
+      // No image has the size of another's
+      val own = image(dir, "own.png", size = 40 + 8 * n)
+      val theirs = image(shown, "theirs.png", size = 44 + 8 * n)
+      val archive = externalFolders.add(ExternalFolderSpec(s"Archive $n", shown.toString))
+      for (_ <- 1 to 2) scanExternal(archive, testContext.repository)
+      val asset = assetOf(theirs).get
+      val away = shown.resolveSibling(s"${shown.getFileName}-away")
+      Files.move(shown, away)
+      val isDeleted = n > 0
+      if (isDeleted) externalFolders.remove(archive.persistedId) shouldBe 1
+      val watchFolder = watch(dir, name = ending, deletesImported = true)
+      def isKeptFor(isPurged: Boolean): Unit = {
+        val stored = testApp.txManager.asReadOnly {
+          testApp.DAO.externalFolder.findRemoved(archive.persistedId).orElse(testApp.DAO.externalFolder.find(archive.persistedId))
+        }
+        kept(own)
+        memory(watchFolder) shouldBe Map("own.png" -> (State.Imported, 0))
+        isKeeping(watchFolder) shouldBe true
+        keptFor(watchFolder) shouldBe List((archive.persistedId, stored.flatMap(_.removedAt), isPurged))
+      }
+
+      scanTwice(watchFolder) shouldBe ScanResult.Scanned(1)
+      isKeptFor(isPurged = false)
+      if (isDeleted) {
+        letDaysPass(29)
+        externalFolders.endRecoveryWindows()
+        scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+        isKeptFor(isPurged = false)
+      }
+      ending match {
+        case "its directory is back" => Files.move(away, shown)
+        case "purged now" =>
+          val letGo = refuse("DELETE", "asset", asset.persistedId)
+          try {
+            confirmedPurge(PurgeNowTarget.Deleted(archive.persistedId)) shouldBe Set(asset.persistedId)
+            scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+            isKeptFor(isPurged = true)
+          } finally letGo()
+          testApp.service.library.requeuePurgePending()
+        case _ =>
+          letDaysPass(2)
+          externalFolders.endRecoveryWindows()
+      }
+      if (isDeleted) eventually(externalFolders.everywhere() shouldBe empty)
+
+      scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+      deleted(own)
+      memory(watchFolder) shouldBe Map("own.png" -> (State.Handled, 0))
+      isKeeping(watchFolder) shouldBe false
+      keptFor(watchFolder) shouldBe empty
+      forgetExternalFolders()
     }
   }
 

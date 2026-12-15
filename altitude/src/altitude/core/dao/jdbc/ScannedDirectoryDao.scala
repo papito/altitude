@@ -12,13 +12,18 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   private val C = FieldConst.ScannedDirectory
   private val NAME = "name"
   private val REPOSITORY_NAME = "repository_name"
-  private val IS_REMOVED = "is_removed"
+  private val REMOVED_AT = "removed_at"
+  private val IS_PURGED = "is_purged"
 
   /** The name of a directory of the table as SQL, `d` naming its row */
   protected def nameSql: String
 
-  /** Whether a directory of the table is one that was removed and whose row is still there, as SQL; its row is `d` */
-  protected def isRemovedSql: String = "FALSE"
+  /**
+   * When a directory of the table was removed, where it is one whose row is still there, and whether it was purged now since, as
+   * SQL; its row is `d`. Only an External folder is either.
+   */
+  protected def removedAtSql: String = "NULL"
+  protected def isPurgedSql: String = "FALSE"
 
   protected def repositoryId: String = RequestContext.getRepository.persistedId
 
@@ -31,7 +36,7 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   override def everywhere(): List[Placed] =
     val sql = s"""
       SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME,
-             $isRemovedSql AS $IS_REMOVED
+             $removedAtSql AS $REMOVED_AT, $isPurgedSql AS $IS_PURGED
         FROM $tableName d
         JOIN repository r ON r.${FieldConst.ID} = d.${FieldConst.REPO_ID}
        ORDER BY d.${C.PATH}, d.${FieldConst.ID}
@@ -46,7 +51,9 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
           text(NAME),
           text(FieldConst.REPO_ID),
           text(REPOSITORY_NAME),
-          isRemoved = getBooleanField(rec(IS_REMOVED)))
+          removedAt = getDateTimeField(rec.get(REMOVED_AT)),
+          isPurged = getBooleanField(rec(IS_PURGED))
+        )
     }
 
   override def setPaused(id: String, isPaused: Boolean, reason: Option[String]): Int =

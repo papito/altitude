@@ -49,8 +49,11 @@ trait PersonDao extends BaseDao[Person]:
   /** Keeps the covers moved off Faces of Recoverable assets (`recoverable_cover`), for the assets' return to give back */
   def keepMovedCovers(moved: List[PersonDao.MovedCover]): Unit
 
-  /** The covers that were moved off the Faces of the asset as it became a Recoverable asset, kept no more ([[keepMovedCovers]]) */
-  def takeMovedCovers(assetId: String): List[PersonDao.MovedCover]
+  /**
+   * The covers that were moved off the Faces of the assets as they became Recoverable assets, kept no more ([[keepMovedCovers]]);
+   * one statement to read them and one to forget them, however many the assets are
+   */
+  def takeMovedCovers(assetIds: Set[String]): List[PersonDao.MovedCover]
 
   /**
    * The Recoverable assets that a Face which is a Person's cover is on, read without a lock: their removal moves the covers off

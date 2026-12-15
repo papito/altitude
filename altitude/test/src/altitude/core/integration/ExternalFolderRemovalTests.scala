@@ -179,8 +179,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * After each step every Recoverable asset of the Library has its row of where its file was, and every such row is a
-     * Recoverable asset's: one, then three. The removal that failed leaves its asset live, with no row. The deletion purges the
-     * three assets it removes, none of which was recoverable, and leaves the three Recoverable assets as they were.
+     * Recoverable asset's: one, then three, and all six once the deletion has kept the three live assets too. The removal that
+     * failed leaves its asset live, with no row.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 6))
@@ -206,8 +206,7 @@ import altitude.core.util.Util
     heldTo(ids(numbered(1 to 3)))
 
     externalFolders.remove(archive.persistedId) shouldBe 3
-    for (path <- numbered(4 to 6)) eventually(isPurged(all(path)) shouldBe true)
-    heldTo(ids(numbered(1 to 3)))
+    heldTo(ids(numbered(1 to 6)))
   }
 
   test("A file that one scan missed before a stop, a pause or an outage is gone for the second scan after it, not the first") {
@@ -217,7 +216,8 @@ import altitude.core.util.Util
      *
      * External folders with four assets and a text file. The file of one asset and the text file are deleted, and a scan misses
      * both. Then the server is started anew, which a service of the test's own stands for; or the External folder is paused and
-     * resumed; or its directory goes, a scan finds the External folder unavailable, and the directory comes back.
+     * resumed; or its directory goes, a scan finds the External folder unavailable, and the directory comes back; or it is
+     * deleted, and minutes later restored, whose scan is the first after that.
      *
      * Assertions:
      *
@@ -228,7 +228,7 @@ import altitude.core.util.Util
      *
      * Where nothing came in between, the scan minutes later removes the asset and forgets both files.
      */
-    for (gap <- List("nothing", "a stop", "a pause", "an outage")) withClue(s"$gap: ") {
+    for (gap <- List("nothing", "a stop", "a pause", "an outage", "a deletion and Restore")) withClue(s"$gap: ") {
       val dir = directory()
       for ((path, n) <- numbered(1 to 4).zipWithIndex) image(dir, path, size = 30 + n)
       textFile(dir, "notes.txt")
@@ -252,6 +252,9 @@ import altitude.core.util.Util
           statusOf(archive) shouldBe ExternalFolderStatus.Unavailable
           Files.move(away, dir)
           externalFolders
+        case "a deletion and Restore" =>
+          externalFolders.remove(id) shouldBe 4
+          externalFolders
         case _ => externalFolders
       }
       // Whether the asset is in the Library, and how many of the two files are remembered
@@ -259,7 +262,10 @@ import altitude.core.util.Util
         (liveAssets.contains(asset.persistedId), memory(archive).keySet.intersect(Set("1.png", "notes.txt")).size)
 
       testContext.letExternalFilesRest(Duration.ofMinutes(5))
-      scan(archive, service = service) shouldBe ScanResult.Scanned(0)
+      if (gap == "a deletion and Restore") {
+        externalFolders.restore(id).restored should contain(asset.persistedId)
+        settle(archive)
+      } else scan(archive, service = service) shouldBe ScanResult.Scanned(0)
       left shouldBe (if (gap == "nothing") (false, 0) else (true, 2))
       testContext.letExternalFilesRest(Duration.ofSeconds(C.GONE_REST_SECONDS))
       scan(archive, service = service) shouldBe ScanResult.Scanned(0)

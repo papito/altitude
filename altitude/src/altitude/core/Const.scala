@@ -404,12 +404,16 @@ object Const:
       val EXTERNAL_FOLDER_UNAVAILABLE = "The External folder is unavailable, so nothing was done: %s"
       val EXTERNAL_FOLDER_SCANNING = "The External folder is being scanned: try again when the scan is over"
       // Why Purge now purges nothing: none of the assets it names is a Recoverable asset any more; the External folder it names
-      // as deleted is not, as a Restore has brought it back, or was purged now already; what its confirmation counted is not
-      // what it would purge now
+      // as deleted is not, as a Restore has brought it back, or was purged now already (which refuses its Restore too); what its
+      // confirmation counted is not what it would purge now
       val RECOVERABLE_GONE = "The assets came back or were purged already, so nothing was purged"
       val EXTERNAL_FOLDER_RESTORED = "The External folder was restored, so nothing was purged"
       val EXTERNAL_FOLDER_PURGED = "The External folder was purged already"
       val PURGE_NOW_CHANGED = "The assets changed since they were counted, so nothing was purged: look at them again, then purge"
+      // Why a Restore of a deleted External folder restores nothing: it is in the Library, as a Restore brought it back already;
+      // its Recovery window has ended, whether or not the daily job has purged its assets yet
+      val EXTERNAL_FOLDER_NOT_DELETED = "The External folder is in the Library, so there is nothing to restore"
+      val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it cannot be restored"
       // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
@@ -443,7 +447,8 @@ object Const:
       val EXTERNAL_PATH_SAME = "This path is the External folder \"%s\"%s"
       val EXTERNAL_PATH_INSIDE = "This path is inside the External folder \"%s\" (%s)%s"
       val EXTERNAL_PATH_CONTAINS = "The External folder \"%s\" (%s) is inside this path%s"
-      // The same of one that was removed and that no list has any more, while its assets are still being purged: its name
+      // The same of one that was removed and that no list has any more, while its row is still there, in its Recovery window or
+      // as its assets are purged: its name
       val EXTERNAL_PATH_BEING_REMOVED =
         "This path overlaps the External folder \"%s\", which is still being removed: try again in a while"
       // Keeping the folder structure with no folder chosen, in the Watch folder dialog and the upload sections

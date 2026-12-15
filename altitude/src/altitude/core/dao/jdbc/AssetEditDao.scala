@@ -114,3 +114,13 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
   override def pendingRenders(): List[String] =
     val sql = s"SELECT ${F.ASSET_ID} FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND $versionNotRendered"
     manyBySqlQuery(sql, List(repositoryId)).map(_(F.ASSET_ID).toString)
+
+  override def pendingRendersOf(assetIds: Set[String]): List[String] =
+    if assetIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT ${F.ASSET_ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${F.ASSET_ID} $inIdSet AND $versionNotRendered
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(_(F.ASSET_ID).toString)

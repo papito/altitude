@@ -1,11 +1,14 @@
 package altitude.core.dao
 
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 object ScannedDirectoryDao:
   /**
    * The directory of a Watch folder or of an External folder of any Library: that one's ID and name, and the Library it is in.
-   * `isRemoved` is whether it is an External folder that was removed and whose row is still there.
+   * `removedAt` is when it was deleted, where it is an External folder that was deleted and whose row is still there: through its
+   * Recovery window, which is counted from then (`RecoveryWindow`), and until its Recoverable assets are purged. `isPurged` is
+   * whether an Admin has purged it now since, so that it can be restored no more and is only waiting for its rows to go.
    */
   case class Placed(
       id: String,
@@ -13,7 +16,9 @@ object ScannedDirectoryDao:
       name: String,
       repositoryId: String,
       repositoryName: String,
-      isRemoved: Boolean = false)
+      removedAt: Option[LocalDateTime] = None,
+      isPurged: Boolean = false):
+    def isRemoved: Boolean = removedAt.isDefined
 
 /**
  * What the DAO of every kind of scanned directory holds, a Watch folder's and an External folder's: the reads and the writes of

@@ -50,6 +50,7 @@ import altitude.core.models.Face
 import altitude.core.models.ImportOrigin
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Settings
 import altitude.core.models.Stats
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -1180,12 +1181,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a portrait that is rewritten with another one. As the refresh queue is about to have the asset,
-     * with the new Preview made, the External folder is removed.
+     * with the new Preview made, the External folder is removed. Then an Admin purges it now.
      *
      * Assertions:
      *
-     * The refresh is dropped. Once the purge is done there is no row of the asset, and no file of it in the store, neither its
-     * Preview nor the one that was made for it.
+     * The refresh is dropped: the asset is a Recoverable asset of the content it had. Once the purge is done there is no row of
+     * the asset, and no file of it in the store, neither its Preview nor the one that was made for it.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
@@ -1198,10 +1199,14 @@ import altitude.core.util.Sha256
         .resource(Files.list(former.getParent))(_.iterator.asScala.map(_.getFileName.toString).toList)
         .filter(_.contains(asset.persistedId))
     inTheStore should have size 2
+    val all = originalsOf(archive).keySet
 
-    externalFolders.remove(archive.persistedId) should be > 0
+    externalFolders.remove(archive.persistedId) shouldBe all.size
     val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
     Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
+    allAssets.find(_.id == asset.id).map(_.checksum) shouldBe Some(asset.checksum)
+    recoverable shouldBe all
+    confirmedPurge(PurgeNowTarget.Deleted(archive.persistedId)) shouldBe all
     eventually {
       inTheStore shouldBe empty
       allAssets shouldBe empty
@@ -1227,7 +1232,7 @@ import altitude.core.util.Sha256
      *   - The asset has one Face. It is of the person it was given to where that came first. Where the refresh did, the Face that
      *     was to be given away is gone, and the correction says so.
      *   - The person is left with one asset, the External one.
-     *   - No asset and no Face is left, nor any memory of the file.
+     *   - Once the deleted External folder is purged now, no asset and no Face is left, nor any memory of the file.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("edit", "correction", "recycle", "removal"); isRefreshFirst <- List(true, false))
@@ -1262,6 +1267,7 @@ import altitude.core.util.Sha256
 
         if (kind == "removal") {
           refreshDropped shouldBe !isRefreshFirst
+          confirmedPurge(PurgeNowTarget.Deleted(archive.persistedId)) should contain(asset.persistedId)
           eventually(Try(now(asset)).isFailure shouldBe true)
           eventually(testContext.externalMemory(archive) shouldBe empty)
         } else {

@@ -57,6 +57,7 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.util.Query
 import altitude.core.util.SortKey
+import altitude.core.util.Util
 
 /** The Import record: an Import and its Import files, their outcomes, the Import's counters and its closing */
 @DoNotDiscover class ImportServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
@@ -1456,8 +1457,9 @@ import altitude.core.util.SortKey
      * Setup:
      *
      * On PostgreSQL, two closed Imports of an External folder, the one of the higher ID first in the table. The External folder
-     * was removed and has no asset left. A third transaction holds the Import of the lower ID while a prune of both starts and
-     * waits on it; then the rows of the External folder are deleted, which waits; then the Import is let go (`whileHolding`).
+     * was removed and purged now, and has no asset left. A third transaction holds the Import of the lower ID while a prune of
+     * both starts and waits on it; then the rows of the External folder are deleted, which waits; then the Import is let go
+     * (`whileHolding`).
      *
      * Assertions:
      *
@@ -1477,7 +1479,9 @@ import altitude.core.util.SortKey
       val top = testApp.service.folder.getById(archive.folderId)
       val (older, newer) = closedOutOfIdOrder(lowInto = top, highInto = top, externalFolder = Some(archive))
       testApp.txManager.withTransaction {
-        testApp.DAO.externalFolder.setRemoved(archive.persistedId) shouldBe 1
+        // Deleted and purged now, with nothing left of it to purge
+        testApp.DAO.externalFolder.setRemoved(archive.persistedId, Util.utcNow) shouldBe 1
+        testApp.DAO.externalFolder.setPurged(archive.persistedId) shouldBe 1
         testApp.service.folder.recycleExternal(archive.persistedId)
       }
 

@@ -356,7 +356,9 @@ Much else cannot be had on every test machine, or not in time:
 | One share mounted twice, with nothing to tell it by | A second directory with hard links to the files. For another protocol, copies of the same size (`WatchFolderDeletionTests`, `mirrored` and `copied`) |
 | A rewritten file that is read and not refreshed yet | `readOnly(archive)` (`ExternalDirectories`). Otherwise one scan does both |
 | External assets with no scan | `testContext.importExternal(archive, "2026/beach.png")`, or `offeredExternal` and then `runImport` to change something between a file's description and its import |
-| A removed External folder whose rows are still there | `refuse("DELETE", "asset", assetId)` keeps one asset. Lift it and call `library.requeuePurgePending()` to let them go |
+| A removed External folder whose rows are still there | Any within its Recovery window. To let them go, Purge now (`confirmedPurge(PurgeNowTarget.Deleted(id))`) or `letDaysPass(31)` and `endRecoveryWindows()`; `refuse("DELETE", "asset", assetId)` keeps one past that, until it is lifted and `library.requeuePurgePending()` runs |
+| A removed External folder marked as purged now, its row still there | `testApp.DAO.externalFolder.setPurged(id)` in a transaction: Purge now itself has the row go once the purge queue has taken its assets |
+| A Restore and the scan it starts, both over | `externalFolders.restore(id)`, then `settle(archive)`: the scan starts as the Restore commits. Pause the External folder before its deletion for a Restore that starts none, as a lock test wants |
 
 A service built by the test stands in for the app's:
 

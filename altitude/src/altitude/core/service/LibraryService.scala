@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Source
 import org.slf4j.Logger
@@ -848,53 +849,49 @@ class LibraryService(val app: Altitude):
    * answers how many. No Permission is asked: no account acts, or an Admin whom the route has checked. The folders they leave
    * empty go to the Trash (`FolderService.recycleEmptied`).
    *
-   * In one transaction they are recycled, stamped with the time of their removal and marked for purging, so none is ever in the
-   * Trash to be restored, and out of every library operation, stat and result. Their Faces leave their people's counts and they
-   * leave their albums and Locations. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and
-   * Preview, beside where their files were and the memberships they left, and nothing is handed to the purge queue, then or at a
-   * start ([[requeuePurgePending]]). Once the transaction has committed, the covers move off their Faces, each move kept
-   * (`PersonService.moveCoversOffRecoverable`). A failure there leaves the removal as it is, and the covers on those Faces.
-   *
-   * With `isRecoverable` false they are purged instead, as the removal of a whole External folder still purges its assets:
-   * nothing is kept, and they are handed to the purge queue once the transaction has committed; a server that stops between the
-   * two queues them at its next start ([[requeuePurgePending]]).
+   * In one transaction they are recycled, stamped with the time of their removal (`at`, now unless the caller's removal has a
+   * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
+   * stat and result. Their Faces leave their people's counts and they leave their albums and Locations. They are Recoverable
+   * assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where their files were and the memberships
+   * they left, and nothing is handed to the purge queue, then or at a start ([[requeuePurgePending]]). Once the transaction has
+   * committed, the covers move off their Faces, each move kept (`PersonService.moveCoversOffRecoverable`). A failure there leaves
+   * the removal as it is, and the covers on those Faces.
    *
    * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
    * two writes of 100,000 rows took 19 s on PostgreSQL), and what is kept of them by one `INSERT … SELECT` each. The removal of
    * 100,000 assets, each in an album and at a Location, has them wait for 15 s on PostgreSQL and 4 s on SQLite (on a local SSD),
-   * over half of it on PostgreSQL in the checks of the keys of the rows kept. Purged, they wait for 6 s and 3 s on the same
-   * machine, where 11 s and 6 s were measured before anything was kept.
+   * over half of it on PostgreSQL in the checks of the keys of the rows kept. The deletion of an External folder is such a
+   * removal of all of its assets.
    *
    * `choose` names the assets and `after` then writes what else goes with them, the External folder's memory of their files or
    * its own row, both in that transaction: where their files were is kept before. It takes the tree's turn first, so `choose`
    * decides on what no import, edit or other removal of the External folder changes any more, and then locks the assets before
    * `after` writes (**Lock order**). So it is called in no transaction.
    */
-  def removeExternalAssets(externalFolderId: String, isRecoverable: Boolean = true)(choose: => Set[String])(after: => Unit): Int =
+  def removeExternalAssets(externalFolderId: String, at: OffsetDateTime = Util.utcNow)(choose: => Set[String])(
+      after: => Unit): Int =
     val removed = txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
       val removedIds = assets.map(_.persistedId).toSet
       if assets.nonEmpty then
-        app.DAO.asset.setRemoved(removedIds, Util.utcNow, isRecoverable): Unit
+        app.DAO.asset.setRemoved(removedIds, at): Unit
         app.service.stats.transition(before = assets, after = Nil)
         leaveEverything(removedIds) {
           ids =>
-            if isRecoverable then
-              val kept = app.DAO.asset.keepMemberships(ids)
-              logger.debug(s"Kept $kept album and Location memberships of ${ids.size} Recoverable assets")
+            val kept = app.DAO.asset.keepMemberships(ids)
+            logger.debug(s"Kept $kept album and Location memberships of ${ids.size} Recoverable assets")
             Memberships()
         }: Unit
       app.service.folder.recycleEmptied(externalFolderId)
       // Before `after`, which forgets the files of a scan's removal
-      if isRecoverable then
-        val kept = app.DAO.externalFile.keepPlaces(removedIds)
-        logger.debug(s"Kept where the files of $kept Recoverable assets were")
+      val kept = app.DAO.externalFile.keepPlaces(removedIds)
+      logger.debug(s"Kept where the files of $kept Recoverable assets were")
       after
       assets
     }
-    if isRecoverable then moveCoversOffRecoverable(removed.map(_.persistedId).toSet) else purgeMarked(removed): Unit
+    moveCoversOffRecoverable(removed.map(_.persistedId).toSet)
     removed.size
 
   // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
@@ -995,8 +992,8 @@ class LibraryService(val app: Altitude):
       app.service.stats.addAsset(returned)
       // Locks the people of its Faces, before the covers that were moved off those
       app.service.person.restoreFacesForAssets(Set(assetId))
-      val covers = app.service.person.takeMovedCovers(assetId)
-      val memberships = app.DAO.asset.returnMemberships(assetId)
+      val covers = app.service.person.takeMovedCovers(Set(assetId))
+      val memberships = app.DAO.asset.returnMemberships(Set(assetId))
       // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
       if returned.fileName != asset.fileName then app.service.search.reindexAsset(returned)
       app.DAO.externalFile.dropPlaces(Set(assetId)): Unit
@@ -1005,18 +1002,72 @@ class LibraryService(val app: Altitude):
           s"[${folder.persistedId}], with $memberships album and Location memberships")
 
       txManager.afterCommit {
-        giveCoversBack(assetId, covers)
-        app.service.editRender.enqueueUnrendered(assetId)
+        giveCoversBack(Set(assetId), covers)
+        app.service.editRender.enqueueUnrendered(Set(assetId))
       }
       returned
     }
 
-  // The covers back on the Faces of an asset whose return has committed, which stands whatever becomes of this
-  private def giveCoversBack(assetId: String, moved: List[PersonDao.MovedCover]): Unit =
+  /**
+   * Brings back the Recoverable assets that the deletion of the External folder took, as an Admin restores it, in the caller's
+   * transaction, which holds the turns of the paths and of the tree, the name of its top folder and the Admin's account (**Lock
+   * order**), and writes the External folder's row once this is done. Answers which came back and which did not.
+   *
+   * They are its Recoverable assets whose files it still remembers (`ExternalFileDao.recoverableRemembered`): not by the time of
+   * their removal, which two removals may share, and an asset that came back with no file would be an External asset that nothing
+   * removes again. Those that its scans removed before stay Recoverable assets, as they would have. Locked as such in ID order
+   * (`AssetService.lockRecoverableAmong`), they come back as a return brings one back ([[returnExternalAsset]]), but all at once,
+   * one statement for each table however many they are: out of the Trash and no longer marked for purging, in the folders and
+   * under the names they had (`AssetDao.setRestored`), which come back with the top folder (`FolderService.restoreExternal`); in
+   * the stats, their Faces in their people's counts, in the albums and Locations that the deletion kept aside, and with the
+   * covers that it moved off their Faces, given back once this has committed. Where their files were is forgotten.
+   *
+   * One whose content a live asset has now, imported since, cannot come back while that one has it (`asset_01`), as in a restore
+   * from the Trash ([[leavingTheTrash]]): it stays a Recoverable asset, and the answer names that one as the holder, read in the
+   * same statement. An import of such a content whose insert has not committed refuses the whole of it
+   * ([[refusingAContentImportedMeanwhile]]).
+   */
+  def restoreExternalAssets(externalFolder: ExternalFolder): ExternalRestore =
+    txManager.withTransaction {
+      val id = externalFolder.persistedId
+      val recoverable = app.service.asset.lockRecoverableAmong(app.DAO.externalFile.recoverableRemembered(id))
+      val live = app.service.asset.liveWithContent(recoverable.map(_.checksum).toSet).map(one => one.checksum -> one.assetId)
+      // In ID order, so that of two with one content the first comes back and holds it
+      val (back, taken, _) = recoverable.foldLeft((List.empty[Asset], Map.empty[String, String], live.toMap)) {
+        case ((back, taken, holders), asset) =>
+          holders.get(asset.checksum) match
+            case Some(holder) => (back, taken + (asset.persistedId -> holder), holders)
+            case None => (asset :: back, taken, holders + (asset.checksum -> asset.persistedId))
+      }
+      val restored = back.reverse
+      val restoredIds = restored.map(_.persistedId).toSet
+
+      refusingAContentImportedMeanwhile(app.DAO.asset.setRestored(restoredIds)): Unit
+      app.service.folder.restoreExternal(externalFolder): Unit
+      app.service.stats.transition(before = Nil, after = restored.map(_.copy(isRecycled = false)))
+      // Locks the people of their Faces, before the covers that were moved off those
+      app.service.person.restoreFacesForAssets(restoredIds)
+      val covers = app.service.person.takeMovedCovers(restoredIds)
+      val memberships = app.DAO.asset.returnMemberships(restoredIds)
+      app.DAO.externalFile.dropPlaces(restoredIds): Unit
+      logger.debug(
+        s"${restored.size} assets of External folder [$id] came back with it, with $memberships album and Location memberships")
+
+      txManager.afterCommit {
+        giveCoversBack(restoredIds, covers)
+        app.service.editRender.enqueueUnrendered(restoredIds)
+      }
+      ExternalRestore(restoredIds, taken)
+    }
+
+  // The covers back on the Faces of assets whose return has committed, which stands whatever becomes of this
+  private def giveCoversBack(assetIds: Set[String], moved: List[PersonDao.MovedCover]): Unit =
     try app.service.person.restoreCovers(moved)
     catch
       case NonFatal(failure) =>
-        logger.warn(s"Cannot give back the covers on the Faces of asset [$assetId], which has come back all the same", failure)
+        logger.warn(
+          s"Cannot give back the covers on the Faces of assets that have come back all the same: ${Util.inBrief(assetIds)}",
+          failure)
 
   /**
    * Purges Recoverable assets whose Recovery windows have ended, or that an Admin purges now, whose rows the caller's transaction

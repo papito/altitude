@@ -40,8 +40,10 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.ExternalRestore
 import altitude.core.models.ImportOrigin
 import altitude.core.models.PurgeNowTarget
+import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.UnreadableOriginals
@@ -65,6 +67,7 @@ import altitude.core.service.scan.RealPaths
 import altitude.core.service.scan.ScanResult
 import altitude.core.service.scan.ScanRounds
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.Util
 
 object ExternalFolderService:
   // How a path that overlaps an External folder's is refused, its reason a Watch folder's: see `directoriesInUse` for ours
@@ -75,7 +78,7 @@ object ExternalFolderService:
     reason = Const.ExternalFolder.PATH_OVERLAPS
   )
 
-  // The same of one that was removed and whose row is still there
+  // The same of one that was deleted and whose row is still there: through its Recovery window, and until it is purged
   private val OVERLAP_WORDS_OF_REMOVED = PathRules.OverlapWords(
     same = Const.Msg.Err.EXTERNAL_PATH_BEING_REMOVED,
     inside = Const.Msg.Err.EXTERNAL_PATH_BEING_REMOVED,
@@ -275,38 +278,127 @@ class ExternalFolderService(val app: Altitude):
     }
 
   /**
-   * Removes an External folder for good, as an Admin has confirmed, with every asset it shows and all that the Library holds of
-   * them; answers how many assets. Nothing of its directory is touched. Neither a Removal hold nor an unavailable directory
-   * stands in the way, since it is the Admin who asks.
+   * Deletes an External folder, as an Admin has confirmed, with every asset it shows; answers how many assets. Nothing of its
+   * directory is touched. Neither a Removal hold nor an unavailable directory stands in the way, since it is the Admin who asks.
    *
-   * In one transaction it is marked as removed, its folders go to the Trash and the assets it shows are marked for purging, not
-   * kept as Recoverable assets (`LibraryService.removeExternalAssets`). From then on it is as if it were gone: no list, tree or
-   * picker has it, whatever names it finds nothing, and its name is free, as its path is for another External folder. A scan, an
-   * import or a refresh under way finds it removed before it writes anything: each takes the tree's turn for that, as this does.
-   * The purge queue deletes the assets after the commit, and once the last is gone the rows go ([[finishRemovals]]). Its
-   * Recoverable assets, which scans and Admins removed before, stay as they are, and its rows with them, until their windows end
-   * or an Admin purges it now ([[purgeNow]]).
+   * In one transaction it is marked as removed with the time, from which its Recovery window is counted; its folders go to the
+   * Trash, where no list or count of folders has one, and nothing in the Trash restores one; and the assets it shows are kept as
+   * Recoverable assets (`LibraryService.removeExternalAssets`), stamped with that time too, each with where its file was as its
+   * memory has it. That memory stays whole: the deletion forgets no file. From the commit on it is as if it were gone: no list,
+   * tree or picker has it, whatever names it finds nothing, and its name is free, as its path is for another External folder of
+   * the Library. A Watch folder gets the path only once its row is gone (`everywhere`). A scan, an import or a refresh under way
+   * finds it removed before it writes anything: each takes the tree's turn for that, as this does.
+   *
+   * No scan looks at it any more, so the windows of its Recoverable assets, those it kept and those that scans and Admins removed
+   * before, end by the clock alone (`ExternalPurges`), unless an Admin purges it now ([[purgeNow]]). Its rows go once they are
+   * purged, and not before its own window has ended or it was purged now ([[finishRemovals]]). Until then an Admin may restore
+   * it, with the assets it kept ([[restore]]).
    */
   def remove(id: String): Int =
     var named = ""
     var assetIds = Set.empty[String]
-    // Each joins the transaction of the removal
-    val removed = app.service.library.removeExternalAssets(id, isRecoverable = false)(txManager.asReadOnly {
+    val at = Util.utcNow
+    // Each joins the transaction of the removal. Its Recoverable assets stay as they are, each with its own window
+    val removed = app.service.library.removeExternalAssets(id, at)(txManager.asReadOnly {
       val stored = dao.getById(id)
       named = s"External folder [$id] \"${app.service.folder.getById(stored.folderId).name}\" at ${stored.path}"
-      assetIds = app.DAO.asset.getIdsOfExternalFolder(id)
+      assetIds = app.DAO.asset.getIdsOfExternalFolder(id, liveOnly = true)
       assetIds
     })(txManager.withTransaction {
-      dao.setRemoved(id): Unit
+      dao.setRemoved(id, at): Unit
       app.service.folder.recycleExternal(id)
     })
     watchers.drop(id)
     availability.forget(id)
     removals.forgetReasons(id)
     moves.forget(assetIds)
-    logger.info(s"Removed $named with $removed assets; the files in its directory stay")
-    finishRemovals()
+    val until = RecoveryWindow.of(app.settings.current).endOf(at.toLocalDateTime)
+    logger.info(s"Removed $named with $removed assets, kept as Recoverable assets until $until; the files in its directory stay")
     removed
+
+  /**
+   * Restores a deleted External folder within its Recovery window, as an Admin asks, whom the route that calls it is to check,
+   * and answers which of its assets came back and which stay Recoverable assets, as other assets have their contents now
+   * (`LibraryService.restoreExternalAssets`).
+   *
+   * It brings back what was, and no more: the assets that its deletion took, whole, with their folders, and its top folder at the
+   * top level under its name; its Removal hold, a pause of an Admin's and a path that is not proven yet, as they were. A pause
+   * for its owner, who can own it no longer, ends, and the Admin who restores it owns it from here on, as one who resumes it
+   * would. Unless it is paused, a scan starts once it has committed, which catches up with what changed in the directory
+   * meanwhile. Its deletion was a gap in its scans, after which they count anew for every file that is gone
+   * (`ExternalMemory.countAnew`).
+   *
+   * It is refused (`IllegalOperationException`) once its window has ended, whether or not the daily job has purged its assets
+   * yet, where an Admin purged it now, and where it is in the Library already; and it is a `NotFoundException` where the Library
+   * has no such External folder, as once its row is deleted. Where another holds its path or its name meanwhile, it is refused as
+   * an add is, in a `ValidationException` that names each: the path where it overlaps the app's own directories, a Watch folder
+   * of any Library or a live External folder of this one, at it, inside it or above it (`PathRules.overlap`), and the name where
+   * a live folder at the top level has it, a Triaged folder too (`FolderService.externalName`), while a recycled one moves aside.
+   * The Admin renames or removes the other one first. Whether the directory can be read is not asked: a drive that is away
+   * refuses nothing, and its scan finds the External folder unavailable.
+   *
+   * The locks are an add's (**Lock order**): the turns of the paths, the tree and the name, the Admin's account, then the assets,
+   * the External folder's row and its files. The daily job that ends the windows takes the row after the assets too, so the
+   * window is asked again once the row is held: the job may have purged the assets by then.
+   */
+  def restore(id: String): ExternalRestore =
+    // Not in the transaction, which would stay open while it waits for a directory that hangs
+    realPaths.askAhead(directoriesInUse(Some(id)))
+    val window = RecoveryWindow.of(app.settings.current)
+    val by = RequestContext.getAccount.persistedId
+    txManager.withTransaction {
+      app.DAO.watchFolder.lockPaths()
+      app.service.folder.lockTree()
+      val deleted = restorable(id, window)
+      val name = app.service.folder.getById(deleted.folderId).name
+      requireFree(deleted, name)
+      owners.lockEditor()
+      val restored = app.service.library.restoreExternalAssets(deleted)
+
+      // As the lock finds it: an account write may have paused it for its owner, or passed it on, since it was read
+      val locked = dao.lockRemoved(id).getOrElse(throw dao.notFound(id))
+      requireWindowOpen(locked, window)
+      val takesOver = !OwnerRules.mayOwn(app.DAO.user.getById(locked.accountId))
+      // While it is paused, a status reason is its owner's (`ExternalFolder`)
+      val endsPause = takesOver && locked.isPaused && locked.statusReason.isDefined
+      val isPaused = locked.isPaused && !endsPause
+      dao.setRestored(
+        id,
+        accountId = if takesOver then by else locked.accountId,
+        isPaused = isPaused,
+        statusReason = if endsPause then None else locked.statusReason): Unit
+      fileDao.setDuplicates(restored.contentTaken.keySet): Unit
+      memory.countAnew(id)
+
+      txManager.afterCommit {
+        val taken =
+          if restored.contentTaken.isEmpty then ""
+          else
+            s", and ${restored.contentTaken.size} stay Recoverable assets, as other assets have their contents: " +
+              Util.inBrief(restored.contentTaken.keys)
+        logger.info(
+          s"Restored External folder [$id] \"$name\" at ${deleted.path}, as account [$by] asked: " +
+            s"${restored.restored.size} assets came back$taken")
+        if takesOver then logger.info(s"External folder [$id] is owned by account [$by] from here on, who restored it")
+        if !isPaused then
+          try scanAndLookAgain(id, LookAgain.values.toList): Unit
+          catch case NonFatal(e) => logger.warn(s"No scan of External folder [$id] started as it was restored", e)
+      }
+      restored
+    }
+
+  // The deleted External folder that a Restore may bring back now, or the refusal
+  private def restorable(id: String, window: RecoveryWindow): ExternalFolder =
+    val deleted = dao.findRemoved(id).getOrElse {
+      throw if dao.find(id).isDefined then IllegalOperationException(E.EXTERNAL_FOLDER_NOT_DELETED) else dao.notFound(id)
+    }
+    if deleted.isPurged then throw IllegalOperationException(E.EXTERNAL_FOLDER_PURGED)
+    requireWindowOpen(deleted, window)
+    deleted
+
+  private def requireWindowOpen(deleted: ExternalFolder, window: RecoveryWindow): Unit =
+    if !deleted.removedAt.map(window.endOf).exists(_.isAfter(Util.utcNow.toLocalDateTime)) then
+      throw IllegalOperationException(E.RECOVERY_WINDOW_ENDED)
 
   /**
    * Purges at once what the target keeps recoverable, as an Admin confirmed who was shown it ([[toPurgeNow]], whose `bound` is
@@ -320,14 +412,16 @@ class ExternalFolderService(val app: Altitude):
     purged
 
   /**
-   * Deletes each External folder of the context repository that was removed and of which nothing is left to purge, with its
-   * folders and what it remembers of its files. Its Imports stay in the history, with the path they went into. It is asked after
-   * each removal, after each purge of an External asset, after Purge now of a deleted External folder, and by each round of
-   * scans, the one at the start among them, which finishes what a stop cut off. One that fails is logged and left for the next
-   * time, and keeps no other waiting.
+   * Deletes each External folder of the context repository that was removed and is done with: its Recovery window has ended or an
+   * Admin purged it now, and nothing is left of it to purge. Its folders and what it remembers of its files go with it, and its
+   * Imports stay in the history, with the path they went into. It is asked after each purge of an External asset, after Purge now
+   * of a deleted External folder, by the daily job and by each round of scans, the one at the start among them, which finishes
+   * what a stop cut off. One that fails is logged and left for the next time, and keeps no other waiting.
    */
   def finishRemovals(): Unit =
-    try txManager.asReadOnly(dao.cleared()).foreach(finishRemoval)
+    try
+      val latestEnded = RecoveryWindow.of(app.settings.current).latestEnded(Util.utcNow.toLocalDateTime)
+      txManager.asReadOnly(dao.cleared(latestEnded)).foreach(finishRemoval(_, latestEnded))
     catch case NonFatal(failure) => logger.error("Cannot read which removed External folders are to be deleted", failure)
 
   /**
@@ -335,31 +429,40 @@ class ExternalFolderService(val app: Altitude):
    * then its Imports. Each of them went into its top folder, so they are locked all at once, in ID order, as they let go of it
    * (`FolderService.deleteExternal`), before the delete of the row clears the External folder from them. What it remembers of its
    * files goes last, with its row: whatever writes a file and then an Import writes one in progress, and there is none.
+   *
+   * It was read as cleared before the tree's turn, and is asked again once its row is held: a Restore may have brought it back
+   * meanwhile, as a window that a raised Setting has lengthened since is open again.
    */
-  private def finishRemoval(id: String): Unit =
+  private def finishRemoval(id: String, latestEnded: java.time.LocalDateTime): Unit =
     try
       val isDeleted = txManager.withTransaction {
         app.service.folder.lockTree()
-        // None where another call has come first
-        dao.lock(id, toDelete = true).exists {
+        // None where another call has come first, or a Restore
+        dao.lock(id, toDelete = true).filter(_ => dao.isCleared(id, latestEnded)).exists {
           _ =>
             app.service.folder.deleteExternal(id)
             dao.deleteById(id) > 0
         }
       }
-      if isDeleted then logger.info(s"Deleted External folder [$id], which was removed: its last asset is purged")
+      if isDeleted then logger.info(s"Deleted External folder [$id], which was removed: nothing of it is left to purge")
     catch case NonFatal(failure) => logger.error(s"Cannot delete External folder [$id], which was removed", failure)
 
-  // Says which removed External folders still wait, and for what: an asset whose purge failed is queued again by the next start,
-  // and a Recoverable asset is kept as it is
+  // Says which removed External folders still wait, and for what. Within its Recovery window one waits for its end, and then for
+  // the daily job to purge its Recoverable assets, which is told at DEBUG alone, as every deletion waits so for weeks. What else
+  // holds one up is told at INFO: an asset marked for purging whose purge failed, which the next start queues again, or an Import
+  // of it still open
   private def logUnfinished(): Unit =
-    txManager
-      .asReadOnly(dao.removed().map(one => (one, app.DAO.asset.getIdsOfExternalFolder(one.persistedId).size)))
-      .foreach {
-        (removed, left) =>
-          val waitsFor = if left > 0 then s"$left of its assets to be purged" else "an Import of it to close"
-          logger.info(s"External folder [${removed.persistedId}] at ${removed.path} was removed and waits for $waitsFor")
-      }
+    val window = RecoveryWindow.of(app.settings.current)
+    val now = Util.utcNow.toLocalDateTime
+    txManager.asReadOnly(dao.removed().map(one => (one, app.DAO.asset.countOfExternalFolder(one.persistedId)))).foreach {
+      case (removed, (recoverable, toPurge)) =>
+        val waits = s"External folder [${removed.persistedId}] at ${removed.path} was removed and waits for"
+        removed.removedAt.filter(_ => !removed.isPurged).map(window.endOf).filter(_.isAfter(now)) match
+          case _ if toPurge > 0 => logger.info(s"$waits $toPurge of its assets to be purged")
+          case Some(end) => logger.debug(s"$waits its Recovery window to end at $end, with $recoverable Recoverable assets")
+          case None if recoverable > 0 => logger.debug(s"$waits the daily job to purge its $recoverable Recoverable assets")
+          case None => logger.info(s"$waits an Import of it to close")
+    }
 
   def getById(id: String): ExternalFolder =
     txManager.asReadOnly {
@@ -447,11 +550,14 @@ class ExternalFolderService(val app: Altitude):
   /**
    * Every External folder of every Library, whatever its status: nothing may delete a file of its directory.
    *
-   * One that was removed is among them until its row is deleted ([[finishRemovals]]), and then nothing protects its directory,
-   * nor is anything to: no Library shows it, so it is a directory like any other. A Watch folder may be added there, and one that
-   * has reached it by another path all along deletes what it has imported from there, as it was told to. A file of it that such a
-   * Watch folder has in the pipeline at that moment is deleted too, but only where the Library keeps its content by then: one
-   * that was found to be a copy of an External asset is final or is read again (`WatchFolderService.settled`).
+   * One that was deleted is among them until its row is deleted ([[finishRemovals]]): through its Recovery window, as a Restore
+   * would bring its assets back with their files, and then until the purge has taken them, or from an Admin's Purge now on. So
+   * one whose directory cannot be listed holds up every Watch folder's deletions meanwhile, as a live one does. Then nothing
+   * protects its directory, nor is anything to: no Library shows it, so it is a directory like any other. A Watch folder may be
+   * added there, and one that has reached it by another path all along deletes what it has imported from there, as it was told
+   * to. A file of it that such a Watch folder has in the pipeline at that moment is deleted too, but only where the Library keeps
+   * its content by then: one that was found to be a copy of an External asset is final or is read again
+   * (`WatchFolderService.settled`).
    */
   def everywhere(): List[Placed] =
     txManager.asReadOnly {
@@ -528,8 +634,9 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * Ends the Recovery windows that have ended in every Library, and purges their Recoverable assets
-   * (`ExternalPurges.endWindows`), as once a day and after the scans of a start do. A failure in one Library is logged and the
-   * next is still looked at.
+   * (`ExternalPurges.endWindows`), as once a day and after the scans of a start do. Then it deletes what is left of each deleted
+   * External folder whose own window has ended with nothing left of it to purge ([[finishRemovals]]); one with assets is deleted
+   * once the purge queue has taken them. A failure in one Library is logged and the next is still looked at.
    */
   def endRecoveryWindows(): Unit =
     try
@@ -537,6 +644,7 @@ class ExternalFolderService(val app: Altitude):
         repository =>
           try purges.endWindows(): Unit
           catch case NonFatal(e) => logger.error(s"Ending the Recovery windows failed. Repo: ${repository.name}", e)
+          finishRemovals()
       }
     catch case NonFatal(e) => logger.error("Ending the Recovery windows of every repository failed", e)
 
@@ -636,17 +744,36 @@ class ExternalFolderService(val app: Altitude):
     val path = PathRules.accepted(spec.path)(pathProblem(_, OwnDirectories.of(app), directoriesInUse(self.flatMap(_.id))))
     path.left.foreach(error => refused.errors += F.PATH -> error)
 
-    val name =
-      if spec.name.trim.isEmpty then Left(Const.Msg.Err.VALUE_REQUIRED)
-      else
-        try Right(app.service.folder.externalName(spec.name, self.map(_.folderId)))
-        catch
-          case invalid: ValidationException => Left(invalid.message)
-          case taken: DuplicateException => Left(taken.message.getOrElse(Const.Msg.Err.FOLDER_NAME_EXISTS))
+    val name = topName(spec.name, self.map(_.folderId))
     name.left.foreach(error => refused.errors += F.NAME -> error)
 
     refused.trigger()
     ExternalFolderSpec(name.toOption.get, path.toOption.get)
+
+  /**
+   * The name as the top folder of an External folder takes it, other than the one `topId`, or why not
+   * (`FolderService.externalName`, which takes the tree's turn and the name's)
+   */
+  private def topName(name: String, topId: Option[String]): Either[String, String] =
+    if name.trim.isEmpty then Left(Const.Msg.Err.VALUE_REQUIRED)
+    else
+      try Right(app.service.folder.externalName(name, topId))
+      catch
+        case invalid: ValidationException => Left(invalid.message)
+        case taken: DuplicateException => Left(taken.message.getOrElse(Const.Msg.Err.FOLDER_NAME_EXISTS))
+
+  /**
+   * Refuses a Restore of the deleted External folder, in a `ValidationException` that names each, where its path overlaps another
+   * directory in use as an add's would, and where its top folder's name is held as it would be for an add: whether its directory
+   * can be read is not asked ([[restore]])
+   */
+  private def requireFree(deleted: ExternalFolder, name: String): Unit =
+    val refused = ValidationException()
+    PathRules
+      .overlap(Path.of(deleted.path), OwnDirectories.of(app), directoriesInUse(deleted.id), realPaths)
+      .foreach(problem => refused.errors += F.PATH -> problem.error)
+    topName(name, Some(deleted.folderId)).left.foreach(error => refused.errors += F.NAME -> error)
+    refused.trigger()
 
   /** What keeps the path from being an External folder's, if anything: the rules of any directory the app scans */
   private def pathProblem(path: Path, own: OwnDirectories, inUse: => List[PathRules.InUse]): Option[PathRules.PathProblem] =

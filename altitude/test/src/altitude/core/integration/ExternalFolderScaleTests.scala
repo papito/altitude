@@ -173,53 +173,110 @@ import altitude.core.util.Sha256
     assets.originalOf(asset).map(Sha256.hex) shouldBe Some(asset.checksum)
   }
 
-  test("A removal writes the rows of its assets once, and runs as many statements for many assets as for few") {
+  test("A removal and a deletion write the rows of their assets once, and run as many statements for many assets as for few") {
 
     /**
      * Setup:
      *
-     * Two External folders, one with two assets and one with six, as where an Admin removes all that a Removal hold holds. The
-     * assets of each are in an album and at a Location, and have a Face each of one Person, whose cover is on one of them. All
-     * the assets of each are removed at once, and the statements of each removal are counted (`StatementCall`).
+     * For a removal of assets, as where an Admin removes all that a Removal hold holds, and for the deletion of an External
+     * folder: two External folders, one with two assets and one with six. The assets of each are in an album and at a Location,
+     * and have a Face each of one Person, whose cover is on one of them. All the assets of each are removed at once, or each
+     * External folder is deleted, and the statements of each are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * Both removals run as many statements, the move of the cover after the removal included, so they grow with neither the
-     * assets nor what is made of them. One statement writes the rows of the assets, and puts them in the Trash and marks them for
-     * purging and recoverable. They are out of the Library and the stats, each kept with where its file was and its album and
-     * Location.
+     * Both run as many statements, the move of the cover after the removal included, so they grow with neither the assets nor
+     * what is made of them. One statement writes the rows of the assets, and puts them in the Trash and marks them for purging
+     * and recoverable. They are out of the Library and the stats, each kept with where its file was and its album and Location.
      */
-    def removable(count: Int): (ExternalFolder, Set[String]) = {
-      val archive = withImages(directory(), numbered(1 to count), size = 20 * count)
+    val removals = List[(String, (ExternalFolder, Set[String]) => Int)](
+      "a removal" -> ((archive, ids) => library.removeExternalAssets(archive.persistedId)(ids)(())),
+      "a deletion" -> ((archive, _) => externalFolders.remove(archive.persistedId))
+    )
+    for ((name, remove) <- removals) withClue(s"$name: ") {
+      def removable(count: Int): (ExternalFolder, Set[String]) = {
+        val archive = withImages(directory(), numbered(1 to count), size = 20 * count)
+        val ids = originalsOf(archive).keySet
+        testApp.service.album.addAssetsToNewAlbum(s"Album of $count, $name", ids)
+        val place = testApp.service.location.addLocation(s"Place of $count, $name", 1, 2)
+        testApp.service.location.addAssets(place.persistedId, ids)
+        val person = testApp.service.person.addPerson(Person())
+        for ((id, n) <- ids.toList.sorted.zipWithIndex)
+          testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
+        (archive, ids)
+      }
+      // How many statements it runs, and how many of them write rows of assets
+      def statementsOf(removable: (ExternalFolder, Set[String])): (Int, Int) = testApp.txManager.withTransaction {
+        val (archive, ids) = removable
+        val calls = StatementCall.during(remove(archive, ids) shouldBe ids.size).filter(_.isRun)
+        (calls.size, calls.count(_.sql.matches("(?s).*UPDATE asset\\s.*")))
+      }
+
+      val (few, many) = (removable(2), removable(6))
+      val sorted = testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS)
+      val ofMany = statementsOf(many)
+      (statementsOf(few), ofMany._2) shouldBe (ofMany, 1)
+
+      val ids = few._2 ++ many._2
+      liveAssets.intersect(ids) shouldBe empty
+      testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe sorted - 8
+      testApp.service.stats.reconcile() shouldBe empty
+      for (id <- ids) {
+        val kept = keptOf(id)
+        (kept.isRecoverable, kept.place.isDefined, kept.memberships.size) shouldBe (true, true, 2)
+      }
+    }
+  }
+
+  test("A Restore writes the rows of its assets once, and runs as many statements for many assets as for few") {
+
+    /**
+     * Setup:
+     *
+     * Two paused External folders, one with two assets and one with six. The assets of each are in an album and at a Location,
+     * and have a Face each of one Person, whose cover is on one of them. Each External folder is deleted and then restored, and
+     * the statements of each Restore's transaction are counted (`StatementCall`).
+     *
+     * Assertions:
+     *
+     * Both run as many statements, so they grow with neither the assets nor what is made of them. One statement writes the rows
+     * of the assets. They are back in the Library and the stats, each in its album and at its Location again, with nothing left
+     * of what was kept of it, and the Person's cover is back.
+     */
+    def restorable(count: Int): (ExternalFolder, Set[String], Person) = {
+      val archive = withImages(directory(), numbered(1 to count), size = 30 + 10 * count)
       val ids = originalsOf(archive).keySet
-      testApp.service.album.addAssetsToNewAlbum(s"Album of $count", ids)
-      testApp.service.location.addAssets(testApp.service.location.addLocation(s"Place of $count", 1, 2).persistedId, ids)
+      testApp.service.album.addAssetsToNewAlbum(s"Album of $count, restored", ids)
+      val place = testApp.service.location.addLocation(s"Place of $count, restored", 1, 2)
+      testApp.service.location.addAssets(place.persistedId, ids)
       val person = testApp.service.person.addPerson(Person())
       for ((id, n) <- ids.toList.sorted.zipWithIndex)
         testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
-      (archive, ids)
+      externalFolders.pause(archive.persistedId)
+      externalFolders.remove(archive.persistedId) shouldBe count
+      (archive, ids, person)
     }
-    // How many statements the removal runs, and how many of them write rows of assets
-    def statementsOfRemoving(removable: (ExternalFolder, Set[String])): (Int, Int) = testApp.txManager.withTransaction {
-      val (archive, ids) = removable
-      val calls = StatementCall
-        .during(library.removeExternalAssets(archive.persistedId)(ids)(()) shouldBe ids.size)
-        .filter(_.isRun)
+    // How many statements it runs, and how many of them write rows of assets
+    def statementsOf(restorable: (ExternalFolder, Set[String], Person)): (Int, Int) = testApp.txManager.withTransaction {
+      val (archive, ids, _) = restorable
+      val calls = StatementCall.during(externalFolders.restore(archive.persistedId).restored shouldBe ids).filter(_.isRun)
       (calls.size, calls.count(_.sql.matches("(?s).*UPDATE asset\\s.*")))
     }
 
-    val (few, many) = (removable(2), removable(6))
+    val (few, many) = (restorable(2), restorable(6))
     val sorted = testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS)
-    val ofMany = statementsOfRemoving(many)
-    (statementsOfRemoving(few), ofMany._2) shouldBe (ofMany, 1)
+    val ofMany = statementsOf(many)
+    (statementsOf(few), ofMany._2) shouldBe (ofMany, 1)
 
-    val ids = few._2 ++ many._2
-    liveAssets.intersect(ids) shouldBe empty
-    testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe sorted - 8
+    liveAssets.intersect(few._2 ++ many._2) shouldBe few._2 ++ many._2
+    testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe sorted + 8
     testApp.service.stats.reconcile() shouldBe empty
-    for (id <- ids) {
-      val kept = keptOf(id)
-      (kept.isRecoverable, kept.place.isDefined, kept.memberships.size) shouldBe (true, true, 2)
+    for ((_, ids, person) <- List(few, many)) {
+      for (id <- ids) {
+        keptOf(id) shouldBe Kept(isRecoverable = false, None, Set())
+        (testApp.service.album.getAlbumsOfAsset(id).size, testApp.service.location.getLocationsOfAsset(id).size) shouldBe (1, 1)
+      }
+      testApp.service.person.getById(person.persistedId).coverFaceId shouldBe defined
     }
   }
 

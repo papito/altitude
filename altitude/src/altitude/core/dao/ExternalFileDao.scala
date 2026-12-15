@@ -77,6 +77,13 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   def rereadFreed(externalFolderId: String): Int
 
   /**
+   * Has the files of the assets be no asset's originals any more, but duplicates of the contents that those were made from, as
+   * the assets stay Recoverable assets while another asset has that content: each is read again once none has ([[rereadFreed]]),
+   * and its asset may then come back with it. Where it was found and since when stays. One statement; how many rows changed.
+   */
+  def setDuplicates(assetIds: Set[String]): Int
+
+  /**
    * Has all that the scans stamped later than `now` be of `now`, as the clock was set back since. What came in an order is then
    * of one moment, which no judgment takes for evidence that a file is gone. How many rows changed
    */
@@ -205,6 +212,12 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
 
   /** Whether any asset of the External folder is a Recoverable asset, by its row of where its file was alone */
   def hasRecoverable(externalFolderId: String): Boolean
+
+  /**
+   * The IDs of the Recoverable assets of the External folder whose files it still remembers as their originals: those that its
+   * deletion took, which forgets no file, as every other removal forgets the files of the assets it removes
+   */
+  def recoverableRemembered(externalFolderId: String): Set[String]
 
   /** The Recoverable assets of the External folder, with nothing of them but what tells a file that comes back as one's own */
   def recoverableOf(externalFolderId: String): List[ExternalFileDao.Recoverable]

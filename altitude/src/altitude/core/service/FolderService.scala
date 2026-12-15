@@ -308,15 +308,35 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     }
 
   /**
-   * Puts every folder of an External folder that is removed in the Trash, its top folder too. They are in no tree from here on,
-   * and their names are free. They wait there for the External folder to be deleted ([[deleteExternal]]), and nothing brings one
-   * back. The caller holds the tree's turn ([[lockTree]]).
+   * Puts every folder of an External folder that is removed in the Trash, its top folder too: no tree, list, picker or count of
+   * folders has one from here on, the Trash lists none, and their names are free. Those its assets' removal emptied are there
+   * already ([[recycleEmptied]]), and are not written again. They wait there for the External folder to be deleted
+   * ([[deleteExternal]]) or restored ([[restoreExternal]]), and nothing in the Trash brings one back. The caller holds the tree's
+   * turn ([[lockTree]]).
    */
   def recycleExternal(externalFolderId: String): Unit =
     txManager.withTransaction {
       dao.updateByQuery(
-        new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId),
-        Map(FieldConst.Folder.IS_RECYCLED -> true)): Unit
+        new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId, FieldConst.Folder.IS_RECYCLED -> false),
+        Map(FieldConst.Folder.IS_RECYCLED -> true)
+      ): Unit
+    }
+
+  /**
+   * Brings the folders of an External folder that is restored out of the Trash, where [[recycleExternal]] put them: its top
+   * folder, which takes its name back as an add takes one ([[claimName]]), and every folder that holds one of its live assets,
+   * which the caller has written back by then, with each folder above it (`FolderDao.restoreExternal`). One that a scan's removal
+   * emptied before stays there, as it would have. A live folder at the top level with its name refuses it ([[nameTaken]]), as
+   * [[externalName]] did before, and a recycled one moves aside. The caller holds the tree's turn ([[lockTree]]).
+   */
+  def restoreExternal(externalFolder: ExternalFolder): Folder =
+    txManager.withTransaction {
+      val top = getById(externalFolder.folderId)
+      claimName(top.parentId, top.nameKey, top.persistedId)
+      val restored = restore(top, top.name)
+      val below = dao.restoreExternal(externalFolder.persistedId)
+      logger.debug(s"Restored the top folder of External folder [${externalFolder.persistedId}] and $below folder(s) below it")
+      restored
     }
 
   /**

@@ -282,16 +282,19 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val repositoryId = RequestContext.getRepository.persistedId
     batchBySql(sql, moved.map(move => List(repositoryId, move.personId, move.faceId, move.givenFaceId.orNull))): Unit
 
-  // By `recoverable_cover_01`, each Face of the asset by the index that leads with the asset
-  override def takeMovedCovers(assetId: String): List[altitude.core.dao.PersonDao.MovedCover] =
+  // By `recoverable_cover_01`, each Face of the assets by the index that leads with the asset
+  override def takeMovedCovers(assetIds: Set[String]): List[altitude.core.dao.PersonDao.MovedCover] =
+    if assetIds.isEmpty then return Nil
+
     val C = FieldConst.RecoverableCover
     val ofAsset = s"""
       FROM recoverable_cover
      WHERE ${FieldConst.REPO_ID} = ?
-       AND ${C.FACE_ID} IN (SELECT ${FieldConst.ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Face.ASSET_ID} = ?)
+       AND ${C.FACE_ID} IN (
+             SELECT ${FieldConst.ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Face.ASSET_ID} $inIdSet)
     """
     val repositoryId = RequestContext.getRepository.persistedId
-    val values = List(repositoryId, repositoryId, assetId)
+    val values = List(repositoryId, repositoryId, idSet(assetIds))
     val moved = manyBySqlQuery(s"SELECT ${C.PERSON_ID}, ${C.FACE_ID}, ${C.GIVEN_FACE_ID} $ofAsset", values).map {
       rec =>
         altitude.core.dao.PersonDao

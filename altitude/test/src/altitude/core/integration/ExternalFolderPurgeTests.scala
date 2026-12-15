@@ -47,28 +47,6 @@ import altitude.core.util.Sha256
 
   private def library = testApp.service.library
   private def people = testApp.service.person
-  private val Day = 24 * 60 * 60L
-
-  /** The column set to its value moved by so many seconds, later where they are more than none, as the engine writes a time */
-  private def shifted(column: String, seconds: Long): String = testApp.dataSourceType match {
-    case Const.DbEngineName.SQLITE =>
-      s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '$seconds seconds'), '0'), '.')"
-    case _ => s"$column = $column + INTERVAL '$seconds seconds'"
-  }
-
-  /**
-   * Has so many days pass for what the Library keeps of its Recoverable assets and what its External folders remember: each asset
-   * was removed so much earlier, and all that the scans have stamped is so much longer ago, but when each walked the directory
-   * last. So a window that is shorter has ended, and a scan has walked since.
-   */
-  private def letDaysPass(days: Int): Unit = {
-    testApp.txManager.withTransaction {
-      update(
-        s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE repository_id = ? AND is_recoverable = TRUE",
-        testContext.repository.persistedId)
-    }
-    testContext.letExternalFilesRest(java.time.Duration.ofDays(days))
-  }
 
   /** The images of the External folder of [[withRemoved]], the first two in a directory of their own */
   private val paths = numbered(1 to 2, in = "usb/") ++ numbered(3 to 6)
@@ -383,28 +361,26 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For one and for five Recoverable assets: an External folder with six images, whose first file is deleted and removed by two
-     * scans, or whose first five are, which puts it on a Removal hold that an Admin then removes. The External folder is deleted,
-     * which purges its other assets, and its directory goes. The daily job runs; then 31 days pass, and it runs again.
+     * For two and for six images: an External folder whose first file is deleted and removed by two scans. The External folder is
+     * deleted, which keeps its other assets as Recoverable assets too, and its directory goes. The daily job runs; then 31 days
+     * pass, and it runs again.
      *
      * Assertions:
      *
      * The deletion leaves the External folder's row while the Recoverable assets are there. The first run purges nothing. The
-     * second purges them all, though no scan looks at the directory any more, and once the purge queue has taken them the row of
-     * the External folder is deleted too. The second run's statements are as many for five assets as for one.
+     * second purges them all, those the scans removed and those the deletion kept, though no scan looks at the directory any
+     * more, and once the purge queue has taken them the row of the External folder is deleted too. The second run's statements
+     * are as many for six assets as for two.
      */
-    val statements = for (count <- List(1, 5)) yield withClue(s"$count assets: ") {
+    val statements = for (count <- List(2, 6)) yield withClue(s"$count assets: ") {
       val dir = directory()
-      val archive = withImages(dir, numbered(1 to 6))
-      val gone = numbered(1 to count).map(assetAt(archive, _))
-      for (path <- numbered(1 to count)) Files.delete(dir.resolve(path))
+      val archive = withImages(dir, numbered(1 to count))
+      val all = numbered(1 to count).map(assetAt(archive, _))
+      Files.delete(dir.resolve("1.png"))
       scanTwice(archive)
-      externalFolders.removalHold(archive.persistedId).foreach {
-        hold => externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe count
-      }
-      recoverable shouldBe gone.map(_.persistedId).toSet
-      externalFolders.remove(archive.persistedId) shouldBe 6 - count
-      afterThePurgeQueue()
+      recoverable shouldBe Set(all.head.persistedId)
+      externalFolders.remove(archive.persistedId) shouldBe count - 1
+      recoverable shouldBe all.map(_.persistedId).toSet
       FileUtils.deleteDirectory(dir.toFile)
       exists(archive) shouldBe true
 
@@ -413,7 +389,7 @@ import altitude.core.util.Sha256
       val calls = testApp.txManager.withTransaction {
         StatementCall.during(externalFolders.endWindows() shouldBe count).count(_.isRun)
       }
-      gone.foreach(purged)
+      all.foreach(purged)
       eventually(exists(archive) shouldBe false)
       calls
     }
@@ -467,10 +443,6 @@ import altitude.core.util.Sha256
     query("SELECT id FROM external_folder WHERE id = ?", archive.persistedId).nonEmpty
   }
 
-  /** Purge now of the target, as an Admin confirmed who was shown it as it is now */
-  private def confirmedPurge(target: PurgeNowTarget): Set[String] =
-    externalFolders.purgeNow(target, externalFolders.toPurgeNow(target).bound)
-
   /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
   private def windowEndOf(asset: Asset): java.time.LocalDateTime = {
     val removedAt = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(asset.persistedId)))(asset.persistedId)
@@ -485,8 +457,8 @@ import altitude.core.util.Sha256
      * For each target, an External folder with five images, the first in an album and at a Location, with a metadata value, a
      * rendered Edit and the Faces of a named and an unnamed Person. The files of the first two are deleted and two scans remove
      * their assets, which are Recoverable assets now, and no time passes. Purge now is confirmed and asked for: of the first
-     * asset; of the first three, the third a live asset; or of the External folder once it is deleted, which purges its live
-     * assets as it is.
+     * asset; of the first three, the third a live asset; or of the External folder once it is deleted, which keeps its live
+     * assets as Recoverable assets too, so that it purges all five.
      *
      * Assertions:
      *
@@ -500,6 +472,7 @@ import altitude.core.util.Sha256
       val dir = directory()
       val archive = withImages(dir, numbered(1 to 5))
       val id = archive.persistedId
+      val five = numbered(1 to 5).map(assetAt(archive, _)).toSet
       val List(first, second, live) = numbered(1 to 3).map(assetAt(archive, _)).toList: @unchecked
       workOn(first)
       testApp.service.editRender.render(first.persistedId): Unit
@@ -520,8 +493,7 @@ import altitude.core.util.Sha256
             s"$by Recoverable assets of External folder [$id]")
         case _ =>
           externalFolders.remove(id) shouldBe 3
-          afterThePurgeQueue()
-          (PurgeNowTarget.Deleted(id), Set(first, second), s"$by deleted External folder [$id] with its Recoverable assets")
+          (PurgeNowTarget.Deleted(id), five, s"$by deleted External folder [$id] with its Recoverable assets")
       }
       val takenIds = taken.map(_.persistedId)
       externalFolders.toPurgeNow(target).work.assets shouldBe taken.size
@@ -547,10 +519,11 @@ import altitude.core.util.Sha256
      *
      * For each case, an External folder with six images, two in "usb", whose first is deleted and removed by two scans: a
      * Recoverable asset. Its Purge now is confirmed, and then its file comes back and the next scans bring it back, it is purged
-     * now, or its window ends and the daily job purges it. Or the External folder is deleted and its Purge now confirmed, and
-     * then it is purged now while the database refuses to delete the asset's row, which the purge queue does, so that the row of
-     * the External folder stays too; or it is purged now and deleted. Or it is a live External folder, as a Restore leaves one.
-     * Then the confirmation and Purge now of the same are asked for again, Purge now as confirmed before.
+     * now, or its window ends and the daily job purges it. Or the External folder is deleted, which keeps its other assets too,
+     * and its Purge now confirmed, and then it is purged now while the database refuses to delete the asset's row, which the
+     * purge queue does, so that the row of the External folder stays too; or it is purged now and deleted. Or it is a live
+     * External folder, as a Restore leaves one. Then the confirmation and Purge now of the same are asked for again, Purge now as
+     * confirmed before.
      *
      * Assertions:
      *
@@ -563,11 +536,12 @@ import altitude.core.util.Sha256
     type Case = (Path, ExternalFolder, Asset, Array[Byte]) => (PurgeNowTarget, String, () => Unit)
     def ofAsset(archive: ExternalFolder, gone: Asset) = PurgeNowTarget.Assets(archive.persistedId, Set(gone.persistedId))
     def confirmed(target: PurgeNowTarget) = externalFolders.toPurgeNow(target).bound
-    def deleted(archive: ExternalFolder) = {
+    // The target and what was confirmed, with the IDs of all of the External folder's assets, which Purge now takes
+    def deleted(archive: ExternalFolder, gone: Asset) = {
+      val all = originalsOf(archive).keySet + gone.persistedId
       externalFolders.remove(archive.persistedId) shouldBe 5
-      afterThePurgeQueue()
       val target = PurgeNowTarget.Deleted(archive.persistedId)
-      (target, confirmed(target))
+      (target, confirmed(target), all)
     }
 
     val cases = List[(String, Option[String], Case)](
@@ -604,10 +578,10 @@ import altitude.core.util.Sha256
         "a deleted External folder that was purged now",
         Some(E.EXTERNAL_FOLDER_PURGED),
         (_, archive, gone, _) => {
-          val (target, shown) = deleted(archive)
+          val (target, shown, all) = deleted(archive, gone)
           val allowDeleting = refuse("DELETE", "asset", gone.persistedId)
           try {
-            externalFolders.purgeNow(target, shown) shouldBe Set(gone.persistedId)
+            externalFolders.purgeNow(target, shown) shouldBe all
             afterThePurgeQueue()
             (isPurged(gone), exists(archive)) shouldBe (false, true)
           } catch { case failure: Throwable => allowDeleting(); throw failure }
@@ -625,8 +599,8 @@ import altitude.core.util.Sha256
         "a deleted External folder that was purged now and is deleted",
         None,
         (_, archive, gone, _) => {
-          val (target, shown) = deleted(archive)
-          externalFolders.purgeNow(target, shown) shouldBe Set(gone.persistedId)
+          val (target, shown, all) = deleted(archive, gone)
+          externalFolders.purgeNow(target, shown) shouldBe all
           purged(gone)
           eventually(exists(archive) shouldBe false)
           (target, shown, () => ())

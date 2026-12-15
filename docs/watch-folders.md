@@ -86,7 +86,7 @@ The evidence rests on this: if the file is in that directory, then a walk of it 
 once the file is there, comes to a file that looks like it. Nothing has to be known of the two paths. Each part is needed:
 
 - **Every External folder of every Library is asked**: a paused one, an unavailable one, one that was never scanned, and
-  one that was removed and whose row is still there (`ExternalFolderService.everywhere`).
+  one that was deleted, through its Recovery window and until its rows are gone (`ExternalFolderService.everywhere`).
 - **A file looks like it** that has its size and either its name, but for case and accents, or its modified time to 2
   seconds. Never ask for both: protocols and file systems tell names and times differently, and a false match only keeps
   a file.
@@ -113,8 +113,10 @@ A share may show a symbolic link as the file it leads to, and to delete that del
 **The price is accepted.** One External folder whose drive is away for a month stops every deletion on the server for a
 month. One with a directory that was emptied or rewritten whole, or whose path was edited, does so until its scans have
 caught up, or an Admin has decided on the Removal hold. The files wait as `imported`, each scan has them looked at again,
-and the Watch folder's card says so. Never end the wait by a timeout, nor by leaving an External folder out: an Admin who
-does not want to wait removes that External folder.
+and the Watch folder's card says so (`keptFor` names the External folders they wait for). Never end the wait by a
+timeout, nor by leaving an External folder out: an Admin who does not want to wait deletes that External folder and
+purges it now. Deleted alone, it holds the deletions up, and keeps its path from a Watch folder, through its Recovery
+window, as a Restore would bring its assets back; purged now, until the purge has taken its assets and its rows are gone.
 
 `WatchFolderDeletionTests` has a directory of hard links, or of copies with the same names, sizes and times, stand for a
 second mount, as the server sees no more in common there.

@@ -16,9 +16,10 @@ import altitude.core.Const
  *
  * `isPathUnproven` is from an edit of the path until a scan has found every original in the directory it leads to, or an Admin
  * has decided on what is missing there: the path may be wrong meanwhile, so nothing is removed unasked, nor refreshed.
- * `isRemoved` is from its removal until its row goes too: nobody is told of it, and nothing is done with it but to finish that.
- * `isPurged` is from an Admin's Purge now of one that was removed: its Recoverable assets are purged, and its row goes once they
- * are, before its Recovery window ends.
+ * `isRemoved` is from its removal until its row goes too, or an Admin restores it: nobody is told of it, and nothing is done with
+ * it but to finish that. `removedAt` is when it was removed, from which its Recovery window is counted ([[RecoveryWindow]]): its
+ * row goes once that has ended and its Recoverable assets are purged. `isPurged` is from an Admin's Purge now of one that was
+ * removed: its Recoverable assets are purged, and its row goes once they are, before its Recovery window ends.
  */
 case class ExternalFolder(
     id: Option[String] = None,
@@ -32,6 +33,7 @@ case class ExternalFolder(
     scanNote: Option[String] = None,
     heldUpTo: Option[LocalDateTime] = None,
     isRemoved: Boolean = false,
+    removedAt: Option[LocalDateTime] = None,
     isPurged: Boolean = false,
     createdAt: Option[LocalDateTime] = None,
     updatedAt: Option[LocalDateTime] = None)
@@ -330,6 +332,14 @@ case class ExternalFolderOverview(
  */
 case class RemovedGone(removed: Int, kept: Int, firstKept: List[KeptFile])
 
+/**
+ * What came of an Admin's Restore of a deleted External folder (`ExternalFolderService.restore`): the IDs of the assets that came
+ * back with it (`restored`), and of those that stay Recoverable assets as another asset of the Library has their contents now,
+ * each with the ID of that one (`contentTaken`). Each of those comes back once its content is free and a scan reads its file
+ * again.
+ */
+case class ExternalRestore(restored: Set[String], contentTaken: Map[String, String])
+
 case class KeptFile(relPath: String, reason: String)
 
 /**
@@ -368,6 +378,7 @@ object ClosedDirectory:
  * The Recovery window (`external_folder.recovery_days`) as the Setting is now, which every Recoverable asset has: counted from
  * its removal (`asset.recycled_at`), in UTC, so a change of the Setting moves the end of each one, also of one removed before it.
  * Once a window has ended by the clock, its asset is purged where nothing holds it up ([[WindowOpen]]); Purge now ends it sooner.
+ * A deleted External folder has one too, counted from its deletion (`ExternalFolder.removedAt`), before whose end its row stays.
  */
 case class RecoveryWindow(days: Int):
   /** When the window of an asset removed at `removedAt` ends */

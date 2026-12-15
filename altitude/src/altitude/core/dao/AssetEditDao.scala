@@ -39,3 +39,6 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
 
   /** The assets whose Edit's edit version is not rendered */
   def pendingRenders(): List[String]
+
+  /** Those of the assets whose Edit's edit version is not rendered, in one statement however many they are */
+  def pendingRendersOf(assetIds: Set[String]): List[String]

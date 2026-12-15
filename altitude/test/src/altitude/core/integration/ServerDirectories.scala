@@ -24,6 +24,7 @@ import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.AccountType
 import altitude.core.models.Permissions
+import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
 import altitude.core.models.User
 import altitude.core.service.scan.Place
@@ -225,4 +226,38 @@ trait ServerDirectories extends IntegrationTestCore {
 
   protected def addLibrary(): Repository =
     testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = Const.StorageEngineName.FS)
+
+  protected val Day: Long = 24 * 60 * 60L
+
+  /** The column set to its value moved by so many seconds, later where they are more than none, as the engine writes a time */
+  protected def shifted(column: String, seconds: Long): String = testApp.dataSourceType match {
+    case Const.DbEngineName.SQLITE =>
+      s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '$seconds seconds'), '0'), '.')"
+    case _ => s"$column = $column + INTERVAL '$seconds seconds'"
+  }
+
+  /**
+   * Has so many days pass for what the Library keeps of its Recoverable assets and its deleted External folders, and what its
+   * External folders remember: each asset was removed so much earlier, and so was each External folder that was deleted, and all
+   * that the scans have stamped is so much longer ago, but when each walked the directory last. So a window that is shorter has
+   * ended, and a scan has walked since.
+   */
+  protected def letDaysPass(days: Int): Unit = {
+    testApp.txManager.withTransaction {
+      val repositoryId = testContext.repository.persistedId
+      update(
+        s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE repository_id = ? AND is_recoverable = TRUE",
+        repositoryId)
+      update(
+        s"UPDATE external_folder SET ${shifted("removed_at", -days * Day)} WHERE repository_id = ? AND is_removed = TRUE",
+        repositoryId)
+    }
+    testContext.letExternalFilesRest(java.time.Duration.ofDays(days))
+  }
+
+  /** Purge now of the target, as an Admin confirmed who was shown it as it is now: the IDs of the assets it purged */
+  protected def confirmedPurge(target: PurgeNowTarget): Set[String] = {
+    val externalFolders = testApp.service.externalFolder
+    externalFolders.purgeNow(target, externalFolders.toPurgeNow(target).bound)
+  }
 }
