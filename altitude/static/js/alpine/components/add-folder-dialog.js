@@ -5,9 +5,9 @@ import { Const } from "../../constants.js"
  * The Add folder dialog's form: whether the link under its field has brought the additional fields. A form
  * the server answers with them has them already, and no link.
  *
- * The link's press must not submit the form it changes. The Add folders button can land under the pointer,
- * where the dialog grows upward, so a double click's later clicks are dropped on it. The field that takes the focus
- * submits on Return, and the repeats of a held Enter are dropped in every dialog (`listeners/dialogs.js`).
+ * The Add folders button can land where the link was, as the dialog grows upward. A double click's later
+ * click submits nothing there, as in every dialog (`common/stray-press.js`), and its press leaves the focus
+ * in the field.
  */
 export function addFolderDialog() {
     return {
@@ -21,8 +21,8 @@ export function addFolderDialog() {
             this.$root.querySelector("input:placeholder-shown").focus()
         },
 
-        /** For the button's `click`, and for its `mousedown`, which would take the focus from the field */
-        dropLaterClick(event) {
+        /** For the button's `mousedown`, which would take the focus from the field */
+        keepFieldFocus(event) {
             if (event.detail > 1) {
                 event.preventDefault()
             }

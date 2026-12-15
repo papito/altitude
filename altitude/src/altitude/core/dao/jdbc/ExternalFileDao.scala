@@ -33,16 +33,22 @@ abstract class ExternalFileDao(override val config: Config)
 
   override protected def ownColumns: List[(String, ExternalFile => Any)] = List(F.VOLUME -> (_.volume.orNull))
 
-  // An asset's original stays one, with the checksum of the content the asset was made from; any other file is a new one. The
-  // row says which it is: a completion may have linked it since the scan read the memory. Either is there
+  // An asset's original stays one, with the checksum of the content the asset was made from, stamped with when it first changed
+  // (`external_file_03`): one that had changed before keeps its own. It keeps the volume its asset was made on, as it may be
+  // another file only because another volume is there. Any other file is a new one, on the volume it is on now. The row says
+  // which it is: a completion may have linked it since the scan read the memory. Either is there
   override protected def changedFile: String = s"""
     ${F.STATE} = CASE WHEN ${F.ASSET_ID} IS NULL THEN '${ExternalFileState.Seen.dbValue}'
                       ELSE '${ExternalFileState.Changed.dbValue}' END,
     ${F.CHECKSUM} = CASE WHEN ${F.ASSET_ID} IS NULL THEN NULL ELSE ${F.CHECKSUM} END,
+    ${F.CHANGED_AT} = CASE WHEN ${F.ASSET_ID} IS NULL THEN ${F.CHANGED_AT} ELSE COALESCE(${F.CHANGED_AT}, ?) END,
+    ${F.VOLUME} = CASE WHEN ${F.ASSET_ID} IS NULL THEN ? ELSE ${F.VOLUME} END,
     ${F.NEW_CHECKSUM} = NULL,
     ${F.IS_SAME_PICTURE} = NULL,
     $thereAgain
   """
+
+  override protected def changedValues(file: ExternalFile, seen: Any): List[Any] = List(seen, file.volume.orNull)
 
   // What is no longer so of a file that is found again
   private def thereAgain: String = s"${F.GONE_AT} = NULL, ${F.MAYBE_SEEN_AT} = NULL"
@@ -95,23 +101,6 @@ abstract class ExternalFileDao(override val config: Config)
       assetId = Option(rec(F.ASSET_ID)).map(_.toString),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
-
-  // The stamp of the first change, by `external_file_03`: one that had changed before keeps its own
-  override def changed(externalFolderId: String, files: Seq[ExternalFile], seenAt: OffsetDateTime): Unit =
-    super.changed(externalFolderId, files, seenAt)
-    if files.exists(_.isOriginal) then
-      val sql = s"""
-        UPDATE $tableName
-           SET ${F.CHANGED_AT} = ?
-         WHERE ${FieldConst.REPO_ID} = ?
-           AND ${F.EXTERNAL_FOLDER_ID} = ?
-           AND ${F.STATE} = ?
-           AND ${F.STATE} <> '${ExternalFileState.Indexed.dbValue}'
-           AND ${F.CHANGED_AT} IS NULL
-      """
-      updateByBySql(
-        sql,
-        List(nativeUtcTimestamp(seenAt), repositoryId, externalFolderId, ExternalFileState.Changed.dbValue)): Unit
 
   // By `external_file_02`
   override def ofAsset(assetId: String): Option[ExternalFile] =
@@ -299,12 +288,31 @@ abstract class ExternalFileDao(override val config: Config)
   override def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
     updateAt(externalFolderId, relPaths)(s"${F.MAYBE_SEEN_AT} = ?", s"${F.GONE_AT} IS NOT NULL")(nativeUtcTimestamp(at))
 
-  override def cameBack(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
-    val indexedAgain =
-      s"CASE WHEN ${F.STATE} = '${ExternalFileState.Gone.dbValue}' THEN '${ExternalFileState.Indexed.dbValue}' ELSE ${F.STATE} END"
-    updateAt(externalFolderId, relPaths)(
-      s"$thereAgain, ${F.FOUND_AT} = ?, ${F.STATE} = $indexedAgain",
-      s"${F.GONE_AT} IS NOT NULL")(nativeUtcTimestamp(at))
+  // One statement for each volume that files are on now, and one for the files back on the volume they were on. A file that is
+  // not back is left as it is by all but its volume
+  override def foundAgain(
+      externalFolderId: String,
+      back: Set[String],
+      volumes: Map[String, Option[String]],
+      at: OffsetDateTime): Int =
+    val wasGone = s"${F.GONE_AT} IS NOT NULL"
+    val indexed = ExternalFileState.Indexed.dbValue
+    val again = List(
+      s"${F.GONE_AT} = NULL",
+      s"${F.MAYBE_SEEN_AT} = CASE WHEN $wasGone THEN NULL ELSE ${F.MAYBE_SEEN_AT} END",
+      s"${F.FOUND_AT} = CASE WHEN $wasGone THEN ? ELSE ${F.FOUND_AT} END",
+      s"${F.STATE} = CASE WHEN $wasGone AND ${F.STATE} = '${ExternalFileState.Gone.dbValue}' THEN '$indexed' ELSE ${F.STATE} END"
+    )
+    val stamp = nativeUtcTimestamp(at)
+    (back ++ volumes.keySet)
+      .groupBy(volumes.get)
+      .toList
+      .map {
+        case (None, relPaths) => updateAt(externalFolderId, relPaths)(again.mkString(", "), wasGone)(stamp)
+        case (Some(volume), relPaths) =>
+          updateAt(externalFolderId, relPaths)((again :+ s"${F.VOLUME} = ?").mkString(", "))(stamp, volume.orNull)
+      }
+      .sum
 
   override def lookAgain(externalFolderId: String): Int =
     val sql = s"""
@@ -320,9 +328,6 @@ abstract class ExternalFileDao(override val config: Config)
     """
 
     updateByBySql(sql, List(repositoryId, externalFolderId))
-
-  override def setVolume(externalFolderId: String, relPaths: Set[String], volume: Option[String]): Int =
-    updateAt(externalFolderId, relPaths)(s"${F.VOLUME} = ?")(volume.orNull)
 
   override def setRead(
       externalFolderId: String,

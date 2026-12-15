@@ -41,6 +41,7 @@ import altitude.core.Validators
 import altitude.core.VideoException
 import altitude.core.dao.WatchFolderDao
 import altitude.core.dao.WatchFolderFileDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.ImportOrigin
@@ -98,10 +99,6 @@ object WatchFolderService:
   // rows; forgetting absent files allows for it
   private val LAST_SEEN_STEP = java.time.Duration.ofDays(1)
 
-  // How long a file must stay unchanged (size and modified time) between two scans before it is read. Far shorter than the
-  // scan interval, so two scheduled scans always span it, and manual scans in quick succession cannot shorten it
-  private val REST = java.time.Duration.ofSeconds(Const.WatchFolder.REST_SECONDS)
-
   // How long after a scan first found a file the directory of an External folder is listed at the earliest, to see whether it has
   // the file before that is deleted ([[ShownFiles]]). A network file system may go on listing a directory as it was for a while:
   // up to a minute for NFS, and about half of one for SMB on Linux, though for longer there while something keeps looking at the
@@ -127,8 +124,9 @@ object WatchFolderService:
  * copied out, and deleted only when the Watch folder deletes imported files.
  *
  * A scan walks the directory without following symbolic links and remembers each file by path, size and modified time
- * (`watch_folder_file`). A file unchanged for `REST` between two scans is staged and offered to the import queue as a file of the
- * scan's Import. The pipeline's last stage reports each outcome to [[settled]], which records it and has the source deleted.
+ * (`watch_folder_file`). A file unchanged for `Const.WatchFolder.REST` between two scans is staged and offered to the import
+ * queue as a file of the scan's Import. The pipeline's last stage reports each outcome to [[settled]], which records it and has
+ * the source deleted.
  */
 class WatchFolderService(val app: Altitude):
   import WatchFolderService.*
@@ -290,7 +288,7 @@ class WatchFolderService(val app: Altitude):
    * first, as an edit, a removal and a scan's `remember` write the row before the files (**Lock order**).
    */
   private def locked(id: String, toDelete: Boolean = false): WatchFolder =
-    dao.lock(id, toDelete).getOrElse(throw NotFoundException(s"Cannot find record in '${dao.tableName}' with ID [$id]"))
+    dao.lock(id, toDelete).getOrElse(throw BaseDao.notFound(dao.tableName, id))
 
   /**
    * Makes the Watch folder's failed files (final, to retry and parked) read again, as never tried; returns how many. It locks the
@@ -616,16 +614,17 @@ class WatchFolderService(val app: Altitude):
   /**
    * Records what a walk found, in the caller's transaction, and returns the files to read and those imported that are still to be
    * deleted. A changed size or modified time makes a new file, whatever became of it before. A remembered file is read when it is
-   * to be retried, or when it is seen and has rested: last seen at least `REST` before `walkStarted`, so the two looks are that
-   * far apart however long the walks took. One to be retried is passed over while an External folder has the name of its folder,
-   * as it would only be refused again, in an Import of every scan ([[take]]). A file still in the pipeline, or about to be
-   * deleted, is in neither. The status reason becomes `problem` unless it is paused by then; the memory is read streamed into a
-   * map, and the changed files are written in one batch.
+   * to be retried, or when it is seen and has rested: last seen at least `Const.WatchFolder.REST` before `walkStarted`, so the
+   * two looks are that far apart however long the walks took. One to be retried is passed over while an External folder has the
+   * name of its folder, as it would only be refused again, in an Import of every scan ([[take]]). A file still in the pipeline,
+   * or about to be deleted, is in neither. The status reason becomes `problem` unless it is paused by then; the memory is read
+   * streamed into a map, and the changed files are written in one batch.
    *
-   * The Watch folder's row is written first, as an edit and a removal of it write it first, so the two take turns instead of each
-   * holding rows the other waits on, and only while its path is the one walked. Otherwise nothing is remembered, and the reason
-   * is returned: the Watch folder was removed meanwhile, or an edit moved it to another directory and forgot the old one's files,
-   * which the walk found.
+   * The Watch folder's row is locked first, as an edit and a removal of it write it first, so the two take turns instead of each
+   * holding rows the other waits on, and is written once, last, only while its path is the one walked: a second write of a row in
+   * one transaction share-locks its owner's account, which a write of that account holds (**Lock order**). Otherwise nothing is
+   * remembered, and the reason is returned: the Watch folder was removed meanwhile, or an edit moved it to another directory and
+   * forgot the old one's files, which the walk found.
    */
   private def remember(
       watchFolder: WatchFolder,
@@ -634,10 +633,13 @@ class WatchFolderService(val app: Altitude):
       problem: Option[String]): Either[String, Due] =
     val id = watchFolder.persistedId
     val now = Util.utcNow
-    if dao.scanned(id, now, watchFolder.path) == 0 then return Left(if find(id).isEmpty then REMOVED else PATH_CHANGED)
+    val locked = dao.lock(id) match
+      case None => return Left(REMOVED)
+      case Some(row) if row.path != watchFolder.path => return Left(PATH_CHANGED)
+      case Some(row) => row
 
     val stale = now.minus(LAST_SEEN_STEP).toInstant
-    val restedBy = walkStarted.minus(REST)
+    val restedBy = walkStarted.minus(Const.WatchFolder.REST)
     // In-flight files are read before the rows: a file leaves the pipeline only after its row is written ([[settled]]), so one
     // settling in between still counts as in flight. The other order could offer it twice.
     val flying = inFlight.values.asScala.filter(_.watchFolderId == id).map(_.file.relPath).toSet
@@ -681,7 +683,7 @@ class WatchFolderService(val app: Altitude):
     fileDao.addAll(fresh, now)
     fileDao.changed(id, changedFiles, now)
     fileDao.seenAgain(id, foundAgain.toList, now): Unit
-    availability.store(watchFolder, watchFolder.name, problem)
+    dao.scanned(id, now, availability.afterScan(locked, watchFolder.name, problem)): Unit
     // A kept file that is no more, or is another by now, is kept no more
     val stillKept = kept.iterator.map(_.file.relPath).toSet ++ flying
     keeping.removeIf((watchFolderId, relPath) => watchFolderId == id && !stillKept.contains(relPath)): Unit

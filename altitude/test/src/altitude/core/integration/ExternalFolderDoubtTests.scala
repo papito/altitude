@@ -900,7 +900,7 @@ import altitude.core.util.Sha256
 
     val (dir, archive, away) = held("link")
     val one = assetAt(archive, "1.png")
-    Files.createSymbolicLink(dir.resolve("2020"), away)
+    symbolicLink(dir.resolve("2020"), away)
     scanAndSettle(archive)
     val kept = remove(archive)
     (kept.removed, kept.kept, kept.firstKept.head) shouldBe (1, 6, KeptFile("2020/1.png", C.KEPT_UNTOLD))
@@ -938,7 +938,7 @@ import altitude.core.util.Sha256
     val before = originalsOf(archive)
     val away = directory("disk").resolve("2020")
     Files.move(dir.resolve("2020"), away)
-    Files.createSymbolicLink(dir.resolve("2020"), away)
+    symbolicLink(dir.resolve("2020"), away)
     val lines = LoggedLine.during {
       for (_ <- 1 to 3) scanAndSettle(archive)
       testContext.letExternalFilesRest(Duration.ofDays(30))

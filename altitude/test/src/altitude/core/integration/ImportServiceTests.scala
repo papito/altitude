@@ -1313,6 +1313,42 @@ import altitude.core.util.SortKey
   private def whileHoldingRow(anImport: Import)(writers: (() => Unit)*): Unit =
     whileHolding(query("SELECT id FROM import WHERE id = ? FOR UPDATE", anImport.persistedId): Unit)(writers*)
 
+  test("A file failed on arrival and the delete of the account that uploads it at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a User with an asset and an upload in progress. A third transaction holds the asset while an Admin's delete
+     * of the User waits on it, holding the account; then the upload fails a file whose path holds a NUL; then the asset is let go
+     * (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The failed file is recorded and counted without a wait, and the delete commits: the asset is the Admin's, and the Import
+     * names no account.
+     *
+     * Edge cases:
+     *
+     * The Import's row is written once, so it share-locks no account that the delete holds (**Lock order**), which then waits for
+     * the Import.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val admin = testContext.persistAdmin()
+    val uploader = testContext.persistUser()
+    val asset = testContext.insertAsset(testContext.makeAsset(user = Some(uploader)))
+    val upload = RequestContext.account.withValue(Some(uploader))(imports.openUpload())
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", asset.persistedId): Unit)(
+      () => testApp.service.user.delete(admin.persistedId, uploader.persistedId): Unit,
+      ends(RequestContext.account.withValue(Some(uploader))(imports.failOnArrival(upload.persistedId, "a\u0000.jpg", 10)): Unit)
+    )
+
+    testContext.importFiles(upload.persistedId).map(file => (file.relPath, file.outcome)) shouldBe
+      List(("a\\u0000.jpg", ImportOutcome.Failed))
+    (counters(upload), stored(upload).accountId) shouldBe ((0, 0, 0, 0, 1), None)
+    testApp.service.asset.getById(asset.persistedId).ownerUserId shouldBe admin.persistedId
+  }
+
   test("An account's delete and a sweep of spent folders or a prune that writes its Imports at once both commit") {
 
     /**

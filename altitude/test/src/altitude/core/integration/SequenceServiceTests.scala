@@ -315,13 +315,15 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * A frame seeded into 5,000 copies captured a minute apart over days, one in ten in triage, and the candidates statement for
-     * a frame a second after the original.
+     * A frame seeded into 5,000 copies captured at their import times, years later, one in ten in triage, and the candidates
+     * statement for a frame a second after the original. A tenth of the sorted copies are captured as the frame was, in the
+     * statement's window, as a burst of sorted pictures is.
      *
      * Assertions:
      *
      * The plan reads `asset_triage_date_taken`, which leads with the window's days and times and, being partial over the triage
-     * set, is the smaller of the two capture-day indexes that otherwise tie by shape.
+     * set, is the smaller of the two capture-day indexes that otherwise tie by shape. The other passes over the sorted copies in
+     * the window, which makes it several times the cost, so the choice is never a near tie.
      */
     val stamped = stored(importFrame(frame(0)))
     val next = stamped.copy(originalCreatedAt = stamped.originalCreatedAt.map(_.plusSeconds(1)))
@@ -333,6 +335,12 @@ import altitude.core.util.SequenceRule
       // Capture times from the import times, and a hash, make the copies candidates; nine in ten are sorted
       update("UPDATE asset SET original_created_at = created_at, perceptual_hash = 1 WHERE id <> ?", stamped.persistedId)
       update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", stamped.persistedId)
+      // A tenth of the sorted ones in the window, which the other capture-day index passes over and the triage one does not hold
+      update(
+        "UPDATE asset SET original_created_at = (SELECT original_created_at FROM asset WHERE id = ?) " +
+          "WHERE id <> ? AND is_triaged = FALSE AND substr(id, 35, 1) = '0'",
+        stamped.persistedId,
+        stamped.persistedId)
     }(lookupPlanOf(sql, values))
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }

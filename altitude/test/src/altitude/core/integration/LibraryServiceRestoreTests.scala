@@ -432,6 +432,46 @@ import altitude.core.util.SearchQuery
     isRecycled(movedFirst) shouldBe false
   }
 
+  test("A move out of the Trash and a rename of the account whose assets it moves at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets of a User in the folder "From", recycled, and the folder "To". A third transaction holds "To"
+     * while a move of the assets into it waits to write them; then an Admin renames the User, which rewrites the importer records
+     * of their assets and waits for those the move holds; then "To" is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the assets are out of the Trash in "To", with no recycle stamp, and their importer records have the new name.
+     *
+     * Edge cases:
+     *
+     * The move writes each asset's row once, so it share-locks no account that the rename holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val users = testApp.service.user
+    val actor = testContext.persistAdmin()
+    val grants = Map(testContext.repository.persistedId -> Permissions.all)
+    val owner = users.create(actor.persistedId, testContext.makeUser(), "password 1", grants)
+    val (from, to) = (testApp.service.folder.add("From"), testApp.service.folder.add("To"))
+    val ids = List.fill(2)(testContext.insertAsset(testContext.makeAsset(user = Some(owner), folder = Some(from))).persistedId)
+    testApp.service.library.recycleAssets(ids.toSet)
+    val renamed = owner.copy(name = s"Renamed ${altitude.core.util.Util.randomStr(6)}")
+    val opened = users.openForEdit(owner.persistedId).state
+
+    whileHolding(query("SELECT id FROM folder WHERE id = ? FOR UPDATE", to.persistedId): Unit)(
+      () => testApp.service.library.moveAssetsToFolder(ids.toSet, to.persistedId): Unit,
+      () => users.update(actor.persistedId, renamed, grants, opened): Unit
+    )
+
+    for (id <- ids) {
+      val moved = testApp.service.asset.getById(id)
+      (moved.isRecycled, moved.folderId, moved.originalOwner.name) shouldBe (false, to.persistedId, renamed.name)
+    }
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(ids.toSet)) shouldBe empty
+  }
+
   test("A copy imported while a move or a restore takes its content out of the trash refuses that operation") {
 
     /**

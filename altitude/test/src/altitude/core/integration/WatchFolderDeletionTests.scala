@@ -302,9 +302,7 @@ import altitude.core.util.Sha256
       case "unreadable" => withPermissions("---------", Files.createDirectory(dir))(scans)
     }
     // Root reads whatever the permissions say
-    val canBeUnreadable = posixPermissions && System.getProperty("user.name") != "root"
-
-    val states = List("missing", "a file", "an empty mount point") ++ Option.when(canBeUnreadable)("unreadable")
+    val states = List("missing", "a file", "an empty mount point") ++ Option.when(unreadableFiles)("unreadable")
     // The External folders of all stay: no image has the size of another's
     for ((state, n) <- states.zipWithIndex)
       withClue(s"$state: ") {
@@ -704,7 +702,7 @@ import altitude.core.util.Sha256
         def mount(first: Path, second: Path): Unit =
           for ((link, volume) <- List(own -> first, watched -> second)) {
             Files.deleteIfExists(link)
-            Files.createSymbolicLink(link, volume)
+            symbolicLink(link, volume)
           }
         mount(drive, card)
         val (archive, library) = elsewhere(own, name = s"Archive $n $isScanned")
@@ -757,7 +755,7 @@ import altitude.core.util.Sha256
       scanTwice(watch(uploads, name = s"Uploads $n")) shouldBe ScanResult.Scanned(3)
       val mounts = directory("mounts")
       val (own, watched) = (mounts.resolve("usb1"), mounts.resolve("usb2"))
-      Files.createSymbolicLink(own, drive)
+      symbolicLink(own, drive)
       val library = testContext.repository
       val archive = externalFolders.add(ExternalFolderSpec(s"Archive $n", own.toString))
       for (_ <- 1 to 2) scanExternal(archive, library)
@@ -766,8 +764,8 @@ import altitude.core.util.Sha256
       if (n == 0) textFile(instead, "written-without-the-drive.txt")
       else for (at <- 1 to 8) image(instead, s"DCIM/other-$at.png", size = 200 + 4 * at)
       Files.delete(own)
-      Files.createSymbolicLink(own, instead)
-      Files.createSymbolicLink(watched, drive)
+      symbolicLink(own, instead)
+      symbolicLink(watched, drive)
       val watchFolder = watch(watched, name = s"Camera $n", deletesImported = true)
       scanAndSettle(watchFolder)
       for (_ <- 1 to 3) scanExternal(archive, library)
@@ -885,14 +883,14 @@ import altitude.core.util.Sha256
     textFile(shown, "notes.txt")
     val file = found(image(dir, "a.png"))
     for ((goodFor, isSeen) <- List(0.seconds -> true, 1.minute -> false)) withClue(s"$goodFor: ") {
-      val link = Files.createSymbolicLink(directory("links").resolve("link"), shown)
+      val link = symbolicLink(directory("links").resolve("link"), shown)
       elsewhere(link, name = s"Archive $goodFor")
       val files = ShownFiles(testApp, Listings(), goodFor)
       val since = Instant.now()
 
       files.verdictOn(file, since) shouldBe Verdict.NotShown
       Files.delete(link)
-      Files.createSymbolicLink(link, dir)
+      symbolicLink(link, dir)
       if (isSeen) eventually(files.verdictOn(file, since) shouldBe Verdict.Shown(link))
       else {
         files.verdictOn(file, since) shouldBe Verdict.NotShown
@@ -922,7 +920,7 @@ import altitude.core.util.Sha256
     val (slow, shown, dir) = (directory("slow"), directory("shown"), directory("watched"))
     val slowFile = textFile(slow, "notes.txt")
     textFile(shown, "notes.txt")
-    val link = Files.createSymbolicLink(directory("links").resolve("link"), shown)
+    val link = symbolicLink(directory("links").resolve("link"), shown)
     elsewhere(slow, name = "Slow")
     elsewhere(link, name = "Quick")
     val file = found(image(dir, "a.png"))
@@ -931,7 +929,7 @@ import altitude.core.util.Sha256
       if (entry == slowFile && isLed.compareAndSet(false, true)) {
         Thread.sleep(500)
         Files.delete(link)
-        Files.createSymbolicLink(link, dir): Unit
+        symbolicLink(link, dir): Unit
       })
     val files = ShownFiles(testApp, listings, goodFor = 100.millis)
 
@@ -1250,7 +1248,7 @@ import altitude.core.util.Sha256
     val link = image(dir, "link.png", size = 40)
     val own = image(dir, "own.png", size = 44)
     textFile(shown, "notes.txt")
-    Files.createSymbolicLink(shown.resolve("Link.png"), image(beyond, "real.png", size = 48))
+    symbolicLink(shown.resolve("Link.png"), image(beyond, "real.png", size = 48))
     elsewhere(shown)
     val watchFolder = watch(dir, deletesImported = true)
 

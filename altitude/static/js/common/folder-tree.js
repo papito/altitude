@@ -83,6 +83,7 @@ async function _reload(repoId, seq) {
         if (_countsOnShow > countsSeqAtStart) return
 
         console.error("Failed to load folder tree", error)
+        _followAfterFailure(error)
         showErrorSnackBar("Failed to load folder tree")
     }
 }
@@ -153,13 +154,22 @@ async function _refreshCounts(repoId, seq, isUnasked) {
         if (overtakenBy()) return overtakenBy()
 
         console.error("Failed to refresh folder counts", error)
-        if (isUnasked && isUnauthorized(error.response?.status)) {
-            _follower.stop()
-        } else if (isUnasked) {
-            _follower.retry()
-        } else {
+        _followAfterFailure(error)
+        if (!isUnasked) {
             showErrorSnackBar("Failed to refresh folder counts")
         }
+    }
+}
+
+/**
+ * A read failed, and the follower's next read waits for the answer of one: of a read that nobody asked for, and of one that
+ * overtook it, which drops its answer. So it reads again later, unless the session has ended
+ */
+function _followAfterFailure(error) {
+    if (isUnauthorized(error.response?.status)) {
+        _follower.stop()
+    } else {
+        _follower.retry()
     }
 }
 

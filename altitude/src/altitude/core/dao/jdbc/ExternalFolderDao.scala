@@ -90,8 +90,7 @@ abstract class ExternalFolderDao(override val config: Config)
 
   override def getById(id: String): ExternalFolder = find(id).getOrElse(throw notFound(id))
 
-  override def notFound(id: String): NotFoundException =
-    NotFoundException(s"Cannot find record in '$tableName' with ID [$id]")
+  override def notFound(id: String): NotFoundException = BaseDao.notFound(tableName, id)
 
   override def lock(id: String, toDelete: Boolean): Option[ExternalFolder] =
     super.lock(id, toDelete).filter(toDelete || !_.isRemoved)
@@ -148,10 +147,22 @@ abstract class ExternalFolderDao(override val config: Config)
 
   override def setRemoved(id: String): Int = set(id, F.IS_REMOVED, nativeBool(true))
 
-  override def setScanNote(id: String, note: Option[String]): Int = set(id, F.SCAN_NOTE, note.orNull)
+  override def scanned(id: String, at: OffsetDateTime, statusReason: Option[String], scanNote: Option[String]): Int =
+    scannedWith(id, at, statusReason, F.SCAN_NOTE -> scanNote.orNull)
 
   override def setHeld(id: String, upTo: Option[OffsetDateTime]): Int =
     set(id, F.HELD_UP_TO, upTo.map(nativeUtcTimestamp).orNull)
+
+  override def settled(id: String, path: String): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.HELD_UP_TO} = NULL,
+             ${F.IS_PATH_UNPROVEN} = CASE WHEN ${F.PATH} = ? THEN FALSE ELSE ${F.IS_PATH_UNPROVEN} END
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+    """
+
+    updateByBySql(sql, List(path, id, repositoryId))
 
   // By `external_closed_directory_01`
   override def closedDirectories(id: String): List[ClosedDirectory] =

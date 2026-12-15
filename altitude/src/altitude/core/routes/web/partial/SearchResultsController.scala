@@ -146,16 +146,20 @@ class SearchResultsController(using logger: Logger) extends BaseController:
 
     // What the results title names. A filtered search's chips are read for a first page alone, since a continuation renders no
     // title, and an ID that names nothing in the repository matches nothing and has no chip. Any other search names one scope at
-    // most, read by ID on every page, and an ID that is not the repository's is a 404
+    // most, read by ID on every page, and an ID that is not the repository's is a 404. A folder is the one that the page can drop
+    // and search on without ([[folderGone]]): another tab or account may have deleted it for good, or the daily sweep
     val isFilteredSearch = isFiltered(scope)
     val filters = Option.when(isFilteredSearch && !isContinuousScroll)(filtersOf(scope))
     val (person, folderPath, album, location) =
       if isFilteredSearch then (null, Nil, None, None)
       else
+        val folderPath =
+          try folderPathOf(folderId)
+          catch case _: NotFoundException => return folderGone
         try
           (
             personOf(scope.personIds.headOption),
-            folderPathOf(folderId),
+            folderPath,
             albumId.map(App.altitude.service.album.getById),
             locationOf(scope.locationIds.headOption))
         catch case ex: NotFoundException => return textError(ex.getMessage, 404)
@@ -494,6 +498,17 @@ class SearchResultsController(using logger: Logger) extends BaseController:
 
   private def personOf(personId: Option[String]): Person =
     personId.map(App.altitude.service.person.getById).orNull
+
+  /**
+   * The 404 of a search in a folder that is not in the Library, in words, with the parameter named
+   * (`Api.Field.NOT_FOUND_HEADER`): the page then says so and searches again without it, as a link or a stale row of its tree can
+   * name a folder deleted since
+   */
+  private def folderGone: Response[String] =
+    cask.Response(
+      Const.Msg.Err.FOLDER_GONE,
+      404,
+      Seq("Content-Type" -> "text/plain", Api.Field.NOT_FOUND_HEADER -> Api.Field.Search.FOLDER_ID))
 
   /** The folder scope as a breadcrumb, top-level folder first; the repository root has no path */
   private def folderPathOf(folderId: Option[String]): List[Folder] =

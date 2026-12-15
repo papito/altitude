@@ -137,7 +137,10 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       done(s"${nameOf(id)} resumed")
     }
 
-  /** The failed files are read again by a scan that starts at once, or for a paused one by the first after its resume */
+  /**
+   * The files that failed or are unsupported, and the originals that changed into something that could not be read, are read
+   * again by a scan that starts at once, or for a paused one by the first after its resume
+   */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.ExternalFolder.retry.path)
@@ -146,9 +149,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       val id = idIn(unscrubbedJson.get)
       val retried = externalFolders.retryFailed(id)
       scanAtOnce(id)
-      val files = if retried == 1 then "The failed file" else s"The ${Util.count(retried)} failed files"
       val later = if externalFolders.getById(id).isPaused then " once it is resumed" else ""
-      done(s"$files of ${nameOf(id)} ${if retried == 1 then "is" else "are"} read again$later")
+      done(s"${Util.counted(retried, "file")} of ${nameOf(id)} ${if retried == 1 then "is" else "are"} read again$later")
     }
 
   /** What the removal of the files on a Removal hold takes along; where the hold is over by now, the dialog that says how it is */
@@ -173,14 +175,15 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       deciding(id) {
         val outcome = externalFolders.removeGone(id, shownIn(json))
         val name = nameOf(id)
+        val assets = Util.counted(outcome.removed, "asset")
         if outcome.kept > 0 then
-          val kept = if outcome.kept == 1 then "1 file stays on hold" else s"${Util.count(outcome.kept)} files stay on hold"
-          val removed = if outcome.removed > 0 then s"${assets(outcome.removed)} removed" else "Nothing removed"
+          val kept = s"${Util.counted(outcome.kept, "file stays", "files stay")} on hold"
+          val removed = if outcome.removed > 0 then s"$assets removed" else "Nothing removed"
           dialogOutcomeResponse(
             "<!doctype html>" + overview(id, outcome = Some(outcome)),
             ujson.Obj("message" -> s"$removed from $name: $kept", F.ASSETS_LEFT -> (outcome.removed > 0), F.KEPT -> outcome.kept)
           )
-        else if outcome.removed > 0 then done(s"${assets(outcome.removed)} removed from $name", haveAssetsLeft = true)
+        else if outcome.removed > 0 then done(s"$assets removed from $name", haveAssetsLeft = true)
         else done(s"The files of $name that are gone are forgotten")
       }
     }
@@ -219,7 +222,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
         val changed = externalFolders.removalHold(id).fold(0)(_.changed)
         externalFolders.acceptChanges(id, shownIn(json))
         scanAtOnce(id)
-        done(s"${if changed == 1 then "1 changed file" else s"${Util.count(changed)} changed files"} of ${nameOf(id)} accepted")
+        done(s"${Util.counted(changed, "changed file")} of ${nameOf(id)} accepted")
       }
     }
 
@@ -240,7 +243,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       val stored = externalFolders.getById(uuid(externalFolderId))
       val name = nameOf(stored)
       val removed = externalFolders.remove(stored.persistedId)
-      val withAssets = if removed > 0 then s", with its ${assets(removed)}" else ""
+      val withAssets = if removed > 0 then s", with its ${Util.counted(removed, "asset")}" else ""
       done(s"$name deleted$withAssets", haveAssetsLeft = removed > 0)
     }
 
@@ -258,8 +261,6 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def nameOf(externalFolder: ExternalFolder): String =
     App.altitude.service.folder.getById(externalFolder.folderId).name
   private def nameOf(id: String): String = nameOf(externalFolders.getById(id))
-
-  private def assets(count: Int): String = if count == 1 then "1 asset" else s"${Util.count(count)} assets"
 
   private def formOf(stored: ExternalFolder, name: String, path: String): Form =
     Form(stored.id, Some(stored.folderId), name, path)

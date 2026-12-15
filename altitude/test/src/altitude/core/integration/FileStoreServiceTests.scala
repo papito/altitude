@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import java.nio.file.Files
+import java.nio.file.Path
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -40,7 +41,8 @@ import altitude.core.models.MimedPreviewData
     /**
      * Setup:
      *
-     * A staged file, a file in a directory outside the app's data, and the stored original of an asset.
+     * A staged file, a file in a directory outside the app's data, beside the data directory so that a path through staging
+     * reaches it on Windows too, where no relative path leads to another drive, and the stored original of an asset.
      *
      * Assertions:
      *
@@ -55,7 +57,8 @@ import altitude.core.models.MimedPreviewData
     val store = testApp.service.fileStore
     val staging = testApp.service.staging
     val staged = staging.stage(Array[Byte](1, 2, 3))
-    val outside = Files.write(Files.createTempDirectory("altitude-outside").resolve("photo.png"), Array[Byte](4, 5))
+    val besideData = Path.of(testApp.dataPath).toAbsolutePath.getParent
+    val outside = Files.write(Files.createTempDirectory(besideData, "altitude-outside").resolve("photo.png"), Array[Byte](4, 5))
     val kept = store.assetFile(testContext.persistAsset().persistedId)
     val below = Files.write(Files.createDirectories(staging.dir.resolve("below")).resolve("photo.png"), Array[Byte](6))
     val throughStaging = staging.dir.resolve(staging.dir.toAbsolutePath.relativize(outside.toAbsolutePath))

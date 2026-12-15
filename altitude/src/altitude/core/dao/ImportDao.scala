@@ -23,6 +23,12 @@ trait ImportDao extends BaseDao[Import]:
   /** Moves one file from pending to `outcome`, closing an Import marked complete when it was the last pending one */
   def fileSettled(importId: String, outcome: ImportOutcome): Int
 
+  /**
+   * One more file, of `outcome` already, in one write of the row where [[addPending]] and then [[fileSettled]] would write it
+   * twice; 0 for an Import marked complete or not there
+   */
+  def addSettled(importId: String, outcome: ImportOutcome): Int
+
   /** Also closes the Import when none of its files is pending */
   def markComplete(importId: String): Int
 

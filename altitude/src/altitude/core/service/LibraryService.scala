@@ -10,6 +10,7 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.annotation.tailrec
 import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
@@ -152,9 +153,16 @@ class LibraryService(val app: Altitude):
       // rewrites its assets in ID order, this one among them, while the completion locks its burst's frames after its own row
       app.service.user.shareLock(asset.ownerUserId)
       // The owner as stored once that turn is taken: an account deleted while the file went through the pipeline has handed its
-      // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds
-      val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(asset.ownerUserId)
-      val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = owner))
+      // assets, this one among them, to the Admin who deleted it, and the Sequence pairs frames of the owner the row holds. That
+      // one is share-locked too, before the row: the placement writes the row a second time, which share-locks the owner it
+      // names, and a delete of that Admin holds them while it waits for the row
+      @tailrec def lockedOwner(locked: String): String =
+        val owner = app.DAO.asset.getOwner(asset.persistedId).getOrElse(locked)
+        if owner == locked then owner
+        else
+          app.service.user.shareLock(owner)
+          lockedOwner(owner)
+      val completed = app.service.asset.markAsCompleted(asset.copy(ownerUserId = lockedOwner(asset.ownerUserId)))
       external.foreach(app.service.externalFolder.requireOpenFor)
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
@@ -521,13 +529,8 @@ class LibraryService(val app: Altitude):
 
       logger.debug(s"Moving assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}, ${assetsToMove.length} to move")
       if assetsToMove.nonEmpty then
-        refusingAContentImportedMeanwhile(
-          app.service.asset.updateByQuery(
-            query = withIds(assetsToMove),
-            data = Map(FieldConst.Asset.FOLDER_ID -> destFolderId, FieldConst.Asset.IS_RECYCLED -> false)
-          ))
-        // Out of the trash, if it came from there
-        app.service.asset.clearRecycledAt(restored.map(_.persistedId).toSet)
+        // Out of the trash, if it came from there, in one write of each row
+        refusingAContentImportedMeanwhile(app.service.asset.moveTo(assetsToMove.map(_.persistedId).toSet, destFolderId))
 
         // A recycled asset counts as recycled even when it was recycled from triage and keeps its triage flag; out of the trash it
         // counts in Triage again, and an asset moved from one folder to another stays sorted
@@ -885,20 +888,33 @@ class LibraryService(val app: Altitude):
           (asset, LibraryService.mirroredNames(names.init), names.last)
       }
 
-      placed.groupBy((_, folderNames, _) => folderNames).foreach {
-        (folderNames, inFolder) =>
-          val folder = app.service.folder.ensurePath(externalFolder.folderId, folderNames, externalFolder.id)
-          app.service.folder.getPath(folder.persistedId).tail.zip(folderNames.inits.toList.reverse.tail).foreach {
-            (mirror, names) =>
-              if mirror.name != names.last && !mirrored.contains(names.init :+ mirror.name) then
-                app.service.folder.respell(mirror, names.last)
-          }
-          val moved = inFolder.map(_._1).filter(_.folderId != folder.persistedId)
-          if moved.nonEmpty then
-            app.service.asset.updateByQuery(withIds(moved), Map(FieldConst.Asset.FOLDER_ID -> folder.persistedId)): Unit
+      val folderOf = placed
+        .groupBy((_, folderNames, _) => folderNames)
+        .toList
+        .flatMap {
+          (folderNames, inFolder) =>
+            val folder = app.service.folder.ensurePath(externalFolder.folderId, folderNames, externalFolder.id)
+            app.service.folder.getPath(folder.persistedId).tail.zip(folderNames.inits.toList.reverse.tail).foreach {
+              (mirror, names) =>
+                if mirror.name != names.last && !mirrored.contains(names.init :+ mirror.name) then
+                  app.service.folder.respell(mirror, names.last)
+            }
+            inFolder.map((asset, _, _) => asset.persistedId -> folder.persistedId)
+        }
+        .toMap
+
+      // Each row is written once, the folder and the name together, as a second write of it would share-lock its owner, whom an
+      // account write holds (**Lock order**): those moved alone a folder at a time
+      val (renamed, kept) = placed.partition((asset, _, fileName) => asset.fileName != fileName)
+      val moved = kept.map(_._1).filter(asset => asset.folderId != folderOf(asset.persistedId))
+      moved.groupBy(asset => folderOf(asset.persistedId)).foreach {
+        (folderId, inFolder) =>
+          app.service.asset.updateByQuery(withIds(inFolder), Map(FieldConst.Asset.FOLDER_ID -> folderId)): Unit
       }
-      placed.filter((asset, _, fileName) => asset.fileName != fileName).foreach {
-        (asset, _, fileName) => app.service.asset.renamed(asset.persistedId, fileName): Unit
+      renamed.foreach {
+        (asset, _, fileName) =>
+          val folderId = Some(folderOf(asset.persistedId)).filter(_ != asset.folderId)
+          app.service.asset.renamed(asset.persistedId, fileName, folderId): Unit
       }
       app.service.folder.recycleEmptied(externalFolder.persistedId)
     }

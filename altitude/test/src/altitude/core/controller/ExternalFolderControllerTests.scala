@@ -282,9 +282,9 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * Scan now answers at once that it scans. Pause pauses it, and Scan now is then a 409 saying so. A retry of the failed files
-     * has the text file read again, which waits for the resume, and says that. Resume has it scanned at once. A retry with
-     * nothing paused starts a scan too.
+     * Scan now answers at once that it scans. Pause pauses it, and Scan now is then a 409 saying so. Read again has the text
+     * file, which is unsupported, read again, which waits for the resume, and says so of the file without calling it failed.
+     * Resume has it scanned at once. Read again with nothing paused starts a scan too.
      *
      * Edge cases:
      *
@@ -310,7 +310,7 @@ import altitude.core.models.Settings
         stored(archive).isPaused shouldBe true
         val refused = put("scan")
         (refused.statusCode, refused.text()) shouldBe (409, E.EXTERNAL_FOLDER_PAUSED)
-        messageOf(put("retry")) shouldBe "The failed file of Archive is read again once it is resumed"
+        messageOf(put("retry")) shouldBe "1 file of Archive is read again once it is resumed"
         stateOfNotes shouldBe Some(ExternalFileState.Seen)
 
         val paused = stored(archive).lastScanAt
@@ -321,7 +321,7 @@ import altitude.core.models.Settings
 
         Files.writeString(Path.of(archive.path, "more.txt"), "no image either")
         for (_ <- 1 to 2) scan(archive)
-        messageOf(put("retry")) shouldBe "The 2 failed files of Archive are read again"
+        messageOf(put("retry")) shouldBe "2 files of Archive are read again"
         eventually(stateOfNotes shouldBe Some(ExternalFileState.Final))
 
         for (action <- List("scan", "pause", "resume", "retry", "remove-gone", "accept-changes")) withClue(s"$action: ") {
@@ -342,14 +342,14 @@ import altitude.core.models.Settings
      * Assertions:
      *
      * While it is available the dialog has its path, when it was scanned, whose its new assets are and how many files of each
-     * kind it has, with the actions Scan now, Pause, Retry failed and Edit. Paused, it says that no scan runs, offers Resume in
+     * kind it has, with the actions Scan now, Pause, Read again and Edit. Paused, it says that no scan runs, offers Resume in
      * place of Pause, and Scan now is disabled. Once the directory is gone it says why it is unavailable, and that the assets
      * stay.
      *
      * Edge cases:
      *
-     * One that was never scanned says so, and offers no retry, as nothing failed. One whose owner was deactivated says that this
-     * is why it is paused, and that a resume makes the Admin its owner.
+     * One that was never scanned says so, and does not offer to read anything again. One whose owner was deactivated says that
+     * this is why it is paused, and that a resume makes the Admin its owner.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val owner = testContext.user
@@ -379,7 +379,7 @@ import altitude.core.models.Settings
             "then every 10 min"
           )
         ) textOf(available) should include(words)
-        for (action <- List("Scan now", "Pause", "Retry failed", "Edit…")) available.text() should include(s">$action</button>")
+        for (action <- List("Scan now", "Pause", "Read again", "Edit…")) available.text() should include(s">$action</button>")
         for (absent <- List(">Resume</button>", "Remove", " disabled")) (available.text() should not).include(absent)
 
         externalFolders.pause(archive.persistedId)
@@ -400,7 +400,7 @@ import altitude.core.models.Settings
 
         val unscanned = externalFolders.add(ExternalFolderSpec("New", directory().toString))
         textOf(dialog(unscanned)) should include("Not scanned yet")
-        (dialog(unscanned).text() should not).include("Retry failed")
+        (dialog(unscanned).text() should not).include("Read again")
 
         val editor = testContext.persistAdmin()
         testApp.service.user.deactivate(editor.persistedId, owner.persistedId)

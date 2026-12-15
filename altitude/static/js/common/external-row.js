@@ -36,7 +36,6 @@ export function markExternalRow({ folder, nodeEl, status }) {
     ).children
     const words = folder.externalFolderStatus ? WORDS[status] : undefined
 
-    nodeEl.setAttribute(Const.attributes.isExternal, "true")
     iconEl.classList.add(...externalIconClasses(status))
     if (words) {
         nameEl.setAttribute(Const.attributes.externalState, words)

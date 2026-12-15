@@ -1,6 +1,8 @@
 package altitude.core.integration
 
 import altitude.test.StatementCall
+import com.typesafe.config.ConfigFactory
+import com.typesafe.config.ConfigValueFactory
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -17,6 +19,7 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.DuplicateException
+import altitude.core.Environment
 import altitude.core.FieldConst
 import altitude.core.FolderNamesRefusedException
 import altitude.core.ForbiddenException
@@ -24,6 +27,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.ImportDestinationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.TempFolder
 import altitude.core.ValidationException
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
@@ -39,7 +43,9 @@ import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ExternalFolderService
+import altitude.core.service.FaceDetectionService
 import altitude.core.service.ImportPipelineService
+import altitude.core.service.scan.OwnDirectories
 import altitude.core.service.scan.RealPaths
 import altitude.core.util.SearchQuery
 import altitude.core.util.Util
@@ -315,8 +321,8 @@ import altitude.core.util.Util
     val shown = Files.createDirectory(parent.resolve("shown"))
     val inside = Files.createDirectories(shown.resolve("2026/trip"))
     val sibling = Files.createDirectory(parent.resolve("sibling"))
-    val linkToShown = Files.createSymbolicLink(parent.resolve("link-to-shown"), shown)
-    val linkInside = Files.createSymbolicLink(parent.resolve("link-inside"), inside)
+    val linkToShown = symbolicLink(parent.resolve("link-to-shown"), shown)
+    val linkInside = symbolicLink(parent.resolve("link-inside"), inside)
     val firstLibrary = testContext.repository
     val archive = external(shown)
 
@@ -364,7 +370,7 @@ import altitude.core.util.Util
     val parent = directory("parent")
     val watched = Files.createDirectory(parent.resolve("watched"))
     val inside = Files.createDirectory(watched.resolve("inside"))
-    val link = Files.createSymbolicLink(parent.resolve("link"), watched)
+    val link = symbolicLink(parent.resolve("link"), watched)
     val data = Path.of(testApp.dataPath).toRealPath()
     val firstLibrary = testContext.repository
     watch(watched)
@@ -393,6 +399,50 @@ import altitude.core.util.Util
     listed shouldBe empty
     tree shouldBe empty
     switchContextRepo(firstLibrary)
+  }
+
+  test("An External folder and a Watch folder overlap no directory the app empties or writes into outside its data directory") {
+
+    /**
+     * Setup:
+     *
+     * The JVM's temp folder named as a directory of the suite's own and said to be the server's own (`altitude.tmpdir.own`), as
+     * the image starts the server, with a directory in it.
+     *
+     * Assertions:
+     *
+     * An External folder and a Watch folder on the temp folder, on the directory in it and on its parent are refused, as
+     * overlapping the app's own directories, which a start empties. The app's own directories hold the model files' directory
+     * too, and with face debug on, the directory that the face detection empties (`FaceDetectionService.debugDir`). Nothing is
+     * added.
+     *
+     * Edge cases:
+     *
+     * Without the property the temp folder is no directory of the app's, and both are added in it.
+     */
+    val temp = directory("temp")
+    val List(photos, inbox) = List("photos", "inbox").map(name => Files.createDirectory(temp.resolve(name))): @unchecked
+    val saved = List("java.io.tmpdir", TempFolder.OWN).map(key => key -> sys.props.get(key))
+    try {
+      sys.props("java.io.tmpdir") = temp.toString
+      sys.props(TempFolder.OWN) = "true"
+      for (path <- List(temp, photos, temp.getParent)) withClue(s"[$path]: ") {
+        refusal(external(path, name = "Another")) shouldBe Map(F.PATH -> E.SERVER_PATH_OVERLAPS_DATA)
+        refusal(watch(path)) shouldBe Map(FieldConst.WatchFolder.PATH -> E.SERVER_PATH_OVERLAPS_DATA)
+      }
+      listed shouldBe empty
+      watchFolders.cards() shouldBe empty
+
+      sys.props.remove(TempFolder.OWN)
+      external(photos, name = "Photos").path shouldBe photos.toString
+      watch(inbox).path shouldBe inbox.toString
+    } finally saved.foreach((key, value) => value.fold(sys.props.remove(key): Unit)(sys.props(key) = _))
+
+    OwnDirectories.of(testApp).at(testApp.models.root) should not be empty
+    val debug = ConfigFactory.parseString(s"${Const.Conf.FACE_DEBUG_ENABLED} = true")
+    FaceDetectionService.debugDir(debug) shouldBe Some(Path.of(Environment.ROOT_PATH, "debug"))
+    val off = debug.withValue(Const.Conf.FACE_DEBUG_ENABLED, ConfigValueFactory.fromAnyRef(false))
+    FaceDetectionService.debugDir(off) shouldBe None
   }
 
   test("An External folder overlaps neither a Watch folder nor another of its Library under a second path no link explains") {

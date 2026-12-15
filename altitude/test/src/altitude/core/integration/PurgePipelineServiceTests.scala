@@ -1,7 +1,9 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
@@ -26,6 +28,7 @@ import altitude.core.models.Person
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.sinks.VoidAssetSink
+import altitude.core.service.PurgePipelineService
 import altitude.core.util.Query
 
 @DoNotDiscover class PurgePipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -556,6 +559,39 @@ import altitude.core.util.Query
 
     eventually {
       testApp.service.asset.queryAll(new Query()).total shouldBe 0
+    }
+  }
+
+  test("A purge queue that refuses the first of many assets, as at a stop, offers it no other and logs that once") {
+
+    /**
+     * Setup:
+     *
+     * A purge service of its own, shut down as at a stop, handed fifty assets to purge.
+     *
+     * Assertions:
+     *
+     * The queue refuses the first, and the rest are not offered: two lines at WARN, the refusal and how many of the fifty are
+     * not queued, and none at ERROR.
+     */
+    val stopped = new PurgePipelineService(testApp)
+    stopped.shutdown()
+    val context = PipelineContext(testContext.repository, account = None)
+    val assets = List.fill(50)(testContext.makeAsset().copy(id = Some(java.util.UUID.randomUUID.toString)))
+
+    LoggedLine.capturing {
+      lines =>
+        stopped.enqueue(assets.map((_, context)))
+        def ofQueue = lines().filter(line => line.message.contains("purge queue") && line.level.isGreaterOrEqual(Level.WARN))
+        Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(50, Millis))) {
+          ofQueue should not be empty
+        }
+        // Whatever else is logged comes meanwhile, as a closed queue refuses each offer at once
+        Thread.sleep(500)
+        ofQueue.map(_.level) shouldBe List(Level.WARN, Level.WARN)
+        ofQueue.head.message should include(s"refused asset [${assets.head.persistedId}]")
+        ofQueue.last.message should include("50 of 50 offered to the purge queue are not queued")
+        lines().filter(_.level == Level.ERROR) shouldBe empty
     }
   }
 

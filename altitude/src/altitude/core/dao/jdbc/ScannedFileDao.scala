@@ -24,8 +24,14 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
   /** The columns that a file of the kind has beside the shared ones as a scan first finds it, each with its value */
   protected def ownColumns: List[(String, File => Any)] = Nil
 
-  /** What else a file found changed becomes, its state with it, as SQL assignments that bind no value */
+  /**
+   * What else a file found changed becomes, its state with it, as SQL assignments, written with the rest of its row in one
+   * statement: a second write of the row in the transaction would share-lock every row its foreign keys name (**Lock order**)
+   */
   protected def changedFile: String
+
+  /** The values that [[changedFile]] binds, in order, for the file as it is now and the scan's stamp `seen` */
+  protected def changedValues(file: File, seen: Any): List[Any] = Nil
 
   /** The states of a file whose import failed: to be read again, and out of attempts */
   protected def retryState: String
@@ -90,7 +96,12 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
     """
 
     val seen = nativeUtcTimestamp(seenAt)
-    batchBySql(sql, files.map(file => List(file.sizeBytes, file.modifiedAt, seen, repositoryId, directoryId, file.relPath))): Unit
+    val values = files.map {
+      file =>
+        List(file.sizeBytes, file.modifiedAt) ::: changedValues(file, seen) :::
+          List(seen, repositoryId, directoryId, file.relPath)
+    }
+    batchBySql(sql, values): Unit
 
   // The right-hand sides read the row as it is before this update, so the file that failed `maxAttempts - 1` times is parked
   override def failed(directoryId: String, relPath: String, sizeBytes: Long, modifiedAt: Long, maxAttempts: Int): Int =

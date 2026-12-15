@@ -75,7 +75,7 @@ import altitude.core.util.Sha256
     val inData = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId)
     FileUtils.deleteDirectory(inData.toFile)
     Files.createDirectories(inData.getParent)
-    Files.createSymbolicLink(inData, target)
+    symbolicLink(inData, target)
     try work
     finally Files.delete(inData)
   }
@@ -276,10 +276,10 @@ import altitude.core.util.Sha256
     val watched = Files.createDirectory(parent.resolve("watched"))
     val inside = Files.createDirectories(watched.resolve("2026/trip"))
     val sibling = Files.createDirectory(parent.resolve("sibling"))
-    val linkToWatched = Files.createSymbolicLink(parent.resolve("link-to-watched"), watched)
-    val linkInside = Files.createSymbolicLink(parent.resolve("link-inside"), inside)
+    val linkToWatched = symbolicLink(parent.resolve("link-to-watched"), watched)
+    val linkInside = symbolicLink(parent.resolve("link-inside"), inside)
     val data = Path.of(testApp.dataPath).toRealPath()
-    val linkToData = Files.createSymbolicLink(parent.resolve("link-to-data"), data)
+    val linkToData = symbolicLink(parent.resolve("link-to-data"), data)
     val firstLibrary = testContext.repository
     val phoneSync = watch(watched)
 
@@ -333,7 +333,7 @@ import altitude.core.util.Sha256
     val shown = Files.createDirectory(parent.resolve("shown"))
     val inside = Files.createDirectories(shown.resolve("2026/trip"))
     val sibling = Files.createDirectory(parent.resolve("sibling"))
-    val link = Files.createSymbolicLink(parent.resolve("link"), shown)
+    val link = symbolicLink(parent.resolve("link"), shown)
     val firstLibrary = testContext.repository
     testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
     val phoneSync = watch(directory())
@@ -388,12 +388,14 @@ import altitude.core.util.Sha256
     val photo = image(shown, "photo.png")
     val inside = Files.createDirectories(shown.resolve("2026/trip"))
     val sibling = Files.createDirectory(parent.resolve("sibling"))
-    val link = Files.createSymbolicLink(directory().resolve("link"), directory())
+    // First, as it cancels the test where there is no second path
+    val shownAgain = secondPathOf(shown)
+    val link = symbolicLink(directory().resolve("link"), directory())
     val watchFolder = watch(link, deletesImported = true)
     testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
 
     List(
-      secondPathOf(shown) -> E.EXTERNAL_PATH_SAME.format("Archive", ""),
+      shownAgain -> E.EXTERNAL_PATH_SAME.format("Archive", ""),
       secondPathOf(inside) -> E.EXTERNAL_PATH_INSIDE.format("Archive", shown, ""),
       secondPathOf(parent) -> E.EXTERNAL_PATH_CONTAINS.format("Archive", shown, "")
     ).foreach {
@@ -405,7 +407,7 @@ import altitude.core.util.Sha256
     }
 
     Files.delete(link)
-    Files.createSymbolicLink(link, secondPathOf(shown))
+    symbolicLink(link, shownAgain)
     scanTwice(watchFolder) shouldBe ScanResult.Blocked(Const.ExternalFolder.PATH_OVERLAPS)
     memory(watchFolder) shouldBe empty
     Files.exists(photo) shouldBe true
@@ -428,11 +430,11 @@ import altitude.core.util.Sha256
      */
     val shown = directory()
     val file = image(shown, "photo.png")
-    val link = Files.createSymbolicLink(directory().resolve("link"), directory())
+    val link = symbolicLink(directory().resolve("link"), directory())
     val watchFolder = watch(link, deletesImported = true)
     testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
     Files.delete(link)
-    Files.createSymbolicLink(link, shown)
+    symbolicLink(link, shown)
 
     val overlaps = Const.ExternalFolder.PATH_OVERLAPS
     scanTwice(watchFolder) shouldBe ScanResult.Blocked(overlaps)
@@ -747,8 +749,8 @@ import altitude.core.util.Sha256
     Files.createFile(dir.resolve("empty.png"))
     image(dir, "@eaDir/thumb.png")
     image(dir, ".trash/old.png")
-    Files.createSymbolicLink(dir.resolve("linked.png"), outsideImage)
-    Files.createSymbolicLink(dir.resolve("linked-album"), outside.resolve("album"))
+    symbolicLink(dir.resolve("linked.png"), outsideImage)
+    symbolicLink(dir.resolve("linked-album"), outside.resolve("album"))
     val watchFolder = watch(dir, deletesImported = true)
     val before = tree(dir)
 
@@ -1121,60 +1123,14 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * Runs `first` in a transaction of its own and holds it open while a scan of the Watch folder starts and waits on a lock it
-   * holds, then while each of `meanwhile` starts, on a thread of its own in a transaction of its own, and waits on a lock too;
-   * then lets `first` commit. Returns the scan's result and what each of `meanwhile` threw. One of `meanwhile` that ends without
-   * waiting fails the test, as in `whileHolding`.
+   * `workWhileHolding` of a scan of the Watch folder, each of `meanwhile` run as the suite's Admin. Returns the scan's result and
+   * what each of `meanwhile` threw.
    */
   private def scanWhileHolding(watchFolder: WatchFolder)(first: => Unit)(
       meanwhile: (() => Unit)*): (ScanResult, List[Option[Throwable]]) = {
-    val holding = new CountDownLatch(1)
-    val release = new CountDownLatch(1)
-    val holderPid = new java.util.concurrent.atomic.AtomicReference[AnyRef]()
-    val (holder, holderFailure) = onAnotherThread {
-      testApp.txManager.withTransaction {
-        first
-        holderPid.set(backendPid())
-        holding.countDown()
-        holdUntil(release)
-      }
-    }
-    val others = scala.collection.mutable.ListBuffer[(Thread, java.util.concurrent.atomic.AtomicReference[Option[Throwable]])]()
-
-    try {
-      holding.await(30, TimeUnit.SECONDS) shouldBe true
-      val scanning = watchFolders.scan(watchFolder.persistedId)
-      // The scan runs on the import dispatcher, so it is known by the lock it waits on
-      eventually(backendsWaitingOn(holderPid.get) shouldBe 1)
-      meanwhile.zipWithIndex.foreach {
-        (other, index) =>
-          val backend = new java.util.concurrent.atomic.AtomicReference[Option[AnyRef]](None)
-          val started = onAnotherThread {
-            asAdmin(testContext.repository) {
-              testApp.txManager.withTransaction {
-                backend.set(Some(backendPid()))
-                other()
-              }
-            }
-          }
-          others += started
-          eventually((backend.get.exists(waitsOnLock) || !started._1.isAlive) shouldBe true)
-          if (!backend.get.exists(waitsOnLock)) {
-            started._2.get.foreach(throw _)
-            fail(s"Writer ${index + 1} ended without waiting on a lock")
-          }
-      }
-      release.countDown()
-
-      others.foreach(other => joined(other._1))
-      val result = Await.result(scanning, 60.seconds)
-      (result, others.map(_._2.get).toList)
-    } finally {
-      release.countDown()
-      others.foreach(_._1.join(THREAD_WAIT_SECONDS * 1000L))
-      holder.join(THREAD_WAIT_SECONDS * 1000L)
-      holderFailure.get.foreach(throw _)
-    }
+    val repository = testContext.repository
+    workWhileHolding(first)(watchFolders.scan(watchFolder.persistedId))(
+      meanwhile.map(other => () => asAdmin(repository)(other()))*)
   }
 
   test("Reading failed files again and forgetting absent ones wait for the Watch folder's row, as a scan's memory write does") {
@@ -1304,6 +1260,52 @@ import altitude.core.util.Sha256
     result shouldBe ScanResult.Scanned(0)
     val stored = watchFolders.getById(watchFolder.persistedId)
     (stored.isPaused, stored.statusReason) shouldBe (true, Some(Const.WatchFolder.OWNER_DEACTIVATED))
+  }
+
+  test("A scan that finds its directory back and the deactivation of its owner at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a second Admin's Watch folder whose last scan found its directory missing; the directory is back since, and
+     * the image it remembers there was rewritten. A third transaction holds what the Watch folder remembers of the image while a
+     * scan waits to write it; then the suite's Admin deactivates the owner, which waits for the Watch folder's row; then the
+     * image's row is let go.
+     *
+     * Assertions:
+     *
+     * Both commit: the scan ends scanned, the owner is deactivated, and the Watch folder is paused with the deactivation's
+     * reason.
+     *
+     * Edge cases:
+     *
+     * The scan writes the Watch folder's row once, with its status reason, so it share-locks no account that the deactivation
+     * holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val owner = testContext.persistAdmin()
+    val dir = directory()
+    image(dir, "a.png")
+    switchContextUser(owner)
+    val watchFolder = watch(dir)
+    switchContextUser(admin)
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    val away = tempRoot.resolve(s"away-${java.util.UUID.randomUUID}")
+    Files.move(dir, away)
+    scanAndSettle(watchFolder) shouldBe ScanResult.Blocked(Const.WatchFolder.PATH_MISSING)
+    Files.move(away, dir)
+    image(dir, "a.png", size = 77)
+
+    val (result, failures) = scanWhileHolding(watchFolder)(
+      query(
+        "SELECT id FROM watch_folder_file WHERE watch_folder_id = ? AND rel_path = ? FOR UPDATE",
+        watchFolder.persistedId,
+        "a.png") should have size 1)(() => testApp.service.user.deactivate(admin.persistedId, owner.persistedId))
+
+    (result, failures) shouldBe (ScanResult.Scanned(0), List(None))
+    val stored = watchFolders.getById(watchFolder.persistedId)
+    (stored.isPaused, stored.statusReason) shouldBe (true, Some(Const.WatchFolder.OWNER_DEACTIVATED))
+    testApp.service.user.getById(owner.persistedId).isActive shouldBe false
   }
 
   test("An edit of a paused Watch folder made while it is resumed leaves it resumed") {
@@ -1507,10 +1509,10 @@ import altitude.core.util.Sha256
      */
     val shown = directory("shown")
     testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
-    val link = Files.createSymbolicLink(directory("links").resolve("link"), directory())
+    val link = symbolicLink(directory("links").resolve("link"), directory())
     val watchFolder = watch(link)
     Files.delete(link)
-    Files.createSymbolicLink(link, shown)
+    symbolicLink(link, shown)
     val moved = directory("moved")
     val repository = testContext.repository
 
@@ -2549,9 +2551,9 @@ import altitude.core.util.Sha256
     val movedTop = outside.resolve("top.png")
     val swapping = pipelineThat {
       Files.move(dir.resolve("album"), movedAlbum)
-      Files.createSymbolicLink(dir.resolve("album"), movedAlbum)
+      symbolicLink(dir.resolve("album"), movedAlbum)
       Files.move(top, movedTop)
-      Files.createSymbolicLink(top, movedTop): Unit
+      symbolicLink(top, movedTop): Unit
     }
 
     try {
@@ -2674,7 +2676,7 @@ import altitude.core.util.Sha256
     for (isSecondPath <- if (isMac) List(false, true) else List(false)) withClue(s"second path: $isSecondPath: ") {
       val elsewhere = directory("elsewhere")
       textFile(elsewhere, "notes.txt")
-      val link = Files.createSymbolicLink(directory("links").resolve("link"), elsewhere)
+      val link = symbolicLink(directory("links").resolve("link"), elsewhere)
       switchContextRepo(addLibrary())
       val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", link.toString))
       testApp.service.externalFolder.pause(archive.persistedId)
@@ -2689,7 +2691,7 @@ import altitude.core.util.Sha256
 
       def leadTo(target: Path): Unit = {
         Files.delete(link)
-        Files.createSymbolicLink(link, target): Unit
+        symbolicLink(link, target): Unit
       }
       val album = dir.resolve("album")
       val showing = pipelineThat(leadTo(if (isSecondPath) secondPathOf(album) else album))

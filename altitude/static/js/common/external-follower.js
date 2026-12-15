@@ -17,6 +17,8 @@ export function createExternalFollower({ read, now = Date.now }) {
     // A read that came due while the page was hidden
     let isDue = false
     let expectedUntil = 0
+    // Whether the tree last read had an External folder, and nobody said to stop since
+    let isFollowing = false
 
     const readAfter = (delay) => {
         clearTimeout(timer)
@@ -41,6 +43,7 @@ export function createExternalFollower({ read, now = Date.now }) {
     const isExpecting = () => now() < expectedUntil
 
     const stop = () => {
+        isFollowing = false
         clearTimeout(timer)
         timer = null
     }
@@ -57,6 +60,7 @@ export function createExternalFollower({ read, now = Date.now }) {
                 stop()
                 return
             }
+            isFollowing = true
             if (hasChanged) {
                 expectedUntil = Math.max(expectedUntil, now() + SOON_MS * 2)
             }
@@ -72,8 +76,11 @@ export function createExternalFollower({ read, now = Date.now }) {
             expectedUntil = now() + EXPECTED_FOR_MS
         },
 
+        /** A read failed, or was put off, whose answer would have set the next: there is one later, while a tree is followed */
         retry() {
-            readAfter(LATER_MS)
+            if (isFollowing) {
+                readAfter(LATER_MS)
+            }
         },
 
         /** Nothing more is read until somebody's doing has the tree read again */

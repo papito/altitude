@@ -17,7 +17,6 @@ import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageTypeSpecifier
 import javax.imageio.metadata.IIOMetadataNode
-import org.apache.commons.io.FileUtils
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.ActorAttributes
 import org.apache.pekko.stream.Materializer.matFromSystem
@@ -1394,6 +1393,46 @@ import altitude.core.util.Query
     val counted = testApp.service.imports.getById(opened.persistedId)
     (counted.failed, counted.duplicate) shouldBe (1, 0)
     rowCount("asset") shouldBe 0
+  }
+
+  test("The completion of a file whose importer was deleted, and the delete of the Admin who has its asset now, both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a User's unfinished import into a folder, then the User deleted by an Admin, to whom their assets pass. A
+     * third transaction holds the folder tree's turn while the file's completion waits for it; then a second Admin deletes the
+     * first, which waits; then the turn is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the asset is completed into the folder, and is the second Admin's.
+     *
+     * Edge cases:
+     *
+     * The completion share-locks the owner its asset has as it begins, the first Admin, before it writes the asset, which it then
+     * writes again as it places it: so the delete waits for the completion, and does not hold that Admin while it waits for the
+     * asset (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val users = testApp.service.user
+    val (first, second) = (testContext.persistAdmin(), testContext.persistAdmin())
+    val importer = testContext.persistUser()
+    val trips = testApp.service.folder.add("Trips")
+    val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = trips.id)
+    val file = testApp.service.imports.addFile(opened.persistedId, "Wedding/photo.jpg", sizeBytes = 10)
+    val asset = library.persistAndIndex(testContext.makeAsset(user = Some(importer), isTriaged = true))
+    users.delete(first.persistedId, importer.persistedId): Unit
+
+    whileHolding(testApp.service.folder.lockTree())(
+      () => library.completeImport(asset, Some(ImportOrigin(file.persistedId, Seq("Wedding")))): Unit,
+      () => users.delete(second.persistedId, first.persistedId): Unit
+    )
+
+    val completed = testApp.service.asset.getById(asset.persistedId)
+    (completed.isPipelineProcessed, completed.ownerUserId) shouldBe (true, second.persistedId)
+    testApp.service.folder.getPath(completed.folderId).map(_.name).takeRight(2) shouldBe List("Trips", "Wedding")
   }
 
   test("A file sorted into a folder and a delete of the folder take turns, so nothing live is left under a deleted folder") {

@@ -188,11 +188,11 @@ shows the renderers' colors.
 **The server's** (`EditRenderer.render(original, recipe, longEdge)`, an 8-bit BGRA `Mat` the caller releases; None for
 `longEdge` is the edited size):
 
-- **Decode.** The original, given as the bytes of its file, as stored, its EXIF orientation ignored (`ImageUtil.decodeUnchanged`: 8 or 16 bits, alpha
-  kept), and only an image of 8 or 16 bits and 1, 3 or 4 channels is rendered (an `ImageException` otherwise). A JPEG the
-  output samples at half its size or less (the lesser of the output's width and height over the crop's in frame pixels)
-  is decoded by the decoder at a half, a quarter or an eighth (`ImageUtil.decodeReduced`, `IMREAD_REDUCED_COLOR_*`), the
-  largest reduction that keeps a frame pixel per output pixel.
+- **Decode.** The original, given as the bytes of its file, as stored, its EXIF orientation ignored
+  (`ImageUtil.decodeUnchanged`: 8 or 16 bits, alpha kept), and only an image of 8 or 16 bits and 1, 3 or 4 channels is
+  rendered (an `ImageException` otherwise). A JPEG the output samples at half its size or less (the lesser of the output's
+  width and height over the crop's in frame pixels) is decoded by the decoder at a half, a quarter or an eighth
+  (`ImageUtil.decodeReduced`, `IMREAD_REDUCED_COLOR_*`), the largest reduction that keeps a frame pixel per output pixel.
 - **Frame.** One EXIF orientation code turns the stored image straight into the Edit's frame: the one of the eight that
   composes the stored orientation with `rotate` and the flips (`frameOrientation`, found by trying each on a 3 × 2 probe of
   distinct values), applied by `ImageUtil.orient`.

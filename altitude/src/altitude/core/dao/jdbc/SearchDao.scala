@@ -169,6 +169,36 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     // The assets in no folder (NULL: triaged ones) are no folder's
     counts.collect { case (Some(folderId), count) => folderId -> count }.toMap
 
+  override def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String] =
+    holding(folders.map((id, reached) => id -> (s"a.${FieldConst.Asset.FOLDER_ID} $inIdSet", List(idSet(reached)))), "asset a")(
+      counted)
+
+  override def locationsHolding(locationIds: Seq[String], counted: CountedAssets): Set[String] =
+    val members = "location_asset la JOIN asset a ON a.id = la.asset_id"
+    holding(locationIds.map(id => id -> ("la.location_id = ?", List(id))), members)(counted)
+
+  /**
+   * Those of the candidates, each an ID with its condition on the rows of `from`, of which the view of the `counted` assets
+   * (`SearchQuery.viewOf`, as a search's `matching` holds an asset to it, `a` naming the asset) has a row. One EXISTS for each,
+   * which stops at its first row, all in one statement; a candidate is told by its place in it.
+   */
+  private def holding(candidates: Seq[(String, (String, List[Any]))], from: String)(counted: CountedAssets): Set[String] =
+    if candidates.isEmpty then return Set.empty
+
+    val view = SearchQuery.viewOf(counted).toList.sortBy(_._1)
+    val inView = (s"a.${FieldConst.REPO_ID} = ?" :: s"a.${FieldConst.Asset.IS_PIPELINE_PROCESSED} = ?" ::
+      view.map((column, _) => s"a.$column = ?")).mkString(" AND ")
+    val viewValues = RequestContext.getRepository.persistedId :: nativeBool(true) ::
+      view.map((_, value) => nativeBool(value.asInstanceOf[Boolean]))
+    val branches = candidates.zipWithIndex.map {
+      case ((_, (condition, values)), place) =>
+        (s"SELECT $place AS place WHERE EXISTS (SELECT 1 FROM $from WHERE $inView AND $condition)", viewValues ::: values)
+    }
+    val held = manyBySqlQuery(branches.map(_._1).mkString(" UNION ALL "), branches.flatMap(_._2).toList)
+      .map(rec => getIntField(rec("place")))
+    logger.trace(s"${held.size} of ${candidates.size} hold one of the $counted assets")
+    held.map(place => candidates(place)._1).toSet
+
   override def cappedCount(query: SearchQuery): Int =
     import dialect.*
 

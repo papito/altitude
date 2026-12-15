@@ -141,8 +141,12 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int
 
-  /** Clears the recycle stamp, for assets a move took out of the trash with its own update; how many rows changed */
-  def clearRecycledAt(assetIds: Set[String]): Int
+  /**
+   * Moves the assets into the folder and out of the trash, clearing the recycle stamp, in one statement: each row is written
+   * once, as a second write of it in the transaction would share-lock its owner, whom an account write holds (**Lock order**).
+   * How many rows changed.
+   */
+  def moveTo(assetIds: Set[String], folderId: String): Int
 
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]

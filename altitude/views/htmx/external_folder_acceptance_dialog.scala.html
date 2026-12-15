@@ -13,7 +13,7 @@
 @hold = @{ detail.hold }
 @anew = @{ hold.changed - hold.copies }
 @people = @{ detail.changedWork.people }
-@title = @{ if (hold.changed == 1) "Accept 1 changed file" else s"Accept ${Util.count(hold.changed)} changed files" }
+@title = @{ s"Accept ${Util.counted(hold.changed, "changed file")}" }
 
 <form id="acceptChangedFiles"
       class="external-folder"
@@ -35,7 +35,7 @@
 
     @if(anew > 0) {
     <p>
-        @if(anew == 1) {Make <strong>1 asset</strong> anew from its file, which has another picture now.} else {Make <strong>@Util.count(anew) assets</strong> anew from their files, which have other pictures now.}
+        Make <strong>@Util.counted(anew, "asset")</strong> anew from @if(anew == 1) {its file, which has another picture now.} else {their files, which have other pictures now.}
         What @if(anew == 1) {it shows} else {they show} today is not kept. @if(anew == 1) {It stays in its albums, at its Locations and with its Edit.} else {They stay in their albums, at their Locations and with their Edits.}
     </p>
     <p>

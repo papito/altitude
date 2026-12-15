@@ -224,7 +224,7 @@ class ImportService(val app: Altitude):
   def failOnArrival(importId: String, relPath: String, sizeBytes: Long): Option[ImportFile] =
     RelPath.segments(relPath): Unit
     txManager.withTransaction {
-      failedOnArrival(ownUploadTakingFiles(importId), relPath).map(addFailed(importId, relPath, sizeBytes, _))
+      failedOnArrival(ownUploadTakingFiles(importId), relPath).map(failedArriving(importId, relPath, sizeBytes, _))
     }
 
   // Why the Import's file under the path fails before its content is read, if it does
@@ -251,16 +251,35 @@ class ImportService(val app: Altitude):
     yield ImportService.EXTERNAL_IN_THE_WAY
 
   /**
-   * Adds a file to the Import and fails it with the reason, in the caller's transaction. A path holding a NUL, which PostgreSQL
-   * cannot store, is recorded with its control characters escaped (`Util.printable`), so the history lists the file.
+   * Adds a file to the Import that fails on arrival with the reason ([[addFailed]]), in the caller's transaction. A path holding
+   * a NUL, which PostgreSQL cannot store, is recorded with its control characters escaped (`Util.printable`), so the history
+   * lists the file.
    */
-  private def addFailed(importId: String, relPath: String, sizeBytes: Long, reason: String): ImportFile =
+  private def failedArriving(importId: String, relPath: String, sizeBytes: Long, reason: String): ImportFile =
     val recorded = if relPath.contains('\u0000') then Util.printable(relPath, Int.MaxValue) else relPath
-    val file = addFile(importId, recorded, sizeBytes)
-    settle(file.persistedId, ImportOutcome.Failed, reason = Some(reason))
+    val file = addFailed(importId, recorded, sizeBytes, reason)
     logger.info(
       s"Import file [${file.persistedId}] \"${ImportService.logged(relPath)}\" of Import [$importId] is failed on arrival: $reason")
-    file.copy(outcome = ImportOutcome.Failed, reason = Some(reason))
+    file
+
+  /**
+   * Adds a file to an Import still taking files, failed with the reason as it never gets to the pipeline, and counts it. The
+   * Import's row is written once, where [[addFile]] and then [[settle]] would write it twice: a second write would share-lock its
+   * account, Watch folder or External folder, which a write of that account or a removal holds as it waits for the Import
+   * (**Lock order**).
+   */
+  def addFailed(importId: String, relPath: String, sizeBytes: Long, reason: String): ImportFile =
+    txManager.withTransaction {
+      if importDao.addSettled(importId, ImportOutcome.Failed) == 0 then
+        importDao.getById(importId): Unit
+        throw complete(importId)
+
+      val failed = ImportFile(importId = importId, relPath = relPath, sizeBytes = sizeBytes, outcome = ImportOutcome.Failed)
+      val file = fileDao.add(failed.copy(reason = Some(reason)))
+      logger.debug(s"Added Import file [${file.persistedId}] \"${ImportService.logged(relPath)}\" to Import [$importId], failed")
+      changed(importId)
+      file
+    }
 
   private def complete(importId: String) = IllegalOperationException(s"Import [$importId] is complete and takes no more files")
 
@@ -285,7 +304,7 @@ class ImportService(val app: Altitude):
         if size == 0 then throw ValidationException(Const.Msg.Err.EMPTY_FILE)
         val file = txManager.withTransaction {
           failedOnArrival(ownUploadTakingFiles(importId), relPath) match
-            case Some(reason) => addFailed(importId, relPath, size, reason)
+            case Some(reason) => failedArriving(importId, relPath, size, reason)
             case None => addFile(importId, relPath, size)
         }
         (names, file)
@@ -324,7 +343,7 @@ class ImportService(val app: Altitude):
     RelPath.segments(relPath): Unit
     txManager.withTransaction {
       ownUploadTakingFiles(importId): Unit
-      addFailed(importId, relPath, sizeBytes, ImportService.UPLOAD_FAILED)
+      failedArriving(importId, relPath, sizeBytes, ImportService.UPLOAD_FAILED)
     }
 
   /** Adds a pending file to an Import still taking files, and counts it */

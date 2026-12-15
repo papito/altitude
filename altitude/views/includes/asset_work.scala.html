@@ -10,8 +10,8 @@
 @* Each kind that there is. Of one asset the sentence is about it, so the kinds have no number but that of the people *@
 @kinds = @{
   def said(count: Int, ofOne: String, one: String, several: String): Option[String] =
-    Option.when(count > 0)(if (isOne) ofOne else if (count == 1) s"1 $one" else s"${Util.count(count)} $several")
-  val people = if (work.people == 1) "1 named person is" else s"${Util.count(work.people)} named people are"
+    Option.when(count > 0)(if (isOne) ofOne else Util.counted(count, one, several))
+  val people = Util.counted(work.people, "named person is", "named people are")
   List(
     said(work.inAlbums, "it is in an album", "is in an album", "are in albums"),
     said(work.atLocations, "it is at a Location", "is at a Location", "are at Locations"),

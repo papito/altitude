@@ -109,9 +109,11 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
   // The directory is the one the External folder is to show: from here on the files that go are judged as in any other
   private def pathIsProven(read: FolderRead): Unit =
     txManager.withTransaction {
-      if dao.setPathProven(read.id, read.externalFolder.path) > 0 then
-        logger.info(s"${read.named} is at ${read.externalFolder.path} from here on: an edit led there, which has proved right")
+      if dao.setPathProven(read.id, read.externalFolder.path) > 0 then wasProven(read)
     }
+
+  private def wasProven(read: FolderRead): Unit =
+    logger.info(s"${read.named} is at ${read.externalFolder.path} from here on: an edit led there, which has proved right")
 
   // Puts the External folder on a Removal hold of what was gone by `upTo`, or has the one it is on hold that too. Not once it was
   // removed or led to another directory meanwhile, in which other files are gone
@@ -149,8 +151,9 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
   // Ends the Removal hold, if the External folder is on one
   private def release(read: FolderRead, externalFolder: ExternalFolder): Unit =
     forgetReasons(read.id)
-    if externalFolder.heldUpTo.isDefined && txManager.withTransaction(dao.setHeld(read.id, None)) > 0 then
-      logger.info(s"${read.named} is no longer on a Removal hold")
+    if externalFolder.heldUpTo.isDefined && txManager.withTransaction(dao.setHeld(read.id, None)) > 0 then wasReleased(read)
+
+  private def wasReleased(read: FolderRead): Unit = logger.info(s"${read.named} is no longer on a Removal hold")
 
   // Ends the Removal hold if nothing is held by it any more
   private def releaseIfOver(read: FolderRead, walked: Walked, walkStarted: Instant): Unit =
@@ -343,9 +346,15 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
           requireShown(externalFolder, files, shown)
           val accepted = fileDao.accept(files.filter(_.isInQuestion).map(_.persistedId).toSet)
           logger.info(s"The $accepted originals of ${read.named} that were shown to have changed are taken as they are")
+          // The hold ends and the path is proven in one write of the row, which a second would make share-lock its owner, whom a
+          // write of that account may hold (**Lock order**)
           if !memory.of(id).exists(_.isUndecided) then
-            release(read, externalFolder)
-            pathIsProven(read)
+            forgetReasons(id)
+            val isReleased = externalFolder.heldUpTo.isDefined
+            val isProven = externalFolder.isPathUnproven && externalFolder.path == read.externalFolder.path
+            if (isReleased || isProven) && dao.settled(id, read.externalFolder.path) > 0 then
+              if isReleased then wasReleased(read)
+              if isProven then wasProven(read)
         }
     }
 

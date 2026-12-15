@@ -555,6 +555,14 @@ PostgreSQL's (each test `assume`s it); its suite is the one whose service locks 
 - `backendsWaitingOn(holderPid)` counts the backends waiting on a lock the holder's backend holds, for work on threads the
   test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
   test's leftovers can include. A holder records its PID with `backendPid()`.
+- `workWhileHolding(first)(work)(meanwhile*)` is `whileHolding` for work whose transactions run on threads of their own, as
+  a scan's do: it holds `first`, starts `work` (a `Future`) and waits until that waits on the holder (`backendsWaitingOn`),
+  then starts each of `meanwhile` in a transaction of its own as `whileHolding` starts a writer. It answers what `work` came
+  to and what each of `meanwhile` threw (`ExternalFolderScanTests`, `ExternalFolderMoveTests`; `WatchFolderServiceTests`
+  wraps it as `scanWhileHolding`).
+- A row a transaction writes twice share-locks every row its keys name at the second write (**Lock order**): to show such a
+  deadlock, hold a row that the transaction waits for between its two writes, and have a writer of one of those named rows
+  (an account write, a removal) wait behind it.
 - `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a
   whole search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in
   an album or a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take
@@ -656,10 +664,14 @@ answers the axios client (`http/client.js`). In `selection.test.mjs` those reque
 while one is out and then answers it. `document` and its body are `EventTarget`s, so the listeners run on them, with an
 app whose functions note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the
 lifecycle of a request is what is tested, `htmx.ajax` holds each request until the test answers it, telling of it by
-htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`). Where a
-module builds its elements, as the folder tree does, `StandInElement` (`stand-ins.mjs`) keeps their children and
-attributes, and the suite's document finds them by ID (`folder-menu.test.mjs`). `folder-paths.test.mjs` holds back every
-read of the folder tree, so a test answers them in the order it is about.
+htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`). A dialog
+sends nothing for a press in its first half second, nor for the later clicks of a double click (`js/common/stray-press.js`),
+so that suite's clock moves on a second at each look (`performance.now`), and a script that drives a browser waits half a
+second after a dialog shows, or presses again. Where a module builds its elements, as the folder tree does,
+`StandInElement` (`stand-ins.mjs`) keeps their children and attributes, and the suite's document finds them by ID
+(`folder-menu.test.mjs`). `folder-paths.test.mjs` holds back every read of the folder tree, so a test answers them in the
+order it is about. A test that mocks `setTimeout` (`t.mock.timers`) lets what it holds back go on with `setImmediate`, as
+`turn()` waits for a timer that its clock never reaches (`external-folders.test.mjs`).
 `global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
 (`select-all.test.mjs`).
 

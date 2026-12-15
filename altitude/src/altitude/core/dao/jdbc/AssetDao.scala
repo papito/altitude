@@ -329,15 +329,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, List(nativeUtcTimestamp(at), RequestContext.getRepository.persistedId, idSet(assetIds)))
 
-  override def clearRecycledAt(assetIds: Set[String]): Int =
+  override def moveTo(assetIds: Set[String], folderId: String): Int =
     if assetIds.isEmpty then return 0
 
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.RECYCLED_AT} = NULL
+         SET ${FieldConst.Asset.FOLDER_ID} = ?, ${FieldConst.Asset.IS_RECYCLED} = FALSE, ${FieldConst.Asset.RECYCLED_AT} = NULL
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+    updateByBySql(sql, List(folderId, RequestContext.getRepository.persistedId, idSet(assetIds)))
 
   override def getOwner(assetId: String): Option[String] =
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"

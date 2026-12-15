@@ -162,7 +162,8 @@ export function isInModalHost(el) {
  * Displays `host`, replacing any active modal, and returns the new open identity. Initial focus
  * goes to `focusSelector`, else to the close control, never a destructive action. On close, focus
  * goes to `returnFocusSelector`, a control chosen to survive the page update the operation
- * triggers, else back to the opener (`openerOf`).
+ * triggers, else back to the opener (`openerOf`), or to the control of its ID that the page built
+ * in its place meanwhile.
  */
 export function openModal({
     host,
@@ -593,9 +594,22 @@ function placeInitialFocus({ host, focusSelector, selectOnFocus }) {
 function restoreFocus({ opener, fallbackSelector } = {}) {
     const declared =
         fallbackSelector && document.querySelector(fallbackSelector)
-    const target = declared || (isFocusRestorable(opener) ? opener : null)
+    const target = declared || openerNow(opener)
 
     target?.focus()
+}
+
+/**
+ * The opener, or where it has left the page, the control that took its place under its ID: a read of the folder tree builds its
+ * rows again under a dialog opened from one
+ */
+function openerNow(opener) {
+    if (isFocusRestorable(opener)) {
+        return opener
+    }
+    const again = opener?.id && document.getElementById(opener.id)
+
+    return isFocusRestorable(again) ? again : null
 }
 
 // `activeElement` is the body when nothing focusable was clicked: never a place to return to

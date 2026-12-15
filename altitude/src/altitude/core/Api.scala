@@ -62,6 +62,9 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
+    // The search parameter whose ID a search's 404 found nothing by, where the page can search again without it: `folderId`, of
+    // a folder that is no longer in the Library (`SearchResultsController`)
+    val NOT_FOUND_HEADER = "App-Not-Found"
     // The success detail of the dialog that adds a Location or a Category (`BaseController.addedDetail`): whether the add took a
     // triaged one of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
     val ADOPTED = "adopted"

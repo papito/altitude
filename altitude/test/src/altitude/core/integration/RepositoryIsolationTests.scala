@@ -494,9 +494,8 @@ import altitude.core.util.Util
       files.hasOriginals(id) shouldBe false
       files.changed(id, Seq(file.copy(sizeBytes = 2)), Util.utcNow)
       files.wentAway(id, Set(file.relPath), Util.utcNow) shouldBe 0
-      files.cameBack(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.foundAgain(id, Set(file.relPath), Map(file.relPath -> Some("changed")), Util.utcNow) shouldBe 0
       files.lookAgain(id) shouldBe 0
-      files.setVolume(id, Set(file.relPath), Some("changed")) shouldBe 0
       val (size, modifiedAt) = (file.sizeBytes, file.modifiedAt)
       files.setRead(id, file.relPath, size, modifiedAt, checksum = "changed", isSamePicture = true) shouldBe 0
       files.refreshBegins(id, file.relPath, size, modifiedAt, "changed", file.assetId.get, Util.utcNow) shouldBe 0
@@ -512,9 +511,9 @@ import altitude.core.util.Util
       testApp.DAO.asset.getWork(Set(file.assetId.get)) shouldBe AssetWork(1, 0, 0, 0, 0)
       files.failed(id, file.relPath, file.sizeBytes, file.modifiedAt, maxAttempts = 1) shouldBe 0
       files.setState(id, file.relPath, file.sizeBytes, file.modifiedAt, ExternalFileState.Duplicate, checksum = None) shouldBe 0
-      testApp.DAO.externalFolder.scanned(id, Util.utcNow, externalFolderOf(repos).path) shouldBe 0
-      testApp.DAO.externalFolder.setScanNote(id, Some("changed")) shouldBe 0
+      testApp.DAO.externalFolder.scanned(id, Util.utcNow, Some("changed"), Some("changed")) shouldBe 0
       testApp.DAO.externalFolder.setHeld(id, Some(Util.utcNow)) shouldBe 0
+      testApp.DAO.externalFolder.settled(id, externalFolderOf(repos).path) shouldBe 0
       files.maybeSeen(id, Set(file.relPath), Util.utcNow) shouldBe 0
       files.accept(Set(file.persistedId)) shouldBe 0
       testApp.DAO.externalFolder.closedDirectories(id) shouldBe empty

@@ -45,13 +45,19 @@ trait ExternalFolderDao extends BaseDao[ExternalFolder] with ScannedDirectoryDao
   def setPathProven(id: String, path: String): Int
 
   /**
-   * What a scan that walked the directory went past in it, none for nothing; written only where it differs. How many rows
+   * [[scanned]], with what the scan, which walked the directory, went past in it (`scanNote`): none for nothing. How many rows
    * changed.
    */
-  def setScanNote(id: String, note: Option[String]): Int
+  def scanned(id: String, at: OffsetDateTime, statusReason: Option[String], scanNote: Option[String]): Int
 
   /** Puts it on a Removal hold of what was gone by `upTo`, or with none takes it off; written only where it differs */
   def setHeld(id: String, upTo: Option[OffsetDateTime]): Int
+
+  /**
+   * Takes it off its Removal hold and has the path proven where it is still `path` ([[setPathProven]]), in one write of the row:
+   * nothing is left to decide on. How many rows changed.
+   */
+  def settled(id: String, path: String): Int
 
   /** The directories below its own that its last scan could not look into whole */
   def closedDirectories(id: String): List[ClosedDirectory]

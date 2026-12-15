@@ -102,6 +102,9 @@ trait ServerDirectories extends IntegrationTestCore {
     second
   }
 
+  /** A symbolic link, or the test cancelled where the system makes none (`IntegrationTestUtil.symbolicLink`) */
+  protected def symbolicLink(link: Path, target: Path): Path = IntegrationTestUtil.symbolicLink(link, target)
+
   /** A file of those bytes at the path under the directory, in directories made for it */
   protected def written(dir: Path, relPath: String, bytes: Array[Byte]): Path = {
     val path = dir.resolve(relPath)
@@ -110,8 +113,8 @@ trait ServerDirectories extends IntegrationTestCore {
   }
 
   /**
-   * Everything in the directory, by path: each file's modified time, size and content, and each directory's modified time, which
-   * a file added, renamed or removed in it moves. A symbolic link is one, and is not followed.
+   * Everything in the directory, by path joined with "/": each file's modified time, size and content, and each directory's
+   * modified time, which a file added, renamed or removed in it moves. A symbolic link is one, and is not followed.
    */
   protected def contentsOf(dir: Path): Map[String, (FileTime, Option[(Long, String)])] =
     Using.resource(Files.walk(dir)) {
@@ -119,7 +122,9 @@ trait ServerDirectories extends IntegrationTestCore {
         .map {
           path =>
             val file = Option.when(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))((Files.size(path), Sha256.hex(path)))
-            dir.relativize(path).toString -> (Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS), file)
+            // Joined with "/" as relative paths are stored, whatever the system's separator
+            val relPath = dir.relativize(path).iterator.asScala.mkString("/")
+            relPath -> (Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS), file)
         }
         .toMap
     }
@@ -137,6 +142,18 @@ trait ServerDirectories extends IntegrationTestCore {
    * not, and its read-only attribute means nothing on a folder, so those tests are cancelled there.
    */
   protected val posixPermissions: Boolean = FileSystems.getDefault.supportedFileAttributeViews.contains("posix")
+
+  /**
+   * Whether the server can be kept from reading a file: the file system takes POSIX permissions and the server is not root, which
+   * reads whatever they say. Told by a file made unreadable and asked, under the suite's own directory.
+   */
+  protected lazy val unreadableFiles: Boolean = posixPermissions && {
+    val probe = Files.createTempFile(tempRoot, "unreadable", "")
+    try {
+      Files.setPosixFilePermissions(probe, PosixFilePermissions.fromString("---------"))
+      !Files.isReadable(probe)
+    } finally Files.delete(probe)
+  }
 
   /** Runs the work with the permissions set on the paths, which are the owner's to change back after it */
   protected def withPermissions[T](permissions: String, paths: Path*)(work: => T): T = {

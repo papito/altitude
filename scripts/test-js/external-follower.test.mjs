@@ -118,6 +118,18 @@ test("A read that failed is tried again a minute later", () => {
     assert.equal(reads, 1)
 })
 
+test("A read that failed is tried again only while a tree with an External folder is followed", () => {
+    // Before any tree was read, after one with none, and after it was told to stop
+    follower.retry()
+    follower.follow(treeOf())
+    follower.retry()
+    follower.follow(treeOf("scanning"))
+    follower.stop()
+    follower.retry()
+    pass(10 * LATER)
+    assert.equal(reads, 0)
+})
+
 test("Once it was told to stop it reads nothing, on show again or not, until a tree is read another way", () => {
     follower.follow(treeOf("scanning"))
     follower.stop()

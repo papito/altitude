@@ -2551,6 +2551,60 @@ import altitude.core.util.Util
     }
   }
 
+  test("A search in a folder that is no longer in the Library says so, and names the parameter for the page to drop") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips", deleted and then swept for good, and a second repository of theirs
+     * with the folder "Eve's folder".
+     *
+     * Assertions:
+     *
+     * A search in Trips, in either layout and as a continued page, is a plain-text 404 saying that the folder is no longer in the
+     * Library, with the `App-Not-Found` header naming `folderId`. So is one in the other repository's folder, and one in an ID
+     * that names no folder.
+     *
+     * Edge cases:
+     *
+     * A search for a Person, an album or a Location that is not there is a 404 without the header, which the page reports as it
+     * is.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val trips = folders.add("Trips").persistedId
+        testApp.service.library.deleteFolderById(trips)
+        folders.deleteSpent() shouldBe 1
+        val otherRepo = testContext.persistRepository()
+        testApp.service.repository.switchContextToRepository(otherRepo)
+        val foreign = folders.add("Eve's folder").persistedId
+        testApp.service.repository.switchContextToRepository(repo)
+
+        val shapes = List(Map.empty[String, String], mapLayout, Map(Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true"))
+        for (folderId <- List(trips, foreign, java.util.UUID.randomUUID.toString); shape <- shapes)
+          withClue(s"$folderId $shape: ") {
+            val response = htmlSearch(host, repoId, shape + (Api.Field.Search.FOLDER_ID -> folderId))
+            response.statusCode shouldBe 404
+            response.headers("content-type") shouldBe Seq("text/plain")
+            response.text() shouldBe Const.Msg.Err.FOLDER_GONE
+            response.headers(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe Seq(Api.Field.Search.FOLDER_ID)
+          }
+
+        val unknown = java.util.UUID.randomUUID.toString
+        for (param <- List(Api.Field.Search.PERSON_ID, Api.Field.Search.ALBUM_ID, Api.Field.Search.LOCATION_ID))
+          withClue(s"$param: ") {
+            val response = htmlSearch(host, repoId, Map(param -> unknown))
+            response.statusCode shouldBe 404
+            response.headers.contains(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe false
+          }
+    }
+  }
+
   /** The URL a response replaces the browser's with, decoded */
   private def replacedUrl(response: requests.Response): String =
     java.net.URLDecoder.decode(response.headers("hx-replace-url").head, "UTF-8")

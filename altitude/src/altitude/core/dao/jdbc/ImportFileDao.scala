@@ -50,16 +50,28 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
     Map(FieldConst.ImportFile.REL_PATH -> FieldConst.ImportFile.REL_PATH_SORT)
 
   // A new file is pending, by the column's default
+  // With its outcome and reason: pending, or failed before it got to the pipeline
   override def add(file: ImportFile): ImportFile =
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.ImportFile.IMPORT_ID},
                                 ${FieldConst.ImportFile.REL_PATH}, ${FieldConst.ImportFile.REL_PATH_SORT},
-                                ${FieldConst.ImportFile.SIZE_BYTES})
-             VALUES (?, ?, ?, ?, ?, ?)
+                                ${FieldConst.ImportFile.SIZE_BYTES}, ${FieldConst.ImportFile.OUTCOME},
+                                ${FieldConst.ImportFile.REASON})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """
 
     val id = file.id.getOrElse(BaseDao.genId)
-    addRecord(sql, List(id, repositoryId, file.importId, file.relPath, SortKey.of(file.relPath).bytes, file.sizeBytes))
+    addRecord(
+      sql,
+      List(
+        id,
+        repositoryId,
+        file.importId,
+        file.relPath,
+        SortKey.of(file.relPath).bytes,
+        file.sizeBytes,
+        file.outcome.dbValue,
+        file.reason.orNull))
     file.copy(id = Some(id))
 
   override def ofImport(importId: String, outcome: Option[ImportOutcome], limit: Int): List[ImportFile] =

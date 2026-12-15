@@ -62,11 +62,27 @@ class Availability(app: Altitude, dao: ScannedDirectoryDao[?], owners: OwnerRule
       if updated then changed()
       updated
     }
-    if isChanged then
-      val one = s"$named [${directory.persistedId}] \"$name\" at ${directory.path}"
-      problem match
-        case Some(reason) => logger.warn(s"$one is unavailable: ${Util.printable(reason, reason.length * 6)}")
-        case None => logger.warn(s"$one is available again")
+    if isChanged then logChange(directory, name, problem)
+
+  /**
+   * The status reason that a scan which walked the directory leaves it with, for the scan to write with the rest of its row
+   * (`ScannedDirectoryDao.scanned`): `locked` is the row as the scan has locked it, so it decides as [[store]] does. A paused
+   * directory keeps its pause's reason; any other is available, or has `problem`. A change is logged once it is committed.
+   */
+  def afterScan(locked: ScannedDirectory, name: String, problem: Option[String]): Option[String] =
+    if locked.isPaused then locked.statusReason
+    else
+      if locked.statusReason != problem then
+        changed()
+        app.txManager.afterCommit(logChange(locked, name, problem))
+      problem
+
+  // The log escapes the problem, which may name a file as a name on disk spells it
+  private def logChange(directory: ScannedDirectory, name: String, problem: Option[String]): Unit =
+    val one = s"$named [${directory.persistedId}] \"$name\" at ${directory.path}"
+    problem match
+      case Some(reason) => logger.warn(s"$one is unavailable: ${Util.printable(reason, reason.length * 6)}")
+      case None => logger.warn(s"$one is available again")
 
   /** Forgets what was logged of one that is removed */
   def forget(id: String): Unit = notScanned.remove(id): Unit

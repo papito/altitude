@@ -280,6 +280,8 @@ templates it serves, and the contracts a directory listing does not show.
   under Node with `common/folder-tree.js` and a move's follow-up (`scripts/test-js/folder-paths.test.mjs`); its `foldersOf`,
   which turns the tree into paths, reads no DOM and stays so. `empty-results.js` searches again once such a tree says that
   results with nothing in them would find something (**Results title**; `scripts/test-js/empty-results.test.mjs`).
+  `not-found.js` takes the 404 of a search in a folder that is no longer in the Library: the page searches on without it
+  (**HTMX 4 conventions**; `scripts/test-js/search-not-found.test.mjs`).
 - `edit/` — Image editing in Asset detail (`htmx/view_image_detail_modal`, `includes/edit_panel`,
   `includes/edit_stage_tools`); see **Edit panel**. `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and
   `edit-session.js` are DOM-free and tested under Node (`scripts/test-js/`, `make test-js`), so they stay free of DOM
@@ -428,10 +430,15 @@ Two event layers, both on `document.body`. There is no router keyed on request U
    applies `reportFailure`, the rule the TODO rows' axios requests share,
    `js/common/request-failure.js`) with its path and status, except a plain-text 403 or 409 (`BaseController.answering`)
    or 503 (`BaseController.timedOut`, a read past the time limit), which shows its text, a 409 as a warning (a 503 with
-   no text, a stopping server's, names its path and status); a validation replacement (a 200 with `HX-Retarget: this`) is swapped in and
-   announces nothing; any other success dispatches the declared success event and selects a `role="tab"` source; every
-   swap hydrates the `data-app-fragment` roots it inserted. Modal opens and dialog operations are skipped there and
-   settled by `js/listeners/dialogs.js` on `document`, so a failure is reported once.
+   no text, a stopping server's, names its path and status); a 404 of a search whose `App-Not-Found` header names
+   `folderId` is no failure there: the folder is no longer in the Library, deleted for good from another tab or account or
+   by the daily sweep, or named by a link. The page says so in the server's words, as a warning, searches on without the
+   folder, its other filters kept, and reads the folder tree again, which lists it no more (`searchWithoutWhatIsGone`,
+   `js/search-results/not-found.js`). Where a newer search has dropped the folder already, nothing is said. A validation
+   replacement (a 200 with `HX-Retarget: this`) is swapped in and announces nothing; any other success dispatches the
+   declared success event and selects a `role="tab"` source; every swap hydrates the `data-app-fragment` roots it
+   inserted. Modal opens and dialog operations are skipped there and settled by `js/listeners/dialogs.js` on `document`,
+   so a failure is reported once.
 
 Domain event chains:
 
@@ -715,7 +722,10 @@ element. `modal.js` owns:
 - Focus on close: the fragment's `data-app-dialog-return-focus` selector, else the control focused when the open was
   requested, whatever element is the request's source. When the open takes that control away, `openerOf` substitutes the
   one that stands for it: a menu action's visible ⋯ trigger, or, for a control inside the open popover dialog that the new
-  dialog replaces, the control that popover would have returned to.
+  dialog replaces, the control that popover would have returned to. Where that control has left the page by the close,
+  the one of its ID takes the focus (`restoreFocus`): a read of the folder tree that nobody asked for builds the rows
+  again under a dialog opened from one, the Add folder dialog among them, which names no selector
+  (`scripts/test-js/modal-focus.test.mjs`).
 - Identity: each displayed open has an `openId`. Asynchronous work checks `isModalOpenActive(openId)` before touching
   the modal, and `onModalClosed(openId, callback)` runs what follows its close. The latest open request (any
   htmx request targeting a host) is tracked, and a slower response for an earlier open is cancelled before it swaps.
@@ -1076,7 +1086,7 @@ The rows (`markExternalRow`, `js/common/external-row.js`):
 - The row ends with ", External folder" and those words in `.visually-hidden` text.
 - It has neither the `drag-drop` nor the `dropzone` class, so it is not dragged and takes no drop.
 - Its menu has Search here. The top folder's has an Admin's actions too: Scan now (disabled while it scans or is paused),
-  External folder… (the dialog below, in the general modal) and Delete… (a popover dialog). Pause, Retry failed and Edit
+  External folder… (the dialog below, in the general modal) and Delete… (a popover dialog). Pause, Read again and Edit
   are in the dialog, not in the menu.
 
 **The tree follows the scans.** The server tells a page nothing of them: the status feed is the Import page's, for holders of
@@ -1088,6 +1098,10 @@ and without moving the explorer's scroll. It fails in silence.
 
 - It is not sent while a read is out that somebody's doing asked for, and is tried again after it. What follows an action goes
   by the tree that is read after it, so that read is not to be overtaken.
+- The answer of a read sets the time of the next, and one that a later read overtook is dropped. So a read that somebody's
+  doing asked for and that fails has the next one a minute later, as a failed read that nobody asked for has
+  (`_followAfterFailure`). Only while a tree with an External folder is followed: the follower's `retry` does nothing
+  before one was read, after one without, or after it was told to stop.
 - Once the session has ended it stays on the page, which keeps the Selection, the scroll and what was typed: its 401 does not
   lead to the login (`isUnasked` in the axios config, **HTMX 4 conventions**), and no further read is sent. What somebody does
   next leads there.
@@ -1112,10 +1126,20 @@ The dialogs, each an Admin's:
   ask is worded once for each `HoldReason`, and where the reason is not known the dialog claims none (`Unknown`). Under
   Changes it says where the directory cannot be watched, or some of it, so that the scans alone notice what changes. While all
   of it is watched the dialog does not say so: a network mount may tell nothing of a change.
+  - Under Files it counts the files of each kind. Of those that are gone it says "on hold" during a hold, and otherwise that
+    the next scans decide what becomes of them. It promises no removal: some may be no asset's, and many at once go on hold.
+    To say more it would need the gone originals counted apart from the other files, which `ExternalFileDao.countsOf` does
+    not do.
+  - Read again (the `retry` route) has the files that failed and those that are unsupported read again, so it names neither
+    kind, and nor does its message ("2 files of Archive are read again"). It shows while there is one of either.
+  - Under Not read it lists the directories that could not be read where there are two or more. The note names one alone, and
+    the first of several (`DIRECTORY_UNREADABLE`, `DIRECTORIES_UNREADABLE`).
 - **The confirmations** (`htmx/external_folder_removal_dialog`, `htmx/external_folder_acceptance_dialog`) and **Delete**
   (`htmx/delete_external_folder_dialog`) say what people made of the assets, all of which goes (`includes/asset_work`), or
   that there is nothing of the kind. They leave the initial focus on the close control (**Modals**). Their words are in
   `MESSAGES.md` with those of the other confirmations.
+- A count and what it counts is `Util.counted` ("1 asset", "1,234 assets"), in these templates as in the messages of the
+  routes. A sentence whose other words change with the number keeps a form for one and one for several.
 - The two confirmations and the dialog are no taller than the window has room for. Their text scrolls under the title bar,
   which stays (`external_folder_dialog.css`, with the Move to folder dialog's rule for the box).
 - Everything returns focus to the row's ⋯, and Delete to `#addExternalFolderBtn`.
@@ -1831,10 +1855,10 @@ Rename's input). Only Add folder can have more (below).
   - The browser submits a form that has no button on Return while it has one text field alone. So the one field needs no
     button, and several come with one, which also has Return submit from any of them.
   - The link's press never submits the form it changes. A dialog above its row grows upward, so the button lands where the
-    link was, and the field that takes the focus submits on Return. So the button drops the later clicks of a double click
-    (the component's `dropLaterClick`: `event.detail > 1`, the rule of Triage's button, **Results title**), and their
-    `mousedown`, so the field keeps the focus. The repeats of a held Enter are dropped in every dialog (**Modals**), also of
-    one held since the menu action that opened it. A click or a Return of its own works at once.
+    link was. A double click's later click submits nothing there, by the rule of every dialog (`isStrayPress`, **Modals**),
+    and its `mousedown` is cancelled (the component's `keepFieldFocus`), so the field that took the focus keeps it. The
+    repeats of a held Enter are dropped in every dialog too, also of one held since the menu action that opened it. A click
+    or a Return of its own works at once.
   - While an add is out, the link and the button are disabled (`hx-disable`): the answer to a refused form is a new form, and
     fields the link brought meanwhile would go with what was typed in them. Return sends nothing then (`hx-sync="drop"`). In
     the form of one field no disabled button stops it, and htmx would queue it and send it once the add had failed.
@@ -2175,6 +2199,9 @@ each folder.
   the grid, with no other filter. The tree counts what clicking a folder finds with the page's triage filter, and knows nothing
   of a Person, a date or a text.
 - Never with anything on show. A search then would take the place, the Selection and the scroll of whoever looks at it.
+- Not while a menu of the results is open (the toolbar's Group and Sort), or the focus is on an element of them that the search
+  replaces, which would close the one and lose the other. What the search carries over (`hx-preserve`, the ⚙ View control)
+  does not count. It waits for the next tree then, which the follower reads within a minute while there is an External folder.
 - Once for each number the tree tells. A search that finds nothing all the same is not run in a circle.
 
 **Batch ops** — What the Selection can do (`includes/batch_ops`): the Move to menu, Recycle, Remove from album while an

@@ -12,6 +12,7 @@ import altitude.core.dao.ExternalFolderDao
 import altitude.core.models.ClosedDirectory
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
+import altitude.core.models.ExternalFolder
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Walked
 import altitude.core.transactions.TransactionManager
@@ -19,10 +20,6 @@ import altitude.core.util.NameKey
 import altitude.core.util.Util
 
 object ExternalMemory:
-  // How long a file must stay unchanged (size and modified time) between two scans before it is read. Far shorter than the
-  // scan interval, so two scheduled scans always span it, and manual scans in quick succession cannot shorten it
-  private val REST = java.time.Duration.ofSeconds(Const.ExternalFolder.REST_SECONDS)
-
   // A file that a scan finds changed sooner than this after the first that found it may be a new one that was still being copied
   private val REWRITTEN_AFTER = java.time.Duration.ofMinutes(10)
 
@@ -31,6 +28,9 @@ object ExternalMemory:
 
   /** Why a scan of an External folder whose path an edit changed during it remembers nothing */
   val PATH_CHANGED = "the External folder's path was changed"
+
+  /** Why a scan remembers nothing when the clock is set back while the memory is made one of now, which happens once a scan */
+  val CLOCK_SET_BACK = "the clock was set back"
 
   /**
    * What a walk comes to once it is remembered: the files to read for an import, in path order, and the originals that changed
@@ -74,7 +74,13 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
    */
   def remember(read: FolderRead, walked: Walked, walkStarted: Instant): Either[String, Remembered] =
     val gone = txManager.asReadOnly(fileDao.pathsOf(read.id)).filter(walked.isGone)
-    txManager.withTransaction(written(read, walked, gone, walkStarted))
+    def once = txManager.withTransaction(written(read, walked, gone, walkStarted))
+    // Then the memory is one of now, and it is written in a transaction of its own
+    once match
+      case Left(CLOCK_SET_BACK) =>
+        logger.info(s"The clock was set back since the last scan of ${read.named}, which is remembered as one of now")
+        once
+      case remembered => remembered
 
   /**
    * Records what a walk found, in the caller's transaction, and returns the files to read. A file of another size or modified
@@ -85,29 +91,34 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
    * that was closed until now, and the directories that the walk could not look into are remembered with since when
    * ([[ClosedDirectory]]).
    *
-   * A file is read when it is to be retried, or when it is not read yet and has rested: found as it is at least `REST` before
-   * `walkStarted`, so the two looks are that far apart however long the walks took. A duplicate whose content no asset out of the
-   * Trash has any more is one not read yet again. A file still in the pipeline is not read again.
+   * A file is read when it is to be retried, or when it is not read yet and has rested: found as it is at least
+   * `Const.ExternalFolder.REST` before `walkStarted`, so the two looks are that far apart however long the walks took. A
+   * duplicate whose content no asset out of the Trash has any more is one not read yet again. A file still in the pipeline is not
+   * read again.
    *
-   * The External folder's row is written first, as an edit writes it first, so the two take turns instead of each holding rows
-   * the other waits on, and only while its path is the one walked. Otherwise nothing is remembered, and the reason is returned.
+   * The External folder's row is locked first, as an edit writes it first, so the two take turns instead of each holding rows the
+   * other waits on, and is written once, last, only while its path is the one walked. Otherwise nothing is remembered, and the
+   * reason is returned. Each file is written once too: a second write of a row in one transaction share-locks every row its
+   * foreign keys name, an asset that a removal or a purge holds among them, or the owner's account that a write of it holds
+   * (**Lock order**). So a memory of a time to come, as where the clock was set back, is made one of now in a transaction of its
+   * own, which then returns [[CLOCK_SET_BACK]] to have it all done again.
    */
   private def written(read: FolderRead, walked: Walked, gone: Set[String], walkStarted: Instant): Either[String, Remembered] =
     val id = read.id
     val now = Util.utcNow
-    val isAsRead = dao.scanned(id, now, read.externalFolder.path) > 0
-    if dao.find(id).isEmpty then return Left(REMOVED)
-    if !isAsRead then return Left(PATH_CHANGED)
+    val locked = dao.lock(id) match
+      case None => return Left(REMOVED)
+      case Some(row) if row.path != read.externalFolder.path => return Left(PATH_CHANGED)
+      case Some(row) => row
 
     val flying = inFlight.pathsIn(id)
+    // Duplicates alone, of no asset: a later write of one of them here share-locks no row but the External folder's and the
+    // Library's, which nothing else holds for a write of a key
     fileDao.rereadFreed(id): Unit
-    val remembered =
-      val memory = fileDao.memoryOf(id)
-      if memory.values.forall(!_.isOfLater(now.toLocalDateTime)) then memory
-      else
-        logger.info(s"The clock was set back since the last scan of ${read.named}, which is remembered as one of now")
-        fileDao.clockWasSetBack(id, now): Unit
-        fileDao.memoryOf(id)
+    val remembered = fileDao.memoryOf(id)
+    if remembered.values.exists(_.isOfLater(now.toLocalDateTime)) then
+      fileDao.clockWasSetBack(id, now): Unit
+      return Left(CLOCK_SET_BACK)
 
     val files = Compared.of(walked.files, remembered)
     val fresh = files.fresh.map {
@@ -119,12 +130,13 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
           modifiedAt = file.modifiedAt.toMillis,
           volume = file.volume)
     }
-    // As they are now, and as they were remembered
-    val changed =
-      files.changed.map((file, known) => known.copy(sizeBytes = file.sizeBytes, modifiedAt = file.modifiedAt.toMillis))
+    // As they are now, on the volume they are on now, and as they were remembered
+    val changed = files.changed.map {
+      (file, known) => known.copy(sizeBytes = file.sizeBytes, modifiedAt = file.modifiedAt.toMillis, volume = file.volume)
+    }
     val before = files.changed.map(_._2)
 
-    val restedBy = walkStarted.minus(REST)
+    val restedBy = walkStarted.minus(Const.ExternalFolder.REST)
     def hasRested(known: ExternalFile) = known.foundAt.map(Util.instantOf).forall(!_.isAfter(restedBy))
     val landed = files.same.filterNot((file, _) => flying.contains(file.relPath))
     val toRetry = landed.filter(_._2.state == ExternalFileState.Retry)
@@ -140,9 +152,10 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
 
     val isBack = files.same.filter(_._2.goneAt.isDefined).map(_._1.relPath).toSet
     // An original that is another file now may be so because another volume is there: it keeps the one its asset was made on
-    val onOtherVolume =
-      (files.same.filterNot((_, known) => known.isOriginal && known.state == ExternalFileState.Changed) :::
-        files.changed.filterNot(_._2.isOriginal)).filter((file, known) => known.volume != file.volume)
+    // (`ExternalFileDao.changed` decides of one found changed)
+    val onOtherVolume = files.same
+      .filterNot((_, known) => known.isOriginal && known.state == ExternalFileState.Changed)
+      .filter((file, known) => known.volume != file.volume)
 
     val goneNow = gone.toList.flatMap(remembered.get).filter(_.goneAt.isEmpty)
     val goneBefore = remembered.values.filter(file => file.goneAt.isDefined && gone.contains(file.relPath))
@@ -155,14 +168,13 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
 
     fileDao.addAll(fresh, now)
     fileDao.changed(id, changed, now)
-    fileDao.cameBack(id, isBack, now): Unit
+    fileDao.foundAgain(id, isBack, onOtherVolume.map((file, _) => file.relPath -> file.volume).toMap, now): Unit
     fileDao.wentAway(id, gone, now): Unit
     fileDao.maybeSeen(id, maybeSeen, now): Unit
     val closedNow = ClosedDirectory.foundBy(walked.closed, closed, now.toLocalDateTime)
     if closedNow.toSet != closedBefore.toSet then dao.setClosedDirectories(id, closedNow)
-    onOtherVolume.groupMap(_._1.volume)(_._1.relPath).foreach((volume, relPaths) => fileDao.setVolume(id, relPaths.toSet, volume))
-    availability.store(read.externalFolder, read.name, problem = None)
-    note(read, noteOn(walked, remembered.values.filter(_.isOriginal)))
+    val note = noted(read, locked, noteOn(walked, remembered.values.filter(_.isOriginal)))
+    dao.scanned(id, now, availability.afterScan(locked, read.name, problem = None), note): Unit
 
     val due = (toRetry ::: rested).map(_._1).sortBy(_.relPath)
     val areAllThere = remembered.values.forall(_.goneAt.isEmpty) && gone.isEmpty
@@ -240,14 +252,17 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
         R.ORIGINALS_COVERED).toList
     Option(problems.mkString("; ")).filter(_.nonEmpty)
 
-  // Stores and logs what a scan went past in a directory that it could otherwise read, once per change, in the caller's
-  // transaction. No status reason: the External folder is available
-  private def note(read: FolderRead, note: Option[String]): Unit =
-    if read.externalFolder.scanNote != note && dao.setScanNote(read.id, note) > 0 then
+  // What a scan went past in a directory that it could otherwise read, for the scan to write with the rest of the row, which it
+  // has locked (`locked`): a change is logged once it is committed. No status reason: the External folder is available
+  private def noted(read: FolderRead, locked: ExternalFolder, note: Option[String]): Option[String] =
+    if locked.scanNote != note then
       val one = s"${read.named} at ${read.externalFolder.path}"
-      note match
-        case Some(text) => logger.warn(s"$one is not scanned whole: ${Util.printable(text, text.length * 6)}")
-        case None => logger.info(s"$one is scanned whole again")
+      txManager.afterCommit {
+        note match
+          case Some(text) => logger.warn(s"$one is not scanned whole: ${Util.printable(text, text.length * 6)}")
+          case None => logger.info(s"$one is scanned whole again")
+      }
+    note
 
   /**
    * Remembers the checksum that the file was read to have, and of an asset's original that changed whether it is the picture of

@@ -303,7 +303,7 @@ import altitude.core.util.Util
     val search = new NarrowedSearch(inTrash = true)
     search.addDuplicate()
     val counted = search.matches
-    testApp.txManager.withTransaction(testApp.DAO.asset.clearRecycledAt(Set(counted.head)))
+    testApp.txManager.withTransaction(update("UPDATE asset SET recycled_at = NULL WHERE id = ?", counted.head))
 
     val confirmed = library.countPurge(search.query)
     confirmed.count shouldBe 3

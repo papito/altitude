@@ -1,6 +1,8 @@
 /**
- * What the Add folder dialog's form drops of a press made on its "Add multiple" link, which changes the form under the
- * pointer (`altitude/static/js/alpine/components/add-folder-dialog.js`). Run by `make test-js`.
+ * What the Add folder dialog's form does with a press made on its "Add multiple" link, which changes the form under the
+ * pointer (`altitude/static/js/alpine/components/add-folder-dialog.js`): the later presses of a double click leave the focus
+ * in the field that took it. The click that follows submits nothing, by the rule of every dialog (`js/common/stray-press.js`).
+ * Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -23,12 +25,10 @@ function cancels(handler, properties) {
     return isCancelled
 }
 
-test("The later clicks of a double click on the Add folders button are cancelled, and no other", () => {
-    const { dropLaterClick } = addFolderDialog()
+test("The later presses of a double click on the Add folders button leave the focus where it is, and no other press", () => {
+    const { keepFieldFocus } = addFolderDialog()
 
-    assert.equal(cancels(dropLaterClick, { detail: 1 }), false)
-    assert.equal(cancels(dropLaterClick, { detail: 2 }), true)
-    assert.equal(cancels(dropLaterClick, { detail: 3 }), true)
-    // The browser presses the button for Return in a field, and for a key on the button: a click that counts none
-    assert.equal(cancels(dropLaterClick, { detail: 0 }), false)
+    assert.equal(cancels(keepFieldFocus, { detail: 1 }), false)
+    assert.equal(cancels(keepFieldFocus, { detail: 2 }), true)
+    assert.equal(cancels(keepFieldFocus, { detail: 3 }), true)
 })

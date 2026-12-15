@@ -73,10 +73,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.setRecycled(assetIds, recycledAt): Unit
     }
 
-  /** Clears the recycle stamp of assets a move took out of the trash (`AssetDao.clearRecycledAt`) */
-  def clearRecycledAt(assetIds: Set[String]): Unit =
+  /** Into the folder and out of the trash, without a recycle stamp (`AssetDao.moveTo`); how many rows changed */
+  def moveTo(assetIds: Set[String], folderId: String): Int =
     txManager.withTransaction {
-      dao.clearRecycledAt(assetIds): Unit
+      dao.moveTo(assetIds, folderId)
     }
 
   /** Which of these contents a live asset holds (`asset_01` allows one each), read in one statement whatever their number */
@@ -96,15 +96,18 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       renamed(assetId, newFilename)
     }
 
-  /** The asset under the name, as [[rename]] gives it one, and as the file of an External asset has it once it is renamed */
-  private[service] def renamed(assetId: String, newFilename: String): Asset =
+  /**
+   * The asset under the name, as [[rename]] gives it one, and as the file of an External asset has it once it is renamed, then in
+   * the folder `folderId` if one is given, as where that file was moved to: the row is written once, with both
+   */
+  private[service] def renamed(assetId: String, newFilename: String, folderId: Option[String] = None): Asset =
     txManager.withTransaction {
       val asset: Asset = getById(assetId)
       logger.debug(s"Renaming asset [$assetId] from [${asset.fileName}] to [$newFilename]")
 
       // The DAO writes the name's sort key with it
-      updateById(assetId, Map(FieldConst.Asset.FILENAME -> newFilename))
-      val renamed = asset.copy(fileName = newFilename)
+      updateById(assetId, Map(FieldConst.Asset.FILENAME -> newFilename) ++ folderId.map(FieldConst.Asset.FOLDER_ID -> _))
+      val renamed = asset.copy(fileName = newFilename, folderId = folderId.getOrElse(asset.folderId))
 
       // The Search document holds the words of the file name
       app.service.search.reindexAsset(renamed)

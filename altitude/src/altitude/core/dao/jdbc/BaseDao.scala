@@ -50,6 +50,10 @@ import altitude.core.util.SortKey
 object BaseDao:
   final def genId: String = UUID.randomUUID.toString
 
+  /** That the table has no row of the ID, or none in the context repository, which is answered as the same */
+  final def notFound(tableName: String, id: String): NotFoundException =
+    NotFoundException(s"Cannot find record in '$tableName' with ID [$id]")
+
   /** The rows a streaming read kept, and how many it scanned, so a caller reading up to a limit can tell it reached the limit */
   final case class Collected[T](kept: List[T], scanned: Int)
 

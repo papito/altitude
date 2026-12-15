@@ -158,10 +158,19 @@ class SearchService(val app: Altitude):
   /**
    * The folders to search in offered for the typed text, each by its path, in folder-tree order: those a search finds one of the
    * `counted` assets in, whether the folder holds it or one below it does. A Triaged folder holds no sorted asset, by the
-   * invariant, so it is offered only where triaged ones are counted.
+   * invariant, so it is offered only where triaged ones are counted. Only the folders that may be offered are asked whether they
+   * hold one, as many at a time as are offered (`SearchDao.foldersHolding`), so an option costs the same however many assets
+   * the Library has.
    */
   def folderOptions(typed: String, counted: CountedAssets): List[NamedPath] =
-    foldersOffered(typed)(holding(_, counted))
+    foldersOffered(typed)(folders => if counted == CountedAssets.Sorted then folders.filterNot(_.isTriaged) else folders)(
+      holding(_, _, counted))
+
+  /** Of `some` of the `folders`, those in which a search finds one of the `counted` assets, in their order */
+  private def holding(folders: Seq[SearchName], some: Seq[SearchName], counted: CountedAssets): Seq[SearchName] =
+    val reached = reachedBy(folders)
+    val holders = searchDao.foldersHolding(some.map(folder => folder.id -> reached(folder.id)), counted)
+    some.filter(folder => holders.contains(folder.id))
 
   /**
    * The folders offered for the typed text as the destination of an import, each by its path, in folder-tree order: every one,
@@ -169,29 +178,27 @@ class SearchService(val app: Altitude):
    * (`FolderService.requireDestination`)
    */
   def destinationOptions(typed: String): List[NamedPath] =
-    foldersOffered(typed)(_.filterNot(folder => folder.isTriaged || folder.isExternal))
+    foldersOffered(typed)(_.filterNot(folder => folder.isTriaged || folder.isExternal))((_, some) => some)
 
-  /** Of the folders `among` leaves, never the root or a recycled one, those offered for the typed text, each by its path */
-  private def foldersOffered(typed: String)(among: Seq[SearchName] => Seq[SearchName]): List[NamedPath] =
+  /**
+   * Of the folders `among` leaves, never the root or a recycled one, those offered for the typed text, each by its path, that
+   * `holding` keeps of the folders it is given in order, with every folder
+   */
+  private def foldersOffered(typed: String)(among: Seq[SearchName] => Seq[SearchName])(
+      holding: (Seq[SearchName], Seq[SearchName]) => Seq[SearchName]): List[NamedPath] =
     txManager.asReadOnly {
       val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
       // Over every folder: the path of one offered can go through folders that are not
       val path = folderPaths(folders)
-      offered(among(folders), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
+      offered(among(folders), typed)(folder => path(folder.id))(holding(folders, _))
+        .map(folder => NamedPath(folder.id, path(folder.id)))
     }
 
-  /** Those of the folders that hold one of the `counted` assets, themselves or in a folder below them */
-  private def holding(folders: Seq[SearchName], counted: CountedAssets): Seq[SearchName] =
-    val parents = folders.flatMap(folder => folder.parentId.map(folder.id -> _)).toMap
-
-    /** With the folder and every one above it, up to the root, which is no name, or to one found already with those above it */
-    @tailrec def withAncestors(found: Set[String], id: String): Set[String] =
-      parents.get(id) match
-        case Some(parentId) if !found.contains(id) => withAncestors(found + id, parentId)
-        case _ => found
-
-    val holders = searchDao.countByFolder(counted).keys.foldLeft(Set.empty[String])(withAncestors)
-    folders.filter(folder => holders.contains(folder.id))
+  /** The folders that a search of a folder reaches, by its ID: itself and every folder below it */
+  private def reachedBy(folders: Seq[SearchName]): String => Set[String] =
+    val children = folders.groupMap(_.parentId)(_.id)
+    def reached(id: String): Set[String] = children.getOrElse(Some(id), Nil).foldLeft(Set(id))(_ ++ reached(_))
+    reached
 
   /**
    * The Locations offered for the typed text, by their own names, each with its Category's name before its own: those a search
@@ -202,11 +209,11 @@ class SearchService(val app: Altitude):
     txManager.asReadOnly {
       val names = searchDao.searchNames(Set(SearchSource.Location, SearchSource.Category))
       val categories = names(SearchSource.Category).map(category => category.id -> category.name).toMap
-      // The map's read of the Locations that hold a match: each has a pin, so the whole map has them all
-      val view = new SearchQuery(params = SearchQuery.viewOf(counted))
-      val holders = searchDao.mapLocations(view, BoundingBox.WORLD).map(_.id).toSet
-      val locations = names(SearchSource.Location).filter(location => holders.contains(location.id))
-      offered(locations, typed)(location => List(location.name)).map(
+      // Only those that may be offered are asked whether they hold one, as for folders
+      def holding(some: Seq[SearchName]) =
+        val holders = searchDao.locationsHolding(some.map(_.id), counted)
+        some.filter(location => holders.contains(location.id))
+      offered(names(SearchSource.Location), typed)(location => List(location.name))(holding).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
 
@@ -220,7 +227,7 @@ class SearchService(val app: Altitude):
         app.service.person.getListedSearchable(counted).map(listed => listed.person.persistedId -> listed).toMap
       // A searchable Person is named
       val names = listed.values.toSeq.map(listed => SearchName(listed.person.persistedId, listed.person.name.get))
-      offered(names, typed)(person => List(person.name)).map(person => listed(person.id))
+      offered(names, typed)(person => List(person.name))().map(person => listed(person.id))
     }
 
   /**
@@ -251,12 +258,15 @@ class SearchService(val app: Altitude):
     }
 
   /**
-   * The first `Const.Search.MAX_FILTER_OPTIONS` names that have the typed text, ordered by `sortKey` segment by segment, compared
-   * in natural order (`SortKey`). The text is matched as a Search text matches a name ([[SearchTerm.isIn]]): every group must be
-   * in the name, an excluded term must not, and text with no usable term is in every name. The first are picked without sorting
-   * the rest ([[firstOf]]), so a Library's whole folder tree, which an empty text matches, costs one pass.
+   * The first `Const.Search.MAX_FILTER_OPTIONS` names that have the typed text and that `holding` keeps, ordered by `sortKey`
+   * segment by segment, compared in natural order (`SortKey`). The text is matched as a Search text matches a name
+   * ([[SearchTerm.isIn]]): every group must be in the name, an excluded term must not, and text with no usable term is in every
+   * name. The first are picked without sorting the rest ([[firstOf]]), so a Library's whole folder tree, which an empty text
+   * matches, costs one pass. `holding` is given the names that may be offered, as many at a time as are offered, in order: the
+   * first, and then, where it kept fewer, the next until there are enough or no more.
    */
-  private def offered(names: Seq[SearchName], typed: String)(sortKey: SearchName => List[String]): List[SearchName] =
+  private def offered(names: Seq[SearchName], typed: String)(sortKey: SearchName => List[String])(
+      holding: Seq[SearchName] => Seq[SearchName] = identity): List[SearchName] =
     val started = System.currentTimeMillis
     val matching = SearchText.parse(typed).fold(names) {
       expression =>
@@ -271,7 +281,18 @@ class SearchService(val app: Altitude):
     val keyed =
       matching.map(name => sortKey(name).map(segment => segmentKeys.getOrElseUpdate(segment, SortKey.of(segment))) -> name)
     val byKey = Ordering.by[(List[SortKey], SearchName), List[SortKey]](_._1)(using Ordering.Implicits.seqOrdering)
-    val options = firstOf(keyed, Const.Search.MAX_FILTER_OPTIONS)(using byKey).map(_._2)
+    val shown = Const.Search.MAX_FILTER_OPTIONS
+    val first = firstOf(keyed, shown)(using byKey).map(_._2)
+    val kept = holding(first)
+    val options =
+      if kept.size == first.size || keyed.size <= shown then kept.toList
+      else
+        // By what is not among the first, not by place: of names that compare equal, `firstOf` may have taken any
+        val firstOnes = first.toSet
+        val more = keyed.sorted(using byKey).iterator.map(_._2).filterNot(firstOnes.contains).grouped(shown)
+        val found = mutable.ListBuffer.from(kept)
+        while found.size < shown && more.hasNext do found ++= holding(more.next())
+        found.take(shown).toList
     logger.trace(
       s"Advanced search options: ${options.size} offered of ${matching.size} matching among ${names.size} names, " +
         s"in ${System.currentTimeMillis - started}ms")

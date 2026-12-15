@@ -78,17 +78,15 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
 
   /**
-   * The files at the paths are there again, as they were, and found so from `at` on: meanwhile another volume may have been at
-   * their place, so they say nothing of the files that were found there then. An original that a Removal hold held is an asset's
-   * as before.
+   * Files a scan found as they are remembered, at `at`, each written once. Those at the paths of `back` are there again, as they
+   * were, and found so from `at` on: meanwhile another volume may have been at their place, so they say nothing of the files that
+   * were found there then. An original that a Removal hold held is an asset's as before. Each of `volumes` is on the volume given
+   * ([[ExternalFile.volume]]) now. How many rows changed.
    */
-  def cameBack(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
+  def foundAgain(externalFolderId: String, back: Set[String], volumes: Map[String, Option[String]], at: OffsetDateTime): Int
 
   /** No file counts as gone any more, as they were looked for in another directory, but for those that a Removal hold holds */
   def lookAgain(externalFolderId: String): Int
-
-  /** The files at the paths are on that volume ([[ExternalFile.volume]]) */
-  def setVolume(externalFolderId: String, relPaths: Set[String], volume: Option[String]): Int
 
   /**
    * Records the checksum of a file that has been read, only while it is remembered with that size and modified time, as

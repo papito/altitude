@@ -154,8 +154,6 @@ export const Const = {
         // On a folder tree node or a Location list node of a Triaged folder or a Triaged Location, Categories included:
         // its list's stylesheet colors the row's icon with Triage's accent
         isTriaged: "data-is-triaged",
-        // On a folder tree node of every folder of an External folder: it is neither dragged nor dropped on
-        isExternal: "data-is-external",
         // On the name in the row of an External folder's top folder: what it is doing, in the words its stylesheet writes after
         // the name ("on hold"); absent while it is available
         externalState: "data-external-state",
@@ -428,6 +426,9 @@ export const Const = {
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
+        // The search parameter whose ID a search's 404 found nothing by, a folder that is no longer in the Library
+        // (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
+        notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
         // count, the TODO rows. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on it
         // for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)

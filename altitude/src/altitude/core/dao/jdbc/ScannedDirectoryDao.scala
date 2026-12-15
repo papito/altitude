@@ -96,17 +96,18 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
     updateByBySql(sql, List(reason.orNull, id, repositoryId, path, nativeBool(false), reason.orNull))
 
-  // The path as the scan read it: what was walked is not the directory an edit moved to meanwhile
-  override def scanned(id: String, at: OffsetDateTime, path: String): Int =
+  override def scanned(id: String, at: OffsetDateTime, statusReason: Option[String]): Int = scannedWith(id, at, statusReason)
+
+  /** [[scanned]], with the other columns of the table that the scan writes, each with its value */
+  protected def scannedWith(id: String, at: OffsetDateTime, statusReason: Option[String], own: (String, Any)*): Int =
     val sql = s"""
       UPDATE $tableName
-         SET ${C.LAST_SCAN_AT} = ?
+         SET ${(C.LAST_SCAN_AT :: C.STATUS_REASON :: own.map(_._1).toList).map(column => s"$column = ?").mkString(", ")}
        WHERE ${FieldConst.ID} = ?
          AND ${FieldConst.REPO_ID} = ?
-         AND ${C.PATH} = ?
     """
 
-    updateByBySql(sql, List(nativeUtcTimestamp(at), id, repositoryId, path))
+    updateByBySql(sql, List(nativeUtcTimestamp(at), statusReason.orNull) ::: own.map(_._2).toList ::: List(id, repositoryId))
 
   // Across Libraries, by the account, when it is deactivated or demoted
   override def pauseOwnedBy(accountId: String, reason: String): Int =

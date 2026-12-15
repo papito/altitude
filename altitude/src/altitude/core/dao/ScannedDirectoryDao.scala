@@ -42,7 +42,7 @@ trait ScannedDirectoryDao[Directory] extends AdminOwnedDao:
   def setStatusReason(id: String, path: String, reason: Option[String]): Int
 
   /**
-   * Records a scan at `at`, which found the directory available at `path`, only while that is still its path; how many rows
-   * changed
+   * Records a scan at `at`, and the status reason it leaves the directory with, in one write of its row, which the scan has
+   * locked ([[lock]]) and so read as it is; how many rows changed
    */
-  def scanned(id: String, at: OffsetDateTime, path: String): Int
+  def scanned(id: String, at: OffsetDateTime, statusReason: Option[String]): Int

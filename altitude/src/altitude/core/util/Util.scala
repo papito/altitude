@@ -103,6 +103,12 @@ object Util:
   /** A count with its thousands grouped, "1,234", in `Locale.ROOT`: the server's locale never changes what a page shows */
   def count(n: Long): String = String.format(Locale.ROOT, "%,d", n)
 
+  /** A count with what it counts, "1 asset", "1,234 assets": the noun with an "s" for any count but one */
+  def counted(n: Long, one: String): String = counted(n, one, s"${one}s")
+
+  /** The same with its own plural, which may go on with the verb: "1 named person is", "3 named people are" */
+  def counted(n: Long, one: String, several: String): String = if n == 1 then s"1 $one" else s"${count(n)} $several"
+
   private val dayAndMonthFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
   /** A calendar day without its year, "12 Mar" */

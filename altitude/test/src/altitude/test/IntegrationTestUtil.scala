@@ -6,6 +6,11 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.FileSystemException
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.TimeZone
@@ -15,6 +20,7 @@ import org.apache.commons.io.FileUtils
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.imgcodecs.Imgcodecs
+import org.scalatest.Assertions
 
 import scala.annotation.tailrec
 import scala.util.Failure
@@ -43,13 +49,29 @@ object IntegrationTestUtil {
 
   /**
    * Deletes what is in the directory. A purge that the test before only queued may still be deleting files of it, and one that
-   * goes while the directory is read fails the read, so it starts over with what is left. Not for ever: a file that cannot be
-   * deleted fails the test.
+   * goes while the directory is read fails the read, so it starts over with what is left, a moment later: on Windows a file that
+   * a reader still has open cannot be deleted until it is closed. Not for ever: a file that cannot be deleted in about a second
+   * fails the test.
    */
   @tailrec def emptyDirectory(directory: File, attempts: Int = 20): Unit =
     Try(FileUtils.cleanDirectory(directory)) match {
-      case Failure(_: IOException) if attempts > 1 => emptyDirectory(directory, attempts - 1)
+      case Failure(_: IOException) if attempts > 1 =>
+        Thread.sleep(50)
+        emptyDirectory(directory, attempts - 1)
       case emptied => emptied.get
+    }
+
+  /**
+   * A symbolic link at `link` to `target`, or the test is cancelled where the system makes none: on Windows without the privilege
+   * or Developer Mode, or on a file system that has no links. A link that is there already, or no folder for it, fails the test
+   * as any other mistake of its own.
+   */
+  def symbolicLink(link: Path, target: Path): Path =
+    try Files.createSymbolicLink(link, target)
+    catch {
+      case e @ (_: FileAlreadyExistsException | _: NoSuchFileException) => throw e
+      case e @ (_: UnsupportedOperationException | _: FileSystemException) =>
+        Assertions.cancel(s"No symbolic link can be made here: $e")
     }
 
   /** A file system resource as an import asset; the pipeline stages a copy, so the resource is never touched */

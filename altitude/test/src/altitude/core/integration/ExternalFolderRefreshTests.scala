@@ -685,6 +685,8 @@ import altitude.core.util.Sha256
 
     Files.setPosixFilePermissions(previews, PosixFilePermissions.fromString("r-xr-xr-x"))
     try {
+      // Root writes whatever the permissions say
+      assume(!Files.isWritable(previews))
       intercept[StorageException](library.completeRefresh(element))
       for (_ <- 1 to C.MAX_ATTEMPTS + 1) scanAndSettle(archive)
       memory(archive)("portrait.png") shouldBe (State.Changed, 0)
@@ -982,10 +984,12 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * The scan between asks for no render where it has not found the file as it was. Of one that is there it cannot tell that the
-     * server may not read it, so it asks, and the Edit goes on waiting.
+     * server may not read it, so it asks, and the Edit goes on waiting. That case needs POSIX permissions and a server that is
+     * not root (`unreadableFiles`), and is left out elsewhere.
      */
     val renders = testApp.service.editRender
-    for (kind <- List("the drive is away", "the file is away", "the file may not be read")) withClue(s"$kind: ") {
+    val kinds = List("the drive is away", "the file is away") ++ Option.when(unreadableFiles)("the file may not be read")
+    for (kind <- kinds) withClue(s"$kind: ") {
       // A content of its own each time, as the Library has one asset of each
       val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("affleck", scale = 0.2), kind))
       val asset = assetAt(archive, "photo.png")
@@ -1041,9 +1045,10 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * No line that is logged of it all has the line break. The failures are logged, with the names escaped.
+     * No line that is logged of it all has the line break. The failures are logged, with the names escaped. It needs a file the
+     * server may not read: POSIX permissions and a server that is not root (`unreadableFiles`).
      */
-    assume(posixPermissions)
+    assume(unreadableFiles)
     val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
     val forged = "a\n12:00:00 ERROR forged"
     val paths = (1 to 5).map(n => s"$forged/$n $forged.png")

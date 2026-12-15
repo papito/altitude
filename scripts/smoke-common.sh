@@ -256,15 +256,16 @@ import_faces_and_video() {
     say "   a Describe search finds $described images"
 }
 
-# import_by_file_event <directory> <command...>: adds an External folder on the empty directory, as the server has its path, runs
-# the command, which is to put a photo there, and waits until the photo is an asset. Nothing asks for a scan and the next round is
-# minutes away, so the system's file events are what starts one: they are FSEvents on macOS, through JNA's native library, and
-# inotify on Linux.
+# import_by_file_event <directory> <command...>: adds an External folder on the empty directory, as the server has its path,
+# runs the command, which is to put a photo there, and waits until the photo is an asset. Nothing asks for a scan and the next
+# round is minutes away, so the system's file events are what starts one: they are FSEvents on macOS, through JNA's native
+# library, inotify on Linux, and on Windows those the JDK's watch service has of the system (ReadDirectoryChangesW).
 import_by_file_event() {
     local directory="$1" status waited=0 tree
     shift
-    status="$(request "$work/body" --dump-header "$work/headers" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-        --data "{\"name\":\"Events\",\"path\":\"$directory\"}" "$url/htmx/external-folders/r/$repo/add")"
+    status="$(request "$work/body" --dump-header "$work/headers" -H "Authorization: Bearer $token" \
+        -H 'Content-Type: application/json' --data "{\"name\":\"Events\",\"path\":\"$directory\"}" \
+        "$url/htmx/external-folders/r/$repo/add")"
     if [ "$status" != 200 ] || ! grep -q -i '^app-success-detail:' "$work/headers"; then
         fail "adding an External folder" "status $status: $(head -c 300 "$work/body")"
     fi
@@ -282,7 +283,8 @@ import_by_file_event() {
     while :; do
         tree="$(request "$work/body" -H "Authorization: Bearer $token" "$url/api/folder/r/$repo/tree")"
         if [ "$tree" = 200 ] && grep -q '"name":"Events","numOfChildren":0,"numOfAssets":1,' "$work/body"; then break; fi
-        [ "$waited" -lt 60 ] || fail "a file event starts a scan" "60 seconds after a photo came, the External folder has no asset"
+        [ "$waited" -lt 60 ] || fail "a file event starts a scan" \
+            "60 seconds after a photo came, the External folder has no asset"
         sleep 1
         waited=$((waited + 1))
     done

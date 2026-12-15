@@ -182,7 +182,7 @@ object Const:
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
-    val PATH_OVERLAPS_DATA = "the path overlaps the app's data directory"
+    val PATH_OVERLAPS_DATA = "the path overlaps a directory where the app keeps its own files"
     val PATH_HOLDS_DATA = "the path holds a directory of the app's own data: %s"
     // The directories a scan could not read and went past: the one, or how many and the first
     val DIRECTORY_UNREADABLE = "a directory could not be read, the rest is scanned: %s"
@@ -197,9 +197,11 @@ object Const:
     val NAME_READS_AS_ANOTHER = "a file's name reads as another file's and is skipped, the rest is scanned: %s"
     val NAMES_READ_AS_OTHERS = "%d files' names read as other files' and are skipped, the rest is scanned; the first: %s"
 
-    // A scan reads a file only when an earlier scan, at least this many seconds before, saw the same size and modified time.
-    // A shorter rest would take a file a slow copy is still writing.
+    // A scan reads a file only when an earlier scan, at least this long before, saw the same size and modified time. A shorter
+    // rest would take a file a slow copy is still writing. Far shorter than the scan interval, so two scheduled scans always span
+    // it, and manual scans in quick succession cannot shorten it
     val REST_SECONDS = 5
+    val REST: java.time.Duration = java.time.Duration.ofSeconds(REST_SECONDS)
     // How many times in all a file whose import fails is read before it is parked
     val MAX_ATTEMPTS = 3
     // Why a file of one that could not be read failed
@@ -418,7 +420,7 @@ object Const:
       val SERVER_PATH_MISSING = "There is no such directory on the server"
       val SERVER_PATH_NOT_DIRECTORY = "This is not a directory"
       val SERVER_PATH_UNREADABLE = "The server cannot read this directory"
-      val SERVER_PATH_OVERLAPS_DATA = "This path overlaps the app's data directory"
+      val SERVER_PATH_OVERLAPS_DATA = "This path overlaps a directory where the app keeps its own files"
       // Follows what such a path overlaps when that is of another Library
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       // A Watch folder's alone, when it deletes imported files
@@ -442,6 +444,9 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
+      // A search in a folder that is not in the Library, as one deleted for good since the page listed it: the page then searches
+      // without it (`SearchResultsController`)
+      val FOLDER_GONE = "This folder is no longer in the Library"
       // The TODO rows read on demand, which refresh cells after a change rather than answer a search
       val TODOS_TIMED_OUT = "Reading the TODO rows took too long"
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"

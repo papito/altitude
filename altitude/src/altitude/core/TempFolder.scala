@@ -30,9 +30,12 @@ object TempFolder:
   private val TMPDIR = "java.io.tmpdir"
 
   /** Empties the JVM's temp folder when the `altitude.tmpdir.own` property says it is the server's own; else nothing */
-  def prepare(): Unit =
-    val own = sys.props.get(OWN).exists(_.equalsIgnoreCase("true"))
-    sys.props.get(TMPDIR).filter(_.nonEmpty).foreach(dir => prepare(Path.of(dir).toAbsolutePath, own))
+  def prepare(): Unit = ownFolder.foreach(prepare(_, own = true))
+
+  /** The JVM's temp folder when the `altitude.tmpdir.own` property says it is the server's own, which a start empties */
+  def ownFolder: Option[Path] =
+    if !sys.props.get(OWN).exists(_.equalsIgnoreCase("true")) then None
+    else sys.props.get(TMPDIR).filter(_.nonEmpty).map(Path.of(_).toAbsolutePath)
 
   /**
    * With `own`, makes `dir` when it is not there, removes everything in it, and leaves it writable by any user, so a container

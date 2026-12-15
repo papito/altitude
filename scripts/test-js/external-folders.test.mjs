@@ -1,6 +1,7 @@
 /**
  * What the page does once an External folder was changed (`js/listeners/external-folders.js`): it says what was done, reads the tree
- * again, and where assets left the Library searches again, without a folder that went with them. The listener is the page's, on a
+ * again, and where assets left the Library searches again, without a folder that went with them. And how the tree's reads keep
+ * following it (`js/common/folder-tree.js`), also where one fails. The listener is the page's, on a
  * stand-in for its body; the stores are Alpine's own, and htmx notes what it is asked. Run by `make test-js`.
  */
 import { afterEach, beforeEach, test } from "node:test"
@@ -13,10 +14,14 @@ let done = []
 let reads = 0
 /** The folders the server lists, those of External folders among them */
 let folders = []
-/** The reads that wait for the test to let them go on, in the order asked, where it `holds` them, and whether the session has ended */
+/**
+ * The reads that wait for the test to let them go on, in the order asked, where it `holds` them, whether the session has ended, and
+ * whether the server fails the reads asked from now on
+ */
 let held = []
 let holds = false
 let isLoggedOut = false
+let fails = false
 /** Where the window was sent */
 let sentTo = []
 /** What the page does of a failed request (`js/http/client.js`) */
@@ -32,7 +37,16 @@ standInForBrowser({
             reads++
             // As the folders are when it is asked, like the server's one statement
             const children = folders
+            const isFailed = fails
             if (holds) await new Promise((resolve) => held.push(resolve))
+            if (isFailed) {
+                return onFailure(
+                    Object.assign(new Error("500"), {
+                        config,
+                        response: { status: 500 },
+                    }),
+                )
+            }
             if (isLoggedOut) {
                 return onFailure(
                     Object.assign(new Error("401"), {
@@ -63,7 +77,9 @@ const js = "../../altitude/static/js/"
 const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
 const { Const } = await import(`${js}constants.js`)
 const { context } = await import(`${js}context.js`)
-const { refreshFolderCounts } = await import(`${js}common/folder-tree.js`)
+const { refreshFolderCounts, reloadFolderTree } = await import(
+    `${js}common/folder-tree.js`
+)
 const { createSelectedAssetsStore } = await import(
     `${js}search-results/selection.js`
 )
@@ -126,6 +142,7 @@ beforeEach(() => {
     held = []
     holds = false
     isLoggedOut = false
+    fails = false
     sentTo = []
 })
 
@@ -134,6 +151,7 @@ afterEach(async () => {
     folders = []
     holds = false
     isLoggedOut = false
+    fails = false
     await readInExplorer()
 })
 
@@ -253,4 +271,54 @@ test("A read that nobody asked for leaves the page where it is once the session 
     // What somebody does next leads to the login, and back to where they were
     await refreshFolderCounts("library")
     assert.deepEqual(sentTo, ["/login?redirect=%2Fr%2Flibrary%3Fview%3Dtriage"])
+})
+
+test("A read that somebody asked for and that failed, after it overtook one that nobody asked for, leaves the tree followed", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] })
+    const available = {
+        ...external("archive"),
+        externalFolderStatus: "available",
+    }
+    await view("archive", available)
+    const soon = async (ms) => {
+        t.mock.timers.tick(ms)
+        await new Promise(setImmediate)
+    }
+    // As `goOn`, on the clock of the test
+    const letGo = async () => {
+        held.shift()()
+        await new Promise(setImmediate)
+    }
+    const asked = {
+        // A reload, as of the explorer's folders tab, and a count refresh, as after a drop
+        reload: () => reloadFolderTree("library"),
+        counts: () => refreshFolderCounts("library"),
+    }
+
+    for (const [name, read] of Object.entries(asked)) {
+        // It is followed from here on, by the clock of the test
+        folders = [available]
+        await readInExplorer()
+        reads = 0
+
+        // The read that nobody asked for is out when the one that somebody asked for is sent, and fails
+        holds = true
+        await soon(60_000)
+        fails = true
+        document.getElementById = (id) =>
+            id === "rootFolderList" ? new StandInElement() : null
+        const failed = read()
+        assert.equal(reads, 2, name)
+        holds = false
+        fails = false
+        await letGo()
+        await letGo()
+        await failed
+        document.getElementById = () => null
+
+        // The one that nobody asked for was overtaken: the tree is read again all the same
+        reads = 0
+        await soon(60_000)
+        assert.equal(reads, 1, name)
+    }
 })

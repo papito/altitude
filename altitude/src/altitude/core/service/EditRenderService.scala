@@ -5,7 +5,6 @@ import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.Cancellable
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.stream.scaladsl.Flow
-import org.apache.pekko.stream.scaladsl.Source
 import org.opencv.core.Mat
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -201,17 +200,19 @@ class EditRenderService(app: Altitude):
 
   /**
    * Queues, in every repository, the Edits whose edit version is not rendered (the server stopped first, or the render failed),
-   * one after another under the queue's backpressure, with no account since no request queued them
+   * one after another under the queue's backpressure, with no account since no request queued them. The first that the queue
+   * refuses ends it, as the server is stopping then (`QueuedPipeline.offerAll`).
    */
   def requeuePendingRenders(): Unit =
-    given ExecutionContext = system.executionContext
     app.service.library.forEachRepository {
       repository =>
         val pending = txManager.asReadOnly(dao.pendingRenders())
         if pending.nonEmpty then
           logger.info(s"Queueing ${pending.size} Edits to render. Repo: ${repository.name}")
           val context = PipelineContext(repository, account = None)
-          Source(pending).mapAsync(1)(offer(_, context)).run(): Unit
+          queue.offerAll(
+            pending.map((_, context)),
+            left = s"their Edits are not rendered until the next start. Repo: ${repository.name}")
     }
 
   /** Takes no more renders, drops the queued ones and waits up to the shutdown timeout for those under way */

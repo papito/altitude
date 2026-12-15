@@ -114,5 +114,4 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
    * that comes before any row (**Lock order** in `altitude/AGENTS.md`). As the owner
    */
   def failUnread(file: Found, reason: String): Unit =
-    val importFile = app.service.imports.addFile(importOfScan.persistedId, file.relPath, file.sizeBytes)
-    app.service.imports.settle(importFile.persistedId, ImportOutcome.Failed, reason = Some(reason))
+    app.service.imports.addFailed(importOfScan.persistedId, file.relPath, file.sizeBytes, reason): Unit

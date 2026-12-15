@@ -337,17 +337,16 @@ test("Every row of an External folder has the eye on its glyph, slashed while th
                 status === "unavailable",
                 status,
             )
-            assert.equal(
-                elementOf(`folder-${folderId}`).dataset.isExternal,
-                "true",
-            )
         }
         assert.equal(iconOf("root").classList.contains("external-icon"), false)
+        assert.equal(wordsOf("root")[1], "")
     }
 
     await render({ trips: 2, lisbon: 1 })
-    assert.equal(iconOf("trips").classList.contains("external-icon"), false)
-    assert.equal(elementOf("folder-trips").dataset.isExternal, undefined)
+    for (const folderId of ["trips", "lisbon"]) {
+        assert.equal(iconOf(folderId).classList.contains("external-icon"), false)
+        assert.deepEqual(wordsOf(folderId), [undefined, ""])
+    }
 })
 
 test("The top row alone says what the External folder is doing, each state in words of its own, and its name stays the name", async () => {

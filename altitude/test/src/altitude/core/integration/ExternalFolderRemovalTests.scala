@@ -731,7 +731,7 @@ import altitude.core.util.Sha256
     val link = directory("links").resolve("drive")
     def leadTo(target: Path): Unit = {
       Files.deleteIfExists(link)
-      Files.createSymbolicLink(link, target): Unit
+      symbolicLink(link, target): Unit
     }
     leadTo(drive)
     val archive = external(link)

@@ -1,5 +1,6 @@
 package altitude.core.unit
 
+import altitude.test.IntegrationTestUtil.symbolicLink
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.Files
@@ -110,7 +111,7 @@ import altitude.core.util.DaemonThreads
           try { file(dir, tooLong, bytes = 23); true }
           catch { case _: IOException => false }
         file(root, "beside/linked.png", bytes = 24)
-        Files.createSymbolicLink(dir.resolve("Link.png"), root.resolve("beside/linked.png"))
+        symbolicLink(dir.resolve("Link.png"), root.resolve("beside/linked.png"))
 
         val listing = listed(dir)
 
@@ -238,7 +239,7 @@ import altitude.core.util.DaemonThreads
         file(dir, "b.png", bytes = 21)
         file(dir, "Trips/c.png", bytes = 22)
         file(dir, "volume/stray.txt", bytes = 23)
-        Files.createSymbolicLink(dir.resolve("link"), dir.resolve("Trips"))
+        symbolicLink(dir.resolve("link"), dir.resolve("Trips"))
         val List(a, b, c, stray) =
           List("a.png" -> 20, "b.png" -> 21, "Trips/c.png" -> 22, "volume/stray.txt" -> 23).map(remembered(_, _)): @unchecked
         val gone = (1 to 9).toList.map(n => remembered(s"gone-$n.png", 30 + n))
@@ -296,7 +297,7 @@ import altitude.core.util.DaemonThreads
           val dir = root.resolve(s"shown-$isEachTime")
           for (n <- 1 to 4) file(dir, s"0-$n.png", bytes = 20 + n)
           val beyond = List("first", "second").map(name => file(root, s"$isEachTime-$name/$name.png", bytes = 30).getParent)
-          val link = Files.createSymbolicLink(root.resolve(s"link-$isEachTime"), beyond.head)
+          val link = symbolicLink(root.resolve(s"link-$isEachTime"), beyond.head)
           var (walks, isMet) = (0, false)
 
           def once(entry: Path)(change: => Unit): Unit =
@@ -312,7 +313,7 @@ import altitude.core.util.DaemonThreads
           }
           def leadElsewhere(entry: Path): Unit = once(entry) {
             Files.delete(link)
-            Files.createSymbolicLink(link, beyond(walks % 2)): Unit
+            symbolicLink(link, beyond(walks % 2)): Unit
           }
 
           val listing = Listing.of(dir, looking = renameOthers)

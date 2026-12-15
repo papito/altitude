@@ -160,6 +160,21 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId))
 
+  // An Import still taking files is not closing, so nothing else changes
+  override def addSettled(importId: String, outcome: ImportOutcome): Int =
+    require(outcome != ImportOutcome.Pending, "A file settled has an outcome other than pending")
+    val counter = outcome.dbValue
+
+    val sql = s"""
+      UPDATE $tableName
+         SET $counter = $counter + 1
+       WHERE ${FieldConst.ID} = ?
+         AND ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Import.IS_COMPLETE} = ?
+    """
+
+    updateByBySql(sql, List(importId, repositoryId, nativeBool(false)))
+
   // An Import closed already keeps the moment it closed at
   override def markComplete(importId: String): Int =
     val sql = s"""

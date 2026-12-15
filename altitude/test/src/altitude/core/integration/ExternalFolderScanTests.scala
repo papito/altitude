@@ -35,6 +35,7 @@ import altitude.core.models.Import
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Settings
+import altitude.core.models.User
 import altitude.core.models.WatchFolderSpec
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.service.ExternalFolderService
@@ -397,7 +398,7 @@ import altitude.core.util.Sha256
       def tagged(dir: Path, comment: String) =
         written(dir, "tram.png", IntegrationTestUtil.pngWithTextChunk(picture, "Comment", comment))
       val elsewhere = tagged(second, "elsewhere")
-      val link = Files.createSymbolicLink(directory("links").resolve("archive"), first)
+      val link = symbolicLink(directory("links").resolve("archive"), first)
       val archive = external(link, name = s"Archive $isRewritten")
       scanAndSettle(archive)
       if (isRewritten) {
@@ -411,7 +412,7 @@ import altitude.core.util.Sha256
       val service = new ExternalFolderService(testApp) {
         override def describe(externalFolder: ExternalFolder, file: Found): AssetWithData = {
           Files.delete(link)
-          Files.createSymbolicLink(link, second)
+          symbolicLink(link, second)
           super.describe(externalFolder, file)
         }
       }
@@ -670,7 +671,7 @@ import altitude.core.util.Sha256
       Files.write(dir.resolve("emptied.txt"), Array.emptyByteArray)
       for (name <- List("link.txt", "Linked")) {
         Files.move(dir.resolve(name), elsewhere.resolve(name))
-        Files.createSymbolicLink(dir.resolve(name), elsewhere.resolve(name))
+        symbolicLink(dir.resolve(name), elsewhere.resolve(name))
       }
       Files.move(dir.resolve("Café.txt"), dir.resolve("Caf\uFFFD.txt"))
     }
@@ -801,7 +802,7 @@ import altitude.core.util.Sha256
     val link = directory("links").resolve("link")
     def leadTo(dir: Path): Unit = {
       Files.deleteIfExists(link)
-      Files.createSymbolicLink(link, dir): Unit
+      symbolicLink(link, dir): Unit
     }
     leadTo(drive)
     val archive = external(link)
@@ -970,7 +971,7 @@ import altitude.core.util.Sha256
     val real = directory()
     image(real, "a.png")
     val link = directory("links").resolve("archive")
-    Files.createSymbolicLink(link, real)
+    symbolicLink(link, real)
     val archive = external(link)
     scanTwice(archive) shouldBe ScanResult.Scanned(1)
     val remembered = memory(archive)
@@ -983,7 +984,7 @@ import altitude.core.util.Sha256
 
     def leadTo(target: Path): Unit = {
       Files.delete(link)
-      Files.createSymbolicLink(link, target): Unit
+      symbolicLink(link, target): Unit
     }
     for (
       (target, reason) <- List(
@@ -1132,6 +1133,105 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe empty
   }
 
+  /** Locks the row of what the External folder remembers of the file at the path, for a holder of `workWhileHolding` */
+  private def lockedFile(externalFolder: ExternalFolder, relPath: String): Unit =
+    query(
+      "SELECT id FROM external_file WHERE external_folder_id = ? AND rel_path = ? FOR UPDATE",
+      externalFolder.persistedId,
+      relPath) should have size 1
+
+  test("A scan that finds originals rewritten or back and the removal of its External folder at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two External folders, each with four images that are assets. In the first one image is rewritten. The
+     * second remembers its files as on a volume mounted at "usb" (`noteVolume`), and one image, which its last scan found gone,
+     * is back, on the volume the walk finds. For each, a third transaction holds what the External folder remembers of that
+     * image while a scan waits to write it; then the External folder is removed, which locks its assets and waits for its row;
+     * then the image's row is let go (`workWhileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the scan ends, and the removal removes the four assets and the External folder.
+     *
+     * Edge cases:
+     *
+     * The scan writes what it remembers of each file once, so it share-locks no asset that the removal holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    def removedWhileHeld(archive: ExternalFolder, relPath: String): Unit = {
+      val (_, failures) = workWhileHolding(lockedFile(archive, relPath))(externalFolders.scan(archive.persistedId))(
+        () => externalFolders.remove(archive.persistedId) shouldBe 4)
+      failures shouldBe List(None)
+      externalFolders.all().map(_.id) should not contain archive.id
+    }
+
+    val rewritten = directory()
+    val first = withImages(rewritten, numbered(1 to 4))
+    image(rewritten, "2.png", size = 77)
+    removedWhileHeld(first, "2.png")
+
+    val back = directory()
+    val second = withImages(back, numbered(1 to 4, in = "usb/"))
+    val away = directory("away").resolve("2.png")
+    Files.move(back.resolve("usb/2.png"), away)
+    scanAndSettle(second)
+    testContext.externalMemory(second).find(_.relPath == "usb/2.png").flatMap(_.goneAt) should not be empty
+    testContext.noteVolume(second, "usb")
+    Files.move(away, back.resolve("usb/2.png"))
+    removedWhileHeld(second, "usb/2.png")
+  }
+
+  test("A scan that finds its directory back or notes a file and the deactivation of its owner at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two Admins of their own, each with an External folder of four images that are assets, one of them rewritten
+     * since. The last scan of the first found its directory missing, and it is back. In the second, another image is now an
+     * empty file, which the next scan notes. For each, a third transaction holds what the External folder remembers of the
+     * rewritten image while a scan waits to write it; then the suite's Admin deactivates the owner, which waits for the External
+     * folder's row; then the image's row is let go (`workWhileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the owner is deactivated, and the External folder is paused with the deactivation's reason.
+     *
+     * Edge cases:
+     *
+     * The scan writes the External folder's row once, with its status reason and its note, so it share-locks no account that the
+     * deactivation holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    def deactivatedWhileHeld(owner: User, archive: ExternalFolder): Unit = {
+      val (_, failures) = workWhileHolding(lockedFile(archive, "2.png"))(externalFolders.scan(archive.persistedId))(
+        () => testApp.service.user.deactivate(admin.persistedId, owner.persistedId))
+      failures shouldBe List(None)
+      (stored(archive).isPaused, stored(archive).statusReason) shouldBe (true, Some(C.OWNER_DEACTIVATED))
+      testApp.service.user.getById(owner.persistedId).isActive shouldBe false
+    }
+    def ownedBy(owner: User, dir: Path): ExternalFolder =
+      RequestContext.account.withValue(Some(owner))(withImages(dir, numbered(1 to 4)))
+
+    val (missing, noted) = (testContext.persistAdmin(), testContext.persistAdmin())
+    val dir = directory()
+    val first = ownedBy(missing, dir)
+    val away = tempRoot.resolve(s"away-${java.util.UUID.randomUUID}")
+    Files.move(dir, away)
+    scan(first) shouldBe a[ScanResult.Blocked]
+    stored(first).statusReason should not be empty
+    Files.move(away, dir)
+    image(dir, "2.png", size = 77)
+    deactivatedWhileHeld(missing, first)
+
+    val other = directory()
+    val second = ownedBy(noted, other)
+    Files.write(other.resolve("3.png"), Array.emptyByteArray)
+    image(other, "2.png", size = 77)
+    deactivatedWhileHeld(noted, second)
+  }
+
   test("A scan that finds the old directory unavailable says nothing of the one an edit has moved the External folder to") {
 
     /**
@@ -1147,10 +1247,10 @@ import altitude.core.util.Sha256
      */
     val watched = directory("watched")
     testApp.service.watchFolder.add(WatchFolderSpec("Phone sync", watched.toString)): Unit
-    val link = Files.createSymbolicLink(directory("links").resolve("link"), directory())
+    val link = symbolicLink(directory("links").resolve("link"), directory())
     val archive = external(link)
     Files.delete(link)
-    Files.createSymbolicLink(link, watched)
+    symbolicLink(link, watched)
     val moved = directory("moved")
     val repository = testContext.repository
 
@@ -1259,7 +1359,7 @@ import altitude.core.util.Sha256
     image(dir, "@eaDir/thumb.png")
     image(outside, "target.png")
     for ((name, target) <- List("file.png" -> "target.png", "Linked" -> "", "dangling.png" -> "nothing.png"))
-      Files.createSymbolicLink(dir.resolve(name), outside.resolve(target))
+      symbolicLink(dir.resolve(name), outside.resolve(target))
     val before = aged(dir)
     val beforeOutside = contentsOf(outside)
     val archive = external(dir)

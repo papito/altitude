@@ -14,7 +14,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.io.FileUtils
-import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
@@ -664,7 +663,7 @@ import altitude.core.util.Util
     val stranger = image(outside, "stranger.png")
     val real = directory()
     val tramFile = image(real, "Trips/tram.png")
-    val link = Files.createSymbolicLink(directory("links").resolve("archive"), real)
+    val link = symbolicLink(directory("links").resolve("archive"), real)
     val archive = external(link)
     val tram = imported(archive, "Trips/tram.png")
     val kept = testContext.persistAsset(user = Some(admin))
@@ -684,9 +683,9 @@ import altitude.core.util.Util
     }
     without(tramFile)(())
     without(tramFile)(Files.createDirectory(tramFile))
-    without(tramFile)(Files.createSymbolicLink(tramFile, stranger))
-    without(tramFile)(Files.createSymbolicLink(tramFile, outside.resolve("aside")))
-    without(tramFile.getParent)(Files.createSymbolicLink(tramFile.getParent, outside.resolve("aside")))
+    without(tramFile)(symbolicLink(tramFile, stranger))
+    without(tramFile)(symbolicLink(tramFile, outside.resolve("aside")))
+    without(tramFile.getParent)(symbolicLink(tramFile.getParent, outside.resolve("aside")))
     without(real)(())
 
     def remembered(relPath: String): Unit = testApp.txManager.withTransaction {
@@ -761,16 +760,12 @@ import altitude.core.util.Util
     }
 
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
-    without(tramFile)(Files.createSymbolicLink(tramFile, stranger))
+    without(tramFile)(symbolicLink(tramFile, stranger))
     opened shouldBe None
-    without(tramFile.getParent)(Files.createSymbolicLink(tramFile.getParent, outside))
+    without(tramFile.getParent)(symbolicLink(tramFile.getParent, outside))
     opened should not be empty
     without(tramFile)(())
-    if (posixPermissions) {
-      Files.setPosixFilePermissions(tramFile, PosixFilePermissions.fromString("---------"))
-      if (!Files.isReadable(tramFile)) assets.openOriginal(tram) shouldBe None
-      Files.setPosixFilePermissions(tramFile, PosixFilePermissions.fromString("rw-r--r--"))
-    }
+    if (unreadableFiles) withPermissions("---------", tramFile)(assets.openOriginal(tram) shouldBe None)
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
   }
 
@@ -809,7 +804,7 @@ import altitude.core.util.Util
     externalFolders.hasOriginal(tram) shouldBe false
     Files.move(unmounted, dir)
     externalFolders.hasOriginal(tram) shouldBe true
-    if (posixPermissions) withPermissions("---------", tramFile)(externalFolders.hasOriginal(tram) shouldBe false)
+    if (unreadableFiles) withPermissions("---------", tramFile)(externalFolders.hasOriginal(tram) shouldBe false)
     contentsOf(dir) shouldBe before
 
     val aside = directory("aside").resolve("tram.png")

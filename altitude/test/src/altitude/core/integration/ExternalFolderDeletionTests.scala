@@ -647,7 +647,7 @@ import altitude.core.util.Sha256
         Files.copy(dir.resolve("1.png"), dir.resolve("copy.png"))
         textFile(dir, "Trips/notes.txt")
         written(dir, "Trips/empty.png", Array.emptyByteArray)
-        Files.createSymbolicLink(dir.resolve("link.png"), dir.resolve("1.png"))
+        symbolicLink(dir.resolve("link.png"), dir.resolve("1.png"))
       }(())
       assume(!isLocked || !Files.isWritable(dir))
       originalsOf(archive) should have size 13

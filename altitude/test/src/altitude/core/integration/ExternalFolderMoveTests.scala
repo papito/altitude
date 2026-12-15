@@ -13,6 +13,7 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
 import altitude.core.Api
+import altitude.core.Const
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
@@ -384,6 +385,46 @@ import altitude.core.util.Sha256
     scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
     recorded(archive).map(_._1) should not contain "Trips/a.png"
     assetAt(archive, "new.png").id should not be asset.id
+  }
+
+  test("A scan that moves and renames an asset and a rename of the account that owns it at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an External folder with "a/1.png" and "b/2.png", both assets of the suite's Admin, and "a/1.png" moved to
+     * "b/3.png" since. A third transaction holds the folder that mirrors "b" while a scan waits to move the asset into it; then
+     * another Admin renames the suite's Admin, which rewrites the importer records of their assets and waits for the one the scan
+     * holds; then the folder is let go (`workWhileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the asset is in the folder of "b" under its new name, and its importer record has the account's new name.
+     *
+     * Edge cases:
+     *
+     * The scan writes the asset's row once, its folder and its name together, so it share-locks no account that the rename holds
+     * (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val dir = directory()
+    image(dir, "a/1.png")
+    image(dir, "b/2.png", size = 50)
+    val archive = external(dir)
+    scanTwice(archive) shouldBe ScanResult.Scanned(2)
+    val (asset, beside) = (assetAt(archive, "a/1.png"), assetAt(archive, "b/2.png"))
+    move(dir, "a/1.png", "b/3.png")
+    val users = testApp.service.user
+    val actor = testContext.persistAdmin()
+    val renamed = admin.copy(name = s"Renamed ${altitude.core.util.Util.randomStr(6)}")
+    val opened = users.openForEdit(admin.persistedId).state
+
+    val (_, failures) = workWhileHolding(query("SELECT id FROM folder WHERE id = ? FOR UPDATE", beside.folderId): Unit)(
+      externalFolders.scan(archive.persistedId))(() => users.update(actor.persistedId, renamed, Map.empty, opened): Unit)
+
+    failures shouldBe List(None)
+    val moved = assets.getById(asset.persistedId)
+    (moved.folderId, moved.fileName, moved.originalOwner.name) shouldBe (beside.folderId, "3.png", renamed.name)
   }
 
   test("A renamed tree that a stop cut off is read on where it was, and no file of it twice") {

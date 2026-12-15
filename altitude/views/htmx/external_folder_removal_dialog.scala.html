@@ -11,8 +11,8 @@
 @(overview: ExternalFolderOverview, detail: HoldInDetail)
 
 @hold = @{ detail.hold }
-@assets = @{ if (hold.assets == 1) "1 asset" else s"${Util.count(hold.assets)} assets" }
-@files = @{ if (hold.otherFiles == 1) "1 file" else s"${Util.count(hold.otherFiles)} files" }
+@assets = @{ Util.counted(hold.assets, "asset") }
+@files = @{ Util.counted(hold.otherFiles, "file") }
 @withoutThat = @{ if (detail.goneWork.isNone) "" else ", without any of that" }
 @title = @{ if (hold.assets > 0) s"Remove $assets" else s"Forget $files" }
 

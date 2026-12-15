@@ -76,7 +76,9 @@ _Avoid_: Entry, Item, Line.
 A directory on the server that the app scans for new files and imports into one
 Library, including files that arrived while the app was not running. It is not
 a folder of the Library, and it may delete the files it has imported and those
-the Library already has. An Admin sets it up, and owns the assets it imports.
+the Library already has, but never one whose content only an External asset
+holds, which may be the last copy. An Admin sets it up, and owns the assets it
+imports.
 _Avoid_: Hot folder, Inbox, Drop folder, Monitored folder.
 
 **External folder**:
@@ -114,13 +116,14 @@ _Avoid_: Offline, Missing, Disconnected, Orphaned.
 
 **Removal hold**:
 What an External folder is on when a scan finds more of its files gone than it
-may remove unasked within 24 hours: more than half of its assets, or as many as
-the removal limit, a Setting. So it is when the files gone may be on a drive
-that is away, when another drive is in the place of that, when as many files are
-other pictures now, or when it cannot be told for a day whether a file is gone.
-After an Admin has led it to another directory, one such file is enough, until
-that directory has proved to be the right one. Their assets stay as they are
-until an Admin has decided or the files are back.
+may remove unasked within 24 hours: more than half of the files it remembers or
+of its assets, or as many files as the removal limit, a Setting. Every file it
+remembers counts, an asset's or not. So it is when the files gone may be on a
+drive that is away, when another drive is in the place of that, when as many
+files are other pictures now, or when it cannot be told for a day whether a file
+is gone. After an Admin has led it to another directory, one such file is
+enough, until that directory has proved to be the right one. Their assets stay
+as they are until an Admin has decided or the files are back.
 _Avoid_: Pending removal, Needs review, Quarantine.
 
 **Location**:

@@ -8,6 +8,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.RequestContext
 import altitude.core.models.AssetWork
 import altitude.core.models.ExternalFileCounts
+import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderStatus
@@ -27,7 +28,8 @@ import altitude.core.models.WatchProblem
       reasons: List[HoldReason] = Nil,
       gone: Int = 0,
       changed: Int = 0,
-      problem: Option[WatchProblem] = None): String = RequestContext.repository.withValue(Some(library)) {
+      problem: Option[WatchProblem] = None,
+      files: ExternalFileCounts = ExternalFileCounts(Map.empty)): String = RequestContext.repository.withValue(Some(library)) {
     val none = AssetWork(0, 0, 0, 0, 0)
     val hold = RemovalHold(assets = gone, otherFiles = 0, changed, copies = 0, firstGone = Nil, firstChanged = Nil, bound = "")
     plain(
@@ -38,7 +40,7 @@ import altitude.core.models.WatchProblem
             name = "Archive",
             status = if (reasons.isEmpty) ExternalFolderStatus.Available else ExternalFolderStatus.OnHold,
             owner = "Ada",
-            files = ExternalFileCounts(Map.empty),
+            files = files,
             unreadable = Nil,
             hold = Option.when(reasons.nonEmpty)(HoldInDetail(hold, reasons, limit = 50, goneWork = none, changedWork = none)),
             watchProblem = problem
@@ -120,5 +122,35 @@ import altitude.core.models.WatchProblem
     )
     words.keySet shouldBe WatchProblem.values.toSet
     for ((problem, text) <- words) withClue(s"$problem: ")(dialog(problem = Some(problem)) should include(text))
+  }
+
+  test("Of the files that are gone the dialog promises nothing that the next scans may not do") {
+
+    /**
+     * Setup:
+     *
+     * The dialog of an External folder that remembers 1 file that is gone, then 3, on no Removal hold, and of one that has 3 on
+     * hold.
+     *
+     * Assertions:
+     *
+     * Off a hold it counts them as gone and says that the next scans decide what becomes of them, in words that fit one file and
+     * several. On a hold it says that they are on hold.
+     *
+     * Edge cases:
+     *
+     * Off a hold it says neither that an asset is removed nor that the files go on hold: some of them may be no asset's, and the
+     * next scans may hold them all.
+     */
+    def counted(gone: Int) = ExternalFileCounts(Map(ExternalFileState.Indexed -> 5, ExternalFileState.Gone -> gone))
+
+    dialog(files = counted(1)) should include("1 gone: the next scans decide what becomes of it")
+    dialog(files = counted(3)) should include("3 gone: the next scans decide what becomes of them")
+    for (gone <- List(1, 3)) withClue(s"$gone gone: ") {
+      val words = dialog(files = counted(gone))
+      (words should not).include("removed")
+      (words should not).include("on hold")
+    }
+    dialog(List(HoldReason.Unknown), gone = 3, files = counted(3)) should include("3 gone, on hold")
   }
 }

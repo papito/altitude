@@ -20,7 +20,7 @@
     <p>It has no assets, so nothing leaves the Library.</p>
     } else {
     <p>
-        Remove @if(work.assets == 1) {its <strong>1 asset</strong>} else {its <strong>@Util.count(work.assets) assets</strong>} from the Library permanently, not into the Trash.
+        Remove its <strong>@Util.counted(work.assets, "asset")</strong> from the Library permanently, not into the Trash.
         @includes.html.asset_work(work)
     </p>
     }

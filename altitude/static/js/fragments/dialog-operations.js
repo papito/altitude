@@ -3,8 +3,9 @@
  * while its dialog is still in the DOM, and settled at `htmx:after:request` even when the dialog has
  * since closed or been replaced: the success event always fires, its declared detail merged with the
  * server's `App-Success-Detail` header, but only the still active initiating dialog is closed or has
- * its form replaced by the response, which a refusal does and a success that has more to say. While it is out the fragment is `aria-busy`, which shows the general
- * modal's spinner after a second (`core.css`).
+ * its form replaced by the response, which a refusal does and a success that has more to say. While
+ * it is out the fragment is `aria-busy`, which shows the general modal's spinner after a second
+ * (`core.css`).
  */
 import { Const } from "../constants.js"
 import {

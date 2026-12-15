@@ -3466,7 +3466,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The options' limit is on what is offered, and their statements do not grow with the folders and Locations") {
+  test("The options' limit is on what is offered, and they ask whether names hold an asset as many at a time as they offer") {
 
     /**
      * Setup:
@@ -3481,7 +3481,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * Each reads the names and the counts in one statement apiece, and a destination's the names alone.
+     * Each reads the names in one statement, and asks whether those it may offer hold an asset in one statement for as many as
+     * it offers: two here, as the first that many hold none. A destination's read the names alone.
      */
     val limit = Const.Search.MAX_FILTER_OPTIONS
     for (number <- 1 to limit) {
@@ -3499,10 +3500,10 @@ import altitude.core.util.*
     for (typed <- List("", "place")) withClue(s"[$typed]: ") {
       statementsOf(
         options.folderOptions(typed, CountedAssets.Sorted) shouldBe
-          List(NamedPath(folder.persistedId, List("Place Z")))) shouldBe 2
+          List(NamedPath(folder.persistedId, List("Place Z")))) shouldBe 3
       statementsOf(
         options.locationOptions(typed, CountedAssets.Sorted) shouldBe
-          List(NamedPath(location.persistedId, List("Place Z")))) shouldBe 2
+          List(NamedPath(location.persistedId, List("Place Z")))) shouldBe 3
       statementsOf {
         options.destinationOptions(typed).map(_.label) shouldBe (1 to limit).map(number => f"Place $number%03d")
       } shouldBe 1

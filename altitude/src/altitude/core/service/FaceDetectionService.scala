@@ -1,6 +1,7 @@
 package altitude.core.service
 
-import java.io.File
+import com.typesafe.config.Config
+import java.nio.file.Path
 import org.apache.commons.io.FilenameUtils
 import org.apache.commons.io.FileUtils
 import org.bytedeco.javacpp.Loader
@@ -39,6 +40,10 @@ import altitude.core.util.Sha256
 object FaceDetectionService:
 
   val faceDetectionBoxPx = 80
+
+  /** `debug/` under the root, which the service empties as it starts and writes debug images into, where face debug is on */
+  def debugDir(config: Config): Option[Path] =
+    Option.when(config.getBoolean(Const.Conf.FACE_DEBUG_ENABLED))(Path.of(Environment.ROOT_PATH, "debug"))
 
   /** Dimensionality of the ArcFace (w600k_r50) embedding vector. */
   val EMBEDDING_DIMENSIONS = 512
@@ -151,13 +156,13 @@ class FaceDetectionService(app: Altitude):
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val faceDebugEnabled: Boolean = app.config.getBoolean(Const.Conf.FACE_DEBUG_ENABLED)
-
-  private val debugDir: String = FilenameUtils.concat(Environment.ROOT_PATH, "debug")
-  if faceDebugEnabled then
-    FileUtils.forceMkdir(new File(debugDir))
-    FileUtils.cleanDirectory(new File(debugDir))
-    logger.debug(s"Cleared debug directory: $debugDir")
+  private val debugDir: Option[Path] = FaceDetectionService.debugDir(app.config)
+  debugDir.foreach {
+    dir =>
+      FileUtils.forceMkdir(dir.toFile)
+      FileUtils.cleanDirectory(dir.toFile)
+      logger.debug(s"Cleared debug directory: $dir")
+  }
 
   // Model files, in place before any service is built (`Altitude.models`); OpenCV reads them by their path
   private val YUNET_MODEL_PATH = app.models.path(ModelFile.YuNet).toString
@@ -309,10 +314,9 @@ class FaceDetectionService(app: Altitude):
         FaceEntry(face, faceImages, res, faceImage, alignedFaceImage)
     }
 
-    if faceDebugEnabled && fileName.isDefined then
-      val baseName = FilenameUtils.getBaseName(fileName.get)
+    for dir <- debugDir; name <- fileName do
       val debugData = entries.map(e => (e.face, e.detectionRow, e.rawCrop, e.alignedColor))
-      FaceDetectionService.dumpDebugArtifacts(imageMat, debugData, baseName, debugDir)
+      FaceDetectionService.dumpDebugArtifacts(imageMat, debugData, FilenameUtils.getBaseName(name), dir.toString)
 
     entries.foreach {
       e =>

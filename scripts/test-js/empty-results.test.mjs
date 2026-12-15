@@ -160,3 +160,35 @@ test("While a search is out none is run, and the next tree runs it if it found n
     await read({ library: 3 })
     assert.equal(searches().length, 1)
 })
+
+test("While a menu of the results is open, or the focus is on something that a search replaces, the search waits for the next tree", async () => {
+    show("view=repository")
+    // A control of the results' toolbar, which a search builds again, and the ⚙ View control, which it carries over
+    const groupBtn = { closest: () => null }
+    const viewBtn = { closest: (selector) => selector === "[hx-preserve]" }
+    const groupMenu = { closest: () => null }
+    let openMenus = []
+    elements.content = {
+        classList: { contains: () => false },
+        contains: (el) => [groupBtn, viewBtn, groupMenu].includes(el),
+        querySelectorAll: () => openMenus,
+    }
+
+    // The Group menu is open, with the focus on one of its choices
+    openMenus = [groupMenu]
+    document.activeElement = groupMenu
+    await read({ library: 3 })
+    assert.deepEqual(searches(), [])
+
+    // It has closed, and the focus is back on its button
+    openMenus = []
+    document.activeElement = groupBtn
+    await read({ library: 3 })
+    assert.deepEqual(searches(), [])
+
+    // The focus is on what the search leaves in place: the same count runs it, as it was put off and not tried
+    document.activeElement = viewBtn
+    await read({ library: 3 })
+    assert.equal(searches().length, 1)
+    document.activeElement = null
+})

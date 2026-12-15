@@ -434,8 +434,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
    * platform and the build machine, so an image for two architectures compiles and packages them once.
    *
    * `lib/` is the dependency jars without bytedeco's classifier jars, and with ONNX Runtime's, sqlite-jdbc's and JNA's jars
-   * rewritten without their natives (ONNX Runtime's macOS debug symbols among them). `altitude.jar` is the application's classes and
-   * resources without the sqlite-vector builds. `distNative` puts all of those in a folder. A dependency jar still holding a
+   * rewritten without their natives (ONNX Runtime's macOS debug symbols among them). `altitude.jar` is the application's classes
+   * and resources without the sqlite-vector builds. `distNative` puts all of those in a folder. A dependency jar still holding a
    * native library fails the build: it would be unpacked at runtime, for whatever platform the jar happens to carry.
    */
   def distLib: T[PathRef] = Task {
@@ -497,9 +497,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
    * to the folder, since bytedeco's libraries name each other with no path of their own.
    *
    * The folder holds bytedeco's shared libraries (not its executables, headers or build files), ONNX Runtime's, sqlite-jdbc's,
-   * sqlite-vector's, and JNA's for macOS. It also holds what javacpp adds when it unpacks its jars and then loads through: OpenBLAS under the name
-   * its `openblas_nolapack` preset links against, and each versioned library under its name without the version, which is what
-   * `System.loadLibrary` looks for in `java.library.path`. They are links, or copies in a folder for Windows.
+   * sqlite-vector's, and JNA's for macOS. It also holds what javacpp adds when it unpacks its jars and then loads through:
+   * OpenBLAS under the name its `openblas_nolapack` preset links against, and each versioned library under its name without the
+   * version, which is what `System.loadLibrary` looks for in `java.library.path`. They are links, or copies in a folder for
+   * Windows.
    */
   def distNative: T[PathRef] = Task {
     val target = nativePlatforms.find(_.name == targetPlatform()).get

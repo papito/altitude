@@ -10,7 +10,9 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.ExternalFolderClosedException
+import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
@@ -166,6 +168,49 @@ import altitude.core.util.Sha256
     memory(archive).values.toSet shouldBe Set((State.Indexed, 0))
     stored(archive).isPathUnproven shouldBe false
     losesUnasked(archive, dir, "4.png") shouldBe true
+  }
+
+  test("An Admin's acceptance of what the new directory has changed and the deactivation of its owner at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a second Admin's External folder with twelve images, whose path they edit to a copy of its directory with
+     * another picture in the place of one, which puts it on a Removal hold. A third transaction holds what the External folder
+     * remembers of that file while the suite's Admin accepts the change, which waits on it and holds the External folder; then
+     * the owner is deactivated, which waits for the External folder; then the file is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the hold is over, the path is proven, and the External folder is paused for its owner's deactivation.
+     *
+     * Edge cases:
+     *
+     * The acceptance writes the External folder's row once, so it share-locks no account that the deactivation holds
+     * (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val owner = testContext.persistAdmin()
+    val dir = directory("first")
+    val archive = RequestContext.account.withValue(Some(owner))(withImages(dir, numbered(1 to 12)))
+    val copy = copyOf(dir)
+    image(copy, "3.png", size = 90)
+    RequestContext.account.withValue(Some(owner))(editTo(archive, copy))
+    for (_ <- 1 to 3) scanAndSettle(archive)
+    (statusOf(archive), stored(archive).isPathUnproven) shouldBe (ExternalFolderStatus.OnHold, true)
+    val hold = externalFolders.removalHold(archive.persistedId).get
+
+    whileHolding(
+      query(
+        "SELECT id FROM external_file WHERE external_folder_id = ? AND rel_path = ? FOR UPDATE",
+        archive.persistedId,
+        "3.png") should have size 1)(
+      () => externalFolders.acceptChanges(archive.persistedId, hold.bound),
+      () => testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
+    )
+
+    val now = stored(archive)
+    (now.heldUpTo, now.isPathUnproven, now.isPaused, now.statusReason) shouldBe (None, false, true, Some(C.OWNER_DEACTIVATED))
   }
 
   test("An Admin's decision on what the new directory lacks settles that it is the right one") {
