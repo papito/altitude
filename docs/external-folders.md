@@ -289,12 +289,16 @@ they keep to:
 
 ### What counts as gone
 
-- **A file is gone once a scan misses it `GONE_REST_SECONDS` (90) or more after the first that did.** A program that
-  deletes a file and writes it anew, and a network mount that lists a directory as it was a minute ago, make one scan
-  miss a file that is there.
+- **A file is gone once a scan misses it `GONE_REST_SECONDS` (90) or more after the first that did, with no gap in the
+  scans between them.** A program that deletes a file and writes it anew, and a network mount that lists a directory as
+  it was a minute ago, make one scan miss a file that is there.
 - **The count starts anew** (`maybe_seen_at`) where a scan finds that another file changed or went that may have been
   the missing one until then, or that a directory is open now that may have had it. So a file that was moved, and is
   missed at its new path for a moment, is looked for by two more scans.
+- **It starts anew after a gap too, for every file that is gone**: with the first walk after a start, a resume, or a walk
+  that could not look at the directory (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan
+  missed before a stop is not removed by the first scan after it. Whatever new lets the scans of an External folder go on
+  after they stopped asks `countAnew` too.
 
 ### Hold, wait or remove
 

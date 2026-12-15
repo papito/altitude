@@ -300,7 +300,7 @@ class Losses(
 
   /**
    * What a scan does about the files that are gone. One counts as gone once the scans have missed it for
-   * `Const.ExternalFolder.GONE_REST_SECONDS`.
+   * `Const.ExternalFolder.GONE_REST_SECONDS`, with no gap in them (`ExternalFile.missedSince`).
    *
    * While the External folder is on hold, nothing is removed, and what is gone by now is held as well, until none of the files
    * that are held is gone any more.

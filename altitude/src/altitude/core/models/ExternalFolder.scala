@@ -91,9 +91,10 @@ object ExternalFileState:
  * last scan saw it, and `foundAt` when a scan first found it so; `checksum` is of the file as it was last read, none until it has
  * been. `assetId` is the asset it is the original of.
  *
- * `goneAt` is when a scan first found it gone, none while it is there, and `maybeSeenAt` when one last found that another file
- * changed or went which may have been this one until then ([[missedSince]]). `volume` is the directory that a volume is mounted
- * on which has the file, by its path below the External folder's, none for the directory's own volume.
+ * `goneAt` is when a scan first found it gone, none while it is there, and `maybeSeenAt` when one last found that it may have
+ * been there until then: another file changed or went which may have been this one, a directory that may have had it was opened,
+ * or the scans had a gap before that one ([[missedSince]]). `volume` is the directory that a volume is mounted on which has the
+ * file, by its path below the External folder's, none for the directory's own volume.
  *
  * An asset's original keeps the checksum of the content that its asset was made from, and the volume it had that on. `changedAt`
  * is when a scan first found it other than that, however often it changed since. `newChecksum` is of what one that changed has
@@ -166,7 +167,7 @@ case class ExternalFile(
   /** When the content that the file is remembered with was lost: the file was found changed, or gone */
   def lostAt: Option[LocalDateTime] = changedAt.orElse(goneAt)
 
-  /** From when on the scans have missed the file wherever it may have been, for one that is gone */
+  /** From when on the scans have missed the file wherever it may have been, with no gap in them, for one that is gone */
   def missedSince: Option[LocalDateTime] = goneAt.map(gone => maybeSeenAt.filter(_.isAfter(gone)).getOrElse(gone))
 
   /** Whether a scan has stamped it later than `now`, as it has where the clock was set back since */

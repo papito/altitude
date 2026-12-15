@@ -144,6 +144,63 @@ import altitude.core.util.Sha256
     (anew.id == tram.id, anew.checksum, placeOf(anew).last) shouldBe (false, tram.checksum, "Trips")
   }
 
+  test("A file that one scan missed before a stop, a pause or an outage is gone for the second scan after it, not the first") {
+
+    /**
+     * Setup:
+     *
+     * External folders with four assets and a text file. The file of one asset and the text file are deleted, and a scan misses
+     * both. Then the server is started anew, which a service of the test's own stands for; or the External folder is paused and
+     * resumed; or its directory goes, a scan finds the External folder unavailable, and the directory comes back.
+     *
+     * Assertions:
+     *
+     * Minutes later the first scan after that misses both files and removes nothing: the asset is there, and both files are
+     * remembered. The next scan, 90 seconds after it, removes the asset and forgets both files.
+     *
+     * Edge cases:
+     *
+     * Where nothing came in between, the scan minutes later removes the asset and forgets both files.
+     */
+    for (gap <- List("nothing", "a stop", "a pause", "an outage")) withClue(s"$gap: ") {
+      val dir = directory()
+      for ((path, n) <- numbered(1 to 4).zipWithIndex) image(dir, path, size = 30 + n)
+      textFile(dir, "notes.txt")
+      val archive = external(dir, name = s"Archive, $gap")
+      scanTwice(archive) shouldBe ScanResult.Scanned(5)
+      val asset = assetAt(archive, "1.png")
+      List("1.png", "notes.txt").foreach(path => Files.delete(dir.resolve(path)))
+      scanAndSettle(archive)
+
+      val id = archive.persistedId
+      val service = gap match {
+        case "a stop" => new ExternalFolderService(testApp)
+        case "a pause" =>
+          externalFolders.pause(id)
+          externalFolders.resume(id)
+          externalFolders
+        case "an outage" =>
+          val away = directory("away").resolve("all")
+          Files.move(dir, away)
+          scanAndSettle(archive)
+          statusOf(archive) shouldBe ExternalFolderStatus.Unavailable
+          Files.move(away, dir)
+          externalFolders
+        case _ => externalFolders
+      }
+      // Whether the asset is in the Library, and how many of the two files are remembered
+      def left: (Boolean, Int) =
+        (liveAssets.contains(asset.persistedId), memory(archive).keySet.intersect(Set("1.png", "notes.txt")).size)
+
+      testContext.letExternalFilesRest(Duration.ofMinutes(5))
+      scan(archive, service = service) shouldBe ScanResult.Scanned(0)
+      left shouldBe (if (gap == "nothing") (false, 0) else (true, 2))
+      testContext.letExternalFilesRest(Duration.ofSeconds(C.GONE_REST_SECONDS))
+      scan(archive, service = service) shouldBe ScanResult.Scanned(0)
+      left shouldBe (false, 0)
+    }
+  }
+
   test("A removal that the server stops after is finished by the next start") {
 
     /**
@@ -900,8 +957,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with five assets, of which the file of one is gone, as a first scan found, and a new file. The service
-     * of a server that is about to stop scans it, and is stopped as it reads the new file.
+     * An External folder with five assets, of which the file of one is gone, and a new file, as a first scan by the service of a
+     * server that is about to stop found. That service scans it again, and is stopped as it reads the new file.
      *
      * Assertions:
      *
@@ -910,15 +967,17 @@ import altitude.core.util.Sha256
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
     val asset = assetAt(archive, "1.png")
-    Files.delete(dir.resolve("1.png"))
-    image(dir, "new.png", size = 70)
-    scanAndSettle(archive)
     lazy val stopping: ExternalFolderService = new ExternalFolderService(testApp) {
       override def describe(externalFolder: ExternalFolder, file: Found): altitude.core.models.AssetWithData = {
         stopping.stop()
         super.describe(externalFolder, file)
       }
     }
+    Files.delete(dir.resolve("1.png"))
+    image(dir, "new.png", size = 70)
+    // It reads no file yet. Its next scan is then one with no gap since this, which would remove the asset but for the stop
+    scan(archive, service = stopping) shouldBe ScanResult.Scanned(0)
+    testContext.letExternalFilesRest()
 
     scan(archive, service = stopping)
     // The pipeline tells the app's own service what became of the file

@@ -289,8 +289,9 @@ import altitude.core.util.Sha256
     editTo(archive, copy)
     named("Loft", copy.toString).isPathUnproven shouldBe true
     val before = originalsOf(archive)
+    val restarted = new ExternalFolderService(testApp)
     for (_ <- 1 to 3) {
-      scan(archive, service = new ExternalFolderService(testApp)) shouldBe ScanResult.Scanned(0)
+      scan(archive, service = restarted) shouldBe ScanResult.Scanned(0)
       testContext.letExternalFilesRest()
     }
     (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.OnHold, before)

@@ -189,7 +189,7 @@ container that group's number, under `altitude:`:
 
 | What happens | What Altitude does |
 |---|---|
-| A file is deleted, or moved out of the directory | Its photo leaves the Library for good, edits and albums included, once two scans at least 90 seconds apart have missed the file |
+| A file is deleted, or moved out of the directory | Its photo leaves the Library for good, edits and albums included, once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file |
 | 50 files or more are gone, or more than half | Nothing until an Admin decides: the folder is "on hold" |
 | The drive is away, or the directory is empty or cannot be read | Nothing, however long it lasts |
 | A file is moved, renamed or changed within the directory | The photo stays, with its albums and edits |

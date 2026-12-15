@@ -239,13 +239,15 @@ class ExternalFolderService(val app: Altitude):
    * Resumes a paused External folder. One whose owner is no longer an active Admin (which paused it) passes to the context
    * account, since its assets need an owner. It decides on the External folder as its row lock finds it, after the editor's share
    * lock (**Lock order** in `docs/concurrency.md`): an edit committed meanwhile made its editor, an active Admin, the owner,
-   * which stands.
+   * which stands. The pause was a gap in its scans, after which they count anew for every file that is gone
+   * (`ExternalMemory.countAnew`).
    */
   def resume(id: String): Unit =
     txManager.withTransaction {
       owners.lockEditor()
       owners.takeOver(id, locked(id).accountId)
       dao.setPaused(id, isPaused = false, reason = None): Unit
+      memory.countAnew(id)
       logger.info(s"Resumed External folder [$id]")
     }
 

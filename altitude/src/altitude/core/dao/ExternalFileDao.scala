@@ -72,8 +72,9 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   def wentAway(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
 
   /**
-   * A scan has found at `at` that another file changed or went which may have been each of those at the paths until then, which
-   * are gone ([[ExternalFile.missedSince]]); how many rows changed
+   * A scan has found at `at` that each of the files at the paths, which are gone, may have been there until then: another file
+   * changed or went which may have been it, a directory that may have had it was opened, or the scans had a gap before that one
+   * ([[ExternalFile.missedSince]]). How many rows changed
    */
   def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int
 

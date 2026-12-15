@@ -241,9 +241,10 @@ object Const:
     // Why one is unavailable whose directory has nothing in it though it held files that are assets' originals, as the folder a
     // volume is mounted on is while the volume is away
     val DIRECTORY_EMPTIED = "the directory is empty, though it held files: its volume may not be mounted"
-    // A file is taken for gone once two scans at least this many seconds apart have found it so. A program that saves a file may
-    // delete it first, and a network mount may list a directory as it was for a while after it changed, so that a file which
-    // moved is for that long at neither path. It is as long as a file rests that a Watch folder is to delete, for the same mounts
+    // A file is taken for gone once two scans at least this many seconds apart, with no gap in the scans between them, have found
+    // it so. A program that saves a file may delete it first, and a network mount may list a directory as it was for a while after
+    // it changed, so that a file which moved is for that long at neither path. It is as long as a file rests that a Watch folder
+    // is to delete, for the same mounts
     val GONE_REST_SECONDS = WatchFolder.REST_TO_DELETE_SECONDS
     // For how long a file that is gone may wait for files that could be it and are not read yet, or for a directory that may have
     // it and cannot be read, before an Admin is asked

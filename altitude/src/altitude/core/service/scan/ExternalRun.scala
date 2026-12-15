@@ -31,8 +31,11 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Walked
 import altitude.core.transactions.TransactionManager
 
-/** An External folder as a scan read it, with the name of its top folder and its owner */
-case class FolderRead(externalFolder: ExternalFolder, name: String, owner: User):
+/**
+ * An External folder as a scan read it, with the name of its top folder and its owner, and how many gaps its scans had had by
+ * then (`ExternalMemory.gapsOf`), which its walk is remembered with
+ */
+case class FolderRead(externalFolder: ExternalFolder, name: String, owner: User, gaps: Long):
   def id: String = externalFolder.persistedId
 
   /** What the log calls it */
@@ -179,27 +182,33 @@ class ExternalRuns(
     }
     ExternalRun(app, rounds, describe, read, walked, walkStarted, found, scan, expectedFiles, lookedFor, now)
 
-  /** The External folder as a scan reads it, unless it was removed */
+  /**
+   * The External folder as a scan reads it, unless it was removed. Its gaps are read before anything else, so that one that
+   * begins from then on counts as one after its walk began
+   */
   def readOf(id: String): Option[FolderRead] =
+    val gaps = memory.gapsOf(id)
     txManager.asReadOnly {
       app.DAO.externalFolder.find(id).map {
         externalFolder =>
           FolderRead(
             externalFolder,
             app.service.folder.getById(externalFolder.folderId).name,
-            app.DAO.user.getById(externalFolder.accountId))
+            app.DAO.user.getById(externalFolder.accountId),
+            gaps)
       }
     }
 
   /**
    * The walk of the directory, or why the directory is unavailable: it breaks a rule of its path, the walk met a directory of the
    * app's own in it, it could not be listed to its end, or it has nothing in it at all though files of it are assets' originals.
-   * The last is what the folder a volume is mounted on looks like while the volume is away.
+   * The last is what the folder a volume is mounted on looks like while the volume is away. Where it is unavailable the scans
+   * have a gap, until a walk can look at it again (`ExternalMemory.countAnew`).
    */
   def walk(read: FolderRead): Either[String, Walked] =
     val own = OwnDirectories.of(app)
 
-    problemOf(read.externalFolder, own).toLeft(Path.of(read.externalFolder.path).toRealPath()).flatMap {
+    val walked = problemOf(read.externalFolder, own).toLeft(Path.of(read.externalFolder.path).toRealPath()).flatMap {
       root =>
         val R = Const.ExternalFolder
         val walked = DirectoryWalk.walk(root, own)
@@ -208,3 +217,5 @@ class ExternalRuns(
         else if walked.isEmpty && txManager.asReadOnly(app.DAO.externalFile.hasOriginals(read.id)) then Left(R.DIRECTORY_EMPTIED)
         else Right(walked)
     }
+    if walked.isLeft then memory.countAnew(read.id)
+    walked

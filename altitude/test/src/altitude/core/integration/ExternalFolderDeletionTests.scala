@@ -321,11 +321,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with six images. One was rewritten with other metadata and one deleted, and a new one came, as a first
-     * scan has found, and one was renamed since. The next scan would refresh the asset of the first, remove that of the second,
-     * import the new one and follow the last. The External folder is removed as that scan checks the path, before its walk; as it
-     * reads the rewritten file, the renamed one and the new one; as it hands over the new one; and as it walks the directory
-     * again for the removal. One of its assets is not purged until the scan is over, so that the External folder is still there
-     * for the scan, as a removed one.
+     * scan has found, and one was renamed since. The next scan would refresh the asset of the first, import the new one and
+     * follow the last, and a scan 90 seconds after it remove the asset of the second: the scans are by a service of the test's
+     * own, whose first walk counts anew, as one after a start does. The External folder is removed as the first scan checks the
+     * path, before its walk; as it reads the rewritten file, the renamed one and the new one; as it hands over the new one; and
+     * as the second walks the directory again for the removal. One of its assets is not purged until the scan is over, so that
+     * the External folder is still there for the scan, as a removed one.
      *
      * Assertions:
      *
@@ -356,9 +357,9 @@ import altitude.core.util.Sha256
         val asked = new AtomicInteger(0)
         val places = RealPaths(
           directory => {
-            // Once by the walk of the scan, and once by that before the removal
+            // Once by the walk of each scan, and once by that before the removal, which the second scan makes
             val turn = if (directory == watched) asked.incrementAndGet() else 0
-            if (step == "path" && turn == 1 || step == "walked again" && turn == 2) removeOnce()
+            if (step == "path" && turn == 1 || step == "walked again" && turn == 3) removeOnce()
             Place.of(directory)
           },
           limit = THREAD_WAIT_SECONDS.seconds
@@ -375,7 +376,14 @@ import altitude.core.util.Sha256
         val letGo = keeping(last)
         val lines = LoggedLine.during {
           try {
-            withPipeline(pipelineThat(if (step == "handed over") removeOnce()))(scan(archive, _, service)): Unit
+            withPipeline(pipelineThat(if (step == "handed over") removeOnce())) {
+              pipeline =>
+                if (step == "walked again") {
+                  scan(archive, pipeline, service): Unit
+                  testContext.letExternalFilesRest()
+                }
+                scan(archive, pipeline, service)
+            }: Unit
             isDone.get shouldBe true
             eventually {
               testContext.imports.filter(_.isInProgress) shouldBe empty

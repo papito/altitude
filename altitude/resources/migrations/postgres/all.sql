@@ -720,8 +720,10 @@ CREATE TABLE external_file (
   found_at TIMESTAMP WITH TIME ZONE NOT NULL,
   -- When a scan first found the file gone, which no scan has found since; NULL for one that is there as far as the scans can tell
   gone_at TIMESTAMP WITH TIME ZONE,
-  -- For an original that is gone, when a scan last found another file changed or gone that may have been it until then: it had its
-  -- content, or was not read and had its size. NULL for none. The scans that miss the file count from the later of the two
+  -- For a file that is gone, when a scan last found that it may have been there until then: another file changed or went that may
+  -- have been it (it had its content, or was not read and had its size), a directory that may have had it was opened, or the scans
+  -- had a gap before that one (a start, a resume, a walk that could not look). NULL for none. The scans that miss the file count
+  -- from the later of the two
   maybe_seen_at TIMESTAMP WITH TIME ZONE,
   -- When a scan first found an asset's original to be other than the asset was made from, however often it changed since; NULL
   -- for one that is as it was

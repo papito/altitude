@@ -1,6 +1,7 @@
 package altitude.core.service.scan
 
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -68,6 +69,22 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
   private val dao: ExternalFolderDao = app.DAO.externalFolder
   private val fileDao: ExternalFileDao = app.DAO.externalFile
 
+  // For each External folder, by ID: how many gaps its scans have had while this server runs, and how many it had when the last
+  // walk of it that was remembered began. A start begins with none of either, so its first walk of each comes after a gap
+  private val gaps = ConcurrentHashMap[String, Long]()
+  private val gapsAtLastWalk = ConcurrentHashMap[String, Long]()
+
+  /**
+   * The scans of the External folder have a gap here: they stopped, or could not look at the directory. So they count anew for
+   * every file that is gone, from the first walk after it on ([[written]]), as what they missed before says nothing of the time
+   * the gap lasted, when the file may have been there. A walk that began before the gap and is remembered after it counts anew,
+   * and so does the next.
+   */
+  def countAnew(externalFolderId: String): Unit = gaps.merge(externalFolderId, 1L, _ + _): Unit
+
+  /** How many gaps the scans of the External folder have had so far, as a walk that begins now is to be remembered with */
+  def gapsOf(externalFolderId: String): Long = gaps.getOrDefault(externalFolderId, 0L)
+
   /** All that is remembered of the External folder's files */
   def of(externalFolderId: String): Iterable[ExternalFile] = txManager.asReadOnly(fileDao.memoryOf(externalFolderId).values)
 
@@ -92,8 +109,8 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
    * vouches is gone (`Walked.isGone`, whose paths are `gone`) is stamped with when the first scan found it so, and one that is
    * there again no longer is. Where the walk cannot tell, it stays as it was. Nothing is forgotten here, and no asset is touched.
    * One that went before is stamped too where it may have been another file until now ([[maybeSeenUntilNow]]), or in a directory
-   * that was closed until now, and the directories that the walk could not look into are remembered with since when
-   * ([[ClosedDirectory]]).
+   * that was closed until now, and every one that is gone where the scans had a gap since the last walk that was remembered began
+   * ([[countAnew]]). The directories that the walk could not look into are remembered with since when ([[ClosedDirectory]]).
    *
    * A file is read when it is to be retried, or when it is not read yet and has rested: found as it is at least
    * `Const.ExternalFolder.REST` before `walkStarted`, so the two looks are that far apart however long the walks took. A
@@ -168,7 +185,14 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
     val closed = closedBefore.map(one => one.copy(foundAt = List(one.foundAt, now.toLocalDateTime).min))
     val opened = closed.filterNot(directory => walked.closed.contains(directory.relPath))
     val mayHaveBeenClosedIn = ClosedDirectory.mayHave(opened, goneBefore)
-    val maybeSeen = maybeSeenUntilNow(missing, goneNow ::: before) ++ missing.filter(mayHaveBeenClosedIn).map(_.relPath)
+    // Whether this is the first walk after a gap: a gap began after the last walk that was remembered began, or the server started
+    // since. Then every file that is gone still, whether or not this walk can tell of it, counts as missed from now on
+    val isAfterGap = gapsAtLastWalk.getOrDefault(id, -1L) < gapsOf(id)
+    txManager.afterCommit(gapsAtLastWalk.merge(id, read.gaps, math.max): Unit)
+    def missedAnew = remembered.values.filter(_.goneAt.isDefined).map(_.relPath).toSet -- isBack --
+      files.changed.map(_._1.relPath)
+    val maybeSeen = maybeSeenUntilNow(missing, goneNow ::: before) ++ missing.filter(mayHaveBeenClosedIn).map(_.relPath) ++
+      (if isAfterGap then missedAnew else Set.empty)
 
     fileDao.addAll(fresh, now)
     fileDao.changed(id, changed, now)
