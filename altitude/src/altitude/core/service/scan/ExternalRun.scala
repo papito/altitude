@@ -74,6 +74,15 @@ class ExternalRun(
   /** The contents that originals have now whose assets are not refreshed yet: each comes before a new asset of the content */
   var awaited: Set[String] = Set.empty
 
+  /** The Recoverable assets of the External folder, which a file that the scan reads may be the file of */
+  val recoverable: ExternalReturns.Recoverables = ExternalReturns.Recoverables(app, read.id)
+
+  /** How many of them came back with the files that the scan read ([[ExternalReturns.take]]) */
+  val returned: AtomicInteger = AtomicInteger(0)
+
+  /** With how many files that the scan read, which may be theirs, some of them did not come back and stay as they are */
+  val notReturned: AtomicInteger = AtomicInteger(0)
+
   lazy val foundAt: Map[String, Found] = walked.files.map(file => file.relPath -> file).toMap
 
   /** The folders that mirror the directories which have files */

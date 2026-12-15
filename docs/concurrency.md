@@ -30,7 +30,7 @@ On SQLite the one write connection serializes the writers, and the locking helpe
 |---|---|---|---|
 | 1 | Turns (`BaseDao.advisoryLock`) | `WatchFolderDao.lockPaths`, `AssetDao.lockSequences`, `FolderService.lockTree`, then a name's: `FolderDao.lockName`, `PersonDao.lockName` (`docs/faces.md`) | as listed |
 | 2 | Accounts | an account write: `UserDao.lockActiveAdmins`, then `lockById` (its target) or `lockGrantees`. A write that refers to one: `UserDao.shareLock`, through `UserService.lockImporter`, `shareLock` or `lockActor` (`OwnerRules.lockEditor`) | ID |
-| 3 | Assets | `AssetDao.lockAssets` and `lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockSequenceFrames`), `lockLiveFrames`, `shareLockLive`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished` | ID, in one pass |
+| 3 | Assets | `AssetDao.lockAssets` and `lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockSequenceFrames`), `lockLiveFrames`, `shareLockLive`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished`, `lockRecoverable` | ID, in one pass |
 | 3b | Stat rows | `StatsService.transition` | dimension name |
 | 4 | People, then their Faces (`docs/faces.md`) | `PersonService.lockLive`, `lockAssetPeople` | ID |
 | 5 | Rows that hang off those | the next table | the next table |
@@ -78,6 +78,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Watch folder: removal | its row (`toDelete`), its Imports, then its files with the row |
 | External assets: removal, the External folder's included (`removeExternalAssets`) | `lockTree`, assets, stats, people, memberships, folders, the External folder's row, its files |
 | External assets: move (`placeExternalAssets`) | `lockTree`, assets, folder names, the files |
+| External assets: a return as its file comes back (`ExternalReturns`, `returnExternalAsset`) | `lockTree`, the Recoverable asset, folder names, stats, people, the covers moved off its Faces, share of its albums and Locations, memberships, the External file; once committed, in a transaction of its own, the people whose covers it gives back |
 | External folder: delete of what is left of it (`finishRemovals`) | `lockTree`, its row, its Imports, its folders, then its files with the row |
 | Sweep of spent folders (`FolderService.deleteSpent`) | `lockTree`, closed Imports, folders |
 | Prune of the Import history (`deleteClosedBefore`) | closed Imports, with their files |
@@ -87,12 +88,12 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 - A turn stands for rows that cannot be locked: one that is not there yet, or the folders of a delete, which only marks
   them. So what is given a folder as its destination (an Import as it is opened, a Watch folder's add or edit) takes the
   tree's turn before it reads that folder, and the sweep before it reads which folders are spent.
-- A removal, a move and a refresh of External assets take it before they read what they decide on, so an edit of the
-  path, or the External folder's removal, is done or has not begun.
+- A removal, a move, a return and a refresh of External assets take it before they read what they decide on, so an edit
+  of the path, or the External folder's removal, is done or has not begun.
 - A recycle, a purge and an album or Location add or removal take no turn for assets given by ID, but have the tree's on
   a whole search, as every operation on one does.
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in
-  any order, and after asset rows too, as a restore, a completion and a move of External assets do.
+  any order, and after asset rows too, as a restore, a completion, and a move and a return of External assets do.
 - A write that share-locks an account first waits for a write of that account or is waited for, never both.
 - The active Admins' lock lets a share lock and a foreign key check through (`FOR NO KEY UPDATE`), so an Admin's import
   does not wait for another Admin's write of a third account. The target's `FOR UPDATE` does not.
@@ -142,6 +143,11 @@ The asset before the turn is safe because a holder of a turn never waits on that
   `rewriteImporterRecords`), an Edit save (`lockUnpurged`) and a discard (`lockUnfinished`).
 
 So a new operation that holds a turn must not lock, or wait for, an unfinished asset.
+
+A return of a Recoverable asset is the one writer under a turn that may wait for a row of an import: on PostgreSQL its
+write of the asset back out of the Trash (`AssetDao.setReturned`) waits at `asset_01` for an import's insert of the same
+content that has not committed. The insert takes no turn and waits for nothing that the return holds, so the wait ends
+at its commit, and the return fails then, as the content is taken.
 
 ### A transaction writes a row once
 

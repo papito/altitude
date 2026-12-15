@@ -14,6 +14,7 @@ import javax.imageio.ImageIO
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
 
@@ -33,6 +34,7 @@ import altitude.core.models.DetailPanelData
 import altitude.core.models.DetectedFaces
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.PerceptualHash
+import altitude.core.models.Picture
 import altitude.core.models.SceneModel
 import altitude.core.util.ImageMeasurement
 import altitude.core.util.ImageUtil
@@ -212,21 +214,33 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    * another kind has not, and neither has one that no decoder takes or an asset that was not measured, of which it cannot be
    * told.
    */
-  def hasPictureOf(asset: Asset, dataAsset: AssetWithData): Boolean =
-    try
-      val (width, height, durationMs) = getDimensionsAndDuration(dataAsset)
-      dataAsset.asset.assetType.mediaType == asset.assetType.mediaType &&
-      (width, height, durationMs) == (asset.width, asset.height, asset.durationMs) && {
-        if asset.isStillImage then asset.perceptualHash.contains(perceptualHashOf(dataAsset.bytes))
-        else
-          val preview = genPreviewData(dataAsset.copy(asset = dataAsset.asset.copy(durationMs = durationMs)))
-          java.util.Arrays.equals(preview, getPreview(asset.persistedId).data)
-      }
-    catch
-      case unreadable: IOException => throw unreadable
-      case NonFatal(failure) =>
-        logger.debug(s"It cannot be told whether a file has the picture of $asset: $failure")
-        false
+  def hasPictureOf(asset: Asset, dataAsset: AssetWithData): Boolean = picturesOf(dataAsset, List(Picture.of(asset))).nonEmpty
+
+  /**
+   * Those of the pictures that the file has, each told as [[hasPictureOf]] tells one: the file's header is read once for all of
+   * them, and the file is decoded once at most, for those of its media type, size and length alone. A file that cannot be read is
+   * an `IOException`.
+   */
+  def picturesOf(dataAsset: AssetWithData, among: List[Picture]): List[Picture] =
+    // Each is read once, as the first picture asks for it, and a failure is kept as well, for every picture that asks after it
+    lazy val dimensions = Try(getDimensionsAndDuration(dataAsset))
+    lazy val hash = Try(perceptualHashOf(dataAsset.bytes))
+    lazy val preview = Try(genPreviewData(dataAsset.copy(asset = dataAsset.asset.copy(durationMs = dimensions.get._3))))
+    among.filter {
+      picture =>
+        try
+          val (width, height, durationMs) = dimensions.get
+          dataAsset.asset.assetType.mediaType == picture.mediaType &&
+          (width, height, durationMs) == (picture.width, picture.height, picture.durationMs) && {
+            if picture.isStillImage then picture.perceptualHash.contains(hash.get)
+            else java.util.Arrays.equals(preview.get, getPreview(picture.assetId).data)
+          }
+        catch
+          case unreadable: IOException => throw unreadable
+          case NonFatal(failure) =>
+            logger.debug(s"It cannot be told whether a file has the picture of asset [${picture.assetId}]: $failure")
+            false
+    }
 
   private def perceptualHashOf(bytes: Array[Byte]): PerceptualHash =
     val image = ImageUtil.matFromBytes(bytes)
@@ -403,6 +417,15 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def lockUnfinished(assetId: String): Boolean =
     txManager.withTransaction {
       dao.lockUnfinished(assetId)
+    }
+
+  /**
+   * The asset of the ID, read whole, while it is a Recoverable asset, its row locked for the caller's transaction
+   * (`AssetDao.lockRecoverable`); none where it is none: purged, come back already, or never one. For its return alone.
+   */
+  def lockRecoverable(assetId: String): Option[Asset] =
+    txManager.withTransaction {
+      Option.when(dao.lockRecoverable(assetId))(dao.getIncludingRecoverable(assetId))
     }
 
   def shareLockLive(assetIds: Set[String]): Unit =

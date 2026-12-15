@@ -414,6 +414,46 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       dao.keepMovedCovers(coversMovedOff(assetIds))
     }
 
+  /**
+   * Takes the covers that were moved off the Faces of the asset as it became a Recoverable asset ([[moveCoversOffRecoverable]])
+   * out of what is kept, as it comes back, for [[restoreCovers]] to give back once that has committed. Here, a later move off one
+   * of those Faces would find its row still there. In the caller's transaction, which holds the people of the asset's Faces
+   * ([[lockAssetPeople]]) as a move off holds them.
+   */
+  def takeMovedCovers(assetId: String): List[PersonDao.MovedCover] =
+    txManager.withTransaction {
+      dao.takeMovedCovers(assetId)
+    }
+
+  /**
+   * Gives each Person back the cover that was moved off a Face of a Recoverable asset that has come back: where they still have
+   * the cover they were given, or none, and the Face is still theirs on an asset not marked for purging, as [[setFaceAsCover]]
+   * takes one. A cover that anybody changed meanwhile stays, as nothing tells it from one picked for them. In a transaction of
+   * its own, once the return has committed: the return writes these people's counts, and a second write of their rows in its
+   * transaction would share-lock what an account write holds (**A transaction writes a row once**, `docs/concurrency.md`).
+   */
+  def restoreCovers(moved: List[PersonDao.MovedCover]): Unit =
+    if moved.isEmpty then return
+
+    txManager.withTransaction {
+      // The people before their Faces are read, as a move off and a correction lock them
+      val people = peopleByIds(dao.lockAndGetLive(moved.map(_.personId).toSet)).map(person => person.persistedId -> person).toMap
+      val faces = faceDao
+        .query(new Query().add(FieldConst.ID -> Query.IN(moved.map(_.faceId).toSet[Any])))
+        .records
+        .map(face => face.persistedId -> face)
+        .toMap
+      for
+        move <- moved
+        person <- people.get(move.personId)
+        face <- faces.get(move.faceId)
+        if person.coverFaceId.forall(move.givenFaceId.contains) && face.personId.contains(person.persistedId) &&
+          !isOnAssetMarkedForPurging(face)
+      do
+        logger.debug(s"Cover of person [${move.personId}] is face [${move.faceId}] again, as its asset has come back")
+        updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> move.faceId))
+    }
+
   // The moves of [[moveCoversOff]], in the caller's transaction
   private def coversMovedOff(assetIds: Set[String]): List[PersonDao.MovedCover] =
     if assetIds.isEmpty then return Nil

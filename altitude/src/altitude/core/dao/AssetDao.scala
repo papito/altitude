@@ -25,9 +25,10 @@ object AssetDao:
  * [[getIncludingRecoverable]], [[queryAll]] or a statement of its own.
  *
  * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
- * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Beside that work,
- * the statements on an account's assets write every asset of the account, a Recoverable one too ([[reassignOwner]],
- * [[rewriteImporterRecords]]).
+ * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
+ * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]) and takes it out of that state
+ * ([[setReturned]], [[returnMemberships]]). Beside that work, the statements on an account's assets write every asset of the
+ * account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
  */
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */
@@ -110,6 +111,14 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def keepMemberships(assetIds: Set[String]): Int
 
+  /**
+   * Puts a Recoverable asset that has come back, whose row the caller has written out of that state ([[setReturned]]), into the
+   * albums and Locations that its removal kept aside ([[keepMemberships]]), and forgets what was kept; how many memberships it
+   * put back. One deleted meanwhile took what was kept of it along. The albums and then the Locations that are left are
+   * share-locked first, each in ID order, so that a delete of one either has committed by then or waits for the caller.
+   */
+  def returnMemberships(assetId: String): Int
+
   /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
   def getSizes(assetIds: Set[String]): Map[String, Long]
 
@@ -161,6 +170,13 @@ trait AssetDao extends BaseDao[Asset]:
   def lockUnfinished(assetId: String): Boolean
 
   /**
+   * Locks the asset's row while it is a Recoverable asset (`FOR UPDATE` on PostgreSQL); whether it is there so. Its return takes
+   * it under the tree's turn, as a library operation takes its assets. Whatever else takes the flag off has done so by then, and
+   * the asset is none to return, or waits until the return has committed and then finds it none any more.
+   */
+  def lockRecoverable(assetId: String): Boolean
+
+  /**
    * Puts the assets in the trash, stamped with when the recycle ran (`recycled_at`), or with none takes them out and clears the
    * stamp; how many rows changed. Both columns in one statement, so the rows are written once. The stamp is not in
    * [[altitude.core.dao.sql.tables.AssetRow]], whose comment says which statements name it.
@@ -173,6 +189,14 @@ trait AssetDao extends BaseDao[Asset]:
    * nobody is to find there. How many rows changed.
    */
   def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime, isRecoverable: Boolean): Int
+
+  /**
+   * Takes a Recoverable asset, whose row the caller has locked ([[lockRecoverable]]), out of that state as its file has come
+   * back: out of the trash without its stamp, no longer marked for purging, and in the folder under the name that its file has,
+   * all in one statement, as the row is written once (**Lock order**). How many rows changed. On PostgreSQL it waits for an
+   * import of the asset's content whose insert has not committed, and fails on `asset_01` once that has.
+   */
+  def setReturned(assetId: String, folderId: String, fileName: String): Int
 
   /**
    * Moves the assets into the folder and out of the trash, clearing the recycle stamp, in one statement: each row is written

@@ -18,6 +18,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.{ Const => _, _ }
 import altitude.core.dao.AssetDao
+import altitude.core.dao.PersonDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models._
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -936,12 +937,7 @@ class LibraryService(val app: Altitude):
         .toList
         .flatMap {
           (folderNames, inFolder) =>
-            val folder = app.service.folder.ensurePath(externalFolder.folderId, folderNames, externalFolder.id)
-            app.service.folder.getPath(folder.persistedId).tail.zip(folderNames.inits.toList.reverse.tail).foreach {
-              (mirror, names) =>
-                if mirror.name != names.last && !mirrored.contains(names.init :+ mirror.name) then
-                  app.service.folder.respell(mirror, names.last)
-            }
+            val folder = mirrorOf(externalFolder, folderNames, mirrored)
             inFolder.map((asset, _, _) => asset.persistedId -> folder.persistedId)
         }
         .toMap
@@ -961,6 +957,71 @@ class LibraryService(val app: Altitude):
       }
       app.service.folder.recycleEmptied(externalFolder.persistedId)
     }
+
+  /**
+   * The folder that mirrors the directory of these names below the External folder's, made or restored as for an import. Each
+   * folder on the way is found by its name key and given the name that its directory is spelled with now, unless one spelled as
+   * the folder is among the `mirrored` too ([[placeExternalAssets]]). The caller holds the tree's turn.
+   */
+  private def mirrorOf(externalFolder: ExternalFolder, folderNames: List[String], mirrored: Set[List[String]]): Folder =
+    val folder = app.service.folder.ensurePath(externalFolder.folderId, folderNames, externalFolder.id)
+    app.service.folder.getPath(folder.persistedId).tail.zip(folderNames.inits.toList.reverse.tail).foreach {
+      (mirror, names) =>
+        if mirror.name != names.last && !mirrored.contains(names.init :+ mirror.name) then
+          app.service.folder.respell(mirror, names.last)
+    }
+    folder
+
+  /**
+   * Has a Recoverable asset of the External folder come back, as its file has, at `relPath` below the directory: one whose row
+   * the caller's transaction has locked as such (`AssetService.lockRecoverable`) under the tree's turn, once the contents that it
+   * would have are free. In that transaction, and answers the asset as it is now.
+   *
+   * It comes out of the Trash and is no longer marked for purging, in the folder that mirrors the file's directory, made or
+   * restored as for an import ([[completeImport]]), under the file's name, which the Search document follows: its row is written
+   * once (`AssetDao.setReturned`). It counts in the stats again and its Faces in their people's counts, and it is put back into
+   * the albums and Locations that its removal kept aside, those still there. Where its file was is forgotten. All else stayed
+   * with it: its Faces, Edit, metadata values and Preview.
+   *
+   * Once the transaction has committed, the covers that were moved off its Faces come back where nobody changed them meanwhile
+   * (`PersonService.restoreCovers`), which is best effort: a failure or a crash in between leaves the covers that the move gave.
+   * An Edit whose render did not get through while it was hidden is queued again (`EditRenderService.enqueueUnrendered`).
+   *
+   * The locks are those of a library operation (**Lock order**): the tree's turn and the asset, which the caller holds, folder
+   * names, the stats, the people, then the rows that hang off the asset.
+   */
+  def returnExternalAsset(asset: Asset, externalFolder: ExternalFolder, relPath: String, mirrored: Set[List[String]]): Asset =
+    txManager.withTransaction {
+      val assetId = asset.persistedId
+      val names = relPath.split(RelPath.SEPARATOR).toList
+      val folder = mirrorOf(externalFolder, LibraryService.mirroredNames(names.init), mirrored)
+      val returned = asset.copy(folderId = folder.persistedId, fileName = names.last, isRecycled = false)
+      app.DAO.asset.setReturned(assetId, folder.persistedId, returned.fileName): Unit
+      app.service.stats.addAsset(returned)
+      // Locks the people of its Faces, before the covers that were moved off those
+      app.service.person.restoreFacesForAssets(Set(assetId))
+      val covers = app.service.person.takeMovedCovers(assetId)
+      val memberships = app.DAO.asset.returnMemberships(assetId)
+      // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
+      if returned.fileName != asset.fileName then app.service.search.reindexAsset(returned)
+      app.DAO.externalFile.dropPlace(assetId): Unit
+      logger.debug(
+        s"Asset [$assetId] of External folder [${externalFolder.persistedId}] has come back into folder " +
+          s"[${folder.persistedId}], with $memberships album and Location memberships")
+
+      txManager.afterCommit {
+        giveCoversBack(assetId, covers)
+        app.service.editRender.enqueueUnrendered(assetId)
+      }
+      returned
+    }
+
+  // The covers back on the Faces of an asset whose return has committed, which stands whatever becomes of this
+  private def giveCoversBack(assetId: String, moved: List[PersonDao.MovedCover]): Unit =
+    try app.service.person.restoreCovers(moved)
+    catch
+      case NonFatal(failure) =>
+        logger.warn(s"Cannot give back the covers on the Faces of asset [$assetId], which has come back all the same", failure)
 
   /**
    * The purge's last step for an asset: deletes its row, which cascades to its Faces and its Edit, and then the unnamed people it

@@ -6,7 +6,13 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileCounts
 import altitude.core.models.ExternalFileState
+import altitude.core.models.Picture
 import altitude.core.models.UnreadableOriginals
+
+object ExternalFileDao:
+  /** A Recoverable asset as a file that comes back is told by: the content it was made from, its file name and its picture */
+  case class Recoverable(checksum: String, fileName: String, picture: Picture):
+    def assetId: String = picture.assetId
 
 /** The External folders' memory of the files of their directories, in the context repository */
 trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[ExternalFile]:
@@ -155,3 +161,27 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    * statement. How many it kept.
    */
   def keepPlaces(assetIds: Set[String]): Int
+
+  /** Forgets where the original of the asset was, as it has come back and is no Recoverable asset any more ([[keepPlaces]]) */
+  def dropPlace(assetId: String): Int
+
+  /**
+   * Makes the file the original of a Recoverable asset that has come back with it, made from the content of `checksum`: as one
+   * that has that content, or, with the `newChecksum` that it has instead, as one that changed at `at` to the same picture. Only
+   * while it is remembered with that size and modified time and is no asset's original, as [[setIndexed]]. How many rows changed.
+   */
+  def setReturned(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      newChecksum: Option[String],
+      assetId: String,
+      at: OffsetDateTime): Int
+
+  /** Whether any asset of the External folder is a Recoverable asset, by its row of where its file was alone */
+  def hasRecoverable(externalFolderId: String): Boolean
+
+  /** The Recoverable assets of the External folder, with nothing of them but what tells a file that comes back as one's own */
+  def recoverableOf(externalFolderId: String): List[ExternalFileDao.Recoverable]

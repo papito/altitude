@@ -1,5 +1,6 @@
 package altitude.core.service.scan
 
+import java.io.IOException
 import java.nio.file.NoSuchFileException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -13,6 +14,7 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
+import altitude.core.FileChangedException
 import altitude.core.ImageException
 import altitude.core.RequestContext
 import altitude.core.UnsupportedMediaTypeException
@@ -31,9 +33,10 @@ import altitude.core.util.Util
 
 /**
  * The scan of an External folder, from its walk to the last file handed over. It imports what is new itself: a file that a scan
- * found the same a rest before is read where it is and offered to the import queue as a file of the scan's Import. The completion
- * makes it its asset's original, and the pipeline's last stage tells what became of any other ([[settled]]). What became of the
- * files that the External folder had is for the others it is made of, each in its turn ([[scan]]). It runs on `threads`.
+ * found the same a rest before is read where it is and offered to the import queue as a file of the scan's Import, unless a
+ * Recoverable asset comes back with it ([[ExternalReturns]]). The completion makes it its asset's original, and the pipeline's
+ * last stage tells what became of any other ([[settled]]). What became of the files that the External folder had is for the
+ * others it is made of, each in its turn ([[scan]]). It runs on `threads`.
  */
 class ExternalScan(
     app: Altitude,
@@ -43,6 +46,7 @@ class ExternalScan(
     moves: ExternalMoves,
     removals: ExternalRemovals,
     refreshes: ExternalRefreshes,
+    returns: ExternalReturns,
     inFlight: FilesInFlight,
     watchers: ExternalWatchers,
     threads: => ExecutionContext):
@@ -60,9 +64,10 @@ class ExternalScan(
    * what is remembered of its files is untouched, and so are its assets; why it is unavailable is stored as its status reason.
    *
    * An asset whose original was moved is put where that is now before any file is handed over ([[ExternalMoves.follow]]), and the
-   * Edits that wait for an original are rendered where it is there. What is gone is judged once the last file is handed over
-   * ([[ExternalRemovals.conclude]]), so after every file was read that could be it. The assets whose originals were rewritten are
-   * handed to the refresh queue last, as the judgment says which ([[ExternalRefreshes.offerAll]]).
+   * Edits that wait for an original are rendered where it is there. A Recoverable asset comes back with a file as that is read,
+   * before it would be handed over. What is gone is judged once the last file is handed over ([[ExternalRemovals.conclude]]), so
+   * after every file was read that could be it. The assets whose originals were rewritten are handed to the refresh queue last,
+   * as the judgment says which ([[ExternalRefreshes.offerAll]]).
    *
    * Its directory is watched for changes from the walk on ([[ExternalWatchers]]), and no more where the scan could not walk it.
    *
@@ -86,6 +91,7 @@ class ExternalScan(
             files <- moves.follow(run)
             _ <- Future(run.scan.asOwner(app.service.editRender.enqueueWaiting(id)))
             result <- run.scan.offerAll(files)(take(run, _))(refused = importFileId => inFlight.remove(importFileId): Unit)
+            _ = returns.tell(run)
             rewritten <- Future(run.scan.asOwner(removals.conclude(run)))
             _ <- refreshes.offerAll(run, rewritten)
           yield
@@ -101,11 +107,12 @@ class ExternalScan(
         Future.successful(ScanResult.NotStarted)
 
   /**
-   * Describes one file where it is, as the External folder's owner, and adds it to the scan's Import. The scan ends if the server
-   * is stopping or the External folder changed since the scan read it. A file that is gone or changed since the walk, or while it
+   * Describes one file where it is, as the External folder's owner, and adds it to the scan's Import, unless it is the file of a
+   * Recoverable asset of the External folder, which then comes back with it ([[ExternalReturns]]). The scan ends if the server is
+   * stopping or the External folder changed since the scan read it. A file that is gone or changed since the walk, or while it
    * was read, is left for a later scan: so every file is when the directory goes away under the scan. One that is there and
-   * cannot be read fails in the Import and counts as an attempt; one that is not found by its path as that is written fails for
-   * good, since nothing would find it later either.
+   * cannot be read, or decoded for the picture that a Recoverable asset may have, fails in the Import and counts as an attempt;
+   * one that is not found by its path as that is written fails for good, since nothing would find it later either.
    */
   private def take(run: ExternalRun, file: Found): Taken =
     if !run.goesOn then Taken.Stop
@@ -115,22 +122,61 @@ class ExternalScan(
         try Right(run.reading(file)(run.take(file)))
         catch case NonFatal(failure) => Left(failure)
 
-      described match
+      described.flatMap(whoseFile(run, file, _)) match
         case _ if !file.isAsFound =>
           logger.debug(s"${file.logged} changed or went while it was read: left for a later scan")
           Taken.Skipped
         // An asset is about to be refreshed to this content. Were it imported first, that asset would be a copy of a new one, and
         // stay as it was for good
-        case Right(dataAsset) if run.awaited.contains(dataAsset.asset.checksum) =>
+        case Right((dataAsset, _)) if run.awaited.contains(dataAsset.asset.checksum) =>
           run.expectedFiles.decrementAndGet(): Unit
           Taken.Skipped
-        case Right(dataAsset) => offered(run, file, dataAsset)
+        case Right((dataAsset, Some(found))) => returnedOrOffered(run, file, dataAsset, found)
+        case Right((dataAsset, None)) => offered(run, file, dataAsset)
         case Left(_: NoSuchFileException) =>
           unread(run, file, Const.ExternalFolder.UNREADABLE_NAME)(
             fileDao.setState(_, _, _, _, ExternalFileState.Final, checksum = None))
         case Left(failure) =>
           logger.warn(s"Cannot read ${file.logged} of External folder [${run.read.id}]: ${Util.printable(failure)}")
           unread(run, file, Const.ExternalFolder.UNREADABLE_FILE)(fileDao.failed(_, _, _, _, Const.ExternalFolder.MAX_ATTEMPTS))
+
+  // The described file, with the Recoverable asset whose file it is, if any: none where an asset is to be refreshed to its content,
+  // which no other can take. A file that cannot be decoded for the picture is one that cannot be read, and that alone: a failure of
+  // the database is no fault of the file's
+  private def whoseFile(
+      run: ExternalRun,
+      file: Found,
+      dataAsset: AssetWithData): Either[Throwable, (AssetWithData, Option[ExternalReturns.Match])] =
+    if run.awaited.contains(dataAsset.asset.checksum) then Right(dataAsset -> None)
+    else
+      try Right(dataAsset -> run.reading(file)(run.recoverable.find(dataAsset)))
+      catch case unreadable: IOException => Left(unreadable)
+
+  /**
+   * Has the Recoverable asset that the file may be the file of come back with it, and offers the file to the import where none
+   * does. Where the return fails otherwise, nothing is imported in its place, which would take the asset's content for good: the
+   * next scan reads the file again.
+   */
+  private def returnedOrOffered(run: ExternalRun, file: Found, described: AssetWithData, found: ExternalReturns.Match): Taken =
+    val outcome =
+      try Right(returns.take(run, file, described, found))
+      catch case NonFatal(failure) => Left(failure)
+
+    outcome match
+      case Right(ExternalReturns.Outcome.Returned(_, _)) =>
+        run.expectedFiles.decrementAndGet(): Unit
+        Taken.Skipped
+      case Right(ExternalReturns.Outcome.NotReturned(_)) => offered(run, file, described)
+      // It was paused or removed, or led to another directory, since the scan read it
+      case Left(_: ExternalFolderClosedException) => Taken.Stop
+      case Left(_: FileChangedException) =>
+        logger.debug(s"${file.logged} changed or went while it was read: left for a later scan")
+        Taken.Skipped
+      case Left(failure) =>
+        logger.warn(
+          s"No Recoverable asset of External folder [${run.read.id}] comes back with ${file.logged} for now: " +
+            Util.printable(failure))
+        Taken.Skipped
 
   // Adds a described file to the scan's Import, for the pipeline. Its checksum is remembered at once, so that a file that is gone
   // need not wait for the pipeline to tell that this one is another

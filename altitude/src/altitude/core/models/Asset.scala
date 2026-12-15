@@ -20,6 +20,9 @@ object Asset:
   /** What stands for a content in a URL, from its checksum: [[Asset.contentKey]] */
   def contentKeyOf(checksum: String): String = checksum.take(CONTENT_KEY_LENGTH)
 
+  /** Whether an asset of the media type and the length is a still image: a Video is no image, and an animated image has a length */
+  def isStill(mediaType: String, durationMs: Option[Long]): Boolean = mediaType == "image" && durationMs.isEmpty
+
   def getPublicMetadata(extractedMetadata: ExtractedMetadata): PublicMetadata =
     PublicMetadata(
       // A phone video names its model in the QuickTime keys rather than EXIF
@@ -96,8 +99,8 @@ case class Asset(
    */
   def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
 
-  /** An image that is one picture: a Video is no image, and an animated image has a duration */
-  def isStillImage: Boolean = assetType.mediaType == "image" && durationMs.isEmpty
+  /** An image that is one picture ([[Asset.isStill]]) */
+  def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 
   override def toString: String =
     s"Asset: [$id] [$fileName] Recycled: [$isRecycled] Triaged: [$isTriaged] Type: [${assetType.mediaType}:${assetType.mediaSubtype}]"

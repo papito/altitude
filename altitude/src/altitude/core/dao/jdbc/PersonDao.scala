@@ -282,6 +282,24 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val repositoryId = RequestContext.getRepository.persistedId
     batchBySql(sql, moved.map(move => List(repositoryId, move.personId, move.faceId, move.givenFaceId.orNull))): Unit
 
+  // By `recoverable_cover_01`, each Face of the asset by the index that leads with the asset
+  override def takeMovedCovers(assetId: String): List[altitude.core.dao.PersonDao.MovedCover] =
+    val C = FieldConst.RecoverableCover
+    val ofAsset = s"""
+      FROM recoverable_cover
+     WHERE ${FieldConst.REPO_ID} = ?
+       AND ${C.FACE_ID} IN (SELECT ${FieldConst.ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Face.ASSET_ID} = ?)
+    """
+    val repositoryId = RequestContext.getRepository.persistedId
+    val values = List(repositoryId, repositoryId, assetId)
+    val moved = manyBySqlQuery(s"SELECT ${C.PERSON_ID}, ${C.FACE_ID}, ${C.GIVEN_FACE_ID} $ofAsset", values).map {
+      rec =>
+        altitude.core.dao.PersonDao
+          .MovedCover(rec(C.PERSON_ID).toString, rec(C.FACE_ID).toString, Option(rec(C.GIVEN_FACE_ID)).map(_.toString))
+    }
+    updateByBySql(s"DELETE $ofAsset", values): Unit
+    moved
+
 object PersonDao:
 
   /**

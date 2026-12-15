@@ -712,10 +712,11 @@ import altitude.core.util.Sha256
 
       after("deleted", scans = 1)(()) {
         externalFolders.remove(archive.persistedId) shouldBe 11
-        // A scan's removal and the Admin's took eight assets before, which stay Recoverable assets
+        // A scan's removal and the Admin's took eight assets before. The six whose files came back came back with them, and
+        // the other two stay Recoverable assets
         eventually(allAssets.map(_.persistedId).toSet shouldBe recoverable)
       }
-      (recoverable.size, liveAssets) shouldBe (8, Set())
+      (recoverable.size, liveAssets) shouldBe (2, Set())
       contentsOf(first) shouldBe firstOnDisk
     } finally if (isLocked) for (one <- Using.resource(Files.list(tempRoot))(_.iterator.asScala.toList)) setWritable(one, true)
   }
@@ -733,10 +734,11 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * At each step the assets are those that the directory calls for. The removal of the External folder purges its assets, and
-     * leaves those that were removed before as Recoverable assets. After the scans of each step, every file of the directory has
-     * the name, the size, the modified time and the bytes that it has in a copy that was taken before them. So has the directory
-     * that the External folder was led away from.
+     * At each step the assets are those that the directory calls for: the files that come back bring back the assets that were
+     * removed with them. The removal of the External folder purges its assets, and leaves those that were removed before and did
+     * not come back as Recoverable assets. After the scans of each step, every file of the directory has the name, the size, the
+     * modified time and the bytes that it has in a copy that was taken before them. So has the directory that the External folder
+     * was led away from.
      */
     throughItsLife(isLocked = false)
   }

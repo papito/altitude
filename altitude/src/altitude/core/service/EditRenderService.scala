@@ -180,6 +180,16 @@ class EditRenderService(app: Altitude):
           enqueue(assetId)
       }
 
+  /**
+   * Queues the Edit of a Recoverable asset that has come back with its file, where its edit version is not rendered. A render of
+   * it while the asset was hidden ended waiting for the original ([[Outcome.Waiting]]), which a later scan alone would queue
+   * again ([[enqueueWaiting]]), or found no asset to write to ([[Outcome.Gone]]), which nothing but the next start would.
+   */
+  def enqueueUnrendered(assetId: String): Unit =
+    waiting.remove(assetId): Unit
+    val edit = txManager.asReadOnly(dao.get(assetId))
+    if edit.exists(edit => !edit.renderedVersion.contains(edit.editVersion)) then enqueue(assetId)
+
   /** Forgets what is kept of the asset between its renders, as it is gone for good */
   def forget(assetId: String): Unit =
     failures.remove(assetId)

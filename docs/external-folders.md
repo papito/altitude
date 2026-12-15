@@ -167,6 +167,7 @@ and what it writes are apart:
 | Is the directory looked at | `Availability.heldBack`, `ExternalRuns.walk` | `Availability` |
 | What is there, and what was missed | `DirectoryWalk` | `ExternalMemory.remember` |
 | Which file is which asset's | `Relocation` | `ExternalMoves`, with `LibraryService.placeExternalAssets` |
+| Whose Recoverable asset a file that is read is | `ExternalReturns.Recoverables` | `ExternalReturns`, with `LibraryService.returnExternalAsset` |
 | What a new file becomes | the import pipeline | `LibraryService.completeImport`, or `ExternalScan.settled` where the file was dropped |
 | What is removed, held, accepted or refreshed | `Losses` | `ExternalRemovals`, with `LibraryService.removeExternalAssets` |
 | What a rewritten file makes of its asset | the refresh queue | `LibraryService.completeRefresh`, or `ExternalRefreshes.failed` |
@@ -186,7 +187,8 @@ The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 4. **Assets follow their files**, before any file is offered, or a file that was moved would be imported as a new one.
    So each file that may be a moved original is read first.
 5. **The due files are read** and offered to the import queue: those found as they are at least `REST` ago, and those
-   that failed with attempts left.
+   that failed with attempts left. One that is the file of a Recoverable asset of the External folder is not offered:
+   the asset comes back with it, unless `ExternalReturns` tells why it cannot.
 6. **What is gone is judged**, once every due file was read that could be it.
 7. **Rewritten originals go to the refresh queue**, those that the judgment lets through.
 
@@ -194,9 +196,10 @@ The order within a scan (`ExternalScan.scan`) is what keeps the assets:
   the rows: a file leaves it only once its row is written, so the other order could offer it twice. No state in the
   database says that a file is in a queue, so the first scan after a crash reads it again.
 - **The first file offered opens the scan's Import**, so a scan that finds nothing new leaves no line in the Import
-  history. Moves, refreshes and removals are in no Import.
+  history. Moves, returns, refreshes and removals are in no Import.
 - **Where nothing is gone, changed or held the scan is quiet** (`Remembered.isQuiet`) and skips 4, 6 and 7. A new kind
-  of work that a scan leaves for the next one has to make that one not quiet, or nothing finishes it.
+  of work that a scan leaves for the next one has to make that one not quiet, or nothing finishes it. A Recoverable asset
+  that comes back with a rewritten file is left to 7 so: its file is remembered `changed`.
 - **One scan shows little**: a new file is read by one that comes after its rest, and a file is gone only for a later
   one that misses it too. So a scan that somebody asked for, or that a change started, is followed by two more at most,
   each where it has something to find (`LookAgain`). A round's is followed by none.

@@ -27,7 +27,9 @@ Which assets an operation may reach:
   leaves it out, and a read by ID does not find it (`AssetDao.getById`, `getByIds`, `FaceDao.getById`): its ID is
   answered as an unknown one. So a write that reads what it names first refuses it, and one that does not leaves it out
   in its statement (`AssetDao.setUserMetadata`). Only the work that goes on with it while it is hidden reads and writes
-  it, by `AssetDao.getIncludingRecoverable` or a statement of its own. Beside that, an account write writes it with
+  it, by `AssetDao.getIncludingRecoverable` or a statement of its own, and its return as its file comes back
+  (`ExternalReturns`), which locks it while it is one (`AssetDao.lockRecoverable`) and takes it out of that state in one
+  write (`AssetDao.setReturned`). Beside that, an account write writes it with
   every asset of the account, and a merge of people takes its Faces with the Person's others. `RecoverableAssetTests`
   names every read that could show one and every write that could reach one, and `RouteTableTests` probes each route
   with one.

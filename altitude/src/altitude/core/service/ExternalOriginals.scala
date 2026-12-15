@@ -101,6 +101,25 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
     })
 
   /**
+   * Remembers the file as the original of a Recoverable asset that has come back with it, in the transaction of its return
+   * (`ExternalReturns`): as an import's is remembered ([[linkOriginal]]) where it has the content that the asset was made from,
+   * and with the `newContent` that it has instead, as the same picture, as an original that was rewritten so: the scans then have
+   * the asset refreshed from it. A `FileChangedException` as in [[linkOriginal]].
+   */
+  def linkReturned(file: ImportOrigin.Source.External, asset: Asset, newContent: Option[String]): Unit =
+    requireRemembered(txManager.withTransaction {
+      fileDao.setReturned(
+        file.externalFolderId,
+        file.relPath,
+        file.sizeBytes,
+        file.modifiedAt.toMillis,
+        asset.checksum,
+        newContent,
+        asset.persistedId,
+        Util.utcNow)
+    })
+
+  /**
    * Marks the original of an asset, which changed, as one whose refresh begins to write, in a transaction of its own. From then
    * on a scan has the asset refreshed whatever the file has, until [[setRefreshed]]. A `FileChangedException` where the file is
    * not remembered as it was read for the refresh (`fresh` is the asset as it was read), or is another asset's by now.

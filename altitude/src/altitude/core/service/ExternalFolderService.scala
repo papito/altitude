@@ -50,6 +50,7 @@ import altitude.core.service.scan.ExternalMemory
 import altitude.core.service.scan.ExternalMoves
 import altitude.core.service.scan.ExternalRefreshes
 import altitude.core.service.scan.ExternalRemovals
+import altitude.core.service.scan.ExternalReturns
 import altitude.core.service.scan.ExternalRuns
 import altitude.core.service.scan.ExternalScan
 import altitude.core.service.scan.ExternalWatchers
@@ -110,6 +111,7 @@ object ExternalFolderService:
  *     the assets go with files that moved ([[ExternalMoves]]);
  *   - [[ExternalRemovals]]: the files that are gone, and the Removal hold with what an Admin decides on it;
  *   - [[ExternalRefreshes]]: the originals that were rewritten, whose assets are refreshed;
+ *   - [[ExternalReturns]]: the files that come back, with which the Recoverable assets that a removal kept return whole;
  *   - [[ExternalWatchers]]: the watches of the directories, by which a change starts a scan early.
  */
 class ExternalFolderService(val app: Altitude):
@@ -146,7 +148,7 @@ class ExternalFolderService(val app: Altitude):
     scanAll = () => scanAll())
 
   private val originals = ExternalOriginals(app, open(_), isThere(_))
-  export originals.{ contentOf, hasOriginal, isPreviewOf, linkOriginal, openOriginal, originalOf, refreshBegins }
+  export originals.{ contentOf, hasOriginal, isPreviewOf, linkOriginal, linkReturned, openOriginal, originalOf, refreshBegins }
   export originals.{ requireAsRead, setRefreshed, toImport }
 
   // Not private, or the compiler would keep no field of it: the tests wait for it to be empty (`TestContext.externalInFlight`)
@@ -165,8 +167,9 @@ class ExternalFolderService(val app: Altitude):
   private val refreshes = ExternalRefreshes(app, inFlight)
   private val moves = ExternalMoves(app, memory, inFlight, refreshes)
   private val removals = ExternalRemovals(app, rounds, runs, memory, moves)
+  private val returns = ExternalReturns(app)
   private val watchers = ExternalWatchers(rounds, look = lookOnChange(_, _), now = () => now())
-  private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, inFlight, watchers, threads)
+  private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, returns, inFlight, watchers, threads)
   export refreshes.ended as refreshEnded
   export removals.{ acceptChanges, holdInDetail, removalHold, removeGone }
   export scans.{ scan, settled }

@@ -8,10 +8,13 @@ import scalasql.Table
 
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.dao.ExternalFileDao.Recoverable
 import altitude.core.dao.sql.tables.ExternalFileRow
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileCounts
 import altitude.core.models.ExternalFileState
+import altitude.core.models.PerceptualHash
+import altitude.core.models.Picture
 import altitude.core.models.UnreadableOriginals
 
 abstract class ExternalFileDao(override val config: Config)
@@ -500,3 +503,78 @@ abstract class ExternalFileDao(override val config: Config)
          AND ${F.ASSET_ID} $inIdSet
     """
     updateByBySql(sql, List(repositoryId, idSet(assetIds)))
+
+  override def dropPlace(assetId: String): Int =
+    val R = FieldConst.RecoverableAsset
+    updateByBySql(
+      s"DELETE FROM recoverable_asset WHERE ${FieldConst.REPO_ID} = ? AND ${R.ASSET_ID} = ?",
+      List(repositoryId, assetId))
+
+  // What a scan wrote of it otherwise stays: where it was found, and since when
+  override def setReturned(
+      externalFolderId: String,
+      relPath: String,
+      sizeBytes: Long,
+      modifiedAt: Long,
+      checksum: String,
+      newChecksum: Option[String],
+      assetId: String,
+      at: OffsetDateTime): Int =
+    val state = if newChecksum.isDefined then ExternalFileState.Changed else ExternalFileState.Indexed
+    val sql = s"""
+      UPDATE $tableName
+         SET ${F.STATE} = ?, ${F.ATTEMPTS} = 0, ${F.CHECKSUM} = ?, ${F.NEW_CHECKSUM} = ?, ${F.IS_SAME_PICTURE} = ?,
+             ${F.CHANGED_AT} = ?, ${F.ACCEPTED_CHECKSUM} = NULL, ${F.REFRESH_BEGAN_AT} = NULL, ${F.ASSET_ID} = ?
+      $asIs
+         AND ${F.ASSET_ID} IS NULL
+    """
+
+    updateByBySql(
+      sql,
+      List(
+        state.dbValue,
+        checksum,
+        newChecksum.orNull,
+        newChecksum.map(_ => nativeBool(true)).orNull,
+        newChecksum.map(_ => nativeUtcTimestamp(at)).orNull,
+        assetId) ++ valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt)
+    )
+
+  // By `recoverable_asset_01` alone, so it reads no row of an External folder that has none, however many assets it has
+  override def hasRecoverable(externalFolderId: String): Boolean =
+    val R = FieldConst.RecoverableAsset
+    val sql = s"""
+      SELECT 1
+        FROM recoverable_asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${R.EXTERNAL_FOLDER_ID} = ?
+       LIMIT 1
+    """
+    manyBySqlQuery(sql, List(repositoryId, externalFolderId)).nonEmpty
+
+  // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as there may be as many as a removal took
+  override def recoverableOf(externalFolderId: String): List[Recoverable] =
+    val R = FieldConst.RecoverableAsset
+    val A = FieldConst.Asset
+    val sql = s"""
+      SELECT a.${FieldConst.ID}, a.${A.CHECKSUM}, a.${A.FILENAME}, a.${FieldConst.AssetType.MEDIA_TYPE},
+             a.${A.WIDTH}, a.${A.HEIGHT}, a.${A.DURATION_MS}, a.${A.PERCEPTUAL_HASH}
+        FROM recoverable_asset r
+        JOIN asset a
+          ON a.${FieldConst.ID} = r.${R.ASSET_ID}
+         AND a.${FieldConst.REPO_ID} = r.${FieldConst.REPO_ID}
+       WHERE r.${FieldConst.REPO_ID} = ?
+         AND r.${R.EXTERNAL_FOLDER_ID} = ?
+    """
+    collectBySqlQuery(sql, List(repositoryId, externalFolderId)) {
+      rec =>
+        val picture = Picture(
+          assetId = rec(FieldConst.ID).toString,
+          mediaType = rec(FieldConst.AssetType.MEDIA_TYPE).toString,
+          width = getIntField(rec(A.WIDTH)),
+          height = getIntField(rec(A.HEIGHT)),
+          durationMs = getLongField(rec(A.DURATION_MS)),
+          perceptualHash = getLongField(rec(A.PERCEPTUAL_HASH)).map(PerceptualHash(_))
+        )
+        Some(Recoverable(rec(A.CHECKSUM).toString, rec(A.FILENAME).toString, picture))
+    }.kept

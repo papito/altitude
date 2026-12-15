@@ -361,6 +361,16 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       List(nativeUtcTimestamp(at), nativeBool(isRecoverable), RequestContext.getRepository.persistedId, idSet(assetIds))
     updateByBySql(sql, values)
 
+  override def setReturned(assetId: String, folderId: String, fileName: String): Int =
+    val A = FieldConst.Asset
+    val sql = s"""
+      UPDATE asset
+         SET ${A.IS_RECYCLED} = FALSE, ${A.IS_PURGED} = FALSE, ${A.RECYCLED_AT} = NULL, ${A.IS_RECOVERABLE} = FALSE,
+             ${A.FOLDER_ID} = ?, ${A.FILENAME} = ?, ${A.FILENAME_SORT} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${A.IS_RECOVERABLE} = TRUE
+    """
+    updateByBySql(sql, List(folderId, fileName, SortKey.of(fileName).bytes, RequestContext.getRepository.persistedId, assetId))
+
   override def moveTo(assetIds: Set[String], folderId: String): Int =
     if assetIds.isEmpty then return 0
 
@@ -505,6 +515,44 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
     updateByBySql(sql, values ::: values)
 
+  // What was kept of the asset by the index that leads with it, each album and Location by its key
+  override def returnMemberships(assetId: String): Int =
+    val M = FieldConst.RecoverableMembership
+    val values = List(RequestContext.getRepository.persistedId, assetId)
+    val kept = s"FROM recoverable_membership WHERE ${FieldConst.REPO_ID} = ? AND ${M.ASSET_ID} = ?"
+    val groups = List(
+      ("album", "album_asset", M.ALBUM_ID, FieldConst.Album.ALBUM_ID),
+      ("location", "location_asset", M.LOCATION_ID, FieldConst.Location.LOCATION_ID))
+
+    // SQLite has no row locks, and its one write connection already holds off a delete
+    if forKeyShare.nonEmpty then
+      for (table, _, keptColumn, _) <- groups do
+        val sql = s"""
+          SELECT ${FieldConst.ID}
+            FROM $table
+           WHERE ${FieldConst.REPO_ID} = ?
+             AND ${FieldConst.ID} IN (SELECT $keptColumn $kept AND $keptColumn IS NOT NULL)
+        ORDER BY ${FieldConst.ID}
+             $forKeyShare
+        """
+        manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values): Unit
+
+    // Each group's rows in ID order, as an add writes them. The `WHERE` stays ahead of the `ORDER BY`: SQLite reads an upsert after
+    // a `SELECT` with none as a join's `ON`
+    val returned = groups.map {
+      (_, membershipTable, keptColumn, column) =>
+        val sql = s"""
+          INSERT INTO $membershipTable (${FieldConst.REPO_ID}, $column, ${M.ASSET_ID})
+          SELECT ${FieldConst.REPO_ID}, $keptColumn, ${M.ASSET_ID}
+            $kept AND $keptColumn IS NOT NULL
+           ORDER BY $keptColumn
+              ON CONFLICT DO NOTHING
+        """
+        updateByBySql(sql, values)
+    }.sum
+    updateByBySql(s"DELETE $kept", values): Unit
+    returned
+
   // Streamed straight into the map, as the other reads of a whole Library's assets are
   override def getSizes(assetIds: Set[String]): Map[String, Long] =
     if assetIds.isEmpty then return Map.empty
@@ -573,6 +621,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          AND id = ?
          AND ${FieldConst.Asset.IS_PURGED} = TRUE
          AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+      $forUpdate
+      """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
+
+  override def lockRecoverable(assetId: String): Boolean =
+    val sql = s"""
+      SELECT id
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND id = ? AND ${FieldConst.Asset.IS_RECOVERABLE} = TRUE
       $forUpdate
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
