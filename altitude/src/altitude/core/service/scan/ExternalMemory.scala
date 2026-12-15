@@ -85,6 +85,14 @@ class ExternalMemory(app: Altitude, availability: Availability, inFlight: FilesI
   /** How many gaps the scans of the External folder have had so far, as a walk that begins now is to be remembered with */
   def gapsOf(externalFolderId: String): Long = gaps.getOrDefault(externalFolderId, 0L)
 
+  /**
+   * Whether a walk of the External folder that began after the last gap of its scans has been remembered: so what is remembered
+   * is as a walk of this server found it, with no time since then when the scans did not look. None has, from a start until the
+   * first walk of each.
+   */
+  def isWalkedSinceGap(externalFolderId: String): Boolean =
+    gapsAtLastWalk.getOrDefault(externalFolderId, -1L) >= gapsOf(externalFolderId)
+
   /** All that is remembered of the External folder's files */
   def of(externalFolderId: String): Iterable[ExternalFile] = txManager.asReadOnly(fileDao.memoryOf(externalFolderId).values)
 

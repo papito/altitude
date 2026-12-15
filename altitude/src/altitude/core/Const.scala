@@ -403,6 +403,13 @@ object Const:
         "The files that are gone changed since they were shown, so nothing was done: look at them again, then decide"
       val EXTERNAL_FOLDER_UNAVAILABLE = "The External folder is unavailable, so nothing was done: %s"
       val EXTERNAL_FOLDER_SCANNING = "The External folder is being scanned: try again when the scan is over"
+      // Why Purge now purges nothing: none of the assets it names is a Recoverable asset any more; the External folder it names
+      // as deleted is not, as a Restore has brought it back, or was purged now already; what its confirmation counted is not
+      // what it would purge now
+      val RECOVERABLE_GONE = "The assets came back or were purged already, so nothing was purged"
+      val EXTERNAL_FOLDER_RESTORED = "The External folder was restored, so nothing was purged"
+      val EXTERNAL_FOLDER_PURGED = "The External folder was purged already"
+      val PURGE_NOW_CHANGED = "The assets changed since they were counted, so nothing was purged: look at them again, then purge"
       // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view

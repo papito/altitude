@@ -697,6 +697,11 @@ CREATE TABLE external_folder (
   -- An Admin removed it: it is in no list any more, and its name and path are free. The row goes once its assets are purged
   -- (ExternalFolderService.finishRemovals)
   is_removed BOOLEAN NOT NULL DEFAULT FALSE,
+  -- An Admin purged it now as it was removed (ExternalFolderService.purgeNow): its Recoverable assets are purged, and the row goes
+  -- once they are, before its Recovery window ends
+  is_purged BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Only one that was removed is purged now, and it stays removed
+  CHECK (is_removed = TRUE OR is_purged = FALSE),
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id) DEFERRABLE INITIALLY DEFERRED
 ) INHERITS (_core);

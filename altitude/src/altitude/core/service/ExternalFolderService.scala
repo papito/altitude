@@ -6,6 +6,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -40,6 +41,7 @@ import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ImportOrigin
+import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.UnreadableOriginals
@@ -48,6 +50,7 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWatch
 import altitude.core.service.scan.ExternalMemory
 import altitude.core.service.scan.ExternalMoves
+import altitude.core.service.scan.ExternalPurges
 import altitude.core.service.scan.ExternalRefreshes
 import altitude.core.service.scan.ExternalRemovals
 import altitude.core.service.scan.ExternalReturns
@@ -112,6 +115,8 @@ object ExternalFolderService:
  *   - [[ExternalRemovals]]: the files that are gone, and the Removal hold with what an Admin decides on it;
  *   - [[ExternalRefreshes]]: the originals that were rewritten, whose assets are refreshed;
  *   - [[ExternalReturns]]: the files that come back, with which the Recoverable assets that a removal kept return whole;
+ *   - [[ExternalPurges]]: the end of the Recovery windows, which purges the Recoverable assets that none came back for, and an
+ *     Admin's Purge now, which ends them sooner;
  *   - [[ExternalWatchers]]: the watches of the directories, by which a change starts a scan early.
  */
 class ExternalFolderService(val app: Altitude):
@@ -168,8 +173,10 @@ class ExternalFolderService(val app: Altitude):
   private val moves = ExternalMoves(app, memory, inFlight, refreshes)
   private val removals = ExternalRemovals(app, rounds, runs, memory, moves)
   private val returns = ExternalReturns(app)
+  private val purges = ExternalPurges(app, memory)
   private val watchers = ExternalWatchers(rounds, look = lookOnChange(_, _), now = () => now())
   private val scans = ExternalScan(app, rounds, runs, memory, moves, removals, refreshes, returns, inFlight, watchers, threads)
+  export purges.{ endWindows, toPurgeNow }
   export refreshes.ended as refreshEnded
   export removals.{ acceptChanges, holdInDetail, removalHold, removeGone }
   export scans.{ scan, settled }
@@ -277,7 +284,8 @@ class ExternalFolderService(val app: Altitude):
    * picker has it, whatever names it finds nothing, and its name is free, as its path is for another External folder. A scan, an
    * import or a refresh under way finds it removed before it writes anything: each takes the tree's turn for that, as this does.
    * The purge queue deletes the assets after the commit, and once the last is gone the rows go ([[finishRemovals]]). Its
-   * Recoverable assets, which scans and Admins removed before, stay as they are, and its rows with them.
+   * Recoverable assets, which scans and Admins removed before, stay as they are, and its rows with them, until their windows end
+   * or an Admin purges it now ([[purgeNow]]).
    */
   def remove(id: String): Int =
     var named = ""
@@ -301,10 +309,22 @@ class ExternalFolderService(val app: Altitude):
     removed
 
   /**
+   * Purges at once what the target keeps recoverable, as an Admin confirmed who was shown it ([[toPurgeNow]], whose `bound` is
+   * `shown`), and answers the IDs of the assets (`ExternalPurges.purgeNow`). A deleted External folder that this purged now goes
+   * once the purge queue has taken its assets, or at once where it has none ([[finishRemovals]]). An Admin's, whom the route that
+   * calls it is to check.
+   */
+  def purgeNow(target: PurgeNowTarget, shown: String): Set[String] =
+    val purged = purges.purgeNow(target, shown)
+    if target.isInstanceOf[PurgeNowTarget.Deleted] then finishRemovals()
+    purged
+
+  /**
    * Deletes each External folder of the context repository that was removed and of which nothing is left to purge, with its
    * folders and what it remembers of its files. Its Imports stay in the history, with the path they went into. It is asked after
-   * each removal, after each purge of an External asset, and by each round of scans, the one at the start among them, which
-   * finishes what a stop cut off. One that fails is logged and left for the next time, and keeps no other waiting.
+   * each removal, after each purge of an External asset, after Purge now of a deleted External folder, and by each round of
+   * scans, the one at the start among them, which finishes what a stop cut off. One that fails is logged and left for the next
+   * time, and keeps no other waiting.
    */
   def finishRemovals(): Unit =
     try txManager.asReadOnly(dao.cleared()).foreach(finishRemoval)
@@ -492,12 +512,33 @@ class ExternalFolderService(val app: Altitude):
    * `external_folder.scan_interval` minutes (a Live Setting, read as each round is scheduled). `schedule` defers a round; a
    * caller may drive the rounds itself. With a `watch`, each directory that a scan has walked is watched from there on, so that a
    * change starts a scan early ([[ExternalWatchers]]).
+   *
+   * Once each scan of the startup round has ended, the Recovery windows that have ended are ended in every Library
+   * ([[endRecoveryWindows]]): not before, as until a scan of this server has walked a directory, a file may have come back to it
+   * while the server was down, and a drive that is away is not known to be. The future completes once they are.
    */
   def start(
       schedule: ScanRounds.Schedule = ScanRounds.onActorSystem(app.actorSystem)(using threads),
-      watch: Option[DirectoryWatch.Open] = None): Unit =
+      watch: Option[DirectoryWatch.Open] = None): Future[Unit] =
     watch.foreach(watchers.start)
     rounds.start(schedule)
+    // The startup round has started its scans by now, on this thread. Whatever became of them, a directory that no scan has
+    // walked since the start ends no window
+    lastRound.get.transform(_ => Success(if !rounds.isStopping then endRecoveryWindows()))(using threads)
+
+  /**
+   * Ends the Recovery windows that have ended in every Library, and purges their Recoverable assets
+   * (`ExternalPurges.endWindows`), as once a day and after the scans of a start do. A failure in one Library is logged and the
+   * next is still looked at.
+   */
+  def endRecoveryWindows(): Unit =
+    try
+      app.service.library.forEachRepository {
+        repository =>
+          try purges.endWindows(): Unit
+          catch case NonFatal(e) => logger.error(s"Ending the Recovery windows failed. Repo: ${repository.name}", e)
+      }
+    catch case NonFatal(e) => logger.error("Ending the Recovery windows of every repository failed", e)
 
   /**
    * No directory is watched and no scan starts from here on, and a scan that is running hands no more files to the pipeline: the
@@ -512,12 +553,19 @@ class ExternalFolderService(val app: Altitude):
    * every other that is not paused; the scans run on, each on its own
    */
   def scanAll(): Unit =
+    given ExecutionContext = threads
+    val scans = mutable.ListBuffer[Future[ScanResult]]()
     dropWatchersOfOthers {
       toScan =>
         finishRemovals()
         logUnfinished()
-        toScan.foreach(externalFolder => scan(externalFolder.persistedId))
+        scans ++= toScan.map(externalFolder => scan(externalFolder.persistedId))
     }
+    lastRound.set(Future.sequence(scans.map(_.transform(_ => Success(())))).map(_ => ()))
+
+  // The scans of the last round as one future, which completes once each has ended, however it ended: the start waits for those
+  // of its own round
+  private val lastRound = AtomicReference[Future[Unit]](Future.unit)
 
   // Does the work in each Library with those of its External folders that are not paused, and has no other watched any more: one
   // that was paused with its owner's account, or went with its Library

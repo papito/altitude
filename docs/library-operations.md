@@ -29,10 +29,12 @@ Which assets an operation may reach:
   in its statement (`AssetDao.setUserMetadata`). Only the work that goes on with it while it is hidden reads and writes
   it, by `AssetDao.getIncludingRecoverable` or a statement of its own, and its return as its file comes back
   (`ExternalReturns`), which locks it while it is one (`AssetDao.lockRecoverable`) and takes it out of that state in one
-  write (`AssetDao.setReturned`). Beside that, an account write writes it with
-  every asset of the account, and a merge of people takes its Faces with the Person's others. `RecoverableAssetTests`
-  names every read that could show one and every write that could reach one, and `RouteTableTests` probes each route
-  with one.
+  write (`AssetDao.setReturned`). So do the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, both
+  through `LibraryService.purgeRecoverable`), which lock it while it is one (`AssetDao.lockRecoverableAmong`) and leave
+  it marked for purging, for the purge queue (`AssetDao.endRecovery`).
+  Beside that, an account write writes it with every asset of the account, and a merge of people takes its Faces with
+  the Person's others. `RecoverableAssetTests` names every read that could show one and every write that could reach
+  one, and `RouteTableTests` probes each route with one.
 - **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
 - **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
   each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,

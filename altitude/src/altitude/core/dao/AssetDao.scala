@@ -27,8 +27,10 @@ object AssetDao:
  * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
  * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
  * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]) and takes it out of that state
- * ([[setReturned]], [[returnMemberships]]). Beside that work, the statements on an account's assets write every asset of the
- * account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
+ * ([[setReturned]], [[returnMemberships]]). So do the end of its Recovery window and an Admin's Purge now (`ExternalPurges`,
+ * through `LibraryService.purgeRecoverable`), for the purge queue ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work,
+ * the statements on an account's assets write every asset of the account, a Recoverable one too ([[reassignOwner]],
+ * [[rewriteImporterRecords]]).
  */
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */
@@ -175,6 +177,21 @@ trait AssetDao extends BaseDao[Asset]:
    * the asset is none to return, or waits until the return has committed and then finds it none any more.
    */
   def lockRecoverable(assetId: String): Boolean
+
+  /**
+   * Locks the rows of the assets among the IDs that are Recoverable assets, in ID order in one statement (`FOR UPDATE` on
+   * PostgreSQL), and answers them without the bulky metadata, as the end of their windows and Purge now take them. Whatever took
+   * the flag off one meanwhile, as its return, has done so by then, and it is not among them; or waits until the caller has
+   * committed.
+   */
+  def lockRecoverableAmong(assetIds: Set[String]): List[Asset]
+
+  /**
+   * Has the assets, whose rows the caller has locked as Recoverable assets ([[lockRecoverableAmong]]), be none any more, as their
+   * windows have ended or an Admin purges them now: they stay in the trash and marked for purging, for the purge queue to take.
+   * One statement for all of them, which writes each row once. How many rows changed.
+   */
+  def endRecovery(assetIds: Set[String]): Int
 
   /**
    * Puts the assets in the trash, stamped with when the recycle ran (`recycled_at`), or with none takes them out and clears the

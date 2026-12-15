@@ -634,6 +634,31 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
 
+  override def lockRecoverableAmong(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT $assetWithoutBulkyMetadata
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+    ORDER BY ${FieldConst.ID}
+         $forUpdate
+    """
+    // Each row's map goes as its asset is built: a deleted External folder may have as many as its directory had files
+    collectBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))(rec => Some(makeModel(rec))).kept
+
+  override def endRecovery(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND ${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+    """
+    updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+
   override def lockUnfinished(assetId: String): Boolean =
     val sql = s"""
       SELECT id

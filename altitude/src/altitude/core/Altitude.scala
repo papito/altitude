@@ -380,13 +380,15 @@ class Altitude(
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // The prune of the Import history, then the sweep of spent folders, so no folder's path is written onto an Import about to go.
-  // Both also run at startup. Each logs a failure rather than throwing: a scheduled task that throws is not run again
+  // The prune of the Import history, then the sweep of spent folders, so no folder's path is written onto an Import about to go,
+  // then the end of the Recovery windows that have ended. All also run at startup, the last once the first scans have ended. Each
+  // logs a failure rather than throwing: a scheduled task that throws is not run again
   private val dailyPruning: Cancellable =
     actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
       () => {
         service.imports.pruneOrLog()
         service.library.deleteSpentFolders()
+        service.externalFolder.endRecoveryWindows()
       })(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while

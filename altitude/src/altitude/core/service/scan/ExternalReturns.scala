@@ -127,10 +127,11 @@ object ExternalReturns:
  *   - the asset is no Recoverable asset any more: it came back with another file of the scan, or was purged meanwhile.
  *
  * The asset then stays as it is until its window ends, unless a later scan reads a file that brings it back: a file that is a
- * duplicate is read again once no asset has its content. A file that is no Recoverable asset's is a new asset, and nothing is
- * told of the asset it may have been: one with the picture of an asset under another name, as another frame of a burst may have
- * it; one that was renamed and rewritten both; and one in another External folder, as a scan looks among the Recoverable assets
- * of its own alone, and no index finds those of a Library by their content.
+ * duplicate is read again once no asset has its content, and the window does not end while such a file waits for that, of the
+ * content that the asset was made from or of its name (`Losses.whyOpen`). A file that is no Recoverable asset's is a new asset,
+ * and nothing is told of the asset it may have been: one with the picture of an asset under another name, as another frame of a
+ * burst may have it; one that was renamed and rewritten both; and one in another External folder, as a scan looks among the
+ * Recoverable assets of its own alone, and no index finds those of a Library by their content.
  */
 class ExternalReturns(app: Altitude):
   import ExternalReturns.*

@@ -16,6 +16,7 @@ case class ExternalFolderRow[T[_]](
     scanNote: T[Option[String]],
     heldUpTo: T[Option[OffsetDateTime]],
     isRemoved: T[Boolean],
+    isPurged: T[Boolean],
     createdAt: T[Option[OffsetDateTime]],
     updatedAt: T[Option[OffsetDateTime]])
 

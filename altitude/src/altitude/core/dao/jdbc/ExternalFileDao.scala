@@ -1,6 +1,7 @@
 package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import scalasql.Sc
@@ -9,6 +10,7 @@ import scalasql.Table
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.dao.ExternalFileDao.Recoverable
+import altitude.core.dao.ExternalFileDao.RemovedFile
 import altitude.core.dao.sql.tables.ExternalFileRow
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileCounts
@@ -147,6 +149,7 @@ abstract class ExternalFileDao(override val config: Config)
       unavailable = unreadable.filter(rec => getIntField(rec("is_unavailable")) == 1).map(_(F.EXTERNAL_FOLDER_ID).toString).toSet
     )
 
+  // The memory first, then by `recoverable_asset_01`
   override def hasOriginals(externalFolderId: String): Boolean =
     val sql = s"""
       SELECT 1
@@ -157,7 +160,7 @@ abstract class ExternalFileDao(override val config: Config)
        LIMIT 1
     """
 
-    manyBySqlQuery(sql, List(repositoryId, externalFolderId)).nonEmpty
+    manyBySqlQuery(sql, List(repositoryId, externalFolderId)).nonEmpty || hasRecoverable(externalFolderId)
 
   override def setIndexed(
       externalFolderId: String,
@@ -504,11 +507,13 @@ abstract class ExternalFileDao(override val config: Config)
     """
     updateByBySql(sql, List(repositoryId, idSet(assetIds)))
 
-  override def dropPlace(assetId: String): Int =
+  override def dropPlaces(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
     val R = FieldConst.RecoverableAsset
     updateByBySql(
-      s"DELETE FROM recoverable_asset WHERE ${FieldConst.REPO_ID} = ? AND ${R.ASSET_ID} = ?",
-      List(repositoryId, assetId))
+      s"DELETE FROM recoverable_asset WHERE ${FieldConst.REPO_ID} = ? AND ${R.ASSET_ID} $inIdSet",
+      List(repositoryId, idSet(assetIds)))
 
   // What a scan wrote of it otherwise stays: where it was found, and since when
   override def setReturned(
@@ -578,3 +583,59 @@ abstract class ExternalFileDao(override val config: Config)
         )
         Some(Recoverable(rec(A.CHECKSUM).toString, rec(A.FILENAME).toString, picture))
     }.kept
+
+  // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as a deleted External folder may have as many as
+  // its directory had files
+  override def removedBy(externalFolderId: String, at: LocalDateTime): List[RemovedFile] =
+    val R = FieldConst.RecoverableAsset
+    val A = FieldConst.Asset
+    val sql = s"""
+      SELECT r.${R.ASSET_ID}, r.${R.REL_PATH}, r.${R.SIZE_BYTES}, r.${R.VOLUME}, a.${A.RECYCLED_AT}, a.${A.CHECKSUM},
+             a.${A.SIZE_BYTES} AS content_size, a.${A.FILENAME}
+        FROM recoverable_asset r
+        JOIN asset a
+          ON a.${FieldConst.ID} = r.${R.ASSET_ID}
+         AND a.${FieldConst.REPO_ID} = r.${FieldConst.REPO_ID}
+       WHERE r.${FieldConst.REPO_ID} = ?
+         AND r.${R.EXTERNAL_FOLDER_ID} = ?
+         AND a.${A.IS_RECOVERABLE} = TRUE
+         AND a.${A.RECYCLED_AT} <= ?
+    """
+    collectBySqlQuery(sql, List(repositoryId, externalFolderId, nativeUtcTimestamp(at.atOffset(ZoneOffset.UTC)))) {
+      rec =>
+        Some(
+          RemovedFile(
+            assetId = rec(R.ASSET_ID).toString,
+            relPath = rec(R.REL_PATH).toString,
+            sizeBytes = getLongField(rec(R.SIZE_BYTES)).get,
+            volume = Option(rec(R.VOLUME)).map(_.toString),
+            removedAt = getDateTimeField(rec.get(A.RECYCLED_AT)).get,
+            checksum = rec(A.CHECKSUM).toString,
+            contentSize = getLongField(rec("content_size")).get,
+            fileName = rec(A.FILENAME).toString
+          ))
+    }.kept
+
+  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key. Streamed into the map, as a deleted
+  // External folder may have as many as its directory had files
+  override def removedAt(externalFolderId: String, among: Option[Set[String]]): Map[String, LocalDateTime] =
+    if among.exists(_.isEmpty) then return Map.empty
+
+    val R = FieldConst.RecoverableAsset
+    val A = FieldConst.Asset
+    val sql = s"""
+      SELECT r.${R.ASSET_ID}, a.${A.RECYCLED_AT}
+        FROM recoverable_asset r
+        JOIN asset a
+          ON a.${FieldConst.ID} = r.${R.ASSET_ID}
+         AND a.${FieldConst.REPO_ID} = r.${FieldConst.REPO_ID}
+       WHERE r.${FieldConst.REPO_ID} = ?
+         AND r.${R.EXTERNAL_FOLDER_ID} = ?
+         AND a.${A.IS_RECOVERABLE} = TRUE
+         ${if among.isDefined then s"AND r.${R.ASSET_ID} $inIdSet" else ""}
+    """
+    val removed = Map.newBuilder[String, LocalDateTime]
+    foreachBySqlQuery(sql, List(repositoryId, externalFolderId) ++ among.map(idSet)) {
+      rec => removed += rec(R.ASSET_ID).toString -> getDateTimeField(rec.get(A.RECYCLED_AT)).get
+    }: Unit
+    removed.result()

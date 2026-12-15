@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
@@ -809,12 +808,8 @@ class LibraryService(val app: Altitude):
       val assetIds = idsInTrash(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
       // A Trash with no stamped asset is held to a time before any recycle
       val latestRecycle = app.service.asset.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
-      PurgeCount(assetIds.size, PurgeBound(digestOf(assetIds), latestRecycle))
+      PurgeCount(assetIds.size, PurgeBound(Sha256.ofSet(assetIds), latestRecycle))
     }
-
-  /** One digest for one set of assets, whatever the order its IDs are read in */
-  private def digestOf(assetIds: Iterable[String]): String =
-    Sha256.hex(assetIds.toList.sorted.mkString(",").getBytes(StandardCharsets.UTF_8))
 
   /**
    * Purges the assets of the Trash a search matches ([[onMatching]]), as [[purgeSelectedAssets]] does a selection: marked in the
@@ -831,7 +826,7 @@ class LibraryService(val app: Altitude):
     purgeMarked(onMatching("Purge", query, description) {
       assetIds =>
         val assets = app.service.asset.getAssetsToPurge(Some(assetIds), Some(confirmed.recycledUpTo))
-        if digestOf(assets.map(_.persistedId)) != confirmed.digest then
+        if Sha256.ofSet(assets.map(_.persistedId)) != confirmed.digest then
           logger.info(s"Purge refused: the ${assets.size} assets it would take are not those counted for it")
           throw IllegalOperationException(altitude.core.Const.Msg.Err.PURGE_CHANGED)
         markForPurging(assets)
@@ -1004,7 +999,7 @@ class LibraryService(val app: Altitude):
       val memberships = app.DAO.asset.returnMemberships(assetId)
       // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
       if returned.fileName != asset.fileName then app.service.search.reindexAsset(returned)
-      app.DAO.externalFile.dropPlace(assetId): Unit
+      app.DAO.externalFile.dropPlaces(Set(assetId)): Unit
       logger.debug(
         s"Asset [$assetId] of External folder [${externalFolder.persistedId}] has come back into folder " +
           s"[${folder.persistedId}], with $memberships album and Location memberships")
@@ -1022,6 +1017,27 @@ class LibraryService(val app: Altitude):
     catch
       case NonFatal(failure) =>
         logger.warn(s"Cannot give back the covers on the Faces of asset [$assetId], which has come back all the same", failure)
+
+  /**
+   * Purges Recoverable assets whose Recovery windows have ended, or that an Admin purges now, whose rows the caller's transaction
+   * has locked as such (`AssetService.lockRecoverableAmong`): they are none any more, each row written once
+   * (`AssetDao.endRecovery`), and where their files were is forgotten. Once that has committed they are handed to the purge
+   * queue, as any asset marked for purging, whose first step moves the covers off their Faces; what was kept of their memberships
+   * and covers goes with their rows. A server that stops between the two queues them at its next start ([[requeuePurgePending]]),
+   * as they are not Recoverable assets any more.
+   *
+   * They were taken out of the stats when they were removed. One statement for each table however many they are, as a deleted
+   * External folder may have as many as its directory had files. Answers how many.
+   */
+  def purgeRecoverable(assets: List[Asset]): Int =
+    txManager.withTransaction {
+      val assetIds = assets.map(_.persistedId).toSet
+      app.DAO.asset.endRecovery(assetIds): Unit
+      app.DAO.externalFile.dropPlaces(assetIds): Unit
+      // With the Admin who purges them now, as the Trash's purge is queued with its account; the end of their windows has none
+      txManager.afterCommit(queueForPurging(assets))
+      assets.size
+    }
 
   /**
    * The purge's last step for an asset: deletes its row, which cascades to its Faces and its Edit, and then the unnamed people it

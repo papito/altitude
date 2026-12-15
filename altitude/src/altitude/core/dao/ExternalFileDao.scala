@@ -1,5 +1,6 @@
 package altitude.core.dao
 
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 import altitude.core.dao.jdbc.BaseDao
@@ -14,6 +15,21 @@ object ExternalFileDao:
   case class Recoverable(checksum: String, fileName: String, picture: Picture):
     def assetId: String = picture.assetId
 
+  /**
+   * Where the file of a Recoverable asset was, as its removal kept it (`recoverable_asset`): its path, size and volume. With when
+   * the asset was removed, which its Recovery window is counted from, and what a file that comes back is told by: the content the
+   * asset was made from, `contentSize` bytes long, and its file name.
+   */
+  case class RemovedFile(
+      assetId: String,
+      relPath: String,
+      sizeBytes: Long,
+      volume: Option[String],
+      removedAt: LocalDateTime,
+      checksum: String,
+      contentSize: Long,
+      fileName: String)
+
 /** The External folders' memory of the files of their directories, in the context repository */
 trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[ExternalFile]:
   /** The file that is the asset's original, if any is */
@@ -25,7 +41,11 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   /** Which originals of those of the assets that are External ones cannot be read, as far as the scans know */
   def unreadableOf(assetIds: Set[String]): UnreadableOriginals
 
-  /** Whether any file of the External folder is an asset's original */
+  /**
+   * Whether any file of the External folder is an asset's original, or any asset of it is a Recoverable asset, whose file it had:
+   * what tells a directory that was emptied, as the one that a volume is mounted on is while the volume is away, from an empty
+   * one
+   */
   def hasOriginals(externalFolderId: String): Boolean
 
   /**
@@ -162,8 +182,11 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    */
   def keepPlaces(assetIds: Set[String]): Int
 
-  /** Forgets where the original of the asset was, as it has come back and is no Recoverable asset any more ([[keepPlaces]]) */
-  def dropPlace(assetId: String): Int
+  /**
+   * Forgets where the originals of the assets were, as they are no Recoverable assets any more ([[keepPlaces]]): come back, or at
+   * the end of their windows. One statement; how many it forgot.
+   */
+  def dropPlaces(assetIds: Set[String]): Int
 
   /**
    * Makes the file the original of a Recoverable asset that has come back with it, made from the content of `checksum`: as one
@@ -185,3 +208,12 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
 
   /** The Recoverable assets of the External folder, with nothing of them but what tells a file that comes back as one's own */
   def recoverableOf(externalFolderId: String): List[ExternalFileDao.Recoverable]
+
+  /** The Recoverable assets of the External folder that were removed by `at`, each with where its file was */
+  def removedBy(externalFolderId: String, at: LocalDateTime): List[ExternalFileDao.RemovedFile]
+
+  /**
+   * The Recoverable assets of the External folder, all of them or those `among` the IDs, each by its ID with when it was removed,
+   * from which its Recovery window is counted
+   */
+  def removedAt(externalFolderId: String, among: Option[Set[String]]): Map[String, LocalDateTime]

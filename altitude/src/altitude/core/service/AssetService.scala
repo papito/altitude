@@ -428,6 +428,15 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       Option.when(dao.lockRecoverable(assetId))(dao.getIncludingRecoverable(assetId))
     }
 
+  /**
+   * The assets among the IDs that are Recoverable assets, their rows locked for the caller's transaction in one statement in ID
+   * order (`AssetDao.lockRecoverableAmong`): one that came back or was purged since is not among them
+   */
+  def lockRecoverableAmong(assetIds: Set[String]): List[Asset] =
+    txManager.withTransaction {
+      dao.lockRecoverableAmong(assetIds)
+    }
+
   def shareLockLive(assetIds: Set[String]): Unit =
     txManager.withTransaction {
       dao.shareLockLive(assetIds)

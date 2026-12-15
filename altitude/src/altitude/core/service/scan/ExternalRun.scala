@@ -210,9 +210,10 @@ class ExternalRuns(
 
   /**
    * The walk of the directory, or why the directory is unavailable: it breaks a rule of its path, the walk met a directory of the
-   * app's own in it, it could not be listed to its end, or it has nothing in it at all though files of it are assets' originals.
-   * The last is what the folder a volume is mounted on looks like while the volume is away. Where it is unavailable the scans
-   * have a gap, until a walk can look at it again (`ExternalMemory.countAnew`).
+   * app's own in it, it could not be listed to its end, or it has nothing in it at all though files of it are assets' originals,
+   * or were of Recoverable assets (`ExternalFileDao.hasOriginals`). The last is what the folder a volume is mounted on looks like
+   * while the volume is away. Where it is unavailable the scans have a gap, until a walk can look at it again
+   * (`ExternalMemory.countAnew`).
    */
   def walk(read: FolderRead): Either[String, Walked] =
     val own = OwnDirectories.of(app)

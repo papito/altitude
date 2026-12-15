@@ -300,6 +300,22 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     updateByBySql(s"DELETE $ofAsset", values): Unit
     moved
 
+  // Each cover by `person_04`'s column, its Face and asset by their keys: a Library has as many covers as people
+  override def coveredRecoverable(): Set[String] =
+    val sql = s"""
+      SELECT DISTINCT f.${FieldConst.Face.ASSET_ID}
+        FROM person p
+        JOIN face f
+          ON f.${FieldConst.ID} = p.${FieldConst.Person.COVER_FACE_ID}
+         AND f.${FieldConst.REPO_ID} = p.${FieldConst.REPO_ID}
+        JOIN asset a
+          ON a.${FieldConst.ID} = f.${FieldConst.Face.ASSET_ID}
+         AND a.${FieldConst.REPO_ID} = f.${FieldConst.REPO_ID}
+       WHERE p.${FieldConst.REPO_ID} = ?
+         AND a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.Face.ASSET_ID).toString).toSet
+
 object PersonDao:
 
   /**

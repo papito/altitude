@@ -7,7 +7,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import scala.concurrent.duration.DurationInt
-import scala.util.Try
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -97,29 +96,6 @@ import altitude.core.util.SortDirection
 
   /** Every folder of the tree, below the root too */
   private def flattened(folder: Folder): List[Folder] = folder :: folder.children.flatMap(flattened)
-
-  /**
-   * What the store lacks of what it keeps of an asset beside its row, which a purge deletes: its Preview, its edited Preview and
-   * Display image, and the four images of each of the Faces
-   */
-  private def missingFiles(assetId: String, faceIds: List[String]): List[String] = {
-    val store = testApp.service.fileStore
-    val ofAsset = List[(String, () => Any)](
-      "Preview" -> (() => store.getPreviewById(assetId)),
-      "edited Preview" -> (() => store.getEditedImage(assetId, Const.DataStore.PREVIEW)),
-      "Display image" -> (() => store.getEditedImage(assetId, Const.DataStore.DISPLAY))
-    )
-    val ofFaces = faceIds.flatMap {
-      faceId =>
-        List[(String, () => Any)](
-          s"display image of Face $faceId" -> (() => store.getDisplayFaceById(faceId)),
-          s"detected image of Face $faceId" -> (() => store.getDetectedFaceById(faceId)),
-          s"aligned image of Face $faceId" -> (() => store.getAlignedFaceById(faceId)),
-          s"aligned greyscale image of Face $faceId" -> (() => store.getAlignedGreyscaleFaceById(faceId))
-        )
-    }
-    (ofAsset ++ ofFaces).collect { case (name, read) if Try(read()).isFailure => name }
-  }
 
   /** The cover each of the people has now, by the Person */
   private def coversOf(personIds: List[String]): Map[String, Option[String]] =

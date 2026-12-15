@@ -17,6 +17,8 @@ import altitude.core.Const
  * `isPathUnproven` is from an edit of the path until a scan has found every original in the directory it leads to, or an Admin
  * has decided on what is missing there: the path may be wrong meanwhile, so nothing is removed unasked, nor refreshed.
  * `isRemoved` is from its removal until its row goes too: nobody is told of it, and nothing is done with it but to finish that.
+ * `isPurged` is from an Admin's Purge now of one that was removed: its Recoverable assets are purged, and its row goes once they
+ * are, before its Recovery window ends.
  */
 case class ExternalFolder(
     id: Option[String] = None,
@@ -30,6 +32,7 @@ case class ExternalFolder(
     scanNote: Option[String] = None,
     heldUpTo: Option[LocalDateTime] = None,
     isRemoved: Boolean = false,
+    isPurged: Boolean = false,
     createdAt: Option[LocalDateTime] = None,
     updatedAt: Option[LocalDateTime] = None)
   extends BaseModel
@@ -360,3 +363,79 @@ object ClosedDirectory:
   def foundBy(closed: Map[String, Long], known: List[ClosedDirectory], now: LocalDateTime): List[ClosedDirectory] =
     val before = known.map(directory => (directory.relPath, directory.look) -> directory).toMap
     closed.toList.map((relPath, look) => before.getOrElse((relPath, look), ClosedDirectory(relPath, look, now)))
+
+/**
+ * The Recovery window (`external_folder.recovery_days`) as the Setting is now, which every Recoverable asset has: counted from
+ * its removal (`asset.recycled_at`), in UTC, so a change of the Setting moves the end of each one, also of one removed before it.
+ * Once a window has ended by the clock, its asset is purged where nothing holds it up ([[WindowOpen]]); Purge now ends it sooner.
+ */
+case class RecoveryWindow(days: Int):
+  /** When the window of an asset removed at `removedAt` ends */
+  def endOf(removedAt: LocalDateTime): LocalDateTime = removedAt.plusDays(days)
+
+  /** The latest removal whose window has ended by `now`: so have those of every one before it */
+  def latestEnded(now: LocalDateTime): LocalDateTime = now.minusDays(days)
+
+object RecoveryWindow:
+  /** The window as the Settings have it, read once for an operation */
+  def of(settings: Settings): RecoveryWindow = RecoveryWindow(settings.externalFolderRecoveryDays)
+
+/**
+ * Why the Recovery window of a Recoverable asset has not ended, though it has by the clock: its file may still be in the
+ * directory unseen. The first four are of its External folder, the others of the asset, asked in this order. Each ends by itself
+ * or by what an Admin does, and Purge now ends the window whatever holds it up.
+ */
+enum WindowOpen:
+  /** The External folder is paused, so no scan looks: a resume ends it */
+  case Paused
+
+  /** The directory is unavailable, as one with no entry at all is while an asset of it is recoverable: its drive may be away */
+  case Unavailable
+
+  /** The External folder is on a Removal hold, which an Admin's decision or the files that come back end */
+  case OnHold
+
+  /** An edit led to a path that is not proven yet, which an Admin's decision or a scan that finds every original there ends */
+  case PathUnproven
+
+  /** No scan has walked the directory since the window ended: the next one ends it */
+  case NotWalkedSince
+
+  /** The volume that had the file is not mounted where it was, has none of the files it had, or is below another one now */
+  case VolumeAway
+
+  /** A directory that may have the file cannot be looked into */
+  case InClosedDirectory
+
+  /**
+   * A file there that the next scans read again may bring the asset back: one with the content that the asset was made from, or
+   * one with its file name, which may have its picture, while no other asset has that content nor the file's. One whose import is
+   * to come or failed with attempts left, or a copy of an asset that is gone since
+   */
+  case ToBeReadAgain
+
+  /** A file that may be it, of its content's size or of its name, was found within a day and is not read yet */
+  case Unread
+
+/**
+ * What an Admin purges now (`ExternalFolderService.purgeNow`), whatever holds the Recovery windows open: Recoverable assets of
+ * one External folder, deleted or not
+ */
+enum PurgeNowTarget:
+  def externalFolderId: String
+
+  /** Those among the IDs that are Recoverable assets of the External folder, one file's asset or a set; any other is left out */
+  case Assets(externalFolderId: String, assetIds: Set[String])
+
+  /**
+   * A deleted External folder with every Recoverable asset it has: its row goes once they are purged, before its window ends, and
+   * with it what it keeps from the Watch folders' deletions
+   */
+  case Deleted(externalFolderId: String)
+
+/**
+ * What Purge now of a target would purge, as its confirmation shows it before an Admin confirms: what people made of the
+ * Recoverable assets (`work`, whose `assets` is how many they are), until when the last of them can come back (none for none),
+ * and `bound`, which holds Purge now to these very assets (`ExternalFolderService.purgeNow`)
+ */
+case class ToPurgeNow(work: AssetWork, until: Option[LocalDateTime], bound: String)

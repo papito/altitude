@@ -52,6 +52,7 @@ abstract class ExternalFolderDao(override val config: Config)
       scanNote = row.scanNote,
       heldUpTo = row.heldUpTo.map(toLocalDateTime),
       isRemoved = row.isRemoved,
+      isPurged = row.isPurged,
       createdAt = row.createdAt.map(toLocalDateTime),
       updatedAt = row.updatedAt.map(toLocalDateTime)
     )
@@ -69,6 +70,7 @@ abstract class ExternalFolderDao(override val config: Config)
       scanNote = Option(rec(F.SCAN_NOTE)).map(_.toString),
       heldUpTo = getDateTimeField(rec.get(F.HELD_UP_TO)),
       isRemoved = getBooleanField(rec(F.IS_REMOVED)),
+      isPurged = getBooleanField(rec(F.IS_PURGED)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT)),
       updatedAt = getDateTimeField(rec.get(FieldConst.UPDATED_AT))
     )
@@ -98,6 +100,10 @@ abstract class ExternalFolderDao(override val config: Config)
   override def all(): List[ExternalFolder] = byRemoved(isRemoved = false)
 
   override def removed(): List[ExternalFolder] = byRemoved(isRemoved = true)
+
+  override def findRemoved(id: String): Option[ExternalFolder] =
+    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.ID} = ? AND ${FieldConst.REPO_ID} = ? AND ${F.IS_REMOVED} = TRUE"
+    manyBySqlQuery(sql, List(id, repositoryId)).headOption.map(makeModel)
 
   private def byRemoved(isRemoved: Boolean): List[ExternalFolder] =
     val flag = if isRemoved then "TRUE" else "FALSE"
@@ -146,6 +152,8 @@ abstract class ExternalFolderDao(override val config: Config)
     updateByBySql(sql, List(id, repositoryId, path))
 
   override def setRemoved(id: String): Int = set(id, F.IS_REMOVED, nativeBool(true))
+
+  override def setPurged(id: String): Int = set(id, F.IS_PURGED, nativeBool(true))
 
   override def scanned(id: String, at: OffsetDateTime, statusReason: Option[String], scanNote: Option[String]): Int =
     scannedWith(id, at, statusReason, F.SCAN_NOTE -> scanNote.orNull)

@@ -28,11 +28,20 @@ trait ExternalFolderDao extends BaseDao[ExternalFolder] with ScannedDirectoryDao
   /** Those that were removed and whose rows are still there, by path */
   def removed(): List[ExternalFolder]
 
+  /**
+   * The External folder that was removed and whose row is still there, none for any other: for Purge now, the one write that
+   * names one
+   */
+  def findRemoved(id: String): Option[ExternalFolder]
+
   /** The IDs of those that were removed and have no asset left, one marked for purging included, and no Import in progress */
   def cleared(): List[String]
 
   /** Marks it as removed, for good. How many rows changed */
   def setRemoved(id: String): Int
+
+  /** Marks one that was removed as purged now (`ExternalFolder.isPurged`), for good. How many rows changed */
+  def setPurged(id: String): Int
 
   /**
    * Writes the path and the owner an Admin's edit gives it, and clears its status reason and the note of its last scan, for the

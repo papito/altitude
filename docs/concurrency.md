@@ -30,7 +30,7 @@ On SQLite the one write connection serializes the writers, and the locking helpe
 |---|---|---|---|
 | 1 | Turns (`BaseDao.advisoryLock`) | `WatchFolderDao.lockPaths`, `AssetDao.lockSequences`, `FolderService.lockTree`, then a name's: `FolderDao.lockName`, `PersonDao.lockName` (`docs/faces.md`) | as listed |
 | 2 | Accounts | an account write: `UserDao.lockActiveAdmins`, then `lockById` (its target) or `lockGrantees`. A write that refers to one: `UserDao.shareLock`, through `UserService.lockImporter`, `shareLock` or `lockActor` (`OwnerRules.lockEditor`) | ID |
-| 3 | Assets | `AssetDao.lockAssets` and `lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockSequenceFrames`), `lockLiveFrames`, `shareLockLive`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished`, `lockRecoverable` | ID, in one pass |
+| 3 | Assets | `AssetDao.lockAssets` and `lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockSequenceFrames`), `lockLiveFrames`, `shareLockLive`, `lockRecoverableAmong`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished`, `lockRecoverable` | ID, in one pass |
 | 3b | Stat rows | `StatsService.transition` | dimension name |
 | 4 | People, then their Faces (`docs/faces.md`) | `PersonService.lockLive`, `lockAssetPeople` | ID |
 | 5 | Rows that hang off those | the next table | the next table |
@@ -79,6 +79,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | External assets: removal, the External folder's included (`removeExternalAssets`) | `lockTree`, assets, stats, people, memberships, folders, the External folder's row, its files |
 | External assets: move (`placeExternalAssets`) | `lockTree`, assets, folder names, the files |
 | External assets: a return as its file comes back (`ExternalReturns`, `returnExternalAsset`) | `lockTree`, the Recoverable asset, folder names, stats, people, the covers moved off its Faces, share of its albums and Locations, memberships, the External file; once committed, in a transaction of its own, the people whose covers it gives back |
+| External assets: the end of the Recovery window, Purge now (`ExternalPurges`, `purgeRecoverable`) | `lockTree` for Purge now of a deleted External folder alone, the Recoverable assets (`lockRecoverableAmong`), then that External folder's row; once committed, the purge queue takes them |
 | External folder: delete of what is left of it (`finishRemovals`) | `lockTree`, its row, its Imports, its folders, then its files with the row |
 | Sweep of spent folders (`FolderService.deleteSpent`) | `lockTree`, closed Imports, folders |
 | Prune of the Import history (`deleteClosedBefore`) | closed Imports, with their files |

@@ -15,6 +15,7 @@ import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
+import scala.util.Try
 
 import altitude.core.Const
 import altitude.core.FieldConst
@@ -181,6 +182,29 @@ trait ExternalDirectories extends ServerDirectories {
 
   /** Every asset of the repository, as stored */
   protected def allAssets: List[Asset] = assets.queryAll(new Query()).records
+
+  /**
+   * What the store lacks of what it keeps of an asset beside its row, which a purge deletes: its Preview, its edited Preview and
+   * Display image, and the four images of each of the Faces
+   */
+  protected def missingFiles(assetId: String, faceIds: List[String]): List[String] = {
+    val store = testApp.service.fileStore
+    val ofAsset = List[(String, () => Any)](
+      "Preview" -> (() => store.getPreviewById(assetId)),
+      "edited Preview" -> (() => store.getEditedImage(assetId, Const.DataStore.PREVIEW)),
+      "Display image" -> (() => store.getEditedImage(assetId, Const.DataStore.DISPLAY))
+    )
+    val ofFaces = faceIds.flatMap {
+      faceId =>
+        List[(String, () => Any)](
+          s"display image of Face $faceId" -> (() => store.getDisplayFaceById(faceId)),
+          s"detected image of Face $faceId" -> (() => store.getDetectedFaceById(faceId)),
+          s"aligned image of Face $faceId" -> (() => store.getAlignedFaceById(faceId)),
+          s"aligned greyscale image of Face $faceId" -> (() => store.getAlignedGreyscaleFaceById(faceId))
+        )
+    }
+    (ofAsset ++ ofFaces).collect { case (name, read) if Try(read()).isFailure => name }
+  }
 
   /**
    * What the rows of a removed asset of the ID keep, read by hand-written SQL, as no read of the app is to show a Recoverable

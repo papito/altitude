@@ -16,6 +16,7 @@ import altitude.core.models.ExternalFileState.*
 import altitude.core.models.ExternalFolder
 import altitude.core.models.HoldReason
 import altitude.core.models.Removals
+import altitude.core.models.WindowOpen
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Unsure
 import altitude.core.service.scan.DirectoryWalk.Walked
@@ -877,5 +878,87 @@ import altitude.core.service.scan.Losses.Decision
     held(one ::: going) shouldBe List(HoldReason.MayBeMany(60))
     losses(one ::: rest.take(60).map(_.changed(isSamePicture = true)) ::: rest.drop(60), heldUpTo = Some(sinceADay))
       .reasonsToHold(upTo = sinceADay) shouldBe Nil
+  }
+
+  test("The window of a Recoverable asset stays open while what is remembered says that its file may be there unseen") {
+
+    /**
+     * Setup:
+     *
+     * Four originals that are there, found a month ago, and the file of a Recoverable asset, removed a day after, which is
+     * remembered no more: one of the five, in "Photos", or on a volume mounted at "usb" with the others. Then a volume that is
+     * mounted over it since, a directory that cannot be listed, or a file that is not read, by the size of the asset's content or
+     * by its file name.
+     *
+     * Assertions:
+     *
+     * Nothing holds the window open but where the file may be there unseen, or about to bring the asset back: its volume has none
+     * of the files it had, none is mounted where it was, or another one is mounted over it; a directory found closed since the
+     * removal may have it; a file that has its content, which no asset has, is to be read again, as a copy of an asset gone since
+     * is, or one whose import failed, and so is a file of its name, which may have its picture, whose content no asset has; or a
+     * file of its size or name is to be read, or was found within a day.
+     *
+     * Edge cases:
+     *
+     * A file of the volume that went away with it and came back counts as one it had. A directory closed since before the removal
+     * says nothing, and nor does a file of its size whose content is known, nor one that is not to be read and was found long
+     * ago, nor a copy whose content another asset has, which brings nothing back, nor a file of its content that is out of
+     * attempts. Nor does a file of its name whose content another asset has, or where another has the content that the asset was
+     * made from: either keeps the asset from coming back.
+     */
+    val removedAt = aMonthAgo.plusDays(1)
+    def lostAt(relPath: String, volume: Option[String] = None): ExternalFile =
+      original(1).copy(id = None, relPath = relPath, volume = volume, goneAt = Some(removedAt), foundAt = None, createdAt = None)
+    val (inPhotos, onUsb) = (lostAt("Photos/1.png"), lostAt("usb/Photos/1.png", volume = Some("usb")))
+    val rest = originals(5).tail
+    val restOnUsb = rest.map(file => file.copy(relPath = s"usb/${file.relPath}", volume = Some("usb")))
+    def why(
+        memory: List[ExternalFile],
+        lost: ExternalFile = inPhotos,
+        mounts: Set[String] = Set.empty,
+        closed: List[ClosedDirectory] = Nil,
+        live: Set[String] = Set.empty): Option[WindowOpen] =
+      losses(memory, mounts = mounts, closed = closed).whyOpen(lost, fileName = "1.png", live)
+
+    val unread = other("unread.png", size = 1001, Seen)
+    // A file there that has its content
+    def copy(state: ExternalFileState) = other("copy.png", size = 1001, state).copy(checksum = Some("content 1"))
+    // A file there of its name, read, with the same picture and other metadata
+    val retagged = other("Trips/1.PNG", size = 1201, Duplicate).copy(checksum = Some("retagged 1"))
+    val cases = List(
+      ("nothing", why(rest), None),
+      ("its volume, with the others", why(restOnUsb, onUsb, mounts = Set("usb")), None),
+      (
+        "its volume, its files found again since",
+        why(restOnUsb.map(_.copy(foundAt = Some(now))), onUsb, mounts = Set("usb")),
+        None),
+      ("its volume, not mounted", why(rest, onUsb), Some(WindowOpen.VolumeAway)),
+      (
+        "its volume, with none of its files",
+        why(restOnUsb.map(_.copy(foundAt = Some(now), createdAt = Some(now))), onUsb, mounts = Set("usb")),
+        Some(WindowOpen.VolumeAway)),
+      ("a volume over it", why(rest, mounts = Set("Photos")), Some(WindowOpen.VolumeAway)),
+      (
+        "a directory closed since",
+        why(rest, closed = List(ClosedDirectory("Private", 1, now))),
+        Some(WindowOpen.InClosedDirectory)),
+      ("a directory closed before", why(rest, closed = List(ClosedDirectory("lost+found", 1, aMonthAgo))), None),
+      ("a file of its size to be read", why(unread :: rest), Some(WindowOpen.Unread)),
+      ("a file of its name to be read", why(other("Trips/1.PNG", size = 7, Seen) :: rest), Some(WindowOpen.Unread)),
+      (
+        "a file of its size that failed lately",
+        why(other("bad.png", 1001, Parked, foundAt = now) :: rest),
+        Some(WindowOpen.Unread)),
+      ("a file of its size that failed long ago", why(other("bad.png", 1001, Parked) :: rest), None),
+      ("a file of its size, read", why(unread.copy(state = Duplicate, checksum = Some("a copy")) :: rest), None),
+      ("a copy of its content, of an asset gone since", why(copy(Duplicate) :: rest), Some(WindowOpen.ToBeReadAgain)),
+      ("a copy of its content, of an asset there", why(copy(Duplicate) :: rest, live = Set("content 1")), None),
+      ("a file of its content whose import failed", why(copy(Retry) :: rest), Some(WindowOpen.ToBeReadAgain)),
+      ("a file of its content that is out of attempts", why(copy(Parked) :: rest), None),
+      ("a file of its name, read, of an asset gone since", why(retagged :: rest), Some(WindowOpen.ToBeReadAgain)),
+      ("a file of its name, read, of an asset there", why(retagged :: rest, live = Set("retagged 1")), None),
+      ("a file of its name, read, with its content another asset's", why(retagged :: rest, live = Set("content 1")), None)
+    )
+    for ((name, open, expected) <- cases) withClue(s"$name: ")(open shouldBe expected)
   }
 }

@@ -192,12 +192,16 @@ The startup tasks, in order:
 4. `reconcileStats`.
 5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
+6. Once each External folder scan of the start has ended, in the background, the Recovery windows that have ended are
+   ended in every Library (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders:
+   not before, as until a scan of this server has walked a directory, a file may have come back to it while the server
+   was down.
 
 - A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
-  `deleteSpentFolders` and `pruneOrLog` do. So does a task on the actor system's scheduler, which never runs again once
-  it has thrown.
+  `deleteSpentFolders`, `pruneOrLog` and `endRecoveryWindows` do. So does a task on the actor system's scheduler, which
+  never runs again once it has thrown.
 
 ## Shutdown
 

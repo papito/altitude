@@ -11,8 +11,11 @@ import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.HoldReason
 import altitude.core.models.Removals
+import altitude.core.models.WindowOpen
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Walked
+import altitude.core.util.NameKey
+import altitude.core.util.RelPath
 import altitude.core.util.Util
 
 object Losses:
@@ -77,6 +80,9 @@ object Losses:
       // An original that changed is remembered with the volume its asset was made on
       mounts = there.filter(_.state != ExternalFileState.Changed).flatMap(_.volume).toSet
     )
+
+  // The file name at the end of the path
+  private def nameOf(relPath: String): String = relPath.split(RelPath.SEPARATOR).last
 
   // Whether the asset of another file can go to this one, which was read: not to an unchanged original of its own asset's
   private def canBeAnothers(file: ExternalFile): Boolean = !file.isOriginal || file.state == ExternalFileState.Changed
@@ -161,6 +167,8 @@ class Losses(
     case (file, known) if known.forall(_.content.isEmpty) => Unread(file, known)
   }
   private lazy val unreadBySize = unread.groupBy(_.found.sizeBytes)
+  // By the key of each one's file name, as a Recoverable asset's file is told by its name too
+  private lazy val unreadByName = unread.groupBy(one => NameKey.of(nameOf(one.found.relPath)))
   private lazy val unreadAt = unread.map(one => one.found.relPath -> one).toMap
 
   private val known: List[ExternalFile] = there.flatMap((_, remembered) => remembered).filter(_.content.isDefined)
@@ -417,3 +425,66 @@ class Losses(
         .orElse(closedSince(file)
           .filter(directory => isYoung(Some(directory.foundAt)))
           .map(directory => R.KEPT_CLOSED.format(DirectoryWalk.shortened(directory.relPath))))
+
+  /**
+   * Why the Recovery window of a Recoverable asset is not to end, though it has by the clock and a scan has walked the directory
+   * since, or none: its file may be there unseen, or about to bring it back. `lost` is the file as the asset's removal kept it,
+   * gone since then, with the size of the content that the asset was made from, `fileName` the asset's, and `live` which of the
+   * contents asked of ([[toReadAgain]]) live assets have. Asked in this order:
+   *
+   *   - The volume that had the file may be away, as [[volumesOf]] tells for what the scans lose, as far as what is remembered
+   *     tells: no file there is on it now, none that it had at the removal is there any more, or another one is mounted above the
+   *     file's path since. A file that went away with its volume and came back counts as one it had: it is remembered since
+   *     before.
+   *   - A directory that cannot be looked into may have it: one that a scan found closed, or changed, no sooner than the removal
+   *     ([[closedSince]]), however long it has been so.
+   *   - A file that is there and that the next scans read again may bring the asset back ([[toReadAgain]]): one with the content
+   *     that the asset was made from, or one with its file name, which may have its picture with other metadata. That is one
+   *     whose import is to come or failed with attempts left, or a copy of an asset that is gone since, which the next scan reads
+   *     again (`ExternalFileDao.rereadFreed`). It does while no live asset has the content that the asset was made from, nor the
+   *     one that the file has, as for a return (`ExternalReturns`). The picture is not asked, as that takes reading the file. Of
+   *     an Admin's removal it is what keeps a file whose content is found ([[whyKept]]).
+   *   - A file that is there and not read yet may be it, as the file of a Recoverable asset is told by its content or by its
+   *     name: one of the content's size, or of the file name. It counts where the next scans read it, or where it was found
+   *     within `Const.ExternalFolder.DOUBT_HOURS`, as for an Admin's removal ([[whyKept]]).
+   */
+  def whyOpen(lost: ExternalFile, fileName: String, live: Set[String]): Option[WindowOpen] =
+    def mayBeIt(one: Unread) = one.isToBeRead || !isSince(one.remembered.flatMap(_.foundAt), DOUBT_LASTS)
+    def alike = unreadBySize.getOrElse(lost.sizeBytes, Nil).iterator ++ unreadByName.getOrElse(NameKey.of(fileName), Nil)
+    def isFree(content: Option[String]) = content.exists(!live.contains(_))
+
+    if mayBeAwayFrom(lost) then Some(WindowOpen.VolumeAway)
+    else if closedSince(lost).isDefined then Some(WindowOpen.InClosedDirectory)
+    else if isFree(lost.checksum) && toReadAgain(lost, fileName).exists(file => isFree(file.content)) then
+      Some(WindowOpen.ToBeReadAgain)
+    else Option.when(alike.exists(mayBeIt))(WindowOpen.Unread)
+
+  /**
+   * The files there that the next scans read again and that may bring a Recoverable asset back then ([[whyOpen]]): those with the
+   * content that it was made from, and those with its file name, which may have its picture. Whether one does is up to which of
+   * their contents and the asset's live assets have, which is to be asked of these.
+   */
+  def toReadAgain(lost: ExternalFile, fileName: String): List[ExternalFile] =
+    (foundIn(lost).filter(isReadAgain) ++ readAgainByName.getOrElse(NameKey.of(fileName), Nil)).distinctBy(_.relPath)
+
+  // Whether the next scans read the file again, whose content is known: no original, and its import is to come or failed with
+  // attempts left, or it is a copy, read again once no asset has its content
+  private def isReadAgain(file: ExternalFile): Boolean =
+    !file.isOriginal && List(ExternalFileState.Seen, ExternalFileState.Retry, ExternalFileState.Duplicate).contains(file.state)
+  // Those by the key of each one's file name, as a return tells a file by its picture among the assets of its name
+  private lazy val readAgainByName = known.filter(isReadAgain).groupBy(file => NameKey.of(nameOf(file.relPath)))
+
+  // [[volumesOf]] of one file, asked of as many as a removal kept: another volume is mounted over it, or none of the files that
+  // are there on its own was remembered before it was lost
+  private def mayBeAwayFrom(lost: ExternalFile): Boolean =
+    val now = walked.volumeOf(lost.relPath)
+    if now.exists(over => lost.volume.forall(_.length < over.length)) then true
+    else lost.volume.exists(before => !now.contains(before) || !firstOn.get(before).zip(lost.lostAt).exists(_.isBefore(_)))
+
+  // For each volume, when the first of the files on it that are there as they were was first found, at its path or before it
+  // moved there: one that went away with the volume and came back is found anew, and was there all along
+  private lazy val firstOn: Map[String, LocalDateTime] =
+    known
+      .filter(file => file.state != ExternalFileState.Changed && file.goneAt.isEmpty)
+      .flatMap(file => file.volume.zip(file.createdAt))
+      .groupMapReduce(_._1)(_._2)((one, other) => if one.isBefore(other) then one else other)

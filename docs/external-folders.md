@@ -154,8 +154,8 @@ unavailable, on a Removal hold, scanning, available.
   (`ExternalFolderController`).
 - A problem that leaves the directory readable goes into the scan's note and is no status reason: the External folder is
   available.
-- One that was removed is in no list, and whatever names it finds nothing (`ExternalFolderDao.find`), though its row is
-  there until its assets are purged.
+- One that was removed is in no list, and whatever names it finds nothing (`ExternalFolderDao.find`) but Purge now
+  (`findRemoved`), though its row is there until its assets are purged.
 
 ## Scans
 
@@ -179,8 +179,9 @@ The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
 1. **Held back or not.** One that is removed or paused is not scanned, and one whose owner is no active Admin is paused.
 2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is an
-   asset's original: the folder that a volume is mounted on looks so while the volume is away. While the directory is
-   unavailable, nothing that is remembered changes.
+   asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a volume
+   is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is remembered
+   changes.
 3. **What was found is remembered**, in one transaction that locks the External folder's row first and writes it last,
    and only while its path is the one walked (**A transaction writes a row once**, `docs/concurrency.md`). A file that
    is gone is stamped. Nothing is forgotten here, and no asset is touched.
@@ -384,7 +385,8 @@ Removal hold nor an unavailable directory stands in the way.
 - **The rows follow the purge**, as they refer to each other and to the assets. `finishRemovals` deletes each External
   folder that was removed and has no asset and no open Import left. It is asked after each purge, after a removal and by
   each round, so the next start finishes what a stop cut off. One whose asset cannot be purged keeps itself waiting and
-  no other.
+  no other. Its Recoverable assets wait for their windows, unless an Admin purges it now (`purgeNow`), which purges them
+  at once and marks it (`is_purged`).
 - Until the row is gone, `everywhere()` has it, and no Watch folder deletes a file of its directory. After that nothing
   protects the directory, and nothing is to.
 - Its Imports stay in the history, with the path they went to in place of the folder.
