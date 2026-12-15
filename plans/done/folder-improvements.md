@@ -511,7 +511,7 @@ Service and route tests are written first, red then green.
 
 ## With the External folders plan
 
-`plans/todo/external-folders.md` touches every group. Whichever lands second adapts:
+`plans/done/external-folders.md` touches every group. Whichever lands second adapts:
 
 - **Group 1.** Both plans change the schema, `import` included, so doing both before there is data to keep recreates the
   database for free. That plan adds a table that refers to `folder`, so `getSpent` has to leave out a folder that

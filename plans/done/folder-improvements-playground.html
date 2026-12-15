@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  A playground for the Add folder dialog of plans/todo/folder-improvements.md (Group 3), in one file with nothing to load.
+  A playground for the Add folder dialog of plans/done/folder-improvements.md (Group 3), in one file with nothing to load.
   The preview is an iframe of its own (the #appDoc script below), so the dialog is placed against a window as in the app. It holds
   a copy of the app's core.css, tabs.css, pages/index.css and htmx/folders.css and answers a form by the plan's rules. Nothing is sent.
 -->
@@ -2787,7 +2787,7 @@ function unchanged() {
 function promptText() {
   const changed = ITEMS.filter(isChanged)
   const lines = [
-    "Settle the look and feel of the Add folder dialog in Group 3 of `plans/todo/folder-improvements.md`, as chosen in `plans/todo/folder-improvements-playground.html`. Write it into the plan: the dialog, the link's look and the style guide's entry. The template is `altitude/views/htmx/add_folder_dialog.scala.html`, and the styles are in `altitude/static/css/core.css`. Do not write the code yet.",
+    "Settle the look and feel of the Add folder dialog in Group 3 of `plans/done/folder-improvements.md`, as chosen in `plans/done/folder-improvements-playground.html`. Write it into the plan: the dialog, the link's look and the style guide's entry. The template is `altitude/views/htmx/add_folder_dialog.scala.html`, and the styles are in `altitude/static/css/core.css`. Do not write the code yet.",
   ]
   if (changed.length === 0) lines.push("The dialog stays as the plan describes it.")
   GROUPS.forEach(([title, items]) => {
