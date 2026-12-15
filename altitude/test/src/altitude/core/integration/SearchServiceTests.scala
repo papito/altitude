@@ -1586,7 +1586,7 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Two assets, one run through the purge pipeline, and a third imported after the purge.
+     * Two assets, one recycled, marked for purging and run through the purge pipeline, and a third imported after the purge.
      *
      * Assertions:
      *
@@ -1599,6 +1599,8 @@ import altitude.core.util.*
      */
     val kept = importAsset("lake.jpg")
     val purged = importAsset("beach.jpg")
+    recycle(purged)
+    testApp.service.asset.updateById(purged.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
     val source = Source.single((purged, PipelineContext(testContext.repository, Some(testContext.user))))
     Await.result(testApp.service.purgePipeline.run(source, VoidAssetSink()), Duration.Inf)

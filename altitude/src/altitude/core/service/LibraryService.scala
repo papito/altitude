@@ -403,8 +403,9 @@ class LibraryService(val app: Altitude):
 
   /**
    * Restores recycled assets in one transaction. An asset whose content is live again (imported anew since) stays in the Trash
-   * and is reported ([[leavingTheTrash]]); any other failure restores nothing. A live or purge-marked asset is ignored. Restoring
-   * takes what recycling would, checked after the read, so another repository's asset is not found rather than refused.
+   * and is reported ([[leavingTheTrash]]); any other failure restores nothing. A live or purge-marked asset is ignored, but a
+   * Recoverable asset is not found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so
+   * another repository's asset is not found rather than refused.
    */
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
@@ -469,12 +470,11 @@ class LibraryService(val app: Altitude):
         logger.info(s"An asset with the content of one leaving the trash was imported meanwhile: ${ex.getMessage}")
         throw IllegalOperationException(altitude.core.Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
 
-  /** Fails with NotFoundException when an ID is no asset of the context repository */
+  /** Fails with NotFoundException when an ID is no asset of the context repository, a Recoverable asset's included */
   private def requireAssets(assetIds: Set[String]): Unit =
     if assetIds.isEmpty then return
 
-    val found = app.service.asset.queryAll(new Query().add(FieldConst.ID -> Query.IN(assetIds.asInstanceOf[Set[Any]])))
-    val unknown = assetIds -- found.records.map(_.persistedId)
+    val unknown = assetIds -- app.DAO.asset.getByIds(assetIds).map(_.persistedId)
     if unknown.nonEmpty then
       throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
 
@@ -744,7 +744,8 @@ class LibraryService(val app: Altitude):
   /**
    * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
    * alone: their Faces leave the counts of their people, and the assets every album and Location. These only point at assets, and
-   * a restore does not bring one back there, so what it left is read first (`membershipsOf`), for a Curation Undo to put back
+   * a restore does not bring one back there, so what it left is read first (`membershipsOf`), for a Curation Undo to put back, or
+   * kept aside for a Recoverable asset to take back on its return
    */
   private def leaveEverything(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): Memberships =
     app.service.person.recycleFacesForAssets(assetIds)
@@ -785,10 +786,17 @@ class LibraryService(val app: Altitude):
   private def purge(assetIds: Option[Set[String]]): Int =
     purgeMarked(txManager.withTransaction(markForPurging(app.service.asset.getAssetsToPurge(assetIds))))
 
-  /** Hands assets to the purge queue once the transaction that marked them has committed; answers how many there are */
+  /**
+   * Hands assets to the purge queue once the transaction that marked them has committed, or the caller's that it joined
+   * (`TransactionManager.afterCommit`); answers how many there are. Not before: the queue's last step deletes only a row that it
+   * finds marked ([[deletePurgedAsset]]), and on PostgreSQL a marking not yet committed is not found, so the asset would wait for
+   * the next start.
+   */
   private def purgeMarked(assets: List[Asset]): Int =
-    if assets.nonEmpty then logger.info(s"Marked ${assets.size} assets for purging")
-    queueForPurging(assets)
+    txManager.afterCommit {
+      if assets.nonEmpty then logger.info(s"Marked ${assets.size} assets for purging")
+      queueForPurging(assets)
+    }
     assets.size
 
   /**
@@ -840,34 +848,68 @@ class LibraryService(val app: Altitude):
     assets
 
   /**
-   * Removes External assets for good, whose files are gone from their External folder's directory or whose External folder is
-   * removed, and answers how many. They are recycled and marked for purging in one transaction, so none is ever in the Trash to
-   * be restored, and are handed to the purge queue once that has committed; a server that stops between the two queues them at
-   * its next start ([[requeuePurgePending]]). No Permission is asked: no account acts, or an Admin whom the route has checked.
-   * The folders they leave empty go to the Trash (`FolderService.recycleEmptied`).
+   * Removes External assets whose files are gone from their External folder's directory, or whose External folder is removed, and
+   * answers how many. No Permission is asked: no account acts, or an Admin whom the route has checked. The folders they leave
+   * empty go to the Trash (`FolderService.recycleEmptied`).
    *
-   * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so the
-   * rows are written once for both (`AssetDao.setRemoved`). The removal of 100,000 has them wait for 11 s on PostgreSQL, where
-   * two writes took 19 s, and for 6 s on SQLite (on a local SSD).
+   * In one transaction they are recycled, stamped with the time of their removal and marked for purging, so none is ever in the
+   * Trash to be restored, and out of every library operation, stat and result. Their Faces leave their people's counts and they
+   * leave their albums and Locations. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and
+   * Preview, beside where their files were and the memberships they left, and nothing is handed to the purge queue, then or at a
+   * start ([[requeuePurgePending]]). Once the transaction has committed, the covers move off their Faces, each move kept
+   * (`PersonService.moveCoversOffRecoverable`). A failure there leaves the removal as it is, and the covers on those Faces.
+   *
+   * With `isRecoverable` false they are purged instead, as the removal of a whole External folder still purges its assets:
+   * nothing is kept, and they are handed to the purge queue once the transaction has committed; a server that stops between the
+   * two queues them at its next start ([[requeuePurgePending]]).
+   *
+   * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
+   * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
+   * two writes of 100,000 rows took 19 s on PostgreSQL), and what is kept of them by one `INSERT … SELECT` each. The removal of
+   * 100,000 assets, each in an album and at a Location, has them wait for 15 s on PostgreSQL and 4 s on SQLite (on a local SSD),
+   * over half of it on PostgreSQL in the checks of the keys of the rows kept. Purged, they wait for 6 s and 3 s on the same
+   * machine, where 11 s and 6 s were measured before anything was kept.
    *
    * `choose` names the assets and `after` then writes what else goes with them, the External folder's memory of their files or
-   * its own row, both in that transaction. It takes the tree's turn first, so `choose` decides on what no import, edit or other
-   * removal of the External folder changes any more, and then locks the assets before `after` writes (**Lock order**). So it is
-   * called in no transaction.
+   * its own row, both in that transaction: where their files were is kept before. It takes the tree's turn first, so `choose`
+   * decides on what no import, edit or other removal of the External folder changes any more, and then locks the assets before
+   * `after` writes (**Lock order**). So it is called in no transaction.
    */
-  def removeExternalAssets(externalFolderId: String)(choose: => Set[String])(after: => Unit): Int =
-    purgeMarked(txManager.withTransaction {
+  def removeExternalAssets(externalFolderId: String, isRecoverable: Boolean = true)(choose: => Set[String])(after: => Unit): Int =
+    val removed = txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
+      val removedIds = assets.map(_.persistedId).toSet
       if assets.nonEmpty then
-        val removedIds = assets.map(_.persistedId).toSet
-        app.DAO.asset.setRemoved(removedIds, Util.utcNow): Unit
+        app.DAO.asset.setRemoved(removedIds, Util.utcNow, isRecoverable): Unit
         app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(removedIds)(_ => Memberships()): Unit
+        leaveEverything(removedIds) {
+          ids =>
+            if isRecoverable then
+              val kept = app.DAO.asset.keepMemberships(ids)
+              logger.debug(s"Kept $kept album and Location memberships of ${ids.size} Recoverable assets")
+            Memberships()
+        }: Unit
       app.service.folder.recycleEmptied(externalFolderId)
+      // Before `after`, which forgets the files of a scan's removal
+      if isRecoverable then
+        val kept = app.DAO.externalFile.keepPlaces(removedIds)
+        logger.debug(s"Kept where the files of $kept Recoverable assets were")
       after
       assets
-    })
+    }
+    if isRecoverable then moveCoversOffRecoverable(removed.map(_.persistedId).toSet) else purgeMarked(removed): Unit
+    removed.size
+
+  // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
+  private def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
+    if assetIds.nonEmpty then
+      try app.service.person.moveCoversOffRecoverable(assetIds)
+      catch
+        case NonFatal(failure) =>
+          logger.error(
+            s"Cannot move the covers off the Faces of Recoverable assets, which are removed all the same: ${Util.inBrief(assetIds)}",
+            failure)
 
   /**
    * Puts External assets where their files are now, each by its path below the directory, after the files were moved or renamed
@@ -928,12 +970,15 @@ class LibraryService(val app: Altitude):
    * library operation, but an account write may hold it, rewriting the importer records or the owner of the account's assets.
    * Then the people of its Faces (`PersonService.lockAssetPeople`, whoever has the Faces once locked), before the delete
    * row-locks the Faces: people, then their Faces, the order a merge or a correction takes them in. A Face an import gives one of
-   * them meanwhile either has committed, and they keep it, or waits and then finds them gone. Not found when the row is already
-   * gone.
+   * them meanwhile either has committed, and they keep it, or waits and then finds them gone.
+   *
+   * Only a row so locked is deleted (`AssetService.lockPurged`). Any other is not found, and nothing of it is touched: one gone
+   * already, one not marked for purging, and a Recoverable asset, which is marked so but is not purged while it is one.
    */
   def deletePurgedAsset(assetId: String): Unit =
     txManager.withTransaction {
-      app.service.asset.lockPurged(assetId): Unit
+      if !app.service.asset.lockPurged(assetId) then
+        throw NotFoundException(s"Asset [$assetId] is no asset to purge: gone, not marked for purging, or a Recoverable asset")
       val people = app.service.person.lockAssetPeople(Set(assetId))
       app.service.asset.deleteById(assetId): Unit
       val deleted = app.service.person.deleteUnnamedPeopleWithoutFaces(people)
@@ -948,7 +993,8 @@ class LibraryService(val app: Altitude):
 
   /**
    * Queues again, in every repository, the assets marked for purging that are still there: the app stopped before the purge queue
-   * deleted them, or their delete failed. They were taken out of the stats when they were marked.
+   * deleted them, or their delete failed. They were taken out of the stats when they were marked. A Recoverable asset is marked
+   * so too, and is left out: it is not purged while it is one.
    */
   def requeuePurgePending(): Unit =
     forEachRepository {

@@ -360,14 +360,26 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def getPreview(assetId: String): MimedPreviewData =
     app.service.fileStore.getPreviewById(assetId)
 
+  /** Whether the ID is of a Recoverable asset, or with `ofFace` of a Face of one (`AssetDao.isRecoverable`) */
+  def isRecoverable(id: String, ofFace: Boolean = false): Boolean =
+    txManager.asReadOnly {
+      dao.isRecoverable(id, ofFace)
+    }
+
+  /**
+   * Refuses the ID of a Recoverable asset, or with `ofFace` that of a Face of one, as an ID of no asset is refused: what is
+   * stored of one is served to nobody. For a read that reads no asset; one by its ID finds none already ([[getById]]).
+   */
+  def requireNotRecoverable(id: String, ofFace: Boolean = false): Unit =
+    if isRecoverable(id, ofFace) then
+      throw NotFoundException(s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of a Recoverable asset")
+
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write
 
   /** What the Detail panel shows of an asset, in the trash or not, read in one snapshot */
   def detailOf(assetId: String): DetailPanelData =
     txManager.asReadOnly {
-      val asset: Asset = dao.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption.getOrElse {
-        throw NotFoundException(s"Asset [$assetId] not found")
-      }
+      val asset: Asset = dao.getById(assetId)
       val folders = app.service.folder
       val folderPath =
         if asset.folderId.isEmpty || folders.isRootFolder(asset.folderId) then Nil

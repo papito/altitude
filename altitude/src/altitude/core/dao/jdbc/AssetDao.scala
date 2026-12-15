@@ -135,6 +135,34 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def queryAll(q: Query): QueryResult[Asset] =
     queryRecords(q)
 
+  // A read by ID finds no Recoverable asset (`altitude.core.dao.AssetDao`)
+  private def notRecoverable(q: Query): Query = q.add(FieldConst.Asset.IS_RECOVERABLE -> false)
+
+  override def getById(id: String): Asset = getOneByQuery(notRecoverable(new Query().add(FieldConst.ID -> id)))
+
+  override def getByIds(ids: Set[String]): List[Asset] =
+    if ids.isEmpty then Nil
+    else queryRecords(notRecoverable(new Query().add(FieldConst.ID -> Query.IN(ids.toSet[Any])))).records
+
+  override def getIncludingRecoverable(assetId: String): Asset = super.getById(assetId)
+
+  override def isRecoverable(id: String, ofFace: Boolean): Boolean =
+    val repositoryId = RequestContext.getRepository.persistedId
+    val (asset, values) =
+      if ofFace then
+        (
+          s"(SELECT ${FieldConst.Face.ASSET_ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?)",
+          List(repositoryId, id))
+      else ("?", List(id))
+    val sql = s"""
+      SELECT 1 AS found
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} = $asset
+         AND ${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+    """
+    manyBySqlQuery(sql, repositoryId :: values).nonEmpty
+
   override def getUserMetadata(assetId: String): UserMetadata =
     val sql = s"""
       SELECT ${FieldConst.Asset.USER_METADATA}
@@ -209,10 +237,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def setUserMetadata(assetId: String, userMetadata: UserMetadata): Int =
     val metadataWithIds = UserMetadata.withIds(userMetadata)
 
+    // A Recoverable asset's row is no asset to write (`altitude.core.dao.AssetDao`)
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.USER_METADATA} = $jsonFunc
-       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
       """
 
     updateByBySql(sql, List(metadataWithIds.toJson.toString, RequestContext.getRepository.persistedId, assetId))
@@ -319,15 +348,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       idSet(assetIds))
     updateByBySql(sql, values)
 
-  override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int =
+  override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime, isRecoverable: Boolean): Int =
     if assetIds.isEmpty then return 0
 
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.IS_RECYCLED} = TRUE, ${FieldConst.Asset.IS_PURGED} = TRUE, ${FieldConst.Asset.RECYCLED_AT} = ?
+         SET ${FieldConst.Asset.IS_RECYCLED} = TRUE, ${FieldConst.Asset.IS_PURGED} = TRUE, ${FieldConst.Asset.RECYCLED_AT} = ?,
+             ${FieldConst.Asset.IS_RECOVERABLE} = ?
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
-    updateByBySql(sql, List(nativeUtcTimestamp(at), RequestContext.getRepository.persistedId, idSet(assetIds)))
+    val values =
+      List(nativeUtcTimestamp(at), nativeBool(isRecoverable), RequestContext.getRepository.persistedId, idSet(assetIds))
+    updateByBySql(sql, values)
 
   override def moveTo(assetIds: Set[String], folderId: String): Int =
     if assetIds.isEmpty then return 0
@@ -420,9 +452,13 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .toSet
 
   // By `asset_external`
-  override def getIdsOfExternalFolder(externalFolderId: String): Set[String] =
-    val sql =
-      s"SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} = ?"
+  override def getIdsOfExternalFolder(externalFolderId: String, liveOnly: Boolean): Set[String] =
+    val live = if liveOnly then s"AND ${FieldConst.Asset.IS_RECYCLED} = FALSE" else ""
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} = ? $live
+    """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, externalFolderId)).map(_(FieldConst.ID).toString).toSet
 
   // Each by the index that leads with the asset, as the purge's cascade reads them
@@ -433,16 +469,41 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (named, isNamed) = ("person p", s"p.${FieldConst.ID} = t.${F.PERSON_ID} AND p.${FieldConst.Person.IS_NAMED} = TRUE")
     def countOf(column: String, table: String, where: String = "TRUE") =
       s"(SELECT COUNT(DISTINCT t.$column) FROM $table t WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND $where)"
+    // The assets that are members, or whose removal kept the membership aside as they became recoverable
+    def membersOf(table: String, kept: String) = s"""
+      (SELECT COUNT(*) FROM (
+         SELECT asset_id FROM $table WHERE ${FieldConst.REPO_ID} = ? AND asset_id $inIdSet
+          UNION
+         SELECT asset_id FROM recoverable_membership WHERE ${FieldConst.REPO_ID} = ? AND asset_id $inIdSet AND $kept IS NOT NULL
+       ) AS m)"""
     val sql = s"""
-      SELECT ${countOf("asset_id", "album_asset")} AS in_albums,
-             ${countOf("asset_id", "location_asset")} AS at_locations,
+      SELECT ${membersOf("album_asset", FieldConst.RecoverableMembership.ALBUM_ID)} AS in_albums,
+             ${membersOf("location_asset", FieldConst.RecoverableMembership.LOCATION_ID)} AS at_locations,
              ${countOf("asset_id", "asset_edit", s"t.${FieldConst.AssetEdit.IS_EDITED} = TRUE")} AS edited,
              ${countOf(F.PERSON_ID, "face", s"EXISTS (SELECT 1 FROM $named WHERE $isNamed)")} AS people
     """
     val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
-    val rec = executeAndGetOne(sql, List.fill(4)(values).flatten)
+    val rec = executeAndGetOne(sql, List.fill(6)(values).flatten)
     def count(column: String): Int = getIntField(rec(column))
     AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
+
+  // One statement whatever the number of assets, each read by the index that leads with the asset
+  override def keepMemberships(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
+    val M = FieldConst.RecoverableMembership
+    val sql = s"""
+      INSERT INTO recoverable_membership (${FieldConst.REPO_ID}, ${M.ASSET_ID}, ${M.ALBUM_ID}, ${M.LOCATION_ID})
+      SELECT ${FieldConst.REPO_ID}, ${FieldConst.Album.ASSET_ID}, ${FieldConst.Album.ALBUM_ID}, NULL
+        FROM album_asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Album.ASSET_ID} $inIdSet
+       UNION ALL
+      SELECT ${FieldConst.REPO_ID}, ${FieldConst.Location.ASSET_ID}, NULL, ${FieldConst.Location.LOCATION_ID}
+        FROM location_asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Location.ASSET_ID} $inIdSet
+    """
+    val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
+    updateByBySql(sql, values ::: values)
 
   // Streamed straight into the map, as the other reads of a whole Library's assets are
   override def getSizes(assetIds: Set[String]): Map[String, Long] =
@@ -491,6 +552,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_RECYCLED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = TRUE
+         AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(makeModel)
 
@@ -507,7 +569,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"""
       SELECT id
         FROM asset
-       WHERE ${FieldConst.REPO_ID} = ? AND id = ? AND ${FieldConst.Asset.IS_PURGED} = TRUE
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND id = ?
+         AND ${FieldConst.Asset.IS_PURGED} = TRUE
+         AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
       $forUpdate
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty

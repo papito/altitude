@@ -93,7 +93,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('import.history.days', '90', '90'),
   ('watch_folder.scan_interval', '10', '10'),
   ('external_folder.scan_interval', '10', '10'),
-  ('external_folder.removal_limit', '50', '50');
+  ('external_folder.removal_limit', '50', '50'),
+  ('external_folder.recovery_days', '30', '30');
 
 -- email_key and username_key are name keys (NameKey.of), folded in Scala so both engines fold alike: SQLite's lower() folds
 -- ASCII only
@@ -252,6 +253,10 @@ CREATE TABLE asset (
   -- When the recycle that put the asset in the trash ran, one stamp for all it recycled; NULL out of the trash. A Curation Undo
   -- restores only the frames still carrying its outcome's stamp, so it never undoes a later recycle.
   recycled_at TIMESTAMP WITH TIME ZONE,
+  -- A Recoverable asset: an External asset whose file is gone, removed as any is, but kept whole until its file comes back in its
+  -- External folder or its Recovery window ends: its Faces, Edit and Preview stay with it, and its albums and Locations are kept
+  -- aside (recoverable_membership). Where its file was (recoverable_asset) is written and deleted with this flag
+  is_recoverable BOOLEAN NOT NULL DEFAULT FALSE,
   is_pipeline_processed BOOLEAN NOT NULL DEFAULT FALSE,
   -- Camera wall-clock time, with no zone. NULL means unknown and forms the native-position "No date" group.
   original_created_at TIMESTAMP WITHOUT TIME ZONE,
@@ -292,6 +297,12 @@ CREATE TABLE asset (
   CHECK (
     external_folder_id IS NULL
     OR (is_triaged = FALSE AND sequence_id IS NULL AND (is_recycled = FALSE OR is_purged = TRUE))
+  ),
+  -- Only an External asset is recoverable, and only as its removal leaves it: recycled and marked for purging, so every read that
+  -- leaves those out leaves it out too, and stamped with the time of its removal, from which its Recovery window is counted
+  CHECK (
+    is_recoverable = FALSE
+    OR (external_folder_id IS NOT NULL AND is_recycled = TRUE AND is_purged = TRUE AND recycled_at IS NOT NULL)
   ),
   UNIQUE (id, repository_id),
   -- No delete action: a deleted folder is recycled, and its row goes only once no asset is in it (FolderDao.getSpent)
@@ -446,6 +457,7 @@ CREATE TABLE face (
   -- How much fine detail the box holds at the measurement scale (ImageMeasurement), comparable only between Faces of one Person
   -- at a similar size; NULL for a Face in a Video, a box too small to say, or an image that could not be measured
   sharpness DOUBLE PRECISION,
+  UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
@@ -803,6 +815,80 @@ CREATE TABLE external_removal (
 CREATE TRIGGER external_removal_updated_at BEFORE UPDATE ON external_removal FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX external_removal_01 ON external_removal (external_folder_id, removed_at);
+
+-- Where the file of a Recoverable asset was, one row for each, written and deleted with its flag (asset.is_recoverable), as the
+-- External folder's memory forgets a file that a scan removes. The end of the Recovery window waits while the directory may still
+-- have the file unseen: on a volume that is away, in a directory that could not be looked into, or as a file not read yet
+CREATE TABLE recoverable_asset (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  asset_id CHAR(36) COLLATE "C" NOT NULL PRIMARY KEY,
+  -- The asset's own. No delete action: the assets of an External folder go before it does
+  external_folder_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The file's path under the directory, its names separated by "/", and its size, as the External folder remembered them
+  rel_path TEXT COLLATE "C" NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  -- The directory below the one walked that a volume is mounted on which had the file (external_file.volume); NULL for a file of
+  -- the directory's own volume
+  volume TEXT COLLATE "C",
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id)
+) INHERITS (_core);
+
+CREATE TRIGGER recoverable_asset_updated_at BEFORE UPDATE ON recoverable_asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- An External folder's Recoverable assets, few beside its live ones: those a file that comes back is looked for among, those whose
+-- window may end, and the key's check when the External folder is deleted
+CREATE INDEX recoverable_asset_01 ON recoverable_asset (external_folder_id);
+
+-- An album or Location membership of a Recoverable asset, as its removal took the asset out: put back if its file comes back, as
+-- the Undo of a Curation recycling puts back the memberships it keeps (Memberships). It goes with its album or Location, so a
+-- return puts back only those still there
+CREATE TABLE recoverable_membership (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  asset_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The album or the Location the asset was in, one of the two
+  album_id CHAR(36) COLLATE "C",
+  location_id CHAR(36) COLLATE "C",
+  CHECK ((album_id IS NULL) <> (location_id IS NULL)),
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, album_id) REFERENCES album (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, location_id) REFERENCES location (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER recoverable_membership_updated_at BEFORE UPDATE ON recoverable_membership FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- An asset's: what a return puts back, and the cascade from a purged asset
+CREATE INDEX recoverable_membership_01 ON recoverable_membership (asset_id);
+-- One to an album and an asset, as in album_asset; the cascade from a deleted album
+CREATE UNIQUE INDEX recoverable_membership_02 ON recoverable_membership (album_id, asset_id) WHERE album_id IS NOT NULL;
+-- One to a Location and an asset, as in location_asset; the cascade from a deleted Location
+CREATE UNIQUE INDEX recoverable_membership_03 ON recoverable_membership (location_id, asset_id) WHERE location_id IS NOT NULL;
+
+-- A cover moved off a Face of a Recoverable asset, as a purge moves one (PersonService.moveCoversOff), so that it can come back
+-- with the asset: the Person, the cover they had and the one they were given. Every move is kept, as nothing tells a cover a user
+-- chose from one picked for them. A return gives the cover back only where the Person still has the one they were given (or
+-- none) and the Face is still theirs. It goes with the Person and with either Face, after which it could not come back
+CREATE TABLE recoverable_cover (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  person_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The cover they had, a Face on the Recoverable asset
+  face_id CHAR(36) COLLATE "C" NOT NULL,
+  -- The cover they were given in its place; NULL for none, where they had no Face on an asset not marked for purging
+  given_face_id CHAR(36) COLLATE "C",
+  FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, face_id) REFERENCES face (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, given_face_id) REFERENCES face (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER recoverable_cover_updated_at BEFORE UPDATE ON recoverable_cover FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- One to a Face and a Person: no cover rests on a Face of an asset marked for purging, so one moves off it once while its asset is
+-- recoverable, and the return takes the row. What a return gives back, by its asset's Faces, and the cascade from a deleted Face
+CREATE UNIQUE INDEX recoverable_cover_01 ON recoverable_cover (face_id, person_id);
+-- The cascade from a deleted Person
+CREATE INDEX recoverable_cover_02 ON recoverable_cover (person_id);
+-- The cascade from a deleted Face that was given
+CREATE INDEX recoverable_cover_03 ON recoverable_cover (given_face_id) WHERE given_face_id IS NOT NULL;
 
 -- One delivery of files to a Library: a browser upload, or a scan of a Watch folder or an External folder that found files. The
 -- five counters count its files by outcome, kept by the write that sets an outcome, so a listing reads no file.

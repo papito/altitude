@@ -269,17 +269,18 @@ class ExternalFolderService(val app: Altitude):
    * them; answers how many assets. Nothing of its directory is touched. Neither a Removal hold nor an unavailable directory
    * stands in the way, since it is the Admin who asks.
    *
-   * In one transaction it is marked as removed, its folders go to the Trash and its assets are marked for purging
-   * (`LibraryService.removeExternalAssets`). From then on it is as if it were gone: no list, tree or picker has it, whatever
-   * names it finds nothing, and its name is free, as its path is for another External folder. A scan, an import or a refresh
-   * under way finds it removed before it writes anything: each takes the tree's turn for that, as this does. The purge queue
-   * deletes the assets after the commit, and once the last is gone the rows go ([[finishRemovals]]).
+   * In one transaction it is marked as removed, its folders go to the Trash and the assets it shows are marked for purging, not
+   * kept as Recoverable assets (`LibraryService.removeExternalAssets`). From then on it is as if it were gone: no list, tree or
+   * picker has it, whatever names it finds nothing, and its name is free, as its path is for another External folder. A scan, an
+   * import or a refresh under way finds it removed before it writes anything: each takes the tree's turn for that, as this does.
+   * The purge queue deletes the assets after the commit, and once the last is gone the rows go ([[finishRemovals]]). Its
+   * Recoverable assets, which scans and Admins removed before, stay as they are, and its rows with them.
    */
   def remove(id: String): Int =
     var named = ""
     var assetIds = Set.empty[String]
     // Each joins the transaction of the removal
-    val removed = app.service.library.removeExternalAssets(id)(txManager.asReadOnly {
+    val removed = app.service.library.removeExternalAssets(id, isRecoverable = false)(txManager.asReadOnly {
       val stored = dao.getById(id)
       named = s"External folder [$id] \"${app.service.folder.getById(stored.folderId).name}\" at ${stored.path}"
       assetIds = app.DAO.asset.getIdsOfExternalFolder(id)
@@ -326,7 +327,8 @@ class ExternalFolderService(val app: Altitude):
       if isDeleted then logger.info(s"Deleted External folder [$id], which was removed: its last asset is purged")
     catch case NonFatal(failure) => logger.error(s"Cannot delete External folder [$id], which was removed", failure)
 
-  // Says which removed External folders still wait, and for what: an asset whose purge failed is queued again by the next start
+  // Says which removed External folders still wait, and for what: an asset whose purge failed is queued again by the next start,
+  // and a Recoverable asset is kept as it is
   private def logUnfinished(): Unit =
     txManager
       .asReadOnly(dao.removed().map(one => (one, app.DAO.asset.getIdsOfExternalFolder(one.persistedId).size)))
@@ -360,10 +362,13 @@ class ExternalFolderService(val app: Altitude):
       )
     }
 
-  /** What its removal takes out of the Library: its assets, with what people have made of them */
+  /**
+   * What its removal takes out of the Library: its live assets, with what people have made of them. Its Recoverable assets are
+   * out of the Library already.
+   */
   def workOf(id: String): AssetWork =
     txManager.asReadOnly {
-      app.DAO.asset.getWork(app.DAO.asset.getIdsOfExternalFolder(dao.getById(id).persistedId))
+      app.DAO.asset.getWork(app.DAO.asset.getIdsOfExternalFolder(dao.getById(id).persistedId, liveOnly = true))
     }
 
   // The External folder as its row lock finds it. A write that does not hold the tree's turn, which a removal takes, asks it

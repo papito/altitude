@@ -14,9 +14,12 @@ object DeletePersonFilesFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
-   * Moves every cover off the asset's Faces, then deletes their files. An asset whose covers cannot be moved stops here, still
-   * purge-pending for the startup job: deleting its row would drop a cover through its key without a repick and lose the cover
-   * Face's files.
+   * Moves every cover off the asset's Faces, then deletes their files. As the purge's first stage it drops a Recoverable asset
+   * before any of that: no caller is to hand one to the queue, and the last stage, which refuses its row
+   * (`LibraryService.deletePurgedAsset`), would come after its Preview, edited images and face images were gone. A removal makes
+   * recoverable only assets that are not marked for purging yet, so one that passes here is not made recoverable before its row
+   * goes. An asset whose covers cannot be moved stops here too, still purge-pending for the startup job: deleting its row would
+   * drop a cover through its key without a repick and lose the cover Face's files.
    */
   def apply(app: Altitude): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
     Flow[TAssetWithContext].mapConcat {
@@ -24,16 +27,23 @@ object DeletePersonFilesFlow:
         withContext(ctx) {
           debugInfo(s"\tRemoving PERSON files for asset ${asset.persistedId}")
 
-          val coversMoved =
+          val goesOn =
             try
-              app.service.person.moveCoversOff(Set(asset.persistedId))
-              true
+              if app.service.asset.isRecoverable(asset.persistedId) then
+                logger.warn(s"Asset ${asset.persistedId} is a Recoverable asset, which is not purged; it is left as it is")
+                false
+              else
+                app.service.person.moveCoversOff(Set(asset.persistedId))
+                true
             catch
               case ex: Exception =>
-                logger.error(s"Error moving the covers off the faces of asset ${asset.persistedId}; it stays purge-pending", ex)
+                logger.error(
+                  s"Error moving the covers off the faces of asset ${asset.persistedId}, or reading whether it is a Recoverable " +
+                    "asset; it stays purge-pending",
+                  ex)
                 false
 
-          if coversMoved then
+          if goesOn then
             try app.service.person.purgeFaceFiles(app.service.person.getAllAssetFaces(asset.persistedId))
             catch
               case ex: Exception =>

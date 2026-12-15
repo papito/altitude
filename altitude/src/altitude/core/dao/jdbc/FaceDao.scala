@@ -91,6 +91,20 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
     addRecord(sql, values)
     face.copy(id = Some(id), assetId = asset.id, personId = person.id)
 
+  override def getById(id: String): Face =
+    val sql = s"""
+      SELECT face.*
+        FROM face, asset
+       WHERE face.${FieldConst.REPO_ID} = ?
+         AND face.${FieldConst.ID} = ?
+         AND asset.${FieldConst.REPO_ID} = face.${FieldConst.REPO_ID}
+         AND asset.${FieldConst.ID} = face.${FieldConst.Face.ASSET_ID}
+         AND asset.${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).headOption
+      .map(makeModel)
+      .getOrElse(throw BaseDao.notFound(tableName, id))
+
   override def getTopFaces(personId: String, limit: Int): List[Face] = coverCandidates(personId, Set.empty, limit)
 
   override def getBestCoverCandidate(personId: String, excludedAssetIds: Set[String]): Option[Face] =

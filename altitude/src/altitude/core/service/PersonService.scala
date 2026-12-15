@@ -152,11 +152,12 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Moves the source's Faces to the destination, soft-deletes the source and recounts the destination. Both people are locked and
-   * re-read, as the models passed in may be stale. An unnamed destination takes the name of a named source that is still live.
-   * The source is soft-deleted before the destination takes its name or cover, so `person_01` and `person_02` never see either on
-   * two live people. On a Video where both had a Face, only the better one stays ([[keepOneFacePerVideo]]). A destination with no
-   * cover takes the source's, or their best Face.
+   * Moves the source's Faces to the destination, soft-deletes the source and recounts the destination. Every Face moves, those of
+   * assets in the Trash and of Recoverable assets too, which then come back with the destination: left to the source, they would
+   * come back with a Person nobody sees. Both people are locked and re-read, as the models passed in may be stale. An unnamed
+   * destination takes the name of a named source that is still live. The source is soft-deleted before the destination takes its
+   * name or cover, so `person_01` and `person_02` never see either on two live people. On a Video where both had a Face, only the
+   * better one stays ([[keepOneFacePerVideo]]). A destination with no cover takes the source's, or their best Face.
    */
   def merge(dest: Person, source: Person): Person =
     if source == dest then throw IllegalArgumentException("Cannot merge a person with itself. That's perverse!")
@@ -398,29 +399,43 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    * them first (a discard its unfinished row), as every transaction locking both takes assets before people.
    */
   def moveCoversOff(assetIds: Set[String]): Unit =
-    if assetIds.isEmpty then return
-
     txManager.withTransaction {
-      lockAssetPeople(assetIds): Unit
-
-      val faceIds = faceDao
-        .query(new Query().add(FieldConst.Face.ASSET_ID -> Query.IN(assetIds.toSet[Any])))
-        .records
-        .map(_.persistedId)
-        .toSet[Any]
-
-      if faceIds.nonEmpty then
-        val coverHolders = dao.query(new Query().add(FieldConst.Person.COVER_FACE_ID -> Query.IN(faceIds))).records
-
-        coverHolders.foreach {
-          person =>
-            val cover = faceDao.getBestCoverCandidate(person.persistedId, assetIds)
-            logger.debug(
-              s"Cover of person [${person.persistedId}] moves off face [${person.coverFaceId.get}] to " +
-                s"[${cover.map(_.persistedId).getOrElse("none")}]")
-            updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> cover.map(_.persistedId)))
-        }
+      coversMovedOff(assetIds): Unit
     }
+
+  /**
+   * [[moveCoversOff]] of Recoverable assets, whose Faces no list may show while they stay, and keeps each move: the Person, the
+   * cover they had and the one they were given, for the assets' return to give the cover back. It runs once their removal has
+   * committed, in a transaction of its own: the removal writes these people's counts, and a second write of their rows in it
+   * would share-lock what an account write holds (**A transaction writes a row once**, `docs/concurrency.md`).
+   */
+  def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
+    txManager.withTransaction {
+      dao.keepMovedCovers(coversMovedOff(assetIds))
+    }
+
+  // The moves of [[moveCoversOff]], in the caller's transaction
+  private def coversMovedOff(assetIds: Set[String]): List[PersonDao.MovedCover] =
+    if assetIds.isEmpty then return Nil
+
+    lockAssetPeople(assetIds): Unit
+
+    val faceIds = faceDao
+      .query(new Query().add(FieldConst.Face.ASSET_ID -> Query.IN(assetIds.toSet[Any])))
+      .records
+      .map(_.persistedId)
+      .toSet[Any]
+
+    if faceIds.isEmpty then Nil
+    else
+      dao.query(new Query().add(FieldConst.Person.COVER_FACE_ID -> Query.IN(faceIds))).records.map {
+        person =>
+          val cover = faceDao.getBestCoverCandidate(person.persistedId, assetIds).map(_.persistedId)
+          logger.debug(
+            s"Cover of person [${person.persistedId}] moves off face [${person.coverFaceId.get}] to [${cover.getOrElse("none")}]")
+          updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> cover))
+          PersonDao.MovedCover(person.persistedId, person.coverFaceId.get, cover)
+      }
 
   /** Every Face of an asset, hidden and bad-match people's too */
   def getAllAssetFaces(assetId: String): List[Face] =

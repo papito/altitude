@@ -53,6 +53,7 @@ case class AssetRow[T[_]](
     isTriaged: T[Boolean],
     isRecycled: T[Boolean],
     isPurged: T[Boolean],
+    isRecoverable: T[Boolean],
     isPipelineProcessed: T[Boolean],
     originalCreatedAt: T[Option[LocalDateTime]],
     originalCreatedAtSource: T[Option[String]],

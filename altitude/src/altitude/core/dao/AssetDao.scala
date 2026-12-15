@@ -18,18 +18,39 @@ object AssetDao:
   /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
+/**
+ * A read of an asset by its ID ([[getById]], [[getByIds]]) does not find a Recoverable asset, which is answered as an ID of no
+ * asset: whatever a request reads by ID is then refused as if it were gone. The reads of lists and counts leave it out as one
+ * marked for purging. Only the work that goes on with a Recoverable asset while it is hidden reads it, by
+ * [[getIncludingRecoverable]], [[queryAll]] or a statement of its own.
+ *
+ * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
+ * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Beside that work,
+ * the statements on an account's assets write every asset of the account, a Recoverable one too ([[reassignOwner]],
+ * [[rewriteImporterRecords]]).
+ */
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */
   def getUserMetadata(assetId: String): UserMetadata
 
-  /** How many rows changed: 0 for an asset of another repository, or none */
+  /** How many rows changed: 0 for an asset of another repository, a Recoverable asset, or none */
   def setUserMetadata(assetId: String, metadata: UserMetadata): Int
 
   def queryNotRecycled(q: Query): QueryResult[Asset]
 
   def queryRecycled(q: Query): QueryResult[Asset]
 
+  /** Every asset the query matches, a Recoverable asset too */
   def queryAll(q: Query): QueryResult[Asset]
+
+  /** [[getById]], finding a Recoverable asset too */
+  def getIncludingRecoverable(assetId: String): Asset
+
+  /**
+   * Whether the ID is of a Recoverable asset, or with `ofFace` of a Face of one, read by the keys alone: for a read of what is
+   * stored of an asset that reads no asset, as the content route's of a Preview or of a Face's crop
+   */
+  def isRecoverable(id: String, ofFace: Boolean = false): Boolean
 
   override def query(q: Query): QueryResult[Asset] =
     throw NotImplementedError("Can only directly query recycled and not recycled data sets")
@@ -74,11 +95,20 @@ trait AssetDao extends BaseDao[Asset]:
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
   def getIdsInFolders(folderIds: Set[String]): Set[String]
 
-  /** The IDs of the External folder's assets, recycled or not, not locked */
-  def getIdsOfExternalFolder(externalFolderId: String): Set[String]
+  /** The IDs of the External folder's assets, recycled or not, or with `liveOnly` those out of the Trash alone; not locked */
+  def getIdsOfExternalFolder(externalFolderId: String, liveOnly: Boolean = false): Set[String]
 
-  /** What people have made of the assets in the Library */
+  /**
+   * What people have made of the assets in the Library. A Recoverable asset counts in the albums and the Locations that its
+   * removal kept aside (`recoverable_membership`), as it is in none of them while it is hidden.
+   */
   def getWork(assetIds: Set[String]): AssetWork
+
+  /**
+   * Keeps the album and Location memberships of the assets aside (`recoverable_membership`), as they are about to leave them as
+   * Recoverable assets; how many it kept. The memberships themselves stay for the caller to delete.
+   */
+  def keepMemberships(assetIds: Set[String]): Int
 
   /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
   def getSizes(assetIds: Set[String]): Map[String, Long]
@@ -87,8 +117,9 @@ trait AssetDao extends BaseDao[Asset]:
   def getContentHolders(checksums: Set[String]): List[AssetDao.ContentHolder]
 
   /**
-   * The assets marked for purging, not locked and without the bulky metadata: the purge queue reads an asset's ID alone, and a
-   * Trash emptied of thousands of assets would otherwise be read whole
+   * The assets marked for purging, but Recoverable assets, which are marked so to be out of every read and are not purged while
+   * they are recoverable. Not locked and without the bulky metadata: the purge queue reads an asset's ID alone, and a Trash
+   * emptied of thousands of assets would otherwise be read whole.
    */
   def getPurgePending: List[Asset]
 
@@ -115,9 +146,10 @@ trait AssetDao extends BaseDao[Asset]:
   def anySorted(assetIds: Set[String]): Boolean
 
   /**
-   * Locks the asset's row while it is marked for purging (`FOR UPDATE` on PostgreSQL); whether it is there. The purge's delete
-   * takes it before the people of its Faces, as a library operation locks its assets before their people: an account write may
-   * hold the row, rewriting the importer records or the owner of the account's assets, marked ones included.
+   * Locks the asset's row while it is marked for purging and is no Recoverable asset (`FOR UPDATE` on PostgreSQL); whether it is
+   * there so. The purge's delete takes it before the people of its Faces, as a library operation locks its assets before their
+   * people: an account write may hold the row, rewriting the importer records or the owner of the account's assets, marked ones
+   * included.
    */
   def lockPurged(assetId: String): Boolean
 
@@ -136,10 +168,11 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
 
   /**
-   * Puts the assets in the trash and marks them for purging in one statement, so that each row, which is in many indexes, is
-   * written once: for those that nobody is to find there. How many rows changed.
+   * Puts the assets in the trash stamped with when they were removed, marks them for purging, and with `isRecoverable` marks them
+   * as Recoverable assets, all in one statement, so that each row, which is in many indexes, is written once: for those that
+   * nobody is to find there. How many rows changed.
    */
-  def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int
+  def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime, isRecoverable: Boolean): Int
 
   /**
    * Moves the assets into the folder and out of the trash, clearing the recycle stamp, in one statement: each row is written
@@ -261,7 +294,9 @@ trait AssetDao extends BaseDao[Asset]:
   /*
    * An account's assets in every Library: the only statements on `asset` with no `repository_id`, each in the
    * transaction of the account write it serves. Nothing else may reach `asset` without its Library. The two writes lock their
-   * rows in ID order before writing them, as a library operation does.
+   * rows in ID order before writing them, as a library operation does. They take every asset of the account, one still
+   * importing, marked for purging or recoverable too: a Recoverable asset left out would come back owned by an account that is
+   * gone.
    */
 
   /** Recycled ones included: what a delete of the account moves */

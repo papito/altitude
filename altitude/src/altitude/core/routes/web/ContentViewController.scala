@@ -25,7 +25,8 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
   /**
    * A preview, an edited asset's Display image, a face or an original. The file store builds paths from the item ID, so a
    * non-UUID is a 400. A Guest is answered a triaged or recycled asset's images as an unknown one; a Face's crop is served, since
-   * it may be the cover of a Person the Guest sees.
+   * it may be the cover of a Person the Guest sees. Nobody is answered what is stored of a Recoverable asset, its Faces' crops
+   * included, but as of an unknown one.
    *
    * `v` is the revision of an edited asset's edited images, their URLs' cache key: a Preview with `v` is the edited one, and a
    * Display image needs `v`. An earlier revision, held only by a page built before the last render, is redirected to the current
@@ -67,8 +68,10 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
       request: Request): Response.Raw =
     dataType match {
       case C.DataStore.PREVIEW =>
-        // Only a Guest's request reads the asset, to refuse one Browse does not show
+        // Only a Guest's request reads the asset, to refuse one Browse does not show, as a read by ID refuses a Recoverable
+        // asset; any other only asks whether it is one
         if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
+        else App.altitude.service.asset.requireNotRecoverable(itemId)
         revision match
           case None =>
             val preview = App.altitude.service.fileStore.getPreviewById(itemId)
@@ -93,6 +96,7 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         else withContentHeaders(RangeStreaming.respond(file, asset.assetType.mime, asset.fileName, header("Range")))
 
       case C.DataStore.FACE =>
+        App.altitude.service.asset.requireNotRecoverable(itemId, ofFace = true)
         val faceData = App.altitude.service.fileStore.getDisplayFaceById(itemId)
         image(faceData.data, faceData.mimeType)
 

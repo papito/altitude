@@ -247,9 +247,12 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     if assetIds.size > C.Curation.MAX_SET_FRAMES then
       throw IllegalOperationException(s"A Curation set holds at most ${C.Curation.MAX_SET_FRAMES} frames")
 
-  /** In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused */
+  /**
+   * In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused. A Recoverable
+   * asset is not found, as by any read by ID.
+   */
   private def requireKnown(assetIds: Set[String]): List[Asset] =
-    val found = dao.queryAll(new Query().add(FieldConst.ID -> Query.IN(assetIds.toSet[Any]))).records
+    val found = dao.getByIds(assetIds)
     val unknown = assetIds -- found.map(_.persistedId)
     if unknown.nonEmpty then
       throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")

@@ -37,6 +37,7 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
+import altitude.core.util.Util
 
 /**
  * What becomes of the assets of an External folder whose files are gone from its directory: they are removed with all that is
@@ -60,28 +61,38 @@ import altitude.core.util.Sha256
     .filter(line => line.level.isGreaterOrEqual(Level.INFO) && line.message.contains("Removal hold"))
     .map(line => s"${line.level} ${if (line.message.contains("no longer")) "ended" else "begun"}")
 
-  test("An asset whose file is gone is removed by the second scan that finds it so, with all that is made of it") {
+  test("An asset whose file is gone is removed by the second scan that finds it so, or by an Admin, and kept whole") {
 
     /**
      * Setup:
      *
      * An External folder with four assets. One of them, alone in its directory, is in an album and a Location and has a metadata
      * value, an Edit and a Face of three people, whose cover each is: a named one, one that has a Face on another asset too, and
-     * one with no other. Its file is deleted.
+     * one with no other. Its file is deleted. The second scan that finds it gone removes it; or, with a removal limit of 1, puts
+     * the External folder on a Removal hold, and an Admin removes it.
      *
      * Assertions:
      *
-     * The first scan that misses the file removes nothing: the asset is out of no search, and its original is unavailable. The
-     * second removes it. At once it is out of its album and Location, the stats and the Trash, its folder is not listed and the
-     * memory has no file of it. The purge then leaves no row and no Preview of it. The album and the Location are still there.
-     * The named Person stays with no Face, the second has their other Face for cover, and the third is gone. The removal is
-     * logged at INFO, with the count and the External folder.
+     * The first scan that misses the file removes nothing: the asset is out of no search, and its original is unavailable. Once
+     * it is removed it is out of the Library at once: out of its album and Location, the stats, the Trash and every search, its
+     * folder is not listed and the memory has no file of it. It is a Recoverable asset: its row stays, in the Trash and marked
+     * for purging, stamped with the time of its removal, beside where its file was (the External folder, the path, the size and
+     * the volume) and the album and the Location it was in. None of it is handed to the purge queue: after a later purge has gone
+     * through the queue, its row, metadata value, Edit, Faces with their images and Preview are all there. The people count it no
+     * more. The named one and the one with no other Face have no cover, the second has their other Face for cover, and each move
+     * is kept. The unnamed Person with no other Face stays. The removal is logged at INFO, with the count and the External
+     * folder.
      *
      * Edge cases:
      *
-     * The other assets and their files are as they were. A file that comes to the path later is a new asset. The sweep deletes
-     * the folder, which needs no scan of its own.
+     * The other assets and their files are as they were. The album and the Location are still there, and the stats' repair finds
+     * nothing to repair.
      */
+    withClue("by a scan: ")(removedAndKept(isByAdmin = false))
+    withClue("by an Admin: ")(withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "1")(removedAndKept(isByAdmin = true)))
+  }
+
+  private def removedAndKept(isByAdmin: Boolean): Unit = {
     val dir = directory()
     val archive = withImages(dir, List("Trips/tram.png", "a.png", "b.png", "c.png"))
     val List(tram, other) = List("Trips/tram.png", "a.png").map(assetAt(archive, _)): @unchecked
@@ -89,19 +100,17 @@ import altitude.core.util.Sha256
     val shared = people.addPerson(Person())
     testContext.addTestFace(shared, tram, TestContext.unitVector(1), withFiles = true)
     val otherFace = testContext.addTestFace(shared, other, TestContext.unitVector(2), withFiles = true)
-    people.setFaceAsCover(
-      shared.persistedId,
-      people.getAssetFaces(tram.persistedId).find(_.personId == shared.id).get.persistedId)
+    val faces = people.getAssetFaces(tram.persistedId)
+    def faceOf(person: Person): String = faces.find(_.personId == person.id).get.persistedId
+    people.setFaceAsCover(shared.persistedId, faceOf(shared))
     val List(named, alone) =
       people.getAssetFacesWithPeople(tram.persistedId).map(_._2).filterNot(_.id == shared.id).sortBy(!_.isNamed): @unchecked
     val (album, location) = (
       testApp.service.album.getAlbumsOfAsset(tram.persistedId).head,
       testApp.service.location.getLocationsOfAsset(tram.persistedId).head)
-    val (stats, work) = (storedStats, workOf(tram.persistedId))
+    val (stats, work, made) = (storedStats, workOf(tram.persistedId), rowsMadeOf(tram.persistedId))
 
-    val file = dir.resolve("Trips/tram.png")
-    val content = Files.readAllBytes(file)
-    Files.delete(file)
+    Files.delete(dir.resolve("Trips/tram.png"))
     val onDisk = aged(dir)
     scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
     workOf(tram.persistedId) shouldBe work
@@ -109,39 +118,96 @@ import altitude.core.util.Sha256
     assets.originalOf(tram) shouldBe None
     storedStats shouldBe stats
 
+    val before = Util.utcNow.toLocalDateTime
     val lines = LoggedLine.during {
       scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-      liveAssets should not contain tram.persistedId
-      library.idsInTrash(Set(tram.persistedId)) shouldBe empty
-      testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
-      mirroredFolders(archive) shouldBe empty
-      remembered(archive) shouldBe Set("a.png", "b.png", "c.png")
-      storedStats shouldBe stats
-        .updated(Stats.SORTED_ASSETS, stats(Stats.SORTED_ASSETS) - 1)
-        .updated(Stats.SORTED_BYTES, stats(Stats.SORTED_BYTES) - tram.sizeBytes)
-      eventually(isPurged(tram) shouldBe true)
+      if (isByAdmin) {
+        statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+        val hold = externalFolders.removalHold(archive.persistedId).get
+        externalFolders.removeGone(archive.persistedId, hold.bound) shouldBe RemovedGone(1, 0, Nil)
+      }
     }
+    val after = Util.utcNow.toLocalDateTime
     lines
       .filter(line => line.level == Level.INFO && line.message.startsWith("Removed 1 assets"))
       .map(_.message) should have size 1
     lines.exists(_.message.contains(archive.persistedId)) shouldBe true
 
-    intercept[NotFoundException](assets.getPreview(tram.persistedId))
+    liveAssets should not contain tram.persistedId
+    library.idsInTrash(Set(tram.persistedId)) shouldBe empty
+    testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
+    testApp.service.location.getAssetIds(location.persistedId) shouldBe empty
+    mirroredFolders(archive) shouldBe empty
+    remembered(archive) shouldBe Set("a.png", "b.png", "c.png")
+    storedStats shouldBe stats
+      .updated(Stats.SORTED_ASSETS, stats(Stats.SORTED_ASSETS) - 1)
+      .updated(Stats.SORTED_BYTES, stats(Stats.SORTED_BYTES) - tram.sizeBytes)
+    keptOf(tram.persistedId) shouldBe Kept(
+      isRecoverable = true,
+      Some((archive.persistedId, "Trips/tram.png", tram.sizeBytes, None)),
+      Set(album.persistedId, location.persistedId))
+    val removedAt = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(tram.persistedId)))(tram.persistedId)
+    removedAt should ((be >= before).and(be <= after))
+
+    afterThePurgeQueue()
+    (keptOf(tram.persistedId).isRecoverable, rowsMadeOf(tram.persistedId)) shouldBe (true, made)
+    testApp.service.fileStore.getPreviewById(tram.persistedId).data should not be empty
+    for (face <- faces) testApp.service.fileStore.getDisplayFaceById(face.persistedId).data should not be empty
+    List(named, alone, shared).map(person => people.getById(person.persistedId)).map(p => (p.coverFaceId, p.numOfFaces)) shouldBe
+      List((None, 0), (None, 0), (otherFace.id, 1))
+    coversMovedOf(named, alone, shared) shouldBe Set(
+      (named.persistedId, faceOf(named), None),
+      (alone.persistedId, faceOf(alone), None),
+      (shared.persistedId, faceOf(shared), otherFace.id))
+
     testApp.service.album.getById(album.persistedId).name shouldBe album.name
     testApp.service.location.getById(location.persistedId).name shouldBe location.name
-    (people.getById(named.persistedId).coverFaceId, people.getById(named.persistedId).numOfFaces) shouldBe (None, 0)
-    (people.getById(shared.persistedId).coverFaceId, people.getById(shared.persistedId).numOfFaces) shouldBe (otherFace.id, 1)
-    eventually(intercept[NotFoundException](people.getById(alone.persistedId)))
-    testApp.service.stats.reconcile()
-    storedStats(Stats.SORTED_ASSETS) shouldBe stats(Stats.SORTED_ASSETS) - 1
+    testApp.service.stats.reconcile() shouldBe empty
     importsOf(archive) should have size 1
     contentsOf(dir) shouldBe onDisk
+  }
 
-    testApp.service.folder.deleteSpent() shouldBe 1
-    Files.write(file, content)
-    scanTwice(archive) shouldBe ScanResult.Scanned(1)
-    val anew = assetAt(archive, "Trips/tram.png")
-    (anew.id == tram.id, anew.checksum, placeOf(anew).last) shouldBe (false, tram.checksum, "Trips")
+  test("Every Recoverable asset has where its file was kept beside it, and no other asset has, whatever removed it") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with six assets. A scan removes the asset of a file that is gone. With a removal limit of 2, the files
+     * of two more go, and an Admin removes what the Removal hold holds. The removal of another asset fails before it commits.
+     * Then the External folder is deleted.
+     *
+     * Assertions:
+     *
+     * After each step every Recoverable asset of the Library has its row of where its file was, and every such row is a
+     * Recoverable asset's: one, then three. The removal that failed leaves its asset live, with no row. The deletion purges the
+     * three assets it removes, none of which was recoverable, and leaves the three Recoverable assets as they were.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 6))
+    val all = numbered(1 to 6).map(path => path -> assetAt(archive, path)).toMap
+    def ids(paths: Seq[String]): Set[String] = paths.map(all(_).persistedId).toSet
+    def heldTo(expected: Set[String]): Unit = (unheld, recoverable) shouldBe ((Set(), Set()), expected)
+
+    Files.delete(dir.resolve("1.png"))
+    scanTwice(archive)
+    heldTo(ids(List("1.png")))
+
+    withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "2") {
+      for (path <- numbered(2 to 3)) Files.delete(dir.resolve(path))
+      scanTwice(archive)
+      val hold = externalFolders.removalHold(archive.persistedId).get
+      externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe 2
+    }
+    heldTo(ids(numbered(1 to 3)))
+
+    val refused = IllegalStateException("Refused by the test")
+    intercept[IllegalStateException](library.removeExternalAssets(archive.persistedId)(ids(List("4.png")))(throw refused))
+    liveAssets should contain(all("4.png").persistedId)
+    heldTo(ids(numbered(1 to 3)))
+
+    externalFolders.remove(archive.persistedId) shouldBe 3
+    for (path <- numbered(4 to 6)) eventually(isPurged(all(path)) shouldBe true)
+    heldTo(ids(numbered(1 to 3)))
   }
 
   test("A file that one scan missed before a stop, a pause or an outage is gone for the second scan after it, not the first") {
@@ -201,41 +267,49 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A removal that the server stops after is finished by the next start") {
+  test("The covers move off the Faces of a removed asset once its removal has committed, which stands if they cannot") {
 
     /**
      * Setup:
      *
-     * An External folder with three assets, the file of one of which is deleted. The database refuses to delete that asset's row,
-     * so the purge of a removed asset stops there, as at a stop of the server.
+     * External folders with three assets each. A Person has a Face on one of them, which is their cover, and one on another, and
+     * the file of the first is deleted. Two scans remove its asset, while the database lets the Person's cover be written, or
+     * refuses that.
      *
      * Assertions:
      *
-     * The asset is out of the Library and its file forgotten, but its row is there, marked for purging. Scans leave it so. The
-     * startup's step for such assets deletes it once the database lets it.
+     * Where the cover can move, the Person has their other Face for cover once the removal is done, and the move is kept. Where
+     * it cannot, the removal stands all the same: the asset is a Recoverable asset beside where its file was, and the Person
+     * counts it no more, while their cover stays on its Face and no move is kept. That is logged at ERROR.
      */
-    val dir = directory()
-    val archive = withImages(dir, numbered(1 to 3))
-    val asset = assetAt(archive, "1.png")
-    Files.delete(dir.resolve("1.png"))
-    scanAndSettle(archive)
+    for (isRefused <- List(false, true)) withClue(s"refused: $isRefused: ") {
+      val dir = directory()
+      val archive = withImages(dir, numbered(1 to 3))
+      val List(asset, other) = numbered(1 to 2).map(assetAt(archive, _)).toList: @unchecked
+      val person = people.addPerson(Person())
+      val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
+      val otherFace = testContext.addTestFace(person, other, TestContext.unitVector(2))
+      people.setFaceAsCover(person.persistedId, cover.persistedId)
+      Files.delete(dir.resolve("1.png"))
+      scanAndSettle(archive)
 
-    val letGo = refuse("DELETE", "asset", asset.persistedId)
-    try {
-      LoggedLine.capturing {
-        lines =>
-          scanAndSettle(archive)
-          eventually(lines().exists(_.level == Level.ERROR) shouldBe true)
+      val letGo = if (isRefused) refuse("UPDATE OF cover_face_id", "person", person.persistedId) else () => ()
+      val lines =
+        try LoggedLine.during(scanAndSettle(archive))
+        finally letGo()
+      keptOf(asset.persistedId).place.map(_._2) shouldBe Some("1.png")
+      keptOf(asset.persistedId).isRecoverable shouldBe true
+      val stored = people.getById(person.persistedId)
+      stored.numOfFaces shouldBe 1
+      val moved = coversMovedOf(person)
+      if (isRefused) {
+        (stored.coverFaceId, moved) shouldBe (cover.id, Set())
+        lines.exists(line => line.level == Level.ERROR && line.message.contains("covers")) shouldBe true
+      } else {
+        (stored.coverFaceId, moved) shouldBe (otherFace.id, Set((person.persistedId, cover.persistedId, otherFace.id)))
+        lines.filter(_.level == Level.ERROR) shouldBe empty
       }
-      for (_ <- 1 to 2) scanAndSettle(archive)
-      val left = assets.getById(asset.persistedId)
-      (left.isRecycled, liveAssets.contains(asset.persistedId), library.idsInTrash(Set(asset.persistedId))) shouldBe
-        (true, false, Set())
-      remembered(archive) shouldBe Set("2.png", "3.png")
-    } finally letGo()
-
-    library.requeuePurgePending()
-    eventually(isPurged(asset) shouldBe true)
+    }
   }
 
   test("Up to half of the files, and fewer than the limit, are removed unasked, and one more is held") {
@@ -430,7 +504,7 @@ import altitude.core.util.Sha256
       val gone = assetAt(archive, "usb/4.png")
       Files.delete(nested.resolve("4.png"))
       for (_ <- 1 to 2) scanAndSettle(archive)
-      eventually(isPurged(gone) shouldBe true)
+      keptOf(gone.persistedId).isRecoverable shouldBe true
       val before = originalsOf(archive) ++ originalsOf(second)
 
       unmount()
@@ -529,7 +603,7 @@ import altitude.core.util.Sha256
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         val hold = externalFolders.removalHold(archive.persistedId).get
         externalFolders.removeGone(archive.persistedId, hold.bound) shouldBe RemovedGone(removed = 1, kept = 0, firstKept = Nil)
-        eventually(isPurged(asset) shouldBe true)
+        keptOf(asset.persistedId).isRecoverable shouldBe true
         statusOf(archive) shouldBe ExternalFolderStatus.Available
       }
     }
@@ -689,7 +763,7 @@ import altitude.core.util.Sha256
       Files.move(away.resolve("2.png"), dir.resolve("two.png"))
       Files.delete(dir.resolve("4.png"))
       remove(second) shouldBe RemovedGone(1, 1, List(KeptFile("2.png", C.KEPT_UNREAD.format("two.png"))))
-      eventually(isPurged(asset3) shouldBe true)
+      keptOf(asset3.persistedId).isRecoverable shouldBe true
       (statusOf(archive), shown.assets, shown.otherFiles) shouldBe (ExternalFolderStatus.OnHold, 1, 0)
       memory(archive).keySet should contain noneOf ("3.png", "1.txt")
       liveAssets shouldBe before.values.toSet - before("3.png")
@@ -1022,7 +1096,7 @@ import altitude.core.util.Sha256
         }
         if (isRemovalFirst) contend(removal(), other()) else contend(other(), removal())
 
-        eventually(isPurged(asset) shouldBe true)
+        keptOf(asset.persistedId).isRecoverable shouldBe true
         for (person <- both) people.getById(person.persistedId).numOfFaces shouldBe (if (kind == "recycle") 0 else 1)
       }
   }

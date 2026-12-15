@@ -12,6 +12,7 @@ import scala.concurrent.duration.Duration
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.EditConflictException
+import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
@@ -379,8 +380,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two imported images, each saved and rendered; one of them recycled and run through the purge pipeline, with temporary files
-     * beside its edited images, as a write cut off by a crash leaves them.
+     * Two imported images, each saved and rendered; one of them recycled, marked for purging and run through the purge pipeline,
+     * with temporary files beside its edited images, as a write cut off by a crash leaves them.
      *
      * Assertions:
      *
@@ -405,6 +406,7 @@ import altitude.core.util.Util
       java.nio.file.Files.write(leftover, Array[Byte](1))
     }
     testApp.service.library.recycleAssets(Set(purged))
+    testApp.service.asset.updateById(purged, Map(FieldConst.Asset.IS_PURGED -> true))
     val toPurge = testApp.service.asset.getById(purged)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))

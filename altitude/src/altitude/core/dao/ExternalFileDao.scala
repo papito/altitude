@@ -148,3 +148,10 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
 
   /** Forgets the files, each whether or not it is an asset's original, in one statement; how many rows it deleted */
   def forget(ids: Set[String]): Int
+
+  /**
+   * Keeps where the originals of the assets are, as the assets are about to be Recoverable assets and their files to be
+   * forgotten: one `recoverable_asset` row for each, with its External folder, path, size and volume as remembered, in one
+   * statement. How many it kept.
+   */
+  def keepPlaces(assetIds: Set[String]): Int

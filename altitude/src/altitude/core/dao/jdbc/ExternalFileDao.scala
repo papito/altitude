@@ -485,3 +485,18 @@ abstract class ExternalFileDao(override val config: Config)
 
     val sql = s"DELETE FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
     updateByBySql(sql, List(repositoryId, idSet(ids)))
+
+  // Each original by its asset (`external_file_02`)
+  override def keepPlaces(assetIds: Set[String]): Int =
+    if assetIds.isEmpty then return 0
+
+    val R = FieldConst.RecoverableAsset
+    val sql = s"""
+      INSERT INTO recoverable_asset
+             (${FieldConst.REPO_ID}, ${R.ASSET_ID}, ${R.EXTERNAL_FOLDER_ID}, ${R.REL_PATH}, ${R.SIZE_BYTES}, ${R.VOLUME})
+      SELECT ${FieldConst.REPO_ID}, ${F.ASSET_ID}, ${F.EXTERNAL_FOLDER_ID}, ${F.REL_PATH}, ${F.SIZE_BYTES}, ${F.VOLUME}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${F.ASSET_ID} $inIdSet
+    """
+    updateByBySql(sql, List(repositoryId, idSet(assetIds)))

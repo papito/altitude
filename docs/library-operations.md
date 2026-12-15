@@ -23,6 +23,14 @@ Which assets an operation may reach:
 - **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
   operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
   keeps every rule the operation has for assets given by ID.
+- **Show no Recoverable asset, and write none.** It is marked for purging, so a read or a lock that leaves those out
+  leaves it out, and a read by ID does not find it (`AssetDao.getById`, `getByIds`, `FaceDao.getById`): its ID is
+  answered as an unknown one. So a write that reads what it names first refuses it, and one that does not leaves it out
+  in its statement (`AssetDao.setUserMetadata`). Only the work that goes on with it while it is hidden reads and writes
+  it, by `AssetDao.getIncludingRecoverable` or a statement of its own. Beside that, an account write writes it with
+  every asset of the account, and a merge of people takes its Faces with the Person's others. `RecoverableAssetTests`
+  names every read that could show one and every write that could reach one, and `RouteTableTests` probes each route
+  with one.
 - **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
 - **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
   each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,
@@ -40,8 +48,10 @@ How an operation writes:
 - **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, and write it inside
   `refusingAContentImportedMeanwhile`. A Library holds one live copy of a content (the index `asset_01`), so a duplicate
   of a live asset stays in the Trash and is named in the answer, while the rest go on.
-- **Hand assets to the purge queue only after the transaction that marked them has committed.** Over a whole search that
-  is with the answer of `onMatching`, never in the operation handed to it.
+- **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
+  (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
+  marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
+  operation handed to it.
 - **Never delete a folder for good at a user's request**, and have `FolderDao.getSpent` ask about a new table that
   refers to a folder (**Spent folders**). `FolderServiceTests` fails on a reference it does not know.
 
@@ -87,7 +97,8 @@ purge-pending, and queued again by the next start, with whatever a stop cut off 
 
 An External asset is purged without ever being found in the Trash (`removeExternalAssets`; **Files that moved, changed
 or are gone**, `docs/external-folders.md`). Recycle and mark it in one statement: the schema refuses one that is in the
-Trash unmarked.
+Trash unmarked. A Recoverable asset is marked so too, and is not purged while it is one: no start queues it, the first
+step drops it before any cover moves or file goes, and the last locks no row of one (`lockPurged`).
 
 ## An operation on a whole search
 

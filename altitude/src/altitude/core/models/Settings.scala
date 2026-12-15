@@ -181,6 +181,12 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** From how many files on that are gone at once an External folder is put on a Removal hold */
   val externalFolderRemovalLimit: Int = number(EXTERNAL_FOLDER_REMOVAL_LIMIT).toInt
 
+  /**
+   * Days for which an asset removed from an External folder can come back, counted from its removal by the value as it is now, so
+   * a change applies to every Recoverable asset
+   */
+  val externalFolderRecoveryDays: Int = number(EXTERNAL_FOLDER_RECOVERY_DAYS).toInt
+
 object Settings:
   val FACE_YUNET_CONFIDENCE_THRESHOLD = "face.yunet.confidence_threshold"
   val FACE_YUNET_NMS_THRESHOLD = "face.yunet.nms_threshold"
@@ -220,6 +226,7 @@ object Settings:
   val WATCH_FOLDER_SCAN_INTERVAL = "watch_folder.scan_interval"
   val EXTERNAL_FOLDER_SCAN_INTERVAL = "external_folder.scan_interval"
   val EXTERNAL_FOLDER_REMOVAL_LIMIT = "external_folder.removal_limit"
+  val EXTERNAL_FOLDER_RECOVERY_DAYS = "external_folder.recovery_days"
 
   import SettingGroup.*
   import SettingType.*
@@ -545,6 +552,18 @@ object Settings:
         "Counted are the files that are gone now and those of the last 24 hours whose assets the scans have removed, against " +
         "all that were there before the first of them went.",
       Integer(1)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_RECOVERY_DAYS,
+      Operations,
+      "External folder recovery window (days)",
+      "An asset that leaves the Library because its file is gone from an External folder's directory, or because the " +
+        "External folder is deleted, can come back for this many days after its removal. Meanwhile it is a Recoverable " +
+        "asset: out of sight, and kept whole with its albums, Locations, Faces and Edit, which it takes back if its file " +
+        "returns to the External folder or the External folder is restored. Its Preview, edited images and face images stay " +
+        "in its Library's Storage until it is purged, after the window or sooner by Purge now in the External folder " +
+        "history. A change applies to every Recoverable asset, also those removed before it.",
+      Integer(30, 365)
     )
   )
 

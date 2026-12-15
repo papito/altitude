@@ -6,6 +6,7 @@ import altitude.core.models.Face
 import altitude.core.models.FaceMatch
 import altitude.core.models.Person
 
+/** A read of a Face by its ID ([[getById]]) does not find one of a Recoverable asset, as the asset's read by ID does not find it */
 trait FaceDao extends BaseDao[Face]:
   def add(face: Face, asset: Asset, person: Person): Face
   def getAssetFaces(assetId: String): List[Face]

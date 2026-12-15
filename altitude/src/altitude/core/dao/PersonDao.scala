@@ -3,6 +3,10 @@ package altitude.core.dao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Person
 
+object PersonDao:
+  /** A cover moved off a Face of a Recoverable asset: the Person, the Face that was their cover, and the one given, if any */
+  case class MovedCover(personId: String, faceId: String, givenFaceId: Option[String])
+
 trait PersonDao extends BaseDao[Person]:
   def getAll: Map[String, Person]
 
@@ -41,3 +45,6 @@ trait PersonDao extends BaseDao[Person]:
 
   /** Deletes those with no Face left, or with `keepNamed` only the unnamed among them; returns their IDs */
   def deleteFaceless(personIds: Set[String], keepNamed: Boolean): Set[String]
+
+  /** Keeps the covers moved off Faces of Recoverable assets (`recoverable_cover`), for the assets' return to give back */
+  def keepMovedCovers(moved: List[PersonDao.MovedCover]): Unit

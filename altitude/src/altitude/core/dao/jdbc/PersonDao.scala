@@ -270,6 +270,18 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       updateByBySql(s"DELETE FROM person WHERE repository_id = ? AND id $inIdSet", List(repositoryId, idSet(faceless)))
     faceless
 
+  // One batch. Where a cover was set on a Face again after it was moved off it, and is moved off once more, the row keeps the one
+  // given last (`recoverable_cover_01`)
+  override def keepMovedCovers(moved: List[altitude.core.dao.PersonDao.MovedCover]): Unit =
+    val C = FieldConst.RecoverableCover
+    val sql = s"""
+      INSERT INTO recoverable_cover (${FieldConst.REPO_ID}, ${C.PERSON_ID}, ${C.FACE_ID}, ${C.GIVEN_FACE_ID})
+           VALUES (?, ?, ?, ?)
+      ON CONFLICT (${C.FACE_ID}, ${C.PERSON_ID}) DO UPDATE SET ${C.GIVEN_FACE_ID} = excluded.${C.GIVEN_FACE_ID}
+    """
+    val repositoryId = RequestContext.getRepository.persistedId
+    batchBySql(sql, moved.map(move => List(repositoryId, move.personId, move.faceId, move.givenFaceId.orNull))): Unit
+
 object PersonDao:
 
   /**

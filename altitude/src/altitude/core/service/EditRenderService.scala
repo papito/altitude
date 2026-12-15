@@ -284,14 +284,15 @@ class EditRenderService(app: Altitude):
    */
   def render(assetId: String, beforeWrite: () => Unit = () => (), beforeDelete: () => Unit = () => ()): Outcome =
     val started = System.nanoTime()
-    // None once the asset is gone (its Edit goes with it); Some(None) when the Edit is rendered at its edit version already
+    // None once the asset is gone (its Edit goes with it); Some(None) when the Edit is rendered at its edit version already. A
+    // Recoverable asset's Edit is read too: its original is gone, so its render waits for it as for any original that is away
     val read = txManager.asReadOnly {
       dao
         .get(assetId)
         .map(
           edit =>
             Option.unless(edit.renderedVersion.contains(edit.editVersion))(
-              (edit.editVersion, edit.recipe, assetDao.getById(assetId))))
+              (edit.editVersion, edit.recipe, assetDao.getIncludingRecoverable(assetId))))
     }
 
     read match

@@ -68,14 +68,16 @@ trait ServerDirectories extends IntegrationTestCore {
     finally super.afterEach()
 
   /**
-   * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own. The rows are
-   * written before those of the folders, as the app takes them in deleting one that was removed (**Lock order** in
+   * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own: a
+   * Recoverable asset as one marked for purging, with no row of where its file was, as only an External asset is recoverable. The
+   * rows are written before those of the folders, as the app takes them in deleting one that was removed (**Lock order** in
    * `docs/concurrency.md`): a test that removes one may leave the purge queue about to do that.
    */
   protected def forgetExternalFolders(): Unit = testApp.txManager.withTransaction {
     update("UPDATE external_folder SET is_paused = is_paused")
     update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
-    update("UPDATE asset SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
+    update("UPDATE asset SET external_folder_id = NULL, is_recoverable = FALSE WHERE external_folder_id IS NOT NULL")
+    update("DELETE FROM recoverable_asset")
     update("DELETE FROM external_folder")
   }
 

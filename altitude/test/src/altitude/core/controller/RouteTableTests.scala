@@ -26,6 +26,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
@@ -399,6 +400,9 @@ import altitude.core.util.Sha256
       fx =>
         List(
           Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset)),
+          // The edited images, at the revision the asset's Edit is rendered at
+          Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset), query = Map("v" -> "1")),
+          Probe(404, path = Map("dataType" -> Const.DataStore.DISPLAY, "itemId" -> fx.asset), query = Map("v" -> "1")),
           Probe(404, path = Map("dataType" -> Const.DataStore.FILE, "itemId" -> fx.asset)),
           Probe(404, path = Map("dataType" -> Const.DataStore.FACE, "itemId" -> fx.face))
         )
@@ -1476,6 +1480,73 @@ import altitude.core.util.Sha256
                 send(host, row, unknownProbe, mine.persistedId, testContext.cookies).statusCode shouldBe probe.status
                 testContext.rowsOf(fx.mine) shouldBe mineBefore
               }
+            }
+          case _ =>
+        }
+    }
+  }
+
+  /**
+   * Two Recoverable assets of an External folder of the context repository, as a removal leaves them, the first with a rendered
+   * Edit and a Face of a Person with its crop. Their IDs stand for the other repository's asset, the one in its Trash and its
+   * frames, and the Face for theirs, the other IDs for none: what probes of `fx` send to the context repository. The Edit is
+   * `user`'s.
+   */
+  private def recoverableIn(fx: Fixtures, user: User): Fixtures = {
+    val externalFolder = addExternalFolder("Archive")
+    val List(first, second) = List.fill(2)(addExternalAsset(externalFolder)): @unchecked
+    testApp.service.assetEdit.save(first.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), user)
+    testApp.service.editRender.render(first.persistedId)
+    val person = testApp.service.person.addPerson(Person())
+    val face = testContext.addTestFace(person, first, TestContext.unitVector(3), withFiles = true)
+    // Paused, so that no scan of the server's finds the files again while the probes compare the rows
+    testApp.service.externalFolder.pause(externalFolder.persistedId)
+    val assetIds = Set(first.persistedId, second.persistedId)
+    val files = testContext.externalMemory(externalFolder).filter(_.assetId.exists(assetIds.contains)).map(_.persistedId)
+    testApp.service.library.removeExternalAssets(externalFolder.persistedId)(assetIds)(
+      testApp.DAO.externalFile.forget(files.toSet))
+    fx.unknown.copy(
+      asset = first.persistedId,
+      assetFileName = first.fileName,
+      recycled = second.persistedId,
+      frames = List(first.persistedId, second.persistedId),
+      face = face.persistedId
+    )
+  }
+
+  test("Every route answers a Recoverable asset's IDs as unknown ones, showing nothing of it and changing nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in User holding every Permission in their repository, as above, which also holds two Recoverable assets of an
+     * External folder, the first with a rendered Edit and a Face with its crop.
+     *
+     * Assertions:
+     *
+     * Every probe sends the Recoverable assets' IDs where it sends an asset's, and the Face's where it sends a Face's, and is
+     * answered with the table's status, as it is for IDs that do not exist: Asset detail, its Preview, edited images, original
+     * and Face crop, its Edit, its Faces, its restore. No answer carries the first one's file name, or an ID of either that the
+     * request did not send, and no row of the repository changes.
+     */
+    val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
+    val user = testContext.user
+
+    withServer(App) {
+      host =>
+        val fx = recoverableIn(fixtures(mine), user)
+        val recoverableIds = (fx.asset :: fx.face :: fx.frames).distinct
+        val before = testContext.rowsOf(fx.mine)
+
+        for (row <- table) row.ids match {
+          case Ids.Probed(probes) =>
+            for (probe <- probes(fx)) withClue(s"[${row.method} ${row.path}] [${probe.sent}]: ") {
+              val response = send(host, row, probe, mine.persistedId, testContext.cookies)
+              response.statusCode shouldBe probe.status
+              val text = response.text()
+              (text should not).include(fx.assetFileName)
+              for (id <- recoverableIds if !probe.sent.contains(id)) (text should not).include(id)
+              testContext.rowsOf(fx.mine) shouldBe before
             }
           case _ =>
         }

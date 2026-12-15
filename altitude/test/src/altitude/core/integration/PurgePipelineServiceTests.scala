@@ -47,7 +47,7 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Five assets over random images, three of them recycled one by one; the three recycled ones run through the purge pipeline.
+     * Five assets over random images, three of them recycled and marked for purging; those three run through the purge pipeline.
      *
      * Assertions:
      *
@@ -57,11 +57,8 @@ import altitude.core.util.Query
     val assets = List.fill(totalAssets)(testContext.persistAsset())
 
     val recycleCount = 3
-    val recycledAssets = assets.take(recycleCount).map {
-      asset =>
-        testApp.service.library.recycleAssets(Set(asset.persistedId))
-        asset
-    }
+    val recycledAssets = assets.take(recycleCount)
+    markForPurging(recycledAssets*)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     val source = Source.fromIterator(() => recycledAssets.iterator).map((_, pipelineContext))
@@ -88,7 +85,7 @@ import altitude.core.util.Query
      * Setup:
      *
      * Three people with a face each in three shared assets (nine faces), plus a decoy person with faces in three more assets.
-     * Only the three shared assets run through the purge pipeline.
+     * Only the three shared assets are marked for purging and run through the purge pipeline.
      *
      * Assertions:
      *
@@ -101,6 +98,7 @@ import altitude.core.util.Query
     testContext.addTestFacesAndAssets(people, assetCount = assetsPerPerson)
 
     val assets: List[Asset] = testApp.service.asset.queryAll(new Query()).records
+    markForPurging(assets*)
 
     val extraPerson = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(extraPerson, assetCount = assetsPerPerson)
@@ -151,8 +149,8 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Three people with a face each in three assets, all three recycled, and one more asset outside the purge. The recycled
-     * assets run through the purge pipeline twice.
+     * Three people with a face each in three assets, all three recycled and marked for purging, and one more asset outside the
+     * purge. The marked assets run through the purge pipeline twice.
      *
      * Assertions:
      *
@@ -165,7 +163,7 @@ import altitude.core.util.Query
     testContext.addTestFacesAndAssets(people, assetCount = assetsPerPerson)
 
     val assets: List[Asset] = testApp.service.asset.queryAll(new Query()).records
-    testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+    markForPurging(assets*)
 
     val survivor = testContext.persistAsset()
 
@@ -409,8 +407,8 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Three images of one face (people/meme-ben.jpg, meme-ben2.png, meme-ben3.png) imported. The first is recycled and run
-     * straight through the purge pipeline.
+     * Three images of one face (people/meme-ben.jpg, meme-ben2.png, meme-ben3.png) imported. The first is recycled, marked for
+     * purging and run straight through the purge pipeline.
      *
      * Assertions:
      *
@@ -421,7 +419,7 @@ import altitude.core.util.Query
     }
 
     val recycledAsset = assets.head
-    testApp.service.library.recycleAssets(Set(recycledAsset.persistedId))
+    markForPurging(recycledAsset)
 
     // purgeRecycleBin() only queues the purge, so the asset runs straight through the pipeline, which can be awaited
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))

@@ -309,9 +309,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store, and auto-straighten
-     * reads the file. The asset is then removed, as one is whose file is gone, and purged: its row, its Preview and its edited
-     * images are gone, and so is what the External folder remembers of the file. The directory is as it was all along, the photo
-     * in it.
+     * reads the file. The asset is then removed, as one is whose file is gone, and kept as a Recoverable asset: its Preview and
+     * its edited images stay in the store. The directory is as it was all along, the photo in it.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path, dir.resolve("me.jpg"))
@@ -328,16 +327,14 @@ import altitude.core.util.Util
     edits.autoStraighten(photo.persistedId, EditRecipe.Identity): Unit
     contentsOf(dir) shouldBe before
 
-    // The one road of an External asset to the purge: a user's recycle leaves it
+    // The one road of an External asset out of the Library: a user's recycle leaves it
     library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
     library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(()) shouldBe 1
-    Eventually.eventually(Eventually.timeout(Span(60, Seconds))) {
-      intercept[NotFoundException](assets.getById(photo.persistedId))
-    }
+    val recoverable = "SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE"
+    testApp.txManager.asReadOnly(query(recoverable, photo.persistedId)) should have size 1
 
-    intercept[NotFoundException](assets.getPreview(photo.persistedId))
-    kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe false)
-    memoryOf(archive) shouldBe Map("readme.txt" -> (ExternalFileState.Final, None))
+    store.getPreviewById(photo.persistedId).data should not be empty
+    kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe true)
     contentsOf(dir) shouldBe before
   }
 

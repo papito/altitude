@@ -2,6 +2,8 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.LoggedLine
+import altitude.test.StatementCall
+import altitude.test.TestContext
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -20,6 +22,7 @@ import altitude.core.Altitude
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.Person
 import altitude.core.models.RemovedGone
 import altitude.core.models.Stats
 import altitude.core.service.ExternalFolderService
@@ -170,31 +173,54 @@ import altitude.core.util.Sha256
     assets.originalOf(asset).map(Sha256.hex) shouldBe Some(asset.checksum)
   }
 
-  test("The rows of assets that are removed are written once, as everybody waits for that") {
+  test("A removal writes the rows of its assets once, and runs as many statements for many assets as for few") {
 
     /**
      * Setup:
      *
-     * An External folder with four assets, all of which are removed at once, as where an Admin removes it.
+     * Two External folders, one with two assets and one with six, as where an Admin removes all that a Removal hold holds. The
+     * assets of each are in an album and at a Location, and have a Face each of one Person, whose cover is on one of them. All
+     * the assets of each are removed at once, and the statements of each removal are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * One statement writes the rows of the assets, and puts them in the Trash and marks them for purging. They are out of the
-     * Library and the stats, and the purge takes them.
+     * Both removals run as many statements, the move of the cover after the removal included, so they grow with neither the
+     * assets nor what is made of them. One statement writes the rows of the assets, and puts them in the Trash and marks them for
+     * purging and recoverable. They are out of the Library and the stats, each kept with where its file was and its album and
+     * Location.
      */
-    val archive = withImages(directory(), numbered(1 to 4))
-    val ids = originalsOf(archive).keySet
-    val all = ids.toList.map(assets.getById)
-    val sorted = testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS)
+    def removable(count: Int): (ExternalFolder, Set[String]) = {
+      val archive = withImages(directory(), numbered(1 to count), size = 20 * count)
+      val ids = originalsOf(archive).keySet
+      testApp.service.album.addAssetsToNewAlbum(s"Album of $count", ids)
+      testApp.service.location.addAssets(testApp.service.location.addLocation(s"Place of $count", 1, 2).persistedId, ids)
+      val person = testApp.service.person.addPerson(Person())
+      for ((id, n) <- ids.toList.sorted.zipWithIndex)
+        testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
+      (archive, ids)
+    }
+    // How many statements the removal runs, and how many of them write rows of assets
+    def statementsOfRemoving(removable: (ExternalFolder, Set[String])): (Int, Int) = testApp.txManager.withTransaction {
+      val (archive, ids) = removable
+      val calls = StatementCall
+        .during(library.removeExternalAssets(archive.persistedId)(ids)(()) shouldBe ids.size)
+        .filter(_.isRun)
+      (calls.size, calls.count(_.sql.matches("(?s).*UPDATE asset\\s.*")))
+    }
 
-    val thread = Thread.currentThread.getName
-    val writes = LoggedLine
-      .tracedDuring(library.removeExternalAssets(archive.persistedId)(ids)(()) shouldBe 4)
-      .filter(line => line.thread == thread && line.message.matches("(?s).*UPDATE asset\\s.*"))
-    withClue(writes.map(_.message).mkString("\n"))(writes should have size 1)
+    val (few, many) = (removable(2), removable(6))
+    val sorted = testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS)
+    val ofMany = statementsOfRemoving(many)
+    (statementsOfRemoving(few), ofMany._2) shouldBe (ofMany, 1)
+
+    val ids = few._2 ++ many._2
     liveAssets.intersect(ids) shouldBe empty
-    testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe sorted - 4
+    testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe sorted - 8
     testApp.service.stats.reconcile() shouldBe empty
-    all.foreach(asset => eventually(isPurged(asset) shouldBe true))
+    for (id <- ids) {
+      val kept = keptOf(id)
+      (kept.isRecoverable, kept.place.isDefined, kept.memberships.size) shouldBe (true, true, 2)
+    }
   }
+
 }

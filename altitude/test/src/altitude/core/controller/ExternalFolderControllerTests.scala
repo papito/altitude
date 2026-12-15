@@ -434,7 +434,8 @@ import altitude.core.models.Settings
      * The dialog says how many assets lost their files, that so many at once are never removed unasked, and lists the files. Its
      * button opens a confirmation that says what goes with the four, names no field to focus, and sends what was shown. One file
      * is put back before it is confirmed: nothing is removed, and the dialog comes again with the three that are gone now and
-     * says why. Confirmed anew, the three are removed, the page is told that assets left, and the hold is over.
+     * says why. Confirmed anew, the three are removed, kept as Recoverable assets, the page is told that assets left, and the
+     * hold is over.
      *
      * Edge cases:
      *
@@ -490,7 +491,8 @@ import altitude.core.models.Settings
         textOf(partly) should include("2 assets were removed")
         textOf(partly) should include("1 file stays on hold")
         textOf(partly) should include(s"3.png ${Const.ExternalFolder.KEPT_UNREAD.format("three.png").capitalize}")
-        eventually(intercept[altitude.core.NotFoundException](testApp.service.asset.getById(assets.head.persistedId)))
+        // Kept out of sight, so that no read by ID finds it
+        testApp.service.asset.isRecoverable(assets.head.persistedId) shouldBe true
         isLive(assets(2)) shouldBe true
 
         for (_ <- 1 to 2) scan(archive)

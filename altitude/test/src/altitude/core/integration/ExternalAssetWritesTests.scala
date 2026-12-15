@@ -7,7 +7,9 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
 import altitude.core.models.FieldType
@@ -18,6 +20,7 @@ import altitude.core.models.RestoreResult
 import altitude.core.models.Stats
 import altitude.core.models.UserMetadataField
 import altitude.core.service.PersonService.FaceTarget
+import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
 /**
@@ -40,7 +43,8 @@ import altitude.core.util.SearchQuery
   private def root: String = testContext.repository.rootFolderId
 
   private def ids(assets: Asset*): Set[String] = assets.map(_.persistedId).toSet
-  private def stored(asset: Asset): Asset = assets.getById(asset.persistedId)
+  // Every row, as no read by ID finds a Recoverable asset
+  private def stored(asset: Asset): Asset = assets.queryAll(new Query().add(FieldConst.ID -> asset.persistedId)).records.head
   private def rows: Map[String, List[String]] = testContext.rowsOf(testContext.repository)
 
   /** An asset whose original the Library keeps, sorted unless it is triaged */
@@ -397,17 +401,13 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Three External assets and one of the Library's own, recycled by their IDs, as a whole search, and as a Curation recycling.
-     * Then the file of one is taken for gone and its asset is removed, while the database refuses the purge its delete.
+     * Then the file of one is taken for gone and its asset is removed.
      *
      * Assertions:
      *
-     * No recycle takes an External asset. The one removed is recycled and marked for purging at once, so it is never in the
-     * Trash: a search of the Trash, what a purge or a restore would take, and the stats have the Library's own alone. A restore,
-     * a purge, a move and a purge of the whole Trash leave the one removed as it is.
-     *
-     * Edge cases:
-     *
-     * At the next start of the server the purge it waits for is queued again, and is done.
+     * No recycle takes an External asset. The one removed is recycled and marked for purging at once, as a Recoverable asset, so
+     * it is never in the Trash: a search of the Trash, what a purge or a restore would take, and the stats have the Library's own
+     * alone. A restore does not find it, and a move, a recycle, a purge and a purge of the whole Trash leave it as it is.
      */
     val external = externalAssets(3)
     val archive = external.head.externalFolderId.get
@@ -423,28 +423,23 @@ import altitude.core.util.SearchQuery
     external.map(stored) shouldBe asImported
 
     val removed = external.head
-    val letGo = refuse("DELETE", "asset", removed.persistedId)
-    try {
-      library.removeExternalAssets(archive)(ids(removed))(()) shouldBe 1
-      val asRemoved = stored(removed)
-      (asRemoved.isRecycled, asRemoved.isTriaged, asRemoved.sequenceId) shouldBe (true, false, None)
-      def marked = testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE is_purged = TRUE")).map(_("id").toString)
-      marked should contain(removed.persistedId)
+    library.removeExternalAssets(archive)(ids(removed))(()) shouldBe 1
+    val asRemoved = stored(removed)
+    (asRemoved.isRecycled, asRemoved.isTriaged, asRemoved.sequenceId) shouldBe (true, false, None)
+    def marked = testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE is_purged = TRUE")).map(_("id").toString)
+    marked should contain(removed.persistedId)
+    keptOf(removed.persistedId).isRecoverable shouldBe true
 
-      library.idsInTrash(all) shouldBe ids(mine)
-      library.search(new SearchQuery(params = TRASH, rpp = 10)).records.map(_.persistedId) shouldBe List(mine.persistedId)
-      storedStats(Stats.RECYCLED_ASSETS) shouldBe 1
-      library.restoreRecycledAssets(ids(removed)) shouldBe RestoreResult(Set.empty, Set.empty)
-      library.moveAssetsToFolder(ids(removed), root).counts shouldBe BatchCounts(taken = 0)
-      library.recycleAssets(ids(removed)).counts shouldBe BatchCounts(taken = 0)
-      library.purgeSelectedAssets(ids(removed)) shouldBe 0
-      library.purgeRecycleBin()
-      eventually(isPurged(mine) shouldBe true)
-      stored(removed) shouldBe asRemoved
-    } finally letGo()
-
-    library.requeuePurgePending()
-    eventually(isPurged(removed) shouldBe true)
+    library.idsInTrash(all) shouldBe ids(mine)
+    library.search(new SearchQuery(params = TRASH, rpp = 10)).records.map(_.persistedId) shouldBe List(mine.persistedId)
+    storedStats(Stats.RECYCLED_ASSETS) shouldBe 1
+    a[NotFoundException] should be thrownBy library.restoreRecycledAssets(ids(removed))
+    library.moveAssetsToFolder(ids(removed), root).counts shouldBe BatchCounts(taken = 0)
+    library.recycleAssets(ids(removed)).counts shouldBe BatchCounts(taken = 0)
+    library.purgeSelectedAssets(ids(removed)) shouldBe 0
+    library.purgeRecycleBin()
+    eventually(isPurged(mine) shouldBe true)
+    stored(removed) shouldBe asRemoved
     external.tail.map(stored) shouldBe asImported.tail
   }
 

@@ -371,8 +371,9 @@ class ImportService(val app: Altitude):
 
     txManager.withTransaction {
       val file = fileDao.getById(fileId)
-      // The file's key to its asset is a single column, so the asset's repository is checked here
-      assetId.foreach(app.service.asset.getById)
+      // The file's key to its asset is a single column, so the asset's repository is checked here. A Recoverable asset is found
+      // too: the asset may have been removed since the pipeline named it
+      assetId.foreach(app.DAO.asset.getIncludingRecoverable)
 
       if fileDao.settle(fileId, outcome, reason, assetId) == 1 then
         BaseService.requireFound(importDao.tableName, file.importId, importDao.fileSettled(file.importId, outcome)): Unit

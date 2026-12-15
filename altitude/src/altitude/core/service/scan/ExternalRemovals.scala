@@ -164,9 +164,10 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
     }
 
   /**
-   * Removes the assets of the files that are gone, and forgets the files. A scan may have handed files over for hours since its
-   * walk, and a file may have been moved while the walk passed. So the directory is walked again first, and all is judged anew by
-   * that walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names.
+   * Removes the assets of the files that are gone, as Recoverable assets that keep where the files were
+   * (`LibraryService.removeExternalAssets`), and forgets the files. A scan may have handed files over for hours since its walk,
+   * and a file may have been moved while the walk passed. So the directory is walked again first, and all is judged anew by that
+   * walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names.
    */
   private def removeLost(run: ExternalRun): Unit =
     val read = run.read
@@ -281,8 +282,9 @@ class ExternalRemovals(app: Altitude, rounds: ScanRounds, runs: ExternalRuns, me
 
   /**
    * Removes the assets of the files that an External folder's Removal hold holds, as an Admin decided who was shown them
-   * ([[removalHold]], whose `bound` this is), forgets the files, and ends the hold. Those whose originals are there with another
-   * content are not removed: the hold stays for them, if they are many ([[acceptChanges]]).
+   * ([[removalHold]], whose `bound` this is), forgets the files, and ends the hold. The assets are Recoverable assets, as a
+   * scan's removal leaves them (`LibraryService.removeExternalAssets`). Those whose originals are there with another content are
+   * not removed: the hold stays for them, if they are many ([[acceptChanges]]).
    *
    * The directory is walked first, and what that walk finds is remembered, so a file that is back is not removed: at its path, or
    * where its content is known, at any other. Whatever is not as it was shown is refused (`IllegalOperationException`), and so is

@@ -52,8 +52,8 @@ import altitude.core.util.Util
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
-   * folder and an External folder that each remember a file, an imported image with a saved Edit, and a stat of its own. The
-   * context is the first repository again when it returns.
+   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
+   * an imported image with a saved Edit, and a stat of its own. The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -74,6 +74,7 @@ import altitude.core.util.Util
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
     val (externalFolder, externalFile) = unscannedExternalFolder("their archive")
+    recoverableAsset(second, externalFolder, album, location, person, face)
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     // Imported, as an Edit reads the original's orientation
     val edited = testContext.persistAsset(repository = Some(second))
@@ -206,6 +207,61 @@ import altitude.core.util.Util
         forgottenBy = Util.utcNow.minusDays(1))
       (externalFolder, file)
     }
+
+  /**
+   * A Recoverable asset of the External folder, in the context repository, as its removal leaves it: an asset with a Face of the
+   * Person, made the External folder's and removed as recoverable (`AssetDao.setRemoved`), with where its file was, its
+   * membership of the album and of the Location, and the Person's cover moved off that Face to `newCover`, written by
+   * hand-written SQL
+   */
+  private def recoverableAsset(
+      repository: Repository,
+      externalFolder: ExternalFolder,
+      album: Album,
+      location: Location,
+      person: Person,
+      newCover: Face): Asset = {
+    val asset = testContext.insertAsset(testContext.makeAsset(repository = Some(repository)))
+    // Read again, so that the Person counts an asset already and keeps `newCover` as their cover
+    val counted: Person = testApp.service.person.getById(person.persistedId)
+    val face = testContext.addTestFace(counted, asset, TestContext.unitVector(4))
+    val (repositoryId, assetId) = (repository.persistedId, asset.persistedId)
+
+    testApp.txManager.withTransaction {
+      update(
+        "UPDATE asset SET folder_id = ?, external_folder_id = ? WHERE id = ?",
+        externalFolder.folderId,
+        externalFolder.persistedId,
+        assetId)
+      testApp.DAO.asset.setRemoved(Set(assetId), Util.utcNow, isRecoverable = true)
+      update(
+        "INSERT INTO recoverable_asset (repository_id, asset_id, external_folder_id, rel_path, size_bytes) VALUES (?, ?, ?, ?, ?)",
+        repositoryId,
+        assetId,
+        externalFolder.persistedId,
+        asset.fileName,
+        asset.sizeBytes
+      )
+      update(
+        "INSERT INTO recoverable_membership (repository_id, asset_id, album_id) VALUES (?, ?, ?)",
+        repositoryId,
+        assetId,
+        album.persistedId)
+      update(
+        "INSERT INTO recoverable_membership (repository_id, asset_id, location_id) VALUES (?, ?, ?)",
+        repositoryId,
+        assetId,
+        location.persistedId)
+      update(
+        "INSERT INTO recoverable_cover (repository_id, person_id, face_id, given_face_id) VALUES (?, ?, ?, ?)",
+        repositoryId,
+        person.persistedId,
+        face.persistedId,
+        newCover.persistedId
+      )
+    }
+    asset
+  }
 
   /** The second repository's External folder, read in it */
   private def externalFolderOf(repos: TwoRepositories): ExternalFolder =
@@ -931,6 +987,7 @@ import altitude.core.util.Util
   private enum Violation(val sqlState: String, val sqliteMessage: String):
     case ForeignKey extends Violation("23503", "FOREIGN KEY constraint failed")
     case NotNull extends Violation("23502", "NOT NULL constraint failed")
+    case Check extends Violation("23514", "CHECK constraint failed")
 
   /** Runs a hand-written write in a transaction of its own, which the database refuses with a violation of `violation` */
   private def refusedAs(violation: Violation)(sql: String, values: Any*): Unit = {
@@ -944,7 +1001,8 @@ import altitude.core.util.Util
   /**
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
-   * folder and an External folder that each remember a file, and a saved Edit of the asset. Its IDs by table.
+   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
+   * and a saved Edit of the asset. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -963,6 +1021,7 @@ import altitude.core.util.Util
     val importFile = testApp.service.imports.addFile(opened.persistedId, "mine.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
     val (externalFolder, externalFile) = unscannedExternalFolder("my archive")
+    recoverableAsset(repos.first, externalFolder, album, location, person, face)
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
@@ -998,8 +1057,10 @@ import altitude.core.util.Util
      * Location membership's Location and asset, a metadata value's asset and field, a Search document's asset, a Location's
      * category, a folder's parent and External folder, an asset's folder and External folder, an Import file's Import, an
      * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
-     * destination folder, an External folder's top folder (at the commit, as that key is deferred), and an Edit's and its step's
-     * asset. Every row of both repositories is as it was.
+     * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
+     * asset, and of a Recoverable asset what it keeps: where its file was by its asset and its External folder, a membership's
+     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. Every row of
+     * both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1020,7 +1081,7 @@ import altitude.core.util.Util
     foreignKey("UPDATE location_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE metadata_parameter SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE metadata_parameter SET field_id = ? WHERE repository_id = ?", idOf(repos, "metadata_field"), first)
-    foreignKey("UPDATE search_document SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    foreignKey("UPDATE search_document SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey("UPDATE location SET category_id = ? WHERE id = ?", theirCategory.persistedId, mine("location"))
     foreignKey("UPDATE folder SET parent_id = ? WHERE id = ?", idOf(repos, "folder"), mine("folder"))
     foreignKey("UPDATE asset SET folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("asset"))
@@ -1045,6 +1106,24 @@ import altitude.core.util.Util
     for (table <- List("external_closed_directory", "external_removal"))
       foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
+    foreignKey("UPDATE recoverable_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    foreignKey(
+      "UPDATE recoverable_asset SET external_folder_id = ? WHERE repository_id = ?",
+      idOf(repos, "external_folder"),
+      first)
+    foreignKey("UPDATE recoverable_membership SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    // Each on the row of its own kind: on the other's, the check that a row is of one kind would refuse it first
+    foreignKey(
+      "UPDATE recoverable_membership SET album_id = ? WHERE repository_id = ? AND album_id IS NOT NULL",
+      idOf(repos, "album"),
+      first)
+    foreignKey(
+      "UPDATE recoverable_membership SET location_id = ? WHERE repository_id = ? AND location_id IS NOT NULL",
+      idOf(repos, "location"),
+      first)
+    foreignKey("UPDATE recoverable_cover SET person_id = ? WHERE repository_id = ?", idOf(repos, "person"), first)
+    for (column <- List("face_id", "given_face_id"))
+      foreignKey(s"UPDATE recoverable_cover SET $column = ? WHERE repository_id = ?", idOf(repos, "face"), first)
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -1075,6 +1154,45 @@ import altitude.core.util.Util
     }
 
     testContext.rowsOf(repos.first) shouldEqual before
+  }
+
+  test("The database stores as recoverable only an External asset marked for purging, with the time of its removal") {
+
+    /**
+     * Setup:
+     *
+     * A repository with an External folder, and an asset for each case: one of the Library's own marked for purging, one of the
+     * External folder that is live, one of the External folder marked for purging with no time of its removal, and one of the
+     * External folder marked for purging at a time.
+     *
+     * Assertions:
+     *
+     * A hand-written update that marks the asset recoverable, with what its case sets, is refused by a check violation for the
+     * first three, each of which stays unrecoverable, and stored for the last.
+     */
+    val (externalFolder, _) = unscannedExternalFolder("archive")
+    val removed = List("is_recycled = TRUE", "is_purged = TRUE", "recycled_at = CURRENT_TIMESTAMP")
+    val cases = List(
+      ("a Library asset marked for purging", false, removed, false),
+      ("a live External asset", true, Nil, false),
+      ("an External asset marked for purging with no time of its removal", true, removed.init, false),
+      ("an External asset marked for purging", true, removed, true)
+    )
+
+    for ((name, isExternal, removal, isStored) <- cases) withClue(s"$name: ") {
+      val assetId = testContext.insertAsset().persistedId
+      val external = Option.when(isExternal)("external_folder_id = ?" -> externalFolder.persistedId)
+      val assignments = external.map(_._1).toList ::: removal ::: List("is_recoverable = TRUE")
+      val sql = s"UPDATE asset SET ${assignments.mkString(", ")} WHERE id = ?"
+      val values = external.map(_._2).toList :+ assetId
+
+      if (isStored) testApp.txManager.withTransaction(update(sql, values*))
+      else refusedAs(Violation.Check)(sql, values*)
+      val recoverable = testApp.txManager.asReadOnly {
+        query("SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE", assetId)
+      }
+      recoverable.nonEmpty shouldBe isStored
+    }
   }
 
   test("A triaged asset is stored in no folder, and its model reads an empty folder ID") {

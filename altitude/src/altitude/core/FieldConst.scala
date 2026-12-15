@@ -104,6 +104,7 @@ object FieldConst:
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
     val IS_PURGED = "is_purged"
+    val IS_RECOVERABLE = "is_recoverable"
     val IS_PIPELINE_PROCESSED = "is_pipeline_processed"
     val ORIGINAL_CREATED_AT = "original_created_at"
     val ORIGINAL_CREATED_AT_SOURCE = "original_created_at_source"
@@ -259,6 +260,23 @@ object FieldConst:
     val LOST_AT = "lost_at"
     val ASSETS = "assets"
     val FILES = "files"
+
+  object RecoverableAsset:
+    val ASSET_ID = "asset_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REL_PATH = "rel_path"
+    val SIZE_BYTES = "size_bytes"
+    val VOLUME = "volume"
+
+  object RecoverableMembership:
+    val ASSET_ID = "asset_id"
+    val ALBUM_ID = "album_id"
+    val LOCATION_ID = "location_id"
+
+  object RecoverableCover:
+    val PERSON_ID = "person_id"
+    val FACE_ID = "face_id"
+    val GIVEN_FACE_ID = "given_face_id"
 
   object Location:
     val CATEGORY_ID = "category_id"

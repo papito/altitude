@@ -50,6 +50,9 @@ import altitude.core.dao.sql.tables._
       MetadataFieldRow -> DbApi.renderSql(MetadataFieldRow.select, Db.config, dialect),
       MetadataParameterRow -> DbApi.renderSql(MetadataParameterRow.select, Db.config, dialect),
       PersonRow -> DbApi.renderSql(PersonRow.select, Db.config, dialect),
+      RecoverableAssetRow -> DbApi.renderSql(RecoverableAssetRow.select, Db.config, dialect),
+      RecoverableCoverRow -> DbApi.renderSql(RecoverableCoverRow.select, Db.config, dialect),
+      RecoverableMembershipRow -> DbApi.renderSql(RecoverableMembershipRow.select, Db.config, dialect),
       RepositoryRow -> DbApi.renderSql(RepositoryRow.select, Db.config, dialect),
       RepositoryGrantRow -> DbApi.renderSql(RepositoryGrantRow.select, Db.config, dialect),
       SearchDocumentRow -> DbApi.renderSql(SearchDocumentRow.select, Db.config, dialect),
@@ -68,7 +71,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 27 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 30 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:
@@ -501,11 +504,16 @@ import altitude.core.dao.sql.tables._
     finally source.close()
   }
 
+  /**
+   * The columns a `CREATE TABLE` body declares: its lines at the top level, as the lines inside a constraint that spans several
+   * (a `CHECK (` and its terms) declare none
+   */
   private def columnsOf(body: String): List[Column] =
     body
       .split("\n")
       .map(_.replaceAll("--.*", "").trim)
-      .filter(_.nonEmpty)
+      .scanLeft((0, "")) { case ((depth, previous), line) => (depth + previous.count(_ == '(') - previous.count(_ == ')'), line) }
+      .collect { case (0, line) if line.nonEmpty => line }
       .map(line => (line.takeWhile(c => c.isLetterOrDigit || c == '_'), line.toUpperCase))
       .filter(_._1.nonEmpty)
       .filterNot((word, _) => Set("FOREIGN", "PRIMARY", "UNIQUE", "CHECK", "CONSTRAINT").contains(word.toUpperCase))

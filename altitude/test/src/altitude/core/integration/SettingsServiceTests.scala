@@ -102,6 +102,7 @@ import altitude.core.models.SettingType
     current.watchFolderScanInterval shouldBe 10
     current.externalFolderScanInterval shouldBe 10
     current.externalFolderRemovalLimit shouldBe 50
+    current.externalFolderRecoveryDays shouldBe 30
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -219,6 +220,49 @@ import altitude.core.models.SettingType
     testApp.settings.save(Map(name -> "200"))
     testApp.settings.current.externalFolderRemovalLimit shouldBe 200
     testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder recovery window is a Live setting of the Operations section, in whole days from 30 to 365") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder recovery window, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 30, and the screen
+     * shows it right after the removal limit. A whole number of days from 30 to 365 is valid, both bounds included. A saved value
+     * applies at once, with no restart waiting. The help says that a change applies to every Recoverable asset.
+     *
+     * Edge cases:
+     *
+     * 29 days, 366 days and a fraction are refused, each saying why, and a save of 29 days writes nothing.
+     */
+    val name = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder recovery window (days)"
+    testApp.settings.current.default(name) shouldBe "30"
+    val order = Settings.all.map(_.name)
+    order(order.indexOf(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT) + 1) shouldBe name
+
+    testApp.settings.validate(Map(name -> "30")) shouldBe empty
+    testApp.settings.validate(Map(name -> "365")) shouldBe empty
+    testApp.settings.validate(Map(name -> "29")) shouldBe Map(name -> "Must be at least 30")
+    testApp.settings.validate(Map(name -> "366")) shouldBe Map(name -> "Must be at most 365")
+    testApp.settings.validate(Map(name -> "30.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("A change applies to every Recoverable asset")
+
+    testApp.settings.save(Map(name -> "90"))
+    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+    testApp.settings.pendingRestart shouldBe empty
+
+    intercept[ValidationException](testApp.settings.save(Map(name -> "29")))
+    storedValues(name) shouldBe "90"
+    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
   }
 
   test("The Import history Setting is a Live setting of the Operations section, in whole days from 0") {

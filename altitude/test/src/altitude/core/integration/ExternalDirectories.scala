@@ -17,7 +17,7 @@ import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 
 import altitude.core.Const
-import altitude.core.NotFoundException
+import altitude.core.FieldConst
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
@@ -50,6 +50,15 @@ trait ExternalDirectories extends ServerDirectories {
   protected val C = Const.ExternalFolder
   protected val E = Const.Msg.Err
   protected val State = ExternalFileState
+
+  /**
+   * What is kept of a removed asset ([[keptOf]]): whether its row is that of a Recoverable asset, where its file was (its
+   * External folder's ID, path, size and volume), and the IDs of the albums and Locations it was in
+   */
+  protected case class Kept(
+      isRecoverable: Boolean,
+      place: Option[(String, String, Long, Option[String])],
+      memberships: Set[String])
 
   protected def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(50, Millis)))(f)
@@ -164,15 +173,93 @@ trait ExternalDirectories extends ServerDirectories {
   /** The IDs of the repository's assets that are out of the Trash */
   protected def liveAssets: Set[String] = allAssets.filterNot(_.isRecycled).map(_.persistedId).toSet
 
-  /** Whether no row of the asset is left */
+  /** Whether no row of the asset is left, as a Recoverable asset's is */
   protected def isPurged(asset: Asset): Boolean =
-    try { assets.getById(asset.persistedId): Unit; false }
-    catch { case _: NotFoundException => true }
+    assets.queryAll(new Query().add(FieldConst.ID -> asset.persistedId)).records.isEmpty
 
   protected def placeOf(asset: Asset): List[String] = testApp.service.folder.getPath(asset.folderId).map(_.name)
 
   /** Every asset of the repository, as stored */
   protected def allAssets: List[Asset] = assets.queryAll(new Query()).records
+
+  /**
+   * What the rows of a removed asset of the ID keep, read by hand-written SQL, as no read of the app is to show a Recoverable
+   * asset: whether its row is in the Trash, marked for purging and recoverable, with the time of its removal; where its file was,
+   * as its External folder, path, size and volume; and the IDs of the albums and Locations it was in
+   */
+  protected def keptOf(id: String): Kept = testApp.txManager.asReadOnly {
+    val removed = "is_recycled = TRUE AND is_purged = TRUE AND is_recoverable = TRUE AND recycled_at IS NOT NULL"
+    val place =
+      query("SELECT external_folder_id, rel_path, size_bytes, volume FROM recoverable_asset WHERE asset_id = ?", id).map {
+        row =>
+          (
+            row("external_folder_id").toString,
+            row("rel_path").toString,
+            row("size_bytes").toString.toLong,
+            Option(row("volume")).map(_.toString))
+      }
+    val memberships = query("SELECT album_id, location_id FROM recoverable_membership WHERE asset_id = ?", id)
+      .map(row => Option(row("album_id")).getOrElse(row("location_id")).toString)
+    Kept(
+      isRecoverable = query(s"SELECT id FROM asset WHERE id = ? AND $removed", id).nonEmpty,
+      place = place.headOption,
+      memberships = memberships.toSet)
+  }
+
+  /**
+   * How many rows the asset of the ID has of what people made of it, which a purge deletes: its Faces, its Edit, its metadata
+   * values
+   */
+  protected def rowsMadeOf(id: String): List[Int] = testApp.txManager.asReadOnly {
+    List("face", "asset_edit", "metadata_parameter").map {
+      table => query(s"SELECT COUNT(*) AS n FROM $table WHERE asset_id = ?", id).head("n").toString.toInt
+    }
+  }
+
+  /** The covers of the people that were moved off the Faces of Recoverable assets: the Person, the cover they had, the one given */
+  protected def coversMovedOf(people: Person*): Set[(String, String, Option[String])] = testApp.txManager.asReadOnly {
+    query(
+      "SELECT person_id, face_id, given_face_id FROM recoverable_cover WHERE repository_id = ?",
+      testContext.repository.persistedId)
+      .map(row => (row("person_id").toString, row("face_id").toString, Option(row("given_face_id")).map(_.toString)))
+      .filter((personId, _, _) => people.exists(_.id.contains(personId)))
+      .toSet
+  }
+
+  /**
+   * Which of the Library's Recoverable assets have no row of where their files were, and which rows of where a file was are of an
+   * asset that is not recoverable: none of either, as the two are written and deleted together
+   */
+  protected def unheld: (Set[String], Set[String]) = testApp.txManager.asReadOnly {
+    def ids(sql: String): Set[String] = query(sql, testContext.repository.persistedId).map(_("id").toString).toSet
+    (
+      ids(
+        "SELECT a.id FROM asset a WHERE a.repository_id = ? AND a.is_recoverable = TRUE " +
+          "AND NOT EXISTS (SELECT 1 FROM recoverable_asset r WHERE r.asset_id = a.id)"),
+      ids(
+        "SELECT r.asset_id AS id FROM recoverable_asset r WHERE r.repository_id = ? " +
+          "AND NOT EXISTS (SELECT 1 FROM asset a WHERE a.id = r.asset_id AND a.is_recoverable = TRUE)")
+    )
+  }
+
+  /** The IDs of the Library's Recoverable assets */
+  protected def recoverable: Set[String] = testApp.txManager.asReadOnly {
+    query("SELECT id FROM asset WHERE repository_id = ? AND is_recoverable = TRUE", testContext.repository.persistedId)
+      .map(_("id").toString)
+      .toSet
+  }
+
+  /**
+   * Purges an asset of the Library's own from the Trash, and waits until its row is gone. The purge queue takes a Library's
+   * assets one after another, in the order they were handed to it, so whatever was handed to it before has gone through it by
+   * then.
+   */
+  protected def afterThePurgeQueue(): Unit = {
+    val marker = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
+    testApp.service.library.recycleAssets(Set(marker.persistedId)): Unit
+    testApp.service.library.purgeSelectedAssets(Set(marker.persistedId)) shouldBe 1
+    eventually(isPurged(marker) shouldBe true)
+  }
 
   /** An import pipeline that runs `before` as the scan offers its first file, then offers to the instance's own queue */
   protected def pipelineThat(before: => Unit): ImportPipelineService = new ImportPipelineService(testApp) {

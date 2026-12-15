@@ -182,6 +182,9 @@ object TestContext {
     "external_file",
     "external_closed_directory",
     "external_removal",
+    "recoverable_asset",
+    "recoverable_membership",
+    "recoverable_cover",
     "asset_edit"
   )
 }

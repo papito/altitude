@@ -44,7 +44,8 @@ object TestSettings {
     Settings.IMPORT_HISTORY_DAYS -> "90",
     Settings.WATCH_FOLDER_SCAN_INTERVAL -> "10",
     Settings.EXTERNAL_FOLDER_SCAN_INTERVAL -> "10",
-    Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> "50"
+    Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> "50",
+    Settings.EXTERNAL_FOLDER_RECOVERY_DAYS -> "30"
   )
 
   def apply(values: Map[String, String] = Map.empty): Settings = Settings(seeds ++ values, seeds)
