@@ -339,7 +339,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   private def vectorExtensions: T[PathRef] = Task.Source(moduleDir / "resources" / "sqlite-vector")
 
   // The dependency jars that carry native libraries for every platform: the start of the jar's file name, and the folder
-  // inside it that holds them
+  // inside it that holds them. A new one needs more than its line here, and the build does not notice all of what is missing:
+  // **A dependency with native libraries** (docs/packaging.md)
   private val onnxRuntimeNatives = "onnxruntime-" -> "ai/onnxruntime/native/"
   private val sqliteJdbcNatives = "sqlite-jdbc-" -> "org/sqlite/native/"
   private val jnaNatives = "jna-" -> "com/sun/jna/"

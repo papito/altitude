@@ -1,7 +1,8 @@
 @import altitude.core.RequestContext
 
 @* The account's nav cell: `data-account-type` colors its icon, and the trigger opens the account info dialog (Change
-   password, Log out) in the popover host below it; `after` is what the cell holds beside it. *@
+   password, Log out) in the popover host below it; `after` is what the cell holds beside it.
+   The trigger's name says the account type too, which the color alone would not. *@
 @(triggerId: String, infoDialogUrl: String)(after: Html)
 
 @account = @{ RequestContext.getAccount }

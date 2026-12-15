@@ -8,7 +8,8 @@
  * back on its trigger); the advanced search panel; in Asset detail, the Edit panel's unsaved-changes
  * warning, then the Edit panel's own Escape, then the selected People row; the active modal or popover
  * dialog; the map's crowded-pin panel. With none open, Escape is broadcast for inline edits to cancel.
- * An open select picker keeps its Escape.
+ * An open select picker keeps its Escape, and the filter comboboxes and the date fields' calendars consume theirs
+ * before it gets here.
  *
  * Ctrl/Cmd+A is Select all, as the button beside the results' total, and clears the Exclusions when
  * there are any; with everything selected already, and while held, it does nothing more. It is the
@@ -18,8 +19,9 @@
  * it (`listeners/assets.js`), so this module reads no store that a page may not have.
  *
  * In Asset detail, outside text fields and while the Edit panel's warning is closed: the arrows step
- * between assets and Space plays or pauses a Video, except where focus takes them itself (the player's
- * sliders, the Detail and Edit panels, the Crop tool); `m` Detail panel, `p` Face highlights, `f`
+ * between assets and Space plays or pauses a Video, except where focus takes them itself (both in the
+ * Edit panel, its tools on the stage and the two panels' dividers, the arrows on the player's sliders,
+ * Space in the whole player and the Detail panel); `m` Detail panel, `p` Face highlights, `f`
  * fullscreen, `e` Edit panel, `c` Crop tool, and in the Crop tool `o` cycles the guide and `x` swaps
  * the aspect; Ctrl/Cmd+Z Undo, Ctrl/Cmd+Shift+Z or Ctrl+Y Redo; Enter is Done while changes are held,
  * unless on a control. The plain letter keys ignore repeats and any modifier. Holding `\` shows an

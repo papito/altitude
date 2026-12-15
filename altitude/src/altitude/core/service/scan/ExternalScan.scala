@@ -149,7 +149,7 @@ class ExternalScan(
 
   // Records a file that never gets to the pipeline as failed in the scan's Import, and what the memory keeps of it: `remember`
   // takes the External folder's ID, the file's path, size and modified time, as the writes of `ExternalFileDao` do. The file is
-  // written before the Import, as the completion of another writes them (**Lock order** in `altitude/AGENTS.md`)
+  // written before the Import, as the completion of another writes them (**Lock order** in `docs/concurrency.md`)
   private def unread(run: ExternalRun, file: Found, reason: String)(remember: (String, String, Long, Long) => Int): Taken =
     try
       run.scan.importOfScan: Unit

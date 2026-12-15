@@ -37,7 +37,7 @@ import altitude.core.util.TriageSubset
  */
 object SearchRequestParser:
 
-  /** The most people, and the most Locations, one search names */
+  /** The most people, and the most Locations, one search names. `Const.search.maxIds` of static/js/constants.js is a copy */
   val MAX_IDS = 10
 
   /**
@@ -182,7 +182,9 @@ object SearchRequestParser:
   /**
    * The stripped description, or a 400's message; its length is counted in UTF-16 units, as a form counts it. Beside a
    * description a search takes its filters and the grid layout, and any other parameter is refused by name. What is taken is what
-   * `notTaken` clears below, so a new `Params` field is refused beside a description until it is cleared there too.
+   * `notTaken` clears below, so a new `Params` field is refused beside a description until it is cleared there too. The refusal
+   * takes the names off `Params`: an ID's `Api.Field` named here would be counted by `RouteTableTests` as a body field of every
+   * route that calls [[parse]].
    */
   private def descriptionOf(request: Params, written: String): Either[String, String] =
     val description = written.strip

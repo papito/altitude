@@ -136,7 +136,10 @@ object PipelineUtils:
       dispatcher: ExecutionContext): Future[TDataAssetOrInvalidWithContext] =
     Future(guarded(stage, dataAsset, ctx)(work))
 
-  /** Works on the assets still in the pipeline, `parallelism` at once, passing dropped ones on; the input order is kept */
+  /**
+   * Works on the assets still in the pipeline, `parallelism` at once, passing dropped ones on. The input order is kept, which the
+   * matching of faces and the settling of a duplicate (`ImportService.settleDropped`) rely on.
+   */
   def stage(name: String, parallelism: Int)(work: AssetWithData => TDataAssetOrInvalid)(using
       dispatcher: ExecutionContext): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     Flow[TDataAssetOrInvalidWithContext].mapAsync(parallelism) {

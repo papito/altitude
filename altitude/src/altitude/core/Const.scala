@@ -60,8 +60,8 @@ object Const:
     // The most frames of a Sequence a set reads, first in capture order, for the same cost: Sequences chain transitively, so a
     // static 1 s time-lapse is one Sequence of any length
     val MAX_SEQUENCE_FRAMES = 100
-    // The most IDs a resolve (its Picks and the frames to recycle) or a Curation recycling names: no set holds more, and each ID
-    // binds a parameter
+    // The most IDs a resolve (its Picks and the frames to recycle) or a Curation recycling names: no set holds more, and the cap
+    // keeps the work of a write small, as `WRITE_LIMIT` cuts short no statement under way on SQLite
     val MAX_SET_FRAMES: Int = Math.max(MAX_SELECTION, MAX_SEQUENCE_FRAMES)
     // How long an outcome's Undo can be taken back: Curation holds it while open, and one held past this is refused
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
@@ -94,7 +94,8 @@ object Const:
 
   object Search:
     val DEFAULT_RPP = 50
-    // A flat page holds full asset rows, and a grouped one a count per group
+    // A flat page holds full asset rows, and a grouped one a count per group. Its client copy is `Const.search.maxRpp` in
+    // static/js/constants.js
     val MAX_RPP = 500
 
     // A first page's total counts matches up to this many, past which it shows as a lower bound. It also bounds the Describe
@@ -121,6 +122,7 @@ object Const:
     // default, and refused without a description
     val SORT_SIMILARITY = "similarity"
 
+    // Its client copy is `Const.search.maxDescriptionLength` in static/js/constants.js
     val MAX_DESCRIPTION_LENGTH = 300
 
     // Up to this many matches, a Describe search on PostgreSQL ranks each embedding exactly; past it, it ranks through the

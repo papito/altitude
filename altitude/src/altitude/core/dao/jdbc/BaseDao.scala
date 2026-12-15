@@ -70,7 +70,8 @@ object BaseDao:
   /**
    * Binds `values` to a hand-written statement in order: `setObject`, and for a NULL `setNull` with no type (`Types.NULL`), which
    * the database takes from where the parameter stands. Asking the driver for the statement's parameter types instead, as
-   * commons-dbutils' `QueryRunner` does, costs a describe round trip per statement on PostgreSQL.
+   * commons-dbutils' `QueryRunner` does, costs a describe round trip per statement on PostgreSQL: a short read or write took
+   * about 300 µs with it and 120 to 190 µs without.
    */
   def bind(statement: PreparedStatement, values: Seq[Any]): Unit =
     values.iterator.zipWithIndex.foreach {
@@ -82,7 +83,8 @@ object BaseDao:
    * A failed statement's exception as it is rethrown: the driver's message, SQLState and error code with the statement, and the
    * driver's exception as its cause, never the values bound to it (a password hash, an email address). A failed batch is rethrown
    * from the error that ended it (its next exception), since PostgreSQL's driver writes the batch entry into its own message with
-   * every value inlined.
+   * every value inlined. PostgreSQL's own message can still quote a value: a unique violation's key, the whole row that a NOT
+   * NULL or a CHECK refused, a value of the wrong type.
    */
   def statementFailed(sql: String, e: SQLException): SQLException =
     val driver = e match

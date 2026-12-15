@@ -161,11 +161,12 @@ class WatchFolderService(val app: Altitude):
     interval = () => app.settings.current.watchFolderScanInterval.minutes,
     scanAll = () => scanAll())
 
-  // The IDs of the Watch folders being scanned
+  // The IDs of the Watch folders being scanned. The tests read this field by its name (`TestContext.isWatchFolderWorking`)
   private val scanning = rounds.scanning
 
   // Files in the import pipeline or about to be deleted, by Import file ID: a scan does not offer one again, and [[settled]]
-  // finds it here. In memory, as the pipeline is, so nothing is in flight at startup.
+  // finds it here. In memory, as the pipeline is, so nothing is in flight at startup. The tests read this
+  // field, and the `watchFolderId` of each, by their names (`TestContext.filesInFlight`).
   private val inFlight = ConcurrentHashMap[String, InFlight]()
 
   // The imported files that are kept for now, by Watch folder ID and path, as an External folder may have them ([[isToGo]])
@@ -753,7 +754,8 @@ class WatchFolderService(val app: Altitude):
   /**
    * Records a file that never gets to the pipeline as failed in the scan's Import (`ScanRun.failUnread`), and what the memory
    * keeps of it: `remember` takes the Watch folder's ID, the file's path, size and modified time, as the writes of
-   * `WatchFolderFileDao` do
+   * `WatchFolderFileDao` do. The Import is written before the file, as a removal of the Watch folder locks its Imports before the
+   * delete of its row takes its files (**Lock order**).
    */
   private def unread(run: Run, file: Found, reason: String)(remember: (String, String, Long, Long) => Int): Unit =
     run.scan.importOfScan: Unit
@@ -853,7 +855,8 @@ class WatchFolderService(val app: Altitude):
 
   /**
    * Whether the file is the original that the Library keeps of the asset, under another path (a hard link, a second mount), which
-   * deleting would take from the Library. An I/O error counts as yes: nothing is deleted on a doubt.
+   * deleting would take from the Library. An I/O error counts as yes: nothing is deleted on a doubt. A stored file that is not
+   * there counts as no, though, so the file is deleted on the word of the asset's row (docs/READINESS.md).
    */
   private def isOriginalOf(asset: Asset, source: Path): Boolean =
     try app.service.asset.originalOf(asset).exists(Files.isSameFile(source, _))

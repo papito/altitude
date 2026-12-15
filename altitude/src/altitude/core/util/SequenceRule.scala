@@ -79,7 +79,8 @@ object SequenceRule:
    * One model's likeness is enough, so a burst one model misses the other catches. The hashes decide only where no model embedded
    * both: at any usable distance the hash rejects a reframed or zoomed shot, which the embedding holds under. Each model has its
    * own threshold, as SigLIP 2's cosines are compressed toward 1. The size test in [[matches]] stays: a portrait and a landscape
-   * frame of one scene can embed alike.
+   * frame of one scene can embed alike, and a half-size copy of a frame scores 0.99. The sizes are the stored ones, so two frames
+   * that only their EXIF orientation turns apart pass it.
    */
   private def lookAlike(asset: Asset, candidate: Asset, settings: Settings): Boolean =
     val similarities = SceneModel.values.toList.flatMap {

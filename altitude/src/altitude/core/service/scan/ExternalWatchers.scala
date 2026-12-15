@@ -48,7 +48,9 @@ object ExternalWatchers:
   /**
    * The directory that a watch is of, as the walk of a scan found it: `root`, its real path, and what the file system knows it
    * by; the directories in it that another volume is mounted on (`mounts`), and those that could not be looked into (`closed`).
-   * Where one of these is another than before, there may be directories that the watch does not see.
+   * Where one of these is another than before, there may be directories that the watch does not see. On Linux a watch is of the
+   * directory and not of its path: it goes on where the directory is renamed or moved away, and knows nothing of a volume that is
+   * mounted over it.
    */
   case class Extent(root: Path, key: Option[AnyRef], mounts: Set[String], closed: Set[String])
 

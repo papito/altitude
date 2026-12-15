@@ -22,7 +22,8 @@
   (Api.Field.Folder.NAME :: Api.Field.Folder.ADDITIONAL_NAMES).find(fieldErrors.contains).getOrElse(Api.Field.Folder.NAME)
 }
 
-@* The field of one name, and its error under it *@
+@* The field of one name, and its error under it. Every field keeps a placeholder: the styles and the component tell an
+   empty one by `:placeholder-shown` *@
 @nameField(field: String, label: String) = {
         <div class="name">
             <input type="text"

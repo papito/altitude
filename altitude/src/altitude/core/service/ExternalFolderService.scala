@@ -82,7 +82,11 @@ object ExternalFolderService:
   export ExternalMemory.PATH_CHANGED
   export ExternalMemory.REMOVED
 
-  /** A further scan that one which was asked for leads to, `after` a while, where `isDue` says so of the files as they are then */
+  /**
+   * A further scan that one which was asked for leads to, `after` a while, where `isDue` says so of the files as they are then.
+   * The explorer reads its tree often until the last of them is over: a longer wait here lengthens `EXPECTED_FOR_MS` in
+   * `static/js/common/external-follower.js`.
+   */
   private enum LookAgain(val after: FiniteDuration, val isDue: ExternalFileCounts => Boolean):
     /** At what was found new or changed, once it has rested */
     case AtUnread extends LookAgain((Const.ExternalFolder.REST_SECONDS + 1).seconds, files => files.unread + files.changed > 0)
@@ -134,6 +138,7 @@ class ExternalFolderService(val app: Altitude):
   private val owners = OwnerRules(app, dao, "External folder")
   private val availability = Availability(app, dao, owners, "External folder")
 
+  // The tests read this field by its name (`TestContext.isExternalFolderWorking`)
   private val rounds = ScanRounds(
     "External folder",
     Settings.EXTERNAL_FOLDER_SCAN_INTERVAL,
@@ -233,8 +238,8 @@ class ExternalFolderService(val app: Altitude):
   /**
    * Resumes a paused External folder. One whose owner is no longer an active Admin (which paused it) passes to the context
    * account, since its assets need an owner. It decides on the External folder as its row lock finds it, after the editor's share
-   * lock (**Lock order** in `altitude/AGENTS.md`): an edit committed meanwhile made its editor, an active Admin, the owner, which
-   * stands.
+   * lock (**Lock order** in `docs/concurrency.md`): an edit committed meanwhile made its editor, an active Admin, the owner,
+   * which stands.
    */
   def resume(id: String): Unit =
     txManager.withTransaction {
@@ -300,7 +305,7 @@ class ExternalFolderService(val app: Altitude):
     catch case NonFatal(failure) => logger.error("Cannot read which removed External folders are to be deleted", failure)
 
   /**
-   * The order of the locks is that of an account's delete (**Lock order** in `altitude/AGENTS.md`): the tree's turn, its row, and
+   * The order of the locks is that of an account's delete (**Lock order** in `docs/concurrency.md`): the tree's turn, its row,
    * then its Imports. Each of them went into its top folder, so they are locked all at once, in ID order, as they let go of it
    * (`FolderService.deleteExternal`), before the delete of the row clears the External folder from them. What it remembers of its
    * files goes last, with its row: whatever writes a file and then an Import writes one in progress, and there is none.
@@ -334,7 +339,10 @@ class ExternalFolderService(val app: Altitude):
       dao.getById(id)
     }
 
-  /** The External folder with what its dialog shows of it, for an Admin alone: its path and its reasons are told nobody else */
+  /**
+   * The External folder with what its dialog shows of it, for an Admin alone: its path and its reasons are told nobody else. It
+   * reads no directory, as to list one on a network mount may take minutes, so it is as old as the last scan.
+   */
   def overview(id: String): ExternalFolderOverview =
     txManager.asReadOnly {
       val externalFolder = dao.getById(id)

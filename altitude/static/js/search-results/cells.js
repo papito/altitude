@@ -57,7 +57,8 @@ export const HEADER_CLASS = "result-group"
 /**
  * The element of `gridEl` carrying the cursor the next page continues from (`data-app-search-after`): a cell,
  * or a group header the cursor was handed to (`cursorHeirOf`). Never a page spacer, whose attribute is the
- * cursor of the page it folds. Null when no page follows or its request is in flight.
+ * cursor of the page it folds. Null when no page follows or its request is in flight. This and `cursorHeirOf` read
+ * nothing but `gridEl`, so the tests run them under Node.
  */
 export function cursorHolderOf(gridEl) {
     return (

@@ -131,7 +131,7 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * Puts the assets in the trash, stamped with when the recycle ran (`recycled_at`), or with none takes them out and clears the
    * stamp; how many rows changed. Both columns in one statement, so the rows are written once. The stamp is not in
-   * [[altitude.core.dao.sql.tables.AssetRow]]: only a recycle, a restore, a move out of the trash and a Curation reopen name it.
+   * [[altitude.core.dao.sql.tables.AssetRow]], whose comment says which statements name it.
    */
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
 
@@ -259,7 +259,7 @@ trait AssetDao extends BaseDao[Asset]:
   def repointSequences(fromIds: Set[String], toId: String): Int
 
   /*
-   * An account's assets in every Library: the only statements on a Library's table with no `repository_id`, each in the
+   * An account's assets in every Library: the only statements on `asset` with no `repository_id`, each in the
    * transaction of the account write it serves. Nothing else may reach `asset` without its Library. The two writes lock their
    * rows in ID order before writing them, as a library operation does.
    */

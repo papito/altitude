@@ -129,7 +129,7 @@ The unit and SQLite suites and the JS tests also run on Linux, macOS and Windows
 
 ## Writing a test
 
-The rules for a test (the comment that opens every test, the fixtures, the helpers) are in
-[altitude/AGENTS.md](altitude/AGENTS.md), under **Tests** and **Test Structure**. Recipes for common checks and
-fixtures are in [docs/testing-cookbook.md](docs/testing-cookbook.md): assertions, raw SQL, fixtures and media, accounts and Permissions,
-controller requests, Settings, waiting, concurrency, failure injection and log capture.
+The comment that opens every test is described in [altitude/AGENTS.md](altitude/AGENTS.md), under **Tests**. The rules for
+a test, what it starts from and recipes are in [docs/testing-cookbook.md](docs/testing-cookbook.md): assertions, raw SQL,
+fixtures and media, accounts and Permissions, controller requests, Settings, waiting, concurrency, failure injection and
+log capture.

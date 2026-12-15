@@ -42,6 +42,8 @@
     case None => {not scanned yet}
 }}
 
+@* While files are kept for an External folder the card does not name it: every holder of Import reads the cards, and
+   the folder can be another Library's *@
 @deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps imported files while an External folder may have them} else {deletes imported files}}
 
 @menu(card: WatchFolderCard) = {

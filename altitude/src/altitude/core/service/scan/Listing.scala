@@ -89,8 +89,8 @@ object Listing:
    *
    * And a path may show another directory than the one it is to, as the folder that a volume is mounted on does while the volume
    * is away, or where another volume is mounted in its place. What is listed then says nothing of the volume. So there is no
-   * listing of a directory that has no file, whatever is remembered of it, nor of one that is not known to be what it was
-   * ([[Walk]]).
+   * listing of a directory that has no file but empty ones and those that imports ignore, whatever is remembered of it, nor of
+   * one that is not known to be what it was ([[Walk]]).
    *
    * An entry that went before it was looked at may be a file that someone deleted, or the first sign of a volume that is being
    * unmounted, or a directory that is now where the walk has been already. So what a walk found that met one is dropped, as it is

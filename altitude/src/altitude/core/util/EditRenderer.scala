@@ -300,8 +300,9 @@ object EditRenderer:
   /**
    * The Edit rendered from the bytes of the original at `longEdge` at most (None: the edited size), an 8-bit BGRA image the
    * caller releases. The original is turned upright by its EXIF orientation, unreadable metadata counting as upright, as in
-   * `AssetService.uprightSize`. A JPEG the output samples at half its size or less is decoded reduced (`IMREAD_REDUCED_*`), as
-   * fine as the output needs.
+   * `AssetService.uprightSize`. Its colors are read as sRGB whatever its ICC profile, which OpenCV ignores and the client's
+   * `decodeUpright` too. A JPEG the output samples at half its size or less is decoded reduced (`IMREAD_REDUCED_*`), as fine as
+   * the output needs.
    */
   def render(original: Array[Byte], recipe: EditRecipe, longEdge: Option[Int]): Mat =
     val orientation = orientationOf(original)

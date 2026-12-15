@@ -44,7 +44,8 @@ trait SceneEmbedder extends AutoCloseable:
  * with it off. The one switch that turns all of it off is the `ORT_DISABLE_TELEMETRY=1` environment variable, which the native
  * library reads as it initializes: with it, no device ID and no event store are written under the home folder's cache
  * (`Microsoft/DeveloperTools/.onnxruntime`), and the process makes no connection to the collector. `forkEnv` in `build.mill` sets
- * it for every JVM Mill forks; a jar started any other way needs it in its environment.
+ * it for every JVM Mill forks and the `Dockerfile` for the image, and the native jar's launcher starts the JVM once more with it
+ * where it is missing. A JVM started any other way (from an IDE, the thin jars by hand) needs it in its environment.
  *
  * The Java API's switch is called here too, but it comes too late to stand in for the variable: by the time an environment
  * exists, its creation has written the device ID, stored an event describing the machine and started the uploader, which goes on

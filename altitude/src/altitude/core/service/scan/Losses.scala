@@ -99,11 +99,11 @@ object Losses:
 /**
  * What becomes of the files that are gone from an External folder's directory (`externalFolder`), as it was `walked` from
  * `walkStarted` on, once every file was read that could be and what was moved is where it is now ([[Relocation]]). To remove an
- * asset takes its albums, its Faces, its people and its Edit along, which no file brings back, so every doubt keeps it. `memory`
- * is all that is remembered of the directory's files, `sizeOf` the size of the content that an original's asset was made from,
- * `taken` the contents among those that changed originals have now which are other assets' of the Library, `closed` the
- * directories that the walk could not look into, each with since when, `removedLately` what the scans of the last day removed
- * unasked, and `limit` from how many files on an Admin is asked.
+ * asset takes its albums, its Edit and its Faces along, with the unnamed people who have no other, which no file brings back, so
+ * every doubt keeps it. `memory` is all that is remembered of the directory's files, `sizeOf` the size of the content that an
+ * original's asset was made from, `taken` the contents among those that changed originals have now which are other assets' of the
+ * Library, `closed` the directories that the walk could not look into, each with since when, `removedLately` what the scans of
+ * the last day removed unasked, and `limit` from how many files on an Admin is asked.
  *
  * **An asset is removed only where its file is gone.** One whose file is there stays, whatever the file has now. An original that
  * has another content is either the same picture still, with other metadata alone, and then nothing of what follows: a program

@@ -523,7 +523,7 @@ export function createSearchParamsStore() {
         },
 
         /**
-         * What a merge or a deletion of a searched Person, or a deletion of a searched Location,
+         * What a merge of a searched Person, or a searched Person, Location or folder that is gone,
          * leaves of the search (`toId` null drops `fromId`). The map area goes, drawn on the search before.
          */
         replaceId(param, fromId, toId) {
@@ -679,7 +679,8 @@ function isOmitted(name, value) {
 /**
  * A value the server would refuse is no opinion, like an empty one, so a hand-edited URL cannot turn
  * every search into a 400. A description is trimmed, and none when empty or too long. An ID list keeps
- * each ID once, up to the most a search names, since the server refuses the whole list past it.
+ * each ID once, up to the most a search names, since the server refuses the whole list past it. The sort,
+ * the layout, the grouping and the map area are not checked: an unknown one in a URL is still a 400.
  */
 function normalize(name, value) {
     if (value === null || value === undefined || value === "") {

@@ -14,8 +14,8 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
   def getForUpdate(assetId: String): Option[AssetEdit]
 
   /**
-   * The asset's first Edit. The caller holds the asset's lock (`AssetDao.lockUnpurged`), which every save takes first, so no
-   * other first save inserts it meanwhile.
+   * The asset's first Edit. The caller holds the asset's lock (`AssetDao.lockUnpurged`), which every save takes before the Edit,
+   * so no other first save inserts it meanwhile.
    */
   def insert(edit: AssetEdit, accountId: String): Unit
 

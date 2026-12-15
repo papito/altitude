@@ -10,8 +10,8 @@ backend logic (measurement at import, Sequence assignment, the rule, the writes 
 in, the modal, its keys, the walk of the queue, Undo and what the grid does afterwards). The third keeps the research
 notes the feature grew out of, trimmed to what was considered and not built, and ends with what is not there yet. The
 terms are the glossary's (`CONTEXT.md`): Sequence, Image quality, Face sharpness, Curation set, Pick, Pinned frame,
-Bundle, Contender, Too close to call. The binding rules for changing any of it are in `altitude/AGENTS.md`
-(**Sequences and Image quality**) and `altitude/views/AGENTS.md` (**Curation**); this is the narrative.
+Bundle, Contender, Too close to call. The binding rules for changing any of it are in `docs/sequences.md`
+(**Sequences and Image quality**) and `docs/ui/curation.md` (**Curation modal**); this is the narrative.
 
 ## How the pieces fit
 
@@ -195,7 +195,7 @@ writes in one pass in ID order, as they do: an assignment re-reads its matches l
 Sequences when they merge (`lockSequenceFrames`); a resolve locks its set with its Picks' Sequences (`lockLiveFrames`)
 and judges its Picks on those rows; a reopen takes the folder tree's turn and then locks its Picks with the frames it
 restores. So the turn orders the Sequence writers among themselves, and the one ID-ordered pass orders each against the
-library operations (**Lock order** in `altitude/AGENTS.md`).
+library operations (**Lock order** in `docs/concurrency.md`).
 
 ## 3. Curation sets (`CurationService`)
 
@@ -697,7 +697,7 @@ The SigLIP 2 embeddings are also searched by text: the Describe search embeds a 
 tower, exported beside the image tower with its token-embedding table and its tokenizer (`DescribeEmbedder`,
 `Siglip2Tokenizer`), and the database ranks the assets by the cosine distance of their embedding from it, through an
 HNSW index over the vectors at half precision on PostgreSQL and sqlite-vector's exact scan on SQLite
-(`altitude/AGENTS.md`, **Describe search**). Its cutoff is measured below (**A description's match probability**).
+(`docs/search.md`, **Describe search**). Its cutoff is measured below (**A description's match probability**).
 
 Still open:
 

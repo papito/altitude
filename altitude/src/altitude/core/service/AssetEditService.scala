@@ -112,8 +112,8 @@ class AssetEditService(val app: Altitude):
         val isEdited = !normalized.isIdentity
         edit match
           case Some(_) => dao.save(assetId, editVersion, normalized, isEdited, width, height, account.persistedId)
-          // No Edit row to lock yet: the asset lock every save takes first holds off a concurrent first save, which then finds
-          // a later version and conflicts
+          // No Edit row to lock yet: the asset lock every save takes before the Edit holds off a concurrent first save, which
+          // then finds a later version and conflicts
           case None =>
             dao.insert(
               AssetEdit(assetId, normalized, editVersion, isEdited = isEdited, width = width, height = height),

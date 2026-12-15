@@ -256,10 +256,6 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
 
   /**
-   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
-   * with one, every request runs on the thread the request before it ran on.
-   */
-  /**
    * Posts over a socket of the test's own and answers the status the server sends, if it sends one, read while the body is still
    * going out. A server that refuses a body it has not read answers and closes before the client is done, which an HTTP client
    * reports as a broken connection, not as the answer.
@@ -307,6 +303,10 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
   }
 
+  /**
+   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
+   * with one, every request runs on the thread the request before it ran on.
+   */
   def withServer[T](app: cask.main.Main, requestThreads: Option[Int] = None)(f: String => T): T = {
     val builder = Undertow.builder
       .addHttpListener(8081, "localhost")

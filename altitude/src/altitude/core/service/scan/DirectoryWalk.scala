@@ -180,7 +180,8 @@ object DirectoryWalk:
   /**
    * What tells a volume from another: the device that a directory is on, or on Windows, which has none, the serial number of its
    * volume; none where the system does not say. The number is good for one walk alone, as a volume may have another the next time
-   * it is mounted.
+   * it is mounted. Two directories of one device that are mounted one in the other are one volume by it. No test has run on
+   * Windows.
    */
   private def deviceOf(directory: Path): Option[Long] =
     Try(Files.getAttribute(directory, "unix:dev", LinkOption.NOFOLLOW_LINKS).asInstanceOf[Long])
@@ -203,6 +204,9 @@ object DirectoryWalk:
    * What a name reads as in every encoding that has ASCII in it: its characters of ASCII, with each run of others as one
    * [[UNREAD]]. Two readings of one name have the same key, whatever each made of the bytes between. So have some names that are
    * two, as "Café" and "Cafè": then a file that is gone is not known to be.
+   *
+   * Names are looked up by it, never compared each with each: 10,000 that read as no text against 10,000 remembered ones took 20
+   * s so, and take 20 ms.
    */
   def keyOf(name: String): String =
     val key = StringBuilder(name.length)

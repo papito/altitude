@@ -289,7 +289,9 @@
 }
 
 /* A selected cell's check and an excluded cell's minus, one disc in one place: ::before is the disc, ::after the sign,
-   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one */
+   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one. The
+   minus has a contrast of 4.9:1 on its disc in the light theme and 9.5:1 in the dark one. These rules do not ask
+   for the .drag-drop box, so the style guide can draw both without one */
 #assets .cell :is(.selected, .excluded) .checkmark::before,
 #assets .cell :is(.selected, .excluded) .checkmark::after {
   content: '';
@@ -411,7 +413,8 @@
 }
 
 /* Each Triage to-do's color, scoped to its badges, and the two steps its name takes, in whole points of HSL lightness:
-   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1. They are measured against
+   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1 that
+   covers what the browser's rounding of blended colors moves a ratio (about 0.04). They are measured against
    the fill composited over the strip (--theme-secondary at 40%) on each of Triage's stripes (--theme-accent at 0.14 and
    0.11 over --theme-neutral-2), so a change to any of those colors or the to-do's own is measured again. The steps are
    written here alone */

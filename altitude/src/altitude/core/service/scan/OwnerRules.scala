@@ -21,7 +21,7 @@ object OwnerRules:
  * the Admin who resumes it. `dao` holds one kind of them, and `named` is what the log calls one, its plural made with an "s".
  *
  * An account write locks the accounts first and then the rows they own, so whatever writes such a row with a reference to an
- * account share-locks the account before the row (**Lock order** in `altitude/AGENTS.md`).
+ * account share-locks the account before the row (**Lock order** in `docs/concurrency.md`).
  */
 class OwnerRules(app: Altitude, dao: AdminOwnedDao, named: String):
   private val logger: Logger = LoggerFactory.getLogger(getClass)

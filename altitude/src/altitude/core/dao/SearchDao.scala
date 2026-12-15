@@ -67,6 +67,10 @@ trait SearchDao:
    * Of the folders, each by its ID and the IDs of the folders a search of it reaches (itself and every folder below it), those in
    * which such a search finds one of the `counted` assets. Each is asked by an EXISTS of its own, which ends at the first asset
    * it finds, so what a folder costs does not grow with what it holds; all of them in one statement.
+   *
+   * Over 100,000 assets the panel's folder options take 5 to 20 ms on PostgreSQL and 3 to 12 ms on SQLite with it, where counting
+   * every folder's assets took 350 to 400 ms and 20 to 40 ms. Its Location options take 8 to 11 ms and 2 to 5 ms with
+   * [[locationsHolding]], where the map's read took 220 to 250 ms and 150 to 180 ms.
    */
   def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String]
 

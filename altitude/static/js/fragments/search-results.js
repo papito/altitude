@@ -59,7 +59,7 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
         bindStickyOffsets({ fragmentEl })
         bindFilteredTitle({ fragmentEl })
 
-        // The toolbar's Curate button shows the number of Sequences in the queue
+        // Curate All, in Triage's row, shows the number of Sequences in the queue
         if (fragmentEl.dataset.resultsView === Const.views.triage) {
             Alpine.store(Const.state.sequencesToCurate).refresh()
         }

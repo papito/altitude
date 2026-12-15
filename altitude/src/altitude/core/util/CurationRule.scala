@@ -74,7 +74,8 @@ object CurationRule:
 
   /**
    * Capture order, undated frames last, then import time and ID, so the order is stable and an undated Sequence shows as uploaded
-   * rather than by random IDs. `AssetDao.sequenceFramesStatement` must sort the same way, since it cuts a window.
+   * rather than by random IDs. `AssetDao.sequenceFramesStatement`, which cuts a window, and the queue's cover in
+   * `sequencesToCurateStatement` must sort the same way.
    */
   private val captureOrder: Ordering[CurationFrame] =
     given Ordering[LocalDateTime] = Ordering.fromLessThan(_.isBefore(_))

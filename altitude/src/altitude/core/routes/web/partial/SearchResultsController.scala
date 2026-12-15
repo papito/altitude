@@ -233,7 +233,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         "HX-Replace-Url" -> browserUrl
       )
 
-    // Zero is refused too, since to a flat search it means no limit
+    // Zero is refused too: to a `SearchQuery` it means no page, so a page asked for with it would throw
     if rpp < 1 || rpp > Const.Search.MAX_RPP then
       return textError(s"${Api.Field.Search.RESULTS_PER_PAGE} must be between 1 and ${Const.Search.MAX_RPP}", 400)
 

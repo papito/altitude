@@ -72,6 +72,8 @@ class ContentViewController(using logger: Logger) extends cask.Routes:
         revision match
           case None =>
             val preview = App.altitude.service.fileStore.getPreviewById(itemId)
+            // Asked for with no key it is kept for good, as one that never changes: whatever builds the URL of an External
+            // asset's gives its key (`Urls.Content.preview`)
             contentKey.fold(image(preview.data, preview.mimeType))(keyedPreview(itemId, preview, _))
           case Some(rev) => editedImage(C.DataStore.PREVIEW, itemId, rev)
 

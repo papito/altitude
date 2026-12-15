@@ -128,6 +128,7 @@ CREATE TABLE repository (
   name TEXT NOT NULL,
   name_key TEXT NOT NULL,
   description TEXT,
+  -- No key: the repository's row is written before its root folder
   root_folder_id CHAR(36) NOT NULL,
   file_store_type VARCHAR NOT NULL,
   file_store_config TEXT NOT NULL,
@@ -226,7 +227,8 @@ CREATE TABLE asset (
   original_created_at DATETIME,
   -- CaptureDateSource.dbValue: which metadata rung won; NULL when no capture time was resolved.
   original_created_at_source TEXT,
-  -- WGS84 decimal degrees, parsed from the file's GPS metadata on import only (GeoLocationResolver). NULL when it carried none.
+  -- WGS84 decimal degrees, parsed from the file's GPS metadata (GeoLocationResolver) at import, and again when the
+  -- rewritten file of an External asset is refreshed. NULL when it carried none.
   latitude REAL,
   longitude REAL,
   -- How long a Video or an animated GIF plays; NULL for a still image.
@@ -349,7 +351,8 @@ CREATE TABLE asset_edit (
   recipe TEXT NOT NULL,
   -- 1 at the first save, one more at each save; a save names the one it was built on. Not the recipe's format `version`
   edit_version INTEGER NOT NULL,
-  -- The edit version whose edited images are stored; NULL before the first render
+  -- The edit version whose edited images are stored; NULL before the first render, and again once the original is
+  -- replaced
   rendered_version INTEGER,
   -- The highest revision of edited images the asset has used, so none is ever used twice (asset.edit_rev)
   last_rev INTEGER NOT NULL DEFAULT 0,
@@ -388,7 +391,7 @@ CREATE TABLE person (
   name_sort BLOB NOT NULL,
   -- One of the person's own Faces, which the code checks; the key refuses a non-Face. NULL for a person with no Face. A single
   -- column: a composite key's SET NULL would clear the person's repository_id too. Every path that deletes a cover Face picks
-  -- another cover first, so the delete action only backs that up.
+  -- another cover, before the delete or in its transaction, so the delete action only backs that up.
   cover_face_id CHAR(36) REFERENCES face (id) ON DELETE SET NULL,
   -- The assets outside the trash the person has a face on, triaged ones included (what a search for the person finds with
   -- triaged items shown); not the face rows
@@ -438,7 +441,7 @@ CREATE TABLE face (
   checksum CHAR(64) NOT NULL,
   -- The Frame time of a Face in a Video, where its crop and box were taken from; NULL for a Face in an image.
   frame_time_ms INTEGER,
-  -- L2 norm of the raw ArcFace embedding: higher is a more recognizable face. See face.quality.* in reference.conf.
+  -- L2 norm of the raw ArcFace embedding: higher is a more recognizable face. See face.quality.* in Settings.scala.
   quality FLOAT NOT NULL,
   -- An enrolled Face can start a Person and is a candidate in the vector search; a match-only Face can only join one.
   is_enrolled BOOLEAN NOT NULL,

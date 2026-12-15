@@ -226,7 +226,8 @@ class TestContext(val testApp: Altitude) {
 
   /**
    * A Library, which has no owner and grants nobody access (see [[grant]]). The context gets an account first when it has none,
-   * since every asset has an owner; the first Library becomes the context repository.
+   * since every asset has an owner; the first Library becomes the context repository. It is recorded as no account's last active
+   * one, so a test of where a login lands records that itself.
    */
   def persistRepository(): Repository = {
     if (users.isEmpty) {

@@ -47,7 +47,7 @@ const STATUS_TEXT = {
     conflict: "Changed elsewhere · showing its latest Edit",
 }
 
-// The keys that step an `input[type=range]`; their changes are saved once the key rests
+// The keys that step an `input[type=range]`; they make one change once the key rests
 const RANGE_KEYS = [
     "ArrowLeft",
     "ArrowRight",
@@ -291,8 +291,8 @@ export function editPanel() {
         },
 
         /**
-         * Saved a moment later: once the keys rest, so a held key is one step, or, from the pointer, past a double-click's
-         * reset. A drag by the keys keeps its start Edit until they rest.
+         * One change a moment later: once the keys rest, so a held key is one step, or, from the pointer, past a
+         * double-click's reset. A drag by the keys keeps its start Edit until they rest.
          */
         endSlide() {
             const recipe = panel?.recipe()
@@ -545,7 +545,10 @@ export function editPanel() {
             )
         },
 
-        /** Arrows move the point, saved once they rest; + (or Insert) adds one on the curve, halfway to the next */
+        /**
+         * Arrows move the point, one change once they rest; + (or Insert) adds one on the curve, halfway to
+         * the next
+         */
         curveKey(event) {
             const recipe = panel?.recipe()
             if (

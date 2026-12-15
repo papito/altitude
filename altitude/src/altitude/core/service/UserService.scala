@@ -418,7 +418,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
   /**
    * Pauses the Watch folders and the External folders of an account that can own none any more, in every Library, until an Admin
    * takes each over: their owner, whose the assets they bring in are, must be an active Admin. Called after the account's assets
-   * are written, as a delete passes the assets on before them, and in this order (**Lock order** in `altitude/AGENTS.md`).
+   * are written, as a delete passes the assets on before them, and in this order (**Lock order** in `docs/concurrency.md`).
    */
   private def pauseScannedFor(accountId: String, reason: String): Unit =
     app.service.watchFolder.pauseOwnedBy(accountId, reason)

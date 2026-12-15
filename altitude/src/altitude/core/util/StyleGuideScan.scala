@@ -73,6 +73,8 @@ object StyleGuideScan:
   private val TOKEN_NAME = """(?<![\w-])--[a-zA-Z][\w-]*""".r
   private val SET_OR_REMOVE = """(?:set|remove)Property\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
   private val SET_PROPERTY = """setProperty\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
+  // A named color and an `hsl()` written out pass unseen. `rgb(from var(…) …)` is no literal and is found, cut at its first `)`,
+  // so the stylesheets write a relative color as `hsl(from …)`
   private val COLOR_LITERAL = """#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|rgba?\([^)]*\)""".r
   // The properties whose px, rem and em values should be tokens. The lookbehind keeps `-width` inside `border-width` or a
   // token name from matching

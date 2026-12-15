@@ -124,7 +124,7 @@ class Altitude(
    */
   @volatile var isInitialized = false
 
-  /** The schema version this build migrates a database to (**Schema migrations** in the guide) */
+  /** The schema version this build migrates a database to (**Schema migrations** in docs/database.md) */
   final val schemaVersion = 2
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
@@ -503,6 +503,10 @@ class Altitude(
     logger.info("Cleaned up")
     // The actor system is not terminated here: the coordinated shutdown terminates it in its last phase
 
+  /**
+   * Every Library `RepositoryService.getById` has found. The running server drops none, as nothing changes a Library once it is
+   * created: a change that edits or deletes one must drop it here.
+   */
   var repositoriesById: Map[String, Repository] = Map[String, Repository]()
 
   def clearState(): Unit =
@@ -603,11 +607,6 @@ object Altitude:
           s"ALTITUDE_DB_POSTGRES_PASSWORD environment variable, or ${Const.Conf.POSTGRES_PASSWORD} in the config file")
 
   /**
-   * `server.port`, refused when it is no port number (a word, an empty value, a number outside 1 to 65535), naming its variable.
-   * Read as the instance is built, so such a start fails before a database is opened, a model downloaded or the actor system
-   * built, and not when the HTTP server is, last of all.
-   */
-  /**
    * `server.host`, refused when it is empty or blank, naming its variable. To the JDK an empty host is the loopback address
    * (`InetAddress.getByName`), so a container given `ALTITUDE_HOST=""` (a compose substitution that names nothing) would answer
    * its own health check and no request from outside it.
@@ -620,6 +619,11 @@ object Altitude:
           "config file, to the address to listen on (0.0.0.0 for every network interface), or leave it unset for localhost")
     host
 
+  /**
+   * `server.port`, refused when it is no port number (a word, an empty value, a number outside 1 to 65535), naming its variable.
+   * Read as the instance is built, so such a start fails before a database is opened, a model downloaded or the actor system
+   * built, and not when the HTTP server is, last of all.
+   */
   def serverPortOf(config: Config): Int =
     // As text, so a fraction is refused, where `getInt` would drop what follows the point
     val value = config.getString(Const.Conf.SERVER_PORT)

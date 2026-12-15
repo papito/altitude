@@ -927,6 +927,7 @@ footer {
     color: var(--theme-on-accent);
 }
 
+/* After the variants, so its fill replaces theirs: a small button that keeps its variant's fill declares it again */
 .action-button.small {
     --button-fill: var(--theme-neutral-2);
     padding: var(--space-4) var(--space-5);
@@ -1003,6 +1004,7 @@ footer {
     box-shadow: var(--soft-shadow);
 }
 
+/* What moves, which reduced motion leaves out. The colors and the shadows above change either way */
 @media (prefers-reduced-motion: no-preference) {
     .action-button:hover:not(:disabled) {
         translate: 0 -1px;
@@ -1093,8 +1095,9 @@ footer {
 /* SWITCH */
 /*        */
 
-/* An on/off setting that applies as it is flipped: a `button[role="switch"]` with `aria-checked`, labelled by a
-   `<label for>` whose click flips it natively. The knob slides by the track's width less its height. The off track is a
+/* An on/off setting, applied as it is flipped or sent with its form by a hidden input: a `button[role="switch"]` with
+   `aria-checked`, labelled by a `<label for>` whose click flips it natively.
+   The knob slides by the track's width less its height. The off track is a
    veil of the neutral, which stays visible on the frosted popover surface, where a secondary veil would fade */
 .switch {
     display: inline-grid;
@@ -1352,7 +1355,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     background: hsl(from currentColor h s l / 0.12);
 }
 
-/* The frosted surface every floating panel wears, the popover dialog and the select picker included */
+/* The frosted surface every floating panel wears, the popover dialog and the select picker included. `margin` and
+   `inset` undo the browser's centering of a popover, so the coordinates js/common/anchored-panel.js sets apply */
 .context-menu {
     position: fixed;
     margin: 0;
@@ -1371,6 +1375,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     overflow-y: auto;
 }
 
+/* `display` is set on an open panel alone: a closed one is hidden by the browser's own `display: none`, which any other
+   rule that reaches the panel with a `display` would undo */
 .context-menu:popover-open {
     display: grid;
 }

@@ -55,7 +55,7 @@ enum WatchFileState(val dbValue: String):
   /** Not read yet, or changed since: read once a scan finds the size and modified time a scan saw a rest period before */
   case Seen extends WatchFileState("seen")
 
-  /** Imported, or a duplicate: not read again */
+  /** Imported, or a duplicate: not read again until the file changes, or the Watch folder is told to delete */
   case Handled extends WatchFileState("handled")
 
   /**
@@ -64,7 +64,11 @@ enum WatchFileState(val dbValue: String):
    */
   case Imported extends WatchFileState("imported")
 
-  /** Of an unsupported type, or an image or video that cannot be decoded: not read again until the file changes */
+  /**
+   * Of an unsupported type, or an image or video that cannot be decoded; or a file never to be deleted, as an External folder may
+   * have it, only an External asset has its content, or it is the matched asset's stored file itself. Not read again until the
+   * file changes or an Admin retries the failed files
+   */
   case Final extends WatchFileState("final")
 
   /**

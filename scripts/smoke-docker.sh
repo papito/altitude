@@ -17,10 +17,11 @@
 #   START_TIMEOUT  the seconds a start may take, the model download included (1200)
 #   KEEP           set to 1 to leave the container and its volumes in place after the run, for a look at a failure
 #
-# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, ImportService, SceneEmbedder and App by
-# their text: a reworded line fails its check here. That holds for a line that must not be there too: its check first
-# finds the text in the sources, since a text no source logs any more is absent from every log. What it shares with
-# smoke-jar.sh, the calls through the API and those checks among them, is in smoke-common.sh.
+# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, Altitude, ImportService,
+# ExternalWatchers and SceneEmbedder by their text: a reworded line fails its check here. That holds for a line that
+# must not be there too: its check first finds the text in the sources, since a text no source logs any more is absent
+# from every log. What it shares with smoke-jar.sh, the calls through the API and those checks among them, is in
+# smoke-common.sh.
 
 set -euo pipefail
 

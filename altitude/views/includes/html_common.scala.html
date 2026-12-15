@@ -53,7 +53,9 @@
 
 @* Dialog hosts, owned by static/js/common/modal.js through the Alpine `modal` store. The general modal and Curation
    ignore backdrop clicks; asset detail closes on them. The popover dialog is a native `<dialog popover="auto">` with no
-   scrim and no trap, which the browser dismisses on an outside click. *@
+   scrim and no trap, which the browser dismisses on an outside click. Its tabindex has a click on its title or its
+   padding focus the host, not the body, so the focus counts as inside it. The modal hosts' traps neither place the focus nor
+   restore it (`noautofocus`, `noreturn`): modal.js does. *@
 
 <div id="modalContainer"
      x-data

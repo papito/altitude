@@ -122,7 +122,8 @@ export const Const = {
         // The batch ops' Curate: opens Curation on the picked assets unless they exceed the button's `data-max-selection`
         batchCurateRequested: "BATCH_CURATE_REQUESTED_EVENT",
         // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, picked assets with
-        // `detail.assetIds`
+        // `detail.assetIds`. The Detail panel's row adds `detail.resumeDetail`, Asset detail's asset and cell, where it
+        // comes back when Curation closes
         curateRequested: "CURATE_REQUESTED_EVENT",
         // Triage's "Move … out of Triage" button: sorts the picked assets, or with none picked asks to confirm the
         // sort of everything the search matches but the Exclusions
@@ -130,7 +131,8 @@ export const Const = {
         // A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) was carried out; `detail.op` names it
         // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
-        // left in the Trash as duplicates (`detail.duplicates`) and, of a move, what its folder is called by then. What the op was
+        // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
+        // (`detail.external`) and, of a move, what its folder is called by then. What the op was
         // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
         // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
         // `assetsAddedToLocation`)

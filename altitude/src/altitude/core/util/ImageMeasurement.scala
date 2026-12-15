@@ -22,6 +22,8 @@ import altitude.core.models.PerceptualHash
  * The Image quality, perceptual hash and Histogram of a still image, and the sharpness of its faces, as pure functions over a
  * decoded `Mat` (gray, BGR or BGRA). The image is first fitted into [[MEASUREMENT_BOX_SIZE]], so no metric depends on the
  * resolution. `ImageUtil.matFromBytes` applies the EXIF orientation, so face boxes are in upright pixels.
+ *
+ * static/js/common/clipping.js samples an image the same way, to show its Clipping in the browser: change both together.
  */
 object ImageMeasurement:
 

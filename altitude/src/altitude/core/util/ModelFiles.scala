@@ -113,7 +113,11 @@ enum ModelFile(val spec: ModelFileSpec):
 object ModelFile:
 
   // The enum's cases, URLs included, are built while this object initializes, before a plain `val` here would be set; the two
-  // constants are `inline`, so they are never read as null
+  // constants are `inline`, so they are never read as null.
+  //
+  // The jars workflow (`jars.yml`) keys its cache of these files by the pins as it reads them from this source's text: `TAG` on a
+  // line of its own, and from `enum ModelFile` to `final class ModelFiles` each file's name, its size as a Long literal and its
+  // SHA-256, in that order, with no other Long literal between. It fails when it does not find them so
 
   /** The release tag of the set, and the name of its directory under `models.dir` */
   inline val TAG = "v1"

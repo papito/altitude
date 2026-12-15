@@ -363,7 +363,8 @@ class ImportService(val app: Altitude):
   /**
    * Gives a pending Import file its outcome and moves it between its Import's counters in the same transaction, closing the
    * Import when it is complete and this was its last pending file. `assetId` is the asset an imported file became or a duplicate
-   * matches. A file settled already keeps its first outcome and is counted once.
+   * matches. A file settled already keeps its first outcome and is counted once. The file is written before its Import (**Lock
+   * order**): a write that held the Import and then waited for one of its files would deadlock with this one.
    */
   def settle(fileId: String, outcome: ImportOutcome, reason: Option[String] = None, assetId: Option[String] = None): Unit =
     require(outcome != ImportOutcome.Pending, "A file settles with an outcome other than pending")

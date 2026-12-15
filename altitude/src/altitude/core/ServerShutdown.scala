@@ -37,7 +37,8 @@ object ServerShutdown:
 
   /**
    * The `service-stop` phase's timeout, a backstop alone: `Altitude.cleanup()` bounds itself by the Pipeline shutdown timeout
-   * Setting, and past this timeout Pekko would terminate the actor system under the queues still draining.
+   * Setting, and past this timeout Pekko would terminate the actor system under the queues still draining. The Setting has no
+   * upper bound and is given to three drains in turn, so one above about three minutes can reach this timeout.
    */
   val STOP_PHASE_TIMEOUT: FiniteDuration = 10.minutes
 

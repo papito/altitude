@@ -73,7 +73,9 @@ object PathRules:
    * gives, is an overlap too. They are asked through `realPaths`, which waits for none for long.
    *
    * It is an early refusal, for an Admin to see what they are about to do, and no safeguard of a file: a second path that neither
-   * tells is taken. Whatever deletes a file asks the External folders for that file itself ([[ShownFiles]]).
+   * tells is taken. Whatever deletes a file asks the External folders for that file itself ([[ShownFiles]]). A list of mounts, a
+   * remembered key and a stored real path were each tried here and led astray, and a false overlap makes an unrelated Watch
+   * folder unavailable.
    */
   def overlap(path: Path, own: OwnDirectories, inUse: List[InUse], realPaths: RealPaths): Option[PathProblem] =
     val here =

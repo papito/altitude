@@ -58,7 +58,11 @@ object SearchService:
   val MIN_ZOOM = 0
   val MAX_ZOOM = 20
 
-  /** A cell is a quarter of a tile's width at the zoom (about 64 screen pixels) on both axes; the zoom is clamped to the range */
+  /**
+   * A cell is a quarter of a tile's width at the zoom (about 64 screen pixels) on both axes; the zoom is clamped to the range.
+   * The client works out the same size, for the Map area of a Crowded pin (`cellDegreesAt`, static/js/map/map-view.js): change
+   * both.
+   */
   def cellDegrees(zoom: Int): Double = 360.0 / math.pow(2, zoom.max(MIN_ZOOM).min(MAX_ZOOM)) / 4
 
 class SearchService(val app: Altitude):

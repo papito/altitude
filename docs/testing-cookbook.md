@@ -1,12 +1,98 @@
 # Testing cookbook
 
-Recipes for common checks and fixtures. How the tests are organized and run is in
-[README-TESTING.md](../README-TESTING.md); the rules for a test are in [altitude/AGENTS.md](../altitude/AGENTS.md),
-under **Tests** and **Test Structure**.
+The rules for a test, what it starts from, and recipes for common checks and fixtures. Read it before you write or
+change one. [README-TESTING.md](../README-TESTING.md) tells how to run the tests, how the bundles work, and that a new
+suite joins its bundle's list or never runs. The comment that opens every test is described in
+[altitude/AGENTS.md](../altitude/AGENTS.md).
 
 Unless a recipe says otherwise, the helpers belong to `IntegrationTestCore`, so an integration test has them. The
 fixtures are `TestContext`'s (`testContext` in a test), and the shared utilities `IntegrationTestUtil`'s, in
 `altitude/test/src/altitude/test/`.
+
+## Do
+
+- **Make an integration test pass on both engines as it is.** It runs on SQLite and on PostgreSQL. Where they differ it
+  asks which one it is on (**Code that differs between the databases**).
+- **Write a unit, SQLite or JS test for Linux, macOS and Windows** (**Tests on every system**). Only the jars workflow
+  runs them on all three, on a push to trunk or by hand, so a mistake shows late.
+- **Share the bundle's database.** It keeps the rows of every test before yours. Make your own Library and accounts,
+  give a Library that you name a random suffix, and never assert on a count over the whole instance.
+- **Put back what outlives the test, in a `finally`**: a Setting, a trigger, the file store, the JVM's time zone or
+  locale. The helpers below do it or answer the cleanup to call.
+- **See a concurrency test fail without the fix, on PostgreSQL** (`make test-focused-psql`). SQLite has one write
+  connection, so its writers never truly overlap and the bug can pass there.
+- **Wait with `Eventually`, never with `Thread.sleep`, and give every wait an end** (`joined`, `holdUntil`). The test
+  database has no `lock_timeout`, so a thread stuck on a lock would hang the bundle.
+- **Tag `Slow` a test that seeds a library's worth of rows, runs a model many times over, binds tens of thousands of
+  IDs or waits out a long time limit.** The tag is `org.scalatest.tagobjects.Slow`; `org.scalatest.tags.Slow` is an
+  annotation for a whole suite.
+- **Run `make test-with-slow` only when the user asks for it.** To check a `Slow` test that you changed, tag it
+  `Focused` too and run `make test-focused-sqlite` or `make test-focused-psql`. Take `Focused` off again when you are
+  done.
+- **Use `insertAsset` for a fixture**, and `persistAsset` only where the test reads a file, a Preview or a measurement
+  that it does not set itself (**Creating assets**).
+- **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
+- **Put a read that only tests need into `TestContext`**, never into a service.
+- **Call nothing outside the machine.** A local stub stands in for an HTTP service (**An outside service**).
+- **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
+- **In a JS test, put a stand-in in place of a browser storage before a module reads it** (**JS tests**).
+
+## Test Structure
+
+An integration test extends `IntegrationTestCore`, a controller test `ControllerTestCore`, and a unit test
+`AnyFunSuite with TestFocus`.
+
+**What an integration test starts from** (`IntegrationTestCore.beforeEach`):
+
+- One Library and one account, which are the context's. The account is a User with no grant, but the test's thread holds
+  every Permission, as an Admin's request does.
+- An instance that is not set up yet, in the database and in memory, and an empty data directory.
+- The Settings as the test before left them, and every row that the tests before wrote.
+
+**What a controller test starts from** (`ControllerTestCore.beforeEach`): an emptied database with the Settings seeded,
+an instance that is set up, and no Library or account. **Controller tests** has the rest.
+
+**An instance of the test's own**, as a test of a start or a stop needs, is built by `TestAltitudeApp.build(dbEngine)`
+and never by `new Altitude`, which opens the real models.
+
+**Traits to mix in.** Their Scaladocs list the helpers:
+
+| Trait | For a suite about |
+|---|---|
+| `ServerDirectories` | directories on the server. `WatchedDirectories` and `ExternalDirectories` add the scans of Watch folders and External folders |
+| `WholeSearches` | an operation on a whole search |
+| `SearchPlans` | the index that a statement reads |
+| `BurstFrames` | Sequences: frames that are alike |
+
+### Tests on every system
+
+- Get a resource's path from `TestResources.importFile(relPath)`, or from its URL's URI (`Path.of(url.toURI)`). The
+  URL's `getPath` is `/D:/…` on Windows and keeps a space as `%20`.
+- Compare paths as text joined with `/`, or as real paths: macOS' temp folder is under `/var`, which is a link.
+- Build an absolute path from the file system's root, never from a literal `/`.
+- Expect `System.lineSeparator` at the end of a log line.
+- Where the behavior cannot be proven without POSIX permissions or a directory that has a size, `assume` them before the
+  `try` whose `finally` undoes what the test set, since on Windows that `finally` would fail itself. Where only some
+  assertions need them, skip those alone with an `if` (`TempFolderTests`).
+- Root reads and writes whatever the permissions say. A test of a file that the server may not read asks
+  `unreadableFiles` or runs in `withPermissions` (`ServerDirectories`). One of a directory that it may not write checks
+  `Files.isWritable` after the change, since `withPermissions` cancels a test whose paths can still be read.
+- Make a symbolic link with `IntegrationTestUtil.symbolicLink`. It cancels the test where the system makes none, as
+  Windows does without the privilege.
+
+### Scene models in tests
+
+The test instances have the Scene models and the Describe model switched off, so an import stores no Scene embedding,
+frames pair by their hash alone, and a description has no embedding.
+
+- A suite whose subject is the embeddings turns a model on for all its tests (`override def usesSceneModels = true`,
+  `usesDescribeModel`). In any other suite, one test turns it on for itself (`withSceneModels { ... }`,
+  `withDescribeModel { ... }`).
+- The controller tests' server has the real models, as in production, with no switch. A test of the Describe search
+  needs no import for its fixtures: `lookingLike(description, cosine, seed)` (`ControllerTestCore`) inserts an asset at
+  a chosen cosine to the server's embedding of the description.
+- A unit suite that runs a model takes its files from `TestModelFiles.models`.
+- `withSceneEmbedderClosed { ... }` refuses every image, as during a stop.
 
 ## Assertions
 
@@ -20,14 +106,14 @@ intercept[NotFoundException] {
 
 ### Check that a collection is sorted
 
-This checks that the items are sorted by date, newest first:
+On a failure, ScalaTest prints both lists, so the item out of place shows:
 
 ```scala
 val dates = myCollection.map(_.createdAt.get)
 dates shouldBe dates.sortWith(_.isAfter(_))
 ```
 
-On a failure, ScalaTest prints both lists, so the item out of place shows.
+`TestContext.NATURAL_NAMES` is a list of names in the natural order, for a test of a list's order.
 
 ### Say which item failed
 
@@ -41,16 +127,10 @@ for (path <- List(s"r/$repoId", s"pipeline/r/$repoId", s"settings/r/$repoId")) {
 }
 ```
 
-```scala
-withClue(plan) {
-  plan should include("asset_geo")
-}
-```
-
 ### Check that a Library was left alone
 
-`testContext.rowsOf(library)` reads every row of every table that belongs to a Library, as text. Two equal reads mean
-nothing of the Library changed in between, which is how a test proves an action on one Library did not touch another:
+`testContext.rowsOf(library)` reads every row of every table that belongs to a Library. Two equal reads mean that
+nothing of the Library changed in between:
 
 ```scala
 val before = testContext.rowsOf(other)
@@ -62,8 +142,8 @@ testContext.rowsOf(other) shouldBe before
 
 ### Making arbitrary DB queries
 
-`query(sql, values*)` returns the raw JDBC rows, a map of column to value each. It runs on the current transaction's
-connection, so it goes inside one:
+`query(sql, values*)` answers the raw JDBC rows, each a map of column to value. It runs on the connection of the
+current transaction, so it goes inside one:
 
 ```scala
 val row = testApp.txManager.asReadOnly {
@@ -84,8 +164,6 @@ testApp.txManager.withTransaction {
 
 ### Code that differs between the databases
 
-The integration tests run on both engines, so where the engines differ, the test asks which one it is on:
-
 ```scala
 testApp.dataSourceType match {
   case Const.DbEngineName.POSTGRES => // ...
@@ -93,27 +171,22 @@ testApp.dataSourceType match {
 }
 ```
 
-A date written by hand goes through `getSqlDateTime`, which gives each engine's storage form (SQLite stores text):
-
-```scala
-testApp.txManager.withTransaction {
-  update("UPDATE asset SET created_at = ? WHERE id = ?", getSqlDateTime(timestamp), asset.persistedId)
-}
-```
-
-A test that only means something on one engine says so with `assume`, which marks it canceled on the other, not
-passed:
+A test that means something on one engine alone says so with `assume`, which marks it canceled on the other, not passed:
 
 ```scala
 assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
 ```
 
+A timestamp that a test binds goes through `getSqlDateTime(timestamp)`, which gives the engine's storage form. SQLite
+compares stored text, so another spelling sorts wrong. For an asset's dates there are helpers (**Setting what an import
+would have found**).
+
 ### Which index a query reads
 
-A suite that mixes in `SearchPlans` (`extends IntegrationTestCore with SearchPlans`) reads the engine's plan:
-`planOf(statement)` for a search statement, `lookupPlanOf(sql, values)` for a hand-written one. Over a test's handful of
-rows every index costs the same, so the planner's choice means nothing until there are a library's worth of rows.
-`atScale(seed)(read)` adds them, analyzes the tables, runs `read` and rolls it all back:
+A suite that mixes in `SearchPlans` reads the engine's plan: `planOf(statement)` for a search statement,
+`lookupPlanOf(sql, values)` for a hand-written one. Over a test's handful of rows every index costs the same, so the
+planner's choice means nothing until there are a library's worth. `atScale(seed)(read)` adds them, analyzes the tables,
+runs `read` and rolls it all back. Such a test is tagged `Slow`:
 
 ```scala
 val plan = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500))(planOf(statement))
@@ -123,14 +196,11 @@ withClue(plan) {
 }
 ```
 
-A test that seeds at scale is tagged `Slow`.
-
 ### The statements a piece of code runs
 
-`StatementCall.during(f)` (`altitude/test/src/altitude/test/`) answers every call `f` makes of the statements of the
-transaction it runs in, each with its method and its SQL; `isRun` tells the calls that run one. With it a test shows that
-the statements of an operation do not grow with its assets (`LibraryServiceRestoreTests`) or that it does not read a
-table (`LibraryServiceRecycleTests`):
+`StatementCall.during(f)` answers every call that `f` makes of the statements of the transaction it runs in, each with
+its method and its SQL; `isRun` tells the calls that run one. With it a test shows that the statements of an operation
+do not grow with its assets, or that it does not read a table:
 
 ```scala
 testApp.txManager.withTransaction {
@@ -144,15 +214,11 @@ testApp.txManager.withTransaction {
 
 ### Creating assets
 
-`persistAsset` imports a random image through the whole pipeline: a file, a Preview, face detection, Image quality and
-a hash.
-
-```scala
-val assets = List.fill(5)(testContext.persistAsset())
-```
-
-When the test reads none of that, `insertAsset` is much faster: it persists and indexes an asset with no file, Preview,
-faces, Image quality or hash.
+| Helper | What it makes |
+|---|---|
+| `insertAsset()` | An asset that is stored, indexed and complete, with no file, Preview, faces, Image quality, hash or Scene embedding |
+| `insertAssetIn(folder)`, `insertAssetAt(location)` | The same, in a folder or a Location |
+| `persistAsset()` | An import of a random image through the whole pipeline. Much slower |
 
 ```scala
 val assets = List.fill(500)(testContext.insertAsset())
@@ -160,9 +226,9 @@ val assets = List.fill(500)(testContext.insertAsset())
 
 ### Creating assets with custom data
 
-`persistAsset` takes a `repository`, `user`, `folder`, `metadata`, `isTriaged` and `isRecycled`. `makeAsset` builds
-an asset without saving it, for `insertAsset` or a service call, and also takes a `filename` and a capture date
-(`originalCreatedAt`, with its `originalCreatedAtSource`).
+`persistAsset` takes a `repository`, `user`, `folder`, `metadata`, `isTriaged` and `isRecycled`. `makeAsset` builds an
+asset without storing it, for `insertAsset` or a service call. It also takes a `filename` and a capture date
+(`originalCreatedAt`, with its `originalCreatedAtSource`):
 
 ```scala
 val triaged = testContext.persistAsset(isTriaged = true)
@@ -171,34 +237,24 @@ val named = testContext.insertAsset(testContext.makeAsset(filename = "beach.jpg"
 ```
 
 A fixture is sorted from the start unless `isTriaged` is set. To sort a triaged one in the test,
-`testApp.service.library.sortAssets(ids)` leaves each asset in its folder and puts one in no folder in the root folder;
-`sortIntoFolder(ids, folderId)` (`IntegrationTestCore`) first moves the assets into a folder of the test's choosing, out of
-the trash too:
-
-```scala
-sortIntoFolder(Set(triaged.persistedId), folder.persistedId)
-```
+`testApp.service.library.sortAssets(ids)` leaves each asset in its folder and puts one that has none into the root
+folder. `sortIntoFolder(ids, folderId)` first moves the assets into a folder of the test's choosing, out of the Trash
+too.
 
 ### Setting what an import would have found
 
-An asset made by `insertAsset` has none of what the pipeline measures, and one made by `persistAsset` has whatever its
-random image gave. A test that depends on a value sets it:
+A test that depends on a measured value sets it, as `insertAsset` leaves none and `persistAsset` has whatever its random
+image gave:
 
 | Helper | What it sets |
 |---|---|
-| `setAssetDates(assetId, taken, imported)` | The capture time and the import time, in each engine's storage form |
-| `setAssetCoordinates(assetId, latitude, longitude)` | The location, as an import of a geotagged file would |
-| `setAssetType(assetId, assetType)` | The media type, so an image fixture can stand for a video |
+| `setAssetDates(assetId, taken, imported)` | The capture time and the import time |
+| `setAssetUpdatedAt(assetId, updated)` | The time of the last update |
+| `setAssetCoordinates(assetId, latitude, longitude)` | The place, as an import of a geotagged file would |
+| `setAssetType(assetId, assetType)` | The media type, so that an image can stand for a Video |
 | `setAssetImageQuality(assetId, quality)` | The Image quality metrics, or `None` for unmeasured |
 | `setAssetHistogram(assetId, histogram)` | The Histogram, or `None` |
-| `setAssetSequence(assets, sequenceId)` | A Sequence for assets still in triage, after every fixture is persisted |
-
-```scala
-val asset = testContext.insertAsset()
-testContext.setAssetCoordinates(asset.persistedId, 48.8566, 2.3522)
-testContext.setAssetImageQuality(asset.persistedId, Some(ImageQuality(sharpness = 120.0, luminance = 0.5,
-  clippedHighlights = 0.0, crushedShadows = 0.0, score = 80)))
-```
+| `setAssetSequence(assets, sequenceId)` | A Sequence for assets still in triage. Stamp it after every fixture is persisted |
 
 ### Creating assets with people and faces
 
@@ -207,32 +263,27 @@ val people = List.fill(2)(testApp.service.person.addPerson(Person()))
 testContext.addTestFacesAndAssets(people, assetCount = totalAssets)
 ```
 
-This imports `totalAssets` assets and gives each a face of every person. The people must be persisted first.
+This imports `totalAssets` assets and gives each a Face of every person. The people must be persisted first. The Faces
+are no real ones: their boxes, embeddings and images are random, but valid.
 
-> [!WARNING]
-> The "faces" are not real faces: their boxes, embeddings and images are random, but valid, data.
-
-A recognition test that needs control over how alike two faces are gives them known embeddings.
-`TestContext.unitVector(seed)` is a reproducible face embedding, about a cosine distance of 1 from another seed's, and
+A recognition test that needs control over how alike two Faces are gives them known embeddings.
+`TestContext.unitVector(seed)` is a reproducible one, about a cosine distance of 1 from another seed's, and
 `TestContext.between(a, b, parts)` mixes two, nearer `a` the more `parts`:
 
 ```scala
 val face = testContext.addTestFace(person, asset, TestContext.unitVector(1), sharpness = Some(123.5))
 ```
 
-A Face not yet stored, as detection hands it to recognition, is `TestContext.detection(features)` (the Face with random
-crops; `TestContext.detectedFace(features)` the Face alone):
-
-```scala
-testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(TestContext.detection(TestContext.unitVector(1)))))
-```
+A Face not stored yet, as detection hands it to recognition, is `TestContext.detection(features)`, with random crops.
+`TestContext.detectedFace(features)` is the Face alone.
 
 ### A search to run an operation on
 
 A suite of an operation on a whole search (`LibraryService.onMatching`) mixes in `WholeSearches`. A `NarrowedSearch` has
 assets that match a folder, a Person and, in Browse, Search text, and beside them its Exclusion and an asset that misses
-each filter. `run` checks what holds for any operation (a description refused, the assets in `left` unchanged) and adds
-one more match after the count, so the test asserts only what its own does, that asset taken too or, by a purge, left:
+each filter. `run` checks what holds for any operation: a description is refused, and the assets in `left` stay as they
+are. It also adds one more match after the count, which an operation takes too, or a purge leaves. So the test asserts
+only what its own operation does:
 
 ```scala
 val search = new NarrowedSearch()
@@ -241,8 +292,8 @@ search.run(testApp.service.library.recycleMatching) shouldBe 3
 
 ### Scene embeddings at a chosen similarity
 
-`TestContext.atCosine(embedding, cosine, seed)` is a Scene embedding at exactly `cosine` to another. With it, a search
-or Sequence test places an asset just inside or just outside a threshold, with no model run:
+`TestContext.atCosine(embedding, cosine, seed)` is a Scene embedding at exactly `cosine` to another. With it a search or
+Sequence test places an asset just inside or just outside a threshold, with no model run:
 
 ```scala
 val near = testContext.insertAsset(
@@ -259,130 +310,72 @@ val importAsset = IntegrationTestUtil.getImportAsset("images/exif/gps-north-east
 val asset = testApp.service.library.addAsset(testApp.service.library.convImportAsset2dataAsset(importAsset))
 ```
 
-A path to a resource comes from `TestResources.importFile(relPath)`, never from the resource URL's `getPath`, which is
-wrong on Windows.
+Make other media at test time, so that no binary is added to git:
 
-Media made at test time, so no binary lives in git:
-
-* `IntegrationTestUtil.generateRandomImagBytesBgr(dimensions)`: a random PNG.
-* `TestVideos`: MP4 clips of stills held for a span each, `TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 3), TestVideos.black(2)))`,
-  and named ones (`oneFace`, `twoPeopleInSequence`, `blackLeader`, `dated`, `portrait`, `undecodable`), each encoded
-  once a JVM.
-* `BurstFrames`, a trait for an `IntegrationTestCore` suite: `BurstFrames.frame(n)` is one image shifted and brightened
-  a little more each frame, so the checksums differ and the hashes are near; `importFrame(bytes)` imports one with a
-  camera and a capture time.
+- `IntegrationTestUtil.generateRandomImagBytesBgr(dimensions)`: a random PNG. Two of one size in pixels have one size in
+  bytes, so a test in which files are told apart by size gives them different dimensions.
+- `TestVideos`: MP4 clips of stills, each held for a span
+  (`TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 3), TestVideos.black(2)))`), and named ones such as `oneFace`,
+  `portrait` and `undecodable`, each encoded once a JVM.
+- `BurstFrames`: `BurstFrames.frame(n)` is one image, shifted and brightened a little more each frame, so the checksums
+  differ and the hashes are near. `importFrame(bytes)` imports one with a camera and a capture time.
 
 ### Directories on the server
 
-A suite whose subject is a directory that the server scans mixes in `ServerDirectories`. `directory()` makes a fresh, empty
-one under a temporary directory that goes with the suite. Every test acts as an Admin, `admin`, and the Watch folders and
-External folders it added are deleted after it:
+A suite over `ServerDirectories` gets fresh directories from `directory()`, with `image`, `textFile` and `written` to
+fill them. Every test acts as an Admin, `admin`, and its Watch folders and External folders are deleted after it.
+`contentsOf(dir)` before and after shows whether anything wrote to a directory; `aged(dir)` sets it all back an hour
+first, so that any write shows.
+
+A scan reads a file only once it has rested, so it takes two scans to import one, with the rest let pass in between.
+`scanTwice` of `ExternalDirectories` and `WatchedDirectories` does that:
 
 ```scala
 val dir = directory()
-val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", dir.toString))
+image(dir, "2026/beach.png")
+val archive = external(dir)
+scanTwice(archive) shouldBe ScanResult.Scanned(1)
 ```
 
-`image(dir, "2026/beach.png")` writes a random image into it, `textFile` a file no import supports, and `written` any bytes.
-`contentsOf(dir)` is everything in it with sizes, modified times and bytes, to compare before and after; `aged(dir)` sets it all
-back an hour first, so that any write shows.
+A test that scans by itself waits until nothing is under way (`settle`), and then calls
+`testContext.letExternalFilesRest()` or `letWatchedFilesRest()`.
 
-A scan reads a file only once it has rested. So a test that imports a directory's files scans twice, and lets the files rest
-in between:
+Much else cannot be had on every test machine, or not in time:
 
-```scala
-Await.result(testApp.service.externalFolder.scan(archive.persistedId), 60.seconds)
-eventually(testContext.isExternalFolderWorking(archive.persistedId) shouldBe false)
-testContext.letExternalFilesRest()
-```
+| To have | Use |
+|---|---|
+| Time pass for an External folder: a missing file gone for good, a day's wait over | `testContext.letExternalFilesRest(Duration.ofDays(1))`. Two minutes by default; a negative time is a clock set back |
+| Files on a volume of their own | `testContext.noteVolume(archive, "usb")`, then move that directory away. On macOS alone a test can mount a disk image (`ExternalFolderRemovalTests`) |
+| A directory that hangs | `hangingAt(directory, release, limit)(asked)` as the `realPaths` of a service |
+| Something done between a scan's read of its row and what it writes of it | `askedFirst(directory)(once)` as the `realPaths` of a service |
+| A listing that hangs, or a change that slips into one, before an imported file is deleted | `Listings(stall, looking)` as the `listings` of a `WatchFolderService`: `looking` is called with each entry |
+| A change that the system tells of, or a watch that fails, hangs or is refused | `StandInWatch` in `scheduling(service, watch = Some(root => new StandInWatch(root)))`, which also hands the test the rounds to run |
+| A wait asserted to the second | `now()` of an `ExternalFolderService`, overridden with a time that only the test lets pass (`ExternalFolderWatchTests`) |
+| Fewer threads than the app has | `threads` of an `ExternalFolderService` |
+| Two real paths to one directory | `secondPathOf(dir)`, on macOS alone |
+| One share mounted twice, with nothing to tell it by | A second directory with hard links to the files. For another protocol, copies of the same size (`WatchFolderDeletionTests`, `mirrored` and `copied`) |
+| A rewritten file that is read and not refreshed yet | `readOnly(archive)` (`ExternalDirectories`). Otherwise one scan does both |
+| External assets with no scan | `testContext.importExternal(archive, "2026/beach.png")`, or `offeredExternal` and then `runImport` to change something between a file's description and its import |
+| A removed External folder whose rows are still there | `refuse("DELETE", "asset", assetId)` keeps one asset. Lift it and call `library.requeuePurgePending()` to let them go |
 
-For a Watch folder these are `isWatchFolderWorking` and `letWatchedFilesRest`.
-
-`letExternalFilesRest` has time pass for all that the scans of External folders have stamped, two minutes unless told
-otherwise. So a file that one scan misses is gone to the next, and `letExternalFilesRest(Duration.ofDays(1))` ends what an
-External folder waits for a day. The suites over `ExternalDirectories` have `scanAndSettle` and `scanTwice` for it.
-
-A test can mount no volume on every system. `testContext.noteVolume(archive, "usb")` has the files in "usb" be on one, as the
-scans note it, and the directory then moved away stands for the volume that goes. On macOS `ExternalFolderRemovalTests`
-mounts disk images besides.
-
-A file that a test rewrites is read by one scan and its asset refreshed by the same one, so there is nothing in between to
-look at. `ExternalDirectories.readOnly(archive)` scans with a service that stops before it offers the first refresh, so that
-what the file has is known and the asset is as it was. Give a file that is rewritten with another picture some neighbours: where
-it is the only one of its directory, most of the files have changed, and the External folder goes on a Removal hold.
-
-The rows of an External folder that is removed go once its last asset is purged. To look at it in between, have the database keep
-one: `refuse("DELETE", "asset", assetId)`, then let it go and call `library.requeuePurgePending()`, as a start does.
-`ExternalDirectories.editTo(archive, otherDir)` edits its path and nothing else.
-
-`TestContext.importExternal(archive, "2026/beach.png")` imports the files named alone, with no scan, and answers what the
-pipeline made of each. `offeredExternal` stops short of the pipeline, for a test that changes something between a file's
-description and its import, and `runImport` then runs the elements:
-
-```scala
-val (opened, elements) = testContext.offeredExternal(archive, "2026/beach.png")
-Files.delete(dir.resolve("2026/beach.png"))
-testContext.runImport(elements).head.isRight shouldBe true
-```
-
-`refusal(write)` answers the errors a refused add or edit names, by field, and `asAdmin(repository)(work)` runs the work
-as that Admin on another thread.
-
-No test can make a directory hang, so `hangingAt(directory, release, limit)(asked)` makes the `RealPaths` of a file system
-in which that one does, until the test counts `release` down. A service built over it stands in for the app's:
+A service built by the test stands in for the app's:
 
 ```scala
 val hanging = hangingAt(dir, release, limit = 100.millis)(())
 val service = new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
 ```
 
-No test waits for the system to tell of a change either, but `TreeWatchTests`, which is about that, and one over HTTP.
-`ExternalDirectories.scheduling(service, watch = Some(root => new StandInWatch(root)))` starts a service whose rounds the test
-drives and whose directories it watches in the system's place. `StandInWatch` (`altitude/test/src/altitude/test/`) tells of a
-change (`changed()`), fails (`fail(...)`) or ends as the test says, or hangs as it is closed. It can have the system refuse a
-directory (`refuses(...)`), and not see into some (`hides(...)`). A scan that a change asks for waits for its turn by the service's
-`now()`, and what a scan costs is told by it too. The test overrides it with a time that only the test lets pass, so each wait can
-be asserted to the second (`ExternalFolderWatchTests`).
-
-The scans of a service of the test's own run on the threads that it says (`threads`), so a test may give them fewer than the app
-has, and see what those do between two files:
-
-```scala
-val service = new ExternalFolderService(testApp) { override protected def threads: ExecutionContext = pool }
-```
-
-`askedFirst(directory)(once)` runs something as that directory is first asked where it is, between a scan's read of its row
-and what it writes of it.
-
-Nor can it mount one directory at two places. Where the two paths are to be told to be one, macOS gives each directory a
-second real path, which `secondPathOf(dir)` answers, and cancels the test on any other system. Where nothing is to tell it,
-as of a share mounted twice, a second directory with hard links to the same files stands for the second mount: the server
-sees no more in common there. Copies with the same sizes, and another name or modified time, stand for one by another
-protocol (`WatchFolderDeletionTests`, `mirrored` and `copied`). Two images of one size in pixels have one size in bytes, so
-give a file that is not to look like another one another size.
-
-The directories of the External folders are listed before a file is deleted, and a listing serves the files that had been
-there for 90 seconds when it began. `testContext.letWatchedFilesRest()` remembers every file not read or deleted yet as first
-found exactly that long ago, so after it a directory is listed anew, and a listing of before is no evidence. `scanAndSettle`
-calls it after each scan. A file is deleted on a thread of its own, which `settle` waits for.
-
-`Listings(stall, looking)` calls `looking` with each entry it comes to, so a test that waits there makes a directory hang, and
-one that writes there comes between a listing and what is made of it:
-
-```scala
-val service = new WatchFolderService(testApp) {
-  override protected val listings: Listings =
-    new Listings(stall = 500.millis, looking = entry => if (entry == hung) release.await(60, TimeUnit.SECONDS): Unit)
-}
-```
+- Give a file that a test deletes, or rewrites with another picture, some neighbours. Where more than half of an
+  External folder's files are lost so, their assets stay as they are and it goes on a Removal hold (**Files that moved,
+  changed or are gone**, `docs/external-folders.md`).
+- Leave waiting for the system's own watch to `TreeWatchTests`, whose subject that is.
 
 ## Accounts and Permissions
 
 ### A second account or Library
 
-An integration test starts with one account and one Library, the context's (a controller test makes its own). More are made with `persistUser`
-(`persistAdmin()` for an Admin) and `persistRepository`; a Library grants nobody until `grant` does. The services act as the context account in the
-context Library, so a test switches them to act as another:
+More are made with `persistUser` (`persistAdmin()` for an Admin) and `persistRepository`. A Library grants nobody until
+`grant` does. The services act as the context account in the context Library, so a test switches them to act as another:
 
 ```scala
 val other = testContext.persistUser()
@@ -393,10 +386,12 @@ switchContextUser(other)
 switchContextRepo(otherLibrary)
 ```
 
+With two Libraries in the test, `makeAsset` and `persistAsset` need the `repository` named, and with two accounts the
+`user`.
+
 ### Narrowing Permissions
 
-A test thread holds every Permission, as an Admin's request does. A test of a rule that reads them narrows them around
-the call:
+A test of a rule that reads Permissions narrows them around the call, since the test's thread holds every one:
 
 ```scala
 RequestContext.permissions.withValue(Permissions.of(Permission.Recycle)) {
@@ -406,8 +401,8 @@ RequestContext.permissions.withValue(Permissions.of(Permission.Recycle)) {
 
 ## Controller tests
 
-A controller test extends `ControllerTestCore`. It builds its fixtures through the suite's own instance, logs in, and
-makes its requests to a real server that `withServer(App)` starts:
+A controller test builds its fixtures through its own instance, never over HTTP, logs in, and makes its requests to a
+real server that `withServer(App)` starts:
 
 ```scala
 testContext.persistRepository()
@@ -417,7 +412,6 @@ login()
 withServer(App) {
   host =>
     testContext.persistAsset()
-
     val response = requests.get(s"$host/api/folder/r/$repoId/tree", cookies = testContext.cookies)
 
     response.statusCode shouldBe 200
@@ -426,22 +420,22 @@ withServer(App) {
 }
 ```
 
-* `login()` logs in the context account; `loginAs(accountType, permissions)` logs in a new account of that type and
-  answers its Library's ID.
-* A request expected to fail passes `check = false`, or `requests` throws on a status of 400 and up. A redirect is
-  checked with `maxRedirects = 0`.
-* An HTML answer is checked with `response.text() should include(...)`; an htmx header with
-  `response.headers.get("hx-redirect")`.
-* `addExternalFolder(name)` adds an External folder to the Library, on an empty directory made for it, whatever account the
-  test acts as: its owner is an Admin. A folder below its top one is
-  `folder.ensurePath(added.folderId, Seq("2026"), added.id)`, as a scan makes it.
-* `addExternalAssets(added, count)` puts random images in that directory and answers the External assets they become.
-* `FolderControllerTests` is a short example to copy.
+- The fixtures act with every Permission, the requests with those of the account that is logged in. `login()` grants a
+  User every Permission in the first Library when it has no grant there. A test that wants fewer grants them first, or
+  uses `loginAs(accountType, permissions)`, which makes the account and its Library.
+- The server has an instance of its own, `App.altitude`, with its own snapshot of the Settings. Change one with
+  `App.altitude.settings.save(Map(name -> value))`: a save through `testApp` does not reach it. Nothing needs putting
+  back.
+- A request expected to fail passes `check = false`, or `requests` throws on a status of 400 and up. A redirect is
+  checked with `maxRedirects = 0`, an htmx header with `response.headers.get("hx-redirect")`.
+- `Markup` reads rendered HTML: the text a reader sees (`plain`), the hidden fields, a select's options.
+- `addExternalFolder(name)` adds an External folder on an empty directory, owned by an Admin whatever account the test
+  acts as, and `addExternalAssets(added, count)` puts assets into it.
+- `FolderControllerTests` is a short example to copy.
 
-## Settings
+## Settings in a test
 
-An integration test changes a Setting for its own run alone. `withSetting` saves the value, runs the block and saves the
-default back, so the next suite sees the seeds:
+`withSetting` saves a value, runs the block and saves the default back, so the next suite sees the seeds:
 
 ```scala
 withSetting(Settings.FACE_RECOGNITION_HNSW_EF_SEARCH, "150") {
@@ -449,8 +443,8 @@ withSetting(Settings.FACE_RECOGNITION_HNSW_EF_SEARCH, "150") {
 }
 ```
 
-A unit test, with no database, builds the Settings it hands the code with `TestSettings`, the seeds with its own values
-over them:
+A unit test builds the Settings that it hands the code with `TestSettings`, the seeds with its own values over them. A
+new Setting joins `TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
 
 ```scala
 val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> stub.url))
@@ -460,8 +454,8 @@ val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Setting
 
 ### Wait for something to happen
 
-Work on another thread (an import, a render, a Watch folder scan) is waited for with ScalaTest's `Eventually`, which
-retries the block until it passes or the time is up:
+Work on another thread (an import, a render, a scan) is waited for with ScalaTest's `Eventually`, which retries the
+block until it passes or the time is up:
 
 ```scala
 Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(100, Millis))) {
@@ -471,8 +465,8 @@ Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval
 
 ### Check that something does not happen
 
-Nothing signals that a thing did not happen, so a test that proves it waits a fixed time, long enough for it to have
-happened, and says why in a comment:
+This is the one use of a fixed wait, since nothing signals that a thing did not happen. It is long enough for the thing
+to have happened, and a comment says why:
 
 ```scala
 // Long enough for the queue to have refused the offers it has no room for, if it refuses any
@@ -480,11 +474,9 @@ Thread.sleep(500)
 offers.flatMap(_.value).filter(_.isFailure) shouldBe empty
 ```
 
-A `Thread.sleep` is never a wait for something that will happen: that is `Eventually`.
-
 ### The JVM's time zone and locale
 
-Code that reads the JVM's default zone or locale is tested under another with a helper that sets it back afterwards:
+Code that reads the JVM's default zone or locale is tested under another, which the helper sets back afterwards:
 `IntegrationTestUtil.withJvmTimeZone("Asia/Tokyo") { ... }` and `withDefaultLocale(Locale.GERMANY) { ... }`.
 
 ## Concurrency
@@ -492,7 +484,7 @@ Code that reads the JVM's default zone or locale is tested under another with a 
 ### Two writers at once
 
 `contend(first, second)` runs each on a thread of its own, in its own transaction, and holds `first`'s transaction open
-until `second` is waiting on it: on a row lock on Postgres, on the one write connection on SQLite. The test then checks
+until `second` waits on it: on a row lock on PostgreSQL, on the one write connection on SQLite. The test then checks
 what both left:
 
 ```scala
@@ -504,10 +496,10 @@ contend(first = ensure(), second = ensure())
 ensured.toArray.distinct.length shouldBe 1
 ```
 
-`onAnotherThread(f)` starts one thread, which acts as the test's account in its Library, with its Permissions and
-grants as they are when it starts, but runs outside its transaction. A thread inherits no request context
-(`RequestContext`'s values are `ThreadVariable`s), so a test that starts a thread itself binds what the work reads, or
-wraps it in `underThisContext(f)`. It answers the thread and what `f` threw, to rethrow after the join:
+A thread inherits neither the request's context nor the transaction (**Thread handoffs**, `docs/concurrency.md`).
+`onAnotherThread(f)` starts one that acts as the test's account, in its Library, with its Permissions. A test that
+starts a thread itself wraps the work in `underThisContext(f)`. `onAnotherThread` answers the thread and what `f` threw,
+which the test rethrows after the join, or the failure is lost:
 
 ```scala
 val (thread, failure) = onAnotherThread(testApp.service.library.recycleAssets(Set(asset.persistedId)))
@@ -515,68 +507,52 @@ joined(thread)
 failure.get.foreach(throw _)
 ```
 
-`joined(thread)` waits at most `THREAD_WAIT_SECONDS` and fails the test when the thread still runs: the test database's
-`lock_timeout` is 0, so a thread stuck on a lock would otherwise hang the bundle. A holder of a transaction of its own
-waits for its release with `holdUntil(release)`, which fails the holder when the release never comes, rather than let it
-commit on its own and the test pass without the interleaving it names.
-
-SQLite has one write connection, so writers never truly overlap there. A concurrency test is proven to fail on Postgres
-first (`make test-focused-psql`).
+`joined(thread)` fails the test when the thread still runs after `THREAD_WAIT_SECONDS`. A transaction that a test holds
+open waits with `holdUntil(release)`, which fails the holder when the release never comes: one that let go by itself
+would commit, and the test would pass without the interleaving it names.
 
 ### Lock-order tests
 
-A deadlock needs three writers or a writer stopped mid-statement, which `contend` cannot set up. These helpers are
-PostgreSQL's (each test `assume`s it); its suite is the one whose service locks (**Lock order** in `altitude/AGENTS.md`).
+A deadlock needs three writers, or a writer stopped in the middle of a statement, which `contend` cannot set up. These
+helpers are PostgreSQL's, so each test `assume`s it. The test belongs to the suite of the service that locks, and its
+order is in **Lock order** (`docs/concurrency.md`).
 
-- `whileHolding(first)(writers*)` runs `first` in a transaction it holds open, then starts each writer in turn on a thread
-  and in a transaction of its own, the next once the one before waits on a lock (seen by its backend PID). A writer that
-  ends without waiting fails the test, so the interleaving is the one the Scaladoc names. Wrap a writer that the fix lets
-  through in `ends(…)`: it must end, waiting on nothing, before the holder lets go, where without the fix it would wait. The
-  first writer always waits. Then the holder commits, every writer is joined (bounded) and the first failure rethrown:
+| To set up | Use |
+|---|---|
+| Several writers that wait in turn on one holder | `whileHolding(first)(writers*)` |
+| The same, where the holder is met by work on threads that the test does not start (a scan, a pipeline stage) | `workWhileHolding(first)(work)(meanwhile*)` |
+| Any other wait on a holder | `backendsWaitingOn(holderPid)`, with the holder's `backendPid()`. Never count all the waiting backends: another test's leftovers can be among them |
+| A multi-row insert stopped between two rows | `pausingInserts(table)`, while a holder has `INSERT_PAUSE_KEY` (`AlbumServiceTests`) |
+| Two scans of `asset` that meet its rows in opposite orders | `assetsOutOfIdOrder()`, with `SET LOCAL enable_<scan> = off` in each writer to force its plan |
+| Operations on a whole search that wait for the tree's turn | `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) |
 
-  ```scala
-  whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
-    () => testApp.service.library.deletePurgedAsset(asset.persistedId),
-    ends(testApp.service.person.merge(dest = d, source = s): Unit)
-  )
-  ```
+```scala
+whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
+  () => testApp.service.library.deletePurgedAsset(asset.persistedId),
+  ends(testApp.service.person.merge(dest = d, source = s): Unit)
+)
+```
 
-- `pausingInserts(table)` adds a trigger (until its cleanup runs) that stops an insert into `table` before the row whose
-  `asset_id` the inserting transaction names in `SET LOCAL test.pause_on`, until it gets a shared hold of
-  `INSERT_PAUSE_KEY`. A holder of that key (`whileHolding(query(s"SELECT pg_advisory_xact_lock($INSERT_PAUSE_KEY)"): Unit)`)
-  then stops two multi-row inserts each between its rows (`AlbumServiceTests`, `LocationServiceTests`).
-- `assetsOutOfIdOrder()` imports assets until two are in the table's physical order against both their ID order and their
-  checksum order, so a sequential scan reaches them in the opposite order of any index the planner may read them by. Each
-  writer then forces its read with `SET LOCAL enable_<scan> = off`.
-- To put two rows that are there already in an order of the table's, write the one that is to be first, then the other until
-  it comes after it, all in one transaction (`closedOutOfIdOrder` in `ImportServiceTests`). A write takes a free place
-  before the first row if there is one, and no place left in a transaction is free again before it ends, so they run out.
-  With a transaction for each write two rows can change places in the wrong order for good, and the test fails now and then.
-- `backendsWaitingOn(holderPid)` counts the backends waiting on a lock the holder's backend holds, for work on threads the
-  test does not start (a Watch folder scan, a pipeline stage): never every waiting backend of the database, which another
-  test's leftovers can include. A holder records its PID with `backendPid()`.
-- `workWhileHolding(first)(work)(meanwhile*)` is `whileHolding` for work whose transactions run on threads of their own, as
-  a scan's do: it holds `first`, starts `work` (a `Future`) and waits until that waits on the holder (`backendsWaitingOn`),
-  then starts each of `meanwhile` in a transaction of its own as `whileHolding` starts a writer. It answers what `work` came
-  to and what each of `meanwhile` threw (`ExternalFolderScanTests`, `ExternalFolderMoveTests`; `WatchFolderServiceTests`
-  wraps it as `scanWhileHolding`).
-- A row a transaction writes twice share-locks every row its keys name at the second write (**Lock order**): to show such a
-  deadlock, hold a row that the transaction waits for between its two writes, and have a writer of one of those named rows
-  (an account write, a removal) wait behind it.
-- `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) holds the tree's turn while operations on a
-  whole search start. Meanwhile it recycles one asset by its ID and adds another to Browse, which `arriving` may put in
-  an album or a Location, and answers that one: each operation must wait for the turn, hold no row as it waits, and take
-  the asset that arrived, which shows that it read its matches after the turn.
-
-To prove a lock-order test, revert the fix and run it on PostgreSQL: it must fail, with a deadlock or a writer that waited
-where it must not. A test that still passes with the fix reverted proves nothing; rework its interleaving.
+- Every writer of `whileHolding` must wait on a lock before the next one starts, or the test fails, so the interleaving
+  is the one that its comment names. Wrap a writer that the fix lets through in `ends(…)`: it must end before the
+  holder lets go, where without the fix it would wait. The first writer always waits.
+- To show the deadlock of a row written twice (**A transaction writes a row once**, `docs/concurrency.md`), hold a row
+  that the transaction waits for between its two writes, and have a writer of a row that the first one's keys name wait
+  behind it.
+- To put two rows that are there already in a physical order, write the one that is to be first, then the other until it
+  comes after it, all in one transaction (`closedOutOfIdOrder` in `ImportServiceTests`). A write takes a free place
+  before the first row if there is one, and a place left in a transaction is not free again before it ends, so they run
+  out. With a transaction for each write the two can change places for good, and the test fails now and then.
+- **Prove the test**: revert the fix and run it on PostgreSQL. It must fail, with a deadlock or with a writer that
+  waited where it must not. If it still passes it proves nothing: rework its interleaving.
 
 ## Making things fail
 
 ### A database write that fails
 
-`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, or the `INSERT` of a row
-by its `asset_id` (a membership), as a failing statement would, and answers the cleanup that lifts it:
+`refuse(event, table, rowId)` has the database reject one row's `DELETE` or `UPDATE OF <column>`, or the `INSERT` of a
+row by its `asset_id` (a membership), and answers the cleanup that lifts it. Use one at a time, as its trigger has one
+name:
 
 ```scala
 val allowDeleting = refuse("DELETE", "import", expired.persistedId)
@@ -585,19 +561,19 @@ try {
 } finally allowDeleting()
 ```
 
-On PostgreSQL it takes a SQLState and can refuse the first statement alone, so a transaction run again gets through:
-`refuse("UPDATE", "asset", id, sqlState = Some("40P01"), once = true)` fails an asset's first update as a deadlock's
-victim (`SequenceServiceTests`, a completion run again). A leftover trigger of a killed run is replaced by the next call.
+On PostgreSQL it takes a SQLState and can refuse the first statement alone, so that a transaction run again gets
+through: `refuse("UPDATE", "asset", id, sqlState = Some("40P01"), once = true)` fails an asset's first update as a
+deadlock's victim.
 
 ### A file store that fails
 
 `breakFileStore(repository)` replaces the Library's `files` directory with a plain file, so storing any asset there
-fails; `restoreFileStore(repository)` puts it back.
+fails. `restoreFileStore(repository)` puts it back.
 
 ### An outside service
 
-The tests make no outside calls, and they rarely mock: Mockito is in three unit suites alone. An HTTP service is
-replaced by a local stub. `NominatimStub` is the geocoder's: it answers what the test sets and remembers the request.
+Tests rarely mock: an HTTP service is replaced by a local stub. `NominatimStub` is the geocoder's. It answers what the
+test sets and remembers the request:
 
 ```scala
 val stub = NominatimStub()
@@ -612,7 +588,8 @@ try {
 ### Something a test JVM cannot do
 
 A crash, an exit, or a start under other environment variables runs in a second JVM with the test's classpath.
-`ChildJvm.run(mainClass, arguments, environment)` answers its exit code and its output, and kills it at a timeout:
+`ChildJvm.run(mainClass, arguments, environment)` answers its exit code and its output, and kills it at a timeout.
+`ChildJvm.start` returns it running, for a test that acts on it meanwhile:
 
 ```scala
 val (exitCode, output) = ChildJvm.run(
@@ -626,9 +603,7 @@ exitCode shouldBe 1
 output should include("which names no environment")
 ```
 
-`AppStartTests` gives each such start a data folder of its own, so a start that does not fail writes nowhere shared.
-
-`ChildJvm.start` returns the running JVM, for a test that acts on it while it runs.
+Give a start that may succeed a data folder of its own, as `AppStartTests` does, so that it writes nowhere shared.
 
 ## Logs
 
@@ -642,64 +617,39 @@ refusal should have size 1
 refusal.head.user shouldBe Some(guest.persistedId)
 ```
 
-`onRequestThread` tells a line the server's request thread wrote from one of a pipeline, an actor or the test
-(`ImportControllerTests`).
-
-`LoggedLine.capturing { lines => ... }` reads the lines as they come, for a test that waits on one.
-
-Both capture DEBUG and above, from every logger under `altitude.core`, those `logback-test.xml` pins to a level of their
-own included (the transaction manager's, the actors'), which each capture raises and sets back. `LoggedLine.tracedDuring`
-captures the TRACE lines too, for a test of what `ALTITUDE_LOG_LEVEL=TRACE` would write (`UserServiceTests`: no password
-hash in a failed insert's lines, the transaction manager's included). Filter by `level` for the WARN lines alone
-(`WatchFolderServiceTests`), never by a logger set up by hand.
+- `LoggedLine.capturing { lines => ... }` reads the lines as they come, for a test that waits on one.
+- Both capture DEBUG and above from every logger under `altitude.core`, with those that `logback-test.xml` pins to a
+  level of their own, which a logger set up by hand misses. Filter by `level` for the WARN lines alone.
+- `LoggedLine.tracedDuring` has the TRACE lines too, for what `ALTITUDE_LOG_LEVEL=TRACE` would write, such as a check
+  that no line holds a password hash.
+- `onRequestThread` tells a line that the server's request thread wrote from one of a pipeline, an actor or the test.
 
 ## JS tests
 
-The browser's modules that need no DOM are tested under Node's built-in runner, in `scripts/test-js/<name>.test.mjs`,
-with no dependency installed. `make test-js` runs them. A module that reads a few elements is tested on stand-ins for
-them, and one that imports Alpine loads behind the globals its bundle touches as it loads, with Alpine's own stores and
-effects at work. `standInForBrowser({ page, http })` (`stand-ins.mjs`) puts those globals in place, called before the
-first `import()` of a module of the page: `page` is what the suite's modules find in the document, `http` what the server
-answers the axios client (`http/client.js`). In `selection.test.mjs` those requests wait, so a test changes something
-while one is out and then answers it. `document` and its body are `EventTarget`s, so the listeners run on them, with an
-app whose functions note their calls and a `globalThis.htmx` that notes each request (`batch-op.test.mjs`). Where the
-lifecycle of a request is what is tested, `htmx.ajax` holds each request until the test answers it, telling of it by
-htmx's own events, with stand-ins for the modal hosts' and the grid's elements (`batch-op-dialog.test.mjs`). A dialog
-sends nothing for a press in its first half second, nor for the later clicks of a double click (`js/common/stray-press.js`),
-so that suite's clock moves on a second at each look (`performance.now`), and a script that drives a browser waits half a
-second after a dialog shows, or presses again. Where a module builds its elements, as the folder tree does,
-`StandInElement` (`stand-ins.mjs`) keeps their children and attributes, and the suite's document finds them by ID
-(`folder-menu.test.mjs`). `folder-paths.test.mjs` holds back every read of the folder tree, so a test answers them in the
-order it is about. A test that mocks `setTimeout` (`t.mock.timers`) lets what it holds back go on with `setImmediate`, as
-`turn()` waits for a timer that its clock never reaches (`external-folders.test.mjs`).
-`global.js` runs on a `document` that keeps its `keydown` listeners, which a test calls with a key
-(`select-all.test.mjs`).
+A suite is `scripts/test-js/<name>.test.mjs`, run by Node's built-in runner with no dependency installed. It runs the
+page's own modules, with Alpine's own stores and effects, on stand-ins for what they touch of the browser. After a
+change to a module that a suite imports, run `make test-js`, which takes seconds; a search of `scripts/test-js/` for
+the module's name tells.
 
-`standInForBrowser` puts a `localStorage` and a `sessionStorage` in place that hold nothing and drop what is written. A
-suite of what the page remembers sets one of the two others of `stand-ins.mjs` as `globalThis.localStorage`:
-`keepingStorage()` in its `beforeEach`, a new one that keeps what is written to it, so nothing is left for the next test,
-and `refusingStorage()` in a test, whose every read and write throws, as a browser that keeps nothing for the page has it.
-Set that one as late as the test allows: every module that reads the storage gets it from there on (`selection.test.mjs`,
-`batch-op-dialog.test.mjs`).
+The stand-ins are in `stand-ins.mjs`. They go in place before the first `import()` of a module of the page, as a static
+import would load first:
 
-A suite of a module that needs no more of the browser than its storage calls `standInForStorage()` before the module's
-`import()`. It puts both storages in place and answers what each keeps as a `Map`, which the suite sets and reads in a
-test and clears in its `beforeEach` (`search-params.test.mjs`, `triage-filter.test.mjs`, `search-in.test.mjs`).
+| The module needs | Use |
+|---|---|
+| Alpine, the document or the axios client | `standInForBrowser({ page, http })`: `page` is what the modules find in the document, `http` what the server answers. The document and its body take and dispatch events |
+| The browser's storages alone | `standInForStorage()`, which answers what each keeps as a `Map`. Clear both in `beforeEach` |
+| A storage that remembers | `globalThis.localStorage = keepingStorage()` in `beforeEach`. Those of `standInForBrowser` drop what is written |
+| A storage that the browser refuses | `refusingStorage()`, set as late in the test as it allows: from there on every module that reads the storage gets it |
+| Elements that it builds | `StandInElement`, which keeps its children and attributes (`folder-menu.test.mjs`) |
+| htmx | A `globalThis.htmx` of the suite's that notes each request (`batch-op.test.mjs`), or holds it until the test answers and tells of it by htmx's own events (`batch-op-dialog.test.mjs`) |
 
-A module reads a storage only behind a stand-in. Node has a `localStorage` and a `sessionStorage` of its own from
-version 25 on and none before, and its own keeps what one test wrote for the next, so a suite that left one to Node
-would pass on one version and throw a `ReferenceError` on another. `make test-js` and the jars workflow run Node with
-`--no-experimental-webstorage`, which turns them off: a module that reads a storage no suite put in place throws on
-every version. The workflow's Node is the `node-version` of `jars.yml`.
-
-```js
-import { test } from "node:test"
-import assert from "node:assert/strict"
-
-import { binTop } from "../../altitude/static/js/common/histogram.js"
-
-test("A bin reaches the box's top at the tallest byte and its baseline at 0", () => {
-    assert.equal(binTop(255), 0)
-    assert.equal(binTop(0), 16)
-})
-```
+- **A module reads a storage only behind a stand-in.** Node has storages of its own from version 25 on, which keep what
+  one test wrote for the next. `make test-js` and the jars workflow turn them off (`--no-experimental-webstorage`), so a
+  read that no suite provided for throws on every version. Pass the flag when you run one suite by hand.
+- **Hold a request back to test what happens while it is out**: the stand-in answers a promise that the test resolves,
+  in the order it is about (`selection.test.mjs`, `folder-paths.test.mjs`).
+- **A dialog ignores a press in its first half second**, and the later clicks of a double click
+  (`js/common/stray-press.js`). A suite that submits one mocks `performance.now` so that time passes. A script that
+  drives a browser waits half a second after a dialog shows, or presses again.
+- **Under a mocked `setTimeout`** (`t.mock.timers`) let what was held back go on with `setImmediate`: `turn()` waits for
+  a timer that the mocked clock never reaches (`external-folders.test.mjs`).

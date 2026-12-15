@@ -35,7 +35,8 @@ class StatsService(val app: Altitude):
 
   /**
    * The one write of the stats: the non-zero deltas, applied in one transaction in dimension-name order. Every write takes the
-   * stat rows in that order, so on PostgreSQL two operations wait for each other instead of deadlocking.
+   * stat rows in that order, so on PostgreSQL two operations wait for each other instead of deadlocking. An operation writes them
+   * once it holds its assets and before it locks the people of their Faces (**Lock order**).
    */
   def adjust(deltas: Map[String, Long]): Unit =
     txManager.withTransaction {

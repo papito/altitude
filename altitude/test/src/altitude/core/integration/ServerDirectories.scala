@@ -70,7 +70,7 @@ trait ServerDirectories extends IntegrationTestCore {
   /**
    * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own. The rows are
    * written before those of the folders, as the app takes them in deleting one that was removed (**Lock order** in
-   * `altitude/AGENTS.md`): a test that removes one may leave the purge queue about to do that.
+   * `docs/concurrency.md`): a test that removes one may leave the purge queue about to do that.
    */
   protected def forgetExternalFolders(): Unit = testApp.txManager.withTransaction {
     update("UPDATE external_folder SET is_paused = is_paused")
@@ -155,7 +155,10 @@ trait ServerDirectories extends IntegrationTestCore {
     } finally Files.delete(probe)
   }
 
-  /** Runs the work with the permissions set on the paths, which are the owner's to change back after it */
+  /**
+   * Runs the work with the permissions set on the paths, which are the owner's to change back after it. The test is cancelled
+   * where the server can read one of them all the same, so this is not for a directory it may read and not write.
+   */
   protected def withPermissions[T](permissions: String, paths: Path*)(work: => T): T = {
     assume(posixPermissions)
     try {

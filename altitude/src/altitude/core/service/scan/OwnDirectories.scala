@@ -57,7 +57,8 @@ object OwnDirectories:
    * Outside the data directory, those the instance empties or writes into: the JVM's temp folder where it is the server's own,
    * which a start empties (`TempFolder.ownFolder`), the face debug directory where face debug is on, which the service empties as
    * it starts, the model files' directory, and the folder of the native libraries it has unpacked, where it prunes those of other
-   * builds. The logs go to the console, and uploads to the staging directory.
+   * builds. The logs go to the console, and uploads to the staging directory. Another directory that the app comes to store into
+   * or empty joins these, or a Watch folder may import its files and delete them.
    */
   def of(app: Altitude): OwnDirectories =
     val data = Path.of(app.dataPath)

@@ -166,7 +166,7 @@ object SearchQueries:
    * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
    * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
    * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
-   * one set, whatever their number.
+   * one set, whatever their number, and find the assets: never a pass over triage, so the read costs what was asked for.
    */
   def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
     import engine.dialect.*
@@ -744,6 +744,12 @@ object SearchQueries:
    *
    * Every row also carries where the weaker matches begin, the same on each: `weaker_under`, the cosine line read off the whole
    * ranking, and `weaker_count`, how many ranked rows are under it ([[IS_WEAKER]]).
+   *
+   * Measured once, on the machine of `ImportParallelism`'s figures, for a description alone over random unit vectors, warm, with
+   * the default Settings and 50 to a page: PostgreSQL over 1,000,000 embedded assets answers any page in 205 to 265 ms, about
+   * half of it the index scan, and with a result limit of 10,000 in 1.4 s; SQLite over 100,000 in 167 ms, about 1.7 µs an
+   * embedding whatever the limit. A new description adds about 90 ms of text tower. Not measured: a search with filters, the
+   * count that chooses PostgreSQL's shape, and the pages in two parts.
    */
   def described(engine: SearchDialect, query: SearchQuery, repositoryId: String, ranking: DescribeRanking): SqlStr =
     import engine.dialect.*
@@ -782,7 +788,7 @@ object SearchQueries:
   /**
    * Every point the map plots for a search: a matching asset with a point of its own is plotted there only; one without is
    * plotted at the pin of each Location it is in, so an asset in two Locations is two points. Both branches carry every filter of
-   * the search, so the points can never disagree with the grid.
+   * the search, so the points can never disagree with the grid. [[bboxFilter]] writes the same rule on its own: change both.
    */
   private def plottedPoints(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     import engine.dialect.*
@@ -809,7 +815,7 @@ object SearchQueries:
   /**
    * The map's cells in a viewport: each plotted point in the box floored into a square cell `cellDegrees` a side, then one window
    * pass per cell for the count, the centroid and the representative asset (newest capture time, nulls last on either engine,
-   * then ID)
+   * then ID), so that a cell keeps its thumbnail as the map pans
    */
   def mapCells(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: BoundingBox, cellDegrees: Double): SqlStr =
     import engine.dialect.*
@@ -867,7 +873,10 @@ object SearchQueries:
       """
     )
 
-  /** The box around every plotted point of the search and their count; with nothing plotted the extremes are NULL */
+  /**
+   * The box around every plotted point of the search and their count; with nothing plotted the extremes are NULL. Points on both
+   * sides of the antimeridian make a box around the whole world, not one across it.
+   */
   def mapBounds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -952,7 +961,8 @@ object SearchQueries:
   /**
    * Whether a row of `ranked` is a weaker match: its cosine (1 - distance) is under the line. A line that is not positive is none
    * (a ratio of 0, or a nearest row with no positive cosine), so the nearest row is never weaker. Every comparison with the line
-   * goes through this, so a row is on the same side of it everywhere.
+   * in SQL goes through this, and `jdbc.SearchDao.weakerMatches` repeats it for a page's rows: change the two together, so a row
+   * is on the same side of the line everywhere.
    */
   private val IS_WEAKER: SqlStr =
     SqlStr.raw("((SELECT cosine FROM weaker_line) > 0 AND 1 - distance < (SELECT cosine FROM weaker_line))")

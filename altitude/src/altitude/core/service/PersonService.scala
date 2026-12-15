@@ -108,8 +108,9 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Stores the Face, makes it the cover of a person with none, and counts the asset toward `numOfFaces` on the person's first
-   * Face on it: the number counts assets, so a second Face of theirs on the same asset adds nothing
+   * Stores the Face, makes it the cover of a person who counts no asset (a new one, or one whose every asset is in the trash),
+   * and counts the asset toward `numOfFaces` on the person's first Face on it: the number counts assets, so a second Face of
+   * theirs on the same asset adds nothing
    */
   def addFace(face: Face, asset: Asset, person: Person): Face =
     require(person.persistedId.nonEmpty, "Cannot add a face to an unsaved person object")

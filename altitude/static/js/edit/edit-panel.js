@@ -1003,8 +1003,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     /**
-     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the changes held cancelled, or the
-     * warning about them, else the Crop tool closed; answers whether it took the key
+     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the warning about the changes
+     * held, else the Crop tool closed; answers whether it took the key
      */
     function escapeEdit() {
         if (!drawsAsset(subject?.assetId)) {

@@ -245,8 +245,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       case _ => new Array[Byte](0)
 
   /**
-   * The display size and, for a Video or an animated GIF, the length. An image's are read from its header, without decoding it; a
-   * Video's size has the container's rotation applied, so a portrait phone recording is portrait.
+   * The size and, for a Video or an animated GIF, the length. An image's are read from its header, without decoding it, so its
+   * size is the stored one, not turned by its EXIF orientation ([[uprightSize]] is); a Video's size has the container's rotation
+   * applied, so a portrait phone recording is portrait.
    */
   def getDimensionsAndDuration(dataAsset: AssetWithData): (Int, Int, Option[Long]) /* width, height, duration */ =
     dataAsset.asset.assetType.mediaType match

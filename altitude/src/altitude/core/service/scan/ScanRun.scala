@@ -111,7 +111,7 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
   /**
    * Records a file that never gets to the pipeline as failed in the scan's Import, for the reason, in the caller's transaction,
    * beside what is remembered of it. The caller has asked for the Import before ([[importOfScan]]), as it is opened under a turn
-   * that comes before any row (**Lock order** in `altitude/AGENTS.md`). As the owner
+   * that comes before any row (**Lock order** in `docs/concurrency.md`). As the owner
    */
   def failUnread(file: Found, reason: String): Unit =
     app.service.imports.addFailed(importOfScan.persistedId, file.relPath, file.sizeBytes, reason): Unit

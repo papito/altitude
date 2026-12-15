@@ -390,7 +390,10 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     if isTotalCounted then Db.read(dialect)(_.runSql[(Row, Int)](statement)).map((row, total) => (row, Some(total)))
     else Db.read(dialect)(_.runSql[Row](statement)).map(row => (row, None))
 
-  /** The words of the file name and every user metadata value, each in all its readings ([[SearchWords.variants]]) */
+  /**
+   * The words of the file name and every user metadata value, each in all its readings ([[SearchWords.variants]]). The body is
+   * one string, so a phrase can also match across the end of one value, or one reading, and the start of the next.
+   */
   protected def writeDocument(asset: Asset): Unit =
     val metadataValues = asset.userMetadata.data.values.flatten.map(_.value)
     val body = (asset.fileName +: metadataValues.toSeq).flatMap(SearchWords.variants).flatten.mkString(" ")

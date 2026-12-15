@@ -9,6 +9,9 @@ import scala.util.matching.Regex
  * Search text all become words here, so the three cannot disagree about where a word starts.
  *
  * `IMG_1234-beachSunset.final.jpg` is `img 1234 beach sunset final jpg`.
+ *
+ * The comboboxes of the advanced search mark what matched by their own copy of the rule: `WORD`, `HUMP` and `fold` in
+ * static/js/alpine/components/filter-combobox.js.
  */
 object SearchWords:
   private val CombiningMarks = """\p{M}+""".r

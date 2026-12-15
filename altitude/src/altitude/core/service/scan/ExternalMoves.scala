@@ -21,7 +21,8 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.Util
 
 object ExternalMoves:
-  // How many moves are written at once, so that those of a large tree do not hold the folder tree's turn until the last
+  // How many moves are written at once, so that those of a large tree do not hold the folder tree's turn until the last. To
+  // follow 3,000 small files whose top directory was renamed, reading each, takes 1.5 s on SQLite and 5 s on PostgreSQL
   private val MOVES_AT_ONCE = 500
 
   // Which files may be an original that is gone or changed, each with the ID of the asset that it is the original of by now: those
@@ -138,6 +139,9 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
   /**
    * [[readAhead]] of an asset's original that changed: whether it has the picture that its asset was made from is remembered too,
    * for which the file is decoded once. A failure is an attempt, as there is no Import to tell it.
+   *
+   * A JPEG of 24 megapixels on a local SSD takes 5 ms to read and 0.15 s to decode, so 100,000 such photos that were tagged take
+   * about four hours before the first of them is refreshed. The answer is remembered, and a stop loses only the file under way.
    */
   private def readAgain(run: ExternalRun, file: Found, assetId: String): Unit =
     read(run, file)(isSamePictureAs(assetId, _))(refreshes.failed(sourceOf(run.externalFolder, file, file.path), assetId, _))

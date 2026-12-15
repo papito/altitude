@@ -232,7 +232,8 @@
                 @counted(files.unsupported, "unsupported, or cannot be decoded")
                 @counted(files.failed, "failed")
                 @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
-                   nothing as they come back. Some may be no asset's *@
+                   nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
+                   `ExternalFileDao.countsOf` would have to count the gone originals apart *@
                 @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else s"gone: the next scans decide what becomes of ${if (files.gone == 1) "it" else "them"}")
             </ul>
         </dd>

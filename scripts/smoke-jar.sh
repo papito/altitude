@@ -39,9 +39,10 @@
 #   STOP_TIMEOUT         the seconds a stop may take (120, compose.yaml's stop_grace_period)
 #   KEEP                 set to 1 to leave the scratch folder in place after the run, for a look at a failure
 #
-# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, NativeLibraries, SceneEmbedder and App by their
-# text: a reworded line fails its check here. A line that must not be there is first found in the sources (forbid_own_line in
-# smoke-common.sh, which holds what this script shares with smoke-docker.sh).
+# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, Altitude, NativeLibraries,
+# ExternalWatchers, SceneEmbedder and App by their text: a reworded line fails its check here. A line that must not be
+# there is first found in the sources (forbid_own_line in smoke-common.sh, which holds what this script shares with
+# smoke-docker.sh).
 
 set -euo pipefail
 

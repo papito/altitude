@@ -26,6 +26,8 @@ object NameKey:
    * uppercase of "ǰ" is "J" with a combining caron). Folding a key again gives the same key.
    *
    * Unlike Unicode's `NFKC_Casefold`, a dotless "ı" folds to "i", and default-ignorable code points (a soft hyphen) are kept.
+   *
+   * The browser folds alike in `nameKey` (static/js/common/name-key.js): change both together.
    */
   def of(name: String): String =
     val compatible = Normalizer.normalize(name, Normalizer.Form.NFKC)

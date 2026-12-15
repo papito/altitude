@@ -15,7 +15,7 @@ trait PersonDao extends BaseDao[Person]:
    */
   def getTriagedAssetCounts: Map[String, Int]
 
-  /** The live person (neither merged away nor a bad match, hidden or not) whose sort name is the name key */
+  /** The live person (neither merged away nor a bad match, hidden or not) who holds the name key */
   def getLiveByNameKey(nameKey: String): Option[Person]
 
   /**

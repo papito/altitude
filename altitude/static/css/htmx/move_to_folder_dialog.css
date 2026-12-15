@@ -3,7 +3,9 @@
    this dialog too (batch_confirm_dialog.css). A row's icon and branch button are the explorer's (folders.css), and the filter
    box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
 
-/* The box is no taller than the window has room for, so the buttons stay in sight: the tree, which scrolls by itself, gives its
+/* This dialog hangs from its top, where the confirmation is centered, so the filter box stays in place under what is
+   typed while the tree changes its height. Its box is no taller than the window has room for, so the buttons stay in
+   sight: the tree, which scrolls by itself, gives its
    rows up first, and once it has none left to give the body scrolls between the title bar and the buttons. That of an External
    folder's dialogs is bounded so too (external_folder_dialog.css) */
 #modalContainer:has(#moveToFolder, .external-folder) {

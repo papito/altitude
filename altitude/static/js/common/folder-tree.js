@@ -411,8 +411,9 @@ function _restoreExpandedState(expandedIds) {
 // ─── DOM builders ────────────────────────────────────────────────────────────
 
 /**
- * The root is always expanded; its icon and name search the root. In Triage, which describes a
- * folder rather than searching it, the root is the whole repository, so both do nothing.
+ * The root is always expanded; its icon and name search the root. In Triage, where a folder's name
+ * searches the triaged assets in it, the root is the whole repository, so both do nothing
+ * (`routeOf` in `search-results/search-triggers.js`).
  */
 function _renderRootNode(folder, repoId) {
     const folderEl = document.createElement("div")

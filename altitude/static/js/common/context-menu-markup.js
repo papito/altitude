@@ -2,7 +2,8 @@
  * The markup of the ⋯ menus, the Add buttons, the ⚙ View settings control and the choice menus. A
  * menu is a native `popover="auto"` panel coordinated by the `contextMenu` component; the browser
  * owns its visibility, read from `:popover-open` and changed only through the popover API. Every
- * trigger built here carries `anchor-name: --<its id>`, where its dialog is placed.
+ * trigger built here carries `anchor-name: --<its id>`, where its dialog is placed. The server renders the
+ * same menu markup in `views/includes/menu_ctrl.scala.html`: change both together.
  */
 import { ModalHost } from "./modal.js"
 

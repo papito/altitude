@@ -123,6 +123,7 @@ object App extends cask.Main:
     instance.service.library.reconcileStats()
     // After the interrupted Imports are failed, so no scan's Import is taken for one of them
     instance.service.watchFolder.start()
+    // After the Watch folders, whose start warns of the encoding that file names are read in for both
     instance.service.externalFolder.start(watch = Some(TreeWatch(_)))
 
     instance

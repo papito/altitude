@@ -346,8 +346,8 @@ export function curation() {
     // The set's Clipping reads by image `currentSrc`, done or still a promise. A new map per set, so a
     // read finishing after its set has gone is told apart. Not reactive: a byte per pixel
     let clippingReads = new Map()
-    // The Histogram paths of the set's frames, by frame ID, built once each. Not reactive: a few
-    // kilobytes per frame that only its pane binds
+    // The Histogram paths of the set's frames, by frame ID and the peak beside it on the stage, whose
+    // scale they share, built once each. Not reactive: a few kilobytes per frame that only its pane binds
     const histogramPathsOf = new Map()
     // The source each Clipping canvas holds the mask of, by the canvas's ID, so a mask is not drawn twice
     const drawnSrcs = new Map()
@@ -959,7 +959,10 @@ export function curation() {
             )
         },
 
-        /** Pins the focused frame and moves focus on (next, else previous), so two frames stay on the stage */
+        /**
+         * Pins the focused frame and moves focus on (next, else previous), so two frames stay on the stage.
+         * There is no unpinning, by design: it would lose the comparison with no way back.
+         */
         pinFocused() {
             if (!this.focusedId || this.focusedId === this.pinnedId) {
                 return

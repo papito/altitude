@@ -39,7 +39,8 @@
     margin-right: var(--space-5);
 }
 
-/* The toolbar copy names the anchor the footer copy is placed by. In a pane too narrow for it on a line of its own its
+/* The toolbar copy names the anchor the footer copy is placed by. The crowded-pin panel's names it too, but is not
+   displayed (htmx/map_view.css), so it is never the anchor. In a pane too narrow for it on a line of its own its
    buttons wrap, the count and Deselect all after the last of them, so nothing runs past the pane's edge */
 #searchControl .batch-ops {
     anchor-name: --batch-ops;

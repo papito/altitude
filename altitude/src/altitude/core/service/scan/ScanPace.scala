@@ -15,7 +15,8 @@ object ScanPace:
   /**
    * How long somebody waits at most before they ask again, however far off the next scan is: what a scan costs is as the last one
    * found, and the rounds go on meanwhile. So one that took long, as one that had much to read, puts the next off for no longer
-   * than until another has shown that a scan takes less.
+   * than until another has shown that a scan takes less. A program that writes tags into 5,000 photos of 24 megapixels has one
+   * scan read them for some 13 minutes, and [[TIMES_ITS_COST]] times that would be six and a half hours.
    */
   val ASK_AGAIN: FiniteDuration = 1.minute
 
@@ -33,6 +34,9 @@ object ScanPace:
    *
    * That has no bound by how often the rounds scan. Where it is longer than from one round to the next, these find what changed
    * first. A bound there would have such a directory scanned twice as often, for nothing.
+   *
+   * So a directory of 100,000 files on a local disk, whose scan takes about a second, is scanned once in [[LONGEST_GAP]] while it
+   * never rests, and one on a share whose scan takes a minute each half hour.
    */
   val TIMES_ITS_COST = 30
 

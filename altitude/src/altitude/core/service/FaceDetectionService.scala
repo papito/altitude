@@ -51,7 +51,8 @@ object FaceDetectionService:
   /**
    * An ArcFace embedding: the L2-normalized features, compared by cosine distance, and the raw output's norm. Under the ArcFace
    * loss the norm tracks how recognizable the face was (AdaFace, Kim et al. 2022, uses it as a quality proxy), so it is the
-   * Face's quality.
+   * Face's quality. It drops with blur and occlusion but not with low resolution, and sharp faces differ by identity. Blur counts
+   * relative to the face: the 112 px alignment hides any that is small against a large one.
    */
   case class Embedding(features: Array[Float], norm: Float)
 

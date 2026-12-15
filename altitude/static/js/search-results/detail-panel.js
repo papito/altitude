@@ -442,7 +442,8 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
 
     /**
      * Removes the cells of the asset the viewed Person left and reads the results title again, since
-     * its links depend on the count; a deleted Person sends the results back to the whole repository.
+     * its links depend on the count; a deleted Person leaves the search, which runs again with its other
+     * filters.
      * Only on `closing` does a pending merge or stale chip run the search again; until then a pending
      * merge leaves the title for that search to replace.
      */

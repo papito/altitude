@@ -253,10 +253,11 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * The name as the top folder of an External folder is given it: trimmed and held to the folder rule ([[validName]]), and a
    * duplicate while a live folder at the top level other than `topId`, the top folder being renamed, holds it ([[nameTaken]]).
    * Such a folder is never put in the place of another: it adopts no Triaged folder and restores no recycled one, which moves
-   * aside once the name is written ([[addExternal]], [[renameExternal]]).
+   * aside once the name is written ([[addExternal]], [[renameExternal]]): a folder that came back would bring assets of the
+   * Library's own into the External folder.
    *
    * It takes the tree's turn and then the name's, so what it finds is still so when the caller's transaction writes the name. The
-   * caller holds no row yet (**Lock order** in `altitude/AGENTS.md`).
+   * caller holds no row yet (**Lock order** in `docs/concurrency.md`).
    */
   def externalName(name: String, topId: Option[String] = None): String =
     txManager.withTransaction {

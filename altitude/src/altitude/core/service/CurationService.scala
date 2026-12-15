@@ -242,7 +242,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be recycled")
     requireSetSize(keepIds ++ recycleIds)
 
-  /** No set holds more frames, and each ID binds a parameter of the reads and locks, so a larger body is refused unread */
+  /** No set holds more frames, and the cap keeps a write's work small within its limit, so a larger body is refused unread */
   private def requireSetSize(assetIds: Set[String]): Unit =
     if assetIds.size > C.Curation.MAX_SET_FRAMES then
       throw IllegalOperationException(s"A Curation set holds at most ${C.Curation.MAX_SET_FRAMES} frames")

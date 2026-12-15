@@ -164,7 +164,8 @@ class SearchQuery(
   override def add(_params: (String, Any)*): SearchQuery =
     copyWith(params = params ++ _params)
 
-  // Every copy keeps every other field, so a scoped or filtered copy still describes the same grouped, sorted search
+  // Every copy keeps every other field, so a scoped or filtered copy still describes the same grouped, sorted search. A field
+  // left out here is lost as the scope is resolved, and the search is then wider than what was asked
   private def copyWith(
       params: Map[String, Any] = params,
       metadataFilters: Map[String, Any] = metadataFilters,
