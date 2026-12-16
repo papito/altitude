@@ -1219,7 +1219,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The confirmation of what was purged already is a 409 that says why, and leaves the dialog as it is.
+     * The confirmation of what was purged already is a 409 that says why, and leaves the dialog as it is. However many entries a
+     * request says were on show, the confirmation and the purge take no more than a list of them shows.
      */
     limit(10)
     val repoId = loginAs(AccountType.Admin, Permissions.all)
@@ -1233,17 +1234,17 @@ import altitude.core.util.Util
     withServer(App) {
       host =>
         def at(path: String) = route(host, repoId, path)
-        def confirmation(assetId: Option[String]) = get(at(
-          s"dialogs/purge-now?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}&${F.ENTRY_ID}=${removal.persistedId}&${F.ENTRIES}=20" +
-            assetId.fold("")(id => s"&${Api.Field.ASSET_ID}=$id")))
+        def confirmation(assetId: Option[String], entries: Int = 20) = get(
+          at(s"dialogs/purge-now?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}&${F.ENTRY_ID}=${removal.persistedId}" +
+            s"&${F.ENTRIES}=$entries${assetId.fold("")(id => s"&${Api.Field.ASSET_ID}=$id")}"))
         def shownIn(confirmation: requests.Response): String =
           s"""name="${F.SHOWN}" value="([^"]+)"""".r.findFirstMatchIn(confirmation.text()).get.group(1)
-        def purge(assetId: Option[String], shown: String) = send(
+        def purge(assetId: Option[String], shown: String, entries: Int = 20) = send(
           "PUT",
           at("purge-now"),
           named(
             archive.persistedId,
-            (List(F.ENTRY_ID -> removal.persistedId, F.ENTRIES -> "20", F.SHOWN -> shown) ++
+            (List(F.ENTRY_ID -> removal.persistedId, F.ENTRIES -> entries.toString, F.SHOWN -> shown) ++
               assetId.map(Api.Field.ASSET_ID -> _))*)
         )
 
@@ -1263,6 +1264,8 @@ import altitude.core.util.Util
         (stale.statusCode, stale.headers("hx-retarget")) shouldBe (200, List("this"))
         stale.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
         textOf(stale) should include("so nothing was purged")
+        // By which the page finds the words where the dialog has closed by then
+        "data-app-refusal>[^<]+so nothing was purged".r.findFirstIn(stale.text()) should not be empty
         val filesControl = Const.ExternalHistory.filesId(removal.persistedId)
         stale.text() should include(s"""data-app-dialog-autofocus-selector="#$filesControl"""")
         stale.text() should include(s"""<summary id="$filesControl" aria-describedby="externalHistoryRefused">""")
@@ -1283,6 +1286,12 @@ import altitude.core.util.Util
         val over = confirmation(Some(one.persistedId))
         (over.statusCode, over.text()) shouldBe
           (409, "These assets came back or were purged meanwhile, so there is nothing to purge")
+
+        val left = Some(two.persistedId)
+        val shownMost = confirmation(left, entries = Int.MaxValue).text()
+        shownMost should include(s"""name="${F.ENTRIES}" value="${Const.ExternalHistory.MAX_ENTRIES}"""")
+        val most = purge(left, shownIn(confirmation(left)), entries = Int.MaxValue)
+        (most.statusCode, messageOf(most)) shouldBe (200, "1 asset of Archive purged now")
     }
   }
 

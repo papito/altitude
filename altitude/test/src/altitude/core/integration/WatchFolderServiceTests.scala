@@ -899,14 +899,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder on a directory with one image, in a Library whose file store is broken, so every import fails as it is
-     * stored. The first scan has seen the file.
+     * A Watch folder on a directory with one image, in a database that refuses the asset of it, as it refuses a value that it
+     * cannot store, so every import fails. The first scan has seen the file.
      *
      * Assertions:
      *
      * Each of the next three scans records the file failed in an Import of its own; it is to be retried after the first two, and
-     * parked after the third. Two more scans read nothing, and the file stays in the directory. With the store repaired, retrying
-     * the failed files resets it to seen with no attempts, and the next scan imports it.
+     * parked after the third. Two more scans read nothing, and the file stays in the directory. Once the database takes the
+     * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports it.
      *
      * Edge cases:
      *
@@ -916,7 +916,7 @@ import altitude.core.util.Sha256
     val file = image(dir, "a.png")
     val watchFolder = watch(dir)
     scanAndSettle(watchFolder)
-    breakFileStore(testContext.repository)
+    val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
 
     try {
       scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
@@ -928,10 +928,10 @@ import altitude.core.util.Sha256
 
       scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
       scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
-      recorded(watchFolder) shouldBe List.fill(3)(("a.png", ImportOutcome.Failed, Some("Storage error")))
+      recorded(watchFolder).map(_._2) shouldBe List.fill(3)(ImportOutcome.Failed)
       Files.exists(file) shouldBe true
       watchFolders.cards().map(card => (card.imported, card.failed)) shouldBe List((0, 3))
-    } finally restoreFileStore(testContext.repository)
+    } finally allow()
 
     watchFolders.retryFailed(watchFolder.persistedId) shouldBe 1
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Seen, 0))
@@ -940,6 +940,53 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
     assetOf(file) should not be empty
     watchFolders.cards().map(card => (card.imported, card.failed)) shouldBe List((1, 3))
+  }
+
+  test("A file that the app cannot store is imported once it can, however many scans failed, with no attempt counted") {
+
+    /**
+     * Setup:
+     *
+     * Watch folders that delete imported files, each on a directory with one image that a first scan has seen. The Library's
+     * store takes no file, as on a full disk, or the staging directory takes no copy of one.
+     *
+     * Assertions:
+     *
+     * Each of the next four scans, more than park a file, records the image failed with a storage error in an Import of its own
+     * and leaves it as it was, with no attempt counted, in its directory. Once it can be stored, the next scan imports and
+     * deletes it, and no Admin has to ask.
+     */
+    val staging = testApp.service.staging.dir
+    def breakStaging(): Unit = {
+      org.apache.commons.io.FileUtils.deleteDirectory(staging.toFile)
+      Files.createFile(staging): Unit
+    }
+    val failures = List[(String, () => Unit, () => Unit)](
+      ("the store", () => breakFileStore(testContext.repository), () => restoreFileStore(testContext.repository)),
+      ("staging", () => breakStaging(), () => Files.delete(staging))
+    )
+    for ((name, break, repair) <- failures) withClue(s"$name: ") {
+      val dir = directory()
+      val file = image(dir, "a.png")
+      val content = Sha256.hex(file)
+      val watchFolder = watch(dir, name = name, deletesImported = true)
+      scanAndSettle(watchFolder)
+      val scans = Const.WatchFolder.MAX_ATTEMPTS + 1
+
+      break()
+      try
+        for (n <- 1 to scans) withClue(s"scan $n: ") {
+          scanAndSettle(watchFolder)
+          memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Seen, 0))
+        }
+      finally repair()
+      recorded(watchFolder) shouldBe List.fill(scans)(("a.png", ImportOutcome.Failed, Some("Storage error")))
+      Files.exists(file) shouldBe true
+
+      scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
+      testApp.service.asset.getByChecksum(content) should not be empty
+      Files.exists(file) shouldBe false
+    }
   }
 
   test("An unsupported file is final until it changes or an Admin retries the failed files") {
@@ -2468,8 +2515,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder that deletes imported files, on a directory with one image in a subdirectory, in a Library whose broken file
-     * store fails every import.
+     * A Watch folder that deletes imported files, on a directory with one image in a subdirectory, in a database that refuses the
+     * asset of every import.
      *
      * Assertions:
      *
@@ -2478,10 +2525,10 @@ import altitude.core.util.Sha256
     val dir = directory()
     val file = image(dir, "2026/a.png")
     val watchFolder = watch(dir, deletesImported = true)
-    breakFileStore(testContext.repository)
+    val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
 
     try for (_ <- 1 to 4) scanAndSettle(watchFolder)
-    finally restoreFileStore(testContext.repository)
+    finally allow()
 
     memory(watchFolder) shouldBe Map("2026/a.png" -> (WatchFileState.Parked, 3))
     recorded(watchFolder).map(_._2) shouldBe List.fill(3)(ImportOutcome.Failed)

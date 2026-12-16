@@ -51,7 +51,8 @@ messages that say what came of an action. Read it before adding or changing any 
    class `error` and its reason in a `div.error` under it. Keep that class: with the dialog closed by then, the script
    reads the reasons out of those elements for the snackbar. With several fields, the autofocus selector of that answer
    names the first refused one, as Add folder's and the Watch folder form's do. A confirmation with no field says it
-   under its button, which keeps the focus and names it by `aria-describedby`, as Restore's does.
+   under its button, which keeps the focus and names it by `aria-describedby`, as Restore's does. A refusal said in a
+   notice, as of Purge now, has `data-app-refusal` on it, by which the script finds it too.
 7. **Announce the success.** An empty 200 closes the dialog and dispatches the event the root declares. A new event
    joins `Const.events`, and the template names its string. Its listener in `js/listeners/` updates the page and shows
    any message. What only the server knows goes through `BaseController.dialogSuccessResponse`, merged over the declared

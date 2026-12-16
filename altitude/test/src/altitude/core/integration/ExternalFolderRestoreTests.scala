@@ -129,13 +129,18 @@ import altitude.core.util.Sha256
      *
      * External folders with six images each, deleted by the test's Admin, as they were: available; paused by an Admin; led to a
      * directory with another image alone, where the scans hold what is missing as the path is not proven; and owned by another
-     * Admin, who is demoted once it was deleted, which pauses it for them.
+     * Admin, who is demoted once it was deleted, which pauses it for them, where it runs, and where an Admin had paused it.
      *
      * Assertions:
      *
      * Each comes back as it was, owned by whom it was and as paused, held and unproven, and a scan starts unless it is paused, as
      * its confirmation said before. The one paused for its owner is not paused any more, and is the restoring Admin's, as a
      * resume would have it. A path that was proven is still proven.
+     *
+     * Edge cases:
+     *
+     * The one that an Admin had paused before its owner was demoted is the restoring Admin's too, and stays paused: the demotion
+     * took nothing of that pause.
      */
     // How it is: paused, why, on hold, its path unproven, its owner's ID, and when it was last scanned
     def stateOf(archive: ExternalFolder): (Boolean, Option[String], Boolean, Boolean, String, Option[LocalDateTime]) = {
@@ -143,7 +148,7 @@ import altitude.core.util.Sha256
       (row.isPaused, row.statusReason, row.heldUpTo.isDefined, row.isPathUnproven, row.accountId, row.lastScanAt)
     }
 
-    val owner = testContext.persistAdmin()
+    val (owner, another) = (testContext.persistAdmin(), testContext.persistAdmin())
     val cases = List[(String, Option[User], ExternalFolder => Unit)](
       ("available", None, _ => ()),
       ("paused by an Admin", None, archive => externalFolders.pause(archive.persistedId)),
@@ -157,7 +162,8 @@ import altitude.core.util.Sha256
           scanTwice(archive)
           statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         }),
-      ("paused for its owner", Some(owner), _ => ())
+      ("paused for its owner", Some(owner), _ => ()),
+      ("paused by an Admin, then its owner demoted", Some(another), archive => externalFolders.pause(archive.persistedId))
     )
     for (((state, ownedBy, makeSo), n) <- cases.zipWithIndex) withClue(s"$state: ") {
       val archive = ownedBy match {
@@ -167,16 +173,17 @@ import altitude.core.util.Sha256
       makeSo(archive)
       val before = stateOf(archive)
       externalFolders.remove(archive.persistedId) shouldBe 6
-      if (ownedBy.isDefined) {
-        demote(admin, owner)
-        stateOf(archive)._1 shouldBe true
+      ownedBy.foreach {
+        other =>
+          demote(admin, other)
+          stateOf(archive)._1 shouldBe true
       }
 
       val comesBackPaused = externalFolders.toRestore(archive.persistedId).isPaused
       restored(archive).restored should have size 6
       val (isPaused, reason, isHeld, isUnproven, accountId, lastScanAt) = stateOf(archive)
       comesBackPaused shouldBe isPaused
-      if (ownedBy.isDefined) (isPaused, reason, accountId) shouldBe (false, None, admin.persistedId)
+      if (ownedBy.isDefined) (isPaused, reason, accountId) shouldBe (before._1, None, admin.persistedId)
       else (isPaused, reason, isHeld, isUnproven, accountId) shouldBe (before._1, before._2, before._3, before._4, before._5)
       withClue("Whether a scan started: ")(lastScanAt != before._6 shouldBe !isPaused)
     }

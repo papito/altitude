@@ -21,10 +21,12 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.Face
 import altitude.core.models.KeptFile
 import altitude.core.models.Person
 import altitude.core.models.RemovalHold
@@ -315,6 +317,81 @@ import altitude.core.util.Util
         (stored.coverFaceId, moved) shouldBe (otherFace.id, Set((person.persistedId, cover.persistedId, otherFace.id)))
         lines.filter(_.level == Level.ERROR) shouldBe empty
       }
+    }
+  }
+
+  test("A removal gives each Person whose cover goes their best Face left, or none, and a live asset keeps its covers") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with five assets. Three people have their cover on the first. One has Faces on the second, third and
+     * fourth too, the best of them on the second and the next best on the fourth; one has a Face on the third; one has no other.
+     * The first two assets are removed at once. Then the covers are asked to move off two assets that are live, as they are where
+     * a Restore commits between a removal and the move of its covers.
+     *
+     * Assertions:
+     *
+     * Each Person has their best Face on an asset that stays for cover, or none, and each move is kept. The live assets keep the
+     * covers on their Faces, and no move is kept of them.
+     */
+    val archive = withImages(directory(), numbered(1 to 5))
+    val List(one, two, three, four) = numbered(1 to 4).map(assetAt(archive, _)).toList: @unchecked
+    val List(many, single, alone) = List.fill(3)(people.addPerson(Person())): @unchecked
+    var faces = 0
+    def faceOf(person: Person, asset: Asset, score: Double): Face = {
+      faces += 1
+      testContext.addTestFace(person, asset, TestContext.unitVector(faces), detectionScore = score, x1 = faces)
+    }
+    val covers = List(many, single, alone).map(person => person -> faceOf(person, one, 0.99))
+    faceOf(many, two, 0.98)
+    faceOf(many, three, 0.7)
+    val best = faceOf(many, four, 0.8)
+    val only = faceOf(single, three, 0.7)
+    for ((person, cover) <- covers) people.setFaceAsCover(person.persistedId, cover.persistedId)
+    def coverOf(person: Person): Option[String] = people.getById(person.persistedId).coverFaceId
+
+    library.removeExternalAssets(archive.persistedId)(Set(one, two).map(_.persistedId))(_ => ()) shouldBe 2
+
+    List(many, single, alone).map(coverOf) shouldBe List(best.id, only.id, None)
+    val moved = covers
+      .zip(List(best.id, only.id, None))
+      .map { case ((person, cover), next) => (person.persistedId, cover.persistedId, next) }
+      .toSet
+    coversMovedOf(many, single, alone) shouldBe moved
+
+    people.moveCoversOffRecoverable(Set(three, four).map(_.persistedId))
+    (coverOf(many), coverOf(single)) shouldBe (best.id, only.id)
+    coversMovedOf(many, single, alone) shouldBe moved
+  }
+
+  test("A removal waits for the delete of an album or a Location of its assets, and then keeps the memberships left") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an External folder with three assets, one of which is in two albums and at two Locations. One of the albums,
+     * or of the Locations, is deleted, and the removal of the asset waits for the delete to commit.
+     *
+     * Assertions:
+     *
+     * The removal goes through, and keeps the memberships of the albums and the Locations that are left.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    for (kind <- List("album", "Location")) withClue(s"$kind: ") {
+      val archive = withImages(directory(), numbered(1 to 3))
+      val id = assetAt(archive, "1.png").persistedId
+      val albums = List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${BaseDao.genId}", Set(id))._1.persistedId)
+      val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${BaseDao.genId}", 1, 2).persistedId)
+      locations.foreach(testApp.service.location.addAssets(_, Set(id)))
+      val gone = if (kind == "album") albums.head else locations.head
+
+      def delete(): Unit =
+        if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+      contend(delete(), library.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
+
+      val kept = keptOf(id)
+      (kept.isRecoverable, kept.memberships) shouldBe (true, (albums ++ locations).toSet - gone)
     }
   }
 

@@ -183,15 +183,17 @@ import altitude.core.util.Sha256
      *
      * For a removal of assets, as where an Admin removes all that a Removal hold holds, and for the deletion of an External
      * folder: two External folders, one with two assets and one with six. The assets of each are in an album and at a Location,
-     * and have a Face each of one Person, whose cover is on one of them. All the assets of each are removed at once, or each
-     * External folder is deleted, and the statements of each are counted (`StatementCall`).
+     * and have a Face each of one Person, whose cover is on one of them, and each a Face of a Person of its own, whose cover that
+     * is. All the assets of each are removed at once, or each External folder is deleted, and the statements of each are counted
+     * (`StatementCall`).
      *
      * Assertions:
      *
-     * Both run as many statements, the move of the cover after the removal included, and the entry of the External folder history
-     * that records it, with the file of each asset, so they grow with neither the assets nor what is made of them. One statement
-     * writes the rows of the assets, and puts them in the Trash and marks them for purging and recoverable. They are out of the
-     * Library and the stats, each kept with where its file was and its album and Location.
+     * Both run as many statements, the move of every cover after the removal included, and the entry of the External folder
+     * history that records it, with the file of each asset, so they grow with neither the assets, the people nor what is made of
+     * them. One statement writes the rows of the assets, and puts them in the Trash and marks them for purging and recoverable.
+     * They are out of the Library and the stats, each kept with where its file was and its album and Location, and each Person of
+     * one asset alone has no cover.
      */
     val removals = List[(String, (ExternalFolder, Set[String]) => Int)](
       "a removal" -> (
@@ -205,6 +207,7 @@ import altitude.core.util.Sha256
       "a deletion" -> ((archive, _) => externalFolders.remove(archive.persistedId))
     )
     for ((name, remove) <- removals) withClue(s"$name: ") {
+      val alone = scala.collection.mutable.Set[String]()
       def removable(count: Int): (ExternalFolder, Set[String]) = {
         val archive = withImages(directory(), numbered(1 to count), size = 20 * count)
         val ids = originalsOf(archive).keySet
@@ -212,8 +215,12 @@ import altitude.core.util.Sha256
         val place = testApp.service.location.addLocation(s"Place of $count, $name", 1, 2)
         testApp.service.location.addAssets(place.persistedId, ids)
         val person = testApp.service.person.addPerson(Person())
-        for ((id, n) <- ids.toList.sorted.zipWithIndex)
+        for ((id, n) <- ids.toList.sorted.zipWithIndex) {
           testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
+          val own = testApp.service.person.addPerson(Person())
+          testContext.addTestFace(own, assets.getById(id), TestContext.unitVector(20 + n), x1 = 50)
+          alone += own.persistedId
+        }
         (archive, ids)
       }
       // How many statements it runs, and how many of them write rows of assets
@@ -236,6 +243,8 @@ import altitude.core.util.Sha256
         val kept = keptOf(id)
         (kept.isRecoverable, kept.place.isDefined, kept.memberships.size) shouldBe (true, true, 2)
       }
+      alone should have size 8
+      for (id <- alone) testApp.service.person.getById(id).coverFaceId shouldBe None
     }
   }
 

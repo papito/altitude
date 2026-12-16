@@ -141,7 +141,8 @@ second mount, as the server sees no more in common there.
 - Write a state only over the size and modified time that it is about (`ScannedFileDao.asIs`), or the outcome of one
   content lands on another.
 - A failure that says nothing of the file leaves the memory as it was: a scan that is `Blocked`, a stop, a queue that
-  refuses, a destination in the Trash. The file is read again, and is a duplicate where it had been imported.
+  refuses, a destination in the Trash, and the app's own store, staging or database failing, as on a full disk
+  (`PipelineUtils.isStoreFailing`). The file is read again, and is a duplicate where it had been imported.
 
 ## Shared by every scanned directory
 
@@ -217,7 +218,8 @@ The owner owns the assets that the scans import, so a directory whose owner is n
 
 - `OwnerRules` has all of it. A write that makes the acting Admin the owner, or may (an add, an edit, a resume), calls
   `lockEditor` after its turns and before it touches the row (**Lock order**, `docs/concurrency.md`).
-- A demotion or a deactivation pauses the account's directories in every Library, and a delete passes them to the Admin who
+- A demotion or a deactivation pauses the account's directories in every Library, but for those that an Admin has paused,
+  which stay so with no reason, and a delete passes them to the Admin who
   deletes it (**Account management**, `docs/requests-and-access.md`). `UserService` names each kind there
   (`pauseScannedFor`, `delete`), so a new kind joins both.
 - A resume takes over from such an owner, decided on the row as locked: an edit that was committed meanwhile made its

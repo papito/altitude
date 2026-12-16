@@ -212,7 +212,8 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 ### Covers and people with no Face
 
 A cover is one of the Person's own Faces, and none is picked on an asset marked for purging. When it goes, they take the
-best of the rest (`FaceDao.getBestCoverCandidate`), or none.
+best of the rest (`FaceDao.getBestCoverCandidate`; `PersonDao.coverMoves` where assets go, for all of their people at
+once), or none.
 
 - A Recoverable asset's Faces hold no cover. The covers move off them once its removal has committed, in a transaction
   of their own, each move kept, and come back once its return or Restore has committed, where the Person still has the

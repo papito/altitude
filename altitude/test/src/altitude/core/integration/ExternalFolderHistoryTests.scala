@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.sql.SQLException
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.tagobjects.Slow
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -573,8 +574,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The account write records the pause of each of the three, in its own Library, by the Admin who demoted the owner, for the
-     * owner as demoted, in one statement. The other Admin's has no entry.
+     * The account write records the pause of the first two, each in its own Library, by the Admin who demoted the owner, for the
+     * owner as demoted, in one statement. The one that an Admin has paused has no entry more, as it stays paused by them, and the
+     * other Admin's has none.
      */
     val secondLibrary = addLibrary()
     switchContextRepo(testContext.repository)
@@ -592,7 +594,7 @@ import altitude.core.util.Util
     statements should have size 1
     val demoted = Said(Kind.Paused, admin.id, why(ExternalHistoryCause.OwnerDemoted(AccountSnapshot.of(owner))))
     (saidOf(first), asAdmin(secondLibrary)(saidOf(second)), saidOf(paused)) shouldBe
-      (List(demoted), List(demoted), before :+ demoted)
+      (List(demoted), List(demoted), before)
     saidOf(others) shouldBe Nil
   }
 
@@ -659,6 +661,32 @@ import altitude.core.util.Util
       writer.isMade(archive) shouldBe true
       entriesOf(archive) should have size 1
     }
+  }
+
+  test("An entry of more files than one statement takes is stored whole, in a few statements", Slow) {
+
+    /**
+     * Setup:
+     *
+     * An entry of 50,001 files, one more than a statement is given: PostgreSQL takes no more than 256 MB of JSON in one value,
+     * which the files of an External folder of a million would be over.
+     *
+     * Assertions:
+     *
+     * The files are written by two statements, and every one of them is stored.
+     */
+    val entry = entryOf(ExternalHistoryKind.PurgedNow)
+    val files = (1 to 50_001).map(n => ExternalHistoryFile(Some(BaseDao.genId), entry.persistedId, f"photo-$n%06d.png"))
+
+    val statements = testApp.txManager.withTransaction {
+      history.add(entry)
+      StatementCall.during(history.addFiles(files)).count(_.isRun)
+    }
+
+    statements shouldBe 2
+    testApp.txManager.asReadOnly {
+      query("SELECT COUNT(*) AS n FROM external_history_file WHERE entry_id = ?", entry.persistedId).head("n").toString
+    } shouldBe "50001"
   }
 
   test("The prune deletes the entries older than the Setting with their files, in every Library, in one statement for each") {

@@ -92,8 +92,10 @@ deletion of the External folder. The limit and the hold's rules come before it, 
   deleted, and writes the entry of the history. It queues nothing. Its Scaladoc has what 100,000 assets cost.
 - **The covers move off in a transaction of their own once it has committed**
   (`PersonService.moveCoversOffRecoverable`), each move kept in `recoverable_cover`: the removal writes those people's
-  counts, and a second write of their rows would break **A transaction writes a row once** (`docs/concurrency.md`). A
-  failure is logged at ERROR and the removal stands; the daily job moves off what a failure or a crash left
+  counts, and a second write of their rows would break **A transaction writes a row once** (`docs/concurrency.md`). One
+  statement finds every Person's next cover and one batch writes them (`PersonDao.coverMoves`), as a removal may take
+  those of thousands of people. An asset that a Restore brought back in between is none to move covers off. A failure is
+  logged at ERROR and the removal stands; the daily job moves off what a failure or a crash left
   (`PersonDao.coveredRecoverable`).
 - An Edit render left pending ends `Waiting`, and the return queues it again (`EditRenderService.enqueueUnrendered`).
 
@@ -221,7 +223,9 @@ be purged waits alone.
   folder under its name (`FolderService.restoreExternal`); one statement for each table however many. Those that scans
   removed before stay Recoverable assets.
 - Its Removal hold, an Admin's pause and an unproven path, as they were. A pause for an owner who can own it no longer
-  ends, and the Admin owns it, as after a resume. A scan starts once it has committed, unless it is paused.
+  ends, and the Admin owns it, as after a resume. An Admin's pause has no status reason, which is how the two are told
+  apart, so a demotion or a deactivation of the owner writes none over it. A scan starts once the Restore has committed,
+  unless the External folder is paused.
 - Its memory is as old as the deletion, so the first walk counts anew for every file that is gone (`countAnew`;
   **What counts as gone**, `docs/external-folders.md`). The path is not marked unproven: after weeks some files are
   surely gone, so it would never prove itself.
@@ -261,9 +265,10 @@ daily job. They go with the Library.
   of a file is read as it is shown, from its asset as it is now (`AssetDao.standingOf`) and the entries after its own
   that name it; the counts of an entry's files are counted as it is read.
 - **Written in the transaction of its change**, after all that the change locks, so a change that rolls back records
-  nothing, and one whose record fails is not made. An entry and its files are one statement each, however many. The one
-  entry written in parts is a scan's returns: the first file that may be a Recoverable asset's opens it, and each after
-  that is added in its own transaction.
+  nothing, and one whose record fails is not made. An entry is one statement, and so are 50,000 of its files: all in one
+  would be more JSON than PostgreSQL takes in a value, from about a million on. The one entry written in parts is a
+  scan's returns: the first file that may be a Recoverable asset's opens it, and each after that is added in its own
+  transaction.
 - **Its writers** are named by `ExternalHistoryKind`, one case each. The pause of a demoted or deactivated owner's
   External folders is recorded in the account write, by one statement across Libraries (`ExternalHistory.pausedFor`).
 - **A reason is the case name of the enum that decided it**, with its fields as parameters (`ExternalHistoryReason.of`):

@@ -84,6 +84,7 @@ const { createSelectedAssetsStore } = await import(
     `${js}search-results/selection.js`
 )
 const { createSearchParamsStore } = await import(`${js}stores/search-params.js`)
+const { NONE } = await import(`${js}search-results/todo-refresh.js`)
 const { registerExternalFolderListeners } = await import(
     `${js}listeners/external-folders.js`
 )
@@ -94,7 +95,7 @@ Alpine.store(Const.state.searchParams, createSearchParamsStore())
 Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
 registerExternalFolderListeners({
     context,
-    assetActions: { refreshCounts: () => done.push("counts") },
+    assetActions: { refreshCounts: (asked) => done.push(asked) },
 })
 
 const external = (id, ...children) => ({
@@ -173,21 +174,33 @@ test("Where assets left, the search on show runs again in the folder it is of, w
         ]),
         [["archive", "2019-01-01"]],
     )
-    assert.deepEqual(done, ["counts"])
+    assert.deepEqual(done, [{ assetIds: NONE }])
 })
 
-test("Where assets came back, the search on show runs again with every count, and the Selection stays", async () => {
+test("Where assets came back, the search on show runs again with every count", async () => {
     await view("trips", external("archive"), own)
-    const selection = Alpine.store(Const.state.selectedAssets)
-    selection.select("picked")
     await change({ message: "Archive restored", assetsCame: true })
     assert.deepEqual(
         searches.map((params) => params.get("folderId")),
         ["trips"],
     )
-    assert.deepEqual(done, ["counts"])
+    assert.deepEqual(done, [{ assetIds: NONE }])
+})
+
+test("Where assets came back while some are selected, the results stay with the Selection, and the counts are read", async () => {
+    await view("trips", external("archive"), own)
+    const selection = Alpine.store(Const.state.selectedAssets)
+    selection.select("picked")
+    await change({ message: "Archive restored", assetsCame: true })
+    // New results would clear it as they land, so none are asked for
+    assert.deepEqual(searches, [])
+    assert.deepEqual(done, [undefined])
     assert.deepEqual(selection.toArray(), ["picked"])
-    selection.reset()
+
+    // Where assets left, or the folder on show went, it is let go
+    await change({ message: "Archive deleted", assetsLeft: true })
+    assert.equal(searches.length, 1)
+    assert.deepEqual(selection.toArray(), [])
 })
 
 test("A viewed folder that went with the change is dropped from the search, which goes on with its other filters", async () => {

@@ -9,6 +9,8 @@ import { standInForBrowser, StandInElement } from "./stand-ins.mjs"
 
 standInForBrowser()
 const js = "../../altitude/static/js/"
+const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
+const { Const } = await import(`${js}constants.js`)
 const {
     isDialogOperationRequest,
     registerDialogKind,
@@ -180,4 +182,36 @@ test("With the dialog closed by then it is announced too, and what it had to say
             isSwapped: false,
         },
     )
+})
+
+test("With the dialog closed by then a refusal is told in its own words, whether of a field or in a notice", () => {
+    const warned = []
+    Alpine.store(Const.state.snackbar, {
+        add: (type, message) => warned.push([type, message]),
+    })
+    // The elements of the answer, by the selector that finds each
+    const answer = {
+        "div.error": [{ textContent: " The path is taken " }],
+        "[data-app-refusal]": [{ textContent: "The files changed" }],
+    }
+    globalThis.DOMParser = class {
+        parseFromString() {
+            return {
+                querySelectorAll: (selector) =>
+                    selector.split(", ").flatMap((one) => answer[one] ?? []),
+            }
+        }
+    }
+    try {
+        const { told, isSwapped } = settle({
+            retarget: "this",
+            isOpenStill: false,
+        })
+        assert.deepEqual([told, isSwapped], [[], false])
+        assert.deepEqual(warned, [
+            ["warning", "The path is taken The files changed"],
+        ])
+    } finally {
+        delete globalThis.DOMParser
+    }
 })

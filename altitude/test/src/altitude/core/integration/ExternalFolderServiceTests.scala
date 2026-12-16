@@ -184,9 +184,10 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * An add and an edit with no path, a relative, missing or too long one, or a file's, are refused with the reason on the
-     * path's field; with a blank name, one over a folder's length or one with a control character, on the name's. Nothing is
-     * added, no folder either, and the External folder keeps its name and path.
+     * An add and an edit with no path, a relative, missing or too long one, one with a control character, as a line break that
+     * would start a line of the log, or a file's, are refused with the reason on the path's field; with a blank name, one over a
+     * folder's length or one with a control character, on the name's. Nothing is added, no folder either, and the External folder
+     * keeps its name and path.
      *
      * Edge cases:
      *
@@ -210,6 +211,7 @@ import altitude.core.util.Util
     refusedAs("Another", dir.resolve("missing").toString, F.PATH -> E.SERVER_PATH_MISSING)
     refusedAs("Another", file.toString, F.PATH -> E.SERVER_PATH_NOT_DIRECTORY)
     refusedAs("Another", tooLong, F.PATH -> E.SERVER_PATH_TOO_LONG.format(max))
+    refusedAs("Another", s"$free\n2026-12-16 WARN Forged", F.PATH -> E.CONTROL_CHARACTERS)
 
     val longest = Api.Constraints.MAX_FOLDER_NAME_LENGTH
     refusedAs("  ", free.toString, F.NAME -> E.VALUE_REQUIRED)
@@ -877,8 +879,7 @@ import altitude.core.util.Util
     ownership(theirs) shouldBe (true, Some(Const.ScannedDirectory.OWNER_DEMOTED), editor.persistedId)
   }
 
-  test(
-    "A deactivated or demoted Admin's External folders pause, a deleted Admin's pass on, and an Admin's pause has no reason") {
+  test("A deactivated or demoted Admin's External folders pause, a deleted Admin's pass on, and an Admin's pause has no reason") {
 
     /**
      * Setup:

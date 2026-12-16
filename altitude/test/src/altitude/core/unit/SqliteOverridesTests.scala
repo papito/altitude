@@ -43,4 +43,23 @@ import altitude.core.dao.sqlite.SqliteOverrides
         }
     }
   }
+
+  test("A time before the year 1 is written so that it sorts before every time there is") {
+
+    /**
+     * Setup:
+     *
+     * The cutoff of a prune two million days before a day of 2026, which is in the 35th century before year 1.
+     *
+     * Assertions:
+     *
+     * Its text sorts before a time of this era and reads back as the same time. Were the year written without its sign, the
+     * cutoff would be the year 3450, and every row older than that.
+     */
+    val formatter = SqliteOverrides.DATETIME_FORMATTER
+    val cutoff = LocalDateTime.of(2026, 12, 16, 0, 0).minusDays(2_000_000)
+
+    cutoff.format(formatter) should be < "0001-01-01 00:00:00"
+    LocalDateTime.parse(cutoff.format(formatter), formatter) shouldBe cutoff
+  }
 }

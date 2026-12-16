@@ -139,8 +139,9 @@ not follow them: new assets come with the next search, and only results with not
 **What follows an action** is one event, `EXTERNAL_FOLDERS_CHANGED_EVENT` (`js/listeners/external-folders.js`). A new
 action announces it with `message`, with `assetsLeft` where assets left the Library, with `assetsCame` where a Restore
 brought assets back, and with `kept` where the message is a warning. The listener reads the tree at once, and where
-assets left or came back it runs the search again, letting go of the Selection only where they left. A folder that went
-too is first taken out of the search, which would fail with it.
+assets left or came back it runs the search again. New results clear the Selection, so where assets only came back and
+some are selected, the results stay as they are and the counts alone are read. A folder that went too is first taken out
+of the search, which would fail with it.
 
 An Admin decides by the dialogs what leaves the Library for good, so they say only what is known:
 
@@ -159,8 +160,8 @@ opens (`#externalHistoryBtn` beside "Add External folder", named "External folde
 [external-recovery.md](../external-recovery.md).
 
 - **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
-  closes the dialog. "Show more" of entries, the files of an entry as it opens, and their later pages are added to what
-  is shown, so an entry that is open stays open.
+  closes the dialog. "Show more" of entries (up to `MAX_ENTRIES`), the files of an entry as it opens, and their later
+  pages are added to what is shown, so an entry that is open stays open.
 - **A confirmation opens in the place of the dialog** (Purge now, `htmx/purge_now_dialog`; Restore,
   `htmx/restore_external_folder_dialog`), with how many entries were shown. Its answer brings the dialog back, read anew
   and one entry longer, with the entry that it was asked from open and focused. A refused Purge now comes back so too,

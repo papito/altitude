@@ -270,6 +270,72 @@ import altitude.core.util.Sha256
     allAssets shouldBe empty
   }
 
+  test("A file that the app's store cannot take is imported once it can, however many scans failed, with no attempt counted") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a directory with one image, in a Library whose store takes no Preview, as on a full disk. A first
+     * scan has found the image.
+     *
+     * Assertions:
+     *
+     * Each of the next four scans, more than park a file, records the image failed in an Import of its own and leaves it as it
+     * was, with no attempt counted. Once the store takes it, the next scan imports it, and no Admin has to ask.
+     */
+    val dir = directory()
+    image(dir, "a.png")
+    val archive = external(dir)
+    scanAndSettle(archive)
+
+    breakFileStore(testContext.repository, Const.DataStore.PREVIEW)
+    try
+      for (n <- 1 to C.MAX_ATTEMPTS + 1) withClue(s"scan $n: ") {
+        scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+        memory(archive) shouldBe Map("a.png" -> (State.Seen, 0))
+      }
+    finally restoreFileStore(testContext.repository, Const.DataStore.PREVIEW)
+    recorded(archive) shouldBe List.fill(C.MAX_ATTEMPTS + 1)(("a.png", ImportOutcome.Failed, Some("Storage error")))
+
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("a.png" -> (State.Indexed, 0))
+  }
+
+  test("A directory that cannot be reached for a moment as a file is read costs the file an attempt, and not its import") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a directory with one image, which a first scan has found. As the next scan reads the image, the
+     * directory is not there, as where a share reconnects, and it is there again right after.
+     *
+     * Assertions:
+     *
+     * The image failed as a file that cannot be read, not as one whose name cannot be, and is to be retried after one attempt.
+     * The next scan imports it.
+     */
+    val dir = directory()
+    image(dir, "a.png")
+    val archive = external(dir)
+    scanAndSettle(archive)
+    val away = dir.resolveSibling(s"${dir.getFileName}-away")
+    val reconnecting = new ExternalFolderService(testApp) {
+      override def describe(externalFolder: ExternalFolder, file: Found): AssetWithData = {
+        Files.move(dir, away)
+        try super.describe(externalFolder, file)
+        finally Files.move(away, dir): Unit
+      }
+    }
+
+    scan(archive, service = reconnecting) shouldBe ScanResult.Scanned(0)
+    settle(archive)
+    memory(archive) shouldBe Map("a.png" -> (State.Retry, 1))
+    recorded(archive) shouldBe List(("a.png", ImportOutcome.Failed, Some(C.UNREADABLE_FILE)))
+
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("a.png" -> (State.Indexed, 0))
+  }
+
   test("A good file that is read wrong for a while is an attempt, not a file that no import takes") {
 
     /**

@@ -962,6 +962,47 @@ import altitude.core.util.BatchOp
     }
   }
 
+  test("An add of a folder whose request names no parent, or is no JSON, is refused and adds nothing") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, and adds that no page sends: with no parent, with one that is no ID, and with a body that is
+     * no JSON.
+     *
+     * Assertions:
+     *
+     * The first two answer the add form saying what is wrong with the parent, and the last is a 400. No row changes.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val before = testContext.rowsOf(repo)
+        val parents = List(
+          ujson.Obj(Api.Field.Folder.NAME -> "New") -> Const.Msg.Err.VALUE_REQUIRED,
+          ujson.Obj(Api.Field.Folder.NAME -> "New", Api.Field.Folder.PARENT_ID -> "../etc") -> Const.Msg.Err.VALUE_NOT_A_UUID
+        )
+        for ((body, message) <- parents) withClue(s"$body: ") {
+          val response = folderRoute(requests.post, host, repoId, "add", body = Some(body))
+          (response.statusCode, response.headers("hx-retarget")) shouldBe (200, Seq("this"))
+          response.text() should include("""id="addFolder"""")
+          response.text() should include(message)
+        }
+
+        val malformed = requests.post(
+          s"$host/htmx/folder/r/$repoId/add",
+          headers = Map("Content-Type" -> "application/json"),
+          data = "{",
+          cookies = testContext.cookies,
+          check = false)
+        (malformed.statusCode, malformed.text()) shouldBe (400, Const.Msg.Err.MALFORMED_JSON)
+        testContext.rowsOf(repo) shouldBe before
+    }
+  }
+
   test("The explorer's routes refuse a write of an External folder's folder as a 409 in its words, and its name in the form") {
 
     /**

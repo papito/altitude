@@ -278,13 +278,14 @@ import altitude.core.models.SettingType
      *
      * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 90, and the screen
      * shows it right after the recovery window. 0, which keeps the history forever, is valid, and so is a whole number of days
-     * from the recovery window up, with no upper bound. A saved value applies at once, with no restart waiting. The help says
-     * that 0 keeps the history forever, that it is never shorter than the recovery window, and that until an entry is pruned it
-     * keeps the names of the files and who acted.
+     * from the recovery window up to 36,500. A saved value applies at once, with no restart waiting. The help says that 0 keeps
+     * the history forever, that it is never shorter than the recovery window, and that until an entry is pruned it keeps the
+     * names of the files and who acted.
      *
      * Edge cases:
      *
-     * A negative number and a fraction of a day are refused, each saying why.
+     * A negative number, a fraction of a day and a day over a hundred years are refused, each saying why: the time that a prune
+     * of millions of days goes by is one that no database stores.
      */
     val name = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
     val definition = Settings.byName(name)
@@ -299,6 +300,7 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "0")) shouldBe empty
     testApp.settings.validate(Map(name -> "30")) shouldBe empty
     testApp.settings.validate(Map(name -> "36500")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36501")) shouldBe Map(name -> "Must be at most 36500")
     testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
     testApp.settings.validate(Map(name -> "90.5")) shouldBe Map(name -> "Must be a whole number")
     definition.help should include("0 keeps the history forever")
@@ -363,12 +365,12 @@ import altitude.core.models.SettingType
      *
      * Assertions:
      *
-     * It is a Live setting of the Operations section on both engines. A whole number of days from 0 up is valid, 0 keeping the
-     * history forever. A saved value applies at once, with no restart waiting.
+     * It is a Live setting of the Operations section on both engines. A whole number of days from 0 to 36,500 is valid, 0 keeping
+     * the history forever. A saved value applies at once, with no restart waiting.
      *
      * Edge cases:
      *
-     * A negative number and a fraction of a day are refused.
+     * A negative number, a fraction of a day and a day over a hundred years are refused.
      */
     val name = Settings.IMPORT_HISTORY_DAYS
     val definition = Settings.byName(name)
@@ -377,7 +379,8 @@ import altitude.core.models.SettingType
     definition.engine shouldBe None
 
     testApp.settings.validate(Map(name -> "0")) shouldBe empty
-    testApp.settings.validate(Map(name -> "3650")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36500")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36501")) shouldBe Map(name -> "Must be at most 36500")
     testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
     testApp.settings.validate(Map(name -> "1.5")) shouldBe Map(name -> "Must be a whole number")
 

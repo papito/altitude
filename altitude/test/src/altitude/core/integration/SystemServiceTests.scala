@@ -15,7 +15,6 @@ import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
-import altitude.core.util.Query
 import altitude.core.util.Util
 
 @DoNotDiscover class SystemServiceTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
@@ -30,12 +29,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The system metadata and the app both report the system initialized, initialization adds exactly one repository and one user
-     * next to the common setup's, and the new admin becomes the request context's account.
+     * to those that the database holds, and the new admin becomes the request context's account.
      */
     RequestContext.clear()
     RequestContext.account.value shouldBe None
 
     val userModel = testContext.makeAdminUser()
+    val (accountsBefore, librariesBefore) = accountsAndLibraries
 
     testApp.service.system.initializeSystem(repositoryName = "My Repository", adminModel = userModel, password = "password3000")
 
@@ -44,12 +44,7 @@ import altitude.core.util.Util
     systemMetadata.isInitialized shouldBe true
     testApp.isInitialized shouldBe true
 
-    val repos = testApp.service.repository.query(new Query())
-    val users = testApp.service.user.query(new Query())
-
-    // One of each comes from the common test setup
-    repos.records.size shouldBe 2
-    users.records.size shouldBe 2
+    accountsAndLibraries shouldBe (accountsBefore + 1, librariesBefore + 1)
 
     val adminUser = RequestContext.account.value
     adminUser.get.email shouldBe userModel.email
