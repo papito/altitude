@@ -275,7 +275,7 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 
 ### Purge now
 
-From an entry of the External folder history, in the External folder's dialog or in History beside "Add External folder": every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
+From an entry of the External folder history, in History, which an External folder's ⋯ menu or the History button in the band of its dialog opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -293,12 +293,12 @@ From an entry of the External folder history, in the External folder's dialog or
 | Button | Several | Purge {n} assets now | |
 | Button | | Cancel | |
 | Refused, in the snackbar | Nothing of it can come back by the time the confirmation is asked for | These assets came back or were purged meanwhile, so there is nothing to purge | |
-| Refused, over the history | It came back or was purged once the confirmation was open | The assets came back or were purged meanwhile, so nothing was purged: the entry below shows what became of each | |
+| Refused, over the history | It came back or was purged once the confirmation was open | The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each | |
 | Refused, over the history | Another asset of the entry can come back now, or one of them no more | The assets changed since they were counted, so nothing was purged: look at them again, then purge them now | |
 
 ### Purge now of a deleted External folder
 
-From the entry of its deletion in History beside "Add External folder", while it can be restored: the External folder with every Recoverable asset it has. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_RESTORED`, `EXTERNAL_FOLDER_PURGED`). `{date}` is when it was deleted, in the viewer's date format.
+From the entry of its deletion in History, opened in another External folder's ⋯ menu, under "All", while it can be restored: the External folder with every Recoverable asset it has. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_RESTORED`, `EXTERNAL_FOLDER_PURGED`). `{date}` is when it was deleted, in the viewer's date format.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -318,7 +318,7 @@ From the entry of its deletion in History beside "Add External folder", while it
 
 ### Restore External folder
 
-From the entry of its deletion in History beside "Add External folder", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
+From the entry of its deletion in History, opened in another External folder's ⋯ menu, under "All", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -467,11 +467,31 @@ Source: `altitude/views/htmx/external_folder_dialog.scala.html`. `{date}` is whe
 
 ### The External folder history
 
-Source: `altitude/views/htmx/external_history.scala.html`.
+History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
-| Body | No entry | No entries. | |
+| Title | | External folder history | |
+| Toggle | The whole Library's history, deleted External folders included | All | |
+| Toggle | The history of the External folder it was opened from | {name} only | |
+| Label | Over the chips | Changes | |
+| Chip | Assets removed as their files were gone, on a Removal hold or not | Removals | |
+| Chip | A Removal hold begun or ended, changed files accepted | Removal holds | |
+| Chip | A path edited, or proved right | Path edits | |
+| Chip | Paused or resumed | Pauses | |
+| Chip | Unavailable or available again | Availability | |
+| Chip | Deleted or restored | Deletions | |
+| Chip | Files that came back, with their assets or without | Returns | |
+| Chip | Purged now, or at the end of a Recovery window | Purges | |
+| Label | Over the date field | Dates | |
+| Placeholder | No range of days | any time | |
+| Body | No entry matches the filters | No entries match. | |
+| Button | More entries follow | Show more | |
+| Said to a screen reader | A filter changed, no entry matches | No entries match | |
+| Said to a screen reader | A filter changed, 1 entry shown | 1 entry | |
+| Said to a screen reader | A filter changed, several shown | {n} entries | |
+| Said to a screen reader | Show more added 1, and more follow | 1 more entry shown | |
+| Said to a screen reader | Show more added several, and more follow | {n} more entries shown | |
 | Who | The end of a Recovery window | by the daily purge | |
 
 ### A Watch folder's card

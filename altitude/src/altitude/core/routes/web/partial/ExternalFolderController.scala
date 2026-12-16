@@ -117,7 +117,7 @@ object ExternalFolderController:
     /** As an External folder opens its History dialog: on its side, of every kind on any day */
     def of(folder: HistoryFolder): HistoryState = HistoryState(folder, ExternalHistoryFilter.all(Some(folder.externalFolderId)))
 
-  /** What came of a Restore, as the Library's history says it once it is done: of the External folder `name`, paused or not */
+  /** What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, paused or not */
   case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
     /** How many assets came back, as the entry of a Restore counts them */
     def assets: String = if outcome.restored.isEmpty then "no assets" else Util.counted(outcome.restored.size, "asset")
@@ -341,9 +341,10 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * A page of the External folder history that the History dialog shows ([[historyStateOf]]), as "Show more" asks for it: the
-   * first page, or the one of the entries older than that of `beforeAt` and `beforeId`, the last of the page before, which are
-   * given together or not at all. Half a cursor, or one at no time, is a 400, as is what [[historyStateOf]] refuses.
+   * A page of the External folder history that the History dialog shows ([[historyStateOf]]): the first page, as a change of its
+   * filters asks for it, or as "Show more" does the one of the entries older than that of `beforeAt` and `beforeId`, the last of
+   * the page before, which are given together or not at all. Half a cursor, or one at no time, is a 400, as is what
+   * [[historyStateOf]] refuses.
    */
   @requireLogin()
   @requireAdmin()
@@ -464,10 +465,10 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The confirmation of a Restore of the deleted External folder, from the entry of its deletion (`entryId`) in the whole
-   * Library's history: how many assets come back with it, whether a scan follows, and until when it can be restored. It carries
-   * the entry and what the History dialog that asks shows ([[historyStateOf]]), which it comes back to. Where it cannot be
-   * restored any more, a 409 that says why, and the dialog stays as it is.
+   * The confirmation of a Restore of the deleted External folder, from the entry of its deletion (`entryId`), which the History
+   * dialog shows in "All": how many assets come back with it, whether a scan follows, and until when it can be restored. It
+   * carries the entry and what the History dialog that asks shows ([[historyStateOf]]), which it comes back to. Where it cannot
+   * be restored any more, a 409 that says why, and the dialog stays as it is.
    */
   @requireLogin()
   @requireAdmin()

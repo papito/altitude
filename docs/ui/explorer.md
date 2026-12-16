@@ -153,28 +153,41 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
   the assets says what of that stays and what is lost. The words are in `MESSAGES.md` too, and change there with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
-**The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's: of one
-External folder in its dialog, and of the whole Library, deleted External folders included, in the dialog that History
-opens (`#externalHistoryBtn` beside "Add External folder", named "External folder history",
-`htmx/external_history_dialog`). What the server keeps and decides is in
-[external-recovery.md](../external-recovery.md).
+**The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's, read in one
+dialog, the History dialog (`htmx/external_history_dialog`). An External folder opens it: History in its ⋯ menu, after
+"External folder…", in the general modal, and History in the band of its dialog, in that dialog's place. Either opens it
+on that External folder's side, of every kind on any day. Its × and Escape, and each confirmation's Cancel, give the
+focus back to that folder's ⋯ trigger (`#folderMenuCtrl-<folderId>`), which outlives what they do: the place in a long
+history is not kept. What the server keeps and decides is in [external-recovery.md](../external-recovery.md).
 
+- **Its filters stand at the top, and the entries scroll under them**, as the Move to folder dialog's tree does. It
+  confirms nothing, so it has no band. The toggle has "All", the whole Library's history, deleted External folders
+  included, and "*name* only", the External folder's by its ID, its entries from before a rename or a path edit
+  included; "All" alone names each entry's External folder as it was then. **Changes** has a chip for each group of
+  kinds, rendered from `ExternalHistoryGroup`, so the client holds no copy of the kinds; all are on at first, and the
+  last one on is disabled, as a read names one kind or more. **Dates** is the date range field (**The date range
+  field**, `docs/ui/search-panel.md`), empty for any day. The top's named fields and the kinds of the chips that are on
+  are the parameters of a read, those of `HistoryState.params`.
+- **Each filter applies on change**, with nothing to press: a side of the toggle as it is pressed, a chip as it turns,
+  the Dates on `date-range-set`. The first page, read by what the top holds, takes the list's place, which closes an
+  open entry and takes away what the dialog opened with; the entries scroll to their top, and how many are shown is said
+  politely, never how many match. A read still out is aborted for the newest. A failed one leaves the list as it was.
 - **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
-  closes the dialog. "Show more" of entries (the next page, from a cursor and of the same filter), the files of an
-  entry as it opens, and their later pages are added to what is shown, so an entry that is open stays open.
+  closes the dialog. "Show more" of entries (the next page, from the cursor that its URL carries, under the list's
+  filter), the files of an entry as it opens, and their later pages are added to what is shown, so an entry that is
+  open stays open.
 - **A confirmation opens in the place of the dialog** (Purge now, `htmx/purge_now_dialog`; Restore,
-  `htmx/restore_external_folder_dialog`), with what the History dialog shows (`HistoryState`: the External folder that
-  opened it, "All" or that folder alone, the kinds and the days), in the parameters that "Show more" sends, which the
-  list carries (`data-app-history-state`) and the confirmation's form has as fields. Its answer is the History dialog as
-  it was, read anew from the newest entry through the one acted on, which is open and focused; the entry that the action
-  wrote is not shown where the filters leave its kind out, and an entry pruned meanwhile brings back the first page. A
+  `htmx/restore_external_folder_dialog`), with what the dialog shows (`HistoryState`: the External folder that opened it
+  and the filter that the shown list was read by), which the list carries (`data-app-history-state`) and the
+  confirmation's form has as fields. Its answer is the History dialog under that filter, read anew from the newest entry
+  through the one acted on, which is open and focused, and "Show more" goes on after it. The entry that the action
+  wrote is not shown where the filter leaves its kind out, and an entry pruned meanwhile brings back the first page. A
   refused Purge now comes back so too, its reason said in that entry (`#externalHistoryRefused`), which the focused
-  control names by `aria-describedby`: at the top of a long history it would be out of sight. Cancel closes, and the
-  focus goes back to the ⋯ trigger of the External folder that opened the dialog: the place in a long history is not
-  kept.
-- **Restore and Purge now of a deleted External folder** are offered in the Library's history alone, on the entry of
-  its deletion, while its Recovery window runs. A Restore's answer says what came back, and which assets stay
-  Recoverable assets with the asset that holds each content; its event has `assetsCame`.
+  control names by `aria-describedby`: at the top of a long history it would be out of sight.
+- **Restore and Purge now of a deleted External folder** are offered on the entry of its deletion, wherever it is shown,
+  while its Recovery window runs. That is in "All": a deleted External folder has no ⋯ menu to open History on its side.
+  A Restore's answer says what came back, and which assets stay Recoverable assets with the asset that holds each
+  content; its event has `assetsCame`.
 - An entry says who acted (an Admin, a scan or the daily purge) and why, each reason in words
   (`includes/external_history_reason`); a code that it does not know is shown as stored.
 

@@ -144,7 +144,7 @@ object Urls:
     val purgeNowDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/purge-now")
     val purgeNow: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/purge-now")
 
-    /** Restore of a deleted External folder, from the Library's history */
+    /** Restore of a deleted External folder, from the entry of its deletion in the History dialog */
     val restoreDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/restore")
     val restore: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/restore")
 

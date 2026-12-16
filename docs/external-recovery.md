@@ -217,7 +217,10 @@ row (`isCleared`), as a Restore, or a Setting raised since, may have come first.
 External asset, by the daily job, by each round of scans and after Purge now of a deleted one. One whose asset cannot
 be purged waits alone.
 
-**A Restore** (`restore`) is an Admin's, within the window. It brings back what was, and no more:
+**A Restore** (`restore`) is an Admin's, within the window, from the entry of the deletion, as is its Purge now. Nothing
+opens the history but a live External folder, so where the Library has none left, nothing reaches that entry until
+an Admin adds another External folder, at any path; the delete dialog of the Library's last one says so. A Restore
+brings back what was, and no more:
 
 - The assets that the deletion took, whole, by `recoverableRemembered`, in their folders, which come back with the top
   folder under its name (`FolderService.restoreExternal`); one statement for each table however many. Those that scans
@@ -275,10 +278,16 @@ daily job. They go with the Library.
   `HoldReason`, `WindowOpen`, `ExternalReturns.Why`, `Losses.Kept`, `ExternalHistoryCause`. Renaming a case leaves the
   stored entries with the old name, which the page shows as stored (`includes/external_history_reason`): give a new
   case its words there.
-- **The reads** go by the page and cost what they show, by the order of an index: the entries 20 at a time, of an
-  External folder or of the whole Library, and an entry's files 50 at a time by path, with no cap, so that one file's
-  Purge now is on some page. The entry of a deletion has the files that the deleted External folder remembers while its
-  window runs.
+- **The reads** go by the page, each from after the last of the page before, with no cap, and cost what they show, by
+  the order of an index: the entries 500 at a time newest first, by `(created_at, id)`, of an External folder by
+  `external_history_02` or of the whole Library by `external_history_01`, and an entry's files 50 at a time by path, so
+  that one file's Purge now is on some page. A filter (`ExternalHistoryFilter`) narrows the entries to kinds, tested on
+  the rows read, so a page of rare kinds reads past the others, and to whole days of the server's time zone, as
+  search's Date Imported (`DateRange.boundsIn`), on the bare `created_at`: each end of it is bound once, by the tighter
+  of the range's day and the cursor or the entry read through, as SQLite seeks by one bound at each end. Purge now and
+  Restore come back with a read through their entry: the entry by its key, then every entry that the filter keeps from
+  the newest down to it, in one statement. The entry of a deletion has the files that the deleted External folder
+  remembers while its window runs.
 - **The prune** (`ExternalHistory.prune`), daily and at a start, deletes entries older than
   `external_folder.history_days`, with their files, one statement for each Library: never one with a file whose asset
   is still a Recoverable asset, nor a deletion while its External folder has one. It keeps account emails and file names

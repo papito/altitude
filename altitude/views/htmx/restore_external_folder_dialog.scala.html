@@ -6,11 +6,11 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.util.Util
 
-@* The confirmation of a Restore of a deleted External folder, from the entry of its deletion (`entryId`) in the Library's history
-   (htmx/external_history_dialog): what comes back with it, as it was when it was deleted (`shown`), whether a scan follows, and
-   until when it can be restored. Its answer brings the History dialog back in its place as it showed the history (`state`), read
-   anew from the newest entry down to that deletion. The form sends the entry and `state`, a field for each of its parameters. A
-   close returns the focus to the ⋯ trigger of the External folder that opened the dialog.
+@* The confirmation of a Restore of a deleted External folder, from the entry of its deletion (`entryId`), which the History dialog
+   shows in "All" (htmx/external_history_dialog): what comes back with it, as it was when it was deleted (`shown`), whether a
+   scan follows, and until when it can be restored. Its answer brings the History dialog back in its place as it showed the
+   history (`state`), read anew from the newest entry down to that deletion. The form sends the entry and `state`, a field for
+   each of its parameters. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog.
 
    A refusal comes back as this form with why (`refused`, each a sentence as the server words it) at the end of its body, right
    over its Restore, which keeps the focus: where another holds the path or the name, the Admin frees it and restores again.
