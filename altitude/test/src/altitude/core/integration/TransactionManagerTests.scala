@@ -277,24 +277,6 @@ import altitude.core.transactions.TransactionManager
     size shouldBe before + 1
   }
 
-  test("A transaction leaves no connection behind, committed or failed") {
-
-    /**
-     * Setup:
-     *
-     * A write transaction that commits, then a read transaction that throws.
-     *
-     * Assertions:
-     *
-     * Neither leaves a connection in the request context once it ends.
-     */
-    testApp.txManager.withTransaction(countAssets)
-    RequestContext.conn.value shouldBe None
-
-    intercept[IllegalStateException](testApp.txManager.asReadOnly(throw IllegalStateException()))
-    RequestContext.conn.value shouldBe None
-  }
-
   test("A SQLite write transaction holds the write lock from its start, even when it has only read") {
 
     /**

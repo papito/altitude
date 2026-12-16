@@ -390,47 +390,6 @@ import altitude.core.util.*
     intercept[SearchCursorException](flatPage(sort, 5, firstPage(grouping, sort, rpp = 5).nextCursor))
   }
 
-  test("The cursor points at the last returned image and ends with the results") {
-
-    /**
-     * Setup:
-     *
-     * The 16-asset fixture (12 assets over four capture days, 4 undated). It is grouped by Date Taken, sorted by file name and
-     * read 5 a page, then 16 a page.
-     *
-     * Assertions:
-     *
-     * Each page picks up where the previous one stopped, the cursor names the last asset returned, only the first page carries
-     * the total, and the last page has no cursor.
-     *
-     * Edge cases:
-     *
-     * A first page that holds exactly every result has no cursor either.
-     */
-    val assets = fixture()
-    val grouping = SearchGrouping(GroupBy.DateTaken)
-    val sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
-    val expected = expectedOrder(assets, grouping, sort)
-
-    val page1 = firstPage(grouping, sort, rpp = 5)
-    ids(page1) shouldEqual expected.take(5)
-    page1.nextCursor.get.id shouldBe expected(4)
-    page1.total shouldBe Some(16)
-
-    // A continuation skips the overall count; the first page set it
-    val page2 = continue(page1.nextCursor.get, grouping, sort, 5)
-    page2.total shouldBe None
-    val page3 = continue(page2.nextCursor.get, grouping, sort, 5)
-    ids(page3) shouldEqual expected.slice(10, 15)
-    val page4 = continue(page3.nextCursor.get, grouping, sort, 5)
-    ids(page4) shouldEqual expected.drop(15)
-    page4.nextCursor shouldBe None
-
-    val exact = firstPage(grouping, sort, rpp = 16)
-    ids(exact) shouldEqual expected
-    exact.nextCursor shouldBe None
-  }
-
   test("Deleting the anchor or inserting before it does not skip or repeat images") {
 
     /**

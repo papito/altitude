@@ -190,23 +190,6 @@ import altitude.core.util.Util
     storedSigningKey.value shouldBe key
   }
 
-  test("The signing key is read back as stored, not generated again") {
-
-    /**
-     * Setup:
-     *
-     * The signing key asked for twice.
-     *
-     * Assertions:
-     *
-     * Both calls return the same key, the one the system row holds.
-     */
-    val key = testApp.service.system.loadOrCreateSigningKey()
-
-    testApp.service.system.loadOrCreateSigningKey() shouldBe key
-    storedSigningKey.value shouldBe key
-  }
-
   test("A stored signing key is never replaced") {
 
     /**

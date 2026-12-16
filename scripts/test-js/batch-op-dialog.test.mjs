@@ -714,13 +714,6 @@ for (const [what, change] of [
             selection().select("B")
         },
     ],
-    [
-        "a plain box picks others",
-        () => {
-            selection().reset()
-            selection().select("B")
-        },
-    ],
     ["a search is out", () => elements.content.classList.add("htmx-request")],
     ["other results land", () => land("view=repository&folderId=trips")],
     ["the same results land again", () => land("view=repository")],

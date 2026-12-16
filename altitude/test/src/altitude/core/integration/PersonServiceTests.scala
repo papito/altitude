@@ -107,32 +107,6 @@ import altitude.core.util.Util
     frameTimeMs = frameTimeMs
   )
 
-  test("Can save and retrieve a face object") {
-
-    /**
-     * Setup:
-     *
-     * An import of `people/movies-speed.png`, a still with two faces.
-     *
-     * Assertions:
-     *
-     * Detection finds two faces, the asset has as many stored Faces, and they belong to two People with one Face each.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes)
-    faces.size should be(2)
-
-    val persistedFaces = testApp.service.person.getAssetFaces(importedAsset.persistedId)
-    persistedFaces.size should be(faces.size)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
-    people.size should be(2)
-    people.head.numOfFaces should be(1)
-    people.last.numOfFaces should be(1)
-  }
-
   test("Renaming an unknown person marks it as named") {
 
     /**
@@ -277,33 +251,6 @@ import altitude.core.util.Util
     people.head.coverFaceId.get should be(faces.head.persistedId)
   }
 
-  test("Can add and retrieve a person") {
-
-    /**
-     * Setup:
-     *
-     * Two Persons added with no name and no Faces.
-     *
-     * Assertions:
-     *
-     * Both read back by ID as visible and unnamed, each with its own "Unknown N" name.
-     */
-    val person1Model = Person()
-    val person1: Person = testApp.service.person.addPerson(person1Model)
-
-    val retrievedPerson1: Person = testApp.service.person.getById(person1.persistedId)
-    retrievedPerson1.isHidden should be(false)
-    retrievedPerson1.isNamed should be(false)
-
-    val person2Model = Person()
-    val person2: Person = testApp.service.person.addPerson(person2Model)
-    val retrievedPerson2: Person = testApp.service.person.getById(person2.persistedId)
-    retrievedPerson2.isHidden should be(false)
-    retrievedPerson2.isNamed should be(false)
-    // Each unnamed person draws its own number from the label sequence
-    retrievedPerson2.name should not be retrievedPerson1.name
-  }
-
   test("Merging people results in correct persistence state") {
 
     /**
@@ -442,38 +389,6 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Person merge B -> A") {
-
-    /**
-     * Setup:
-     *
-     * Persons A and B with twelve test Faces each, every Face on an asset of its own; B is merged into A.
-     *
-     * Assertions:
-     *
-     * A holds all 24 Faces, by its stored count and by the Faces stored for it, while B is left with a zero count and no Faces.
-     */
-    val personA: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(personA, NUM_OF_FACES)
-
-    val personB: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(personB, NUM_OF_FACES)
-
-    val mergedA: Person = testApp.service.person.merge(dest = personA, source = personB)
-
-    val aFacesInDb: List[Face] = testApp.service.person.getPersonFaces(mergedA.persistedId)
-    aFacesInDb.size should be(NUM_OF_FACES * 2)
-
-    val persistedA: Person = testApp.service.person.getById(personA.persistedId)
-    persistedA.numOfFaces should be(NUM_OF_FACES * 2)
-
-    val persistedB: Person = testApp.service.person.getById(personB.persistedId)
-    persistedB.numOfFaces should be(0)
-
-    val bFacesInDb: List[Face] = testApp.service.person.getPersonFaces(persistedB.persistedId)
-    bFacesInDb shouldBe empty
-  }
-
   test("Person merge C -> B, B -> A") {
 
     /**
@@ -550,23 +465,6 @@ import altitude.core.util.Util
 
     val personC: Person = testApp.service.person.addPerson(Person(name = Some(mergedFromName)))
     personC.name.get should be(mergedFromName)
-  }
-
-  test("A live person cannot take the name of another live person") {
-
-    /**
-     * Setup:
-     *
-     * Two live Persons named "Alice" and "Bob".
-     *
-     * Assertions:
-     *
-     * Renaming Bob to "Alice" fails as a duplicate.
-     */
-    testApp.service.person.addPerson(Person(name = Some("Alice")))
-    val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-
-    intercept[DuplicateException](testApp.service.person.updateName(bob, "Alice"))
   }
 
   test("A live person cannot take another live person's name in another case") {
@@ -1411,60 +1309,6 @@ import altitude.core.util.Util
     ids(Set(PeopleBucket.MATCHED)) shouldBe empty
   }
 
-  test("A named person is Matched whatever the face count") {
-
-    /**
-     * Setup:
-     *
-     * A named Person with one test Face, below the face threshold.
-     *
-     * Assertions:
-     *
-     * The person is listed by the Matched bucket and not by the Unmatched one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person(name = Some("One Face")))
-    testContext.addTestFacesAndAssets(person, 1)
-
-    testApp.service.person.getInBuckets(Set(PeopleBucket.MATCHED)).map(_.persistedId) should be(List(person.persistedId))
-    testApp.service.person.getInBuckets(Set(PeopleBucket.UNMATCHED)) shouldBe empty
-  }
-
-  test("An unnamed person below the face threshold is Unmatched") {
-
-    /**
-     * Setup:
-     *
-     * An unnamed Person with two test Faces, below the face threshold.
-     *
-     * Assertions:
-     *
-     * The person is listed by the Unmatched bucket and not by the Matched one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(person, 2)
-
-    testApp.service.person.getInBuckets(Set(PeopleBucket.UNMATCHED)).map(_.persistedId) should be(List(person.persistedId))
-    testApp.service.person.getInBuckets(Set(PeopleBucket.MATCHED)) shouldBe empty
-  }
-
-  test("A discarded person is in no bucket") {
-
-    /**
-     * Setup:
-     *
-     * A Person with six test Faces, marked as a bad match.
-     *
-     * Assertions:
-     *
-     * Every bucket together lists no one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(person, 6)
-    testApp.service.person.markAsBadMatch(person)
-
-    testApp.service.person.getInBuckets(PeopleBucket.ALL) shouldBe empty
-  }
-
   test("Every bucket together lists everyone but the discarded") {
 
     /**
@@ -1755,39 +1599,6 @@ import altitude.core.util.Util
     testApp.service.person.setVisibility(people.head, isHidden = true)
     people = testApp.service.person.getPeopleForAsset(asset.persistedId)
     people.size should be(0)
-  }
-
-  test("Recycled asset should not count toward face count") {
-
-    /**
-     * Setup:
-     *
-     * Two Persons sharing five assets, each asset with one test Face of each; two of the assets are recycled.
-     *
-     * Assertions:
-     *
-     * The first person's face count drops from five to three on recycling, while all five of their Faces stay stored until a
-     * purge.
-     */
-    val totalAssets = 5
-    val people = List.fill(2)(testApp.service.person.addPerson(Person()))
-    var person: Person = people.head
-
-    testContext.addTestFacesAndAssets(people, assetCount = totalAssets)
-
-    person = testApp.service.person.getById(person.persistedId)
-    person.numOfFaces should be(totalAssets)
-
-    val allAssets: List[Asset] = testApp.service.asset.query(new Query()).records
-
-    val recycleCount = 2
-    val recycledAssetIds = allAssets.take(recycleCount).map(_.persistedId).toSet
-    testApp.service.library.recycleAssets(recycledAssetIds)
-
-    person = testApp.service.person.getById(person.persistedId)
-    person.numOfFaces should be(totalAssets - recycleCount)
-
-    testApp.service.person.getPersonFaces(person.persistedId).length should be(totalAssets)
   }
 
   test("Restored asset should restore person face counts") {

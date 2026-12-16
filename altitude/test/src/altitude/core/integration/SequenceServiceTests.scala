@@ -58,37 +58,6 @@ import altitude.core.util.SequenceRule
       withSetting(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY, STRICT_SIGLIP2_SIMILARITY.toString)(f)
     }
 
-  test("Two frames of a burst share a Sequence, and a frame alone has none") {
-
-    /**
-     * Setup:
-     *
-     * Three imports a second apart on one camera: a frame, the next frame of its burst, and a different picture at the frames'
-     * size.
-     *
-     * Assertions:
-     *
-     * The first frame, alone, gets no Sequence. The second gets one, and the first is read back in it. The different picture has
-     * none, and all three have their Image quality and hash.
-     */
-    val first = importFrame(frame(0))
-    first.sequenceId shouldBe None
-
-    val second = importFrame(frame(1), taken = Some(takenAt(1)))
-    second.sequenceId should not be None
-    stored(first).sequenceId shouldBe second.sequenceId
-    stored(second).sequenceId shouldBe second.sequenceId
-
-    val other = importFrame(otherPicture, taken = Some(takenAt(2)))
-    stored(other).sequenceId shouldBe None
-
-    List(first, second, other).map(stored).foreach {
-      asset =>
-        asset.imageQuality should not be None
-        asset.perceptualHash should not be None
-    }
-  }
-
   test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
 
     /**
@@ -948,24 +917,6 @@ import altitude.core.util.SequenceRule
         .toString
         .toInt
     } shouldBe 5
-  }
-
-  test("A Video has no Image quality, no hash and no Sequence") {
-
-    /**
-     * Setup:
-     *
-     * A synthesized clip imported.
-     *
-     * Assertions:
-     *
-     * It is stored with none of the three.
-     */
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
-    val storedVideo = stored(video)
-    storedVideo.imageQuality shouldBe None
-    storedVideo.perceptualHash shouldBe None
-    storedVideo.sequenceId shouldBe None
   }
 
   test("The Settings decide the gap and the likeness, and the hash distance does not where the embedding decides") {

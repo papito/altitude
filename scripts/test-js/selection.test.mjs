@@ -511,16 +511,6 @@ for (const modifier of ["Ctrl", "Cmd"]) {
         assert.deepEqual(selection().excludedIds(), ["B"])
     })
 
-    test(`With picked assets a Shift+${modifier} box picks what is under it, as a Shift box does`, () => {
-        selection().select("A")
-
-        box(["A", "B"], "Shift", modifier)
-
-        assert.equal(selection().isAll, false)
-        assert.deepEqual(selection().toArray(), ["A", "B"])
-        assert.equal(selection().excludedCount, 0)
-    })
-
     test(`A ${modifier} box with no Shift is a plain one: it replaces what is selected`, () => {
         selection().selectAll()
 
@@ -530,6 +520,17 @@ for (const modifier of ["Ctrl", "Cmd"]) {
         assert.deepEqual(selection().toArray(), ["B"])
     })
 }
+
+// With picked assets both modifiers pick (commitBox), so one of them is enough; the loop above maps each to its mode
+test("With picked assets a Shift+Ctrl box picks what is under it, as a Shift box does", () => {
+    selection().select("A")
+
+    box(["A", "B"], "Shift", "Ctrl")
+
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.equal(selection().excludedCount, 0)
+})
 
 test("Excluding several assets does nothing while assets are picked: there is nothing to exclude from", () => {
     selection().select("A")

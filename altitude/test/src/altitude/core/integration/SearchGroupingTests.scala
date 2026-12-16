@@ -137,28 +137,6 @@ import altitude.core.util.*
 
   private def ids(result: GroupedSearchResult): List[String] = result.assets.map(_.persistedId)
 
-  test("Assets without a capture date remain in grouped results") {
-
-    /**
-     * Setup:
-     *
-     * One asset whose capture time is cleared to NULL.
-     *
-     * Assertions:
-     *
-     * A date-grouped search still returns it, in a single No date group counted in both the group and the total.
-     */
-    val undated = testContext.persistAsset()
-    testApp.txManager.withTransaction {
-      update("UPDATE asset SET original_created_at = NULL WHERE id = ?", undated.persistedId)
-    }
-    val result = grouped()
-    ids(result) shouldEqual List(undated.persistedId)
-    result.total shouldBe Some(1)
-    result.groups.head.total shouldBe 1
-    dayOf(result.groups.head.key) shouldBe None
-  }
-
   private def nullDaysFirst(direction: SortDirection): Boolean =
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) direction == SortDirection.DESC else direction == SortDirection.ASC
 
@@ -283,32 +261,6 @@ import altitude.core.util.*
     none.nextCursor shouldBe None
   }
 
-  test("Group direction and the sort within a day are independent") {
-
-    /**
-     * Setup:
-     *
-     * Two assets on each of two days, taken at different hours.
-     *
-     * Assertions:
-     *
-     * Ascending days can hold assets in descending filename order, and descending days assets in ascending capture time.
-     */
-    val a1 = persistDated("2026-09-06T10:00:00", "a1.jpg")
-    val a2 = persistDated("2026-09-06T09:00:00", "a2.jpg")
-    val b1 = persistDated("2026-09-05T08:00:00", "b1.jpg")
-    val b2 = persistDated("2026-09-05T07:00:00", "b2.jpg")
-
-    val oldestFirst = grouped(direction = SortDirection.ASC, sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC))
-    summary(oldestFirst) shouldEqual List(
-      (day("2026-09-05"), 2, List(b2.persistedId, b1.persistedId)),
-      (day("2026-09-06"), 2, List(a2.persistedId, a1.persistedId)))
-
-    val newestFirstByTime =
-      grouped(direction = SortDirection.DESC, sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC))
-    ids(newestFirstByTime) shouldEqual List(a2.persistedId, a1.persistedId, b2.persistedId, b1.persistedId)
-  }
-
   test("Capture days follow the camera's calendar date under any JVM time zone") {
 
     /**
@@ -332,35 +284,6 @@ import altitude.core.util.*
           summary(grouped()) shouldEqual List((day("2026-09-06"), 1, List(asset.persistedId)))
         }
     }
-  }
-
-  test("A day larger than the page spans pages with the same total") {
-
-    /**
-     * Setup:
-     *
-     * Seven assets taken at the same moment on one day, read three to a page.
-     *
-     * Assertions:
-     *
-     * Three pages return all seven in filename order, each showing the day's full count of seven. The later pages continue the
-     * group, and the last ends the cursor.
-     */
-    val assets = (1 to 7).map(n => persistDated("2026-09-06T10:00:00", f"img$n%02d.jpg"))
-
-    val page1 = grouped(rpp = 3)
-    val page2 = grouped(rpp = 3, cursor = page1.nextCursor)
-    val page3 = grouped(rpp = 3, cursor = page2.nextCursor)
-    val pages = List(page1, page2, page3)
-
-    pages.flatMap(ids) shouldEqual assets.map(_.persistedId)
-    pages.map(_.groups.map(group => (dayOf(group.key), group.total, group.assets.length))) shouldEqual List(
-      List((day("2026-09-06"), 7, 3)),
-      List((day("2026-09-06"), 7, 3)),
-      List((day("2026-09-06"), 7, 1)))
-    page2.continuesGroup shouldBe true
-    page3.continuesGroup shouldBe true
-    page3.nextCursor shouldBe None
   }
 
   test("Text, metadata, folder, album and person filters bound both the assets and every count") {

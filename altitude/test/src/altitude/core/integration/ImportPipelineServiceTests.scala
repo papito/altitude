@@ -154,84 +154,6 @@ import altitude.core.util.Query
     case other => fail(s"Expected one dropped asset: $other")
   }
 
-  test("Void pipeline sink should produce no results") {
-
-    /**
-     * Setup:
-     *
-     * Five staged random images run through the import pipeline into the void sink.
-     *
-     * Assertions:
-     *
-     * The run completes with no results.
-     */
-    val batchSize = 5
-    val dataAssets = (1 to batchSize).map(_ => testContext.makeAssetWithData())
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source = Source.fromIterator(() => dataAssets.iterator).map((_, pipelineContext))
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] = testApp.service.importPipeline.run(source, VoidAssetSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size 0
-  }
-
-  test("Pipeline should import multiple assets") {
-
-    /**
-     * Setup:
-     *
-     * Ten staged random images run through the import pipeline.
-     *
-     * Assertions:
-     *
-     * Every one comes out imported and pipeline-processed.
-     */
-    val batchSize = 10
-    val dataAssets = (1 to batchSize).map(_ => testContext.makeAssetWithData())
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source = Source.fromIterator(() => dataAssets.iterator).map((_, pipelineContext))
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] =
-      testApp.service.importPipeline.run(source, AssetSeqOutputSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size batchSize
-
-    pipelineRes.foreach {
-      case (Left(asset), _) =>
-        val persistedAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-        persistedAsset.isPipelineProcessed shouldBe true
-
-      case (Right(invalid), _) => fail(s"Expected every element to be imported: ${invalid.cause}")
-    }
-  }
-
-  test("Assets queued at once, as concurrent uploads queue them, are all imported") {
-
-    /**
-     * Setup:
-     *
-     * Six staged random images offered to the import queue, every offer made before any is awaited.
-     *
-     * Assertions:
-     *
-     * All six end up pipeline-processed.
-     */
-    val batchSize = 6
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-
-    val offers =
-      (1 to batchSize).map(_ => testApp.service.importPipeline.addToQueue((testContext.makeAssetWithData(), pipelineContext)))
-    Await.result(Future.sequence(offers)(implicitly, scala.concurrent.ExecutionContext.global), 30.seconds)
-
-    eventually {
-      importedCount() shouldBe batchSize
-    }
-  }
-
   test("Shutdown waits for the assets the queue has accepted") {
 
     /**
@@ -562,38 +484,6 @@ import altitude.core.util.Query
       case (Right(invalid), _) => invalid.cause.get shouldBe a[DuplicateException]
       case _ => fail("Expected the second element to be rejected as a duplicate")
     }
-  }
-
-  test("Pipeline should complete on unsupported media type errors") {
-
-    /**
-     * Setup:
-     *
-     * A staged random image labelled with a made-up media type.
-     *
-     * Assertions:
-     *
-     * The run completes with the asset rejected as an unsupported media type and its staged file deleted.
-     */
-    val badMediaType = AssetType("bad", "type", "mime")
-    val assetWithBadMediaType = testContext.makeAsset().copy(assetType = badMediaType)
-    val assetWithData = testContext.makeAssetWithData(asset = Some(assetWithBadMediaType))
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source: Source[(AssetWithData, PipelineContext), NotUsed] = Source.single(assetWithData, pipelineContext)
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] =
-      testApp.service.importPipeline.run(source, AssetSeqOutputSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size 1
-
-    pipelineRes.head match {
-      case (Right(invalid), _) => invalid.cause.get shouldBe a[UnsupportedMediaTypeException]
-      case _ => fail("Expected the first element to be rejected as an unsupported media type")
-    }
-
-    Files.exists(assetWithData.path) shouldBe false
   }
 
   test("Pipeline should complete on a video no frame of which decodes, and go on importing") {

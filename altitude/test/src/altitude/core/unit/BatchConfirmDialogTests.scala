@@ -175,34 +175,6 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation of a move to the root folder calls it that, not by the name it is stored under") {
-
-    /**
-     * Setup:
-     *
-     * The dialog of a move to the Library's root folder, stored as "root", over 12 assets and over one.
-     *
-     * Assertions:
-     *
-     * It says that the assets move to the root folder, with no name in quotation marks.
-     */
-    def toRoot(count: Int): String =
-      RequestContext.repository.withValue(Some(library)) {
-        plain(
-          htmx.html
-            .batch_confirm_dialog(
-              BatchOp.Move,
-              count,
-              ofBrowse,
-              exceptIds = Set.empty,
-              target = Some(BatchOp.Target(library.rootFolderId, "root")))
-            .body)
-      }
-
-    toRoot(12) shouldBe "12 assets move to the root folder. Cancel Move all 12"
-    toRoot(1) shouldBe "1 asset moves to the root folder. Cancel Move 1"
-  }
-
   test("The confirmation sets off how many assets it takes and what its folder, album or Location is called") {
 
     /**

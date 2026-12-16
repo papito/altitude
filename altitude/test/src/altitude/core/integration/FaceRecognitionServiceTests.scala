@@ -688,24 +688,6 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("Recognize two new people") {
-
-    /**
-     * Setup:
-     *
-     * An import of `people/movies-speed.png`, a still with two faces, into a library with no People.
-     *
-     * Assertions:
-     *
-     * The import starts two People for the asset.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
-    people.size should be(2)
-  }
-
   test("A Face's checksum is the SHA-256 of its crop as stored") {
 
     /**

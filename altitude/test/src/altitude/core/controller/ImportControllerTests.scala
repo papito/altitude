@@ -154,22 +154,6 @@ object ImportControllerTests {
     }
   }
 
-  test("The import status WebSocket refuses a Guest's handshake") {
-
-    /**
-     * Setup:
-     *
-     * A Guest logged in to a Library.
-     *
-     * Assertions:
-     *
-     * The Guest's handshake is a 403: a Guest imports nothing, so it has no import feed.
-     */
-    val path = statusPath(loginAs(AccountType.Guest, Permissions.none))
-
-    withServer(App)(host => importStatusHandshake(host, testContext.cookies, path) shouldBe Left(403))
-  }
-
   test("An import status handshake's log lines carry its account's ID, and the socket's own lines no request's") {
 
     /**

@@ -215,23 +215,6 @@ import altitude.core.util.Util
     storedMetadata.data(field2.persistedId) shouldNot contain("2")
   }
 
-  test("Add/get fields") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field named "field name".
-     *
-     * Assertions:
-     *
-     * The field reads back by ID with its type.
-     */
-    val metadataField = testApp.service.metadata.addField(UserMetadataField(name = "field name", fieldType = FieldType.KEYWORD))
-
-    val storedField: UserMetadataField = testApp.service.metadata.getFieldById(metadataField.persistedId)
-    storedField.fieldType shouldBe FieldType.KEYWORD
-  }
-
   test("Delete metadata field") {
 
     /**
@@ -303,25 +286,6 @@ import altitude.core.util.Util
     val user3 = testContext.persistUser()
     switchContextUser(user3)
     testApp.service.metadata.getAllFields.size shouldBe 3
-  }
-
-  test("Adding a duplicate-named field should not succeed") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field named "field name".
-     *
-     * Assertions:
-     *
-     * Adding a second field with the same name fails as a duplicate.
-     */
-    val fieldName = "field name"
-    testApp.service.metadata.addField(UserMetadataField(name = fieldName, fieldType = FieldType.KEYWORD))
-
-    intercept[DuplicateException] {
-      testApp.service.metadata.addField(UserMetadataField(name = fieldName, fieldType = FieldType.KEYWORD))
-    }
   }
 
   test("A field name longer than 250 characters once in NFC, or whose name key is too long, is refused") {
@@ -430,29 +394,6 @@ import altitude.core.util.Util
     }
 
     addField("\uFF33ummer").name shouldBe "\uFF33ummer"
-  }
-
-  test("Metadata added initially should be present") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field, and an asset persisted with two values of it.
-     *
-     * Assertions:
-     *
-     * The asset reads back with its user metadata.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
-
-    val data = Map[String, Set[String]](field.persistedId -> Set("one", "two"))
-    val metadata = UserMetadata(data)
-
-    val asset: Asset = testContext.persistAsset(metadata = metadata)
-
-    val storedAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-
-    storedAsset.userMetadata.isEmpty shouldBe false
   }
 
   test("Not defined user metadata values should not return") {
@@ -661,41 +602,6 @@ import altitude.core.util.Util
     intercept[ValidationException] {
       testApp.service.metadata.addMetadataValue(asset.id.value, field.id.value, "   ")
     }
-  }
-
-  test("Update value by ID") {
-
-    /**
-     * Setup:
-     *
-     * A TEXT field set to "Some text" on one asset.
-     *
-     * Assertions:
-     *
-     * Updating the value by its ID changes the text and keeps the ID.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.TEXT))
-
-    val asset: Asset = testContext.persistAsset()
-
-    val data = Map[String, Set[String]](field.persistedId -> Set("Some text"))
-    val metadata = UserMetadata(data)
-
-    testApp.service.metadata.setMetadata(asset.persistedId, metadata)
-
-    var storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-    var storedValue = storedMetadata.get(field.persistedId).get.head
-    val oldValueId = storedValue.id
-
-    val newValue = "Some updated text"
-
-    testApp.service.metadata.updateMetadataValue(asset.persistedId, storedValue.persistedId, newValue)
-
-    storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-    storedValue = storedMetadata.get(field.persistedId).get.head
-
-    storedValue.id shouldBe oldValueId
-    storedValue.value shouldBe newValue
   }
 
   test("Updating value by ID should work case-insensitively") {

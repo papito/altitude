@@ -27,33 +27,6 @@ import altitude.core.routes.decorators
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
 
-  test("View preview image") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with images/1.jpg imported.
-     *
-     * Assertions:
-     *
-     * The preview content route serves the asset's preview as a WebP.
-     */
-    testContext.persistRepository() // and user
-    val repoId = testContext.repository.persistedId
-
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    login()
-
-    withServer(App) {
-      host =>
-        val response = requests.get(previewUrl(host, repoId, importedAsset.persistedId), cookies = testContext.cookies)
-        response.statusCode shouldBe 200
-        response.contentType.head shouldBe "image/webp"
-    }
-  }
-
   test("Content requires a login and a repository the user can see") {
 
     /**

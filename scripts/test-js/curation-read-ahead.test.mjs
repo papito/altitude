@@ -5,7 +5,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { createReadAhead, stopImages } from "../../altitude/static/js/alpine/components/curation-read-ahead.js"
+import { createReadAhead } from "../../altitude/static/js/alpine/components/curation-read-ahead.js"
 
 const LIFETIME_MS = 60_000
 
@@ -159,10 +159,4 @@ test("Forgetting every set stops the loads of the one read ahead", async () => {
     readAhead.forget()
     assert.equal(loads[0].src, "")
     assert.equal(await readAhead.take("a"), null)
-})
-
-test("Stopping images empties their sources", () => {
-    const images = [{ src: "one" }, { src: "two" }]
-    stopImages(images)
-    assert.deepEqual(images, [{ src: "" }, { src: "" }])
 })

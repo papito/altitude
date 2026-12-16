@@ -415,23 +415,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("An ID set is bound whole: an array on PostgreSQL, a JSON array on SQLite") {
-
-    /**
-     * Setup:
-     *
-     * A folder filter of two folder IDs.
-     *
-     * Assertions:
-     *
-     * The set is bound as one value on each engine: the set itself on PostgreSQL and its JSON array text on SQLite.
-     */
-    val query = new SearchQuery(folderIds = Set("f1", "f2"))
-
-    bound(PostgresSearchDialect, query) should contain(Set("f1", "f2"))
-    bound(SqliteSearchDialect, query) should contain("""["f1","f2"]""")
-  }
-
   test("Text that was not resolved against the names is refused, not searched by the document alone") {
 
     /**

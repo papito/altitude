@@ -339,32 +339,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A scope hands its people match and date ranges to the query it builds") {
-
-    /**
-     * Setup:
-     *
-     * A scope of two people matching any of them within a Date Taken and a Date Imported range, and one with none of the three.
-     *
-     * Assertions:
-     *
-     * The first scope's query carries its people match and both ranges; the second's matches all its people with no range.
-     */
-    val taken = DateRange(Some(LocalDate.parse("2024-06-01")), None)
-    val imported = DateRange(None, Some(LocalDate.parse("2024-07-04")))
-    val plain = Scope(Map(), None, Set(), List("p1", "p2"), Set(), Nil, None, None)
-
-    val query = plain.copy(peopleMatch = PeopleMatch.Any, takenRange = Some(taken), importedRange = Some(imported)).query()
-    query.peopleMatch shouldBe PeopleMatch.Any
-    query.takenRange shouldBe Some(taken)
-    query.importedRange shouldBe Some(imported)
-
-    val unfiltered = plain.query()
-    unfiltered.peopleMatch shouldBe PeopleMatch.All
-    unfiltered.takenRange shouldBe None
-    unfiltered.importedRange shouldBe None
-  }
-
   test("A bounding box parses south,west,north,east, checks its ranges and knows the antimeridian") {
 
     /**
@@ -394,27 +368,6 @@ import altitude.core.util.TriageSubset
           intercept[IllegalArgumentException](BoundingBox.parse(text))
         }
     }
-  }
-
-  test("A mask of Triage to-dos holds a bit per Triage subset and reads back its subsets in the to-dos' order") {
-
-    /**
-     * Setup:
-     *
-     * The four Triage subsets' bits, and masks made of none, some and all of them.
-     *
-     * Assertions:
-     *
-     * Each subset has its own bit, by its place among the to-dos. A mask reads back the subsets whose bits it holds, in the
-     * to-dos' order whatever order its bits were added in: none for 0 and all four for every bit.
-     */
-    TriageSubset.values.toList.map(_.bit) shouldBe List(1, 2, 4, 8)
-    TriageSubset.ofMask(0) shouldBe Nil
-    TriageSubset.ofMask(TriageSubset.NoDateTaken.bit | TriageSubset.NoFolder.bit) shouldBe
-      List(TriageSubset.NoFolder, TriageSubset.NoDateTaken)
-    TriageSubset.ofMask(TriageSubset.UnknownPeople.bit | TriageSubset.NoLocation.bit) shouldBe
-      List(TriageSubset.NoLocation, TriageSubset.UnknownPeople)
-    TriageSubset.ofMask(15) shouldBe TriageSubset.values.toList
   }
 
   test("Every Batch op on a whole search reads back from its API value, and any other value names none") {

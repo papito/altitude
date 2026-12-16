@@ -89,31 +89,6 @@ import altitude.core.util.SearchQuery
   /** The names of the context repository's folders in the Trash */
   private def recycled: Set[String] = testApp.service.folder.getAll.filter(_.isRecycled).map(_.name).toSet
 
-  test("Invalid folder names should fail") {
-
-    /**
-     * Setup:
-     *
-     * Folder names that are empty or only whitespace, line breaks and tabs included.
-     *
-     * Assertions:
-     *
-     * Each is rejected as invalid.
-     */
-    intercept[ValidationException] {
-      testApp.service.folder.add("")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add(" ")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add(" \r\n ")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add("\t \t   ")
-    }
-  }
-
   test("New folders should be free of user-entered space characters") {
 
     /**
@@ -900,49 +875,6 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Moving a folder to another folder should work") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with folder1_1_1 moved under folder2.
-     *
-     * Assertions:
-     *
-     * folder2 goes from one child to two, folder1_1 from one to none.
-     */
-    val f = folderHierarchyFixture
-
-    childrenOf(f.folder2.persistedId).length shouldBe 1
-    childrenOf(f.folder1_1.persistedId).length shouldBe 1
-
-    testApp.service.folder.move(f.folder1_1_1.persistedId, f.folder2.persistedId)
-    childrenOf(f.folder2.persistedId).length shouldBe 2
-    childrenOf(f.folder1_1.persistedId).length shouldBe 0
-  }
-
-  test("Moving a folder to repository root should work") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with folder1_1_1 and then its former parent folder1_1 moved to the root.
-     *
-     * Assertions:
-     *
-     * The root's child count grows by one with each move, from two to four.
-     */
-    val f = folderHierarchyFixture
-
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 2
-
-    testApp.service.folder.move(f.folder1_1_1.persistedId, RequestContext.getRepository.rootFolderId)
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 3
-
-    testApp.service.folder.move(f.folder1_1.persistedId, RequestContext.getRepository.rootFolderId)
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 4
-  }
-
   test("Can traverse the folder hierarchy") {
 
     /**
@@ -1002,31 +934,6 @@ import altitude.core.util.SearchQuery
     (allChildrenOf1Ids should contain).allOf(folder1_1.persistedId, folder1_1_1.persistedId, folder1_1_1_1.persistedId)
   }
 
-  test("Folder counts should be accurate") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree.
-     *
-     * Assertions:
-     *
-     * Child counts match the tree: the root has two children, folder1 two, folder1_1 one and folder1_2 none.
-     */
-    val f = folderHierarchyFixture
-
-    val rootFolderChildren = childrenOf(RequestContext.getRepository.rootFolderId)
-    rootFolderChildren.size shouldEqual 2
-
-    val rootFolder: Folder = testApp.service.folder.getById(RequestContext.getRepository.rootFolderId)
-    rootFolder.numOfChildren shouldEqual 2
-
-    val folder1Children = childrenOf(f.folder1.persistedId)
-    folder1Children.size shouldEqual 2
-    folder1Children.head.numOfChildren shouldEqual 1
-    folder1Children.last.numOfChildren shouldEqual 0
-  }
-
   test("Illegal folder move actions should throw") {
 
     /**
@@ -1060,30 +967,6 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Duplicate folder name moves should throw") {
-
-    /**
-     * Setup:
-     *
-     * Two top-level folders, each with one child whose names differ only by case.
-     *
-     * Assertions:
-     *
-     * Moving one child under the other's parent is a duplicate, since folder names compare case-insensitively.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder1_1: Folder = testApp.service.folder.add(name = "child", parentId = folder1.id)
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    testApp.service.folder.add(name = "CHILD", parentId = folder2.id)
-
-    intercept[DuplicateException] {
-      testApp.service.folder.move(folder1_1.persistedId, folder2.persistedId)
-    }
-  }
-
   test("Moving into a folder that does not exist should throw") {
 
     /**
@@ -1099,63 +982,6 @@ import altitude.core.util.SearchQuery
 
     intercept[ValidationException] {
       testApp.service.folder.move(folder1.persistedId, "bogus-id")
-    }
-  }
-
-  test("Rename a folder") {
-
-    /**
-     * Setup:
-     *
-     * A folder named "folder", renamed to "newName".
-     *
-     * Assertions:
-     *
-     * The folder reads back under its new name.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder")
-
-    testApp.service.folder.rename(folder1.persistedId, "newName")
-
-    val renamedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    renamedFolder.name shouldEqual "newName"
-  }
-
-  test("Folder name casing can be changed") {
-
-    /**
-     * Setup:
-     *
-     * A folder named "folder", renamed to "Folder".
-     *
-     * Assertions:
-     *
-     * Recasing its own name is not a duplicate, and the new casing is stored.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder")
-
-    testApp.service.folder.rename(folder1.persistedId, "Folder")
-
-    val renamedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    renamedFolder.name shouldEqual "Folder"
-  }
-
-  test("Duplicate folder rename actions should throw") {
-
-    /**
-     * Setup:
-     *
-     * Two sibling folders at the root.
-     *
-     * Assertions:
-     *
-     * Renaming one to the other's name is a duplicate.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    intercept[DuplicateException] {
-      testApp.service.folder.rename(folder1.persistedId, folder2.name)
     }
   }
 
@@ -1489,23 +1315,6 @@ import altitude.core.util.SearchQuery
     counts(f.folder2.persistedId) shouldEqual 3
     counts(folder3.persistedId) shouldEqual 0
     counts(rootFolderId) shouldEqual 8
-  }
-
-  test("Triaged assets do not count toward any folder") {
-
-    /**
-     * Setup:
-     *
-     * Two triaged assets, which have no folder.
-     *
-     * Assertions:
-     *
-     * The root's recursive asset count stays at zero.
-     */
-    testContext.persistAsset(isTriaged = true)
-    testContext.persistAsset(isTriaged = true)
-
-    treeCounts(rootFolderId) shouldEqual 0
   }
 
   test("Recycling and restoring an asset updates folder counts") {

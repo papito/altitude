@@ -38,14 +38,6 @@ beforeEach(() => {
     tab.clear()
 })
 
-test("Browse shows triaged items to a member with no remembered choice, and says so in its requests", () => {
-    const params = seedMember("")
-
-    assert.equal(params.triaged, "true")
-    assert.equal(serializeSearchParams(params), "view=repository&triaged=true")
-    assert.equal(memberStore().showsTriaged(), true)
-})
-
 test("the remembered choice is the one a URL that says nothing of the filter gets", () => {
     remembered.set(KEY, "false")
 

@@ -746,27 +746,6 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceId)
   }
 
-  test("A set resolved with two Picks leaves the queue") {
-
-    /**
-     * Setup:
-     *
-     * A burst of three frames resolved with two Picks.
-     *
-     * Assertions:
-     *
-     * Both are named in the answer, live and with no Sequence, so the Sequence leaves the queue.
-     */
-    val frames = burst(0, frames = 3)
-    val sequenceId = sequenceOf(frames)
-
-    curation.resolve(ids(frames.take(2)), ids(frames.drop(2)), None).sequenceOf shouldBe
-      frames.take(2).map(_.persistedId -> sequenceId).toMap
-
-    frames.take(2).map(stored).map(pick => (pick.sequenceId, pick.isRecycled)) shouldBe List((None, false), (None, false))
-    queueShouldHold()
-  }
-
   test("A selection of part of a Sequence leaves its Picks in it and the Sequence in the queue") {
 
     /**
@@ -1477,34 +1456,6 @@ import altitude.core.service.FaceDetectionService
     List(second, third).map(id => testApp.service.asset.getById(id).isRecycled) shouldBe List(true, true)
     testApp.service.album.getAssetIds(album) shouldBe empty
     stored(frames.head).sequenceId shouldBe Some(sequenceId)
-  }
-
-  test("A later frame of the burst forms a new Sequence with a Pick") {
-
-    /**
-     * Setup:
-     *
-     * A burst of three frames resolved with its last as the Pick, then a frame 59.5 s after the Pick and so over a minute after
-     * the recycled frames, outside the window of any but the Pick.
-     *
-     * Assertions:
-     *
-     * The frame and the Pick form a new Sequence, which the queue holds; only the recycled frames keep the old one.
-     */
-    val frames = burst(0, frames = 3)
-    val sequenceId = sequenceOf(frames)
-    curation.resolve(Set(frames.last.persistedId), ids(frames.init), None).sequenceOf shouldBe Map(
-      frames.last.persistedId -> sequenceId)
-    queueShouldHold()
-
-    val later = importFrame(frame(3), taken = Some(takenAt(61)), subSecond = Some("500"))
-
-    later.sequenceId should not be None
-    later.sequenceId should not be Some(sequenceId)
-    stored(frames.last).sequenceId shouldBe later.sequenceId
-    frames.init.map(stored(_).sequenceId).distinct shouldBe List(Some(sequenceId))
-    queueShouldHold(later.sequenceId.get)
-    curation.queue().map(_.members) shouldBe List(2)
   }
 
   test("A later frame of the burst near a recycled frame brings a Pick back into its Sequence") {

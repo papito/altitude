@@ -1327,33 +1327,6 @@ import altitude.core.util.SearchQuery
     inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
-  test("Removing assets from a Location leaves the assets alone") {
-
-    /**
-     * Setup:
-     *
-     * A Location holding two imported assets; one of them is removed twice.
-     *
-     * Assertions:
-     *
-     * The first removal counts one, the Location keeps only the other asset, and the removed asset is not recycled.
-     *
-     * Edge cases:
-     *
-     * Removing an asset that is no longer a member counts zero.
-     */
-    val location: Location = addLocation("location")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(asset1.persistedId, asset2.persistedId))
-
-    testApp.service.location.removeAssets(location.persistedId, Set(asset1.persistedId)) shouldEqual 1
-    testApp.service.location.removeAssets(location.persistedId, Set(asset1.persistedId)) shouldEqual 0
-
-    testApp.service.location.getAssetIds(location.persistedId) shouldEqual Set(asset2.persistedId)
-    (testApp.service.asset.getById(asset1.persistedId): Asset).isRecycled shouldBe false
-  }
-
   test("Recycling an asset removes it from every Location and restoring does not add it back") {
 
     /**

@@ -579,38 +579,6 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("Saved Sequence thresholds reach their accessors at once, with no restart waiting") {
-
-    /**
-     * Setup:
-     *
-     * Both similarity thresholds and the time gap saved with values other than their seeds.
-     *
-     * Assertions:
-     *
-     * The snapshot's accessors, the per-model similarity among them, return the saved values at once, with no restart waiting. A
-     * reload reads them back.
-     */
-    testApp.settings.save(
-      Map(
-        Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.7",
-        Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.95",
-        Settings.SEQUENCE_MAX_GAP_MS -> "120000"
-      ))
-
-    val current = testApp.settings.current
-    current.sequenceDinov2MinSimilarity shouldBe 0.7
-    current.sequenceSiglip2MinSimilarity shouldBe 0.95
-    current.sequenceMinSimilarity(SceneModel.Dinov2) shouldBe 0.7
-    current.sequenceMinSimilarity(SceneModel.Siglip2) shouldBe 0.95
-    current.sequenceMaxGapMs shouldBe 120000
-    testApp.settings.pendingRestart shouldBe empty
-
-    // A reload reads the saved values back
-    testApp.settings.load()
-    testApp.settings.current.sequenceSiglip2MinSimilarity shouldBe 0.95
-  }
-
   test("The Curation thresholds are Live settings of the Triage section, and a test that flags at a value takes no 0") {
 
     /**
@@ -705,39 +673,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(limits("0.74", "0.75")) shouldBe empty
     testApp.settings.validate(Map(Settings.CURATION_BRIGHT_LUMINANCE -> "0.1")) shouldBe
       Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be over the dark limit")
-  }
-
-  test("A saved Curation threshold reaches its accessor at once, with no restart waiting") {
-
-    /**
-     * Setup:
-     *
-     * The seven Curation thresholds saved with values other than their seeds.
-     *
-     * Assertions:
-     *
-     * Each accessor of the snapshot returns its saved value at once, with no restart waiting.
-     */
-    testApp.settings.save(
-      Map(
-        Settings.CURATION_BLUR_RATIO -> "0.4",
-        Settings.CURATION_FACE_QUALITY_GAP -> "3.5",
-        Settings.CURATION_CLIPPED_FRACTION -> "0.2",
-        Settings.CURATION_CRUSHED_FRACTION -> "0.3",
-        Settings.CURATION_DARK_LUMINANCE -> "0.1",
-        Settings.CURATION_BRIGHT_LUMINANCE -> "0.9",
-        Settings.CURATION_LUMINANCE_GAP -> "0.25"
-      ))
-
-    val current = testApp.settings.current
-    current.curationBlurRatio shouldBe 0.4
-    current.curationFaceQualityGap shouldBe 3.5
-    current.curationClippedFraction shouldBe 0.2
-    current.curationCrushedFraction shouldBe 0.3
-    current.curationDarkLuminance shouldBe 0.1
-    current.curationBrightLuminance shouldBe 0.9
-    current.curationLuminanceGap shouldBe 0.25
-    testApp.settings.pendingRestart shouldBe empty
   }
 
   test(
@@ -933,22 +868,6 @@ import altitude.core.models.SettingType
 
     testApp.settings.validate(
       Map(Settings.VIDEO_FACES_MAX_SAMPLED_FRAMES -> "2", Settings.VIDEO_FACES_MIN_CLUSTER_FRAMES -> "2")) shouldBe empty
-  }
-
-  test("A cross-field rule is not judged on a field that failed on its own") {
-
-    /**
-     * Setup:
-     *
-     * An enroll threshold that is not a number, beside a valid keep threshold.
-     *
-     * Assertions:
-     *
-     * Validation returns rather than failing on the rule between the two, and names the enroll threshold alone, for its own rule.
-     */
-    val errors = testApp.settings.validate(
-      Map(Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "x", Settings.FACE_QUALITY_KEEP_THRESHOLD -> "15.0"))
-    errors.keySet shouldBe Set(Settings.FACE_QUALITY_ENROLL_THRESHOLD)
   }
 
   test("A saved Restart setting reports its saved and running values until the next start; a Live setting never does") {

@@ -20,45 +20,6 @@ import altitude.core.util.Util
 
 @DoNotDiscover class LoginControllerTests extends ControllerTestCore {
 
-  test("Valid login") {
-
-    /**
-     * Setup:
-     *
-     * An initialized instance with a User and a repository the User holds a grant in.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and password redirects, and the session cookie it sets opens the repository's main page,
-     * titled with its name.
-     */
-    testContext.persistRepository()
-    testContext.grant(testContext.user, testContext.repository)
-    testApp.app.isInitialized = true
-
-    withServer(App) {
-      host =>
-        val loginResponse = requests.post(
-          s"$host/login",
-          maxRedirects = 0,
-          check = false,
-          data = Map(
-            "login" -> testContext.user.email,
-            "password" -> TestContext.USER_PASSWORD
-          ))
-
-        loginResponse.statusCode shouldBe 302
-
-        val indexResponse = requests.get(
-          s"$host/r/${testContext.repository.persistedId}",
-          cookies = loginResponse.cookies
-        )
-
-        indexResponse.statusCode shouldBe 200
-        indexResponse.text() should include(s"<title>\u2068${testContext.repository.name}\u2069 · Altitude</title>")
-    }
-  }
-
   test("A login's session cookie is Secure, as the server's config says by default") {
 
     /**

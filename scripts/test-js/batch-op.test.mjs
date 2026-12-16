@@ -188,20 +188,20 @@ beforeEach(() => {
     show("view=repository")
 })
 
-for (const op of Object.values(batchOps)) {
-    test(`The dialog of ${op} is asked for with the op and the search on show, and nothing that is not set`, () => {
-        show("view=triage&q=harbor+%26+dusk&sort=filename0")
+// requestBatchOpDialog passes the op through as a value, so one op stands for all; each op's own request is checked
+// through its event
+test("The dialog of an op is asked for with the op and the search on show, and nothing that is not set", () => {
+    show("view=triage&q=harbor+%26+dusk&sort=filename0")
 
-        requestBatchOpDialog({ op })
+    requestBatchOpDialog({ op: batchOps.sort })
 
-        assert.deepEqual(dialogAsked(), {
-            op,
-            view: "triage",
-            q: "harbor & dusk",
-            sort: "filename0",
-        })
+    assert.deepEqual(dialogAsked(), {
+        op: batchOps.sort,
+        view: "triage",
+        q: "harbor & dusk",
+        sort: "filename0",
     })
-}
+})
 
 test("The Exclusions go along as one text, and only while there are any", () => {
     selection().selectAll()

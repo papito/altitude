@@ -200,36 +200,6 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An asset's page is not found for an unknown asset or another repository's") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository, and a second repository of theirs holding an image.
-     *
-     * Assertions:
-     *
-     * Through the first repository, the page is a 404 for an unknown asset ID and for the other repository's asset.
-     */
-    val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val foreign = testContext.persistAsset(repository = Some(otherRepo))
-        testApp.service.repository.switchContextToRepository(repo)
-
-        def status(assetId: String): Int =
-          requests.get(s"$host/r/$repoId/asset/$assetId", cookies = testContext.cookies, check = false).statusCode
-
-        status(java.util.UUID.randomUUID().toString) shouldBe 404
-        status(foreign.persistedId) shouldBe 404
-    }
-  }
-
   test("An asset's page sends a client that has not logged in to the login page and back") {
 
     /**

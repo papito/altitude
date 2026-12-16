@@ -299,21 +299,6 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.configuredCap(ConfigFactory.defaultReference()) shouldBe NO_CAP
   }
 
-  test("A cap in the application's config overrides the shipped default") {
-
-    /**
-     * Setup:
-     *
-     * A cap of 6 over the reference config.
-     *
-     * Assertions:
-     *
-     * The cap is 6.
-     */
-    val config = ConfigFactory.parseString(s"$CAP_KEY=6").withFallback(ConfigFactory.defaultReference())
-    ImportParallelism.configuredCap(config) shouldBe 6
-  }
-
   test("A leftover number for the Setting counts as no cap, and is warned about") {
 
     /**

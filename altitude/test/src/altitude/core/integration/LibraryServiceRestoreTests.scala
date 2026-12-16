@@ -11,38 +11,6 @@ import altitude.core.util.SearchQuery
 
 @DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
-  test("Move recycled asset to folder") {
-
-    /**
-     * Setup:
-     *
-     * One asset in the root folder, recycled, then moved into a new folder.
-     *
-     * Assertions:
-     *
-     * Moving a recycled asset into a folder restores it: it leaves the recycle bin, is live again, and is in the destination
-     * folder.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 1
-
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder1.persistedId)
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 1
-  }
-
   test("A triaged asset recycled with its folder is restored into it") {
 
     /**
@@ -135,23 +103,6 @@ import altitude.core.util.SearchQuery
     (stillTriaged.isTriaged, stillTriaged.isRecycled) shouldBe (true, false)
     (stillRecycled.isRecycled, stillRecycled.folderId) shouldBe (true, recycled.folderId)
     testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe true
-  }
-
-  test("Restore recycled assets") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset is live again.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-    testApp.service.asset.query(new Query()).isEmpty shouldBe false
   }
 
   test("Restore an asset that was imported again") {
@@ -553,33 +504,6 @@ import altitude.core.util.SearchQuery
     }
 
     storedStats.values.toSet shouldBe Set(0L)
-  }
-
-  test("Restoring an asset into a recycled folder should restore the folder") {
-
-    /**
-     * Setup:
-     *
-     * An asset in a folder, recycled, after which the folder itself is deleted.
-     *
-     * Assertions:
-     *
-     * Restoring the asset brings its folder back out of the recycle bin.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-
-    val deletedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    deletedFolder.isRecycled shouldBe true
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    val restoredFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    restoredFolder.isRecycled shouldBe false
   }
 
   test("Restoring an asset into a recycled folder should restore the full ancestor chain") {

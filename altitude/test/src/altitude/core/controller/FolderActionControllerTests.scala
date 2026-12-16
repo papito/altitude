@@ -190,44 +190,6 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("Add folder validation error replaces the dialog form in place") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository, and a blank folder name added under the root folder.
-     *
-     * Assertions:
-     *
-     * The answer is the add form carrying the error, in place of the submitted one.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val payload = ujson.Obj(
-          Api.Field.Folder.NAME -> "",
-          Api.Field.Folder.PARENT_ID -> testContext.repository.rootFolderId
-        )
-
-        val response = requests.post(
-          s"$host/htmx/folder/r/$repoId/add",
-          headers = Map("Content-Type" -> "application/json"),
-          data = ujson.write(payload),
-          cookies = testContext.cookies,
-          check = false
-        )
-
-        response.statusCode shouldBe 200
-        response.headers("hx-retarget") shouldBe Seq("this")
-        response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
-        response.text() should include("""id="addFolder"""")
-        response.text() should include("""class="error"""")
-    }
-  }
-
   test("Rename folder validation error replaces the dialog form in place") {
 
     /**

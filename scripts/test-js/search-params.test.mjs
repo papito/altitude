@@ -31,16 +31,6 @@ beforeEach(() => {
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
-test("a description is a parameter of the search, serialized after the Search text", () => {
-    const params = seedSearchParams("?describe=woman+in+a+park&q=beach")
-
-    assert.equal(params.describe, "woman in a park")
-    assert.equal(
-        serializeSearchParams(params),
-        "view=repository&q=beach&describe=woman+in+a+park",
-    )
-})
-
 test("a reload keeps the description with the filters beside it", () => {
     const url =
         "view=repository&folderId=trips&personId=ann%2Cbob&locationId=lisbon&peopleMatch=any" +

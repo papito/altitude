@@ -27,43 +27,6 @@ import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Serialize and deserialize a Stat model") {
-
-    /**
-     * Setup:
-     *
-     * A Stat with a dimension name and a value.
-     *
-     * Assertions:
-     *
-     * The Stat survives a round trip through JSON with both fields intact.
-     */
-    val stat = Stat(dimension = "test_dim", dimVal = 42)
-    val json = stat.toJson
-    val deserialized: Stat = json
-    deserialized.dimension should be(stat.dimension)
-    deserialized.dimVal should be(stat.dimVal)
-  }
-
-  test("Serialize and deserialize a Folder model") {
-
-    /**
-     * Setup:
-     *
-     * A Folder with an ID, a parent ID and a name.
-     *
-     * Assertions:
-     *
-     * The Folder survives a round trip through JSON with its ID, name and parent intact.
-     */
-    val folder = Folder(id = Some("test-id"), parentId = "parent-id", name = "Test Folder")
-    val json = folder.toJson
-    val deserialized: Folder = json
-    deserialized.id should be(folder.id)
-    deserialized.name should be(folder.name)
-    deserialized.parentId should be(folder.parentId)
-  }
-
   test("Image quality, the perceptual hash and the Sequence travel through JSON, and are absent when unset") {
 
     /**

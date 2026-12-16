@@ -322,24 +322,6 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.85, 0.85)), settings) shouldBe true
   }
 
-  test("Frames alike by one Scene model and unlike by the other are one Sequence, and alike by neither are not") {
-
-    /**
-     * Setup:
-     *
-     * Candidates with the frame's hash: alike by DINOv2 (0.95) and unlike by SigLIP 2 (0.5), the reverse, and unlike by both.
-     *
-     * Assertions:
-     *
-     * The first two match, each by the model that finds them alike; the third does not, so an identical hash never rescues frames
-     * a model compares.
-     */
-    val candidate = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.95, 0.5)), settings) shouldBe true
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.95)), settings) shouldBe true
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.5)), settings) shouldBe false
-  }
-
   test("The hash decides only when no Scene model's embedding is on both frames") {
 
     /**

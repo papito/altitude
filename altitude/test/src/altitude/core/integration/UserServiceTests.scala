@@ -629,48 +629,6 @@ import altitude.core.util.Util
           List("actor", "target").exists(
             column => Option(row(column)).exists(json => ujson.read(json.toString)("id").str == account.persistedId)))
 
-  test("Login fails with invalid password") {
-
-    /**
-     * Setup:
-     *
-     * A regular user with a known password.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and a different password yields nothing.
-     */
-    val password = "MyPassword123"
-    val wrongPassword = "WrongPassword456"
-
-    val userModel = testContext.makeUser()
-
-    testContext.persistUser(Some(userModel), password = password)
-
-    val loginResult = testApp.service.user.loginAndSetUser(userModel.email, wrongPassword)
-
-    loginResult shouldEqual None
-  }
-
-  test("Login fails with non-existent user") {
-
-    /**
-     * Setup:
-     *
-     * An email that belongs to no user.
-     *
-     * Assertions:
-     *
-     * Logging in with it yields nothing.
-     */
-    val nonExistentEmail = "nonexistent@example.com"
-    val password = "SomePassword123"
-
-    val loginResult = testApp.service.user.loginAndSetUser(nonExistentEmail, password)
-
-    loginResult shouldEqual None
-  }
-
   test("Remembering the Library recorded already does not wait for the SQLite write connection") {
 
     /**

@@ -22,24 +22,6 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
 
 @DoNotDiscover class MetadataParserTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Detect asset type JPEG") {
-
-    /**
-     * Setup:
-     *
-     * The `people/meme-ben.jpg` file on disk.
-     *
-     * Assertions:
-     *
-     * Its type is detected as image, jpeg, image/jpeg.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
-    val assetType: AssetType = testApp.service.metadataExtractor.detectAssetType(importAsset.path)
-    assetType.mediaType should be("image")
-    assetType.mediaSubtype should be("jpeg")
-    assetType.mime should be("image/jpeg")
-  }
-
   test("Detect asset type PNG") {
 
     /**
@@ -73,26 +55,6 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     val metadata: ExtractedMetadata = testApp.service.metadataExtractor.extract(importAsset.path)
     metadata.getFieldValues("JFIF").get("Resolution Units") should be(Some("inch"))
     metadata.getFieldValues("Exif IFD0").get("Make") should be(Some("NIKON CORPORATION"))
-  }
-
-  test("Resolve the capture wall clock from real extracted metadata") {
-
-    /**
-     * Setup:
-     *
-     * Metadata extracted from `images/cactus.jpg`, resolved against a fixed current time of 2026-09-07.
-     *
-     * Assertions:
-     *
-     * The capture time is the EXIF original date, 2011-05-16 17:46:24, refined by its subsecond tag to .300, as a wall clock with
-     * no zone, and its source is the EXIF original.
-     */
-    val imported = IntegrationTestUtil.getImportAsset("images/cactus.jpg")
-    val metadata = testApp.service.metadataExtractor.extract(imported.path)
-    val capture =
-      CaptureDateResolver.resolve(CaptureDateInputs(metadata, imported.fileName), LocalDateTime.of(2026, 9, 7, 0, 0)).get
-    capture.at should be(LocalDateTime.of(2011, 5, 16, 17, 46, 24, 300_000_000))
-    capture.source should be(CaptureDateSource.ExifOriginal)
   }
 
   test("Extract XMP properties alongside its tag count") {

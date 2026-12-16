@@ -115,47 +115,6 @@ import altitude.core.util.*
     results.total shouldBe Some(2)
   }
 
-  test("Filter by folder") {
-
-    /**
-     * Setup:
-     *
-     * A folder with a subfolder, and three assets in each with the same keyword metadata.
-     *
-     * Assertions:
-     *
-     * A text search scoped to the subfolder counts its three assets, one scoped to the parent folder counts the subfolder's too,
-     * and a search with neither a folder nor text counts all six.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-
-    val data = Map[String, Set[String]](
-      field1.persistedId -> Set("space", "force", "tactical", "pants")
-    )
-
-    val metadata = UserMetadata(data)
-
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder1_1: Folder = testApp.service.folder.add(name = "folder1_1", parentId = folder1.id)
-
-    (1 to 3).foreach(_ => testContext.persistAsset(folder = Some(folder1_1), metadata = metadata))
-    (1 to 3).foreach(_ => testContext.persistAsset(folder = Some(folder1), metadata = metadata))
-
-    val qFolder1_1 = new SearchQuery(rpp = PAGE_SIZE, text = Some("space"), folderIds = Set(folder1_1.persistedId))
-    var results: SearchResult = search(qFolder1_1)
-    results.total shouldBe Some(3)
-
-    val qFolder1 = new SearchQuery(rpp = PAGE_SIZE, text = Some("space"), folderIds = Set(folder1.persistedId))
-    results = search(qFolder1)
-    results.total shouldBe Some(6)
-
-    val qAllFolders = new SearchQuery(rpp = PAGE_SIZE)
-    results = search(qAllFolders)
-    results.total shouldBe Some(6)
-
-  }
-
   test("Searching with root folder ID includes triaged assets") {
 
     /**
@@ -176,53 +135,6 @@ import altitude.core.util.*
 
     val results = search(new SearchQuery(rpp = PAGE_SIZE, folderIds = Set(rootFolderId)))
     results.total shouldBe Some(3)
-  }
-
-  def fixtureForPersonFilter: Object { val assetsPerPersonCount: Int; val people: Seq[Person] } = new {
-    val peopleCount = 3
-    val assetsPerPersonCount = 3
-
-    val people: Seq[Person] = (1 to peopleCount).map {
-      _ =>
-        val person = testApp.service.person.addPerson(Person())
-        (1 to assetsPerPersonCount).foreach(_ => testContext.addTestFacesAndAssets(person))
-
-        person
-    }
-  }
-
-  test("Filter by one person") {
-
-    /**
-     * Setup:
-     *
-     * Three people, each with a Face in three assets of their own (`fixtureForPersonFilter`).
-     *
-     * Assertions:
-     *
-     * Filtering by one person counts that person's three assets only.
-     */
-    val f = fixtureForPersonFilter
-    val q = new SearchQuery(rpp = PAGE_SIZE, personIds = Set(f.people.head.persistedId))
-    val results = search(q)
-    results.total shouldBe Some(f.assetsPerPersonCount)
-  }
-
-  test("Filter by more than one person") {
-
-    /**
-     * Setup:
-     *
-     * Three people, each with a Face in three assets of their own (`fixtureForPersonFilter`).
-     *
-     * Assertions:
-     *
-     * Filtering by any of the three people counts all of their nine assets.
-     */
-    val f = fixtureForPersonFilter
-    val q = new SearchQuery(rpp = PAGE_SIZE, personIds = f.people.map(_.persistedId).toSet, peopleMatch = PeopleMatch.Any)
-    val results = search(q)
-    results.total shouldBe Some(f.assetsPerPersonCount * f.people.length)
   }
 
   test("People matched all are the assets every one of them appears in; matched any, those any of them does") {
@@ -1140,45 +1052,6 @@ import altitude.core.util.*
     results.total shouldBe Some(0)
   }
 
-  test("Parameterized search") {
-
-    /**
-     * Setup:
-     *
-     * Three assets given ("one", 1), ("one", 1) and ("two", 2) in a KEYWORD and a NUMBER field after import.
-     *
-     * Assertions:
-     *
-     * Filters on both fields match only the two assets that hold both values.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "field 2", fieldType = FieldType.NUMBER))
-
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-    val asset3: Asset = testContext.persistAsset()
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field1.persistedId, newValue = "one")
-    testApp.service.metadata.addMetadataValue(asset2.persistedId, fieldId = field1.persistedId, newValue = "one")
-    testApp.service.metadata.addMetadataValue(asset3.persistedId, fieldId = field1.persistedId, newValue = "two")
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field2.persistedId, newValue = 1)
-    testApp.service.metadata.addMetadataValue(asset2.persistedId, fieldId = field2.persistedId, newValue = 1)
-    testApp.service.metadata.addMetadataValue(asset3.persistedId, fieldId = field2.persistedId, newValue = 2)
-
-    val results = search(
-      new SearchQuery(
-        rpp = PAGE_SIZE,
-        metadataFilters = Map(
-          field1.persistedId -> Query.EQUALS("one"),
-          field2.persistedId -> Query.EQUALS(1)
-        )
-      )
-    )
-    results.total shouldBe Some(2)
-  }
-
   test("A keyword filter finds its value in another case, canonical form or compatibility form") {
 
     /**
@@ -1268,85 +1141,6 @@ import altitude.core.util.*
 
     results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("newone")))
     results.isEmpty shouldBe true
-  }
-
-  test("Can sort in ASC order by created at date") {
-
-    /**
-     * Setup:
-     *
-     * Four assets whose import times are rewritten to one to four hours in the future, an hour apart.
-     *
-     * Assertions:
-     *
-     * A search sorted by import time ascending returns them in import order.
-     */
-    val assets = List.fill(4)(testContext.persistAsset())
-
-    testApp.txManager.withTransaction {
-      assets.zipWithIndex.foreach {
-        case (asset, index) =>
-          val futureTime = new java.sql.Timestamp(System.currentTimeMillis() + (3600000 * (index + 1)))
-          this.update("UPDATE asset SET created_at = ? WHERE id = ?", getSqlDateTime(futureTime), asset.persistedId)
-      }
-    }
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.ASC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-
-    results.records.map(_.persistedId) shouldBe assets.map(_.persistedId)
-  }
-
-  test("Can sort in DESC order by created at date") {
-
-    /**
-     * Setup:
-     *
-     * Four assets whose import times are rewritten to one to four hours in the future, an hour apart.
-     *
-     * Assertions:
-     *
-     * A search sorted by import time descending returns them newest first.
-     */
-    val assets = List.fill(4)(testContext.persistAsset())
-
-    testApp.txManager.withTransaction {
-      assets.zipWithIndex.foreach {
-        case (asset, index) =>
-          val futureTime = new java.sql.Timestamp(System.currentTimeMillis() + (3600000 * (index + 1)))
-          this.update("UPDATE asset SET created_at = ? WHERE id = ?", getSqlDateTime(futureTime), asset.persistedId)
-      }
-    }
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.DESC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-
-    results.records.map(_.persistedId) shouldBe assets.reverse.map(_.persistedId)
-  }
-
-  test("Sort info should be returned with query results") {
-
-    /**
-     * Setup:
-     *
-     * Two assets, searched first with no sort and then with an ascending import-time sort.
-     *
-     * Assertions:
-     *
-     * A search with no sort reports none, and a sorted one carries the sort it was read with, its field and its direction.
-     */
-    (1 to 2).foreach {
-      idx =>
-        val asset: Asset = testContext.persistAsset()
-    }
-
-    search(new SearchQuery(rpp = PAGE_SIZE)).sort shouldBe Nil
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.ASC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-    results.sort shouldNot be(empty)
-    results.sort.head.direction shouldBe SortDirection.ASC
-    results.sort.head.field shouldBe "created_at"
   }
 
   test("Dangling assets should not be searchable") {

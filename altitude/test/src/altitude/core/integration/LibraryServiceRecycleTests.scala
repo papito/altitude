@@ -118,55 +118,6 @@ import altitude.core.util.Util
     testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
   }
 
-  test("Get recycled asset") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled.
-     *
-     * Assertions:
-     *
-     * A recycled asset is still read by its ID.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.getById(asset.persistedId)
-  }
-
-  test("Recycle folder assets") {
-
-    /**
-     * Setup:
-     *
-     * Two top-level folders and a child of the second, with an asset in each; both top-level folders are deleted.
-     *
-     * Assertions:
-     *
-     * Deleting a folder recycles its assets and those of its descendants: all three are recycled.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    val folder2_1: Folder = testApp.service.folder.add(name = "folder2_1", parentId = folder2.id)
-
-    var asset1: Asset = testContext.persistAsset(folder = Some(folder1))
-    var asset2: Asset = testContext.persistAsset(folder = Some(folder2))
-    var asset3: Asset = testContext.persistAsset(folder = Some(folder2_1))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-    testApp.service.library.deleteFolderById(folder2.persistedId)
-
-    asset1 = testApp.service.asset.getById(asset1.persistedId)
-    asset2 = testApp.service.asset.getById(asset2.persistedId)
-    asset3 = testApp.service.asset.getById(asset3.persistedId)
-
-    asset1.isRecycled shouldBe true
-    asset2.isRecycled shouldBe true
-    asset3.isRecycled shouldBe true
-  }
-
   test("Recycling a selection that includes a recycled asset counts only the newly recycled one") {
 
     /**

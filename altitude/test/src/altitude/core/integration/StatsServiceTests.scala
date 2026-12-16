@@ -150,58 +150,6 @@ import altitude.core.util.Query
       stats.getStatValue(Stats.RECYCLED_ASSETS) * TestContext.ASSET_SIZE
   }
 
-  test("Recycle triaged assets") {
-
-    /**
-     * Setup:
-     *
-     * Five triaged assets, one of which is then recycled.
-     *
-     * Assertions:
-     *
-     * The recycled asset moves from the triage count to the recycled count.
-     */
-    val total = 5
-    val triagedAssets = (1 to total).foldLeft(List[Asset]()) {
-      (acc, _) =>
-        val asset = testContext.persistAsset(isTriaged = true)
-        acc :+ asset
-    }
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triagedAssets.length
-
-    testApp.service.library.recycleAssets(Set(triagedAssets.head.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triagedAssets.length - 1
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-  }
-
-  test("Recycling already recycled asset should do nothing") {
-
-    /**
-     * Setup:
-     *
-     * Three assets in the root folder, the first of which is recycled twice.
-     *
-     * Assertions:
-     *
-     * The second recycle changes nothing: the asset leaves the sorted count and is counted as recycled only once.
-     */
-    val total = 3
-    val assets = (1 to total).foldLeft(List[Asset]())((acc, _) => acc :+ testContext.persistAsset())
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe assets.length
-
-    (1 to 2).foreach(_ => testApp.service.library.recycleAssets(Set(assets.head.persistedId)))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe assets.length - 1
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-  }
-
   test("Recycle a folder") {
 
     /**

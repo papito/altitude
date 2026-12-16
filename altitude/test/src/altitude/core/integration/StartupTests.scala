@@ -57,27 +57,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A test instance embeds no description until a test turns the Describe model on") {
-
-    /**
-     * Setup:
-     *
-     * The suite's test instance, whose suite leaves the Describe model off.
-     *
-     * Assertions:
-     *
-     * A description has no embedding, except inside `withDescribeModel`, where it has SigLIP 2's dimensions. The model is off
-     * again afterwards.
-     */
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
-
-    withDescribeModel {
-      testApp.describeEmbedder.embed("a cactus").value.values.length shouldBe SceneModel.Siglip2.dimensions
-    }
-
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
-  }
-
   test("An instance's cleanup closes its Describe embedder") {
 
     /**

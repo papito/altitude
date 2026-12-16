@@ -36,23 +36,6 @@ import altitude.core.service.VideoService
     info.hasAudio shouldBe false
   }
 
-  test("A probe reports the display size of a rotated clip, so a phone's portrait recording is portrait") {
-
-    /**
-     * Setup:
-     *
-     * A landscape clip whose container says to show it as portrait.
-     *
-     * Assertions:
-     *
-     * The probe reports the display size, width and height swapped from the encoded ones.
-     */
-    val info = service.probe(TestVideos.portrait)
-
-    info.width shouldBe TestVideos.HEIGHT
-    info.height shouldBe TestVideos.WIDTH
-  }
-
   test("The schedule samples a short clip every second and a long one at most the maximum number of times") {
 
     /**

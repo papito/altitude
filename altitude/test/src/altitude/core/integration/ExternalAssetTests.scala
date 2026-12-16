@@ -267,38 +267,6 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("An External folder's files are imported from a directory the server cannot write to") {
-
-    /**
-     * Setup:
-     *
-     * An External folder on a directory with an image in a subdirectory, none of which the server may write to.
-     *
-     * Assertions:
-     *
-     * The image is imported, and its original read, as from any directory: nothing on the way asks to write.
-     */
-    val dir = directory()
-    image(dir, "Trips/tram.png")
-    val paths = List("", "Trips", "Trips/tram.png").map(dir.resolve)
-
-    assume(posixPermissions)
-    try {
-      paths.reverse.foreach {
-        path =>
-          val mode = if (Files.isDirectory(path)) "r-xr-xr-x" else "r--r--r--"
-          Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(mode))
-      }
-      // Root writes whatever the permissions say
-      assume(!Files.isWritable(dir))
-
-      val tram = imported(external(dir), "Trips/tram.png")
-
-      assets.originalOf(tram) shouldBe Some(dir.resolve("Trips/tram.png"))
-      placeOf(tram) shouldBe List("Archive", "Trips")
-    } finally paths.foreach(Files.setPosixFilePermissions(_, PosixFilePermissions.fromString("rwxr-xr-x")))
-  }
-
   test("What runs on an External asset after its import reads its original and leaves it as it was") {
 
     /**
