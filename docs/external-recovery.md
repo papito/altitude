@@ -32,9 +32,9 @@ under **External folders in the explorer** (`docs/ui/explorer.md`), and their wo
 - **Record a change in the External folder history in the transaction of the change**, through `ExternalHistory`,
   after all that the change locks. Never update an entry, and store a reason as the case of the enum that decided it
   (`ExternalHistoryReason.of`) (**The External folder history**).
-- **Give every route of the history `@requireAdmin`**, a 404 for an External folder or an entry that the Library does
-  not have, and a row in the table of routes of `ExternalFolderControllerTests`, which fails on one it lacks. The
-  services ask nothing of who calls them.
+- **Give every route of the history `@requireAdmin`**, a 404 for an External folder that the Library never had or an
+  entry that it does not have, and a row in the table of routes of `ExternalFolderControllerTests`, which fails on one it
+  lacks. The services ask nothing of who calls them.
 
 ## What a Recoverable asset is
 
@@ -194,8 +194,10 @@ while that deletion stands.
   and `bound`, a digest of their IDs. `purgeNow(target, bound)` refuses the whole where the assets it locks are not
   those (`PURGE_NOW_CHANGED`).
 - Refused too: where none is a Recoverable asset any more (`RECOVERABLE_GONE`), and for a deleted one, where it was
-  restored (`EXTERNAL_FOLDER_RESTORED`) or purged now already (`EXTERNAL_FOLDER_PURGED`). An External folder or an entry
-  that the Library does not have is a `NotFoundException`.
+  restored (`EXTERNAL_FOLDER_RESTORED`) or purged already (`EXTERNAL_FOLDER_PURGED`). So is any target once its External
+  folder's row is gone where the history names its deletion (`ExternalHistory.noRowOf`): the row goes only after a
+  purge, and an Admin who acted on a page of the history read before is told why. An External folder that the Library
+  never had, or an entry that it does not have, is a `NotFoundException`.
 - The locks are the end of the window's, but a deleted External folder's is decided on under the tree's turn, taken
   first, which its deletion and its Restore take. Its row is marked `is_purged` in the transaction, and
   `finishRemovals` deletes it once the purge queue has taken its assets, or at once where it has none.
@@ -234,14 +236,14 @@ what was, and no more:
 - One whose content another asset has now stays a Recoverable asset, its file a `duplicate`, and comes back once the
   content is free. The answer and the entry name each with the holder.
 
-It is refused where its window has ended, though the daily job may not have purged it yet, after Purge now, and where
-it is not deleted (`IllegalOperationException`); and where another holds its path or its name as an add would refuse
-them (a `ValidationException` by field): the path by `PathRules.overlap` against the app's own directories, the Watch
-folders and the Library's live External folders; the name by a live or Triaged holder at the top level, while a
-recycled one moves aside. A drive that is away refuses nothing. An import of a content it brings back whose insert has
-not committed refuses the whole of it (`refusingAContentImportedMeanwhile`). Its locks are an add's, then the assets,
-then the row (`lockRemoved`), where the window is asked again: the daily job takes the row after the assets too, so of
-the two the second finds the first done.
+It is refused where its window has ended, though the daily job may not have purged it yet, after Purge now, its row gone
+since or not, and where it is not deleted (`IllegalOperationException`); and where another holds its path or its name as
+an add would refuse them (a `ValidationException` by field): the path by `PathRules.overlap` against the app's own
+directories, the Watch folders and the Library's live External folders; the name by a live or Triaged holder at the top
+level, while a recycled one moves aside. A drive that is away refuses nothing. An import of a content it brings back
+whose insert has not committed refuses the whole of it (`refusingAContentImportedMeanwhile`). Its locks are an add's,
+then the assets, then the row (`lockRemoved`), where the window is asked again: the daily job takes the row after the
+assets too, so of the two the second finds the first done.
 
 ## The covers
 

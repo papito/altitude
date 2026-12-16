@@ -23,8 +23,9 @@
    (`data-app-history-scroller`), a stop of Tab of its own, so the keys scroll a list whose entries take no focus. It confirms
    nothing, so it has no band. Each control applies on change, the Dates as their calendar closes on a range or the field is
    cleared (`date-range-set`): the `externalHistory` component, on the root, reads the first page anew by what the top holds,
-   and puts it in the list's place, which takes away what the dialog opened with. The top's named fields are the parameters of
-   that read (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
+   and puts it in the list's place, which takes away what the dialog opened with, or where the read fails puts the top back as the
+   list has it: the toggle (`data-app-history-scope`), the chips and the Dates. The top's named fields are the parameters of that
+   read (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
    `data-app-history-kinds-param`.
 
    In "All", a deleted External folder within its Recovery window can be restored or purged now, from the entry of its deletion.
@@ -101,7 +102,7 @@
             @state.folder match {
             case Some(folder) => {
             <input type="hidden" name="@F.HISTORY_FOLDER_ID" value="@folder.externalFolderId">
-            <div class="toggle-group" role="group" aria-label="External folders" x-on:click="pickScope($event)">
+            <div class="toggle-group" role="group" aria-label="External folders" data-app-history-scope x-on:click="pickScope($event)">
                 <input type="hidden" name="@F.ALL" value="@if(state.isAll) {true}">
                 @scope("All", isAll = true)
                 @scope(s"${folder.name} only", isAll = false)

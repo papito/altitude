@@ -394,13 +394,14 @@ class ExternalFolderService(val app: Altitude):
    * (`ExternalMemory.countAnew`).
    *
    * It is refused (`IllegalOperationException`) once its window has ended, whether or not the daily job has purged its assets
-   * yet, where an Admin purged it now, and where it is in the Library already; and it is a `NotFoundException` where the Library
-   * has no such External folder, as once its row is deleted. Where another holds its path or its name meanwhile, it is refused as
-   * an add is, in a `ValidationException` that names each: the path where it overlaps the app's own directories, a Watch folder
-   * of any Library or a live External folder of this one, at it, inside it or above it (`PathRules.overlap`), and the name where
-   * a live folder at the top level has it, a Triaged folder too (`FolderService.externalName`), while a recycled one moves aside.
-   * The Admin renames or removes the other one first. Whether the directory can be read is not asked: a drive that is away
-   * refuses nothing, and its scan finds the External folder unavailable.
+   * yet, where an Admin purged it now, where it is in the Library already, and once its row is deleted, which its history alone
+   * names then (`ExternalHistory.noRowOf`); and it is a `NotFoundException` where the Library never had such an External folder.
+   * Where another holds its path or its name meanwhile, it is refused as an add is, in a `ValidationException` that names each:
+   * the path where it overlaps the app's own directories, a Watch folder of any Library or a live External folder of this one, at
+   * it, inside it or above it (`PathRules.overlap`), and the name where a live folder at the top level has it, a Triaged folder
+   * too (`FolderService.externalName`), while a recycled one moves aside. The Admin renames or removes the other one first.
+   * Whether the directory can be read is not asked: a drive that is away refuses nothing, and its scan finds the External folder
+   * unavailable.
    *
    * The locks are an add's (**Lock order**): the turns of the paths, the tree and the name, the Admin's account, then the assets,
    * the External folder's row and its files. The daily job that ends the windows takes the row after the assets too, so the
@@ -414,7 +415,7 @@ class ExternalFolderService(val app: Altitude):
     txManager.withTransaction {
       app.DAO.watchFolder.lockPaths()
       app.service.folder.lockTree()
-      val deleted = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw dao.notFound(id))
+      val deleted = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw externalHistory.noRowOf(id))
       requireRestorable(deleted, window)
       val name = app.service.folder.getById(deleted.folderId).name
       requireFree(deleted, name)
@@ -469,12 +470,13 @@ class ExternalFolderService(val app: Altitude):
    * how many of its assets come back, as [[restore]] takes them, until when it can be restored, whether it comes back paused, and
    * why a Restore would be refused now, where it would be by its window, a Purge now or a Restore that has come before. Whether
    * another holds its path or its name the Restore alone asks, as it asks it of the directories under their turn. Of an External
-   * folder that the Library has, deleted or not, and a `NotFoundException` of any other. An Admin's, as [[restore]] is.
+   * folder that the Library has, deleted or not; one whose row is gone, as its purge is done, is refused as [[restore]] refuses
+   * it, and any other is a `NotFoundException`. An Admin's, as [[restore]] is.
    */
   def toRestore(id: String): ToRestore =
     val window = RecoveryWindow.of(app.settings.current)
     txManager.asReadOnly {
-      val stored = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw dao.notFound(id))
+      val stored = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw externalHistory.noRowOf(id))
       ToRestore(
         stored,
         name = app.service.folder.getById(stored.folderId).name,
@@ -618,12 +620,13 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * The External folder, or one that was deleted while its row is there: until its Recovery window has ended, or an Admin purged
-   * it now, and its purge is done ([[finishRemovals]]). A `NotFoundException` where the context Library has neither, as what its
-   * history alone names any more.
+   * it now, and its purge is done ([[finishRemovals]]). Where the context Library has neither, one whose deletion its history
+   * names is refused as purged already, as Purge now and a Restore of it are (`ExternalHistory.noRowOf`), and any other is a
+   * `NotFoundException`.
    */
   def getIncludingDeleted(id: String): ExternalFolder =
     txManager.asReadOnly {
-      dao.find(id).orElse(dao.findRemoved(id)).getOrElse(throw dao.notFound(id))
+      dao.find(id).orElse(dao.findRemoved(id)).getOrElse(throw externalHistory.noRowOf(id))
     }
 
   /**

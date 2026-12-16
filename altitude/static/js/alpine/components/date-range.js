@@ -10,7 +10,8 @@
  * A `change` on the first hidden input follows each pick, the first day of a range included. What reads the
  * range once it is settled listens for `date-range-set` instead, which bubbles from the field as the calendar
  * closes on a range other than the one last settled, or as the field is cleared of one: the History dialog
- * reads its entries anew then. A range that the field opens with is settled already.
+ * reads its entries anew then. A range that the field opens with is settled already, as is one put in it by
+ * `date-range-put` (`put`), which says nothing.
  *
  * The calendar is appended to the field, not `body`: there it would sit beneath the panel, which is in
  * the top layer, and a click on it would light-dismiss the panel. It is a manual popover of its own,
@@ -169,6 +170,31 @@ export function dateRange() {
             this.$refs.from.dispatchEvent(
                 new Event("change", { bubbles: true }),
             )
+            this.showLabel()
+        },
+
+        /**
+         * The range of `params` by the names of the field's two days, put in the field as settled already, so that it says
+         * nothing: no `change`, no `date-range-set`. The History dialog puts its Dates back so, as the list has them, after a
+         * read of them failed. Where they are the range last settled it does nothing, and leaves a pick under way alone
+         */
+        put(params) {
+            const from = params.get(this.$refs.from.name) ?? ""
+            const to = params.get(this.$refs.to.name) ?? ""
+            const range = `${from}/${to}`
+            if (range === settled) {
+                return
+            }
+            settled = range
+            this.from = from
+            this.to = to
+            this.$refs.from.value = from
+            this.$refs.to.value = to
+            if (from && to) {
+                picker?.setDate([from, to], false)
+            } else {
+                picker?.clear(false)
+            }
             this.showLabel()
         },
 

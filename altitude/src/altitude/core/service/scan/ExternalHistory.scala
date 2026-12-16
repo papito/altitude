@@ -242,6 +242,18 @@ class ExternalHistory(app: Altitude):
     }
 
   /**
+   * What a read of the External folder throws where the context Library has no row of it. Its row goes only once it was deleted
+   * and then purged, at the end of its Recovery window or by Purge now (`ExternalFolderService.finishRemovals`), so one whose
+   * deletion the Library's history names is refused as purged already (`IllegalOperationException`), which says why to an Admin
+   * who acts on what the history showed of it. Any other is a `NotFoundException`, as the Library never had it.
+   */
+  def noRowOf(externalFolderId: String): Exception =
+    txManager.asReadOnly {
+      if dao.lastOf(externalFolderId, Kind.Deleted).isDefined then IllegalOperationException(Const.Msg.Err.EXTERNAL_FOLDER_PURGED)
+      else app.DAO.externalFolder.notFound(externalFolderId)
+    }
+
+  /**
    * The entry of the External folder's history, whatever became of the External folder since. One that the context Library does
    * not have, or not of that External folder, is a `NotFoundException`.
    */

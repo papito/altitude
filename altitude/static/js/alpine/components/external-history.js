@@ -20,13 +20,15 @@ import { http } from "../../http/client.js"
  *
  * Its reads go by axios: an htmx request from inside a dialog is a dialog operation, whose success closes the dialog. "Show more"
  * and the files are each read one request at a time (`aria-busy`), and a press meanwhile asks nothing; what comes for a list that
- * a change of the filters took away is dropped. A failed read is reported as a failed htmx request is (`reportFailure`), and is
- * asked again by the next press, opening or change; one of the filters leaves the list as it was. An aborted read says nothing.
+ * a change of the filters took away is dropped. A failed read is reported as a failed htmx request is (`reportFailure`), one that
+ * got no answer too, as a press asked for each, and is asked again by the next press, opening or change. One of the filters leaves
+ * the list as it was, and puts the top back as the list has it (`putBack`), so that the top never shows a filter that the list is
+ * not of once no read is out. An aborted read says nothing: a newer one is out, or the dialog closed.
  *
  * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with the filter that the shown list was
  * read by, which the list carries (`data-app-history-state`: the External folder if any, "All" or not, the kinds and the days),
  * so that the dialog that comes back after it shows the history as it was. It differs from what the top holds only while a read
- * is out, or after one failed.
+ * is out.
  */
 export function externalHistory() {
     // The read of the filters still out. Closure state rather than component data, as nothing shows it
@@ -50,32 +52,20 @@ export function externalHistory() {
             if (!side || side.getAttribute("aria-pressed") === "true") {
                 return
             }
-            const toggle = event.currentTarget
-            toggle
-                .querySelectorAll("[data-app-history-all]")
-                .forEach((each) =>
-                    each.setAttribute("aria-pressed", String(each === side)),
-                )
-            toggle.querySelector("input[name]").value =
-                side.dataset.appHistoryAll
+            pressScope(event.currentTarget, side.dataset.appHistoryAll)
             this.applyFilters()
         },
 
         /** A chip turned on or off: the last one on is disabled, and the list read anew */
         pickChanges(event) {
-            const chips = [
-                ...event.currentTarget.querySelectorAll(
-                    "[data-app-history-kinds]",
-                ),
-            ]
-            const on = chips.filter((chip) => chip.checked)
-            chips.forEach((chip) => {
-                chip.disabled = on.length === 1 && chip.checked
-            })
+            disableLastOn(event.currentTarget)
             this.applyFilters()
         },
 
-        /** The first page by what the top holds, in the list's place, aborting a read of the filters still out */
+        /**
+         * The first page by what the top holds, in the list's place, aborting a read of the filters still out. Where it fails, the
+         * list stays and the top is put back as the list has it
+         */
         async applyFilters() {
             const filters = this.$root.querySelector(
                 "[data-app-history-filters]",
@@ -90,6 +80,10 @@ export function externalHistory() {
             } catch (error) {
                 if (!asked.signal.aborted) {
                     reportReadFailure(error, url)
+                    putBack(
+                        filters,
+                        this.$root.querySelector("[data-app-history-state]"),
+                    )
                 }
                 return
             } finally {
@@ -257,6 +251,59 @@ function stateOf(filters) {
     return state
 }
 
+/** The toggle's side of `all` (`data-app-history-all`: "true" for "All", empty for the External folder's) pressed, and in its field */
+function pressScope(toggle, all) {
+    toggle
+        .querySelectorAll("[data-app-history-all]")
+        .forEach((side) =>
+            side.setAttribute(
+                "aria-pressed",
+                String(side.dataset.appHistoryAll === all),
+            ),
+        )
+    toggle.querySelector("input[name]").value = all
+}
+
+/** Of the Changes chips (`data-app-history-kinds-param`), the last one on disabled, as a read names one kind or more */
+function disableLastOn(changes) {
+    const chips = [...changes.querySelectorAll("[data-app-history-kinds]")]
+    const on = chips.filter((chip) => chip.checked)
+    chips.forEach((chip) => {
+        chip.disabled = on.length === 1 && chip.checked
+    })
+}
+
+/**
+ * The top put back as `list` has it (`data-app-history-state`, the parameters it was read by), as a read of the filters failed: the
+ * toggle's side, where it has one, each chip on where the list keeps every kind of its group, as the dialog renders them, and the
+ * Dates, which take their days as already settled, so that putting them back asks for no read (`date-range-put`). The External
+ * folder's field never changes, nor does "All" where there is no toggle
+ */
+function putBack(filters, list) {
+    const shown = new URLSearchParams(list.dataset.appHistoryState)
+    const toggle = filters.querySelector("[data-app-history-scope]")
+    if (toggle) {
+        const all = toggle.querySelector("input[name]").name
+        pressScope(toggle, shown.get(all) ?? "")
+    }
+    const changes = filters.querySelector("[data-app-history-kinds-param]")
+    const kinds = new Set(shown.getAll(changes.dataset.appHistoryKindsParam))
+    changes.querySelectorAll("[data-app-history-kinds]").forEach((chip) => {
+        chip.checked = chip.dataset.appHistoryKinds
+            .split(" ")
+            .every((kind) => kinds.has(kind))
+    })
+    disableLastOn(changes)
+    // Each component of the top, as the advanced search panel's Clear tells its fields: the Dates alone take it
+    filters
+        .querySelectorAll("[x-data]")
+        .forEach((field) =>
+            field.dispatchEvent(
+                new CustomEvent("date-range-put", { detail: shown }),
+            ),
+        )
+}
+
 /**
  * The answer at `url`, as an element. The server writes a doctype before each partial, which a template's content leaves out
  */
@@ -267,17 +314,19 @@ async function answerOf(url, signal = undefined) {
     return template.content.firstElementChild
 }
 
-/** A read that failed, reported as a failed htmx request is. One that got no answer is logged alone, as htmx leaves one unreported */
+/**
+ * A read that failed, reported as a failed htmx request is. One that got no answer is reported too, though the TODO rows leave
+ * theirs to the console: a press asked for each read of the dialog, and would otherwise seem to have done nothing
+ */
 function reportReadFailure(error, url) {
-    const response = error?.response
-    if (response) {
-        reportFailure({
-            status: response.status,
-            contentType: response.headers?.["content-type"],
-            text: response.data,
-            path: url,
-        })
-    } else {
+    if (!error?.response) {
         console.error(`Reading ${url} got no answer`, error)
     }
+    const { status, headers, data } = error?.response ?? {}
+    reportFailure({
+        status,
+        contentType: headers?.["content-type"],
+        text: data,
+        path: url,
+    })
 }

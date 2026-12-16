@@ -233,9 +233,10 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
    * Refused (`IllegalOperationException`), with nothing purged: where none of the assets is a Recoverable asset any more, as they
    * came back or were purged; where the deleted External folder is not deleted any more, or was purged now already; and where the
    * assets are not the very ones that were shown, as one came back since, or one more is a Recoverable asset. An External folder
-   * that the Library does not have is a `NotFoundException`, as is an entry of its history that it does not have. Purge now of an
-   * entry is refused as that of what it stands for (`ExternalHistory.purgeTargetOf`), and the entry of a deletion that a Restore
-   * undid as a restored External folder.
+   * whose row is gone, as its purge is done, is refused as purged already where the Library's history names its deletion; any
+   * other that the Library does not have is a `NotFoundException`, as is an entry of its history that it does not have. Purge now
+   * of an entry is refused as that of what it stands for (`ExternalHistory.purgeTargetOf`), and the entry of a deletion that a
+   * Restore undid as a restored External folder.
    *
    * The locks are those of the end of the windows: the assets as Recoverable assets in ID order, with the flag checked again
    * under the lock, then the External folder's row, which only a deleted one's Purge now writes (**Lock order**). That one is
@@ -289,20 +290,21 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
 
   // The Recoverable assets that Purge now of the target takes, each by its ID with when it was removed, or the refusal of the
   // target, which nothing about the assets alone tells: of an External folder that the Library does not have, of none of them any
-  // more, or of a deleted External folder that is not deleted any more or was purged now already. In the caller's transaction, of
-  // the assets or the deleted External folder that an entry stands for ([[resolved]])
+  // more, or of a deleted External folder that is not deleted any more or was purged already, its row gone since or not
+  // (`ExternalHistory.noRowOf`). In the caller's transaction, of the assets or the deleted External folder that an entry stands
+  // for ([[resolved]])
   private def recoverableOf(target: PurgeNowTarget.Resolved): Map[String, LocalDateTime] =
     val dao = app.DAO.externalFolder
     val id = target.externalFolderId
     target match
       case PurgeNowTarget.Assets(_, assetIds) =>
-        if dao.find(id).orElse(dao.findRemoved(id)).isEmpty then throw dao.notFound(id)
+        if dao.find(id).orElse(dao.findRemoved(id)).isEmpty then throw history.noRowOf(id)
         val removedAt = app.DAO.externalFile.removedAt(id, Some(assetIds))
         if removedAt.isEmpty then throw IllegalOperationException(E.RECOVERABLE_GONE)
         removedAt
       case PurgeNowTarget.Deleted(_) =>
         val deleted = dao.findRemoved(id).getOrElse {
-          throw if dao.find(id).isDefined then IllegalOperationException(E.EXTERNAL_FOLDER_RESTORED) else dao.notFound(id)
+          throw if dao.find(id).isDefined then IllegalOperationException(E.EXTERNAL_FOLDER_RESTORED) else history.noRowOf(id)
         }
         if deleted.isPurged then throw IllegalOperationException(E.EXTERNAL_FOLDER_PURGED)
         app.DAO.externalFile.removedAt(id, among = None)

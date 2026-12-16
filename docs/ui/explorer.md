@@ -176,7 +176,10 @@ which outlives what they do: the place in a long history is not kept. What the s
 - **Each filter applies on change**, with nothing to press: a side of the toggle as it is pressed, a chip as it turns,
   the Dates on `date-range-set`. The first page, read by what the top holds, takes the list's place, which closes an
   open entry and takes away what the dialog opened with; the entries scroll to their top, and how many are shown is said
-  politely, never how many match. A read still out is aborted for the newest. A failed one leaves the list as it was.
+  politely, never how many match. A read still out is aborted for the newest. A failed one is reported as any failed
+  request is (`reportFailure`), one that got no answer too, and leaves the list as it was, with the top put back as the
+  list has it (`data-app-history-state`): the toggle's side, the chips, and the Dates, put in their field as settled
+  already, so that they ask for no read (`date-range-put`).
 - **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
   closes the dialog. "Show more" of entries (the next page, from the cursor that its URL carries, under the list's
   filter), the files of an entry as it opens, and their later pages are added to what is shown, so an entry that is
@@ -188,7 +191,11 @@ which outlives what they do: the place in a long history is not kept. What the s
   through the one acted on, which is open and focused, and "Show more" goes on after it. The entry that the action
   wrote is not shown where the filter leaves its kind out, and an entry pruned meanwhile brings back the first page. A
   refused Purge now comes back so too, its reason said in that entry (`#externalHistoryRefused`), which the focused
-  control names by `aria-describedby`: at the top of a long history it would be out of sight.
+  control names by `aria-describedby`: at the top of a long history it would be out of sight. So does a Restore or a
+  Purge now of an External folder purged meanwhile from another History dialog, whose row is gone, as nothing of it is
+  left to confirm again; its confirmation asked for then is a 409 for the snackbar. A History dialog that such an
+  External folder opened comes back, and reads, as the root folder's: the whole Library's, with no toggle, its focus
+  going back to the root folder's ⋯ trigger, as the folder's own went with it.
 - **Restore and Purge now of a deleted External folder** are offered on the entry of its deletion, wherever it is shown,
   while its Recovery window runs. That is in "All": a deleted External folder has no ⋯ menu to open History on its side.
   A Restore's answer says what came back, and which assets stay Recoverable assets with the asset that holds each

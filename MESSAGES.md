@@ -274,7 +274,7 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 
 ### Purge now
 
-From an entry of the External folder history, in History, which an External folder's ⋯ menu, the History button in the band of its dialog or "External folder history" in the root folder's ⋯ menu opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
+From an entry of the External folder history, in History, which an External folder's ⋯ menu, the History button in the band of its dialog or "External folder history" in the root folder's ⋯ menu opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`, `EXTERNAL_FOLDER_PURGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -294,6 +294,7 @@ From an entry of the External folder history, in History, which an External fold
 | Refused, in the snackbar | Nothing of it can come back by the time the confirmation is asked for | These assets came back or were purged meanwhile, so there is nothing to purge | |
 | Refused, over the history | It came back or was purged once the confirmation was open | The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each | |
 | Refused, over the history | Another asset of the entry can come back now, or one of them no more | The assets changed since they were counted, so nothing was purged: look at them again, then purge them now | |
+| Refused, over the history, or in the snackbar as it opens | Its External folder was deleted and purged meanwhile | The External folder was purged already, so there is nothing left to purge or restore | |
 
 ### Purge now of a deleted External folder
 
@@ -313,7 +314,7 @@ From the entry of its deletion in History, opened in the root folder's ⋯ menu,
 | Button | | Purge {name} now | |
 | Button | | Cancel | |
 | Refused, over the history | Restored meanwhile, and maybe deleted anew | The External folder was restored after this deletion, so nothing was purged | |
-| Refused, over the history | Purged now meanwhile | The External folder was purged already, so there is nothing left to purge or restore | |
+| Refused, over the history, or in the snackbar as it opens | Purged meanwhile, now or by the daily job | The External folder was purged already, so there is nothing left to purge or restore | |
 
 ### Restore External folder
 
@@ -334,7 +335,8 @@ From the entry of its deletion in History, opened in the root folder's ⋯ menu,
 | Refused, under Restore | Another holds the name | *(the words of an add's refusal of the name, as An External folder already has this name at this level, or Folder name already exists at this level)*. Rename or delete the other one first, then restore this one. | |
 | Refused, under Restore | Both | *(the path's words)*. *(the name's words)*. Edit or delete the other one first, then restore this one. | |
 | Refused, under Restore, or in the snackbar as it opens | Its window has ended | The External folder's Recovery window has ended, so it can no longer be restored. | |
-| Refused, under Restore, or in the snackbar as it opens | Purged now meanwhile | The External folder was purged already, so there is nothing left to purge or restore. | |
+| Refused, under Restore, or in the snackbar as it opens | Purged now meanwhile, its purge not done yet | The External folder was purged already, so there is nothing left to purge or restore. | |
+| Refused, over the history, or in the snackbar as it opens | Purged meanwhile, now or by the daily job, its purge done | The External folder was purged already, so there is nothing left to purge or restore | |
 | Refused, under Restore, or in the snackbar as it opens | Restored meanwhile | The External folder was restored already, so there is nothing to restore. | |
 | Refused, under Restore | An import of a content it brings back came first | An asset with the content of one of its assets was imported meanwhile, so nothing was restored: try again. | |
 
@@ -466,7 +468,7 @@ Source: `altitude/views/htmx/external_folder_dialog.scala.html`. `{date}` is whe
 
 ### The External folder history
 
-History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side, or by "External folder history" in the root folder's ⋯ menu, on the whole Library's, with no toggle. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`.
+History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side, or by "External folder history" in the root folder's ⋯ menu, on the whole Library's, with no toggle. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`; a failed read in `altitude/static/js/common/request-failure.js`, as any failed request of the page, after which a read of the filters puts them back as the list has them.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -491,6 +493,8 @@ History, opened in an External folder's ⋯ menu or by the History button in the
 | Said to a screen reader | A filter changed, several shown | {n} entries | |
 | Said to a screen reader | Show more added 1, and more follow | 1 more entry shown | |
 | Said to a screen reader | Show more added several, and more follow | {n} more entries shown | |
+| Snackbar | A read of the list or of an entry's files failed | Error for request to {path}. HTTP {status} | |
+| Snackbar | A read got no answer (the server stopped, the connection was lost) | Error for request to {path}. No answer from the server | |
 | Who | The end of a Recovery window | by the daily purge | |
 
 ### A Watch folder's card

@@ -208,7 +208,8 @@ import altitude.core.util.Util
    * A route of the External folders by its method and its path in the Library, with the fields it sends of what is [[Asked]]: in
    * its body where it is a PUT or a POST, else in its query. It names the External folder, the entry, both or neither. `inWindow`
    * is its answer to an Admin of a deleted External folder within its Recovery window, asked with the entry of its deletion, its
-   * asset and what was not shown, while another External folder holds its path.
+   * asset and what was not shown, while another External folder holds its path. `whenGone` is its answer once that External
+   * folder is purged and its row is gone, which its history alone names then.
    */
   private case class ExternalRoute(
       method: String,
@@ -216,7 +217,8 @@ import altitude.core.util.Util
       fields: Asked => List[(String, String)],
       namesFolder: Boolean = true,
       namesEntry: Boolean = false,
-      inWindow: Int = 404) {
+      inWindow: Int = 404,
+      whenGone: Int = 404) {
     def names: Boolean = namesFolder || namesEntry
   }
 
@@ -249,9 +251,9 @@ import altitude.core.util.Util
       ExternalRoute("PUT", "accept-changes", shown),
       ExternalRoute("GET", "dialogs/delete", folder),
       ExternalRoute("DELETE", "external-folder", folder),
-      ExternalRoute("GET", "history", history, inWindow = 200),
-      ExternalRoute("GET", "history", ofAll, inWindow = 200),
-      ExternalRoute("GET", "dialogs/history", folder, inWindow = 200),
+      ExternalRoute("GET", "history", history, inWindow = 200, whenGone = 200),
+      ExternalRoute("GET", "history", ofAll, inWindow = 200, whenGone = 200),
+      ExternalRoute("GET", "dialogs/history", folder, inWindow = 200, whenGone = 200),
       // As the root folder's ⋯ menu opens the History dialog, with no External folder, and its reads ask
       ExternalRoute("GET", "dialogs/history", _ => Nil, namesFolder = false, inWindow = 200),
       ExternalRoute("GET", "history", _ => historyState("", all = true), namesFolder = false, inWindow = 200),
@@ -261,27 +263,45 @@ import altitude.core.util.Util
         asked => List(F.ENTRY_ID -> asked.entryId),
         namesFolder = false,
         namesEntry = true,
-        inWindow = 200),
-      ExternalRoute("GET", "dialogs/purge-now", asked => entry(asked) ++ history(asked), namesEntry = true, inWindow = 200),
+        inWindow = 200,
+        whenGone = 200),
+      // Once it is gone, each confirmation is refused as of an External folder purged already, a 409 that says so
+      ExternalRoute(
+        "GET",
+        "dialogs/purge-now",
+        asked => entry(asked) ++ history(asked),
+        namesEntry = true,
+        inWindow = 200,
+        whenGone = 409),
       ExternalRoute(
         "GET",
         "dialogs/purge-now",
         asked => entry(asked) ++ history(asked) :+ (Api.Field.ASSET_ID -> asked.assetId),
         namesEntry = true,
-        inWindow = 200),
-      ExternalRoute("GET", "dialogs/purge-now", ofDeleted, namesEntry = true, inWindow = 200),
-      // Refused as what was shown is not what it would purge: the History dialog again, which says why
+        inWindow = 200,
+        whenGone = 409),
+      ExternalRoute("GET", "dialogs/purge-now", ofDeleted, namesEntry = true, inWindow = 200, whenGone = 409),
+      // Refused as what was shown is not what it would purge, and once it is gone as purged already: the History dialog again,
+      // which says why
       ExternalRoute(
         "PUT",
         "purge-now",
         asked => entry(asked) ++ history(asked) ++ List(Api.Field.ASSET_ID -> asked.assetId, F.SHOWN -> asked.shown),
         namesEntry = true,
-        inWindow = 200),
-      ExternalRoute("PUT", "purge-now", asked => ofDeleted(asked) :+ (F.SHOWN -> asked.shown), namesEntry = true, inWindow = 200),
+        inWindow = 200,
+        whenGone = 200
+      ),
+      ExternalRoute(
+        "PUT",
+        "purge-now",
+        asked => ofDeleted(asked) :+ (F.SHOWN -> asked.shown),
+        namesEntry = true,
+        inWindow = 200,
+        whenGone = 200),
       // Of the entry of its deletion, which is not read but to come back through it, so one the Library does not have is no 404
-      ExternalRoute("GET", "dialogs/restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200),
-      // Refused, as another holds its path: its confirmation again, which says why
-      ExternalRoute("PUT", "restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200)
+      ExternalRoute("GET", "dialogs/restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200, whenGone = 409),
+      // Refused, as another holds its path: its confirmation again, which says why; once it is gone, the History dialog again
+      ExternalRoute("PUT", "restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200, whenGone = 200)
     )
   }
 
@@ -389,13 +409,14 @@ import altitude.core.util.Util
   }
 
   test(
-    "A deleted External folder is answered by the routes of its history alone, within its window, and by none once it is gone") {
+    "A deleted External folder is answered by the routes of its history alone, within its window, and as purged once it is gone") {
 
     /**
      * Setup:
      *
      * An Admin logged in to a Library with the External folders "Gone" and "Purged", each of one image, deleted. Another External
-     * folder is added at the path of Gone.
+     * folder, "Holder", is added at the path of Gone. The History dialog opened from Holder, in "All", has the confirmation of
+     * Purge now of Purged open.
      *
      * Assertions:
      *
@@ -405,8 +426,13 @@ import altitude.core.util.Util
      * it is a 404, as for an External folder that does not exist: its dialog, its edit and form, scan, pause, resume, read again,
      * the decisions on a hold and their confirmations, its delete and its confirmation. Each route that names an entry is a 404
      * for one that the Library does not have, and each route a 404 for an External folder that the Library does not have. No row
-     * of the Library changes. Once its window has ended and the daily job has purged its asset, and once Purged is purged now and
-     * its asset is purged, each route that names either is a 404.
+     * of the Library changes. Once its window has ended and the daily job has purged its asset, and once Purged is purged now
+     * from elsewhere and its asset is purged, so that the rows of both are gone, the routes that name either but those of the
+     * history are a 404. The History dialog that either opened is the whole Library's, and its reads answer so. The confirmations
+     * of Purge now and of a Restore are a 409 that says it was purged already. The confirmation that was open purges nothing, and
+     * its answer is the History dialog as it was, read anew through the deletion of Purged, which says why; a Restore of Gone
+     * from the History dialog that Gone opened is answered so too, with that dialog the whole Library's, which gives the focus
+     * back to the root folder's ⋯ menu.
      *
      * Edge cases:
      *
@@ -417,7 +443,7 @@ import altitude.core.util.Util
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
     val (gone, purged) = (deleted("Gone"), deleted("Purged"))
-    externalFolders.add(ExternalFolderSpec("Holder", pathOf(gone)))
+    val holder = externalFolders.add(ExternalFolderSpec("Holder", pathOf(gone)))
     val before = testContext.rowsOf(library)
     val naming = externalRoutes.filter(_.names)
     def unknown = UUID.randomUUID.toString
@@ -443,14 +469,39 @@ import altitude.core.util.Util
         val ended = get(at(s"dialogs/restore?${queryOf(restoreAsk)}"))
         (ended.statusCode, ended.text()) shouldBe (409, E.RECOVERY_WINDOW_ENDED)
         textOf(send("PUT", at("restore"), jsonEncoded(restoreAsk))) should include(s"${E.RECOVERY_WINDOW_ENDED}.")
+        val fromHolder = historyState(holder.persistedId, all = true)
+        val purgeAsk = List(F.EXTERNAL_FOLDER_ID -> purged.externalFolderId, F.ENTRY_ID -> purged.entryId, F.DELETED -> "true")
+        val confirmation = get(at(s"dialogs/purge-now?${queryOf(purgeAsk ++ fromHolder)}"))
+        confirmation.statusCode shouldBe 200
 
         externalFolders.endRecoveryWindows()
         val purgeNow = PurgeNowTarget.Deleted(purged.externalFolderId)
         externalFolders.purgeNow(purgeNow, externalFolders.toPurgeNow(purgeNow).bound) should have size 1
         // Each is deleted once the purge queue has taken its asset
         eventually(for (asked <- List(gone, purged)) Try(pathOf(asked)).isFailure shouldBe true)
-        for (asked <- List(gone, purged))
-          answers(asked) shouldBe byRoute(naming.map(route => if (route.namesFolder) 404 else 200))
+        for (asked <- List(gone, purged)) answers(asked) shouldBe byRoute(naming.map(_.whenGone))
+        val again = get(at(s"dialogs/purge-now?${queryOf(purgeAsk ++ fromHolder)}"))
+        (again.statusCode, again.text()) shouldBe (409, E.EXTERNAL_FOLDER_PURGED)
+
+        // Each answer, with what the History dialog shows as it comes back, whose ⋯ trigger it returns to, and the deletion
+        val cameBack = List(
+          (
+            send("PUT", at("purge-now"), jsonEncoded(Markup.hiddenFieldsOf(confirmation.text()))),
+            fromHolder,
+            holder.folderId,
+            purged.entryId),
+          (send("PUT", at("restore"), jsonEncoded(restoreAsk)), historyState("", all = true), library.rootFolderId, gone.entryId)
+        )
+        for ((answer, shows, menuFolderId, deletion) <- cameBack) {
+          (answer.statusCode, answer.headers("hx-retarget")) shouldBe (200, List("this"))
+          answer.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
+          answer.text() should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
+          answer.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-$menuFolderId"""")
+          historyStateIn(answer.text()) shouldBe shows
+          entriesIn(answer.text()).last shouldBe deletion
+          answer.text() should include(
+            s"""<p id="externalHistoryRefused" class="notice warning" data-app-refusal>${E.EXTERNAL_FOLDER_PURGED}</p>""")
+        }
     }
   }
 

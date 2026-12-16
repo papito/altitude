@@ -92,7 +92,8 @@ object ExternalFolderController:
    * What the History dialog shows, which a read of its next page, each confirmation that it opens and each one's answer carry, so
    * that the dialog comes back as it was: the External folder that opened it (`folder`), whatever its scope, and what of the
    * history it keeps (`filter`), of that External folder alone or of the whole Library. The root folder's ⋯ menu opens it with no
-   * External folder, as the Library may have none left: it keeps the whole Library's history then, and has no other side.
+   * External folder, as the Library may have none left: it keeps the whole Library's history then, and has no other side. One
+   * whose External folder was purged since, its row gone, comes back so too ([[historyStateOf]]).
    */
   case class HistoryState(folder: Option[HistoryFolder], filter: ExternalHistoryFilter):
     require(
@@ -377,8 +378,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   /**
    * The History dialog of the External folder whose ⋯ menu or dialog opened it (`externalFolderId`), on its side, or with none,
    * as the root folder's ⋯ menu opens it, of the whole Library: of every kind on any day, newest first. Of an External folder
-   * that the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404,
-   * and an ID that is no UUID a 400.
+   * that the Library has, or had and deleted, as every route of the history answers ([[historyStateOf]]); any other is a 404, and
+   * an ID that is no UUID a 400.
    */
   @requireLogin()
   @requireAdmin()
@@ -411,8 +412,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
    * deleted External folder that the entry of its deletion stands for (`deleted`): what people made of the assets, until when
    * they can come back, and what holds Purge now to them. It carries what the History dialog that asks shows
    * ([[historyStateOf]]), which it comes back to. Where nothing of it can come back any more, a 409 that says so, and the dialog
-   * it was asked from stays as it is. Of an External folder that the Library does not have any more, or an entry that is not one
-   * of its, a 404.
+   * it was asked from stays as it is: so too where its External folder was purged and its row is gone, which the history alone
+   * names then. Of an External folder that the Library never had, or an entry that is not one of its, a 404.
    */
   @requireLogin()
   @requireAdmin()
@@ -446,9 +447,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   /**
    * Purges now what the Admin was shown in the confirmation (`shown`), and answers with the History dialog that asked, as it
    * showed the history ([[historyStateIn]]), read anew from the newest entry through the one Purge now was asked from, which is
-   * open, and a message for the snackbar. A refusal, as what was shown came back or changed since, purges nothing, and answers
-   * that dialog in the same way with why. Of an External folder that the Library does not have any more, or an entry that is not
-   * one of its, a 404.
+   * open, and a message for the snackbar. A refusal, as what was shown came back or changed since, or its External folder was
+   * purged and its row is gone, as from a second History dialog, purges nothing, and answers that dialog in the same way with
+   * why. Of an External folder that the Library never had, or an entry that is not one of its, a 404.
    */
   @requireLogin()
   @requireAdmin()
@@ -463,13 +464,14 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
           Option(text(json, Api.Field.ASSET_ID)).filter(_.nonEmpty).map(uuid),
           isDeleted = text(json, F.DELETED) == "true"
         ))
-      // Before, as the purge of a deleted External folder with no asset deletes it at once
       val state = historyStateIn(json)
-      val name = nameOf(externalFolders.getIncludingDeleted(ask.externalFolderId))
       val shown = shownIn(json)
       def again(notice: Option[String]): String =
         "<!doctype html>" + historyDialog(state, notice = notice, opened = Some(ask.entryId))
       try
+        // Before, as the purge of a deleted External folder with no asset deletes it at once. One whose row is gone already is
+        // refused here, as Purge now would refuse it
+        val name = nameOf(externalFolders.getIncludingDeleted(ask.externalFolderId))
         val purged = Util.counted(externalFolders.purgeNow(ask.target, shown).size, "asset")
         val message = if ask.isDeleted then s"$name purged now, with $purged" else s"$purged of $name purged now"
         dialogOutcomeResponse(again(None), ujson.Obj("message" -> message, F.ASSETS_LEFT -> false))
@@ -509,7 +511,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
    * snackbar, from which the explorer reads the folders again. The entry is read only to come back through it: where it was
    * pruned meanwhile, the dialog comes back with its first page. A refusal restores nothing, and answers the confirmation again
    * with why under its Restore, which keeps the focus: another holds its path or its name, which the Admin frees first, or its
-   * window has ended, or a Purge now or another Restore came first.
+   * window has ended, or a Purge now or another Restore came first. Where it was purged and its row is gone, as from a second
+   * History dialog, there is no confirmation to answer again: the History dialog comes back through the deletion with why, as
+   * after a refused Purge now.
    */
   @requireLogin()
   @requireAdmin()
@@ -522,8 +526,12 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       val state = historyStateIn(json)
       def refused(why: List[String]): Response[String] =
         logger.debug(s"Restore of External folder [$id] refused: ${why.mkString("; ")}")
-        dialogFormValidationResponse(
-          "<!doctype html>" + htmx.html.restore_external_folder_dialog(externalFolders.toRestore(id), entryId, state, why))
+        val again =
+          try htmx.html.restore_external_folder_dialog(externalFolders.toRestore(id), entryId, state, why)
+          catch
+            case IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_PURGED) =>
+              historyDialog(state, notice = Some(C.Msg.Err.EXTERNAL_FOLDER_PURGED), opened = Some(entryId))
+        dialogFormValidationResponse("<!doctype html>" + again)
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
@@ -549,7 +557,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
    * `ExternalHistoryKind.dbValue`, one or more, and the days from `from` to `to`, by the server's time zone, either left open or
    * empty. With no External folder, as the root folder's ⋯ menu opens the dialog, it is the whole Library's history, whatever
    * `all` says. An ID that is no UUID, an unknown kind, no kind, a bad day or a reversed range is a 400. Of an External folder
-   * that the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404.
+   * that the Library has, or had and deleted, as every route of the history answers: once it is purged and its row is gone, its
+   * top folder with it, the History dialog that it opened has none, as the root folder's has, and its focus goes back to the root
+   * folder's ⋯ trigger. Any other is a 404.
    */
   private def historyStateOf(
       historyFolderId: String,
@@ -571,12 +581,17 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     def day(field: String) = Option(text(json, field))
     historyStateOf(text(json, F.HISTORY_FOLDER_ID), text(json, F.ALL), kinds, day(F.FROM), day(F.TO))
 
-  /** The External folder of the ID that opened the History dialog, live or deleted, or none where it is empty */
+  /**
+   * The External folder of the ID that opened the History dialog, live or deleted, or none where it is empty, or where it was
+   * purged and its row is gone ([[historyStateOf]])
+   */
   private def historyFolderOf(externalFolderId: String): Option[HistoryFolder] =
-    Option(externalFolderId).filter(_.nonEmpty).map {
+    Option(externalFolderId).filter(_.nonEmpty).flatMap {
       id =>
-        val externalFolder = externalFolders.getIncludingDeleted(uuid(id))
-        HistoryFolder(externalFolder.persistedId, externalFolder.folderId, nameOf(externalFolder))
+        try
+          val externalFolder = externalFolders.getIncludingDeleted(uuid(id))
+          Some(HistoryFolder(externalFolder.persistedId, externalFolder.folderId, nameOf(externalFolder)))
+        catch case IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_PURGED) => None
     }
 
   // The kinds of change that a read of the history names, by their `dbValue`s: one or more, each one that is known

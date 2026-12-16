@@ -208,9 +208,10 @@ The field is `includes/date_range_field`, also the History dialog's Dates. Its r
 first has a `change` at each pick, the first day of a range included. What acts on a range once it is picked listens
 for `date-range-set` instead, which bubbles from the field as the calendar closes on a range other than the one last
 settled, or as the field is cleared: the History dialog reads its entries anew on it (**The External folder history**,
-`docs/ui/explorer.md`). What is its own, the calendar's theme and anchor above all, is scoped by `.date-range` in
-`css/includes/date_range_field.css`, and so looks alike in either host; its box is drawn by the panel's rules, whose
-selectors name the History dialog's too.
+`docs/ui/explorer.md`). A `date-range-put` puts a range in it as settled already, with neither event, as the History
+dialog puts its Dates back after a read of them failed. What is its own, the calendar's theme and anchor above all, is
+scoped by `.date-range` in `css/includes/date_range_field.css`, and so looks alike in either host; its box is drawn by
+the panel's rules, whose selectors name the History dialog's too.
 
 ## Advanced search panel fragments
 

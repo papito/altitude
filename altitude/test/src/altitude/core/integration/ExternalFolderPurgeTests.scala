@@ -23,7 +23,6 @@ import scala.concurrent.duration.DurationInt
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
-import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.AssetWork
 import altitude.core.models.ExternalFolder
@@ -531,8 +530,8 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Both are refused, and nothing of the Library changes: for the asset, as it came back or was purged; for the deleted
-     * External folder, as it was purged now already, or once its row is gone as an External folder that the Library does not
-     * have; and for the live one, as it was restored.
+     * External folder, as it was purged now already, its row gone or not, as the history names its deletion; and for the live
+     * one, as it was restored.
      */
     // The case: what it does after the confirmation, if anything, and what it then asks for, as confirmed, with what puts back
     // what it changed
@@ -547,10 +546,10 @@ import altitude.core.util.Sha256
       (target, confirmed(target), all)
     }
 
-    val cases = List[(String, Option[String], Case)](
+    val cases = List[(String, String, Case)](
       (
         "an asset that came back",
-        Some(E.RECOVERABLE_GONE),
+        E.RECOVERABLE_GONE,
         (dir, archive, gone, bytes) => {
           val shown = confirmed(ofAsset(archive, gone))
           written(dir, "usb/1.png", bytes)
@@ -560,7 +559,7 @@ import altitude.core.util.Sha256
         }),
       (
         "an asset that was purged now",
-        Some(E.RECOVERABLE_GONE),
+        E.RECOVERABLE_GONE,
         (_, archive, gone, _) => {
           val shown = confirmed(ofAsset(archive, gone))
           externalFolders.purgeNow(ofAsset(archive, gone), shown) shouldBe Set(gone.persistedId)
@@ -569,7 +568,7 @@ import altitude.core.util.Sha256
         }),
       (
         "an asset whose window ended",
-        Some(E.RECOVERABLE_GONE),
+        E.RECOVERABLE_GONE,
         (_, archive, gone, _) => {
           val shown = confirmed(ofAsset(archive, gone))
           letDaysPass(31)
@@ -579,7 +578,7 @@ import altitude.core.util.Sha256
         }),
       (
         "a deleted External folder that was purged now",
-        Some(E.EXTERNAL_FOLDER_PURGED),
+        E.EXTERNAL_FOLDER_PURGED,
         (_, archive, gone, _) => {
           val (target, shown, all) = deleted(archive, gone)
           val allowDeleting = refuse("DELETE", "asset", gone.persistedId)
@@ -600,7 +599,7 @@ import altitude.core.util.Sha256
         }),
       (
         "a deleted External folder that was purged now and is deleted",
-        None,
+        E.EXTERNAL_FOLDER_PURGED,
         (_, archive, gone, _) => {
           val (target, shown, all) = deleted(archive, gone)
           externalFolders.purgeNow(target, shown) shouldBe all
@@ -610,7 +609,7 @@ import altitude.core.util.Sha256
         }),
       (
         "a live External folder",
-        Some(E.EXTERNAL_FOLDER_RESTORED),
+        E.EXTERNAL_FOLDER_RESTORED,
         (_, archive, gone, _) => (PurgeNowTarget.Deleted(archive.persistedId), Sha256.ofSet(Set(gone.persistedId)), () => ()))
     )
 
@@ -618,10 +617,7 @@ import altitude.core.util.Sha256
       val (dir, archive, gone, bytes) = withRemoved()
       val (target, shown, putBack) = setUp(dir, archive, gone, bytes)
       try {
-        def refused(ask: => Any): Unit = refusal match {
-          case Some(message) => intercept[IllegalOperationException](ask).getMessage shouldBe message
-          case None => intercept[NotFoundException](ask)
-        }
+        def refused(ask: => Any): Unit = intercept[IllegalOperationException](ask).getMessage shouldBe refusal
         val before = testContext.rowsOf(testContext.repository)
         refused(externalFolders.toPurgeNow(target))
         refused(externalFolders.purgeNow(target, shown))
