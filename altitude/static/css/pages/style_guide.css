@@ -81,6 +81,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A shadow's card clips it: the crop's dimming shadow spreads 200vmax and would darken the whole page */
+.sg-token:has(.sg-sample.shadow) {
+  overflow: clip;
+}
+
 .sg-token > button {
   padding: 0;
   border: 0;
