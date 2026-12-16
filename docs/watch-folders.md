@@ -118,7 +118,8 @@ and the Watch folder's card says so, naming to an Admin a deleted External folde
 until when it may hold them up (`keptFor`, `WatchFolderCard.heldUpBy`). Never end the wait by a timeout, nor by leaving
 an External folder out: an Admin who does not want to wait deletes that External folder and purges it now. Deleted
 alone, it holds the deletions up, and keeps its path from a Watch folder, through its Recovery window, as a Restore
-would bring its assets back; purged now, until the purge has taken its assets and its rows are gone.
+would bring its assets back, and until the daily job has purged them; purged now, until the purge queue has taken its
+assets and its rows are gone (**Purge now**, `docs/external-recovery.md`).
 
 `WatchFolderDeletionTests` has a directory of hard links, or of copies with the same names, sizes and times, stand for a
 second mount, as the server sees no more in common there.

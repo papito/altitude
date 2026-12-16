@@ -7,24 +7,24 @@ DAOs. Read it too before a change elsewhere that reads an asset's original, writ
 folder or the Library.
 
 The path rules, the walk, the rounds and the owner's rules are shared with the Watch folders (**Shared by every scanned
-directory**, `docs/watch-folders.md`). The stages of an import and of a refresh are in [import.md](import.md).
+directory**, `docs/watch-folders.md`). The stages of an import and of a refresh are in [import.md](import.md). What a
+removal keeps of an asset, how it comes back, when it is purged, Restore, Purge now and the External folder history
+are in [external-recovery.md](external-recovery.md).
 
 ## Do
 
 - **Never write to the directory.** No code writes, moves, renames, touches or deletes a file or a directory in it,
   whatever becomes of the import or the asset. New code that is given such a path only reads it (**What keeps the
   directory as it is**).
-- **Remove an asset only where its file is surely gone, and have every doubt keep it.** A removal takes its albums,
-  Locations, metadata values and Edit, and its Faces with the unnamed people who have no other, and no file on the disk
-  brings them back. An asset that is kept wrongly is only a stale entry. One whose file is there stays, whatever the
-  file has now.
+- **Remove an asset only where its file is surely gone, and have every doubt keep it.** A removal takes the asset out
+  of the Library at once. It is kept whole as a Recoverable asset and comes back only with its file, found again in the
+  directory; once its Recovery window has ended, or on Purge now, it is purged with its albums, Locations, metadata
+  values, Edit and Faces. An asset that is kept wrongly is only a stale entry. One whose file is there stays, whatever
+  the file has now.
 - **Take a file for gone by `Walked.isGone` and `ExternalFile.missedSince` alone**, never because one walk did not find
   it (**What counts as gone**).
 - **Remove through `LibraryService.removeExternalAssets` alone**, and decide in its `choose`, which runs under the
   tree's turn. What was judged before that may have changed.
-- **Bring back what a deletion took by the files that its External folder still remembers**
-  (`ExternalFileDao.recoverableRemembered`), never by `recycled_at`, which two removals may share (**Removing an
-  External folder**).
 - **Forget a remembered file by the same rules as an asset's, and never on an edit.** A Watch folder deletes source
   files on the word of this memory (**Deletion**, `docs/watch-folders.md`).
 - **Put a new rule for holding files into `Losses.reasonsToAsk`**, with a `HoldReason` and words for it in the dialog.
@@ -74,7 +74,8 @@ directory**, `docs/watch-folders.md`). The stages of an import and of a refresh 
 
 `external_folder` is the configuration and `external_file` the memory of each file of the directory.
 `external_closed_directory` and `external_removal` serve the judgment of what is gone. `ExternalFolderService` and its
-classes alone write all four, and the comments in `all.sql` say what each column is.
+classes alone write all four, and the comments in `all.sql` say what each column is. The tables `recoverable_*` and
+`external_history*` are under [external-recovery.md](external-recovery.md).
 
 - **The External folder and its top folder refer to each other**, so that key is checked at the commit. Insert the
   configuration first, under a folder ID made for it, and the folder second. Delete the assets, then the folders, and
@@ -157,9 +158,9 @@ unavailable, on a Removal hold, scanning, available.
   (`ExternalFolderController`).
 - A problem that leaves the directory readable goes into the scan's note and is no status reason: the External folder is
   available.
-- One that was removed is in no list, and whatever names it finds nothing (`ExternalFolderDao.find`) but Purge now
-  and a Restore (`findRemoved`), though its row is there until its window has ended or it was purged now, and its
-  assets are purged.
+- One that was removed is in no list, and whatever names it finds nothing (`ExternalFolderDao.find`) but its history,
+  its Purge now and its Restore (`findRemoved`), though its row is there until its window has ended or it was purged
+  now, and its assets are purged.
 
 ## Scans
 
@@ -182,10 +183,10 @@ test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.
 The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
 1. **Held back or not.** One that is removed or paused is not scanned, and one whose owner is no active Admin is paused.
-2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is an
-   asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a volume
-   is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is remembered
-   changes.
+2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is
+   an asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a
+   volume is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is
+   remembered changes.
 3. **What was found is remembered**, in one transaction that locks the External folder's row first and writes it last,
    and only while its path is the one walked (**A transaction writes a row once**, `docs/concurrency.md`). A file that
    is gone is stamped. Nothing is forgotten here, and no asset is touched.
@@ -203,8 +204,8 @@ The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 - **The first file offered opens the scan's Import**, so a scan that finds nothing new leaves no line in the Import
   history. Moves, returns, refreshes and removals are in no Import.
 - **Where nothing is gone, changed or held the scan is quiet** (`Remembered.isQuiet`) and skips 4, 6 and 7. A new kind
-  of work that a scan leaves for the next one has to make that one not quiet, or nothing finishes it. A Recoverable asset
-  that comes back with a rewritten file is left to 7 so: its file is remembered `changed`.
+  of work that a scan leaves for the next one has to make that one not quiet, or nothing finishes it. A Recoverable
+  asset that comes back with a rewritten file is left to 7 so: its file is remembered `changed`.
 - **One scan shows little**: a new file is read by one that comes after its rest, and a file is gone only for a later
   one that misses it too. So a scan that somebody asked for, or that a change started, is followed by two more at most,
   each where it has something to find (`LookAgain`). A round's is followed by none.
@@ -304,9 +305,9 @@ they keep to:
   the missing one until then, or that a directory is open now that may have had it. So a file that was moved, and is
   missed at its new path for a moment, is looked for by two more scans.
 - **It starts anew after a gap too, for every file that is gone**: with the first walk after a start, a resume, a
-  Restore, or a walk that could not look at the directory (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan
-  missed before a stop is not removed by the first scan after it. Whatever new lets the scans of an External folder go on
-  after they stopped asks `countAnew` too.
+  Restore, or a walk that could not look at the directory (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a
+  file that one scan missed before a stop is not removed by the first scan after it. Whatever new lets the scans of an
+  External folder go on after they stopped asks `countAnew` too.
 
 ### Hold, wait or remove
 
@@ -383,31 +384,15 @@ counts as gone no more, but for the files of a Removal hold.
 `remove` deletes it, as an Admin asks, so neither a Removal hold nor an unavailable directory stands in the way. One
 transaction marks it as removed with the time (`removed_at`, which a `CHECK` ties to `is_removed`), puts its folders in
 the Trash, where no list or count of folders has one and nothing in the Trash restores one, and keeps every asset it
-shows as a Recoverable asset stamped with that time, with where its file was as its memory has it
-(`removeExternalAssets`). That memory stays whole. From the commit on it is gone for everybody: its name is free, and
-its path for another External folder. No scan looks at it any more, so the windows of its Recoverable assets end by the
-clock alone.
+shows as a Recoverable asset stamped with that time (`removeExternalAssets`). It forgets no file: by that memory a
+Restore knows what the deletion took. From the commit on no scan looks at it, and only an Admin's routes of the
+External folder history find it, while its row is there. Its name is free, and its path for another External folder.
+Its Restore, its Purge now and the end of its window are under **Deletion and Restore** (`docs/external-recovery.md`).
 
-- **A Restore brings back what was, and no more** (`restore`), an Admin's, until its window has ended. The assets that
-  the deletion took are its Recoverable assets whose files it still remembers, as every other removal forgets those:
-  never pick them by `recycled_at`, which two removals may share. They come back whole, in their folders, which come
-  back with the top folder under its name (`restoreExternalAssets`, `FolderService.restoreExternal`), one statement a
-  table however many they are. Its hold, an Admin's pause and an unproven path stay as they were, and a scan starts
-  unless it is paused. A pause for an owner who can own it no longer ends, and the Admin owns it, as after a resume.
-- Those that scans removed before stay Recoverable assets, and so does one whose content another asset has now: its
-  file becomes a `duplicate`, which `rereadFreed` has read again once the content is free, and the asset comes back
-  with it. The answer names each such asset and the one that holds its content.
-- **It is refused** once the window has ended, though the daily job may not have purged it yet, after Purge now, and
-  where another holds its path or its name as they would refuse an add. The path is asked of overlaps alone: a drive
-  that is away refuses nothing, and its scan finds it unavailable. It takes an add's locks, then the assets and the
-  row. The daily job takes a deleted one's row after its assets too (`lockRemoved`), so of the two the second finds
-  the first done, and the window is asked again under the row's lock.
-
-- **The rows wait for the window, then follow the purge**, as they refer to each other and to the assets.
-  `finishRemovals` deletes each External folder that was removed, whose own window has ended or that an Admin purged now
-  (`purgeNow`, which marks it `is_purged`), with no asset and no open Import left, asked again once its row is held
-  (`isCleared`), as a Restore may have come first. It is asked after each purge, by the daily job and by each round, so
-  the next start finishes what a stop cut off. One whose asset cannot be purged keeps itself waiting and no other.
+- **The rows go last**, as they refer to each other and to the assets: once its window has ended or it was purged now,
+  and nothing of it is left to purge (`finishRemovals`), its folders, its memory and its row, in the order of
+  **Tables and folders**. It is asked after each purge, by the daily job and by each round, so the next start finishes
+  what a stop cut off.
 - Until the row is gone, `everywhere()` has it, and no Watch folder deletes a file of its directory. After that nothing
   protects the directory, and nothing is to.
 - Its Imports stay in the history, with the path they went to in place of the folder.

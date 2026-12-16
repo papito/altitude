@@ -119,8 +119,7 @@ updates the guides and the style guide's specimens in the same change; `CONTEXT.
 2. **Tests.** `PermissionControllerTests`: a holder of Curate own and Recycle is no longer offered it in Browse; a
    holder of a Curate Permission still is in Triage. `CurationActionControllerTests` and `StyleGuideControllerTests`
    where they read the button off a page of Browse. No server test changes: the routes are as they were.
-3. **Docs.** `views/AGENTS.md` (**Batch ops**, **Controls follow Permissions**), `docs/test-coverage.md` (the line
-   that says where it is offered), `docs/curation-batch-detection.md` (its table of ways into Curation) and
+3. **Docs.** `views/AGENTS.md` (**Batch ops**, **Controls follow Permissions**), `docs/curation-batch-detection.md` (its table of ways into Curation) and
    `docs/guide.draft.md` ("pick two or more in the grid" becomes Triage's grid).
 
 ### Group 2: The Move to menu and the Move to folder dialog
@@ -181,7 +180,7 @@ has no other way in.
     directory map, and a new section for the dialog. `altitude/AGENTS.md` (**An operation on a whole search**: the
     move's own dialog, and picked assets at its submit). The style guide: the bar's specimen with the trigger, and a
     specimen of the dialog's tree. `docs/guide.draft.md` (the paragraph on the bar's buttons and the Location step
-    that names Add to location) and `docs/test-coverage.md`.
+    that names Add to location).
 
 ### Group 3: Remove the Move handle's drag and the tooltip
 
@@ -223,7 +222,7 @@ Deletions alone, once Group 2 has left both without a user.
 19. **What follows.** The page announces the folder as an add in the explorer does (`Const.events.folderAdded`, which
     reloads the tree, opens the parent and says when a Triaged folder was adopted), then goes on as after any move.
 20. **Tests and docs.** `BatchControllerTests` for the submit's new cases; `views/AGENTS.md` (the dialog's section),
-    `altitude/AGENTS.md` (the service's twin), the style guide's specimen with a pending row, `docs/test-coverage.md`.
+    `altitude/AGENTS.md` (the service's twin), the style guide's specimen with a pending row.
 
 ### Group 5: The filter box
 

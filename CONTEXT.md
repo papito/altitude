@@ -52,9 +52,10 @@ _Avoid_: Date Taken when referring to import time.
 **Date Updated**:
 The date and time an asset itself was last changed: renamed, given other
 metadata, moved to a folder, sorted out of Triage, put in the Trash or taken out
-of it, or its Edit rendered. An asset not changed since has the moment its
-import completed. Adding it to an album or a Location or naming a person in it
-is no change of the asset, nor is a change of its importer's account.
+of it, brought back from being a Recoverable asset, or its Edit rendered. An
+asset not changed since has the moment its import completed. Adding it to an
+album or a Location or naming a person in it is no change of the asset, nor is
+a change of its importer's account.
 _Avoid_: Date Modified, Last edited (an Edit is one change among these).
 
 **Import**:
@@ -86,7 +87,9 @@ A top-level folder of the Library that shows a directory on the server as it
 is: its files are indexed where they are, and the app never copies, changes or
 deletes them. The folders below it mirror the directory's own, each from the
 first file indexed in or below it. An Admin sets it up, under a name of its
-own, and owns the assets it indexes.
+own, and owns the assets it indexes. Restore, in the External folder history,
+brings a deleted one back as it was, with the assets the deletion took, until
+its Recovery window ends.
 _Avoid_: Live folder, Linked folder, Referenced folder, Read-only folder; Watch
 folder, which takes its files into the Library and is no folder of it.
 
@@ -94,9 +97,10 @@ folder, which takes its files into the Library and is no folder of it.
 An asset whose original is a file of an External folder's directory, where it
 stays. What the Library itself holds of it can change (its albums, Locations,
 people, metadata values and Edit); it is never moved, recycled or renamed, and
-it leaves the Library when its file leaves the directory. It stays the asset it
-is when its file is rewritten there (Refresh). A file whose content the Library
-already has is no asset: it is already in the Library.
+it leaves the Library when its file leaves the directory, though it can come
+back with the file until its Recovery window ends (Recoverable asset). It stays
+the asset it is when its file is rewritten there (Refresh). A file whose
+content the Library already has is no asset: it is already in the Library.
 _Avoid_: Linked asset, Referenced asset, Remote asset, Read-only asset.
 
 **Refresh**:
@@ -108,10 +112,10 @@ _Avoid_: Reimport, Resync, Reindex.
 
 **Unavailable**:
 The state of an External folder whose directory cannot be read: gone, not
-listable, or found empty where it had files. Its assets stay as they are,
-their originals unavailable, and nothing is removed until it is back. An
-original is unavailable too while its own file is gone and its asset is still
-there, as on a Removal hold.
+listable, or found empty where it had files or has Recoverable assets. Its
+assets stay as they are, their originals unavailable, and nothing is removed
+until it is back. An original is unavailable too while its own file is gone
+and its asset is still there, as on a Removal hold.
 _Avoid_: Offline, Missing, Disconnected, Orphaned.
 
 **Removal hold**:
@@ -125,6 +129,41 @@ is gone. After an Admin has led it to another directory, one such file is
 enough, until that directory has proved to be the right one. Their assets stay
 as they are until an Admin has decided or the files are back.
 _Avoid_: Pending removal, Needs review, Quarantine.
+
+**Recovery window**:
+The days after an External asset is removed from the Library, or an External
+folder deleted, in which it can come back: as many as a Setting says, 30 at
+the least. Once it has ended, the daily purge purges the asset, but not while
+its file may still be there unseen, as before a scan has looked since, while
+its External folder is paused, Unavailable, on a Removal hold or on an edited
+path not proven yet, or while the drive that had the file is away. The assets
+of a deleted External folder are purged by the clock alone. Purge now, in the
+External folder history, purges a Recoverable asset at once.
+_Avoid_: Grace period, Retention period.
+
+**Recoverable asset**:
+An External asset removed from the Library, its file gone or its External
+folder deleted, that can still come back: in its Recovery window, or after
+that until it is purged. It is in no search, list or count meanwhile, the
+Trash's included, and comes back as it was, with its albums, Locations, Faces,
+metadata values, Edit and Preview, where its file is found again anywhere in
+its External folder's directory, with the content it had or under the same
+name with the same picture. It stays as it is while another asset has that
+content, and none comes back where several have that name and picture. One
+removed with its External folder comes back with that folder's Restore.
+Coming back is no Import.
+_Avoid_: Waiting, Parked, Kept (said of files that a scan still remembers),
+Soft-deleted, Pending purge.
+
+**External folder history**:
+An Admin's record of what became of a Library's External folders and their
+files, and why: removals with every file, Removal holds, path edits, pauses,
+deletions, Restores, files that came back and purges, each by an Admin, a scan
+or the daily purge. Each External folder's dialog shows its own, and the
+History button beside "Add External folder" the whole Library's, deleted
+External folders included. No entry is ever changed; one is deleted once older
+than a Setting says, never while an asset of it can still come back.
+_Avoid_: Audit log (the accounts' log), Activity log.
 
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never

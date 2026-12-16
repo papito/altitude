@@ -88,7 +88,7 @@ written as a plain decimal, with no exponent.
    `Settings`, `TestSettings`.
 4. `SceneEmbedderTests`, `SequenceServiceTests`, `SequenceRuleTests` on the new model.
 5. `ImportParallelism.SCENE_MODELS_COST` 1,216 MB.
-6. Docs: `CONTEXT.md`, `altitude/AGENTS.md`, `docs/curation-batch-detection.md`, `docs/test-coverage.md`.
+6. Docs: `CONTEXT.md`, `altitude/AGENTS.md`, `docs/curation-batch-detection.md`.
 
 ### B. The text side
 
@@ -132,4 +132,3 @@ written as a plain decimal, with no exponent.
   100,000. `search.describe.max_results` at 10,000 takes about 1.4 s a page on PostgreSQL at that size.
 - The vector index can miss a row: an asset whose row was rewritten many times can become unreachable in
   `asset_describe`, whatever the scan's settings, until the index is rebuilt. The exact ranking is not affected.
-  `docs/test-coverage.md` records it.

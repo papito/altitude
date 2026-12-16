@@ -162,6 +162,10 @@ testApp.txManager.withTransaction {
 }
 ```
 
+A table whose rows are never written again refuses any update (`<table>_append_only`, the External folder history's).
+Write such a row as of the time the test needs: `testApp.DAO.externalHistory.add(entry)` stores an entry at its
+`createdAt` (`aged` in `ExternalFolderHistoryTests`).
+
 ### Code that differs between the databases
 
 ```scala
@@ -356,6 +360,8 @@ Much else cannot be had on every test machine, or not in time:
 | One share mounted twice, with nothing to tell it by | A second directory with hard links to the files. For another protocol, copies of the same size (`WatchFolderDeletionTests`, `mirrored` and `copied`) |
 | A rewritten file that is read and not refreshed yet | `readOnly(archive)` (`ExternalDirectories`). Otherwise one scan does both |
 | External assets with no scan | `testContext.importExternal(archive, "2026/beach.png")`, or `offeredExternal` and then `runImport` to change something between a file's description and its import |
+| A Recovery window ended, and a scan walked since | `letDaysPass(days)` (`ServerDirectories`): every removal and deletion of the Library so much earlier, and all that the scans stamped but their last walk; then `externalFolders.endRecoveryWindows()`. A window raised past 90 days needs the history raised too, or set to 0 |
+| Purge now as an Admin confirms it | `confirmedPurge(target)`: with the bound that its confirmation would show now |
 | A removed External folder whose rows are still there | Any within its Recovery window. To let them go, Purge now (`confirmedPurge(PurgeNowTarget.Deleted(id))`) or `letDaysPass(31)` and `endRecoveryWindows()`; `refuse("DELETE", "asset", assetId)` keeps one past that, until it is lifted and `library.requeuePurgePending()` runs |
 | A removed External folder marked as purged now, its row still there | `testApp.DAO.externalFolder.setPurged(id)` in a transaction: Purge now itself has the row go once the purge queue has taken its assets |
 | A Restore and the scan it starts, both over | `externalFolders.restore(id)`, then `settle(archive)`: the scan starts as the Restore commits. Pause the External folder before its deletion for a Restore that starts none, as a lock test wants |
@@ -448,6 +454,10 @@ withSetting(Settings.FACE_RECOGNITION_HNSW_EF_SEARCH, "150") {
 A unit test builds the Settings that it hands the code with `TestSettings`, the seeds with its own values over them. A
 new Setting joins `TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
 
+A new Setting stops the PostgreSQL bundle as it starts: its database keeps the rows of the run before, and the instance
+loads the Settings before `TestDatabase.reset` seeds them anew, so it finds the row missing. Insert the row into that
+database once (`INSERT INTO setting … ON CONFLICT DO NOTHING`, port 5433), or recreate it; the bundle then reseeds it.
+
 ```scala
 val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> stub.url))
 ```
@@ -527,6 +537,7 @@ order is in **Lock order** (`docs/concurrency.md`).
 | A multi-row insert stopped between two rows | `pausingInserts(table)`, while a holder has `INSERT_PAUSE_KEY` (`AlbumServiceTests`) |
 | Two scans of `asset` that meet its rows in opposite orders | `assetsOutOfIdOrder()`, with `SET LOCAL enable_<scan> = off` in each writer to force its plan |
 | Operations on a whole search that wait for the tree's turn | `whileTheTreeIsHeld(recycled, arriving)(operations*)` (`WholeSearches`) |
+| A return of a Recoverable asset stopped with all it locks held | `workWhileHolding(heldPlace(assetId))(externalFolders.scan(id))(meanwhile*)`: the return deletes the asset's `recoverable_asset` row last (`ExternalFolderReturnTests`). The other first: `workWhileHolding(other())(externalFolders.scan(id))()` |
 
 ```scala
 whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(

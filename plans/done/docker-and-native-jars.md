@@ -218,7 +218,7 @@ bytedeco's `opencv_highgui` and `avdevice` link them, and a headless server has 
 27. `../../docs/READINESS.md`: the install item (an image exists, local builds only), the config item, the `ENV` fallback,
     the `Secure` cookie on plain HTTP, the stack traces and the shutdown hook move to what the code does now; it also
     records that a JSON body behind a login is read whole with no limit, and that a container whose start keeps failing
-    is restarted without end. `docs/test-coverage.md`: the new tests.
+    is restarted without end.
 
 ## Stage 2: native jars
 

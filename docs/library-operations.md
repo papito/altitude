@@ -26,17 +26,9 @@ Which assets an operation may reach:
 - **Show no Recoverable asset, and write none.** It is marked for purging, so a read or a lock that leaves those out
   leaves it out, and a read by ID does not find it (`AssetDao.getById`, `getByIds`, `FaceDao.getById`): its ID is
   answered as an unknown one. So a write that reads what it names first refuses it, and one that does not leaves it out
-  in its statement (`AssetDao.setUserMetadata`). Only the work that goes on with it while it is hidden reads and writes
-  it, by `AssetDao.getIncludingRecoverable` or a statement of its own, and its return as its file comes back
-  (`ExternalReturns`), which locks it while it is one (`AssetDao.lockRecoverable`) and takes it out of that state in one
-  write (`AssetDao.setReturned`), as a Restore of its deleted External folder does with all that the deletion took
-  (`LibraryService.restoreExternalAssets`: `lockRecoverableAmong`, `AssetDao.setRestored`). So do the end of its Recovery
-  window and an Admin's Purge now (`ExternalPurges`, both
-  through `LibraryService.purgeRecoverable`), which lock it while it is one (`AssetDao.lockRecoverableAmong`) and leave
-  it marked for purging, for the purge queue (`AssetDao.endRecovery`).
-  Beside that, an account write writes it with every asset of the account, and a merge of people takes its Faces with
-  the Person's others. `RecoverableAssetTests` names every read that could show one and every write that could reach
-  one, and `RouteTableTests` probes each route with one.
+  in its statement (`AssetDao.setUserMetadata`). The work that does read and write one is under **Who reads and writes
+  one** (`docs/external-recovery.md`). `RecoverableAssetTests` names every read that could show one and every write
+  that could reach one, and `RouteTableTests` probes each route with one.
 - **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
 - **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
   each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,
@@ -101,10 +93,11 @@ cover is picked from, leaves it out by that flag. The queue (`PurgePipelineServi
 An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
 purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
 
-An External asset is purged without ever being found in the Trash (`removeExternalAssets`; **Files that moved, changed
-or are gone**, `docs/external-folders.md`). Recycle and mark it in one statement: the schema refuses one that is in the
-Trash unmarked. A Recoverable asset is marked so too, and is not purged while it is one: no start queues it, the first
-step drops it before any cover moves or file goes, and the last locks no row of one (`lockPurged`).
+An External asset is never found in the Trash: its removal recycles it and marks it for purging in one statement, as
+the schema refuses one that is in the Trash unmarked, and it is a Recoverable asset from then on. It is not purged
+while it is one: no start queues it, the first step drops it before any cover moves or file goes, and the last locks no
+row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it once that has
+committed, and the queue then purges it as any asset (**The end of the window**, `docs/external-recovery.md`).
 
 ## An operation on a whole search
 

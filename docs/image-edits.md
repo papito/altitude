@@ -217,8 +217,7 @@ When either renderer changes:
    Scala side.
 4. Keep `_doc` true, and run both suites.
 
-A new piece of the math is a public function on both sides, with entries of its own. What the suites cover, and the
-gaps, are in [test-coverage.md](test-coverage.md).
+A new piece of the math is a public function on both sides, with entries of its own.
 
 ## The crop's rules
 

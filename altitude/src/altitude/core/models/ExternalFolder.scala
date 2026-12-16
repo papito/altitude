@@ -411,9 +411,9 @@ object RecoveryWindow:
   def of(settings: Settings): RecoveryWindow = RecoveryWindow(settings.externalFolderRecoveryDays)
 
 /**
- * Why the Recovery window of a Recoverable asset has not ended, though it has by the clock: its file may still be in the
- * directory unseen. The first four are of its External folder, the others of the asset, asked in this order. Each ends by itself
- * or by what an Admin does, and Purge now ends the window whatever holds it up.
+ * Why a Recoverable asset whose Recovery window has ended is not purged yet: its file may still be in the directory unseen. The
+ * first four are of its External folder, the others of the asset, asked in this order. Each ends by itself or by what an Admin
+ * does, and Purge now purges the asset whatever holds it up.
  */
 enum WindowOpen:
   /** The External folder is paused, so no scan looks: a resume ends it */
@@ -448,8 +448,8 @@ enum WindowOpen:
   case Unread
 
 /**
- * What an Admin purges now (`ExternalFolderService.purgeNow`), whatever holds the Recovery windows open: Recoverable assets of
- * one External folder, deleted or not
+ * What an Admin purges now (`ExternalFolderService.purgeNow`), whatever holds up the purge at the end of the Recovery windows:
+ * Recoverable assets of one External folder, deleted or not
  */
 enum PurgeNowTarget:
   def externalFolderId: String

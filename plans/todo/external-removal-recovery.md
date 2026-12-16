@@ -404,7 +404,7 @@ file there ──two scans miss it──▶ gone ──rules of Losses──▶ 
     - `docs/database.md`: **Schema guards** (the `CHECK`, and the flag held to its row).
     - `docs/ui/explorer.md` (**External folders in the explorer**: the history in the dialog), `docs/ui/dialogs.md`
       (the confirmations), `docs/ui/pages.md` (**Settings screen**, and **Watch folders on the page** for the card).
-    - `docs/test-coverage.md`, `docs/testing-cookbook.md`.
+    - `docs/testing-cookbook.md`.
 29. `docs/READINESS.md`:
     - Close the item on files gone for longer than two scans, but for a file that was both renamed and retagged
       meanwhile and one that went to another External folder.

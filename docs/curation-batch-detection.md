@@ -381,7 +381,7 @@ groups by Sequence again. The cursor continues a Sequence group by its ID alone,
   stored with the completion and read back exactly on both engines, and no general read carrying them.
 - `CurationControllerTests`, `CurationActionControllerTests`, `SearchResultsControllerTests`: the routes, the
   fragment's words, the Curate buttons in their templates, and Group by Sequence.
-- The modal itself has no automated test; see **Curation** in `docs/test-coverage.md` for the gaps.
+- The modal itself has no automated test.
 
 ---
 

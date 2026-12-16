@@ -95,11 +95,12 @@ writes another repository's row looks exactly like a missing one. With no reposi
 out: `RepositoryDao`, `UserDao`, `SettingDao` and `SystemMetadataDao`, whose tables have no `repository_id`, and
 `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
 
-Exactly seven statements reach a Library's table without its Library, and no other may:
+Exactly eight statements reach a Library's table without its Library, and no other may:
 
-- `AssetDao.countOwnedBy`, `reassignOwner` and `rewriteImporterRecords`, `ImportDao.lockDeliveredBy`, and
-  `ScannedDirectoryDao.pauseOwnedBy` and `reassignOwner`, for an account write, in its transaction
-  (**Account management**, `docs/requests-and-access.md`).
+- `AssetDao.countOwnedBy`, `reassignOwner` and `rewriteImporterRecords`, `ImportDao.lockDeliveredBy`,
+  `ScannedDirectoryDao.pauseOwnedBy` and `reassignOwner`, and `ExternalHistoryDao.addPausedFor`, which records each
+  External folder that the pause takes, for an account write, in its transaction (**Account management**,
+  `docs/requests-and-access.md`).
 - `ScannedDirectoryDao.everywhere`, since directories may not overlap across Libraries (**Watch folders**,
   `docs/watch-folders.md`).
 
@@ -175,7 +176,21 @@ Four references are single-column keys, because they are `ON DELETE SET NULL` an
   `openExternal`.
 
 `external_folder.folder_id` is checked at the commit (`DEFERRABLE INITIALLY DEFERRED`), since an External folder and its
-top folder refer to each other.
+top folder refer to each other. `recoverable_asset.external_folder_id` has no delete action: a deleted External folder's
+Recoverable assets go before its row (`finishRemovals`).
+
+A `CHECK` holds a state that several columns make, so that no write leaves half of it, and a write that changes one of
+them writes the others in the same statement:
+
+- `asset`: an External asset is in no Triage or Sequence, and in the Trash only marked for purging; a Recoverable asset
+  (`is_recoverable`) is an External asset that is recycled, marked for purging and stamped (`recycled_at`).
+- `external_folder`: `removed_at` is there exactly while `is_removed`, and `is_purged` only with it, so a Restore clears
+  them in its one write and cannot bring back one that was purged now.
+- `recoverable_membership` names an album or a Location, never both.
+
+What no `CHECK` can hold, as it spans two tables, code and a test do. A Recoverable asset has its `recoverable_asset`
+row and no other asset has one: every writer writes both in one transaction, and the External folder suites check both
+ways (**What a Recoverable asset is**, `docs/external-recovery.md`).
 
 ### A new table or column
 

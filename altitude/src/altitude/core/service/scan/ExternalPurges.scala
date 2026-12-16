@@ -49,8 +49,8 @@ import altitude.core.util.Util
  * purges only what scans removed before the deletion.
  *
  * An Admin ends the windows sooner with Purge now ([[purgeNow]]), of some Recoverable assets of an External folder, of what an
- * entry of its history keeps recoverable, or of a deleted one with all of its, whatever holds them open. It purges them as the
- * end does, in one transaction under the same locks.
+ * entry of its history keeps recoverable, or of a deleted one with all of its, whatever holds them up. It purges them as the end
+ * does, in one transaction under the same locks.
  *
  * Each purge is an entry of the External folder history, in its transaction, with the file of each asset as its removal kept it:
  * one for each External folder that the end of the windows purged anything of, by no one, and one for each Purge now, by the
@@ -102,10 +102,10 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
     if toPurge.isEmpty then 0 else purge(read, toPurge.map(_._1))
 
   /**
-   * Why the windows of those of the assets that are Recoverable assets of the External folder, and whose windows have ended by
-   * the clock, have not ended, as the daily job would find it now ([[whyOpen]]), asked of these alone: by the ID of each, with
-   * none where nothing holds it, so that the job's next run ends it. An External folder whose row is gone holds none. The
-   * External folder history shows them so, for the assets of a page of it.
+   * Why those of the assets that are Recoverable assets of the External folder, and whose windows have ended, are not purged yet,
+   * as the daily job would find it now ([[whyOpen]]), asked of these alone: by the ID of each, with none where nothing holds it,
+   * so that the job's next run purges it. An External folder whose row is gone holds none. The External folder history shows them
+   * so, for the assets of a page of it.
    */
   def heldOpen(externalFolderId: String, assetIds: Set[String]): Map[String, Option[WindowOpen]] =
     val window = RecoveryWindow.of(app.settings.current)
@@ -225,10 +225,10 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
 
   /**
    * Purges at once the Recoverable assets of the target, as an Admin confirmed who was shown them ([[toPurgeNow]], whose `bound`
-   * is `shown`), whatever holds their windows open and whatever the directory has: they are no Recoverable assets once that
-   * commits, and the purge queue takes them then, as at the end of their windows (`LibraryService.purgeRecoverable`). A deleted
-   * External folder is marked as purged now in that transaction, so that its row goes once its assets are, and nothing keeps it
-   * until its own window ends. Answers the IDs of the assets.
+   * is `shown`), whatever holds up their purge and whatever the directory has: they are no Recoverable assets once that commits,
+   * and the purge queue takes them then, as at the end of their windows (`LibraryService.purgeRecoverable`). A deleted External
+   * folder is marked as purged now in that transaction, so that its row goes once its assets are, and nothing keeps it until its
+   * own window ends. Answers the IDs of the assets.
    *
    * Refused (`IllegalOperationException`), with nothing purged: where none of the assets is a Recoverable asset any more, as they
    * came back or were purged; where the deleted External folder is not deleted any more, or was purged now already; and where the

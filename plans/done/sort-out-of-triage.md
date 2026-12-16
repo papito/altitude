@@ -198,7 +198,7 @@ deliver triaged folders and Locations and do not depend on B.
     the Triage summary section, Permissions on routes, the folder and Location sections, the schema's new columns.
     `altitude/views/AGENTS.md`: Triage summary, Results title (the row), The explorer in Triage, Folder tree,
     Locations, Controls follow Permissions, Style guide. `docs/curation-batch-detection.md`: the sort row of its
-    membership table. `docs/test-coverage.md`: the new service tests.
+    membership table.
     *Why:* the project rule that a change updates the guide that owns it in the same change. Listed here so no guide
     is missed, not as a separate piece of work.
 

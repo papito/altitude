@@ -37,7 +37,8 @@ messages that say what came of an action. Read it before adding or changing any 
 1. **Pick the host.** The popover host for one field, or a small confirmation, tied to the control that asks. The
    general modal for what needs room (a map, a tree, several fields) or confirms something over a whole set.
 2. **Write the template**, `htmx/<name>_dialog.scala.html`, whose one root carries `data-app-fragment="modal"`,
-   `data-app-modal-title` and what it needs of the next table. The template does not say its host: the request's target
+   `data-app-modal-title` and what it needs of the next table. The title is shown as written, in sentence case, so a
+   name in it keeps its own letters ("Restore Old drive"). The template does not say its host: the request's target
    does. The root is the `<form>` where there are fields.
 3. **Add `x-data` to the root if anything in it uses Alpine**, a Cancel with `$store.modal.close()` included: the
    popover host is in no component. A component of its own joins `js/alpine/components/index.js`. For the Import,
@@ -49,7 +50,8 @@ messages that say what came of an action. Read it before adding or changing any 
    answers `BaseController.dialogFormValidationResponse`, which replaces the form in place. A refused field has the
    class `error` and its reason in a `div.error` under it. Keep that class: with the dialog closed by then, the script
    reads the reasons out of those elements for the snackbar. With several fields, the autofocus selector of that answer
-   names the first refused one, as Add folder's does.
+   names the first refused one, as Add folder's and the Watch folder form's do. A confirmation with no field says it
+   under its button, which keeps the focus and names it by `aria-describedby`, as Restore's does.
 7. **Announce the success.** An empty 200 closes the dialog and dispatches the event the root declares. A new event
    joins `Const.events`, and the template names its string. Its listener in `js/listeners/` updates the page and shows
    any message. What only the server knows goes through `BaseController.dialogSuccessResponse`, merged over the declared
@@ -81,7 +83,8 @@ The Import, Settings and Users pages hydrate `modal` fragments and choice menus 
 `data-app-open-dialog` does nothing, and neither does a fragment of another kind inside a dialog.
 
 A dialog opened from inside the general modal replaces the one that held its opener, so it always names a return-focus
-control.
+control. Its answer may bring that one back in its place, read anew, as the confirmations of the External folder
+history do (`dialogOutcomeResponse`; **External folders in the explorer**, `docs/ui/explorer.md`).
 
 ## Modals
 
@@ -95,6 +98,10 @@ control.
 One host is active at a time: an open replaces the active dialog, whatever its host, and closes an open menu first.
 Between two hosts nothing is active for one Alpine tick, so ask `isModalActiveOrOpening()` or
 `isModalOpenActive(openId)`, never the store's `activeHost`.
+
+**A dialog opens at its top.** The hosts and their content elements outlive their dialogs, so `modal.js` scrolls both
+to the top as a new one opens: else a long one would open where the one before was left, its beginning out of sight.
+A form that comes back refused keeps its place.
 
 **Where the focus returns.** To the fragment's return-focus selector, else to the control that was focused when the open
 was requested. Where the open takes that control away, what it stands for gets the focus: a menu action's ⋯ trigger, or
@@ -252,7 +259,9 @@ The FORMS section of `core.css` gives every text-like field one style on every p
 `htmx/setup_form.css`'s alone, and the nav. It has no specificity (`:where()`), so a page's own rule wins.
 
 - **A field in error** has the class `error`, and its reason is a `div.error` under it, inside the form. An error with a
-  way out puts an `.action-button.small` after the message, as the person name editor's merge offer does.
+  way out puts an `.action-button.small` after the message, as the person name editor's merge offer does. A reason
+  that carries an instant, as the server writes one (`Instant.toString`), shows it as a day in the viewer's zone
+  through `includes/error_words`, as the Watch folder form's refusal of a deleted External folder's path does.
 - **Labels** in either dialog host are small caps. A one-field dialog whose title names the field shows no label and
   gives the field an `aria-label`.
 - **Widths**: a field keeps the width its page gives it, but in a popover dialog it fills the form, which is

@@ -567,10 +567,10 @@ object Settings:
       "An asset that leaves the Library because its file is gone from an External folder's directory, or because the " +
         "External folder is deleted, can come back for this many days after its removal. Meanwhile it is a Recoverable " +
         "asset: out of sight, with its albums, Locations, Faces and Edit, which come back with it if its file comes back to " +
-        "the External folder or the External folder is restored. Unless the External folder is deleted, the window does not " +
-        "end while the file may still be there unseen, as on a drive that is away. Its Preview, edited images and face images " +
-        "stay in its Library's Storage until it is purged, by the daily purge once the window has ended, or sooner by Purge " +
-        "now in the External folder history. A change applies to every Recoverable asset, also those removed before it.",
+        "the External folder or the External folder is restored. Unless the External folder is deleted, an asset is not " +
+        "purged while its file may still be there unseen, as on a drive that is away. Its Preview, edited images and face " +
+        "images stay in its Library's Storage until it is purged, by the daily purge once the window has ended, or sooner by " +
+        "Purge now in the External folder history. A change applies to every Recoverable asset, also those removed before it.",
       Integer(30, 365)
     ),
     SettingDef(

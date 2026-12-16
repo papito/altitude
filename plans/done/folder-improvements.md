@@ -151,7 +151,6 @@ Only what follows a re-add of a spent folder's name, once the sweep has run: the
      **Lock order** and in **Sorted on arrival**; the startup steps and the history's path in **Import Pipeline**; and in
      **Triaged folders and Locations**, that a recycled folder is restored by name only until it is deleted as spent.
    - `docs/READINESS.md`: the list of scheduled jobs.
-   - `docs/test-coverage.md`: the tests below.
 
 ### Tests
 
@@ -247,7 +246,6 @@ destination. So a field that picks a destination says so in its request, and is 
 12. **Guides.** `altitude/views/AGENTS.md`: **Context menus** (the disabled action, and Search here's rule), **Control
     states**, and **Controls follow Permissions**, where a Guest's menu on an empty folder is named and Delete's rule
     changes from absent to disabled.
-    `docs/test-coverage.md`: the tests below.
 
 Added during the work:
 
@@ -369,7 +367,7 @@ which of several refused fields has the focus.
     **Sorted on arrival** (the adds that take the tree's turn) and the key file row of `FolderForm`.
     `altitude/views/AGENTS.md`: **Explorer action dialogs**, which says each dialog holds one field, the `folderAdded`
     event, **Forms** (this dialog's refused field has no fill) and **Modals** (its action's gap).
-    `docs/guide.draft.md`: the line on Add folder. `docs/test-coverage.md`: the tests below.
+    `docs/guide.draft.md`: the line on Add folder.
 
 ### Tests
 
@@ -482,7 +480,7 @@ search matched runs the search again, whose cells are new.
       `reloadFolderTree` (the answer also updates the cells' paths), and **Nav refresh** (what follows a move).
     - `altitude/AGENTS.md`: the paragraph on `htmx/result_cell` and the page's read, and `getPaths` among `FolderDao`'s
       recursive statements.
-    - `docs/guide.draft.md`: the line on **⚙ View**. `docs/test-coverage.md`: the tests below.
+    - `docs/guide.draft.md`: the line on **⚙ View**.
 
 ### Tests
 

@@ -181,6 +181,9 @@ field: Reset is one click listener on the body (`js/settings-page.js`). What a s
   a numeric type joins the template's `number` class, which sets the field's width.
 - Save sticks to the bottom of the window, over the fields. Whatever can take the focus has a `scroll-margin-bottom`
   taller than that bar, or Tab would leave the focused field behind it.
+- The form sends every field, so a rule between two Settings with words for each is reported under the one whose
+  value the save changes: a recovery window raised past the External folder history is refused under the window
+  (**Settings**, `docs/runtime.md`).
 
 ## Import page
 
@@ -230,6 +233,12 @@ An Admin's actions on a card are direct `PUT`s that swap nothing and declare `WA
 message. The dialogs declare it too. The status feed's `{"watchFolders": true}` dispatches the same event with no
 message, for a change made on another page or by a scan. One listener reads the cards again on either
 (`js/import/watch-folders.js`), so an action never swaps its own card.
+
+A card whose deletions wait for a deleted External folder says until when (`WatchFolderCard.heldUpBy`, its `.held-up`
+line). An Admin's names the External folder, its Library where that is another, and that Purge now in its history ends
+the wait; anybody else's, as every holder of Import reads the cards, says only that a deleted External folder holds
+them up, until when, unless an Admin purges it now (**Name no other directory in a status reason**,
+`docs/watch-folders.md`). The dialog's refusal of a path at such a directory says until when it can be restored.
 
 In the Watch folder dialog (`htmx/watch_folder_form`) a switch saves nothing. With "Delete imported files" on, a notice
 says how many files the path holds now and what becomes of them, and Save is worded for it. Keep both: nothing else

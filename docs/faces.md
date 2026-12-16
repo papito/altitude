@@ -195,6 +195,7 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 | Their first Face on an asset is stored, or given to them | up by one |
 | Their last Face on an asset is removed, or given away | down by one |
 | Assets are recycled, or leave the Trash by a restore or a move | down or up by the assets that really changed sides |
+| An External asset is removed as a Recoverable asset, or comes back, by its file or with its External folder's Restore | down or up, as a recycle and a restore |
 | An import is discarded, or a refresh replaces the Faces | down by one, before the refresh stores the new ones |
 | People are merged | the destination's is counted anew by a search |
 | An asset is purged, or moved or sorted while out of the Trash | unchanged |
@@ -213,6 +214,10 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 A cover is one of the Person's own Faces, and none is picked on an asset marked for purging. When it goes, they take the
 best of the rest (`FaceDao.getBestCoverCandidate`), or none.
 
+- A Recoverable asset's Faces hold no cover. The covers move off them once its removal has committed, in a transaction
+  of their own, each move kept, and come back once its return or Restore has committed, where the Person still has the
+  cover they were given, or none (**The covers**, `docs/external-recovery.md`).
+
 - Read the Person before you delete a Face: the delete sets their cover to NULL, and nothing tells any more that it was
   this one (`removeFace`).
 - `person_02` allows a cover on one Person at a time, and `person_01` a name, merged-away people aside. So the Person who
@@ -225,8 +230,8 @@ Whether a Person left with no Face keeps their row depends on what took the last
 | a purge, or a refresh | stays, for a Face to be given to them again | deleted |
 | a correction, or a discarded import | deleted | deleted |
 
-Faces on assets in the Trash are rows too. So a Person whose other Faces were removed stays, counting none, until those
-assets are purged.
+Faces on assets in the Trash are rows too, a Recoverable asset's among them. So a Person whose other Faces were removed
+stays, counting none, until those assets are purged.
 
 ### The name of a Person
 
@@ -240,8 +245,8 @@ How a name is stored, folded and compared is under **Names** (`docs/organizing.m
 
 ### Merging two people
 
-`PersonService.merge(dest, source)` moves every Face to the destination, whose ID and Hidden state stay. It decides by
-the stored rows, not by the models it is given. The destination takes the source's name only if it has none and the
+`PersonService.merge(dest, source)` moves every Face to the destination, on assets in the Trash and Recoverable assets
+too, and the destination's ID and Hidden state stay. It decides by the stored rows, not by the models it is given. The destination takes the source's name only if it has none and the
 source is live, and the source's cover only if it has none. A destination that is no longer live is not found, since
 nobody would see the Faces it got. A source that is not live is not refused.
 

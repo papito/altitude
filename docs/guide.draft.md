@@ -76,18 +76,29 @@ the file.
   is not told of changes there and only looks every now and then. To have it look at once, an Admin opens the **⋯** menu of
   the folder and chooses **Scan now**.
 - Move or rename files within the directory as you like. Altitude follows them.
-- A photo whose file you delete, or move out of the directory, leaves the Library after a while, for good, with its place in
-  albums and its edits.
+- A photo whose file you delete, or move out of the directory, leaves the Library after a while. It can come back for 30 days,
+  or as many as an Admin sets in Settings (**External folder recovery window (days)**): once the file is anywhere in the
+  directory again, renamed or with its tags rewritten but not both, the photo is back with its albums, Locations, people and
+  edits. After that it is gone for good, though not while the drive is away.
 - To move the whole directory to another drive, an Admin first presses **Pause**, under **External folder…** in the **⋯**
   menu. Once everything is in the new place they enter the new path under **Edit…** and press **Resume**. Otherwise Altitude
-  may take the files that go first for deleted.
+  may take the files that go first for deleted, and their photos leave the Library until the new path is entered.
 - "(unavailable)" after the name means that the directory cannot be read, as when a drive is unplugged. Nothing is lost: plug it
   in again. Meanwhile you still see the photos, smaller, with a note that the original is unavailable. You cannot edit one
-  then, or play a video. Once the drive is back, open the photo again.
+  then, or play a video. Once the drive is back, open the photo again. An empty directory is "(unavailable)" too while photos
+  that left it can still come back: if you emptied it on purpose, an Admin purges them with **Purge now** in its history
+  (below).
 - "(on hold)" means that many files are gone at once, or that Altitude cannot tell whether they are gone. It removes nothing
   until an Admin says so. They choose **External folder…** in the **⋯** menu to see which files, and why.
-- **Delete…** in the same menu takes the folder and its photos out of the Library, and leaves the files on the drive. It is an
-  Admin's too: for anybody else the menu has only **Search here**.
+- **Delete…** in the same menu takes the folder and its photos out of the Library at once, and leaves the files on the drive. It
+  is an Admin's too: for anybody else the menu has only **Search here**. For the same 30 days the folder can come back as it
+  was, photos included: an Admin presses **History**, beside **Add External folder**, and **Restore** on its deletion. If
+  another External folder has its path by then, or another folder its name, change that one first. As long as it can come
+  back, no Watch folder deletes what it imports while its drive is away; **Purge now** on its deletion ends that, and the
+  folder can no longer come back.
+- **History** tells an Admin what became of every External folder and its files, and why, and each folder's dialog its own.
+  With **Purge now** there, photos that could still come back are gone for good at once; their files stay. History goes back
+  90 days, or as many as **External folder history (days)** in Settings says.
 - Altitude keeps no copy of these files. Back them up yourself, beside Altitude's own data.
 - A **Watch folder** that deletes what it imports must not lead to the same files by another path. The
   [setup guide](../README-DOCKER.md#a-watch-folder-that-deletes) says what to avoid.

@@ -152,6 +152,28 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
   the assets says what of that stays and what is lost. The words are in `MESSAGES.md` too, and change there with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
+**The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's: of one
+External folder in its dialog, and of the whole Library, deleted External folders included, in the dialog that History
+opens (`#externalHistoryBtn` beside "Add External folder", named "External folder history",
+`htmx/external_history_dialog`). What the server keeps and decides is in
+[external-recovery.md](../external-recovery.md).
+
+- **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
+  closes the dialog. "Show more" of entries, the files of an entry as it opens, and their later pages are added to what
+  is shown, so an entry that is open stays open.
+- **A confirmation opens in the place of the dialog** (Purge now, `htmx/purge_now_dialog`; Restore,
+  `htmx/restore_external_folder_dialog`), with how many entries were shown. Its answer brings the dialog back, read anew
+  and one entry longer, with the entry that it was asked from open and focused. A refused Purge now comes back so too,
+  its reason said in that entry (`#externalHistoryRefused`), which the focused control names by `aria-describedby`: at
+  the top of a long history it would be out of sight. An External folder's own dialog that cannot come back, as the
+  folder was deleted meanwhile, closes, and a refusal goes to the snackbar. Cancel closes, and the focus goes back to
+  what opened the dialog: the place in a long history is not kept.
+- **Restore and Purge now of a deleted External folder** are offered in the Library's history alone, on the entry of
+  its deletion, while its Recovery window runs. A Restore's answer says what came back, and which assets stay
+  Recoverable assets with the asset that holds each content; its event has `assetsCame`.
+- An entry says who acted (an Admin, a scan or the daily purge) and why, each reason in words
+  (`includes/external_history_reason`); a code that it does not know is shown as stored.
+
 ## Albums tab
 
 Albums only point at assets (**Albums**, `docs/organizing.md`), so a drop on one adds memberships, the grid stays as it

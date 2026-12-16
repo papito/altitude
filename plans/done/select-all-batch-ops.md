@@ -280,7 +280,7 @@ E closes the READINESS item and F is language and guides. C does not depend on A
     and purging, Permissions on routes, Lock order, Route Layout. `altitude/views/AGENTS.md`: Alpine.js Stores,
     Selection, Event Flow, Modals, Sort dialog, Results title, Batch ops, Group headers, Box selection, Infinite
     scroll, Controls follow Permissions, Nav refresh, Style guide, Key Files, and `global.js`' own header for the key.
-    `docs/test-coverage.md`: the new service tests. `docs/READINESS.md`: the purge item.
+    `docs/READINESS.md`: the purge item.
     *Why:* the project rule that a change updates the guide that owns it. Listed so no guide is missed, not as separate
     work.
 

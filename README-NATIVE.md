@@ -143,8 +143,9 @@ who starts the jar must be able to read the files, and to list and enter every d
 
 Read these parts of the Docker guide before you rely on one. They hold for the jar too:
 
-- [What takes a photo out of the Library](README-DOCKER.md#what-takes-a-photo-out-of-the-library), and why to pause an
-  External folder before you move its directory to another disk.
+- [What takes a photo out of the Library](README-DOCKER.md#what-takes-a-photo-out-of-the-library), how long it can come
+  back with its file, how an Admin restores a deleted External folder or purges now what could still come back, and why
+  to pause an External folder before you move its directory to another disk.
 - [A Watch folder that deletes](README-DOCKER.md#a-watch-folder-that-deletes), which must not reach the same files by
   another path.
 - [Network shares](README-DOCKER.md#network-shares), with the mount options for Linux.

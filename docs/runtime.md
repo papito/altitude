@@ -138,6 +138,10 @@ snapshot, replaced whole by a load or a save.
   and never `9.0E-5`, and compare two values by `SettingType.same`.
 - The save takes a Flag that the body leaves out as `false`, since a browser sends nothing for an unchecked box. So a
   request that saves only some Settings still sends every Flag.
+- **A rule between two Settings** (`CrossRule`) is judged on the values as they would be saved, and reported on its
+  `field`, or on its `other` where only that one's value changes and the rule has words for it: the screen sends every
+  field, so the one the Admin typed is the one that changed (`SettingsService.changedOf`). The External folder history
+  is held so to 0 or at least the recovery window (**The Settings**, `docs/external-recovery.md`).
 
 The page is **Settings screen** (`docs/ui/pages.md`).
 
@@ -160,8 +164,8 @@ The page is **Settings screen** (`docs/ui/pages.md`).
 2. Its row in both `all.sql` files, `value` and `default_value` alike. One of a single `engine` has its row on both: the
    other engine neither shows nor saves it.
 3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
-   (**Schema migrations**, `docs/database.md`): tell the developer. Retiring a Setting has no such cost, as a leftover
-   row is only a WARN.
+   (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
+   in a test**, `docs/testing-cookbook.md`). Retiring a Setting has no such cost, as a leftover row is only a WARN.
 4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.
 
 The form renders whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its
@@ -194,16 +198,17 @@ The startup tasks, in order:
 4. `reconcileStats`.
 5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
-6. Once each External folder scan of the start has ended, in the background, the Recovery windows that have ended are
-   ended in every Library (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders:
-   not before, as until a scan of this server has walked a directory, a file may have come back to it while the server
-   was down.
+6. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
+   windows have ended are purged in every Library where nothing holds them up
+   (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders: not before, as until a
+   scan of this server has walked a directory, a file may have come back to it while the server was down (**The end of
+   the window**, `docs/external-recovery.md`).
 
 - A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
-  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's scheduler, which
-  never runs again once it has thrown.
+  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
+  scheduler, which never runs again once it has thrown.
 
 ## Shutdown
 

@@ -443,8 +443,8 @@ class Losses(
           .map(directory => Kept.Closed(directory.relPath)))
 
   /**
-   * Why the Recovery window of a Recoverable asset is not to end, though it has by the clock and a scan has walked the directory
-   * since, or none: its file may be there unseen, or about to bring it back. `lost` is the file as the asset's removal kept it,
+   * Why a Recoverable asset whose Recovery window has ended, and whose directory a scan has walked since, is not to be purged
+   * yet, or none: its file may be there unseen, or about to bring it back. `lost` is the file as the asset's removal kept it,
    * gone since then, with the size of the content that the asset was made from, `fileName` the asset's, and `live` which of the
    * contents asked of ([[toReadAgain]]) live assets have. Asked in this order:
    *

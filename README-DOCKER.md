@@ -189,19 +189,37 @@ container that group's number, under `altitude:`:
 
 | What happens | What Altitude does |
 |---|---|
-| A file is deleted, or moved out of the directory | Its photo leaves the Library for good, edits and albums included, once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file |
+| A file is deleted, or moved out of the directory | Its photo leaves the Library once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file. If the file comes back within the Recovery window, so does the photo, edits and albums included |
 | 50 files or more are gone, or more than half | Nothing until an Admin decides: the folder is "on hold" |
 | The drive is away, or the directory is empty or cannot be read | Nothing, however long it lasts |
 | A file is moved, renamed or changed within the directory | The photo stays, with its albums and edits |
-| You delete the External folder | Its photos leave the Library for good, and the files stay |
+| You delete the External folder | Its photos leave the Library at once, and the files stay. Within the Recovery window an Admin can restore it, with its photos |
 
 Photos that left unasked within the last 24 hours count towards the 50. It is the Setting **External folder removal
 limit (files)**: at 1, Altitude asks about every file.
 
+A photo that left can come back for the Recovery window, the Setting **External folder recovery window (days)**: 30
+to 365 days, 30 by default. Meanwhile it is out of sight, its Preview still in the Data directory, and it comes back
+as it was once a scan finds its file in the directory again, renamed or with its tags rewritten, though not both. A
+file moved to another External folder is a new photo there. After the window the photo is purged, but not while its
+file may be there unseen, as on a drive that is away; a deleted External folder's photos go by the date alone. A
+directory emptied on purpose looks like a drive that is away: it stays unavailable until an Admin purges the photos
+that left it (**Purge now**, below).
+
+To restore a deleted External folder, press **History**, beside **Add External folder**, as an Admin, then **Restore**
+on the entry of its deletion. It comes back with its photos as they were, and unless it was paused a scan catches up
+with its directory. Restore is refused while another External folder overlaps its path, or another folder has its
+name: edit or delete that one first. Adding the directory again instead makes new photos, without albums or edits.
+**Purge now**, on an entry there or in the folder's dialog, purges at once what could still come back, and a deleted
+External folder can then no longer be restored. The history tells what left the Library and why, with the names of the
+files and who acted, and keeps each entry for **External folder history (days)**: 90 by default, never shorter than
+the window, and 0 keeps the history forever.
+
 **Pause an External folder before you move its directory to another disk**, with **Pause** in its dialog. Files that
-go one after another look deleted, and up to 49 photos can leave the Library before Altitude asks. When all files are
-in their new place, enter the new path under **Edit…**, if it is another one, and press **Resume**. Do the same before
-you take a disk out of a pool (Unraid, mergerfs), which does not tell that one is away.
+go one after another look deleted, and up to 49 photos can leave the Library before Altitude asks, to come back only
+once their files are where it looks again. When all files are in their new place, enter the new path under **Edit…**,
+if it is another one, and press **Resume**. Do the same before you take a disk out of a pool (Unraid, mergerfs), which
+does not tell that one is away.
 
 ### A drive that is not always there
 
@@ -240,10 +258,12 @@ Altitude refuses a path that it can tell overlaps, and before it deletes a file 
 keeps what one of them may have. It cannot keep what the External folder's own path does not show: on a share that
 lists an old state or hides files, or on a drive that is away and was never scanned.
 
-So these deletions wait while any External folder cannot be checked, a paused one included: its drive is away, its
-directory is empty or cannot be read, or a directory in it has lost all its files. They wait for **every Watch folder
-of the server**. Imports go on, and the Watch folder's card says that it "keeps imported files while an External
-folder may have them". To end it, bring the drive back, decide on what is on hold, or delete the External folder.
+So these deletions wait while any External folder cannot be checked, a paused one included, and a deleted one until
+its Recovery window ends: its drive is away, its directory is empty or cannot be read, or a directory in it has lost
+all its files. They wait for **every Watch folder of the server**. Imports go on, and the Watch folder's card says that
+it "keeps imported files while an External folder may have them", and until when a deleted one holds them up. To end
+it, bring the drive back or decide on what is on hold. Deleting the External folder does not end it while it can be
+restored: **Purge now** on the entry of its deletion, in **History**, does.
 
 ### Network shares
 

@@ -746,8 +746,6 @@ browser, on a second instance over a copied `data/`, never the dev database:
   - **Detail panel** (the grid's areas, Dimensions), the Escape chain, the `data-app-*` attributes and events, the
     module map (`edit/`, `common/edit-keys.js`, `histogram.js`, `content-urls.js`), the color rules (`--edit-track-*`,
     `--edit-slider-track`), **Stack** (interact.js drives the Crop tool) and the style guide list.
-- **`docs/test-coverage.md`:** an **Image edits** section: what each suite covers and the gaps (no automated test of the
-  WebGL2 renderer or the Edit panel, races and shutdown not tested, auto-straighten on synthetic lines only).
 - **`docs/READINESS.md`:** ten Permissions, the edited images behind the repository gate and their caching, their atomic
   writes, Edit history as Partial, and the Display image among the derivatives.
 - **`static/js/lib/README.md`:** interact.js drives the Crop tool as vendored, linked by the main page and the style
@@ -769,5 +767,5 @@ browser, on a second instance over a copied `data/`, never the dev database:
 - **D. The Edit panel.** The dock and grid, the toggle and keys (`common/edit-keys.js`), the panel and its controls
   (`adjust.js`), the Histogram and Clipping blink, the curve editor, Before/after, `edit-session.js` with Undo and Redo,
   the warning of changes not saved, and the Crop tool and Level tool on interact.js.
-- **E. Documentation.** `docs/image-edits.md`, the guides, `docs/READINESS.md`, `docs/test-coverage.md`, the lib
+- **E. Documentation.** `docs/image-edits.md`, the guides, `docs/READINESS.md`, the lib
   README and the style guide's specimens.

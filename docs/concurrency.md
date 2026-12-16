@@ -76,10 +76,10 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Either: a resume; a scan's pause for its owner | share of the editor; share of the owner; then its row |
 | Either: a scan's `remember`, `retryFailed`, `forgetAbsent`, a Removal hold | its row, its files |
 | Watch folder: removal | its row (`toDelete`), its Imports, then its files with the row |
-| External assets: removal, the External folder's included (`removeExternalAssets`) | `lockTree`, assets, stats, people, memberships, folders, the External folder's row, its files |
+| External assets: removal, the External folder's deletion included (`removeExternalAssets`) | `lockTree`, assets, stats, people, memberships, folders, the External folder's row, its files; once committed, in a transaction of its own, the people whose covers move off their Faces (`moveCoversOffRecoverable`) |
 | External assets: move (`placeExternalAssets`) | `lockTree`, assets, folder names, the files |
 | External assets: a return as its file comes back (`ExternalReturns`, `returnExternalAsset`) | `lockTree`, the Recoverable asset, folder names, stats, people, the covers moved off its Faces, share of its albums and Locations, memberships, the External file; once committed, in a transaction of its own, the people whose covers it gives back |
-| External assets: the end of the Recovery window, Purge now (`ExternalPurges`, `purgeRecoverable`) | `lockTree` for Purge now of a deleted External folder alone, the Recoverable assets (`lockRecoverableAmong`), then a deleted External folder's row (`lockRemoved`; Purge now writes it); once committed, the purge queue takes them |
+| External assets: the end of the Recovery window, Purge now (`ExternalPurges`, `purgeRecoverable`) | `lockTree` for Purge now of a deleted External folder alone, the Recoverable assets (`lockRecoverableAmong`), then a deleted External folder's row (`lockRemoved`; Purge now writes it); once committed, the purge queue takes them. The daily job's repair of covers left on Recoverable assets: those assets (`lockRecoverableAmong`), then their people |
 | External folder: a Restore (`restore`, `restoreExternalAssets`) | `lockPaths`, `lockTree`, the name, share of the editor, the Recoverable assets (`lockRecoverableAmong`), its folders, stats, people, the covers moved off their Faces, share of their albums and Locations, memberships, then its row (`lockRemoved`) and its files; once committed, in a transaction of its own, the people whose covers it gives back |
 | External folder: delete of what is left of it (`finishRemovals`) | `lockTree`, its row, its Imports, its folders, then its files with the row |
 | An entry of the External folder history (`ExternalHistory`), in the transaction of the change it records, after all that the change takes | share of the Library's row (`repository`), which nothing writes; then, for each file it adds, share of its entry. An entry reads the External folder's row and its top folder unlocked. The returns of a scan add to an entry that an earlier transaction committed |
@@ -93,7 +93,9 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   them. So what is given a folder as its destination (an Import as it is opened, a Watch folder's add or edit) takes the
   tree's turn before it reads that folder, and the sweep before it reads which folders are spent.
 - A removal, a move, a return and a refresh of External assets take it before they read what they decide on, so an edit
-  of the path, or the External folder's removal, is done or has not begun.
+  of the path, or the External folder's removal, is done or has not begun. The end of the Recovery windows takes none:
+  its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
+  finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
 - A recycle, a purge and an album or Location add or removal take no turn for assets given by ID, but have the tree's on
   a whole search, as every operation on one does.
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in

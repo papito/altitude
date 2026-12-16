@@ -40,9 +40,8 @@ object ExternalHistory:
   def why(cause: Product): Option[ExternalHistoryReason] = Some(ExternalHistoryReason.of(cause))
 
   /**
-   * Why the Recovery windows of Recoverable assets of an External folder, by their IDs, have not ended though they have by the
-   * clock, as the daily job would find it now: none for one that nothing holds, which its next run ends
-   * (`ExternalPurges.heldOpen`)
+   * Why Recoverable assets of an External folder whose Recovery windows have ended, by their IDs, are not purged yet, as the
+   * daily job would find it now: none for one that nothing holds, which its next run purges (`ExternalPurges.heldOpen`)
    */
   type WhyHeldOpen = (String, Set[String]) => Map[String, Option[WindowOpen]]
 
@@ -170,8 +169,8 @@ class ExternalHistory(app: Altitude):
    * the one `after` the last of the page before, with what became of each since ([[fatesOf]]). The entry of a deletion, which
    * lists no files of its own, has those that the deleted External folder remembers as the originals of its assets, while its
    * deletion stands and its window runs (`ExternalDeletion.isOpen`), and none after that. Whether a page follows is read with the
-   * page, by one more file. `heldOpen` is asked why the windows of those Recoverable assets of the page whose windows have ended
-   * by the clock have not, of them alone. An entry that the Library does not have is a `NotFoundException`.
+   * page, by one more file. `heldOpen` is asked why those Recoverable assets of the page whose windows have ended are not purged
+   * yet, of them alone. An entry that the Library does not have is a `NotFoundException`.
    */
   def files(entryId: String, after: Option[ExternalHistoryFiles.After], heldOpen: WhyHeldOpen): ExternalHistoryFiles =
     txManager.asReadOnly {
