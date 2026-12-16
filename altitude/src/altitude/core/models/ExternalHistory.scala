@@ -100,6 +100,35 @@ object ExternalHistoryKind:
     values.find(_.dbValue == value).getOrElse(throw IllegalArgumentException(s"Unknown External folder history kind: $value"))
 
 /**
+ * A group of kinds of change, of which the History dialog's Changes chips are made: a chip of each group, named by `label`, which
+ * keeps the group's `kinds` while it is on. The groups are the UI's alone, as a read of the history takes kinds. Every
+ * [[ExternalHistoryKind]] is in exactly one group, which the companion requires as it loads: a new kind needs its group here, or
+ * no History dialog renders, nor any controller test that opens one.
+ */
+enum ExternalHistoryGroup(val label: String, val kinds: List[ExternalHistoryKind]):
+  /** Whether a read that keeps the kinds `kept` keeps every kind of the group, as its chip is on then */
+  def isIn(kept: Set[ExternalHistoryKind]): Boolean = kinds.forall(kept.contains)
+
+  case Removals extends ExternalHistoryGroup("Removals", List(ExternalHistoryKind.Removed, ExternalHistoryKind.RemovedGone))
+  case RemovalHolds
+    extends ExternalHistoryGroup(
+      "Removal holds",
+      List(ExternalHistoryKind.HoldBegun, ExternalHistoryKind.HoldEnded, ExternalHistoryKind.ChangesAccepted))
+  case PathEdits extends ExternalHistoryGroup("Path edits", List(ExternalHistoryKind.PathEdited, ExternalHistoryKind.PathProven))
+  case Pauses extends ExternalHistoryGroup("Pauses", List(ExternalHistoryKind.Paused, ExternalHistoryKind.Resumed))
+  case Availability
+    extends ExternalHistoryGroup("Availability", List(ExternalHistoryKind.Unavailable, ExternalHistoryKind.Available))
+  case Deletions extends ExternalHistoryGroup("Deletions", List(ExternalHistoryKind.Deleted, ExternalHistoryKind.Restored))
+  case Returns extends ExternalHistoryGroup("Returns", List(ExternalHistoryKind.Returned))
+  case Purges extends ExternalHistoryGroup("Purges", List(ExternalHistoryKind.PurgedNow, ExternalHistoryKind.WindowEnded))
+
+object ExternalHistoryGroup:
+  require(
+    ExternalHistoryKind.values.forall(kind => values.count(_.kinds.contains(kind)) == 1),
+    "Every External folder history kind is in exactly one group of ExternalHistoryGroup"
+  )
+
+/**
  * Why, in the External folder history: a code, the name of the case of the enum that its writer decided by (`HoldReason`,
  * `Losses.Kept`, `ExternalReturns.Why`, [[ExternalHistoryCause]], …), with its fields as `params`, by their names in snake case
  * ([[ExternalHistoryReason.of]]). The kind of the entry tells the enum. Stored as a JSON object, as the parameters differ from

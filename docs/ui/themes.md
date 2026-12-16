@@ -197,8 +197,8 @@ focus of their own, and the two dialog hosts, which are no control:
 - A text-like field: its accent edge and ring. It matches `:focus-visible` after a pointer too. In error it keeps its
   `--error-color` edge, with no ring (**Forms**, `docs/ui/dialogs.md`).
 - The nav's quick search field: the glow of its form (**Nav**, `docs/ui/pages.md`).
-- The input in a `.box` (the advanced search panel, the Move to folder dialog): the box draws the edge and the ring on
-  `:focus-within`.
+- The input in a `.box` (the advanced search panel, the Move to folder dialog, the History dialog's Dates): the box draws
+  the edge and the ring on `:focus-within`.
 - The popover host and the general modal's box, which hold the focus of a dialog that names no field: a screen reader
   announces its title, and the first Tab puts the ring on a control (**Where the focus opens**, `docs/ui/dialogs.md`).
 

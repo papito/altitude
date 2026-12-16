@@ -556,8 +556,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The External folder's own history says until when, without naming the External folder or offering anything: a Restore is
-     * the Library's. A Restore that brought no asset back says "no assets", as its entry does.
+     * The External folder's own history says until when and offers the same Restore and Purge now, without naming the External
+     * folder: they go by where the deletion stands, not by the scope. A Restore that brought no asset back says "no assets", as
+     * its entry does.
      */
     val now = Util.utcNow.toLocalDateTime
     def deletion(until: LocalDateTime, isPurged: Boolean = false, of: Option[String] = None): String =
@@ -582,7 +583,7 @@ import altitude.core.util.Util
     val ofFolder = deletion(now.plusDays(10), of = Some("archive"))
     read(ofFolder) should include("It can be restored until")
     (read(ofFolder) should not).include("/srv/photos Deleted")
-    confirmations(ofFolder) shouldBe empty
+    confirmations(ofFolder) shouldBe confirmations(open)
 
     val ended = deletion(now.minusDays(1))
     read(ended) should include("Its Recovery window ended on")

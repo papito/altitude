@@ -5,7 +5,8 @@
 #modalContent:has(.external-folder) {
   --modal-content-width: var(--watch-folder-form-width);
   /* A Removal hold has more to say than a low window has room for: it scrolls under the title bar, which stays, in a box that is
-     no taller than the window (move_to_folder_dialog.css) */
+     no taller than the window (move_to_folder_dialog.css). The History dialog scrolls its entries alone, under its filters, which
+     stay too (external_history.css) */
   overflow-y: auto;
 }
 

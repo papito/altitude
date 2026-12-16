@@ -131,11 +131,12 @@
     --detail-cover-size: 2.5rem;
     /* The most height a combobox's listbox takes before it scrolls */
     --listbox-max-height: 16rem;
-    /* The advanced search panel: its width, a Person's cover Face on a chip and in the options, and one calendar month */
+    /* The advanced search panel: its width, and a Person's cover Face on a chip and in the options */
     --search-panel-width: 26rem;
     --search-panel-chip-cover-size: 1.25rem;
     --search-panel-option-cover-size: 1.75rem;
-    --search-panel-month-width: 13.5625rem;
+    /* One month of a date range field's calendar, in the advanced search panel and the History dialog */
+    --calendar-month-width: 13.5625rem;
     /* The corners of a Face highlight's box over Asset detail's media */
     --face-highlight-radius: 0.875rem;
     --merge-arrow-column: 5rem;
@@ -168,6 +169,8 @@
     --watch-folder-form-width: 32rem;
     /* The tallest a list of paths in an External folder's dialog gets before it scrolls */
     --external-paths-height: 12rem;
+    /* The least height the History dialog's entries keep in a low window, under which its whole body scrolls */
+    --external-history-min-height: 6rem;
     /* The Import history: an Import's node on the timeline and the height of its progress bar */
     --import-node-size: 0.625rem;
     --import-bar-height: 0.625rem;

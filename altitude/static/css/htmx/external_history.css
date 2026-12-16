@@ -1,15 +1,81 @@
-/* An External folder history (htmx/external_history), of an External folder or of the whole Library, in its own dialog
-   (htmx/external_history_dialog), under the rules of the External folder's dialog (external_folder_dialog.css): its
-   entries, newest first, each set apart from the one before by a hairline, with a disclosure of its files where it lists any
-   (external_history_files.css) */
+/* The History dialog (htmx/external_history_dialog) and its list (htmx/external_history), of an External folder or of the whole
+   Library, under the rules of the External folder's dialog (external_folder_dialog.css), which hang it from the top of the window
+   and bound it by the window's height (move_to_folder_dialog.css). Its top stays in place, and the entries scroll under it, as
+   the Move to folder dialog's tree does. Its toggle is the app's toggle group (core.css), its Changes chips are the Recent
+   destinations' (move_to_folder_dialog.css), the box of its Dates is the advanced search panel's (search_panel.css), and the
+   rest of that field is its own (includes/date_range_field.css). The entries are newest first, each set apart from the one
+   before by a hairline, with a disclosure of its files where it lists any (external_history_files.css) */
+
+/* The box's one row is the dialog's, and the dialog's its body's: of what the window leaves under the title bar, the top takes
+   what it needs and the entries the rest, which they scroll in. Where the window is too low for the top and the entries' least
+   height, the body scrolls whole */
+#modalContent:has(#externalHistoryDialog) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#externalHistoryDialog {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+#externalHistoryDialog > .dialog-body {
+  grid-template-rows: auto minmax(auto, 1fr);
+  overflow: auto;
+}
+
+/* The top: the toggle on a row of its own, at the width of its two sides, then the Changes chips, which wrap, then the Dates */
+#externalHistoryDialog .filters {
+  display: grid;
+  row-gap: var(--control-vertical-space);
+}
+
+#externalHistoryDialog .toggle-group {
+  justify-self: start;
+}
+
+/* The Changes draw no box of a fieldset. Its legend is in the small caps of the dialog's labels, as the Dates' label is
+   (core.css), which a legend does not take */
+#externalHistoryDialog .changes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#externalHistoryDialog .changes legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: hsl(from currentColor h s l / 0.6);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+/* The last chip on, which cannot be turned off, as a read takes one kind or more: on still, but its words set back and no
+   pointer */
+#externalHistoryDialog .changes :is(label:has(:disabled), :disabled) {
+  color: var(--theme-neutral-3);
+  cursor: default;
+}
+
+/* The entries, the notice and what came of a Restore over them, and "Show more", which scroll. Where the window is low they
+   keep as much as they have up to their least height, and the body scrolls instead. A focus ring at their edge is drawn in
+   their padding, which their negative margin takes out of the body's, so the scrolling does not cut it */
+#externalHistoryDialog .middle {
+  display: grid;
+  align-content: start;
+  row-gap: var(--space-6);
+  min-height: calc-size(max-content, min(size, var(--external-history-min-height)));
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  overflow: auto;
+}
+
 #externalHistory {
   display: grid;
   row-gap: var(--space-4);
-}
-
-/* Its heading has the small caps of the dialog's labels */
-#externalHistory h4 {
-  margin: 0;
 }
 
 #externalHistory .entries {
@@ -25,7 +91,7 @@
   border-top: var(--border-hairline) var(--popover-border-color);
 }
 
-/* In the Library's history, the External folder that an entry is of, as it was then: its name, then its path */
+/* In "All", the External folder that an entry is of, as it was then: its name, then its path */
 #externalHistory .folder {
   display: flex;
   flex-wrap: wrap;
@@ -37,8 +103,8 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* When and who, why, until when a deleted External folder can be restored, and the control that opens the files are said under
-   what changed */
+/* That no entry matches, and under what changed: when and who, why, until when a deleted External folder can be restored, and the
+   control that opens the files */
 #externalHistory :is(.empty, .meta, .why, .deletion, summary) {
   color: var(--theme-neutral-3);
 }

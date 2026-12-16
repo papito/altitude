@@ -204,6 +204,10 @@ Face correction has a component of its own, `faceCombobox`.
 a cascade layer (`layeredStylesheet`, `js/common/vendor-loader.js`), so every rule of the app's bundle outranks it
 whatever the selectors and the load order. Load the stylesheet of any library that the app restyles this way.
 
+The field is also the History dialog's Dates (`includes/date_range_field`). What is its own, the calendar's theme and
+anchor above all, is scoped by `.date-range` in `css/includes/date_range_field.css`, and so looks alike in either host;
+its box is drawn by the panel's rules, whose selectors name the History dialog's too.
+
 ## Advanced search panel fragments
 
 The templates' comments say what each holds. Scripts rely on this of them:

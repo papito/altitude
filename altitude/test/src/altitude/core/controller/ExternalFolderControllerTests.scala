@@ -1169,6 +1169,28 @@ import altitude.core.util.Util
   private def moreIn(page: String, attribute: String): Option[String] =
     s"""$attribute="([^"]+)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))
 
+  /** Each side of a History dialog's toggle, by its words, and whether it is pressed */
+  private def scopeIn(dialog: String): List[(String, Boolean)] =
+    """<button type="button" aria-pressed="(true|false)" data-app-history-all="[^"]*">([^<]*)</button>""".r
+      .findAllMatchIn(dialog)
+      .map(side => side.group(2) -> side.group(1).toBoolean)
+      .toList
+
+  /** A Changes chip of a History dialog: its words, the kinds it keeps by their `dbValue`s, whether it is on and is disabled */
+  private case class Chip(label: String, kinds: List[String], isOn: Boolean, isDisabled: Boolean)
+
+  private def chipsIn(dialog: String): List[Chip] =
+    """<label><input type="checkbox" data-app-history-kinds="([^"]*)"( checked)?( disabled)?> ([^<]*)</label>""".r
+      .findAllMatchIn(dialog)
+      .map(chip => Chip(chip.group(4), chip.group(1).split(" ").toList, chip.group(2) != null, chip.group(3) != null))
+      .toList
+
+  /** The first and the last day of a History dialog's date field, each empty where it is open */
+  private def datesIn(dialog: String): (String, String) = {
+    def day(name: String) = s"""<input type="hidden" name="$name" value="([^"]*)"""".r.findFirstMatchIn(dialog).get.group(1)
+    (day(F.FROM), day(F.TO))
+  }
+
   test(
     "The External folder dialog has no history but a History, which opens it on its side, with an entry's files 50 at a time") {
 
@@ -1465,14 +1487,16 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The History dialog opened from Archive is on its side, of every kind and on any day: its newest 500 entries, newest first,
-     * none of them Other's, with a "Show more" of Archive that names every kind and no day. One opened from no UUID is a 400.
-     * Archive's history of pauses and resumes from yesterday to today, by the server's time zone, is its newest 500 of them,
-     * newest first, and a "Show more" that asks for the same with the cursor of the last one shown, which answers the one left
+     * The History dialog opened from Archive is on its side, of every kind and on any day: its toggle offers "All" and "Archive
+     * only", the latter pressed; its eight Changes chips are all on, none disabled, and keep every kind between them, each in one
+     * chip alone; its date field is empty. It shows Archive's newest 500 entries, newest first, none of them Other's, with a
+     * "Show more" of Archive that names every kind and no day. One opened from no UUID is a 400. Archive's history of pauses and
+     * resumes from yesterday to today, by the server's time zone, is its newest 500 of them, newest first, none naming its
+     * External folder, and a "Show more" that asks for the same with the cursor of the last one shown, which answers the one left
      * and no "Show more". The whole Library's history of availability, as Archive's History dialog reads it in "All", has Other's
-     * entry, then Archive's. That of pauses until five days ago has the pause of ten days ago alone. A read is a 400 that says
-     * why, as a table: an unknown kind, no kind, a reversed range, a day that the calendar does not have, half a cursor either
-     * way, and a cursor at no time.
+     * entry, then Archive's, each naming its External folder. That of pauses until five days ago has the pause of ten days ago
+     * alone, and Archive's of deletions has none, which it says. A read is a 400 that says why, as a table: an unknown kind, no
+     * kind, a reversed range, a day that the calendar does not have, half a cursor either way, and a cursor at no time.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1498,6 +1522,13 @@ import altitude.core.util.Util
       host =>
         def at(path: String) = route(host, repoId, path)
         val dialog = get(at(s"dialogs/history?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text()
+        scopeIn(dialog) shouldBe List("All" -> false, "Archive only" -> true)
+        val chips = chipsIn(dialog)
+        chips.map(_.label) shouldBe
+          List("Removals", "Removal holds", "Path edits", "Pauses", "Availability", "Deletions", "Returns", "Purges")
+        chips.filterNot(chip => chip.isOn && !chip.isDisabled) shouldBe empty
+        chips.flatMap(_.kinds).sorted shouldBe ExternalHistoryKind.values.map(_.dbValue).toList.sorted
+        datesIn(dialog) shouldBe ("", "")
         entriesIn(dialog) shouldBe (unavailable +: changes.take(499)).map(_.persistedId)
         val ofDialog = moreIn(dialog, "data-app-more-entries").get
         ofDialog should include(archiveOnly)
@@ -1509,6 +1540,7 @@ import altitude.core.util.Util
         val pauses = s"$archiveOnly&${F.KIND}=paused&${F.KIND}=resumed&${F.FROM}=${today.minusDays(1)}&${F.TO}=$today"
         val first = get(at(s"history?$pauses")).text()
         entriesIn(first) shouldBe changes.take(500).map(_.persistedId)
+        (Markup.plain(first) should not).include(s"Archive ${archive.path}")
         val more = moreIn(first, "data-app-more-entries").get
         for (asked <- pauses.split("&"))
           more should include(asked)
@@ -1520,9 +1552,13 @@ import altitude.core.util.Util
         val availability = get(at(s"history?$archiveOnly&${F.ALL}=true&${F.KIND}=available&${F.KIND}=unavailable")).text()
         entriesIn(availability) shouldBe List(available.persistedId, unavailable.persistedId)
         Markup.plain(availability) should include(s"Other ${other.path} Available again.")
+        Markup.plain(availability) should include(s"Archive ${archive.path} Unavailable.")
 
         entriesIn(get(at(s"history?$archiveOnly&${F.ALL}=true&${F.KIND}=paused&${F.TO}=${today.minusDays(5)}")).text()) shouldBe
           List(earlier.persistedId)
+        val deletions = get(at(s"history?$archiveOnly&${F.KIND}=deleted&${F.KIND}=restored")).text()
+        entriesIn(deletions) shouldBe empty
+        Markup.plain(deletions) should include("No entries match.")
 
         val time = "2024-06-01T10:15:30.123456"
         val id = UUID.randomUUID.toString
@@ -1560,10 +1596,10 @@ import altitude.core.util.Util
      * the three assets that come back with it, says that a scan follows and until when it can be restored, names no field to
      * focus, returns the focus to Home's menu, and sends the External folder, the entry and what the dialog shows. Confirmed, the
      * External folder is in the Library again with two of its assets, the page is told so, to read the folders again and, as
-     * assets came back, the results, and the History dialog comes back as it was, read from the newest entry that it keeps
-     * through the deletion: Home's pause after it, then the deletion, and a "Show more" of the same filter after it. It opens
-     * with what came of the Restore, which has the focus: the two that came back, that a scan follows, and the file of the one
-     * that stays a Recoverable asset, with a link to the upload, which has its content.
+     * assets came back, the results, and the History dialog comes back as it was, its date field from yesterday to today, read
+     * from the newest entry that it keeps through the deletion: Home's pause after it, then the deletion, and a "Show more" of
+     * the same filter after it. It opens with what came of the Restore, which has the focus: the two that came back, that a scan
+     * follows, and the file of the one that stays a Recoverable asset, with a link to the upload, which has its content.
      *
      * Edge cases:
      *
@@ -1630,6 +1666,7 @@ import altitude.core.util.Util
         (messageOf(restored), detailOf(restored)(F.ASSETS_LEFT).bool, detailOf(restored)(F.ASSETS_CAME).bool) shouldBe
           ("Archive restored, with 2 assets: 1 more stays a Recoverable asset", false, true)
         val answer = restored.text()
+        datesIn(answer) shouldBe (today.minusDays(1).toString, today.toString)
         Markup.plain(answer) should include(
           "Archive is restored, with 2 assets. A scan catches up with what changed in its directory")
         Markup.plain(answer) should include(
@@ -1670,7 +1707,8 @@ import altitude.core.util.Util
      * deleted. The confirmation of its Purge now from the Library's history names it, counts its two Recoverable assets and what
      * goes with them, says that it can no longer be restored after it nor hold up a Watch folder once the purge is done, and
      * returns the focus to Other's menu. Confirmed, the page is told what was purged, and the History dialog comes back as it
-     * was, read anew, with the Purge now first and the focus on the deletion, which offers no Restore any more.
+     * was, its toggle on "All", read anew, with the Purge now first and the focus on the deletion, which offers no Restore any
+     * more.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "1.png", "2.png")
@@ -1713,6 +1751,7 @@ import altitude.core.util.Util
         val answer = purged.text()
         answer should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
         historyStateIn(answer) shouldBe ofAll
+        scopeIn(answer) shouldBe List("All" -> true, "Other only" -> false)
         answer should include(
           s"""data-app-dialog-autofocus-selector="#${Const.ExternalHistory.entryElementId(deletion.persistedId)}"""")
         Markup.plain(answer) should include("Purged 2 assets now.")

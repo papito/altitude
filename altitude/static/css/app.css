@@ -17,6 +17,7 @@
 @import "includes/edit_panel.css";
 @import "includes/histogram.css";
 @import "includes/external_history_reason.css";
+@import "includes/date_range_field.css";
 @import "htmx/folders.css";
 @import "htmx/albums.css";
 @import "htmx/locations.css";

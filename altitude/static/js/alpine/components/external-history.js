@@ -3,22 +3,34 @@ import { announcePolitely } from "../../common/snackbar.js"
 import { http } from "../../http/client.js"
 
 /**
- * An External folder history (`htmx/external_history`), in the dialog of an External folder or in the History dialog: "Show
- * more" of its entries, the files of an entry as it opens and a page at a time after that (`htmx/external_history_files`), and the
- * confirmations of Purge now of what they keep recoverable and of a deleted External folder's Restore.
+ * The History dialog (`htmx/external_history_dialog`), from its root: its filters at the top, its list of the External folder
+ * history (`htmx/external_history`), and the files of an entry (`htmx/external_history_files`).
  *
- * Its reads go by axios: an htmx request from inside a dialog is a dialog operation, whose success closes the dialog. What a read
- * brings is added to what is shown, never put in its place, so an entry that is open, and the pages of its files that were read,
- * stay as they are. "Show more" adds the entries after the last one shown: one written since the dialog opened is not added, as
- * the rest of the dialog shows what was so as it opened. Each part is read one request at a time (`aria-busy`), and a press
- * meanwhile asks nothing. A failed read is reported as a failed htmx request is (`reportFailure`), and is asked again by the
- * next press or opening.
+ * The filters apply on change, with no button to press: the toggle of "All" and "<name> only" as a side is pressed, each Changes
+ * chip as it is turned on or off, and the Dates as their calendar closes on a range or the field is cleared (`date-range-set`).
+ * Each change reads the first page anew by what the top holds (`stateOf`) and puts it in the list's place: an entry that was open
+ * closes, what the dialog opened with over the list (a refusal, what came of a Restore, which its entry says too) goes, the
+ * entries scroll to their top, and how many are shown is said politely, never how many match. The control that changed keeps the
+ * focus. A read still out is aborted for the newest, so the list is always of the last change. The last chip on is disabled, as a
+ * read names one kind or more.
  *
- * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with what the History dialog shows, as
- * the list carries it in the parameters that "Show more" sends too (`data-app-history-state`), so that the dialog that comes
- * back after it shows the history as it was.
+ * "Show more" adds the next page, read from the cursor that its URL carries with the filter of the list, so all that it brings is
+ * older than what is shown. An entry's files are read as it opens, and a page at a time after that.
+ *
+ * Its reads go by axios: an htmx request from inside a dialog is a dialog operation, whose success closes the dialog. "Show more"
+ * and the files are each read one request at a time (`aria-busy`), and a press meanwhile asks nothing; what comes for a list that
+ * a change of the filters took away is dropped. A failed read is reported as a failed htmx request is (`reportFailure`), and is
+ * asked again by the next press, opening or change; one of the filters leaves the list as it was. An aborted read says nothing.
+ *
+ * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with the filter that the shown list was
+ * read by, which the list carries (`data-app-history-state`: the External folder, "All" or not, the kinds and the days), so that
+ * the dialog that comes back after it shows the history as it was. It differs from what the top holds only while a read is out,
+ * or after one failed.
  */
 export function externalHistory() {
+    // The read of the filters still out. Closure state rather than component data, as nothing shows it
+    let reading = null
+
     return {
         init() {
             // An entry rendered open, as the dialog comes back after Purge now, has its files read at once
@@ -27,8 +39,89 @@ export function externalHistory() {
                 .forEach((entry) => this.readFiles(entry))
         },
 
-        /** The entries after the last one shown, and "Show more" again for those after them, if any */
+        destroy() {
+            reading?.abort()
+        },
+
+        /** A side of the toggle pressed: the other is released, and the list read anew. The pressed side does nothing */
+        pickScope(event) {
+            const side = event.target.closest("[data-app-history-all]")
+            if (!side || side.getAttribute("aria-pressed") === "true") {
+                return
+            }
+            const toggle = event.currentTarget
+            toggle
+                .querySelectorAll("[data-app-history-all]")
+                .forEach((each) =>
+                    each.setAttribute("aria-pressed", String(each === side)),
+                )
+            toggle.querySelector("input[name]").value =
+                side.dataset.appHistoryAll
+            this.applyFilters()
+        },
+
+        /** A chip turned on or off: the last one on is disabled, and the list read anew */
+        pickChanges(event) {
+            const chips = [
+                ...event.currentTarget.querySelectorAll(
+                    "[data-app-history-kinds]",
+                ),
+            ]
+            const on = chips.filter((chip) => chip.checked)
+            chips.forEach((chip) => {
+                chip.disabled = on.length === 1 && chip.checked
+            })
+            this.applyFilters()
+        },
+
+        /** The first page by what the top holds, in the list's place, aborting a read of the filters still out */
+        async applyFilters() {
+            const filters = this.$root.querySelector(
+                "[data-app-history-filters]",
+            )
+            const url = `${filters.dataset.appHistoryUrl}?${stateOf(filters)}`
+            reading?.abort()
+            const asked = new AbortController()
+            reading = asked
+            let answer
+            try {
+                answer = await answerOf(url, asked.signal)
+            } catch (error) {
+                if (!asked.signal.aborted) {
+                    reportReadFailure(error, url)
+                }
+                return
+            } finally {
+                if (reading === asked) {
+                    reading = null
+                }
+            }
+
+            this.$root
+                .querySelectorAll("[data-app-refusal], #externalRestored")
+                .forEach((said) => said.remove())
+            this.$root
+                .querySelector("[data-app-history-state]")
+                .replaceWith(answer)
+            this.$root.querySelector("[data-app-history-scroller]").scrollTop =
+                0
+            const shown = answer.querySelectorAll(
+                "[data-app-history-entry]",
+            ).length
+            announcePolitely(
+                shown === 0
+                    ? "No entries match"
+                    : shown === 1
+                      ? "1 entry"
+                      : `${shown} entries`,
+            )
+        },
+
+        /** The entries of the next page, after those shown, and "Show more" again for the page after it, if any */
         async showMore(button) {
+            const list = button
+                .closest("[data-app-history-state]")
+                .querySelector("[data-app-history-entries]")
             const answer = await this.read(
                 button,
                 button.dataset.appMoreEntries,
@@ -36,16 +129,9 @@ export function externalHistory() {
             if (!answer) {
                 return
             }
-            const list = this.$refs.entries
-            const idOf = (entry) => entry.dataset.appHistoryEntry
-            const shown = new Set([...list.children].map(idOf))
-            const read = [
+            const added = [
                 ...answer.querySelectorAll("[data-app-history-entry]"),
             ]
-            const last = list.lastElementChild && idOf(list.lastElementChild)
-            const added = read
-                .slice(read.findIndex((entry) => idOf(entry) === last) + 1)
-                .filter((entry) => !shown.has(idOf(entry)))
             list.append(...added)
             this.follow(button, list, added, {
                 next: answer.querySelector("[data-app-more-entries]"),
@@ -93,14 +179,15 @@ export function externalHistory() {
         },
 
         /**
-         * Opens the confirmation that the control asks for of what it names, in the place of the dialog, with what the dialog
-         * shows. In the URL, as htmx sends a value of several kinds as one
+         * Opens the confirmation that the control asks for of what it names, in the place of the dialog, with the filter that the
+         * shown list was read by. In the URL, as htmx sends a value of several kinds as one
          */
         confirm(button) {
             const asked = new URLSearchParams(
                 JSON.parse(button.dataset.appConfirm),
             )
-            const state = this.$root.dataset.appHistoryState
+            const state = button.closest("[data-app-history-state]").dataset
+                .appHistoryState
             htmx.ajax(
                 "GET",
                 `${button.dataset.appConfirmUrl}?${asked}&${state}`,
@@ -124,8 +211,8 @@ export function externalHistory() {
         },
 
         /**
-         * The answer of a read for `source`, as an element, or none where the read failed, or where one for it is out still. The
-         * server writes a doctype before each partial, which a template's content leaves out
+         * The answer of a read for `source`, as an element, or none where the read failed, where one for it is out still, or
+         * where `source` left the dialog meanwhile, as the list it was in was read anew
          */
         async read(source, url) {
             if (source.getAttribute("aria-busy") === "true") {
@@ -133,27 +220,63 @@ export function externalHistory() {
             }
             source.setAttribute("aria-busy", "true")
             try {
-                const response = await http.get(url)
-                const template = document.createElement("template")
-                template.innerHTML = response.data
-                return template.content.firstElementChild
+                const answer = await answerOf(url)
+                return source.isConnected ? answer : null
             } catch (error) {
-                // One that got no answer is logged alone, as htmx leaves one unreported
-                const response = error?.response
-                if (response) {
-                    reportFailure({
-                        status: response.status,
-                        contentType: response.headers?.["content-type"],
-                        text: response.data,
-                        path: url,
-                    })
-                } else {
-                    console.error(`Reading ${url} got no answer`, error)
-                }
+                reportReadFailure(error, url)
                 return null
             } finally {
                 source.removeAttribute("aria-busy")
             }
         },
+    }
+}
+
+/**
+ * The parameters of a read by what the top of the dialog holds: each of its named fields that is set (the External folder, "All",
+ * the days), and each kind of each chip that is on, under the name the chips' group gives (`data-app-history-kinds-param`)
+ */
+function stateOf(filters) {
+    const state = new URLSearchParams()
+    filters.querySelectorAll("input[name]").forEach((field) => {
+        if (field.value) {
+            state.append(field.name, field.value)
+        }
+    })
+    const changes = filters.querySelector("[data-app-history-kinds-param]")
+    changes
+        .querySelectorAll("[data-app-history-kinds]:checked")
+        .forEach((chip) =>
+            chip.dataset.appHistoryKinds
+                .split(" ")
+                .forEach((kind) =>
+                    state.append(changes.dataset.appHistoryKindsParam, kind),
+                ),
+        )
+    return state
+}
+
+/**
+ * The answer at `url`, as an element. The server writes a doctype before each partial, which a template's content leaves out
+ */
+async function answerOf(url, signal = undefined) {
+    const response = await http.get(url, { responseType: "text", signal })
+    const template = document.createElement("template")
+    template.innerHTML = response.data
+    return template.content.firstElementChild
+}
+
+/** A read that failed, reported as a failed htmx request is. One that got no answer is logged alone, as htmx leaves one unreported */
+function reportReadFailure(error, url) {
+    const response = error?.response
+    if (response) {
+        reportFailure({
+            status: response.status,
+            contentType: response.headers?.["content-type"],
+            text: response.data,
+            path: url,
+        })
+    } else {
+        console.error(`Reading ${url} got no answer`, error)
     }
 }

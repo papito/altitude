@@ -1,10 +1,16 @@
 /**
- * A date range field of the advanced search panel: the Date Taken or Date Imported range, picked on one
- * Flatpickr calendar in range mode, loaded with its stylesheet when the first field appears.
+ * A date range field (`includes/date_range_field`): the advanced search panel's Date Taken or Date Imported
+ * range, or the History dialog's Dates, picked on one Flatpickr calendar in range mode, loaded with its
+ * stylesheet when the first field appears.
  *
- * The range is two ISO days, both ends inclusive, held in the field's two hidden inputs (the search
- * parameters); the visible input is read-only and shows `rangeLabel`. A single pick is that one day, sent
+ * The range is two ISO days, both ends inclusive, held in the field's two hidden inputs (a search's or
+ * the history read's parameters); the visible input is read-only and shows `rangeLabel`. A single pick is that one day, sent
  * as both ends.
+ *
+ * A `change` on the first hidden input follows each pick, the first day of a range included. What reads the
+ * range once it is settled listens for `date-range-set` instead, which bubbles from the field as the calendar
+ * closes on a range other than the one last settled, or as the field is cleared of one: the History dialog
+ * reads its entries anew then. A range that the field opens with is settled already.
  *
  * The calendar is appended to the field, not `body`: there it would sit beneath the panel, which is in
  * the top layer, and a click on it would light-dismiss the panel. It is a manual popover of its own,
@@ -81,6 +87,8 @@ export function dateRange() {
     // The Flatpickr instance. Closure state rather than component data: the library compares the
     // instance by identity, which a reactive proxy would break
     let picker = null
+    // The range last settled, as "from/to"
+    let settled = ""
 
     return {
         // ISO days; both empty for no range
@@ -100,6 +108,7 @@ export function dateRange() {
 
         async init() {
             this.setRange(this.$refs.from.value, this.$refs.to.value)
+            settled = `${this.from}/${this.to}`
 
             try {
                 await loadFlatpickr()
@@ -194,11 +203,24 @@ export function dateRange() {
                 calendarEl.hidePopover()
             }
             this.open = false
+            this.settle()
+        },
+
+        /** `date-range-set` from the field, where its range is other than the one last settled */
+        settle() {
+            const range = `${this.from}/${this.to}`
+            if (range === settled) {
+                return
+            }
+            settled = range
+            this.$root.dispatchEvent(
+                new CustomEvent("date-range-set", { bubbles: true }),
+            )
         },
 
         /**
          * Escape closes an open calendar alone, focusing the field. It is consumed in the capture phase,
-         * before Flatpickr or the document sees it, so the panel stays open.
+         * before Flatpickr or the document sees it, so the panel or the dialog stays open.
          */
         onEscape(event) {
             if (!picker?.isOpen) {
@@ -220,6 +242,7 @@ export function dateRange() {
             picker?.clear(false)
             picker?.close()
             this.setRange("", "")
+            this.settle()
         },
 
         /** Focus moves to the field, since the × hides with the range it cleared */

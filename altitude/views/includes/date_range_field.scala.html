@@ -1,0 +1,35 @@
+@import altitude.core.util.DateRange
+
+@(id: String, label: String, fromParam: String, toParam: String, range: Option[DateRange])
+
+@* A date range field, of the advanced search panel and of the History dialog, which the `dateRange` component runs
+   (js/alpine/components/date-range.js): a read-only input that shows the range and opens the calendar, and the range's two
+   ISO days in hidden inputs named `fromParam` and `toParam`, filled in from `range`, each empty for an open end. Enter in the
+   input opens the calendar and submits nothing; Escape on its way down closes an open calendar alone. The advanced search
+   panel's Clear clears it (`search-panel-clear`), which nothing dispatches elsewhere. Its range settled anew, as the calendar
+   closes on another or the field is cleared, it says so by a bubbling `date-range-set`, which the History dialog reads by. Its own
+   styles, its calendar's among them, are scoped by `.date-range` (css/includes/date_range_field.css), and its box wears the
+   panel's field style (css/htmx/search_panel.css). *@
+@day(end: DateRange => Option[java.time.LocalDate]) = @{ range.flatMap(end).fold("")(_.toString) }
+<div class="field date-range"
+     x-data="dateRange"
+     x-on:search-panel-clear="clear()"
+     x-on:keydown.escape.capture="onEscape($event)">
+    <label for="@id">@label</label>
+    <div class="box">
+        @includes.html.search_filter_icon("dates")
+        <input type="text"
+               id="@id"
+               readonly
+               autocomplete="off"
+               placeholder="any time"
+               aria-haspopup="dialog"
+               x-ref="input"
+               :aria-expanded="open"
+               :title="label"
+               x-on:keydown.enter.prevent>
+        <input type="hidden" name="@fromParam" value="@day(_.from)" x-ref="from">
+        <input type="hidden" name="@toParam" value="@day(_.to)" x-ref="to">
+        <button type="button" aria-label="Clear @label" x-show="hasRange" x-on:click="clearFromButton()"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+</div>

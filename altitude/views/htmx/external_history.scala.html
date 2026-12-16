@@ -10,22 +10,28 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* An External folder history, an Admin's, as the History dialog (htmx/external_history_dialog) shows it (`state`): of the
-   External folder that opened it, or of the whole Library, where each entry names its External folder as it was, as it may be
-   deleted since. A page of its entries, newest first, each with what changed, when, who did it (an Admin, a scan or the daily
-   purge) and why, and for one that lists files a disclosure that reads them a page at a time (htmx/external_history_files). "Show
-   more" asks for the page after it, as `state` shows the history, from its last entry (`page.next`), and where none follows there
-   is none. The entry of a deletion that stands says until when the External folder can be restored, and in the Library's history
-   offers its Restore and its Purge now, each of which opens its confirmation in the place of the dialog. The list carries `state`
-   in the parameters that "Show more" sends too (`data-app-history-state`), which each confirmation sends, so that its answer
-   brings the dialog back as it was.
+@* The list of the History dialog (htmx/external_history_dialog), an Admin's: a page of the External folder history as `state`
+   keeps it, of the External folder that opened the dialog or of the whole Library ("All"), newest first, and alone, as the dialog
+   has its title and its filters above it. Each entry says what changed, when, who did it (an Admin, a scan or the daily purge)
+   and why; in "All" it names its External folder as it was then, as it may have been renamed, had its path edited or been deleted
+   since; and one that lists files has a disclosure that reads them a page at a time (htmx/external_history_files). Where the
+   filter keeps no entry it says so. "Show more" asks for the page after this one under the same filter, from its last entry
+   (`page.next`), and where none follows there is none. The entry of a deletion that stands says until when the External folder
+   can be restored, and offers its Restore and its Purge now while it can, each of which opens its confirmation in the place of
+   the dialog. The list carries `state` as the parameters of a read (`data-app-history-state`), which each confirmation sends, so
+   that its answer brings the dialog back as it was.
 
-   The `externalHistory` component (js/alpine/components/external-history.js) does the reading, by axios: an htmx request from
-   inside a dialog is a dialog operation, whose success closes it. It adds what it reads to what is shown, never in its place, so an
-   entry that is open stays so. `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an
-   Admin purged from, or whose deleted External folder they restored, as the dialog comes back after either. `refusal` is why what was asked of it was refused, which the
-   entry says over its files, where the focus comes back to, and which the control that has the focus names as its description:
-   at the top of a long history it would be out of sight. *@
+   This template is what the dialog shows first, and the answer of a read of the first page, as a filter of the dialog changes,
+   and of "Show more", whose root is the list itself. The dialog's `externalHistory` component
+   (js/alpine/components/external-history.js), whose scope this list is in, reads it by axios, as an htmx request from inside a
+   dialog is a dialog operation, whose success closes it. A first page takes the list's place. Of a later page it adds the
+   entries (`data-app-history-entry`) to those shown (`data-app-history-entries`), as all are older than the last one shown, and
+   takes the next "Show more" (`data-app-more-entries`) from it, so an entry that is open stays so.
+
+   `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an Admin purged from, or whose
+   deleted External folder they restored, as the dialog comes back after either. `refusal` is why what was asked of it was
+   refused, which the entry says over its files, where the focus comes back to, and which the control that has the focus names as
+   its description: at the top of a long history it would be out of sight. *@
 @(
   page: ExternalHistoryPage,
   state: HistoryState,
@@ -34,7 +40,6 @@
 )
 
 @F = @{ Api.Field.ExternalFolder }
-@isOfLibrary = @{ state.isAll }
 @now = @{ Util.utcNow.toLocalDateTime }
 
 @* The URL of the page that begins before `before`, as `state` shows the history *@
@@ -111,20 +116,19 @@
   }
 }
 
-@* Of the entry of a deletion that stands: until when a Restore brings the External folder back, or that none does any more, as its
-   window has ended though its purge is not done yet; in the Library's history, its Restore and its Purge now while it can be
-   restored. One that was purged now says nothing more: the entry of its Purge now, newer, does. *@
+@* Of the entry of a deletion that stands: until when a Restore brings the External folder back, with its Restore and its Purge now,
+   or that none does any more, as its window has ended though its purge is not done yet. They are offered whatever the scope, which
+   is in "All" alone in practice: an External folder whose deletion stands is not live, so no ⋯ menu opens its History on its side.
+   One that was purged now says nothing more: the entry of its Purge now, newer, does. *@
 @deletionOf(shown: ExternalHistoryShown) = {
 @for(deletion <- shown.deletion if !deletion.isPurged) {
 @if(deletion.isOpen(now)) {
     <p class="deletion">It can be restored until <strong>@day(deletion.until)</strong>.</p>
-    @if(isOfLibrary) {
     @defining(ujson.Obj(F.EXTERNAL_FOLDER_ID -> shown.entry.externalFolderId, F.ENTRY_ID -> shown.entry.persistedId)) { named =>
     <div class="actions">
         @includes.html.external_history_confirm(Urls.ExternalFolder.restoreDialog, named, "Restore", shown.entry.name)
         @includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, ujson.Obj.from(named.value.toSeq :+ (F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
     </div>
-    }
     }
 } else {
     <p class="deletion">Its Recovery window ended on @day(deletion.until), so it can no longer be restored.</p>
@@ -142,7 +146,7 @@
 @entry(shown: ExternalHistoryShown) = {
 @defining(shown.entry.persistedId) { id =>
 <li id="@Const.ExternalHistory.entryElementId(id)" class="entry" tabindex="-1" data-app-history-entry="@id"@if(!shown.listsFiles(now)) {@describedBy(id)}>
-    @if(isOfLibrary) {<p class="folder"><span class="name">@shown.entry.name</span> <span class="path">@shown.entry.path</span></p>}
+    @if(state.isAll) {<p class="folder"><span class="name">@shown.entry.name</span> <span class="path">@shown.entry.path</span></p>}
     <p class="what">@what(shown)</p>
     <p class="meta">@for(time <- shown.entry.createdAt) {@at(time) · }by @who(shown)</p>
     @for(reason <- shown.entry.reason) {@defining(includes.html.external_history_reason(reason, shown.entry.kind)) { words =>
@@ -160,12 +164,11 @@
 }
 }
 
-<section id="externalHistory" x-data="externalHistory" data-app-history-state="@{ Urls.query(state.params*) }"@if(!isOfLibrary) { aria-labelledby="externalHistoryTitle"}>
-    @if(!isOfLibrary) {<h4 id="externalHistoryTitle" class="label">History</h4>}
+<section id="externalHistory" data-app-history-state="@{ Urls.query(state.params*) }">
     @if(page.entries.isEmpty) {
-    <p class="empty">No entries.</p>
+    <p class="empty">No entries match.</p>
     }
-    <ol class="entries" x-ref="entries">
+    <ol class="entries" data-app-history-entries>
         @for(shown <- page.entries) {@entry(shown)}
     </ol>
     @for(before <- page.next) {
