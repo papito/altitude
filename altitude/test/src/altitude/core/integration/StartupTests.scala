@@ -309,28 +309,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A database behind the code's version with no script to bring it forward stops the migration, naming the script") {
-
-    /**
-     * Setup:
-     *
-     * The test database at the current schema version, and a migration to the version after it from the schema scripts, which
-     * hold no script for that version.
-     *
-     * Assertions:
-     *
-     * The migration fails naming the missing script and the two versions, and the database keeps its version.
-     */
-    val version = testApp.service.system.readMetadata.version
-    val ahead = MigrationService(testApp, testApp.txManager, version + 1, s"/migrations/${testApp.dataSourceType}")
-
-    val failure = intercept[IllegalStateException](ahead.migrate())
-    failure.getMessage should include(s"/migrations/${testApp.dataSourceType}/${version + 1}.sql")
-    failure.getMessage should include(s"version $version")
-
-    testApp.service.system.readMetadata.version shouldBe version
-  }
-
   test("Every script an upgrade needs is read before the first runs, so a missing one changes nothing") {
 
     /**
@@ -341,8 +319,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration fails naming the missing second script, the database keeps its version, and the first script's table was
-     * never created.
+     * The migration fails naming the missing second script and the version the database is at, the database keeps its version,
+     * and the first script's table was never created.
      */
     val version = testApp.service.system.readMetadata.version
     // The resource holds 3.sql, the script after the current version
@@ -352,6 +330,7 @@ import altitude.core.util.Sha256
 
     val failure = intercept[IllegalStateException](twoAhead.migrate())
     failure.getMessage should include(s"/schema-scripts/one-ahead/${testApp.dataSourceType}/${version + 2}.sql")
+    failure.getMessage should include(s"version $version")
 
     testApp.service.system.readMetadata.version shouldBe version
     tablesInSchema should not contain "migrated_ahead"

@@ -712,46 +712,6 @@ import altitude.core.util.Util
     }
   }
 
-  test("An External folder is paused and resumed, and one whose owner cannot own it passes to the Admin who resumes it") {
-
-    /**
-     * Setup:
-     *
-     * Two External folders of a second Admin, who is deactivated, which pauses both.
-     *
-     * Assertions:
-     *
-     * Resumed by the suite's Admin, the first is unpaused with no reason and theirs from then on. Paused again it is paused with
-     * no reason, an Admin's pause, and resumed again it stays theirs.
-     *
-     * Edge cases:
-     *
-     * The second, resumed once its owner is active again, stays its owner's. One that is in no Library is not found.
-     */
-    val owner = testContext.persistAdmin()
-    switchContextUser(owner)
-    val (first, second) = (external(directory(), name = "First"), external(directory(), name = "Second"))
-    switchContextUser(admin)
-    testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
-
-    externalFolders.resume(first.persistedId)
-    ownership(first) shouldBe (false, None, admin.persistedId)
-    externalFolders.pause(first.persistedId)
-    ownership(first) shouldBe (true, None, admin.persistedId)
-    externalFolders.resume(first.persistedId)
-    ownership(first) shouldBe (false, None, admin.persistedId)
-
-    testApp.service.user.reactivate(admin.persistedId, owner.persistedId)
-    ownership(second) shouldBe (true, Some(Const.ScannedDirectory.OWNER_DEACTIVATED), owner.persistedId)
-    externalFolders.resume(second.persistedId)
-    ownership(second) shouldBe (false, None, owner.persistedId)
-
-    val unknown = UUID.randomUUID.toString
-    intercept[NotFoundException](externalFolders.pause(unknown))
-    intercept[NotFoundException](externalFolders.resume(unknown))
-    intercept[NotFoundException](externalFolders.getById(unknown))
-  }
-
   test("An External folder is available, on hold, unavailable or paused, and the last of them that it is, is what it says") {
 
     /**
@@ -917,7 +877,8 @@ import altitude.core.util.Util
     ownership(theirs) shouldBe (true, Some(Const.ScannedDirectory.OWNER_DEMOTED), editor.persistedId)
   }
 
-  test("A deactivated or demoted Admin's External folders pause, and a deleted Admin's pass to the Admin who deletes it") {
+  test(
+    "A deactivated or demoted Admin's External folders pause, a deleted Admin's pass on, and an Admin's pause has no reason") {
 
     /**
      * Setup:
@@ -933,8 +894,9 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * The acting Admin's own is left as it was. A paused one, once resumed by the acting Admin, is theirs, and the other
-     * Library's stays paused and its owner's. That one stays paused also once its owner is reactivated, and resumed then, it is
-     * its owner's.
+     * Library's stays paused and its owner's. Paused again by the acting Admin it is paused with no reason, an Admin's pause, and
+     * resumed again it stays theirs. The other Library's stays paused also once its owner is reactivated, and resumed then, it is
+     * its owner's. An ID of no External folder is not found by a pause, a resume or a read.
      */
     val users = testApp.service.user
     val secondLibrary = addLibrary()
@@ -967,11 +929,20 @@ import altitude.core.util.Util
 
     externalFolders.resume(ofDeactivated.head.persistedId)
     now(ofDeactivated) shouldBe List(running, pausedOfDeactivated)
+    externalFolders.pause(ofDeactivated.head.persistedId)
+    now(ofDeactivated) shouldBe List((true, None, admin.persistedId), pausedOfDeactivated)
+    externalFolders.resume(ofDeactivated.head.persistedId)
+    now(ofDeactivated) shouldBe List(running, pausedOfDeactivated)
 
     users.reactivate(admin.persistedId, deactivated.persistedId)
     now(ofDeactivated) shouldBe List(running, pausedOfDeactivated)
     asAdmin(secondLibrary)(externalFolders.resume(ofDeactivated.last.persistedId))
     now(ofDeactivated) shouldBe List(running, (false, None, deactivated.persistedId))
+
+    val unknown = UUID.randomUUID.toString
+    intercept[NotFoundException](externalFolders.pause(unknown))
+    intercept[NotFoundException](externalFolders.resume(unknown))
+    intercept[NotFoundException](externalFolders.getById(unknown))
   }
 
   test("An edit of an External folder and the demotion of its owner at once leave it the editor's, whichever is first") {

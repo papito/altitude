@@ -588,86 +588,55 @@ import altitude.core.util.SearchQuery
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
   }
 
-  test("Restoring a triage-origin asset brings it back to triage") {
+  test("A restore brings a triage-origin asset back to triage and a sorted one back sorted, each counted where it came from") {
 
     /**
      * Setup:
      *
-     * One asset in triage (no folder), recycled and then restored.
+     * One asset in triage (no folder) and one in a folder, both recycled, then restored one at a time: the triaged one first.
      *
      * Assertions:
      *
-     * The asset keeps its triage flag while recycled, and comes back to triage, still with no folder.
+     * The triaged asset keeps its triage flag while recycled, and comes back to triage, still with no folder. Recycling both
+     * takes them out of the triage and sorted counts and into the recycled count. Restoring the triaged one puts it back in the
+     * triage count alone, and restoring the sorted one then puts it back in the sorted count alone.
+     *
+     * Edge cases:
+     *
+     * The sorted count stays at zero through the triaged asset's restore, and the triage count does not move with the sorted
+     * one's.
      */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    (testApp.service.asset.getById(asset.persistedId): Asset).isTriaged shouldBe true
+    val folder1: Folder = testApp.service.folder.add("folder1")
+    val triaged: Asset = testContext.persistAsset(isTriaged = true)
+    val sorted: Asset = testContext.persistAsset(folder = Some(folder1))
+    (testApp.service.asset.getById(triaged.persistedId): Asset).isTriaged shouldBe true
 
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
+    def counts: (Long, Long, Long) = {
+      val stats = testApp.service.stats.getStats
+      (
+        stats.getStatValue(Stats.RECYCLED_ASSETS),
+        stats.getStatValue(Stats.TRIAGE_ASSETS),
+        stats.getStatValue(Stats.SORTED_ASSETS)
+      )
+    }
 
-    val recycled: Asset = testApp.service.asset.getById(asset.persistedId)
+    testApp.service.library.recycleAssets(Set(triaged.persistedId, sorted.persistedId))
+
+    val recycled: Asset = testApp.service.asset.getById(triaged.persistedId)
     recycled.isRecycled shouldBe true
     recycled.isTriaged shouldBe true
+    counts shouldBe (2, 0, 0)
 
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
+    testApp.service.library.restoreRecycledAssets(Set(triaged.persistedId))
 
-    val restored: Asset = testApp.service.asset.getById(asset.persistedId)
+    val restored: Asset = testApp.service.asset.getById(triaged.persistedId)
     restored.isRecycled shouldBe false
     restored.isTriaged shouldBe true
     restored.folderId shouldBe empty
-  }
+    counts shouldBe (1, 1, 0)
 
-  test("Restoring triage-origin asset updates triage stats, not sorted stats") {
+    testApp.service.library.restoreRecycledAssets(Set(sorted.persistedId))
 
-    /**
-     * Setup:
-     *
-     * One asset in triage, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the triage count to the recycled count and back, and the sorted count stays at zero throughout.
-     */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-  }
-
-  test("Restoring sorted asset updates sorted stats, not triage stats") {
-
-    /**
-     * Setup:
-     *
-     * One asset in a folder, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the sorted count to the recycled count and back, and the triage count stays at zero throughout.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
+    counts shouldBe (0, 1, 1)
   }
 }

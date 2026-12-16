@@ -1444,29 +1444,6 @@ import altitude.core.util.SearchQuery
     counts(rootFolderId) shouldEqual 1
   }
 
-  test("Purging recycled assets leaves folder counts unchanged") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with two assets in folder1_1, one recycled, then purged.
-     *
-     * Assertions:
-     *
-     * Recycling already took the asset out of the counts, so purging changes none.
-     */
-    val f = folderHierarchyFixture
-    testContext.persistAsset(folder = Some(f.folder1_1))
-    val asset: Asset = testContext.persistAsset(folder = Some(f.folder1_1))
-
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    val countsBefore = treeCounts
-    countsBefore(f.folder1_1.persistedId) shouldEqual 1
-
-    testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
-    treeCounts shouldEqual countsBefore
-  }
-
   test("Assets not yet through the pipeline do not count toward any folder") {
 
     /**

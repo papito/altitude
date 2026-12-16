@@ -454,41 +454,6 @@ import altitude.core.models.Person
     }
   }
 
-  test("Choose person cover face modal renders without a width parameter") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with one Person with one test Face.
-     *
-     * Assertions:
-     *
-     * The choose-cover-face modal, requested with only the person's ID, renders its face selector.
-     *
-     * Edge cases:
-     *
-     * No width parameter is sent.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val person: Person = testApp.service.person.addPerson(Person())
-        testContext.addTestFacesAndAssets(person)
-
-        val response = requests.get(
-          s"$host/htmx/people/r/$repoId/modals/choose-person-cover-face",
-          params = Map("personId" -> person.persistedId),
-          cookies = testContext.cookies,
-          check = false)
-
-        response.statusCode shouldBe 200
-        response.text() should include("""id="faceSelector"""")
-    }
-  }
-
   test("A Person with no cover shows a placeholder on the People list, in the results title and in the merge modal") {
 
     /**
@@ -1297,7 +1262,12 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The choose-cover modal for Bob offers his Faces on the first and third assets, not the one being purged.
+     * The choose-cover modal for Bob renders its face selector and offers his Faces on the first and third assets, not the one
+     * being purged.
+     *
+     * Edge cases:
+     *
+     * The modal is asked for with the Person's ID alone, no width.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -1314,6 +1284,7 @@ import altitude.core.models.Person
         val modal = peopleRoute(requests.get, host, repoId, "modals/choose-person-cover-face", Map("personId" -> bob.persistedId))
 
         modal.statusCode shouldBe 200
+        modal.text() should include("""id="faceSelector"""")
         modal.text() should include(s"""data-face-id="${faces.head.persistedId}"""")
         modal.text() should include(s"""data-face-id="${faces(2).persistedId}"""")
         (modal.text() should not).include(s"""data-face-id="${purging.persistedId}"""")

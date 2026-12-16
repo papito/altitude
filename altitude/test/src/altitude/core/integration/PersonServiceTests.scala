@@ -160,55 +160,6 @@ import altitude.core.util.Util
       TestContext.NATURAL_NAMES.map(byName) :+ unnamed.persistedId
   }
 
-  test("Update person's name") {
-
-    /**
-     * Setup:
-     *
-     * A Person added with the name "Ben", its row read back with raw SQL.
-     *
-     * Assertions:
-     *
-     * The row holds the name and its name key, both as added and after renaming to "Jerry".
-     */
-    val name = "Ben"
-    val person: Person = testApp.service.person.addPerson(Person(name = Some(name)))
-    person.isNamed should be(true)
-
-    val row = personRow(person.persistedId)
-    row("name") should be(name)
-    row("name_key") should be("ben")
-
-    val newName = "Jerry"
-    testApp.service.person.updateName(person, newName)
-
-    val renamedRow = personRow(person.persistedId)
-    renamedRow("name") should be(newName)
-    renamedRow("name_key") should be("jerry")
-  }
-
-  test("Faces are added to a person") {
-
-    /**
-     * Setup:
-     *
-     * Imports of two photos of the same person, `people/meme-ben2.png` and `people/meme-ben3.png`.
-     *
-     * Assertions:
-     *
-     * The second photo's face joins the Person the first photo started, who then has two Faces.
-     */
-    val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
-    testApp.service.library.addImportAsset(importAsset1)
-
-    val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
-    val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
-    people.size should be(1)
-    people.head.numOfFaces should be(2)
-  }
-
   test("Person becomes valid after adding enough faces") {
 
     /**
@@ -759,11 +710,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The named row holds the precomposed name and its name key "élodie", and the returned model the precomposed name. The
-     * unnamed row's name key is its name's, "unknown 42" for "Unknown 42".
+     * The named row holds the precomposed name and its name key "élodie", and the returned model the precomposed name and is
+     * named. The unnamed row's name key is its name's, "unknown 42" for "Unknown 42".
      */
     val named: Person = testApp.service.person.addPerson(Person(name = Some(decomposed("ÉLODIE"))))
     named.name shouldBe Some(precomposed("ÉLODIE"))
+    named.isNamed shouldBe true
 
     val unnamed: Person = testApp.service.person.addPerson(Person())
 

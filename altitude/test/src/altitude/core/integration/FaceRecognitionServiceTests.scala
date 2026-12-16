@@ -46,7 +46,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * Extraction produces all four face images. Recognizing either face returns the Person the first import started, who has two
-     * Faces.
+     * Faces. The second import's face joins that Person, the one Person of the second asset.
      */
     val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
     testApp.service.library.addImportAsset(importAsset1)
@@ -58,7 +58,7 @@ import altitude.core.service.FaceRecognitionService
     val recognizedPerson: Person = testApp.service.faceRecognition.recognizeFace(face1).value
 
     val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
-    testApp.service.library.addImportAsset(importAsset2)
+    val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
     val (face2, _) = testApp.service.faceDetection.extractFaces(importAsset2.bytes).head
 
     val samePerson: Person = testApp.service.faceRecognition.recognizeFace(face2).value
@@ -66,6 +66,10 @@ import altitude.core.service.FaceRecognitionService
 
     val persistedPerson = testApp.service.person.getPersonById(recognizedPerson.persistedId)
     persistedPerson.numOfFaces should be(2)
+
+    val peopleOfSecond = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
+    peopleOfSecond.map(_.persistedId) shouldBe List(recognizedPerson.persistedId)
+    peopleOfSecond.head.numOfFaces should be(2)
   }
 
   test("Only enrolled Faces of people who are not a bad match are match candidates, for either tier of query") {

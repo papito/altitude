@@ -996,20 +996,21 @@ const ACTIONS = [
     },
 ]
 
-for (const { name, view, act, answer, leaves, destination } of ACTIONS) {
-    const taken = ["A", "B"]
-
-    test(`${name} ${destination ? "makes its folder a" : "makes no"} Recent destination`, async () => {
-        const acting = act(actionsIn(view), taken)
-        assert.deepEqual(readRecentDestinations("library"), [])
-        requests.shift()({ data: answer(taken) })
+// The Recent destination a move makes is tested with `MOVES` and the drops
+for (const { name, view, act, answer } of ACTIONS.filter(
+    ({ destination }) => !destination,
+)) {
+    test(`${name} makes no Recent destination`, async () => {
+        const acting = act(actionsIn(view), ["A", "B"])
+        requests.shift()({ data: answer(["A", "B"]) })
         await acting
 
-        assert.deepEqual(
-            readRecentDestinations("library"),
-            destination ? [destination] : [],
-        )
+        assert.deepEqual(readRecentDestinations("library"), [])
     })
+}
+
+for (const { name, view, act, answer, leaves } of ACTIONS) {
+    const taken = ["A", "B"]
 
     test(`${name} unpicks the assets it took, one on a page folded away included, and nothing picked meanwhile`, async () => {
         const assetIds = [...taken, "folded"]

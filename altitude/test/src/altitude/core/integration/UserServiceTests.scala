@@ -105,56 +105,40 @@ import altitude.core.util.Util
     lastActive shouldBe Some(second)
   }
 
-  test("Check valid user password") {
-
-    /**
-     * Setup:
-     *
-     * A regular user with a known password.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and that password yields that user and a non-empty token.
-     */
-    val password = "MyPassword123"
-
-    val userModel = testContext.makeUser()
-
-    val created: User = testContext.persistUser(Some(userModel), password = password)
-
-    val loginResult = testApp.service.user.loginAndSetUser(userModel.email, password)
-
-    loginResult match {
-      case Some((user, token, _)) =>
-        user.persistedId shouldEqual created.persistedId
-        token should not be empty
-      case None =>
-        fail("Login failed: user or token is None")
-    }
-  }
-
   test("An email address names one account, whatever its case or Unicode form") {
 
     /**
      * Setup:
      *
-     * A user whose email has upper-case letters, then a second user with the same email in lower case.
+     * A user whose email has upper-case letters and whose password is mixed-case, stored as Setup stores an account, then a
+     * second user with the same email in lower case.
      *
      * Assertions:
      *
-     * The second user is a duplicate, and the first logs in with the email in either case or with its first letter full-width.
+     * The second user is a duplicate, and the first logs in with the email in either case or with its first letter full-width,
+     * each login answering that user and a token.
+     *
+     * Edge cases:
+     *
+     * The password is not folded as the email is: typed in lower or upper case, it is refused with every spelling of the email.
      */
     val email = s"Mixed.Case.${Util.randomStr(8)}@Example.com"
     val fullWidth = "\uFF2D" + email.drop(1)
-    val user: User = testContext.persistUser(Some(testContext.makeUser().copy(email = email)))
+    val password = "MyPassword123"
+    val user: User = testContext.persistUser(Some(testContext.makeUser().copy(email = email)), password = password)
 
     intercept[DuplicateException] {
       testApp.service.user.add(testContext.makeUser().copy(email = email.toLowerCase), password = TestContext.USER_PASSWORD)
     }
 
     for (spelling <- List(email, email.toLowerCase, email.toUpperCase, fullWidth)) withClue(spelling) {
-      testApp.service.user.loginAndSetUser(spelling, TestContext.USER_PASSWORD).map(_._1.persistedId) shouldBe
-        Some(user.persistedId)
+      val (loggedIn, token, _) = testApp.service.user.loginAndSetUser(spelling, password).get
+      loggedIn.persistedId shouldBe user.persistedId
+      token should not be empty
+
+      for (otherCase <- List(password.toLowerCase, password.toUpperCase)) withClue(s" $otherCase") {
+        testApp.service.user.loginAndSetUser(spelling, otherCase) shouldBe None
+      }
     }
   }
 

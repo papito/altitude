@@ -97,46 +97,6 @@ import altitude.core.util.Util
     }
   }
 
-  test("Setting metadata values") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field, a NUMBER field and one asset.
-     *
-     * Assertions:
-     *
-     * Metadata naming a field the repository does not have is not found, even alongside a known field; valid keyword and number
-     * values are stored and read back.
-     */
-    val keywordMetadataField =
-      testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
-
-    val numberMetadataField =
-      testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.NUMBER))
-
-    val asset: Asset = testContext.persistAsset()
-
-    val badData =
-      Map[String, Set[String]](keywordMetadataField.persistedId -> Set("one", "two", "three"), BaseDao.genId -> Set("four"))
-
-    intercept[NotFoundException] {
-      testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(badData))
-    }
-
-    val data = Map[String, Set[String]](
-      keywordMetadataField.persistedId -> Set("one", "two", "three"),
-      numberMetadataField.persistedId -> Set("1", "2", "3.002", "14.1", "1.25", "123456789"))
-
-    testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(data))
-
-    val storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-
-    storedMetadata.data should not be empty
-    storedMetadata.data.keys should contain(keywordMetadataField.persistedId)
-    storedMetadata.data.keys should contain(numberMetadataField.persistedId)
-  }
-
   test("Test/update empty value sets") {
 
     /**
@@ -243,19 +203,26 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A KEYWORD field, and an ID that no asset or field has.
+     * A KEYWORD field, an asset, and an ID that no asset or field has.
      *
      * Assertions:
      *
      * Setting or reading metadata of the unknown asset and deleting a field by the unknown ID are each not found, never a write
-     * that changes nothing. The field is still there.
+     * that changes nothing. Metadata set on the asset that names the unknown ID as a field is not found either, and writes
+     * nothing, not even the value of the known field beside it. The field is still there.
      */
     val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
+    val asset = testContext.insertAsset()
     val unknownId = BaseDao.genId
 
     intercept[NotFoundException] {
       testApp.service.metadata.setMetadata(unknownId, UserMetadata(Map(field.persistedId -> Set("value"))))
     }
+    intercept[NotFoundException] {
+      testApp.service.metadata
+        .setMetadata(asset.persistedId, UserMetadata(Map(field.persistedId -> Set("value"), unknownId -> Set("other"))))
+    }
+    testApp.service.metadata.getMetadata(asset.persistedId).data.contains(field.persistedId) shouldBe false
     intercept[NotFoundException](testApp.service.metadata.getMetadata(unknownId))
     intercept[NotFoundException](testApp.service.metadata.deleteFieldById(unknownId))
     testApp.service.metadata.getFieldById(field.persistedId).persistedId shouldBe field.persistedId

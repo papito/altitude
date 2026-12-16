@@ -410,23 +410,28 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin logged in to a Library with the folder "Scans" and the External folder "Archive", and an empty directory on the
-     * server.
+     * An Admin logged in to a Library with the folder "Scans", which holds nothing, "Drafts" in it and "Inbox" at the top level,
+     * both added in Triage, and the External folder "Archive", and an empty directory on the server.
      *
      * Assertions:
      *
-     * The Add dialog opens with both switches off and states the scan interval as set, in minutes and hours. An add with a
-     * relative path, or keeping the folder structure with no folder chosen or with Archive, comes back as the form with the error
-     * under its field and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and
-     * owned by the Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An
-     * edit that renames it and turns both switches off is stored with no destination.
+     * The Add dialog opens with both switches off and states the scan interval as set, in minutes and hours. Its destination
+     * field names the folder options route asked for a destination, and no form input to send with it. An add with a relative
+     * path, or keeping the folder structure with no folder chosen or with Archive, comes back as the form with the error under
+     * its field and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and owned
+     * by the Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An edit that
+     * renames it and turns both switches off is stored with no destination.
      *
      * Edge cases:
      *
-     * An add whose destination is no folder of the Library is a 404.
+     * Asked as the destination field asks it, with the typed text alone added, the options route offers Scans, empty as it is,
+     * and no other, also for text that names Drafts or Inbox. An add whose destination is no folder of the Library is a 404.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val scans = testApp.service.folder.add("Scans")
+    val folders = testApp.service.folder
+    val scans = folders.add("Scans")
+    folders.add("Drafts", scans.id, fromTriage = true)
+    folders.add("Inbox", fromTriage = true)
     val archive = addExternalFolder("Archive")
     val dir = directory()
 
@@ -446,6 +451,17 @@ import altitude.core.util.Util
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
         get(at("dialogs/add")).text() should include("Scanned with its subfolders every 2 h, and at startup")
         (dialog should not).include("notice deletion")
+
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
+        dialog should include(s"""data-options-url="$optionsUrl"""")
+        (dialog should not).include("data-options-params")
+        def offered(typed: String): List[String] = {
+          val options = get(s"$host$optionsUrl&${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
+          """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
+        }
+        offered("") shouldBe List("Scans")
+        offered("drafts") shouldBe empty
+        offered("inbox") shouldBe empty
 
         val relative = send("POST", at("add"), form("Phone sync", "relative/path"))
         relative.statusCode shouldBe 200
@@ -507,43 +523,6 @@ import altitude.core.util.Util
         edited.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head should include("Watch folder Renamed saved")
         val now = watchFolders.getById(stored.persistedId)
         (now.name, now.destFolderId, now.deletesImported) shouldBe ("Renamed", None, false)
-    }
-  }
-
-  test("The Watch folder dialog's destination folder field is offered every folder, an empty one too, but a Triaged one") {
-
-    /**
-     * Setup:
-     *
-     * An Admin logged in to a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox, added in
-     * Triage, at the top level.
-     *
-     * Assertions:
-     *
-     * The Add dialog's destination field names the folder options route asked for a destination, and no form input to send with
-     * it. Asked as the field asks it, with the typed text alone added, the route offers Scans, which holds nothing, and no other,
-     * also for text that names Drafts or Inbox.
-     */
-    val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val folders = testApp.service.folder
-    val scans = folders.add("Scans")
-    folders.add("Drafts", scans.id, fromTriage = true)
-    folders.add("Inbox", fromTriage = true)
-
-    withServer(App) {
-      host =>
-        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
-        val dialog = get(route(host, repoId, "dialogs/add")).text()
-        dialog should include(s"""data-options-url="$optionsUrl"""")
-        (dialog should not).include("data-options-params")
-
-        def offered(typed: String): List[String] = {
-          val options = get(s"$host$optionsUrl&${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
-          """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
-        }
-        offered("") shouldBe List("Scans")
-        offered("drafts") shouldBe empty
-        offered("inbox") shouldBe empty
     }
   }
 
