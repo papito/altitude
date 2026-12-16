@@ -19,9 +19,10 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [MESSAG
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
   target.** A purge and a restore ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens
-  on the ×. In the Move to folder dialog Enter in a text field does nothing, Enter on a folder that is not the choice
-  only chooses it, and a held key does neither. A press that was not made for the dialog, such as the second click of a
-  double click, is dropped for every dialog (**Modals**, `docs/ui/dialogs.md`).
+  with the focus on the dialog itself (**Where the focus opens**, `docs/ui/dialogs.md`). In the Move to folder dialog
+  Enter in a text field does nothing, Enter on a folder that is not the choice only chooses it, and a held key does
+  neither. A press that was not made for the dialog, such as the second click of a double click, is dropped for every
+  dialog (**Modals**, `docs/ui/dialogs.md`).
 - **Declare `hx-sync="drop"` and `hx-disable="findAll button"` on the form** of a dialog that confirms an op. htmx would
   otherwise queue a second submit, and run the op again after a refusal. Cancel is disabled too: an op has no time limit
   and cannot be stopped, and a Cancel that only closed the dialog would look like a way to. The × and Escape still close
@@ -90,6 +91,10 @@ chosen, which the dialog their target is chosen in confirms. `POST /htmx/batch/r
 whichever of the four dialogs confirms the op it is asked for. `batch-op.js` sends it from the footer, since a button
 can leave with its results and a drop has none. The footer declares `hx-sync="replace"`, so of two requests the last
 one's dialog opens, where htmx would queue the second and open it over the first.
+
+Its frame, its band of Cancel and the action, and the action's color are the base of every dialog (**The dialog base**,
+`docs/ui/dialogs.md`). Its own look is what it says of the assets, a larger sentence with the numbers and names set off
+(`css/htmx/batch_confirm_dialog.css`), which the Move to folder dialog shares.
 
 ### What keeps a dialog true to the page
 

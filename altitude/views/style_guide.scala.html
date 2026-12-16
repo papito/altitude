@@ -185,21 +185,21 @@
             <button type="button" id="styleGuidePopoverBtn" class="action-button" style="anchor-name: --styleGuidePopoverBtn"
                     data-app-dialog-anchor="styleGuidePopoverBtn" data-app-open-dialog="#styleGuidePopoverDialog">Popover</button>
           </div>
-          @* A confirmation: what it does in words, then its action before Cancel *@
+          @* A confirmation: what it does in words, then its band, Cancel and its action last *@
           <template id="styleGuideGeneralDialog">
             <div id="styleGuideGeneral"
                  x-data
                  data-app-fragment="modal"
                  data-app-modal-title="@{ Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format("Old drive") }">
-              <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces.</p>
-              <p>A scan follows, which catches up with what changed in its directory meanwhile.</p>
-              <div class="actions">
-                <button type="button" class="action-button primary" x-on:click="$store.modal.close()">Restore</button>
-                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+              <div class="dialog-body">
+                <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces.</p>
+                <p>A scan follows, which catches up with what changed in its directory meanwhile.</p>
               </div>
+              @includes.html.dialog_actions() {<button type="button" class="action-button primary" x-on:click="$store.modal.close()">Restore</button>}
             </div>
           </template>
-          @* A form of one field, which Return submits, as the server answers it refused: the field in error, its reason under it *@
+          @* A form of one field, as the server answers it refused: the field in error, its reason under it, then its band of
+             one action, which Return also submits *@
           <template id="styleGuidePopoverDialog">
             <form id="styleGuidePopover"
                   x-data
@@ -208,11 +208,12 @@
                   data-app-modal-title="@Const.UI.RENAME_FOLDER_DIALOG_TITLE"
                   data-app-dialog-autofocus-selector="#field-styleGuidePopoverName"
                   data-app-dialog-select-on-focus="true">
-              <div>
+              <div class="dialog-body">
                 <input type="text" id="field-styleGuidePopoverName" class="error" value="Trips" autocomplete="off"
                        aria-label="Folder name" placeholder="New folder name">
                 <div class="error">@Const.Msg.Err.FOLDER_NAME_EXISTS</div>
               </div>
+              @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Rename</button>}
             </form>
           </template>
         </section>

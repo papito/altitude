@@ -159,10 +159,10 @@ Source: `altitude/views/htmx/delete_folder_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete folder | |
-| Body | No Watch folder sorts into it | *(none)* | |
-| Body | 1 Watch folder | The Watch folder **{name}** sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination. | |
-| Body | Several Watch folders | The Watch folders **{a}**, **{b}** sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another destination. | |
-| Button | | Delete "**{name}**" and move assets into Recycle Bin | |
+| Body | | Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash. | |
+| Adds | 1 Watch folder | The Watch folder **{name}** sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination. | |
+| Adds | Several Watch folders | The Watch folders **{a}**, **{b}** sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another destination. | |
+| Button | | Delete | |
 
 ### Delete album
 
@@ -171,21 +171,21 @@ Source: `altitude/views/htmx/delete_album_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete album | |
-| Body | | *(none)* | |
-| Button | | Delete "**{name}**" (its assets are not affected) | |
+| Body | | Album **"{name}"** is deleted. Its assets are not affected. | |
+| Button | | Delete | |
 
 ### Delete location and Delete category
 
-Source: `altitude/views/htmx/delete_location_dialog.scala.html`. Today the two share the button's text.
+Source: `altitude/views/htmx/delete_location_dialog.scala.html`. The two share the button's text.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | Location | Delete location | |
 | Title | Category | Delete category | |
-| Body | Location | *(none)* | |
-| Body | Category | Its Locations move to the top level. | Locations in this Category will become top-level |
-| Button | Location | Delete "**{name}**" (its assets are not affected) | Delete "**{name}** (assets stay)|
-| Button | Category | Delete "**{name}**" (its assets are not affected) | Delete "**{name}**" (assets stay)|
+| Body | Location | Location **"{name}"** is deleted. Its assets are not affected. | |
+| Body | Category | Category **"{name}"** is deleted. Its Locations move to the top level, and their assets are not affected. | Locations in this Category will become top-level |
+| Button | Location | Delete | Delete "**{name}** (assets stay)|
+| Button | Category | Delete | Delete "**{name}**" (assets stay)|
 
 ### Delete account
 

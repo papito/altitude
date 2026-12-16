@@ -11,7 +11,7 @@ messages that say what came of an action. Read it before adding or changing any 
   opens a host by targeting its content element, and `closeModal()` or `$store.modal.close()` closes it. Never toggle a
   host, set the `modal` store or move the focus into one yourself.
 - **Never focus an action that deletes or removes.** A confirmation names no field to focus, so the focus rests on the
-  ×.
+  dialog itself (**Where the focus opens**).
 - **Check `isModalOpenActive(openId)` before asynchronous work touches a dialog**, and run what follows its close in
   `onModalClosed(openId, callback)`. A slow answer otherwise lands in the dialog that came after.
 - **Give a dialog whose success removes its opener a `data-app-dialog-return-focus`** that outlives the change, or the
@@ -39,20 +39,22 @@ messages that say what came of an action. Read it before adding or changing any 
 2. **Write the template**, `htmx/<name>_dialog.scala.html`, whose one root carries `data-app-fragment="modal"`,
    `data-app-modal-title` and what it needs of the next table. The title is shown as written, in sentence case, so a
    name in it keeps its own letters ("Restore Old drive"). The template does not say its host: the request's target
-   does. The root is the `<form>` where there are fields.
-3. **Add `x-data` to the root if anything in it uses Alpine**, a Cancel with `$store.modal.close()` included: the
-   popover host is in no component. A component of its own joins `js/alpine/components/index.js`. For the Import,
-   Settings and Users pages it is registered in the page's script, before `startNavPage()`.
+   does. The root is the `<form>` where there are fields. It holds a `.dialog-body`, then the band, written by
+   `includes/dialog_actions` and never by hand (**The dialog base**).
+3. **Add `x-data` to the root if anything in it uses Alpine**, as the band's Cancel does: the popover host is in no
+   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Settings and Users pages
+   it is registered in the page's script, before `startNavPage()`.
 4. **Open it** from a control, in one of the ways below.
-5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. A form with one text field submits on Return
-   with no button. One with more needs a submit button, or Return does nothing.
+5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. Return submits a form through its submit
+   button, the main action; with more than one text field and no such button it does nothing.
 6. **Show a refusal.** The route catches the error, renders the same template with the values sent and the errors, and
    answers `BaseController.dialogFormValidationResponse`, which replaces the form in place. A refused field has the
    class `error` and its reason in a `div.error` under it. Keep that class: with the dialog closed by then, the script
    reads the reasons out of those elements for the snackbar. With several fields, the autofocus selector of that answer
-   names the first refused one, as Add folder's and the Watch folder form's do. A confirmation with no field says it
-   under its button, which keeps the focus and names it by `aria-describedby`, as Restore's does. A refusal said in a
-   notice, as of Purge now, has `data-app-refusal` on it, by which the script finds it too.
+   names the first refused one, as Add folder's and the Watch folder form's do. A confirmation with no field says it at
+   the end of its body, right over its band, and its main action takes the focus and names it by `aria-describedby`, as
+   Restore's does. A refusal said in a notice, as of Purge now, has `data-app-refusal` on it, by which the script finds
+   it too.
 7. **Announce the success.** An empty 200 closes the dialog and dispatches the event the root declares. A new event
    joins `Const.events`, and the template names its string. Its listener in `js/listeners/` updates the page and shows
    any message. What only the server knows goes through `BaseController.dialogSuccessResponse`, merged over the declared
@@ -61,7 +63,7 @@ messages that say what came of an action. Read it before adding or changing any 
 
 | On the root | Says |
 |---|---|
-| `data-app-dialog-autofocus-selector` | The control focused first; without it, the × |
+| `data-app-dialog-autofocus-selector` | The control focused first; without it, the dialog |
 | `data-app-dialog-select-on-focus="true"` | Its text is selected too, as in Rename |
 | `data-app-dialog-return-focus` | The control focused on close; without it, the opener |
 | `data-app-success-event`, `data-app-success-detail` and its `-target-attr-*` | What a success announces (**Event Flow**, `docs/ui/wiring.md`) |
@@ -106,6 +108,11 @@ Between two hosts nothing is active for one Alpine tick, so ask `isModalActiveOr
 to the top as a new one opens: else a long one would open where the one before was left, its beginning out of sight.
 A form that comes back refused keeps its place.
 
+**Where the focus opens.** On the control the fragment's autofocus selector names, else on the dialog's box: the
+popover host, or the general modal's `data-app-dialog-box`, which is inside its focus trap. No control holds it, so the
+key that opened the dialog cannot press one, a screen reader announces the title, and the first Tab reaches the first
+control. The box draws no ring (**Keyboard focus**, `docs/ui/themes.md`). Asset detail and Curation place their own.
+
 **Where the focus returns.** To the fragment's return-focus selector, else to the control that was focused when the open
 was requested. Where the open takes that control away, what it stands for gets the focus: a menu action's ⋯ trigger, or
 what a replaced popover dialog would have returned to. A control that was rebuilt meanwhile is found again by its ID.
@@ -114,14 +121,32 @@ what a replaced popover dialog would have returned to. A control that was rebuil
 under it. The browser owns its visibility: read `:popover-open`, and never bind `x-show` to it. CSS places it by the
 trigger's anchor name, so a rebuilt trigger of the same ID anchors it again with no script.
 
-**The general modal** has three rules of style:
+### The dialog base
 
-- A dialog that needs more room sets `--modal-content-width` on `#modalContent:has(#<its id>)` in its own CSS.
-- One whose buttons stand on a band has two parts, a `.dialog-body` and then its `.actions`. Never space the two by a
-  margin, or by a padding of one side: the body's padding alone keeps the room under the title and over the band the
-  same.
-- Only the **Batch op confirmation** and the **Move to folder dialog** (`docs/ui/batch-ops.md`) restyle the host around
-  them.
+Every `modal` fragment in the general modal and the popover dialog has one look, in the MODAL section of `core.css`. Its
+rules name the two hosts' IDs, never `.modal-box`, which Asset detail and Curation share: they, the Edit panel's
+"Changes not saved", the advanced search panel and View settings keep their own. A dialog's own CSS has what is its
+alone, the text of its body and the rows inside it.
+
+- **The root** holds a `.dialog-body`, then the dialog's **band**, the row of its buttons at the bottom, which
+  `includes/dialog_actions` writes. The last of them is the **main action**, the one that confirms. Never space body
+  and band by a margin, or by a padding of one side: the body's padding alone keeps the room under the title and over
+  the band the same. A dialog with no button has a `.dialog-body` and no band.
+- **The color** is the main action's: `.primary` the accent, `.warning` and `.error` their colors, set in CSS alone. It
+  draws the dotted line under the title and tints the band. A dialog with no band, or whose main action has no color,
+  takes the accent.
+- **The band** runs from edge to edge, its buttons in even shares, each label on one line. Where they do not fit side by
+  side, the main action goes under the rest. The main action is on the right and solid, a `.warning` or `.error` one
+  too, where elsewhere such a button is a tint.
+- **Cancel** comes first, the other buttons after it, and only beside a main action. The popover dialog hides it, as
+  its ×, Escape and an outside click close it, so no template says its host. A dialog that confirms nothing passes its
+  buttons alone, a band of plain buttons in the accent, as Account info and the External folder dialog do.
+- **Only the row that closes the dialog is its band**: the `.actions` that is the root's last child. A row inside a
+  section stays inline in the body, as a Removal hold's does.
+- **The general modal** has the frame of the **Batch op confirmation** (`docs/ui/batch-ops.md`): 28rem of content
+  padded by `--space-8`, a 2.75rem title bar, a floating surface, a darker page under it. A dialog that needs more
+  room sets `--modal-content-width` on `#modalContent:has(#<its id>)` in its own CSS. The popover dialog stays compact,
+  its body `--popover-form-width` wide and padded by `--space-6`. Both have the large title.
 
 ### A dialog that goes stale
 
@@ -172,7 +197,7 @@ more, and Add location is a general modal, with room for its map.
 | Add | The name field | Its opener |
 | Rename | The name field, its text selected | The row's ⋯ |
 | Move | The category select | The row's ⋯ |
-| Delete | The × | What outlives the row: the parent folder's ⋯, or the list's Add button |
+| Delete | The dialog | What outlives the row: the parent folder's ⋯, or the list's Add button |
 
 - **The view goes with an add.** The controls of the Add folder, Add location and Add category dialogs send
   `context.viewVals()`, and the form carries the view back in a hidden field (`includes/view_field`), which the route
@@ -267,9 +292,8 @@ The FORMS section of `core.css` gives every text-like field one style on every p
   through `includes/error_words`, as the Watch folder form's refusal of a deleted External folder's path does.
 - **Labels** in either dialog host are small caps. A one-field dialog whose title names the field shows no label and
   gives the field an `aria-label`.
-- **Widths**: a field keeps the width its page gives it, but in a popover dialog it fills the form, which is
-  `--popover-form-width` wide. There `core.css` spaces a button that is the form's own child, and an `.actions` row
-  spaces itself.
+- **Widths**: a field keeps the width its page gives it, but in a popover dialog it fills the form's body, which is
+  `--popover-form-width` wide.
 - **On or off** is a `.switch`: a `button[role="switch"]` before its `<label for>`, whose click flips it with no script,
   with `aria-checked` bound by Alpine. In a form that is submitted, a hidden input carries its value. The Change
   combobox's "This face only" differs, since the focus must stay in its input (**Detail panel**, `docs/ui/detail.md`).

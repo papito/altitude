@@ -58,7 +58,7 @@ What each color is for is in **Color tokens**, and the focus ring is in **Keyboa
 | `--theme-on-primary` | Text and glyphs on the primary, and on a semantic color used solid |
 | `--theme-secondary` | The surface lifted off the page: a button, a hovered tab, a count pill |
 | `--theme-accent` | Where you are and what to do next: the current nav entry, a main action, a focused field, Triage and what is triaged |
-| `--theme-on-accent` | Text on the accent, and on the solid action of the **Batch op confirmation** (`docs/ui/batch-ops.md`) |
+| `--theme-on-accent` | Text on the accent, and on a dialog's solid main action (**The dialog base**, `docs/ui/dialogs.md`) |
 | `--theme-neutral-1` | Light: a sheen or hover veil at a low alpha, a switch's knob, a line or a handle over a picture. Never a surface |
 | `--theme-neutral-2` | The page, a small button, a pressed toggle segment |
 | `--theme-neutral-3` | Lines and secondary text |
@@ -96,7 +96,7 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
 `--view-stripe`, `--account-type-color`, `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the
-general modal while its dialog confirms a Batch op), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
+two dialog hosts, from their main action), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 
@@ -119,7 +119,7 @@ guide page. The colors that recur:
 - `--theme-neutral-3` at 0.25 around a field, at 0.3 for a line inside a menu or a dialog, at 0.45 around a button. A
   field with focus takes `--theme-accent`, one in error `--error-color`, and a semantic or accent button its own color.
 - `--panel-border-color` around or inside a panel of the page, and `--popover-border-color` around a floating surface.
-  The box of a modal is `--border-double` in `--theme-secondary`.
+  The general modal's box and the popover dialog are floating surfaces.
 
 Every floating surface has one look: `--popover-background-color`, `--popover-backdrop-filter`,
 `--popover-border-color`, `--radius-large`, and `box-shadow: var(--sheen-shadow), var(--float-shadow)`. The advanced
@@ -151,8 +151,7 @@ their rule.
 **The only literals** in a padding, margin, gap or inset:
 
 - 0, auto, and the percentages that center or place an element.
-- Beyond the scale, the 100 px above the general modal and the popover dialog with no trigger, and the 50 px above the
-  error snackbars.
+- Beyond the scale, the 100 px above the popover dialog with no trigger, and the 50 px above the error snackbars.
 - The em offsets and padding of a glyph laid over an icon: a Category's +/− badge and the eye of an External folder
   (`.external-icon`).
 
@@ -192,14 +191,16 @@ one transition rule, at the top of `core.css`. A new control joins its selector.
 
 One rule of `core.css` draws the ring on `:focus-visible`, and a panel that clips its rows draws it inside them
 (`outline-offset: -2px`). The browser withholds it after a press of the pointer, and from the focus that a closing
-dialog returns, so no rule removes an outline to hide it after a click. Three kinds of field alone remove it, as they
-draw a focus of their own:
+dialog returns, so no rule removes an outline to hide it after a click. Three kinds of field remove it, as they draw a
+focus of their own, and the two dialog hosts, which are no control:
 
 - A text-like field: its accent edge and ring. It matches `:focus-visible` after a pointer too. In error it keeps its
   `--error-color` edge, with no ring (**Forms**, `docs/ui/dialogs.md`).
 - The nav's quick search field: the glow of its form (**Nav**, `docs/ui/pages.md`).
 - The input in a `.box` (the advanced search panel, the Move to folder dialog): the box draws the edge and the ring on
   `:focus-within`.
+- The popover host and the general modal's box, which hold the focus of a dialog that names no field: a screen reader
+  announces its title, and the first Tab puts the ring on a control (**Where the focus opens**, `docs/ui/dialogs.md`).
 
 ## The look of Triage and the Trash
 
