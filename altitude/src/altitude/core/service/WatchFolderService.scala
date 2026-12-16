@@ -44,10 +44,12 @@ import altitude.core.dao.WatchFolderDao
 import altitude.core.dao.WatchFolderFileDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
+import altitude.core.models.DeletedExternalFolder
 import altitude.core.models.Folder
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportSource
 import altitude.core.models.NamedPath
+import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.User
@@ -319,6 +321,7 @@ class WatchFolderService(val app: Altitude):
           val destination = watchFolder.destFolderId.map(app.service.folder.getById)
           val (status, reason) = statusOf(watchFolder, destination)
           val (imported, failed) = counts.getOrElse(watchFolder.persistedId, (0, 0))
+          val isKept = watchFolder.deletesImported && isKeeping(watchFolder.persistedId)
           WatchFolderCard(
             watchFolder,
             status,
@@ -328,9 +331,20 @@ class WatchFolderService(val app: Altitude):
             isScanning = scanning.contains(watchFolder.persistedId),
             imported = imported,
             failed = failed,
-            isKeeping = watchFolder.deletesImported && isKeeping(watchFolder.persistedId)
+            isKeeping = isKept,
+            heldUpBy = if isKept then deletedAmong(keptFor(watchFolder.persistedId)) else Nil
           )
       }
+    }
+
+  /** The deleted External folders among those that a Watch folder keeps imported files for, as its card names them */
+  private def deletedAmong(keptFor: List[Placed]): List[DeletedExternalFolder] =
+    val (window, now) = (RecoveryWindow.of(app.settings.current), Util.utcNow.toLocalDateTime)
+    val context = RequestContext.getRepository.persistedId
+    keptFor.filter(_.isRemoved).map {
+      placed =>
+        val library = Option.unless(placed.repositoryId == context)(placed.repositoryName)
+        DeletedExternalFolder(placed.name, library, placed.restorableUntil(window, now))
     }
 
   /**

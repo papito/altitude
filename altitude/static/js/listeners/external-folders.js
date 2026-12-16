@@ -10,15 +10,16 @@ import { runSearch, searchAgain } from "../search-results/search.js"
 import { NONE } from "../search-results/todo-refresh.js"
 
 /**
- * An External folder was added, changed, scanned or deleted, or an Admin decided on its Removal hold. The tree is read at once and
- * often for a while, as the scan it started goes on. Where assets left the Library with it, which of them is not known here, so the
- * search on show runs again, with every count, as after a Batch op that the page cannot follow cell by cell.
+ * An External folder was added, changed, scanned, deleted or restored, or an Admin decided on its Removal hold. The tree is read at
+ * once and often for a while, as the scan it started goes on. Where assets left the Library with it, or came back with it, which of
+ * them is not known here, so the search on show runs again, with every count, as after a Batch op that the page cannot follow cell
+ * by cell. The Selection is let go only where assets left: those that came back take nothing from it.
  */
 export function registerExternalFolderListeners(app) {
     document.body.addEventListener(
         Const.events.externalFoldersChanged,
         async ({ detail }) => {
-            const { message, assetsLeft, kept } = detail
+            const { message, assetsLeft, assetsCame, kept } = detail
             if (message) {
                 const show = kept ? showWarningSnackBar : showSuccessSnackBar
                 show(message)
@@ -28,8 +29,10 @@ export function registerExternalFolderListeners(app) {
             expectExternalChanges()
             await refreshFolderCounts(app.context.getRepoId())
             const wasViewed = leaveFoldersGoneSince(listed)
-            if (assetsLeft || wasViewed) {
-                Alpine.store(Const.state.selectedAssets).reset()
+            if (assetsLeft || assetsCame || wasViewed) {
+                if (assetsLeft || wasViewed) {
+                    Alpine.store(Const.state.selectedAssets).reset()
+                }
                 if (wasViewed) {
                     runSearch()
                 } else {

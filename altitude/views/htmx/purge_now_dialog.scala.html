@@ -1,0 +1,84 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolder
+@import altitude.core.models.ToPurgeNow
+@import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
+@import altitude.core.util.Util
+
+@* The confirmation of Purge now, from an entry of an External folder history (htmx/external_history_files, htmx/external_history):
+   of every Recoverable asset that the entry keeps, of one file's, or of the deleted External folder `name` that the entry of its
+   deletion stands for, with all its Recoverable assets (`ask`). It says how many they are, until when they can come back, or that
+   their Recovery windows have ended though their files could still bring them back, or of the deleted External folder that it
+   cannot be restored after it and holds up no Watch folder's deletions once its purge is done, and what people made of them,
+   which goes with them (`includes/asset_work`). It opens in the place
+   of the dialog of the history that asked, the External folder's or the Library's, which its answer brings back with the entry
+   open, its history read anew, as `entries` long and one more, as Purge now is an entry of it. A close returns the focus to what
+   opened that dialog.
+
+   The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
+   more that is a Recoverable asset, refuses the whole. It names no field to focus: initial focus is on the close control, and
+   opening it cannot press Purge. `routes` give where it is sent, which differs only in the style guide, whose sample purges
+   nothing. *@
+@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, toPurge: ToPurgeNow, routes: Urls.ExternalFolder.HistoryRoutes = Urls.ExternalFolder.historyRoutes)
+
+@F = @{ Api.Field.ExternalFolder }
+@work = @{ toPurge.work }
+@isOne = @{ work.assets == 1 }
+@assets = @{ Util.counted(work.assets, "asset") }
+
+@day(time: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+<form id="purgeNow"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="Purge now"
+      data-app-dialog-return-focus="@if(ask.ofLibrary) {#externalHistoryBtn} else {#folderMenuCtrl-@externalFolder.folderId}"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@routes.purgeNow()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
+    <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
+    @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
+    <input type="hidden" name="@F.ENTRIES" value="@ask.entries">
+    <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
+    @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
+    @if(ask.ofLibrary) {<input type="hidden" name="@F.OF_LIBRARY" value="true">}
+
+    @if(ask.isDeleted) {
+    <p>
+        Purge <strong>@name</strong> now@for(at <- externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(work.assets == 0) {. It has no Recoverable asset.} else {, with its <strong>@Util.counted(work.assets, "Recoverable asset")</strong>. @includes.html.asset_work(work)}
+    </p>
+    <p>
+        After this it can no longer be restored@if(work.assets > 0) {, and nothing brings @if(isOne) {its asset} else {its assets} back}.
+        Once the purge is done, it holds up no Watch folder any more.
+    </p>
+    } else {
+    <p>
+        Purge <strong>@assets</strong> now.
+        @for(until <- toPurge.until) {
+        @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+        @if(isOne) {It can come back until <strong>@day(until)</strong>, if its file does.} else {They can come back until <strong>@day(until)</strong> at the latest, if their files do.}
+        } else {
+        @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>, but its file could still bring it back.} else {Their Recovery windows ended by <strong>@day(until)</strong>, but their files could still bring them back.}
+        }
+        }
+        @includes.html.asset_work(work)
+    </p>
+    <p>
+        @if(isOne) {After this, nothing brings it back: its file in} else {After this, nothing brings them back: their files in}
+        <span class="path">@externalFolder.path</span> @if(isOne) {is a new asset if it comes back.} else {are new assets if they come back.}
+    </p>
+    }
+
+    <div class="actions">
+        <button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge @assets now}</button>
+        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    </div>
+</form>

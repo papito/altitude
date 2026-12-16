@@ -954,7 +954,8 @@
              folder's opens with Search here, which opens the advanced search panel (here on the search in force, with no
              folder), set apart from the folder's own actions by a rule. Each of those, like an Add button, opens a popover
              dialog anchored below its control and centered on it: a translucent,
-             frosted surface with no scrim, which an outside click, Escape, the × or Tab out of it dismisses. A
+             frosted surface with no scrim, which an outside click, Escape, the × or Tab out of it dismisses. A dialog's
+             title is in sentence case, as it is written, so that a name in it keeps its own case and letters. A
              one-field dialog shows no label. Submit the dialog blank to see the validation state, or with a name to
              see a completed operation. A choice menu, the grid toolbar's Group and Sort, is a context menu that picks
              one of several values: its trigger shows the current choice, its panel marks it with a check, and the
@@ -1208,13 +1209,14 @@
           <p>The dialog that the row's menu opens as "External folder…" (<code>#externalFolder</code>,
              <code>htmx/external_folder_dialog</code>) is <code>--watch-folder-form-width</code> wide, with its parts
              <code>--space-6</code> apart: the name with its <code>.status-chip</code>, a Removal hold if there is one, what is
-             known of it as a list of terms in <code>--theme-neutral-3</code>, and its actions. The hold says what is held back and
+             known of it as a list of terms in <code>--theme-neutral-3</code>, its actions, and its history, as the History dialog
+             below has it. The hold says what is held back and
              why in a <code>.notice.warning</code>, then lists the files, each list in a box that scrolls, under a label in small
              caps. A decision is a button with "…", as it opens a confirmation: <code>.error</code> where it removes assets and
              <code>.warning</code> where it does not. In a low window the text scrolls under the title. The two confirmations of a
              hold (<code>#removeGoneFiles</code>, <code>#acceptChangedFiles</code>) take its place and have its width and its gaps,
-             with the action in the color of the button that opened them, before Cancel. The specimen is on hold. Paths are in
-             <code>--font-nav</code> here and in all of them.</p>
+             with the action in the color of the button that opened them, before Cancel. The specimen is on hold, and leaves its
+             history out. Paths are in <code>--font-nav</code> here and in all of them.</p>
           @* The real dialogs' markup, with no route: the form closes as it is submitted, and the buttons of the other do nothing.
              The form's script is bound by its component, so it proposes a name *@
           <div class="sg-row">
@@ -1268,7 +1270,9 @@
                   <p><strong>The files of 415 assets are gone</strong> from the directory. Nothing is removed or replaced until you decide.</p>
                   <p>That is many at once: the scans ask before they remove 50 files or more.</p>
                   <p>If the files are only away, put them back: mount the drive again, or edit the path to where they are now.
-                     The hold then ends by itself with the next scan.</p>
+                     The hold then ends by itself with the next scan. Assets that you remove can come back until
+                     <strong>@Html(includes.html.local_time(java.time.Instant.parse("2027-01-14T10:00:00Z"), withTime = false).body.trim)</strong>, if
+                     their files do.</p>
                 </div>
                 <p class="label">Gone</p>
                 <ul class="paths" tabindex="0" aria-label="Gone">
@@ -1307,19 +1311,75 @@
           </template>
           <p>Delete, the last of the row's actions, opens its confirmation as a popover dialog (<code>#deleteExternalFolder</code>,
              <code>htmx/delete_external_folder_dialog</code>), titled "Delete" with the name. It says how many assets
-             leave the Library and what people made of them, with the numbers semibold, that the files are not touched, and where
-             they are. Delete is <code>.error</code> and has no focus as it opens. The specimen is what is in it.</p>
+             leave the Library and what people made of them, until when a Restore brings them back, that Watch folders delete
+             nothing meanwhile while its drive is away, that the files are not touched, and where they are, with the numbers and
+             the day semibold. Delete is <code>.error</code> and has no focus as it opens. The specimen is what is in it.</p>
           @* The real one's markup, with the real sentence of the work, in the page and not in the popover dialog, with no route *@
           <div id="deleteExternalFolder">
             <p>
-              Remove its <strong>310 assets</strong> from the Library permanently, not into the Trash.
+              Its <strong>310 assets</strong> leave the Library now.
               @includes.html.asset_work(AssetWork(assets = 310, inAlbums = 42, atLocations = 120, edited = 1, people = 3))
             </p>
-            <p>The files in <span class="path">/mnt/old-drive</span> are not touched. If you add the directory again, they are new assets, without any of that.</p>
+            <p>
+              Until <strong>@Html(includes.html.local_time(java.time.Instant.parse("2027-01-14T10:00:00Z"), withTime = false).body.trim)</strong> you can
+              restore it from the External folder history, and its assets come back with it. After that they are purged.
+            </p>
+            <p>Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
+            <p>The files in <span class="path">/mnt/old-drive</span> are not touched. If you add the directory again instead, they are new assets, without any of that.</p>
             <div class="actions">
               <button type="button" class="action-button error">Delete</button>
               <button type="button" class="action-button">Cancel</button>
             </div>
+          </div>
+          <p>History, a small button with <code>fa-history</code> beside Add External folder, for an Admin alone, named "External
+             folder history" for a screen reader and in its tooltip, opens every External folder's history of the Library in a
+             dialog of its own (<code>#externalHistoryDialog</code>, <code>htmx/external_history_dialog</code>), as wide as the
+             External folder dialog. Its entries (<code>#externalHistory</code>, <code>htmx/external_history</code>) come newest
+             first, each set off from the one before by a hairline of <code>--popover-border-color</code> with
+             <code>--space-4</code> over it, its lines <code>--space-2</code> apart: the External folder's name, semibold, and its
+             path, as they were then; what changed, its main words semibold; when and who, and why in words
+             (<code>includes/external_history_reason</code>), in <code>--font-size-small</code> and <code>--theme-neutral-3</code>. A
+             reason that has no words any more, as its code was renamed since, is shown as it was stored, the code in
+             <code>--font-nav</code>. The entry of a deletion that stands says until when the External folder can be restored, in the
+             same small gray, over Restore… and Purge now…, small buttons, the second <code>.error</code>; once its window has ended it
+             says so and offers nothing. An entry that lists files ends with a disclosure, "N files" in the small gray too, which opens
+             them under it. "Show more", under the entries, is a small button at the width of its words. In the External folder
+             dialog the history comes under the label History, and its entries name no External folder and offer no Restore.</p>
+          <p>The files of an entry (<code>htmx/external_history_files</code>) are in a box as the dialog's lists of paths are,
+             <code>--space-3</code> under the disclosure: padded by <code>--space-3</code> and <code>--space-4</code>, a hairline of
+             <code>--panel-border-color</code> around them, <code>--radius</code>, on <code>--theme-neutral-2</code>. While the entry
+             keeps any asset recoverable, the first page opens with Purge now… of all of them, in the small gray. Each file is a row,
+             set off from the one before by a hairline of <code>--panel-border-color</code>: its path; what became of it in
+             <code>--font-size-small</code>, in <code>--success-color</code> where its asset is in the Library, in
+             <code>--warning-color</code> while it can come back, which has its Purge now… after it, and in
+             <code>--theme-neutral-3</code> where it was removed, was purged or is no asset's; then, on lines of their own in the small
+             gray, what can still bring it back once its Recovery window has ended, and why the entry has it. A page has 50 files, and
+             "Show more" reads the next.</p>
+          <p>Purge now… and Restore… open their confirmations in the place of the dialog, with its width and its gaps, and with no
+             focus on the action as they open. Purge now (<code>#purgeNow</code>, <code>htmx/purge_now_dialog</code>) says how many
+             assets go, until when they can come back or that their windows have ended, and what people made of them
+             (<code>includes/asset_work</code>); of a deleted External folder it names it and the day it was deleted. Its action is
+             <code>.error</code>, before Cancel. Restore (<code>#restoreExternalFolder</code>,
+             <code>htmx/restore_external_folder_dialog</code>) says what comes back, whether a scan follows, and until when the
+             External folder can be restored; its action is <code>.primary</code>. A refusal comes back under its buttons, in
+             <code>--error-color</code> and <code>--font-size-small</code>, and Restore keeps the focus. Once one is done the history
+             comes back. After a Restore it opens with what came of it, a <code>.notice</code> (<code>#externalRestored</code>) that has
+             the focus: how many assets came back, and in a box of paths the files of those that stay recoverable, each with the asset
+             that has its content now, a link in the words' own color that opens in a new tab. A Purge now that is refused,
+             as what it was shown changed meanwhile, comes back with why in a <code>.notice.warning</code> over the files of
+             the entry it was asked from, whose control has the focus and names it as its description.</p>
+          <p>The specimen is the real templates over a history that no Library has (<code>ExternalHistorySample</code>), read from
+             routes of the style guide's own. Its first page has an entry of every kind. Ann's removal of the assets of 7 files on hold
+             lists a file of every fate, and the deletion of Old drive lists 310, a page at a time. The Restore of Old drive is refused,
+             as another External folder has its path now; that of Scans 2019 shows what came of it, 2 of its assets staying
+             recoverable. A Purge now or Restore that is confirmed stores nothing: the history comes back with its entry first, but
+             with no snackbar, and every entry's files stay as they were. Its links to assets lead to none.</p>
+          @* The real control's markup (js/common/folder-tree.js), asking the sample's route in place of the dialog. It takes the real
+             one's ID, which the dialog and its confirmations give back the focus to *@
+          <div class="sg-row">
+            <button type="button" id="externalHistoryBtn" class="action-button small" title="External folder history"
+                    aria-label="External folder history" hx-get="@Urls.StyleGuide.externalHistoryDialog()" hx-target="#modalContent"
+                    hx-swap="innerHTML"><i class="fas fa-history" aria-hidden="true"></i><span>History</span></button>
           </div>
           <p>The advanced search panel (<code>.search-panel</code>, <code>htmx/search_panel</code>), which the nav's
              filter button opens under the quick search form, centered on it and <code>--search-panel-width</code> wide,

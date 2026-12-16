@@ -37,6 +37,7 @@ import altitude.core.models.Folder
 import altitude.core.models.ImportOutcome
 import altitude.core.models.Person
 import altitude.core.models.PurgeNowTarget
+import altitude.core.models.Repository
 import altitude.core.models.Stats
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ExternalFolderService
@@ -355,7 +356,7 @@ import altitude.core.util.Util
     scan(archive) shouldBe ScanResult.Blocked(ExternalFolderService.REMOVED)
     testContext.rowsOf(testContext.repository) shouldBe rows
 
-    refusal(watch()) shouldBe Map("path" -> E.EXTERNAL_PATH_BEING_REMOVED.format(name))
+    refusal(watch()).keySet shouldBe Set("path")
     folders.add(name).isExternal shouldBe false
     val anew = external(dir, "Another")
     externalFolders.all().map(_.id) shouldBe List(anew.id)
@@ -366,6 +367,68 @@ import altitude.core.util.Util
     purgedNow(anew) shouldBe empty
     for (deleted <- List(archive, anew)) isGone(deleted)
     watch()
+  }
+
+  test("A Watch folder at a deleted External folder's directory is told until when that can be restored, or that it is purged") {
+
+    /**
+     * Setup:
+     *
+     * An External folder, deleted, in four states: with an asset, in its Recovery window; with none, deleted in another Library
+     * and in its window too; with an asset, its window ended by the clock and the daily job not having run; and with an asset,
+     * purged now by an Admin while the database refuses to delete the asset, so that its rows are still there.
+     *
+     * Assertions:
+     *
+     * A Watch folder at its directory, or inside it, is refused under its path. The words name the External folder as deleted,
+     * with its path where the Watch folder is inside it, and its Library where that is another one. While it can be restored they
+     * give the instant its window ends, which the form shows as a day, and point to Purge now in the External folder history;
+     * once it cannot, they say that it is being purged, to try again in a while.
+     */
+    val E = Const.Msg.Err
+    def watch(at: Path): Unit = testApp.service.watchFolder.add(WatchFolderSpec("Phone sync", at.toString)): Unit
+    // Until when it can be restored, as the instant that the form shows as a day
+    def restorable(archive: ExternalFolder, of: Repository): String = {
+      val deleted = asAdmin(of)(testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(archive.persistedId))).get
+      E.EXTERNAL_PATH_RESTORABLE.format(
+        Util.instantOf(deleted.removedAt.get.plusDays(testApp.settings.current.externalFolderRecoveryDays)))
+    }
+
+    for (state <- List("in its window", "of another Library", "with its window ended", "purged now")) withClue(s"$state: ") {
+      val dir = directory()
+      val inside = Files.createDirectory(dir.resolve("inside"))
+      val (archive, of) = state match {
+        case "of another Library" =>
+          // Which the add makes the context's
+          val other = addLibrary()
+          switchContextRepo(testContext.repository)
+          val theirs = asAdmin(other) {
+            val theirs = external(dir, "Theirs")
+            externalFolders.remove(theirs.persistedId) shouldBe 0
+            theirs
+          }
+          (theirs, other)
+        case _ =>
+          val ours = withImages(dir, numbered(1 to 1))
+          (ours, testContext.repository)
+      }
+      val isOurs = of == testContext.repository
+      val (name, library) = if (isOurs) (nameOf(archive), "") else ("Theirs", E.SERVER_PATH_OTHER_LIBRARY.format(of.name))
+      val letGo = Option.when(state == "purged now")(keeping(assetAt(archive, "1.png")))
+      if (isOurs) externalFolders.remove(archive.persistedId) shouldBe 1
+      try {
+        state match {
+          case "with its window ended" => letDaysPass(31)
+          case "purged now" => purgedNow(archive) should have size 1
+          case _ =>
+        }
+        val isRestorable = List("in its window", "of another Library").contains(state)
+        val follows = if (isRestorable) restorable(archive, of) else E.EXTERNAL_PATH_BEING_PURGED
+        refusal(watch(dir)) shouldBe Map("path" -> (E.EXTERNAL_PATH_DELETED_SAME.format(name, library) + follows))
+        refusal(watch(inside)) shouldBe Map("path" -> (E.EXTERNAL_PATH_DELETED_INSIDE.format(name, dir, library) + follows))
+      } finally letGo.foreach(_())
+      forgetExternalFolders()
+    }
   }
 
   test("An asset that cannot be purged has its removed External folder wait, which holds up no other, until a later start") {

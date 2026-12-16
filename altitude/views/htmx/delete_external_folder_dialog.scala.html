@@ -1,14 +1,22 @@
+@import java.time.LocalDateTime
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.AssetWork
 @import altitude.core.models.ExternalFolder
+@import altitude.core.models.RecoveryWindow
 @import altitude.core.util.Util
 
-@* An Admin's Delete of an External folder: its assets leave the Library for good, with what people have made of them (`work`), and
-   the files of its directory stay. Like every confirmation of a removal, it leaves initial focus on the close control, so opening
-   it cannot press Delete. Focus returns to a control that outlives the row. *@
-@(externalFolder: ExternalFolder, name: String, work: AssetWork)
+@* An Admin's Delete of an External folder: its assets leave the Library at once, with what people have made of them (`work`), and
+   the files of its directory stay. Until its Recovery window ends (`window`, counted from now) a Restore in the External folder
+   history brings it back with them, and after that they are purged. Meanwhile, while its directory cannot be read, it holds up
+   every Watch folder's deletions, which its Purge now ends sooner: the way out is said here, as nothing else shows it. Like every
+   confirmation of a removal, it leaves initial focus on the close control, so opening it cannot press Delete. Focus returns to a
+   control that outlives the row. *@
+@(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow)
+
+@day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+@until = @{ window.endOf(Util.utcNow.toLocalDateTime) }
 
 <div id="deleteExternalFolder"
      x-data
@@ -17,14 +25,19 @@
      data-app-dialog-return-focus="#addExternalFolderBtn"
      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT">
     @if(work.assets == 0) {
-    <p>It has no assets, so nothing leaves the Library.</p>
+    <p>It has no assets, so nothing leaves the Library. Until <strong>@day(until)</strong> you can restore it from the External folder history.</p>
     } else {
     <p>
-        Remove its <strong>@Util.counted(work.assets, "asset")</strong> from the Library permanently, not into the Trash.
+        Its <strong>@Util.counted(work.assets, "asset")</strong> @if(work.assets == 1) {leaves} else {leave} the Library now.
         @includes.html.asset_work(work)
     </p>
+    <p>
+        Until <strong>@day(until)</strong> you can restore it from the External folder history, and
+        @if(work.assets == 1) {its asset comes back with it. After that the asset is purged.} else {its assets come back with it. After that they are purged.}
+    </p>
     }
-    <p>The files in <span class="path">@externalFolder.path</span> are not touched.@if(work.assets > 0) { If you add the directory again, they are new assets@if(!work.isNone) {, without any of that}.}</p>
+    <p>Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
+    <p>The files in <span class="path">@externalFolder.path</span> are not touched.@if(work.assets > 0) { If you add the directory again instead, they are new assets@if(!work.isNone) {, without any of that}.}</p>
     <div class="actions">
         <button type="button"
                 class="action-button error"

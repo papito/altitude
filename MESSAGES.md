@@ -214,35 +214,38 @@ Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`.
 
 ### Delete External folder
 
-Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`.
+Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`. `{date}` is when its Recovery window would end if it were deleted now, in the viewer's date format.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete {name} | |
-| Body | No assets | It has no assets, so nothing leaves the Library. | |
-| Body | 1 asset | Remove its **1 asset** from the Library permanently, not into the Trash. | |
-| Body | Several | Remove its **{n} assets** from the Library permanently, not into the Trash. | |
+| Body | No assets | It has no assets, so nothing leaves the Library. Until **{date}** you can restore it from the External folder history. | |
+| Body | 1 asset | Its **1 asset** leaves the Library now. | |
+| Body | Several | Its **{n} assets** leave the Library now. | |
 | Adds | 1 asset or more | *(what goes with them, below)* | |
+| Body | 1 asset | Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged. | |
+| Body | Several | Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged. | |
+| Body | | Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner. | |
 | Body | | The files in {path} are not touched. | |
-| Adds | 1 asset or more | If you add the directory again, they are new assets, without any of that. | |
-| Adds | The same, where nothing goes with them | If you add the directory again, they are new assets. | |
+| Adds | 1 asset or more | If you add the directory again instead, they are new assets, without any of that. | |
+| Adds | The same, where nothing goes with them | If you add the directory again instead, they are new assets. | |
 | Button | | Delete | |
 | Button | | Cancel | |
 
 ### Remove the assets on a Removal hold
 
-Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`.
+Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`. `{date}` is when the Recovery window of an asset removed now ends, in the viewer's date format.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | 1 asset | Remove 1 asset | |
 | Title | Several | Remove {n} assets | |
 | Title | Only files that are no asset's, 1 or several | Forget 1 file; Forget {n} files | |
-| Body | 1 asset | Remove **1 asset** from the Library permanently. Its file is gone from {path}. | |
-| Body | Several | Remove **{n} assets** from the Library permanently. Their files are gone from {path}. | |
+| Body | 1 asset | Remove **1 asset** from the Library. Its file is gone from {path}. | |
+| Body | Several | Remove **{n} assets** from the Library. Their files are gone from {path}. | |
 | Adds | 1 asset or more | *(what goes with them, below)* | |
-| Body | 1 asset | If its file comes back later, it is a new asset, without any of that. | |
-| Body | Several | Files that come back later are new assets, without any of that. | |
+| Body | 1 asset | It can come back as it was until **{date}**, if its file does. | |
+| Body | Several | They can come back as they were until **{date}**, if their files do. | |
 | Adds | 1 more file | 1 more file is gone, which is no asset's: it is forgotten. | |
 | Adds | Several more files | {x} more files are gone, which are no asset's: they are forgotten. | |
 | Body | Only files that are no asset's | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | |
@@ -269,9 +272,89 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 | Button | | *(the title)* | |
 | Button | | Cancel | |
 
+### Purge now
+
+From an entry of the External folder history, in the External folder's dialog or in History beside "Add External folder": every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | | Purge now | |
+| Body | 1 asset | Purge **1 asset** now. | |
+| Body | Several | Purge **{n} assets** now. | |
+| Adds | 1 asset, its window runs | It can come back until **{date}**, if its file does. | |
+| Adds | Several, their windows run | They can come back until **{date}** at the latest, if their files do. | |
+| Adds | 1 asset, its window ended | Its Recovery window ended on **{date}**, but its file could still bring it back. | |
+| Adds | Several, their windows ended | Their Recovery windows ended by **{date}**, but their files could still bring them back. | |
+| Adds | 1 asset or more | *(what goes with them, below)* | |
+| Body | 1 asset | After this, nothing brings it back: its file in {path} is a new asset if it comes back. | |
+| Body | Several | After this, nothing brings them back: their files in {path} are new assets if they come back. | |
+| Button | 1 asset | Purge 1 asset now | |
+| Button | Several | Purge {n} assets now | |
+| Button | | Cancel | |
+| Refused, in the snackbar | Nothing of it can come back by the time the confirmation is asked for | These assets came back or were purged meanwhile, so there is nothing to purge | |
+| Refused, over the history | It came back or was purged once the confirmation was open | The assets came back or were purged meanwhile, so nothing was purged: the entry below shows what became of each | |
+| Refused, over the history | Another asset of the entry can come back now, or one of them no more | The assets changed since they were counted, so nothing was purged: look at them again, then purge them now | |
+
+### Purge now of a deleted External folder
+
+From the entry of its deletion in History beside "Add External folder", while it can be restored: the External folder with every Recoverable asset it has. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_RESTORED`, `EXTERNAL_FOLDER_PURGED`). `{date}` is when it was deleted, in the viewer's date format.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | | Purge now | |
+| Body | No Recoverable asset | Purge **{name}** now, deleted on **{date}**. It has no Recoverable asset. | |
+| Body | 1 asset | Purge **{name}** now, deleted on **{date}**, with its **1 Recoverable asset**. | |
+| Body | Several | Purge **{name}** now, deleted on **{date}**, with its **{n} Recoverable assets**. | |
+| Adds | 1 asset or more | *(what goes with them, below)* | |
+| Body | No Recoverable asset | After this it can no longer be restored. | |
+| Body | 1 asset | After this it can no longer be restored, and nothing brings its asset back. | |
+| Body | Several | After this it can no longer be restored, and nothing brings its assets back. | |
+| Adds | | Once the purge is done, it holds up no Watch folder any more. | |
+| Button | | Purge {name} now | |
+| Button | | Cancel | |
+| Refused, over the history | Restored meanwhile, and maybe deleted anew | The External folder was restored after this deletion, so nothing was purged | |
+| Refused, over the history | Purged now meanwhile | The External folder was purged already, so there is nothing left to purge or restore | |
+
+### Restore External folder
+
+From the entry of its deletion in History beside "Add External folder", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | | Restore {name} | |
+| Body | No asset | Restore **{name}**, deleted on **{date}**. It has no assets to bring back. | |
+| Body | 1 asset | Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces. | |
+| Body | Several | Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces. | |
+| Adds | Not paused | A scan follows, which catches up with what changed in {path} meanwhile. | |
+| Adds | Paused by an Admin | It comes back paused, as it was: no scan runs until it is resumed. | |
+| Body | | It can be restored until **{date}**. | |
+| Button | | Restore | |
+| Button | | Cancel | |
+| Refused, under Restore | Another holds the path | *(the words of an add's refusal of the path, as This path is the External folder "{other}", or of one inside or around another External folder or a Watch folder)*. Edit or delete the other one first, then restore this one. | |
+| Refused, under Restore | Another holds the name | *(the words of an add's refusal of the name, as An External folder already has this name at this level, or Folder name already exists at this level)*. Rename or delete the other one first, then restore this one. | |
+| Refused, under Restore | Both | *(the path's words)*. *(the name's words)*. Edit or delete the other one first, then restore this one. | |
+| Refused, under Restore, or in the snackbar as it opens | Its window has ended | The External folder's Recovery window has ended, so it can no longer be restored. | |
+| Refused, under Restore, or in the snackbar as it opens | Purged now meanwhile | The External folder was purged already, so there is nothing left to purge or restore. | |
+| Refused, under Restore, or in the snackbar as it opens | Restored meanwhile | The External folder was restored already, so there is nothing to restore. | |
+| Refused, under Restore | An import of a content it brings back came first | An asset with the content of one of its assets was imported meanwhile, so nothing was restored: try again. | |
+
+Once it is restored, History comes back, read anew, and opens with what came of it (source: `altitude/views/htmx/external_history_dialog.scala.html`), and the snackbar says it too (source: `Restored` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`). Each file of an asset that stays a Recoverable asset is listed by its path, with "It stayed a Recoverable asset, as another asset has its content." from its entry in the history.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Answer | No asset came back | **{name}** is restored, with **no assets**. | |
+| Answer | 1 or several came back | **{name}** is restored, with **{n} assets**. | |
+| Adds | Not paused | A scan catches up with what changed in its directory meanwhile. | |
+| Adds | Paused | It is paused, as it was: no scan runs until it is resumed. | |
+| Adds | 1 stays a Recoverable asset | 1 more stays a Recoverable asset, as another asset has its content now. It comes back once no other asset has its content, within its Recovery window: | |
+| Adds | Several stay | {x} more stay Recoverable assets, as other assets have their contents now. Each comes back once no other asset has its content, within its Recovery window: | |
+| Adds | More than are listed | and {x} more, in the entry of the Restore | |
+| Snackbar | | {name} restored, with {n} assets | |
+| Snackbar | Some stay Recoverable assets | {name} restored, with {n} assets: {x} more stay Recoverable assets | |
+
 ### What goes with the assets of an External folder
 
-Shared by Delete External folder and Remove the assets on a Removal hold. Source: `altitude/views/includes/asset_work.scala.html`.
+Shared by Delete External folder, Remove the assets on a Removal hold, Purge now and Purge now of a deleted External folder. Source: `altitude/views/includes/asset_work.scala.html`.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -363,3 +446,55 @@ Source: `altitude/views/htmx/view_image_detail_modal.scala.html`; the reason in 
 |---|---|---|---|
 | Notice | | The original is unavailable. This is the Library's own copy, which can be smaller. | |
 | Reason | The Edit panel | The original of this asset is unavailable | |
+
+## 7. Removed External assets beside the confirmations
+
+What the page says of the Recovery window where nothing is confirmed. `{date}` is in the viewer's date format.
+
+### The External folder dialog
+
+Source: `altitude/views/htmx/external_folder_dialog.scala.html`. `{date}` is when the Recovery window of an asset removed now ends, and `{days}` how long the window is.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Adds, on a Removal hold | 1 asset's file is gone | An asset that you remove can come back until **{date}**, if its file does. | |
+| Adds, on a Removal hold | Several | Assets that you remove can come back until **{date}**, if their files do. | |
+| Adds, after a removal that left files on hold | 1 asset was removed | It can come back until **{date}**, if its file does. | |
+| Adds, after a removal that left files on hold | Several were | They can come back until **{date}**, if their files do. | |
+| Files, off a hold | 1 gone | gone: the next scans decide what becomes of it. An asset they remove can come back for {days} days. | |
+| Files, off a hold | Several gone | gone: the next scans decide what becomes of them. Assets they remove can come back for {days} days. | |
+
+### The External folder history
+
+Source: `altitude/views/htmx/external_history.scala.html`.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Body | No entry | No entries. | |
+| Who | The end of a Recovery window | by the daily purge | |
+
+### A Watch folder's card
+
+Under its counts, while it keeps imported files that it is to delete because a deleted External folder cannot say whether it has them. Every holder of Import reads the card, so only an Admin is told which External folder it is. Source: `altitude/views/htmx/watch_folders.scala.html`. `{date}` is when the deleted External folder's Recovery window ends.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Line, an Admin's | It can be restored | The deleted External folder "{name}" holds up their deletion until {date}, unless you purge it now in the External folder history. | |
+| Line, an Admin's | It can be restored, of another Library | The deleted External folder "{name}" of the Library "{library}" holds up their deletion until {date}, unless you purge it now in that Library's External folder history. | |
+| Line, an Admin's | It was purged now, or its window has ended | The deleted External folder "{name}" holds up their deletion until its purge is done. | |
+| Line, anybody else's | 1 can be restored | A deleted External folder holds up their deletion until {date}, unless an Admin purges it now. | |
+| Line, anybody else's | Several, one of them can be restored (`{date}` is the last) | Deleted External folders hold up their deletion until {date}, unless an Admin purges them now. | |
+| Line, anybody else's | 1, purged now or its window ended | A deleted External folder holds up their deletion until its purge is done. | |
+| Line, anybody else's | Several, all of them so | Deleted External folders hold up their deletion until their purges are done. | |
+
+### A Watch folder's path at a deleted External folder's directory
+
+The error under the path in the Watch folder dialog, which only an Admin sees. Source: `altitude/src/altitude/core/Const.scala` (`EXTERNAL_PATH_DELETED_SAME`, `_INSIDE`, `_CONTAINS`, then `EXTERNAL_PATH_RESTORABLE` or `EXTERNAL_PATH_BEING_PURGED`); the server writes `{date}` as the instant the Recovery window ends, which the dialog shows as a day (`altitude/views/includes/error_words.scala.html`). ` of the Library "{library}"` follows the name or the path where the External folder is another Library's.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Error | The path is its directory | This path is the deleted External folder "{name}" | |
+| Error | The path is inside it | This path is inside the deleted External folder "{name}" ({path}) | |
+| Error | It is inside the path | The deleted External folder "{name}" ({path}) is inside this path | |
+| Adds | It can be restored | . It can be restored until {date}: purge it now in the External folder history to use this path sooner | |
+| Adds | It was purged now, or its window has ended | . It is being purged: try again in a while | |

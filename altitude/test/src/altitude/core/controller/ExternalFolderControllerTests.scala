@@ -1,12 +1,16 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.Markup
 import altitude.test.TestContext
 import java.net.HttpCookie
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
@@ -17,10 +21,14 @@ import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
+import scala.util.Try
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.EditRecipe
@@ -28,9 +36,19 @@ import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.ExternalHistoryCause
+import altitude.core.models.ExternalHistoryEntry
+import altitude.core.models.ExternalHistoryFate
+import altitude.core.models.ExternalHistoryFile
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.PurgeNowTarget
+import altitude.core.models.RecoveryWindow
 import altitude.core.models.Settings
+import altitude.core.util.Sha256
+import altitude.core.util.Util
 
 /** The External folder routes: the form, the dialog of one in each of its states, what an Admin decides on a hold, the delete */
 @DoNotDiscover class ExternalFolderControllerTests extends ControllerTestCore {
@@ -82,19 +100,6 @@ import altitude.core.models.Settings
 
   private def form(name: String, path: String): ujson.Obj = ujson.Obj(F.NAME -> name, F.PATH -> path)
 
-  /**
-   * What each route that names an External folder answers for the ID: its five dialogs, the edit, which leads to a directory of
-   * its own, the four actions, the two decisions on what was `shown` of a hold, and the delete. `at` is a route of the Library
-   */
-  private def answersOf(id: String, shown: String = "what was shown", cookies: Map[String, HttpCookie] = testContext.cookies)(
-      at: String => String): List[requests.Response] =
-    List("edit", "external-folder", "remove-gone", "accept-changes", "delete").map {
-      dialog => get(at(s"dialogs/$dialog?${F.EXTERNAL_FOLDER_ID}=$id"), cookies)
-    } ++ List(send("PUT", at("edit"), named(id, F.NAME -> "Another", F.PATH -> directory().toString), cookies)) ++
-      List("scan", "pause", "resume", "retry").map(action => send("PUT", at(action), named(id), cookies)) ++
-      List("remove-gone", "accept-changes").map(decision => send("PUT", at(decision), named(id, F.SHOWN -> shown), cookies)) :+
-      send("DELETE", at(s"external-folder?${F.EXTERNAL_FOLDER_ID}=$id"), cookies = cookies)
-
   /** What a page says in the answer, as it is read: its tags out, each run of spaces one */
   private def textOf(response: requests.Response): String =
     response.text().replaceAll("<[^>]*>", "").replace("&#x27;", "'").replaceAll("\\s+", " ")
@@ -104,6 +109,12 @@ import altitude.core.models.Settings
     ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head).obj
 
   private def messageOf(response: requests.Response): String = detailOf(response)("message").str
+
+  /** The day that the Recovery window of an asset removed now ends, as a page shows a day with no script */
+  private def inAWindow(): String = {
+    val until = RecoveryWindow.of(App.altitude.settings.current).endOf(Util.utcNow.toLocalDateTime)
+    Util.utcText(Util.instantOf(until), withTime = false)
+  }
 
   private def stored(externalFolder: ExternalFolder): ExternalFolder = externalFolders.getById(externalFolder.persistedId)
   private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
@@ -141,28 +152,180 @@ import altitude.core.models.Settings
     for (_ <- 1 to 2) scan(externalFolder)
   }
 
-  test("Every route of the External folders is an Admin's, and tells nobody else of the path") {
+  // -- Who may call each route, and of what ------------------------------------------------------------------------------------
+
+  /**
+   * What a route of the External folders is asked of, as the page names it: the External folder, an entry of the history, the
+   * asset of a file of it, and what the Admin was shown, of a hold or of the assets that Purge now takes
+   */
+  private case class Asked(externalFolderId: String, entryId: String, assetId: String, shown: String = "what was shown")
+
+  /**
+   * A route of the External folders by its method and its path in the Library, with the fields it sends of what is [[Asked]]: in
+   * its body where it is a PUT or a POST, else in its query. It names the External folder, the entry, both or neither. `inWindow`
+   * is its answer to an Admin of a deleted External folder within its Recovery window, asked with the entry of its deletion, its
+   * asset and what was not shown, while another External folder holds its path.
+   */
+  private case class ExternalRoute(
+      method: String,
+      path: String,
+      fields: Asked => List[(String, String)],
+      namesFolder: Boolean = true,
+      namesEntry: Boolean = false,
+      inWindow: Int = 404) {
+    def names: Boolean = namesFolder || namesEntry
+  }
+
+  /** Every route of the External folders, a confirmation of Purge now and Purge now in each way the page asks them */
+  private lazy val externalRoutes: List[ExternalRoute] = {
+    def folder(asked: Asked) = List(F.EXTERNAL_FOLDER_ID -> asked.externalFolderId)
+    def entry(asked: Asked) = folder(asked) :+ (F.ENTRY_ID -> asked.entryId)
+    def shown(asked: Asked) = folder(asked) :+ (F.SHOWN -> asked.shown)
+    // A directory of its own, which an add or an edit would take
+    def form = List(F.NAME -> "Another", F.PATH -> directory().toString)
+    // As the Library's history asks it of the deleted External folder that the entry of its deletion stands for
+    val ofDeleted = List(F.DELETED -> "true", F.OF_LIBRARY -> "true")
+    List(
+      ExternalRoute("GET", "dialogs/add", _ => Nil, namesFolder = false),
+      ExternalRoute("POST", "add", _ => form, namesFolder = false),
+      ExternalRoute("GET", "dialogs/edit", folder),
+      ExternalRoute("PUT", "edit", asked => folder(asked) ++ form),
+      ExternalRoute("GET", "dialogs/external-folder", folder),
+      ExternalRoute("PUT", "scan", folder),
+      ExternalRoute("PUT", "pause", folder),
+      ExternalRoute("PUT", "resume", folder),
+      ExternalRoute("PUT", "retry", folder),
+      ExternalRoute("GET", "dialogs/remove-gone", folder),
+      ExternalRoute("PUT", "remove-gone", shown),
+      ExternalRoute("GET", "dialogs/accept-changes", folder),
+      ExternalRoute("PUT", "accept-changes", shown),
+      ExternalRoute("GET", "dialogs/delete", folder),
+      ExternalRoute("DELETE", "external-folder", folder),
+      ExternalRoute("GET", "history", folder, inWindow = 200),
+      ExternalRoute("GET", "history", _ => Nil, namesFolder = false),
+      ExternalRoute("GET", "dialogs/history", _ => Nil, namesFolder = false),
+      ExternalRoute(
+        "GET",
+        "history/files",
+        asked => List(F.ENTRY_ID -> asked.entryId),
+        namesFolder = false,
+        namesEntry = true,
+        inWindow = 200),
+      ExternalRoute("GET", "dialogs/purge-now", entry, namesEntry = true, inWindow = 200),
+      ExternalRoute(
+        "GET",
+        "dialogs/purge-now",
+        asked => entry(asked) :+ (Api.Field.ASSET_ID -> asked.assetId),
+        namesEntry = true,
+        inWindow = 200),
+      ExternalRoute("GET", "dialogs/purge-now", asked => entry(asked) ++ ofDeleted, namesEntry = true, inWindow = 200),
+      // Refused as what was shown is not what it would purge: a 409 from the dialog of an External folder, which a deleted one has
+      // not, and from the Library's history its dialog again, which says why
+      ExternalRoute(
+        "PUT",
+        "purge-now",
+        asked => entry(asked) ++ List(Api.Field.ASSET_ID -> asked.assetId, F.SHOWN -> asked.shown),
+        namesEntry = true,
+        inWindow = 409),
+      ExternalRoute(
+        "PUT",
+        "purge-now",
+        asked => entry(asked) ++ ofDeleted :+ (F.SHOWN -> asked.shown),
+        namesEntry = true,
+        inWindow = 200),
+      ExternalRoute("GET", "dialogs/restore", folder, inWindow = 200),
+      // Refused, as another holds its path: its confirmation again, which says why
+      ExternalRoute("PUT", "restore", folder, inWindow = 200)
+    )
+  }
+
+  /** The answer of the route to what is asked, in the Library of `at` */
+  private def request(
+      at: String => String,
+      route: ExternalRoute,
+      asked: Asked,
+      cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response = {
+    val fields = route.fields(asked)
+    def query =
+      if (fields.isEmpty) ""
+      else fields.map((field, value) => s"$field=${URLEncoder.encode(value, StandardCharsets.UTF_8)}").mkString("?", "&", "")
+    route.method match {
+      case "GET" => get(at(route.path + query), cookies)
+      case "DELETE" => send("DELETE", at(route.path + query), cookies = cookies)
+      case method =>
+        send(method, at(route.path), ujson.Obj.from(fields.map((field, value) => field -> ujson.Str(value))), cookies)
+    }
+  }
+
+  /**
+   * The External folder `name` of the context Library, of two images and a text file, whose scans removed the asset of the first,
+   * a Recoverable asset now, and then hold on to the second, as a directory whose images are all gone may be one that is away.
+   * Asked of with the entry of the removal, that asset, and what the hold shows.
+   */
+  private def held(name: String): Asked = {
+    limit(10)
+    val archive = withImages(name, s"$name 1.png", s"$name 2.png")
+    Files.writeString(Path.of(archive.path, "notes.txt"), "no image")
+    lose(archive, s"$name 1.png")
+    val removal = lastEntryOf(archive, ExternalHistoryKind.Removed)
+    lose(archive, s"$name 2.png")
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+    val shown = externalFolders.removalHold(archive.persistedId).get.bound
+    Asked(archive.persistedId, removal.persistedId, firstAssetOf(removal), shown)
+  }
+
+  /**
+   * The External folder `name` of the context Library, of one image, deleted; asked of with the entry of its deletion and its
+   * asset
+   */
+  private def deleted(name: String): Asked = {
+    val archive = withImages(name, s"$name.png")
+    externalFolders.remove(archive.persistedId) shouldBe 1
+    val deletion = deletionOf(archive)
+    Asked(archive.persistedId, deletion.persistedId, firstAssetOf(deletion))
+  }
+
+  private def firstAssetOf(entry: ExternalHistoryEntry): String =
+    externalFolders.entryFiles(entry.persistedId).files.head.file.assetId.get
+
+  private def pathOf(asked: Asked): String = externalFolders.getIncludingDeleted(asked.externalFolderId).path
+
+  test("Every route of the External folders is an Admin's, and tells nobody else of a folder, its history or its files") {
 
     /**
      * Setup:
      *
-     * A Library with an External folder of an Admin's, which is on a Removal hold: its one image is gone, and a text file is
-     * left, as an emptied directory would be taken for one that is away. A User who holds every Permission in the Library and a
-     * Guest of it, both logged in.
+     * A Library with the External folder "Divorce papers" of an Admin's, whose scans removed the asset of one of its two images
+     * and hold on to the other, and "Old letters", deleted. A User who holds every Permission in the Library and a Guest of it,
+     * both logged in.
      *
      * Assertions:
      *
-     * Both are refused every dialog and every write with a 403, which names neither the External folder nor its directory. The
-     * External folder is as it was, and no other is added.
+     * Every route of the External folders, sent as the page sends it of either, is a 403 to both: every dialog and write of an
+     * External folder, its history and the Library's, the files of an entry, the confirmations of Purge now and of a Restore,
+     * Purge now and Restore. No answer names either External folder, its directory or a file of it, and no row of the Library
+     * changes.
+     *
+     * Edge cases:
+     *
+     * The table has every route that is registered under the path of the External folders, so a new one fails this until it is
+     * refused here too.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
-    val archive = withImages("Divorce papers", "a.png")
-    Files.writeString(Path.of(archive.path, "notes.txt"), "no image")
-    lose(archive, "a.png")
-    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
-    val (id, before, shown) = (archive.persistedId, stored(archive), externalFolders.removalHold(archive.persistedId).get.bound)
-    val another = directory().toString
+    val asks = List(held("Divorce papers"), deleted("Old letters"))
+    // Each file is named after its External folder
+    val secrets = List("Divorce papers", "Old letters") ++ asks.map(pathOf)
+    val before = testContext.rowsOf(library)
+
+    val under = "/htmx/external-folders/r/:repoId/"
+    val registered = for {
+      routes <- App.allRoutes.toList
+      metadata <- routes.caskMetadata.value
+      method <- metadata.endpoint.methods
+      if metadata.endpoint.path.startsWith(under)
+    } yield (method.toUpperCase, metadata.endpoint.path.stripPrefix(under))
+    externalRoutes.map(route => (route.method, route.path)).toSet shouldBe registered.toSet
 
     withServer(App) {
       host =>
@@ -170,17 +333,117 @@ import altitude.core.models.Settings
         for (accountType <- List(AccountType.User, AccountType.Guest)) withClue(s"$accountType: ") {
           val cookies =
             sessionOf(host, library, accountType, if (accountType == AccountType.User) Permissions.all else Permissions.none)
-          val refused =
-            List(get(at("dialogs/add"), cookies), send("POST", at("add"), form("Another", another), cookies)) ++
-              answersOf(id, shown, cookies)(at)
-
-          refused.map(_.statusCode) shouldBe List.fill(15)(403)
-          for (answer <- refused; secret <- List("Divorce papers", archive.path)) (answer.text() should not).include(secret)
+          for (asked <- asks; route <- externalRoutes)
+            withClue(s"[${route.method} ${route.path}] of ${asked.externalFolderId}: ") {
+              val answer = request(at, route, asked, cookies)
+              answer.statusCode shouldBe 403
+              for (secret <- secrets) (answer.text() should not).include(secret)
+            }
         }
     }
 
-    externalFolders.all() shouldBe List(before)
-    testApp.service.folder.getById(archive.folderId).name shouldBe "Divorce papers"
+    testContext.rowsOf(library) shouldBe before
+  }
+
+  test(
+    "A deleted External folder is answered by the routes of its history alone, within its window, and by none once it is gone") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folders "Gone" and "Purged", each of one image, deleted. Another External
+     * folder is added at the path of Gone.
+     *
+     * Assertions:
+     *
+     * Within its Recovery window, the routes of the history answer Gone: its history, the files of the entry of its deletion, the
+     * confirmations of Purge now of that entry, of its asset and of Gone, and of its Restore. Purge now of what was not shown,
+     * and its Restore, as the other holds its path, are refused with why. Every other route that names it is a 404, as for an
+     * External folder that does not exist: its dialog, its edit and form, scan, pause, resume, read again, the decisions on a
+     * hold and their confirmations, its delete and its confirmation. Each route that names an entry is a 404 for one that the
+     * Library does not have, and each route a 404 for an External folder that the Library does not have. No row of the Library
+     * changes. Once its window has ended and the daily job has purged its asset, and once Purged is purged now and its asset is
+     * purged, each route that names either is a 404.
+     *
+     * Edge cases:
+     *
+     * The files of the entry of a deletion are read still once its External folder is gone, as the history outlives it. Between
+     * the end of its window and the daily job, the confirmation of its Restore is a 409 that says why, and the Restore says it
+     * too.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val library = testContext.repository
+    val (gone, purged) = (deleted("Gone"), deleted("Purged"))
+    externalFolders.add(ExternalFolderSpec("Holder", pathOf(gone)))
+    val before = testContext.rowsOf(library)
+    val naming = externalRoutes.filter(_.names)
+    def unknown = UUID.randomUUID.toString
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        // Each answer by its route, so that a failure names the route
+        def byRoute(statuses: List[Int]) = naming.map(route => s"${route.method} ${route.path}").zip(statuses)
+        def answers(asked: Asked) = byRoute(naming.map(request(at, _, asked).statusCode))
+
+        answers(gone) shouldBe byRoute(naming.map(_.inWindow))
+        answers(gone.copy(entryId = unknown)) shouldBe byRoute(naming.map(route => if (route.namesEntry) 404 else route.inWindow))
+        answers(Asked(unknown, unknown, unknown)) shouldBe byRoute(naming.map(_ => 404))
+        Markup.plain(get(at(s"history?${F.EXTERNAL_FOLDER_ID}=${gone.externalFolderId}")).text()) should
+          include("Deleted, with its 1 asset.")
+        Markup.plain(get(at(s"history/files?${F.ENTRY_ID}=${gone.entryId}")).text()) should include("Gone.png")
+        testContext.rowsOf(library) shouldBe before
+
+        deletedEarlier(gone.externalFolderId, 31)
+        val ended = get(at(s"dialogs/restore?${F.EXTERNAL_FOLDER_ID}=${gone.externalFolderId}"))
+        (ended.statusCode, ended.text()) shouldBe (409, E.RECOVERY_WINDOW_ENDED)
+        textOf(send("PUT", at("restore"), named(gone.externalFolderId))) should include(s"${E.RECOVERY_WINDOW_ENDED}.")
+
+        externalFolders.endRecoveryWindows()
+        val purgeNow = PurgeNowTarget.Deleted(purged.externalFolderId)
+        externalFolders.purgeNow(purgeNow, externalFolders.toPurgeNow(purgeNow).bound) should have size 1
+        // Each is deleted once the purge queue has taken its asset
+        eventually(for (asked <- List(gone, purged)) Try(pathOf(asked)).isFailure shouldBe true)
+        for (asked <- List(gone, purged))
+          answers(asked) shouldBe byRoute(naming.map(route => if (route.namesFolder) 404 else 200))
+    }
+  }
+
+  test("An Admin naming another Library's External folder, deleted or not, or an entry of its history, is answered a 404") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, and a second Library with an External folder whose scans removed the asset of one of its
+     * two images and hold on to the other, and another External folder, deleted.
+     *
+     * Assertions:
+     *
+     * Through the first Library, every route that names an External folder or an entry of the history is a 404 when it is sent
+     * either of the second Library's, with an entry and an asset of it and what its hold shows, as for an External folder that
+     * does not exist, and no answer names it. The second Library's rows are unchanged, and the first has no External folder.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val mine = testContext.repository
+    val theirs = addLibrary(TestContext.nextRepositoryName(), testContext.user)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val asks = List(held("Quxtheirs"), deleted("Quxtheirs letters"))
+    testApp.service.repository.switchContextToRepository(mine)
+    val before = testContext.rowsOf(theirs)
+    val naming = externalRoutes.filter(_.names)
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        for (asked <- asks; route <- naming) withClue(s"[${route.method} ${route.path}] of ${asked.externalFolderId}: ") {
+          val answer = request(at, route, asked)
+          answer.statusCode shouldBe 404
+          (answer.text() should not).include("Quxtheirs")
+        }
+    }
+
+    testContext.rowsOf(theirs) shouldBe before
+    externalFolders.all() shouldBe empty
   }
 
   test("An Admin adds and edits an External folder through the form, either starts a scan, and a refusal is under its field") {
@@ -431,11 +694,11 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * The dialog says how many assets lost their files, that so many at once are never removed unasked, and lists the files. Its
-     * button opens a confirmation that says what goes with the four, names no field to focus, and sends what was shown. One file
-     * is put back before it is confirmed: nothing is removed, and the dialog comes again with the three that are gone now and
-     * says why. Confirmed anew, the three are removed, kept as Recoverable assets, the page is told that assets left, and the
-     * hold is over.
+     * The dialog says how many assets lost their files, that so many at once are never removed unasked, lists the files, and says
+     * until when assets that are removed can come back. Its button opens a confirmation that says what goes with the four and
+     * until when they can come back as they were, names no field to focus, and sends what was shown. One file is put back before
+     * it is confirmed: nothing is removed, and the dialog comes again with the three that are gone now and says why. Confirmed
+     * anew, the three are removed, kept as Recoverable assets, the page is told that assets left, and the hold is over.
      *
      * Edge cases:
      *
@@ -465,12 +728,14 @@ import altitude.core.models.Settings
         held.text() should include("""<span class="status-chip on_hold">On hold</span>""")
         for (words <- List("The files of 4 assets are gone", "That is many at once: the scans ask", "1.png", "4.png"))
           textOf(held) should include(words)
+        textOf(held) should include(s"Assets that you remove can come back until ${inAWindow()}, if their files do.")
         held.text() should include(">Remove 4 assets…</button>")
 
         val confirmation = dialog("remove-gone")
         confirmation.text() should include("""data-app-modal-title="Remove 4 assets"""")
         (confirmation.text() should not).include("autofocus")
-        textOf(confirmation) should include("Remove 4 assets from the Library permanently. Their files are gone from")
+        textOf(confirmation) should include("Remove 4 assets from the Library. Their files are gone from")
+        textOf(confirmation) should include(s"They can come back as they were until ${inAWindow()}, if their files do.")
         textOf(confirmation) should include("1 is in an album, 1 is edited and 1 named person is on them")
 
         // Back with the time it had, as a file put back by hand has
@@ -488,7 +753,7 @@ import altitude.core.models.Settings
         (partly.statusCode, partly.headers("hx-retarget")) shouldBe (200, List("this"))
         (messageOf(partly), detailOf(partly)(F.ASSETS_LEFT).bool, detailOf(partly)(F.KEPT).num) shouldBe
           ("2 assets removed from Archive: 1 file stays on hold", true, 1)
-        textOf(partly) should include("2 assets were removed")
+        textOf(partly) should include(s"2 assets were removed. They can come back until ${inAWindow()}, if their files do.")
         textOf(partly) should include("1 file stays on hold")
         textOf(partly) should include(s"3.png ${Const.ExternalFolder.KEPT_UNREAD.format("three.png").capitalize}")
         // Kept out of sight, so that no read by ID finds it
@@ -516,11 +781,12 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * Of Archive the dialog says that the file of 1 asset is gone, and that it is more than half of what there was. The
-     * confirmation is of 1 asset, which nobody has touched. While Archive is paused the dialog offers no decision and says when
-     * there is one, and the removal is a 409 in words, with nothing removed. Resumed, it removes the asset and says so. Of Scans
-     * the dialog says that 1 file has another picture, and the confirmation what becomes of its asset. Accepted, the hold is
-     * over, and the scan that follows refreshes the asset.
+     * Of Archive the dialog says that the file of 1 asset is gone, that it is more than half of what there was, and until when an
+     * asset that is removed can come back. The confirmation is of 1 asset, which nobody has touched, and says until when it can
+     * come back. While Archive is paused the dialog offers no decision and says when there is one, and the removal is a 409 in
+     * words, with nothing removed. Resumed, it removes the asset and says so. Of Scans the dialog says that 1 file has another
+     * picture, and the confirmation what becomes of its asset. Accepted, the hold is over, and the scan that follows refreshes
+     * the asset.
      *
      * Edge cases:
      *
@@ -551,6 +817,8 @@ import altitude.core.models.Settings
 
         textOf(dialog("external-folder", archive)) should include("The file of 1 asset is gone")
         textOf(dialog("external-folder", archive)) should include("more than half of the files there were")
+        textOf(dialog("external-folder", archive)) should include(
+          s"An asset that you remove can come back until ${inAWindow()}, if its file does.")
         dialog("external-folder", archive).text() should include(">Remove 1 asset…</button>")
         for ((path, externalFolder) <- List("accept-changes" -> archive, "remove-gone" -> scans)) withClue(s"$path: ") {
           val rest = dialog(path, externalFolder)
@@ -559,7 +827,8 @@ import altitude.core.models.Settings
           (textOf(rest) should not).include("The hold is over")
         }
         val confirmation = textOf(dialog("remove-gone", archive))
-        confirmation should include("Remove 1 asset from the Library permanently. Its file is gone from")
+        confirmation should include("Remove 1 asset from the Library. Its file is gone from")
+        confirmation should include(s"It can come back as it was until ${inAWindow()}, if its file does.")
         confirmation should include("It is in no album and at no Location, it is not edited, and no named person is on it")
 
         externalFolders.pause(archive.persistedId)
@@ -781,13 +1050,15 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * The Delete dialog says that 3 assets leave the Library, what people made of them, and that the files in the directory are
-     * not touched, and leaves the initial focus on its close control. The delete says how many went and tells the page that
-     * assets left. The folder tree has no folder of it at once, and the files are as they were.
+     * The Delete dialog says that 3 assets leave the Library now, what people made of them, until when a Restore from the
+     * External folder history brings them back, after which they are purged, that no Watch folder deletes imported files
+     * meanwhile while its drive is away unless it is purged now, and that the files in the directory are not touched, and leaves
+     * the initial focus on its close control. The delete says how many went and tells the page that assets left. The folder tree
+     * has no folder of it at once, and the files are as they were.
      *
      * Edge cases:
      *
-     * Of one with no asset it says so. What was deleted is a 404 to each route.
+     * Of one with no asset it says so, and until when it can be restored.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "a.png", "b.png", "c.png")
@@ -808,10 +1079,17 @@ import altitude.core.models.Settings
         confirmation.text() should include("""data-app-modal-title="Delete Archive"""")
         confirmation.text() should include("""data-app-dialog-return-focus="#addExternalFolderBtn"""")
         (confirmation.text() should not).include("autofocus")
-        textOf(confirmation) should include("Remove its 3 assets from the Library permanently, not into the Trash")
+        textOf(confirmation) should include("Its 3 assets leave the Library now.")
         textOf(confirmation) should include("1 is in an album, 1 is edited and 1 named person is on them")
+        textOf(confirmation) should include(
+          s"Until ${inAWindow()} you can restore it from the External folder history, and its assets come back with it. After " +
+            "that they are purged.")
+        textOf(confirmation) should include(
+          "Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder " +
+            "history to end that sooner.")
         textOf(confirmation) should include(s"The files in ${archive.path} are not touched")
-        textOf(dialog(empty)) should include("It has no assets")
+        textOf(dialog(empty)) should include(
+          s"It has no assets, so nothing leaves the Library. Until ${inAWindow()} you can restore it from the External folder history.")
 
         tree should include(archive.persistedId)
         val deleted = delete(archive)
@@ -820,45 +1098,413 @@ import altitude.core.models.Settings
         Files.readAllBytes(Path.of(archive.path, "a.png")).toList shouldBe bytes
         messageOf(delete(empty)) shouldBe "Empty deleted"
         detailOf(delete(externalFolders.add(ExternalFolderSpec("Empty", empty.path)))).value.contains(F.ASSETS_LEFT) shouldBe true
-
-        answersOf(archive.persistedId)(at).map(_.statusCode) shouldBe List.fill(13)(404)
     }
   }
 
-  test("An Admin naming another Library's External folder is answered as for one that does not exist") {
+  // -- Its history -------------------------------------------------------------------------------------------------------------
+
+  /** The newest entry of the kind of the External folder's history, as the service reads it */
+  private def lastEntryOf(externalFolder: ExternalFolder, kind: ExternalHistoryKind): ExternalHistoryEntry =
+    externalFolders.history(externalFolder.persistedId, shown = 100).entries.map(_.entry).find(_.kind == kind).get
+
+  /** What became of each file of the entry, by its path */
+  private def fatesOf(entry: ExternalHistoryEntry): Map[String, ExternalHistoryFate] =
+    externalFolders.entryFiles(entry.persistedId).files.map(shown => shown.file.relPath -> shown.fate).toMap
+
+  /** The entries of the history that a page has, by their IDs in their order, and how many files of an entry */
+  private def entriesIn(page: String): List[String] =
+    """data-app-history-entry="([^"]+)"""".r.findAllMatchIn(page).map(_.group(1)).toList
+  private def filesIn(page: String): Int = """<li class="[a-z]+" tabindex="-1">""".r.findAllMatchIn(page).size
+
+  /** The URL of the "Show more" of a page, as its script asks it */
+  private def moreIn(page: String, attribute: String): Option[String] =
+    s"""$attribute="([^"]+)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))
+
+  test("The dialog of an External folder ends with its history, newest first, and an entry opens to its files 50 at a time") {
 
     /**
      * Setup:
      *
-     * An Admin logged in to a Library, and a second Library with an External folder that is on a Removal hold.
+     * An Admin logged in to a Library with the External folder "Archive". Its history has a scan's removal of 51 files with no
+     * asset, half an hour ago, and then 21 pauses and resumes by an Admin, a minute apart.
      *
      * Assertions:
      *
-     * Through the first Library, every dialog and action on the second Library's External folder is a 404, as for an unknown ID,
-     * and no answer names it. The second Library's rows are unchanged, and the first has no External folder.
+     * The dialog ends with the newest 20 entries, the last change first, each with who made it, and a "Show more" that asks for
+     * 40, which has the other two, the removal last, and no "Show more". The removal opens to its first 50 files by their paths,
+     * each with what became of it and why, and a "Show more" that asks for the page after the last of them, which has the one
+     * file left and no "Show more".
+     *
+     * Edge cases:
+     *
+     * The dialog that comes back after Purge now from the removal, asked for as the first 20 entries showed it, has as many more
+     * as it takes to show the removal, open.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val mine = testContext.repository
-    val theirs = addLibrary(TestContext.nextRepositoryName(), testContext.user)
-    testApp.service.repository.switchContextToRepository(theirs)
-    val archive = withImages("Quxtheirs", "a.png")
-    Files.writeString(Path.of(archive.path, "notes.txt"), "no image")
-    lose(archive, "a.png")
-    val shown = externalFolders.removalHold(archive.persistedId).get.bound
-    testApp.service.repository.switchContextToRepository(mine)
-    val before = testContext.rowsOf(theirs)
+    val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
+    val admin = AccountSnapshot(BaseDao.genId, "Ada Admin", "ada", "ada@example.com")
+    def ago(minutes: Int) = Some(Util.utcNow.minusMinutes(minutes).toLocalDateTime)
+    def entryOf(kind: ExternalHistoryKind, minutes: Int, actor: Option[AccountSnapshot] = Some(admin)) =
+      ExternalHistoryEntry(
+        Some(BaseDao.genId),
+        archive.persistedId,
+        "Archive",
+        archive.path,
+        kind,
+        actor,
+        createdAt = ago(minutes))
+    val removal = entryOf(ExternalHistoryKind.Removed, 30, actor = None)
+    val missed = ExternalHistoryReason.of(ExternalHistoryCause.Missed(ago(40).get))
+    val files = (1 to 51).map {
+      n => ExternalHistoryFile(Some(BaseDao.genId), removal.persistedId, f"photo-$n%02d.png", reason = Some(missed))
+    }
+    val changes = (1 to 21).map(n => entryOf(if (n % 2 == 1) ExternalHistoryKind.Paused else ExternalHistoryKind.Resumed, 30 - n))
+    testApp.txManager.withTransaction {
+      testApp.DAO.externalHistory.add(removal)
+      testApp.DAO.externalHistory.addFiles(files)
+      changes.foreach(testApp.DAO.externalHistory.add)
+    }
 
     withServer(App) {
       host =>
         def at(path: String) = route(host, repoId, path)
-        for (id <- List(archive.persistedId, UUID.randomUUID.toString)) {
-          val answers = answersOf(id, shown)(at)
-          answers.map(_.statusCode) shouldBe List.fill(13)(404)
-          answers.foreach(answer => (answer.text() should not).include("Quxtheirs"))
-        }
+        val dialog = get(at(s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text()
+        entriesIn(dialog) shouldBe changes.reverse.take(20).map(_.persistedId)
+        Markup.plain(dialog) should include("Paused.")
+        Markup.plain(dialog) should include("by Ada Admin")
+        val more = moreIn(dialog, "data-app-more-entries").get
+        more should include(s"${F.ENTRIES}=40")
+
+        val earlier = get(s"$host$more").text()
+        entriesIn(earlier) shouldBe changes.reverse.map(_.persistedId) :+ removal.persistedId
+        Markup.plain(earlier) should include("Removed the assets of 51 files that were gone.")
+        Markup.plain(earlier) should include("by a scan")
+        moreIn(earlier, "data-app-more-entries") shouldBe None
+
+        val firstPage = get(s"$host${moreIn(earlier, "data-app-files-url").get}").text()
+        filesIn(firstPage) shouldBe 50
+        Markup.plain(firstPage) should include("photo-01.png No asset The scans missed it from")
+        (firstPage should not).include("photo-51.png")
+        val next = moreIn(firstPage, "data-app-more-files").get
+        next should include(s"${F.AFTER_ID}=${files(49).persistedId}")
+
+        val lastPage = get(s"$host$next").text()
+        (filesIn(lastPage), Markup.plain(lastPage).contains("photo-51.png No asset")) shouldBe (1, true)
+        moreIn(lastPage, "data-app-more-files") shouldBe None
+
+        val purge = named(archive.persistedId, F.ENTRY_ID -> removal.persistedId, F.ENTRIES -> "20", F.SHOWN -> "what was shown")
+        val back = send("PUT", at("purge-now"), purge).text()
+        entriesIn(back).last shouldBe removal.persistedId
+        s"""<details data-app-files-url="[^"]+${removal.persistedId}" open""".r.findFirstIn(back) should not be empty
+    }
+  }
+
+  test("An Admin purges now what an entry of the history keeps recoverable, once told what goes with it and until when") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folder "Archive", on a directory with five images, and a removal limit of
+     * 10 files. The files of two assets are deleted, one of which is in an album, is edited and has a named Person on it, and the
+     * scans remove the assets, which are Recoverable assets then.
+     *
+     * Assertions:
+     *
+     * Each of the removal's files can come back until the end of its window, with a Purge now of its own asset, and the first
+     * page has one of both. The confirmation of both says how many and what goes with them, names no field to focus, and sends
+     * what was shown. Sent with what was shown of the one asset alone, nothing is purged, and the dialog comes back with why in
+     * the removal's entry, over its files, whose control has the focus and names why as its description. Confirmed for the one
+     * asset, it alone is purged, the page is told so, and the dialog comes back with the removal open and focused, and the Purge
+     * now first in its history.
+     *
+     * Edge cases:
+     *
+     * The confirmation of what was purged already is a 409 that says why, and leaves the dialog as it is.
+     */
+    limit(10)
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = withImages("Archive", (1 to 5).map(n => s"$n.png")*)
+    val (one, two) = (assetAt(archive, "1.png"), assetAt(archive, "2.png"))
+    workOn(one)
+    lose(archive, "1.png", "2.png")
+    val removal = lastEntryOf(archive, ExternalHistoryKind.Removed)
+    fatesOf(removal).values.forall(_.isRecoverable) shouldBe true
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        def confirmation(assetId: Option[String]) = get(at(
+          s"dialogs/purge-now?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}&${F.ENTRY_ID}=${removal.persistedId}&${F.ENTRIES}=20" +
+            assetId.fold("")(id => s"&${Api.Field.ASSET_ID}=$id")))
+        def shownIn(confirmation: requests.Response): String =
+          s"""name="${F.SHOWN}" value="([^"]+)"""".r.findFirstMatchIn(confirmation.text()).get.group(1)
+        def purge(assetId: Option[String], shown: String) = send(
+          "PUT",
+          at("purge-now"),
+          named(
+            archive.persistedId,
+            (List(F.ENTRY_ID -> removal.persistedId, F.ENTRIES -> "20", F.SHOWN -> shown) ++
+              assetId.map(Api.Field.ASSET_ID -> _))*)
+        )
+
+        val files = get(at(s"history/files?${F.ENTRY_ID}=${removal.persistedId}")).text()
+        for (path <- List("1.png", "2.png")) Markup.plain(files) should include(s"$path Can come back until")
+        for (asset <- List(one, two)) files should include(s"&quot;${Api.Field.ASSET_ID}&quot;:&quot;${asset.persistedId}&quot;")
+        files should include("""class="purge-all"""")
+
+        val both = confirmation(None)
+        both.text() should include("""data-app-modal-title="Purge now"""")
+        (both.text() should not).include("autofocus")
+        textOf(both) should include("Purge 2 assets now. They can come back until")
+        textOf(both) should include("1 is in an album, 1 is edited and 1 named person is on them")
+        both.text() should include(">Purge 2 assets now</button>")
+
+        val stale = purge(None, shownIn(confirmation(Some(one.persistedId))))
+        (stale.statusCode, stale.headers("hx-retarget")) shouldBe (200, List("this"))
+        stale.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
+        textOf(stale) should include("so nothing was purged")
+        val filesControl = Const.ExternalHistory.filesId(removal.persistedId)
+        stale.text() should include(s"""data-app-dialog-autofocus-selector="#$filesControl"""")
+        stale.text() should include(s"""<summary id="$filesControl" aria-describedby="externalHistoryRefused">""")
+        val entryAt = stale.text().indexOf(Const.ExternalHistory.entryElementId(removal.persistedId))
+        (entryAt >= 0 && stale.text().indexOf("externalHistoryRefused") > entryAt) shouldBe true
+        fatesOf(removal).values.forall(_.isRecoverable) shouldBe true
+
+        val purged = purge(Some(one.persistedId), shownIn(confirmation(Some(one.persistedId))))
+        (purged.statusCode, messageOf(purged), detailOf(purged)(F.ASSETS_LEFT).bool) shouldBe
+          (200, "1 asset of Archive purged now", false)
+        purged.text() should include(
+          s"""data-app-dialog-autofocus-selector="#${Const.ExternalHistory.filesId(removal.persistedId)}"""")
+        s"""<details data-app-files-url="[^"]+${removal.persistedId}" open""".r.findFirstIn(purged.text()) should not be empty
+        Markup.plain(purged.text()) should include("History Purged 1 asset now.")
+        fatesOf(removal)("1.png") shouldBe a[ExternalHistoryFate.PurgedNow]
+        fatesOf(removal)("2.png").isRecoverable shouldBe true
+
+        val over = confirmation(Some(one.persistedId))
+        (over.statusCode, over.text()) shouldBe
+          (409, "These assets came back or were purged meanwhile, so there is nothing to purge")
+    }
+  }
+
+  // -- The Library's history, and Restore -----------------------------------------------------------------------------------------
+
+  /** The entry of the External folder's deletion that stands, as the Library's history reads it */
+  private def deletionOf(externalFolder: ExternalFolder): ExternalHistoryEntry =
+    externalFolders
+      .history(shown = 100)
+      .entries
+      .map(_.entry)
+      .find(entry => entry.kind == ExternalHistoryKind.Deleted && entry.externalFolderId == externalFolder.persistedId)
+      .get
+
+  /**
+   * Has the External folder deleted so many days earlier than it was, and its Recoverable assets removed so much earlier, as
+   * their Recovery windows count, on SQLite as these run
+   */
+  private def deletedEarlier(externalFolderId: String, days: Int): Unit = testApp.txManager.withTransaction {
+    def earlier(column: String) = s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '-$days days'), '0'), '.')"
+    val runner = new QueryRunner()
+    runner.update(
+      RequestContext.getConn,
+      s"UPDATE external_folder SET ${earlier("removed_at")} WHERE id = ?",
+      externalFolderId): Unit
+    runner.update(
+      RequestContext.getConn,
+      s"UPDATE asset SET ${earlier("recycled_at")} WHERE external_folder_id = ? AND is_recoverable = TRUE",
+      externalFolderId): Unit
+  }
+
+  test("History beside Add External folder lists every External folder's entries, and a deleted one's Restore and Purge now") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folder "Archive", paused and resumed 11 times by the Admin; "Gone", with
+     * an image, deleted; and "Old", with none, deleted 31 days ago, whose purge is not done yet.
+     *
+     * Assertions:
+     *
+     * The dialog of the Library's history returns the focus to the control that opens it, and shows its newest 20 entries, the
+     * last change first, each naming its External folder and its path as they were. The deletion of "Gone" says until when it can
+     * be restored, with its Restore and its Purge now, which ask for their confirmations of the deleted External folder. The
+     * deletion of "Old" says that it can no longer be restored, and offers neither. "Show more" asks the Library's history for 40
+     * entries, which have the rest, and no "Show more".
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
+    for (_ <- 1 to 11) { externalFolders.pause(archive.persistedId); externalFolders.resume(archive.persistedId) }
+    val gone = withImages("Gone", "a.png")
+    externalFolders.remove(gone.persistedId) shouldBe 1
+    val old = externalFolders.add(ExternalFolderSpec("Old", directory().toString))
+    externalFolders.remove(old.persistedId) shouldBe 0
+    deletedEarlier(old.persistedId, 31)
+    val (goneDeletion, oldDeletion) = (deletionOf(gone), deletionOf(old))
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        val dialog = get(at("dialogs/history")).text()
+        dialog should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
+        dialog should include("""data-app-dialog-return-focus="#externalHistoryBtn"""")
+        entriesIn(dialog) should have size 20
+        entriesIn(dialog).take(2) shouldBe List(oldDeletion.persistedId, goneDeletion.persistedId)
+        Markup.plain(dialog) should include(s"Old ${old.path} Deleted, with no assets.")
+        Markup.plain(dialog) should include(s"Gone ${gone.path} Deleted, with its 1 asset.")
+        Markup.plain(dialog) should include(s"Archive ${archive.path} Resumed.")
+
+        def confirmations(entry: ExternalHistoryEntry): List[String] =
+          s"""(?s)id="${Const.ExternalHistory.entryElementId(entry.persistedId)}".*?</li>""".r
+            .findFirstIn(dialog)
+            .toList
+            .flatMap("""data-app-confirm-url="([^"]+)" data-app-confirm='([^']+)'""".r.findAllMatchIn(_))
+            .map(found => s"${found.group(1)} ${found.group(2).replace("&quot;", "\"")}")
+        val named = s""""${F.EXTERNAL_FOLDER_ID}":"${gone.persistedId}""""
+        confirmations(goneDeletion) shouldBe List(
+          s"/htmx/external-folders/r/$repoId/dialogs/restore {$named}",
+          s"""/htmx/external-folders/r/$repoId/dialogs/purge-now {$named,"${F.ENTRY_ID}":"${goneDeletion.persistedId}","${F.DELETED}":"true"}"""
+        )
+        Markup.plain(dialog) should include("It can be restored until")
+        confirmations(oldDeletion) shouldBe empty
+        Markup.plain(dialog) should include("Its Recovery window ended on")
+
+        val more = moreIn(dialog, "data-app-more-entries").get
+        (more should not).include(F.EXTERNAL_FOLDER_ID)
+        more should include(s"${F.ENTRIES}=40")
+        val earlier = get(s"$host$more").text()
+        entriesIn(earlier) should have size 24
+        Markup.plain(earlier) should include(s"Archive ${archive.path} Paused.")
+        moreIn(earlier, "data-app-more-entries") shouldBe None
+    }
+  }
+
+  test("An Admin restores a deleted External folder, told what comes back, and then which assets have the contents of the rest") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folder "Archive" of three images, deleted. Then an upload has the content
+     * of one of them.
+     *
+     * Assertions:
+     *
+     * The confirmation of its Restore names it, counts the three assets that come back with it, says that a scan follows and
+     * until when it can be restored, names no field to focus, and returns the focus to the control that opens the Library's
+     * history. Confirmed, the External folder is in the Library again with two of its assets, the page is told so, to read the
+     * folders again and, as assets came back, the results, and the Library's history comes back, read anew with the Restore
+     * first, opening with what came of it, which has the focus: the two that came back, that a scan follows, and the file of the
+     * one that stays a Recoverable asset, with a link to the upload, which has its content.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = withImages("Archive", "1.png", "2.png", "3.png")
+    externalFolders.remove(archive.persistedId) shouldBe 3
+    val upload = testContext.insertAsset(
+      testContext.makeAsset(user = Some(testContext.user)).copy(checksum = Sha256.hex(Path.of(archive.path, "1.png"))))
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        val confirmation =
+          get(at(s"dialogs/restore?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}&${F.ENTRIES}=20&${F.OF_LIBRARY}=true"))
+        confirmation.statusCode shouldBe 200
+        confirmation.text() should include(s"""data-app-modal-title="Restore Archive"""")
+        confirmation.text() should include("""data-app-dialog-return-focus="#externalHistoryBtn"""")
+        (confirmation.text() should not).include("autofocus")
+        textOf(confirmation) should include("Restore Archive, deleted on")
+        textOf(confirmation) should include(", with its 3 assets and their albums, Locations, Edits and Faces.")
+        textOf(confirmation) should include(s"A scan follows, which catches up with what changed in ${archive.path} meanwhile.")
+        textOf(confirmation) should include("It can be restored until")
+        Markup.hiddenFieldsOf(confirmation.text()) shouldBe List(F.EXTERNAL_FOLDER_ID -> archive.persistedId, F.ENTRIES -> "20")
+
+        val restored = send("PUT", at("restore"), named(archive.persistedId, F.ENTRIES -> "20"))
+        (restored.statusCode, restored.headers("hx-retarget")) shouldBe (200, List("this"))
+        (messageOf(restored), detailOf(restored)(F.ASSETS_LEFT).bool, detailOf(restored)(F.ASSETS_CAME).bool) shouldBe
+          ("Archive restored, with 2 assets: 1 more stays a Recoverable asset", false, true)
+        val answer = restored.text()
+        answer should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
+        answer should include("""data-app-dialog-autofocus-selector="#externalRestored"""")
+        Markup.plain(answer) should include(
+          "Archive is restored, with 2 assets. A scan catches up with what changed in its directory")
+        Markup.plain(answer) should include(
+          "1 more stays a Recoverable asset, as another asset has its content now. It comes back once no other asset has its " +
+            "content, within its Recovery window:")
+        Markup.plain(answer) should include(
+          "1.png It stayed a Recoverable asset, as another asset (opens in a new tab) has its content.")
+        answer should include(s"""href="/r/$repoId/asset/${upload.persistedId}"""")
+        Markup.plain(answer) should include("Restored, with 2 assets. 1 more stayed a Recoverable asset")
+        entriesIn(answer).size shouldBe 2
     }
 
-    testContext.rowsOf(theirs) shouldBe before
-    externalFolders.all() shouldBe empty
+    externalFolders.getById(archive.persistedId).isRemoved shouldBe false
+  }
+
+  test(
+    "A refused Restore says why under its Restore, which keeps the focus, and Purge now of a deleted one comes back to History") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folder "Archive" of two images, one of which is in an album, is edited
+     * and has a named Person on it, deleted. Then another External folder is added at its path.
+     *
+     * Assertions:
+     *
+     * The Restore is refused, and its confirmation comes back with the words of the refusal under the Restore, which has the
+     * focus and is described by them: which External folder has the path, and to free it first. The External folder is still
+     * deleted. The confirmation of its Purge now from the Library's history names it, counts its two Recoverable assets and what
+     * goes with them, says that it can no longer be restored after it nor hold up a Watch folder once the purge is done, and
+     * returns the focus to the control that opens the Library's history. Confirmed, the page is told what was purged, and the
+     * Library's history comes back read anew, with the Purge now first and the focus on the deletion, which offers no Restore any
+     * more.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = withImages("Archive", "1.png", "2.png")
+    workOn(assetAt(archive, "1.png"))
+    externalFolders.remove(archive.persistedId) shouldBe 2
+    val deletion = deletionOf(archive)
+    externalFolders.add(ExternalFolderSpec("Other", archive.path))
+
+    withServer(App) {
+      host =>
+        def at(path: String) = route(host, repoId, path)
+        val refused = send("PUT", at("restore"), named(archive.persistedId, F.ENTRIES -> "20"))
+        (refused.statusCode, refused.headers("hx-retarget")) shouldBe (200, List("this"))
+        refused.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
+        refused.text() should include("""data-app-dialog-autofocus-selector="#restoreExternalFolderBtn"""")
+        refused.text() should include("""aria-describedby="restoreExternalFolderRefused"""")
+        """(?s)<div id="restoreExternalFolderRefused" class="error">(.*?)</div>""".r
+          .findFirstMatchIn(refused.text())
+          .map(found => Markup.plain(found.group(1))) shouldBe
+          Some(s"${E.EXTERNAL_PATH_SAME.format("Other", "")}. Edit or delete the other one first, then restore this one.")
+        externalFolders.statusIfAny(archive.persistedId) shouldBe None
+
+        val purgeAsk = List(
+          F.EXTERNAL_FOLDER_ID -> archive.persistedId,
+          F.ENTRY_ID -> deletion.persistedId,
+          F.DELETED -> "true",
+          F.OF_LIBRARY -> "true",
+          F.ENTRIES -> "20")
+        val confirmation = get(at(s"dialogs/purge-now?${purgeAsk.map((field, value) => s"$field=$value").mkString("&")}"))
+        confirmation.statusCode shouldBe 200
+        confirmation.text() should include("""data-app-dialog-return-focus="#externalHistoryBtn"""")
+        textOf(confirmation) should include("Purge Archive now, deleted on")
+        textOf(confirmation) should include(
+          "with its 2 Recoverable assets. Of them, 1 is in an album, 1 is edited and 1 named person is on them: all of that goes")
+        textOf(confirmation) should include("After this it can no longer be restored, and nothing brings its assets back.")
+        textOf(confirmation) should include("Once the purge is done, it holds up no Watch folder any more.")
+        confirmation.text() should include(">Purge Archive now</button>")
+        val fields = Markup.hiddenFieldsOf(confirmation.text()).toMap
+        (fields(F.DELETED), fields(F.OF_LIBRARY)) shouldBe ("true", "true")
+
+        val purged =
+          send("PUT", at("purge-now"), named(archive.persistedId, fields.toList.filterNot(_._1 == F.EXTERNAL_FOLDER_ID)*))
+        (purged.statusCode, messageOf(purged)) shouldBe (200, "Archive purged now, with 2 assets")
+        val answer = purged.text()
+        answer should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
+        answer should include(
+          s"""data-app-dialog-autofocus-selector="#${Const.ExternalHistory.entryElementId(deletion.persistedId)}"""")
+        Markup.plain(answer) should include("Purged 2 assets now.")
+        Markup.plain(answer) should include("The deleted External folder was purged with them, so it can no longer be restored.")
+        (answer should not).include("dialogs/restore")
+    }
   }
 }

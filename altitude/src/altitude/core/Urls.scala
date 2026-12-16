@@ -127,6 +127,39 @@ object Urls:
     val deleteDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/delete")
     val delete: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/external-folder")
 
+    /**
+     * Its External folder history, or the whole Library's, its newest entries first; a page of the files of an entry; and the
+     * Library's in a dialog of its own
+     */
+    val history: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history")
+    val historyFiles: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history/files")
+    val historyDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/history")
+
+    /**
+     * Purge now of what an entry of its history keeps recoverable, of one file's Recoverable asset of it, or of a deleted
+     * External folder
+     */
+    val purgeNowDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/purge-now")
+    val purgeNow: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/purge-now")
+
+    /** Restore of a deleted External folder, from the Library's history */
+    val restoreDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/restore")
+    val restore: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/restore")
+
+    /**
+     * The routes that the templates of the External folder history ask, for more of it and for its confirmations and their
+     * submits: these, or in the style guide its samples' ([[StyleGuide.historyRoutes]]), which store nothing
+     */
+    case class HistoryRoutes(
+        history: InLibrary,
+        historyFiles: InLibrary,
+        purgeNowDialog: InLibrary,
+        purgeNow: InLibrary,
+        restoreDialog: InLibrary,
+        restore: InLibrary)
+
+    val historyRoutes: HistoryRoutes = HistoryRoutes(history, historyFiles, purgeNowDialog, purgeNow, restoreDialog, restore)
+
   object Folder:
     val tab: InLibrary = InLibrary("/htmx/folder/r/:repoId/tab")
     val add: InLibrary = InLibrary("/htmx/folder/r/:repoId/add")
@@ -186,6 +219,21 @@ object Urls:
     val sample: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/sample")
     val newLibraryDialog: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/dialogs/new-library")
     val newLibrary: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/new-library")
+
+    /**
+     * The sample of an External folder history, of a Library that has none: its dialog, more of its entries, the files of an
+     * entry, and the confirmations of Purge now and of a Restore with their submits, which store nothing
+     */
+    val externalHistoryDialog: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/dialogs/external-history")
+    val externalHistory: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/external-history")
+    val externalHistoryFiles: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/external-history/files")
+    val purgeNowDialog: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/dialogs/purge-now")
+    val purgeNow: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/purge-now")
+    val restoreDialog: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/dialogs/restore")
+    val restore: InLibrary = InLibrary("/htmx/style-guide/r/:repoId/restore")
+
+    val historyRoutes: ExternalFolder.HistoryRoutes =
+      ExternalFolder.HistoryRoutes(externalHistory, externalHistoryFiles, purgeNowDialog, purgeNow, restoreDialog, restore)
 
   object Trash:
     val purge: InLibrary = InLibrary("/htmx/trash/r/:repoId/purge")

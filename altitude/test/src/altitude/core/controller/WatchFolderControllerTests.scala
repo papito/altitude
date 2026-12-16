@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.Markup
 import altitude.test.TestContext
 import java.net.HttpCookie
 import java.net.URLEncoder
@@ -29,6 +30,7 @@ import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
+import altitude.core.util.Util
 
 /** The Watch folder routes of the Import page, and the folder delete confirmation's warning of the Watch folders it affects */
 @DoNotDiscover class WatchFolderControllerTests extends ControllerTestCore {
@@ -296,6 +298,66 @@ import altitude.core.models.WatchFolderSpec
         (kept should not).include("deletes imported files")
         for (secret <- List("Archive", archive.path)) (kept should not).include(secret)
         Files.exists(file) shouldBe true
+    }
+  }
+
+  test("A card names to an Admin alone the deleted External folder that holds up its deletions, and says until when to all") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
+     * whose directory is empty, as one whose volume is not mounted, which the Admin deletes. A User who holds Import alone in the
+     * Library.
+     *
+     * Assertions:
+     *
+     * Once a scan has imported the image, the image is there still. The Admin's card names the deleted External folder that holds
+     * up the deletion of such files, the day its Recovery window ends, until which it can be restored, and Purge now in the
+     * External folder history.
+     *
+     * Edge cases:
+     *
+     * The User's card says that a deleted External folder holds the deletion up until that day, unless an Admin purges it now,
+     * and names neither the External folder nor its path. A Watch folder at the External folder's directory is refused with the
+     * same day, as the page shows a day.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val repository = testContext.repository
+    val archive = addExternalFolder("Archive")
+    testApp.service.externalFolder.remove(archive.persistedId) shouldBe 0
+    val removedAt = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(archive.persistedId)).get.removedAt.get
+    val until = Util.instantOf(removedAt.plusDays(testApp.settings.current.externalFolderRecoveryDays))
+    val day =
+      s"""<time datetime="$until" x-data="localTime" data-app-time-style="date">${Util.utcText(until, withTime = false)}</time>"""
+    val phoneSync = watch("Phone sync", deletesImported = true)
+    val file = image(Path.of(phoneSync.path), "a.png")
+
+    withServer(App) {
+      host =>
+        def card(cookies: Map[String, HttpCookie]): String = cardOf(get(route(host, repoId, "list"), cookies).text(), phoneSync)
+        for (_ <- 1 to 2) {
+          send("PUT", route(host, repoId, "scan"), named(phoneSync.persistedId)).statusCode shouldBe 204
+          eventually(testContext.isWatchFolderWorking(phoneSync.persistedId, App.altitude.service.watchFolder) shouldBe false)
+          testContext.letWatchedFilesRest()
+        }
+        Files.exists(file) shouldBe true
+
+        Markup.plain(card(testContext.cookies)) should include(
+          s"""The deleted External folder "Archive" holds up their deletion until ${Util.utcText(until, withTime = false)}, """ +
+            "unless you purge it now in the External folder history.")
+        card(testContext.cookies) should include(day)
+
+        val importer = card(userCookies(host, repository, Permissions.of(Permission.Import)))
+        Markup.plain(importer) should include(
+          s"A deleted External folder holds up their deletion until ${Util.utcText(until, withTime = false)}, unless an Admin " +
+            "purges it now.")
+        importer should include(day)
+        for (secret <- List("Archive", archive.path)) (importer should not).include(secret)
+
+        val refused = send("POST", route(host, repoId, "add"), form("At Archive", archive.path))
+        refused.headers("hx-retarget") shouldBe List("this")
+        refused.text() should include(s"It can be restored until $day: purge it now in the External folder history")
     }
   }
 

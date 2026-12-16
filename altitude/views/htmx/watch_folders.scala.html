@@ -42,9 +42,39 @@
     case None => {not scanned yet}
 }}
 
-@* While files are kept for an External folder the card does not name it: every holder of Import reads the cards, and
+@* While files are kept for an External folder the card names no live one: every holder of Import reads the cards, and
    the folder can be another Library's *@
 @deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps imported files while an External folder may have them} else {deletes imported files}}
+
+@day(at: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = false).body.trim) }
+
+@* Of the files that it keeps, the deleted External folders that hold up their deletion. No Library shows them any more, so the
+   way out is said here: until when each can be restored, unless an Admin purges it now, or that only its purge is left. Only an
+   Admin is told which they are and of which Library, as an Admin alone can purge one; anybody else learns only that one does,
+   and until when, as of a live one nothing is said. *@
+@heldUp(card: WatchFolderCard) = {
+@if(isAdmin) {
+    @for(deleted <- card.heldUpBy) {
+    <p>
+        The deleted External folder "@deleted.name"@for(library <- deleted.library) { of the Library "@library"} holds up their deletion
+        @deleted.restorableUntil match {
+        case Some(until) => {until @day(until), unless you purge it now in @if(deleted.library.isDefined) {that Library's} else {the} External folder history.}
+        case None => {until its purge is done.}
+        }
+    </p>
+    }
+} else {
+    @defining(card.heldUpBy.size > 1) { isSeveral =>
+    <p>
+        @if(isSeveral) {Deleted External folders hold} else {A deleted External folder holds} up their deletion
+        @card.heldUpBy.flatMap(_.restorableUntil).maxOption match {
+        case Some(until) => {until @day(until), unless an Admin purges @if(isSeveral) {them} else {it} now.}
+        case None => {until @if(isSeveral) {their purges are} else {its purge is} done.}
+        }
+    </p>
+    }
+}
+}
 
 @menu(card: WatchFolderCard) = {
     @includes.html.menu_ctrl(Const.WatchFolder.menuButtonId(idOf(card)), Const.WatchFolder.menuId(idOf(card)), s"Actions for ${card.watchFolder.name}") {⋯} {
@@ -95,6 +125,7 @@
             <div class="counts">
                 <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">@deletion(card)</span>}
             </div>
+            @if(card.heldUpBy.nonEmpty) {<div class="held-up">@heldUp(card)</div>}
         </article>
         }
     </div>

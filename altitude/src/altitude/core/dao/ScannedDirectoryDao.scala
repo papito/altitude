@@ -3,6 +3,9 @@ package altitude.core.dao
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
+import altitude.core.models.ExternalDeletion
+import altitude.core.models.RecoveryWindow
+
 object ScannedDirectoryDao:
   /**
    * The directory of a Watch folder or of an External folder of any Library: that one's ID and name, and the Library it is in.
@@ -19,6 +22,13 @@ object ScannedDirectoryDao:
       removedAt: Option[LocalDateTime] = None,
       isPurged: Boolean = false):
     def isRemoved: Boolean = removedAt.isDefined
+
+    /**
+     * Until when it can be restored at `now`, where it is a deleted External folder: the end of its Recovery window by `window`.
+     * None where it is not deleted, was purged now, or its window has ended, as then only its purge is left.
+     */
+    def restorableUntil(window: RecoveryWindow, now: LocalDateTime): Option[LocalDateTime] =
+      removedAt.map(at => ExternalDeletion(window.endOf(at), isPurged)).filter(_.isOpen(now)).map(_.until)
 
 /**
  * What the DAO of every kind of scanned directory holds, a Watch folder's and an External folder's: the reads and the writes of

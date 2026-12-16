@@ -213,6 +213,9 @@ export function openModal({
 
         if (host !== ModalHost.popover) {
             whenHostDisplayed(host, openId, () => {
+                if (!isReplacement) {
+                    scrollToTop(host)
+                }
                 placeInitialFocus({ host, focusSelector, selectOnFocus })
             })
             return
@@ -225,6 +228,9 @@ export function openModal({
         const popoverEl = getContainer(ModalHost.popover)
         if (!popoverEl.matches(":popover-open")) {
             popoverEl.showPopover(anchorEl ? { source: anchorEl } : undefined)
+        }
+        if (!isReplacement) {
+            scrollToTop(host)
         }
         placeInitialFocus({ host, focusSelector, selectOnFocus })
     }
@@ -414,6 +420,23 @@ function clearOtherDialogHost(host) {
     Promise.allSettled(fadeOuts).then(() => {
         staleEls.forEach((el) => el.remove())
     })
+}
+
+/**
+ * Shows a dialog that opens from its top, once its host is displayed: a hidden element takes no
+ * scroll. The host and its content element stay across opens, and keep the scroll of the dialog
+ * before, so a long one would open where that one was left, its beginning out of sight while its
+ * close control has the focus. A form that validation re-hydrates keeps its place.
+ */
+function scrollToTop(host) {
+    for (const el of [
+        getContainer(host),
+        document.getElementById(hostContentIds[host]),
+    ]) {
+        if (el) {
+            el.scrollTop = 0
+        }
+    }
 }
 
 function hidePopoverHost() {

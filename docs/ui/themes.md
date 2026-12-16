@@ -253,7 +253,11 @@ after a change, knowing what it misses:
 - The Move to folder dialog and the External folder form run their real scripts. A part that the real template gains is
   added to the specimen too, as its script looks for it, and so is a change to the markup that a script writes and the
   specimen repeats (a Recent destination).
-- One that must reach the server has a route of its own in `StyleGuideController`, which stores nothing.
+- One that must reach the server has a route of its own in `StyleGuideController`, which stores nothing. A template that
+  names the routes it asks takes them as a parameter for that, as the New library dialog takes `postUrl` and the External
+  folder history's templates `Urls.ExternalFolder.HistoryRoutes` (`ExternalHistorySample` is what they show). A submit is
+  answered retargeted with no success detail: a success event would run on this page too, and the External folders' reads
+  the Library's folder tree into the specimen of `#rootFolderList`.
 
 ## Design tweaks
 

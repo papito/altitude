@@ -1,0 +1,58 @@
+/* An External folder history (htmx/external_history), in the dialog of an External folder or of the whole Library in a dialog of
+   its own (htmx/external_history_dialog), under the rules of the External folder's dialog (external_folder_dialog.css): its
+   entries, newest first, each set apart from the one before by a hairline, with a disclosure of its files where it lists any
+   (external_history_files.css) */
+#externalHistory {
+  display: grid;
+  row-gap: var(--space-4);
+}
+
+/* Its heading has the small caps of the dialog's labels */
+#externalHistory h4 {
+  margin: 0;
+}
+
+#externalHistory .entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#externalHistory .entry {
+  display: grid;
+  row-gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--border-hairline) var(--popover-border-color);
+}
+
+/* In the Library's history, the External folder that an entry is of, as it was then: its name, then its path */
+#externalHistory .folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+#externalHistory .folder .name {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* When and who, why, until when a deleted External folder can be restored, and the control that opens the files are said under
+   what changed */
+#externalHistory :is(.empty, .meta, .why, .deletion, summary) {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory :is(.meta, .why, .deletion, summary) {
+  font-size: var(--font-size-small);
+}
+
+#externalHistory summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+/* "Show more", of the entries and of an entry's files, at the width of its words */
+#externalHistory .more {
+  justify-self: start;
+}

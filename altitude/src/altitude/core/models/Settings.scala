@@ -566,10 +566,11 @@ object Settings:
       "External folder recovery window (days)",
       "An asset that leaves the Library because its file is gone from an External folder's directory, or because the " +
         "External folder is deleted, can come back for this many days after its removal. Meanwhile it is a Recoverable " +
-        "asset: out of sight, and kept whole with its albums, Locations, Faces and Edit, which it takes back if its file " +
-        "returns to the External folder or the External folder is restored. Its Preview, edited images and face images stay " +
-        "in its Library's Storage until it is purged, after the window or sooner by Purge now in the External folder " +
-        "history. A change applies to every Recoverable asset, also those removed before it.",
+        "asset: out of sight, with its albums, Locations, Faces and Edit, which come back with it if its file comes back to " +
+        "the External folder or the External folder is restored. Unless the External folder is deleted, the window does not " +
+        "end while the file may still be there unseen, as on a drive that is away. Its Preview, edited images and face images " +
+        "stay in its Library's Storage until it is purged, by the daily purge once the window has ended, or sooner by Purge " +
+        "now in the External folder history. A change applies to every Recoverable asset, also those removed before it.",
       Integer(30, 365)
     ),
     SettingDef(
@@ -577,10 +578,10 @@ object Settings:
       Operations,
       "External folder history (days)",
       "The External folder history, which only an Admin sees, tells what became of each External folder and its files, and " +
-        "why: assets removed and kept, Removal holds, pauses, deletions, Restores and purges, with the names of the files and " +
-        "who acted. A daily prune deletes an entry once it is older than this many days, but never while an asset of it can " +
-        "still come back. It is never shorter than the recovery window. A change applies to every entry, also those written " +
-        "before it. 0 keeps the history forever.",
+        "why: removals, Removal holds, path edits, pauses, deletions, Restores, returns and purges, with the names of the " +
+        "files and who acted. A daily prune deletes an entry once it is older than this many days, but never while an asset " +
+        "of it can still come back. It is never shorter than the recovery window. A change applies to every entry, also those " +
+        "written before it. 0 keeps the history forever.",
       Integer(0)
     )
   )

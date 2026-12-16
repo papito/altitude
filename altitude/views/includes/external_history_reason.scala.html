@@ -1,0 +1,138 @@
+@import java.time.LocalDateTime
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.ExternalHistoryKind
+@import altitude.core.models.ExternalHistoryReason
+@import altitude.core.service.scan.DirectoryWalk
+@import altitude.core.util.Util
+@import play.twirl.api.StringInterpolation
+
+@* Why, in the External folder history, in words: the reason of an entry of the `kind`, or of one of its files, each of the reasons
+   of a change a sentence (`ExternalHistoryReason.all`). A reason is stored as the code of the case its writer decided by, with the
+   case's fields as its parameters (`ExternalHistoryReason.of`), so a case that is renamed or changed later leaves codes behind that
+   no case has: a code that this does not know, or one whose parameters are not as written here, is shown as it was stored, never
+   refused. A reason that says nothing beyond the words of its entry, as a Removal hold's that the code could not tell, is none.
+
+   A new reason of a writer is a case here. *@
+@(reason: ExternalHistoryReason, kind: ExternalHistoryKind)
+
+@at(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim) }
+
+@path(relPath: String) = {<span class="path">@relPath</span>}
+
+@* The asset that has the content, in a tab of its own, as leaving the page would close the dialog *@
+@holder(assetId: String, label: String) = {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@label<span class="visually-hidden"> (opens in a new tab)</span></a>}
+
+@* What a rule of a Removal hold counted besides the files that were lost: what the scans removed unasked of late *@
+@counting(removed: Long, noun: String) = @{
+  if (removed == 0) "" else s", counted with ${Util.counted(removed, noun)} that the scans had removed within the day before"
+}
+
+@* A parameter as it was stored: a text as it is, a whole number with no point, anything else as JSON *@
+@stored(value: ujson.Value) = @{
+  value match {
+    case ujson.Str(text) => text
+    case ujson.Num(number) if number.isWhole => number.toLong.toString
+    case other => ujson.write(other)
+  }
+}
+
+@* A reason that the words below do not know, as it was stored: its code, then each parameter by its name *@
+@storedParams(one: ExternalHistoryReason) = @{
+  if (one.params.value.isEmpty) "" else one.params.value.map((name, value) => s"$name: ${stored(value)}").mkString(" (", ", ", ")")
+}
+
+@plain(one: ExternalHistoryReason) = {<span class="code">@one.code</span>@storedParams(one)}
+
+@* Of a file that stays on a Removal hold though an Admin removed what was on it (`Losses.Kept`): why, as the Admin was told *@
+@stayed(why: String) = @{ s"Stayed on hold, as $why." }
+
+@* The words of one reason; none where it says nothing more than its entry *@
+@wordsOf(one: ExternalHistoryReason) = @{
+  // As the Admin was told why it stayed
+  val Told = Const.ExternalFolder
+  def shortened(relPath: String) = DirectoryWalk.shortened(relPath)
+  // Words that need a parameter, or the reason as stored where it is not there
+  def withParam[T](param: Option[T])(words: T => Html): Option[Html] = Some(param.fold(plain(one))(words))
+  def said(words: String): Option[Html] = Some(html"$words")
+
+  one.code match {
+    // Why a scan put the External folder on a Removal hold (`HoldReason`)
+    case "AtLimit" =>
+      withParam(one.number("removed_lately"))(n => html"As many files were lost at once as the removal limit, or more${counting(n, "file")}.")
+    case "MostFiles" =>
+      withParam(one.number("removed_lately"))(n => html"More than half of all the files were lost at once${counting(n, "file")}.")
+    case "MostOriginals" =>
+      withParam(one.number("removed_lately")) {
+        n => html"More than half of the files that assets were made from were lost at once${counting(n, "asset")}."
+      }
+    case "PathUnproven" =>
+      said("The path was edited, and the directory it leads to did not have all that was there before: it may have been the wrong one.")
+    case "VolumeAway" =>
+      withParam(one.text("directory"))(directory => html"What was in ${path(directory)} was on another drive, which may have been away.")
+    case "VolumeOver" =>
+      withParam(one.text("directory")) {
+        directory => html"Another drive was mounted at ${path(directory)}: what was there before may have been there still, hidden below it."
+      }
+    case "InDoubt" =>
+      said("It could not be told whether they were deleted: a file there may have been one of them, or they may have been in a directory that could not be read.")
+    case "MayBeMany" =>
+      withParam(one.number("others")) {
+        case 1L => html"1 more file had changed or was gone, and the scans did not know yet what became of it: with it, that may have been too many at once."
+        case others => html"${Util.count(others)} more files had changed or were gone, and the scans did not know yet what became of them: with them, that may have been too many at once."
+      }
+    case "Undecided" => said("No rule held any more, but what was on hold stayed so until an Admin decided.")
+    case "Unknown" => None
+
+    // Why where no enum of the change's own says it (`ExternalHistoryCause`)
+    case "Missed" => withParam(one.time("since"))(since => html"The scans missed it from ${at(since)} on.")
+    case "MovedFrom" => withParam(one.text("path"))(before => html"It was at ${path(before)} before.")
+    case "Problem" => withParam(one.text("status_reason"))(why => html"${why.capitalize}.")
+    case "OwnerDeactivated" => withParam(one.account("owner"))(owner => html"Its owner, ${owner.name}, was deactivated.")
+    case "OwnerDemoted" => withParam(one.account("owner"))(owner => html"Its owner, ${owner.name}, was no longer an Admin.")
+    case "HoldDecided" =>
+      (one.flag("ended_hold"), one.flag("proved_path")) match {
+        case (Some(true), Some(true)) => said("It ended the Removal hold, and proved the edited path right.")
+        case (Some(true), Some(false)) => said("It ended the Removal hold.")
+        case (Some(false), Some(true)) => said("It proved the edited path right.")
+        case (Some(false), Some(false)) => None
+        case _ => Some(plain(one))
+      }
+
+    // Why a file stays on a Removal hold though an Admin removed what was on it (`Losses.Kept`)
+    case "Untold" => said(stayed(Told.KEPT_UNTOLD))
+    case "Found" => withParam(one.text("rel_path"))(at => html"${stayed(Told.KEPT_FOUND.format(shortened(at)))}")
+    case "Unread" => withParam(one.text("rel_path"))(at => html"${stayed(Told.KEPT_UNREAD.format(shortened(at)))}")
+    case "Closed" => withParam(one.text("rel_path"))(at => html"${stayed(Told.KEPT_CLOSED.format(shortened(at)))}")
+
+    // How a file brought its Recoverable asset back (`ExternalReturns.Match`), or why it brought none (`ExternalReturns.Why`)
+    case "ByContent" => said("Its asset came back with it, by its content.")
+    case "ByPicture" => said("Its asset came back with it, by its name and its picture.")
+    case "Several" =>
+      withParam(one.texts("asset_ids")) {
+        assetIds => html"No asset came back with it: ${Util.count(assetIds.size)} Recoverable assets have its content, or its name and its picture, and nothing tells which it is."
+      }
+    case "ContentTaken" =>
+      withParam(one.text("holder_id").zip(one.flag("is_new_content"))) {
+        case (holderId, _) if kind == ExternalHistoryKind.Restored =>
+          html"It stayed a Recoverable asset, as ${holder(holderId, "another asset")} has its content."
+        case (holderId, false) => html"Its asset did not come back: ${holder(holderId, "another asset")} has the content it was made from."
+        case (holderId, true) => html"Its asset did not come back: ${holder(holderId, "another asset")} has the content that the file has now."
+      }
+    case "ImportedMeanwhile" =>
+      one.text("holder_id") match {
+        case Some(holderId) => Some(html"Its asset did not come back: an import of its content came first, ${holder(holderId, "the asset it made")}.")
+        case None => said("Its asset did not come back: an import of its content came first.")
+      }
+    case "NoLongerRecoverable" => said("Its asset did not come back: by then it had come back with another file, or was purged.")
+
+    // What Purge now was asked of (`PurgeNowTarget`): the assets of its files, the deleted External folder, or an entry's
+    case "Assets" => None
+    case "Deleted" => said("The deleted External folder was purged with them, so it can no longer be restored.")
+    case "Entry" => withParam(one.text("entry_id"))(_ => html"Those of an earlier entry that could still come back.")
+
+    case _ => Some(plain(one))
+  }
+}
+
+@for(one <- reason.all; words <- wordsOf(one)) {@words }

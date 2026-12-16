@@ -20,8 +20,10 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalRestore
 import altitude.core.models.PurgeNowTarget
+import altitude.core.models.RecoveryWindow
 import altitude.core.models.Settings
 import altitude.core.models.Stats
+import altitude.core.models.ToRestore
 import altitude.core.models.User
 import altitude.core.util.Sha256
 
@@ -68,7 +70,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The answer names the assets that the deletion took, and the log says what came back. They are back in the Library, in their
+     * Before the Restore, its confirmation counts the assets that the deletion took, and says until when it can be restored and
+     * that a scan follows. The answer names those assets, and the log says what came back. They are back in the Library, in their
      * folders, each with all that was made of it, the covers included, and nothing is left of what was kept of them; the stats
      * count them again. The asset that the scans removed before stays a Recoverable asset beside where its file was, and its
      * folder stays in the Trash. The top folder is at the top level under its name, with "Trips" and "Lisbon" below it. The
@@ -90,6 +93,9 @@ import altitude.core.util.Sha256
     externalFolders.remove(id) shouldBe 3
     Files.delete(dir.resolve("2.png"))
     image(dir, "new.png", size = 70)
+
+    val until = RecoveryWindow.of(testApp.settings.current).endOf(rowOf(archive).removedAt.get)
+    externalFolders.toRestore(id) shouldBe ToRestore(rowOf(archive), name, 3, Some(until), isPaused = false, refusal = None)
 
     var answer = ExternalRestore(Set(), Map())
     val lines = LoggedLine.during { answer = restored(archive) }.map(_.message)
@@ -127,9 +133,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Each comes back as it was, owned by whom it was and as paused, held and unproven, and a scan starts unless it is paused.
-     * The one paused for its owner is not paused any more, and is the restoring Admin's, as a resume would have it. A path that
-     * was proven is still proven.
+     * Each comes back as it was, owned by whom it was and as paused, held and unproven, and a scan starts unless it is paused, as
+     * its confirmation said before. The one paused for its owner is not paused any more, and is the restoring Admin's, as a
+     * resume would have it. A path that was proven is still proven.
      */
     // How it is: paused, why, on hold, its path unproven, its owner's ID, and when it was last scanned
     def stateOf(archive: ExternalFolder): (Boolean, Option[String], Boolean, Boolean, String, Option[LocalDateTime]) = {
@@ -166,8 +172,10 @@ import altitude.core.util.Sha256
         stateOf(archive)._1 shouldBe true
       }
 
+      val comesBackPaused = externalFolders.toRestore(archive.persistedId).isPaused
       restored(archive).restored should have size 6
       val (isPaused, reason, isHeld, isUnproven, accountId, lastScanAt) = stateOf(archive)
+      comesBackPaused shouldBe isPaused
       if (ownedBy.isDefined) (isPaused, reason, accountId) shouldBe (false, None, admin.persistedId)
       else (isPaused, reason, isHeld, isUnproven, accountId) shouldBe (before._1, before._2, before._3, before._4, before._5)
       withClue("Whether a scan started: ")(lastScanAt != before._6 shouldBe !isPaused)
@@ -187,9 +195,10 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The Restore is refused: the path in the words of an add's refusal, with the other's name and path, the name in those of
-     * `nameTaken`, the window's end, the purge, and a Restore that has come before each in words of its own. The unknown ID is
-     * not found, and the User is forbidden it. A refused one is still deleted, its assets Recoverable assets, and its top folder
-     * in the Trash.
+     * `nameTaken`, the window's end, the purge, and a Restore that has come before each in words of its own. Its confirmation
+     * says the same of the last three before the Restore is asked, and nothing of the path and the name, which the Restore alone
+     * asks. The unknown ID is not found, by the confirmation too, and the User is forbidden the Restore. A refused one is still
+     * deleted, its assets Recoverable assets, and its top folder in the Trash.
      *
      * Edge cases:
      *
@@ -250,8 +259,11 @@ import altitude.core.util.Sha256
       externalFolders.remove(archive.persistedId) shouldBe 2
 
       refusalOf(dir, name, archive) match {
-        case Left(errors) => refusal(externalFolders.restore(archive.persistedId)) shouldBe errors
+        case Left(errors) =>
+          externalFolders.toRestore(archive.persistedId).refusal shouldBe None
+          refusal(externalFolders.restore(archive.persistedId)) shouldBe errors
         case Right(message) =>
+          externalFolders.toRestore(archive.persistedId).refusal shouldBe Some(message)
           intercept[IllegalOperationException](externalFolders.restore(archive.persistedId)).getMessage shouldBe message
       }
       if (meanwhile != "a Restore") {
@@ -261,6 +273,7 @@ import altitude.core.util.Sha256
       }
     }
     intercept[NotFoundException](externalFolders.restore(UUID.randomUUID.toString))
+    intercept[NotFoundException](externalFolders.toRestore(UUID.randomUUID.toString))
 
     val archive = withImages(directory(), numbered(1 to 2), size = 90)
     externalFolders.remove(archive.persistedId) shouldBe 2
@@ -333,9 +346,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The Restore brings back the other two, and answers that the one stays a Recoverable asset as the upload has its content. It
-     * is so beside where its file was, with what it was in, and its file is a duplicate, which the scans leave so. Once the
-     * content is free, the scans read the file again, and the asset comes back with it, whole.
+     * The Restore brings back the other two, and answers that the one stays a Recoverable asset as the upload has its content,
+     * with the path of its file. It is so beside where its file was, with what it was in, and its file is a duplicate, which the
+     * scans leave so. Once the content is free, the scans read the file again, and the asset comes back with it, whole.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -347,7 +360,11 @@ import altitude.core.util.Sha256
     val upload =
       testContext.insertAsset(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(dir.resolve("1.png"))))
 
-    restored(archive) shouldBe ExternalRestore(Set(ids("2.png"), ids("3.png")), Map(taken.persistedId -> upload.persistedId))
+    restored(archive) shouldBe
+      ExternalRestore(
+        Set(ids("2.png"), ids("3.png")),
+        Map(taken.persistedId -> upload.persistedId),
+        Map(taken.persistedId -> "1.png"))
     scanTwice(archive)
     val kept = keptOf(taken.persistedId)
     (kept.isRecoverable, kept.place.map(_._2), kept.memberships.size) shouldBe (true, Some("1.png"), 2)
@@ -543,6 +560,9 @@ import altitude.core.util.Sha256
     (rowOf(archive).isRemoved, recoverable.intersect(ids.values.toSet)) shouldBe (true, ids.values.toSet)
 
     externalFolders.restore(archive.persistedId) shouldBe
-      ExternalRestore(Set(ids("2.png"), ids("3.png")), Map(ids("1.png") -> imported.get.persistedId))
+      ExternalRestore(
+        Set(ids("2.png"), ids("3.png")),
+        Map(ids("1.png") -> imported.get.persistedId),
+        Map(ids("1.png") -> "1.png"))
   }
 }

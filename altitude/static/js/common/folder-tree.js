@@ -327,8 +327,9 @@ function _patchAssetCounts(folder) {
 }
 
 /**
- * Builds the "Add folder" control on the first render, and beside it, for an Admin, "Add External folder";
- * their host lives outside the tree, so rebuilds leave it alone.
+ * Builds the "Add folder" control on the first render, and beside it, for an Admin, "Add External folder" and
+ * "History", every External folder's history, deleted ones included; their host lives outside the tree, so
+ * rebuilds leave it alone.
  */
 function _ensureAddControl(rootFolder, repoId) {
     const hostEl = document.getElementById("folderActions")
@@ -357,6 +358,19 @@ function _ensureAddControl(rootFolder, repoId) {
                 host: ModalHost.general,
             }),
         )
+        const historyBtnEl = buildModalTriggerCtrl({
+            triggerId: "externalHistoryBtn",
+            label: "History",
+            iconClass: "fas fa-history",
+            url: `/htmx/external-folders/r/${repoId}/dialogs/history`,
+            buttonClass: "action-button small",
+            host: ModalHost.general,
+        })
+        // Beside "Add External folder" its label is short; its name and tooltip say whose history it is
+        const name = "External folder history"
+        historyBtnEl.setAttribute("aria-label", name)
+        historyBtnEl.title = name
+        hostEl.appendChild(historyBtnEl)
     }
     hostEl.hidden = false
 

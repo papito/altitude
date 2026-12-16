@@ -37,7 +37,8 @@ enum WatchFolderStatus(val label: String, val cssClass: String):
 /**
  * A Watch folder as the Import page's card shows it. `destination` is a folder path, none for Triage; `imported` and `failed`
  * count the files of its Imports in the Import history. `isKeeping` is whether it keeps for now imported files that it is to
- * delete, as it cannot be told whether an External folder has them.
+ * delete, as it cannot be told whether an External folder has them, and `heldUpBy` the deleted External folders among those, as
+ * no Library shows them any more.
  */
 case class WatchFolderCard(
     watchFolder: WatchFolder,
@@ -48,7 +49,16 @@ case class WatchFolderCard(
     isScanning: Boolean,
     imported: Int,
     failed: Int,
-    isKeeping: Boolean)
+    isKeeping: Boolean,
+    heldUpBy: List[DeletedExternalFolder])
+
+/**
+ * A deleted External folder, of any Library, that a Watch folder keeps imported files for: its `name`, its Library's where that
+ * is another one than the card's (`library`), and `restorableUntil` when its Recovery window ends, until which it can hold them
+ * up unless an Admin purges it now. None once it can be restored no more, as it was purged now or its window has ended: it holds
+ * them up only until its purge is done.
+ */
+case class DeletedExternalFolder(name: String, library: Option[String], restorableUntil: Option[LocalDateTime])
 
 /** What a Watch folder's memory holds of a file. Persist `dbValue`, never the enum name. */
 enum WatchFileState(val dbValue: String):

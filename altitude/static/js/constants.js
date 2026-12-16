@@ -108,9 +108,9 @@ export const Const = {
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,
         // says what
         watchFoldersChanged: "WATCH_FOLDERS_CHANGED_EVENT",
-        // An External folder was added, changed, scanned or deleted, or an Admin decided on its Removal hold. `detail.message`
-        // says what, `detail.assetsLeft` that assets left the Library with it, and `detail.kept`, where a removal left files on
-        // hold, how many
+        // An External folder was added, changed, scanned, deleted or restored, or an Admin decided on its Removal hold.
+        // `detail.message` says what, `detail.assetsLeft` that assets left the Library with it, `detail.assetsCame` that assets
+        // came back with it, and `detail.kept`, where a removal left files on hold, how many
         externalFoldersChanged: "EXTERNAL_FOLDERS_CHANGED_EVENT",
         // The account changed its own password; the session carries on with the new token
         passwordChanged: "PASSWORD_CHANGED_EVENT",

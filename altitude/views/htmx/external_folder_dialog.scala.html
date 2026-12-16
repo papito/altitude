@@ -4,6 +4,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.ExternalFolderOverview
 @import altitude.core.models.ExternalFolderStatus
+@import altitude.core.models.ExternalHistoryPage
 @import altitude.core.models.HoldInDetail
 @import altitude.core.models.HoldReason
 @import altitude.core.models.RemovalHold
@@ -12,16 +13,31 @@
 @import altitude.core.util.Util
 
 @* The dialog of an External folder, an Admin's: how it is and why, what its last scan found, and what can be done with it. On a
-   Removal hold it says what is on hold and why, in words for somebody who has not deleted anything that they know of, and what
-   they can do instead of removing it. Each decision on it opens a confirmation of its own.
+   Removal hold it says what is on hold and why, in words for somebody who has not deleted anything that they know of, what they
+   can do instead of removing it, and until when what they remove can still come back. Each decision on it opens a confirmation
+   of its own.
 
    It shows what was so as it opened. An action closes it, and the folder's row in the explorer says what follows. `notice` is
    what it opens with where it is not what was asked for, and `outcome` what came of a removal that left files on hold.
 
-   Initial focus is on the close control. `scanInterval` is in minutes. *@
-@(overview: ExternalFolderOverview, scanInterval: Int, notice: Option[String] = None, outcome: Option[RemovedGone] = None)
+   Last is its External folder history (htmx/external_history), the newest `entries` entries of it. After Purge now from an entry,
+   the dialog comes back with that entry `opened`, which has the focus, and which says the `notice` of a refusal over its files;
+   elsewhere initial focus is on the close control.
+   `scanInterval` is in minutes. *@
+@(
+  overview: ExternalFolderOverview,
+  scanInterval: Int,
+  notice: Option[String] = None,
+  outcome: Option[RemovedGone] = None,
+  history: ExternalHistoryPage = ExternalHistoryPage(Nil, hasEarlier = false),
+  entries: Int = Const.ExternalHistory.ENTRIES_STEP,
+  opened: Option[String] = None
+)
 
 @externalFolder = @{ overview.externalFolder }
+
+@* Whether the notice is said in the opened entry of the history, where the focus comes back to *@
+@isInEntry = @{ opened.exists(history.shows) }
 @files = @{ overview.files }
 @isPaused = @{ overview.status == ExternalFolderStatus.Paused }
 @named = @{ ujson.write(ujson.Obj(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> externalFolder.persistedId)) }
@@ -45,6 +61,9 @@
 
 @* With no space after it, for what follows in the sentence *@
 @scannedAt(at: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = true).body.trim) }
+
+@* Until when an asset that is removed now can come back, if its file does: the end of its Recovery window, as a day *@
+@comesBackUntil = @{ Html(includes.html.local_time(Util.instantOf(overview.window.endOf(Util.utcNow.toLocalDateTime)), withTime = false).body.trim) }
 
 @fileList(label: String, paths: List[String], all: Int) = {
 <p class="label">@label</p>
@@ -124,6 +143,8 @@
         @if(hold.changed == 1) {To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory.} else {To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory.}
         }
         The hold then ends by itself with the next scan.
+        @if(hold.assets == 1) {An asset that you remove can come back until <strong>@comesBackUntil</strong>, if its file does.}
+        @if(hold.assets > 1) {Assets that you remove can come back until <strong>@comesBackUntil</strong>, if their files do.}
     </p>
     </div>
     @if(hold.firstGone.nonEmpty) {@fileList("Gone", hold.firstGone, hold.assets + hold.otherFiles)}
@@ -143,6 +164,8 @@
 <div class="notice warning" role="alert">
     <p>
         <strong>@{ if (removed.removed == 0) "Nothing was removed." else s"${Util.counted(removed.removed, "asset was", "assets were")} removed." }</strong>
+        @if(removed.removed == 1) {It can come back until <strong>@comesBackUntil</strong>, if its file does.}
+        @if(removed.removed > 1) {They can come back until <strong>@comesBackUntil</strong>, if their files do.}
         @if(removed.kept == 1) {1 file stays on hold, as it cannot be told that it is gone:} else {@count(removed.kept) files stay on hold, as it cannot be told that they are gone:}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files that stay on hold">
@@ -167,12 +190,19 @@
 
 @counted(n: Int, label: String) = {@if(n > 0) {<li><b>@count(n)</b> @label</li>}}
 
+@goneOffHold(n: Int) = @{
+  val days = Util.counted(overview.window.days, "day")
+  if (n == 1) s"gone: the next scans decide what becomes of it. An asset they remove can come back for $days."
+  else s"gone: the next scans decide what becomes of them. Assets they remove can come back for $days."
+}
+
 <div id="externalFolder"
      class="external-folder"
      x-data
      data-app-fragment="modal"
      data-app-modal-title="@Const.UI.EXTERNAL_FOLDER_DIALOG_TITLE"
      data-app-dialog-return-focus="#folderMenuCtrl-@externalFolder.folderId"
+     @for(entryId <- opened) {data-app-dialog-autofocus-selector="#@Const.ExternalHistory.filesId(entryId)"}
      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT">
 
     <header>
@@ -180,7 +210,7 @@
         <span class="status-chip @overview.status.jsonValue">@overview.status.label</span>
     </header>
 
-    @for(words <- notice) {<p class="notice warning" role="alert">@words</p>}
+    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert">@words</p>}}
     @for(removed <- outcome) {@outcomeOf(removed)}
 
     @{ overview.status match {
@@ -233,8 +263,9 @@
                 @counted(files.failed, "failed")
                 @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
                    nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
-                   `ExternalFileDao.countsOf` would have to count the gone originals apart *@
-                @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else s"gone: the next scans decide what becomes of ${if (files.gone == 1) "it" else "them"}")
+                   `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
+                   the Recovery window, counted from then *@
+                @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold(files.gone))
             </ul>
         </dd>
         @for(note <- externalFolder.scanNote) {
@@ -261,4 +292,6 @@
         @if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Read again")}
         @opens(Urls.ExternalFolder.editDialog, "Edit…")
     </div>
+
+    @htmx.html.external_history(history, Some(externalFolder.persistedId), entries, opened, notice.filter(_ => isInEntry))
 </div>

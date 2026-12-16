@@ -196,8 +196,7 @@ class ExternalHistory(app: Altitude):
    */
   def purgeTargetOf(externalFolderId: String, entryId: String): PurgeNowTarget.Resolved =
     txManager.asReadOnly {
-      val entry = dao.getById(entryId)
-      if entry.externalFolderId != externalFolderId then throw BaseDao.notFound(dao.tableName, entryId)
+      val entry = entryOf(externalFolderId, entryId)
       if entry.kind == Kind.Deleted then
         // A Restore undid it where a later deletion stands. One whose External folder is not deleted any more, or was purged now,
         // is refused as the deleted External folder then is
@@ -211,6 +210,17 @@ class ExternalHistory(app: Altitude):
         val fates = fatesOf(entry, files, heldOpen = (_, _) => Map.empty)
         val recoverable = files.zip(fates).collect { case (file, fate) if fate.isRecoverable => file.assetId.get }
         new PurgeNowTarget.Assets(externalFolderId, recoverable.toSet)
+    }
+
+  /**
+   * The entry of the External folder's history, whatever became of the External folder since. One that the context Library does
+   * not have, or not of that External folder, is a `NotFoundException`.
+   */
+  def entryOf(externalFolderId: String, entryId: String): ExternalHistoryEntry =
+    txManager.asReadOnly {
+      val entry = dao.getById(entryId)
+      if entry.externalFolderId != externalFolderId then throw BaseDao.notFound(dao.tableName, entryId)
+      entry
     }
 
   /**

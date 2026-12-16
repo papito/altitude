@@ -1843,11 +1843,12 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     cursor: default;
 }
 
+/* A title is shown as it is written, in sentence case: a name in it, as "Restore Old drive" has, keeps its own case and
+   letters, and so does a term such as External folder */
 .modal-title {
     padding-left: var(--space-5);
     font-size: var(--font-size-medium);
     font-weight: var(--font-weight-bold);
-    text-transform: capitalize;
 }
 
 /* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,

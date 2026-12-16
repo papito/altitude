@@ -434,12 +434,21 @@ test("Anybody else's menu of an External folder has Search here alone, whatever 
     assert.equal(elementOf("menu-root"), null)
 })
 
-test("Add External folder stands beside Add folder for an Admin, and for nobody else", async () => {
+test("Add External folder and the External folder history stand beside Add folder for an Admin, and for nobody else", async () => {
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(
         actionsHostEl.children.map((el) => el.id),
-        ["addFolderBtn", "addExternalFolderBtn"],
+        ["addFolderBtn", "addExternalFolderBtn", "externalHistoryBtn"],
     )
+    // Both open the general modal, which has room for them
+    for (const el of actionsHostEl.children.slice(1)) {
+        assert.equal(el.getAttribute("hx-target"), "#modalContent")
+    }
+    // "History" is all it shows; its name and its tooltip say whose
+    const historyEl = actionsHostEl.children[2]
+    assert.equal(historyEl.children.at(-1).textContent, "History")
+    assert.equal(historyEl.getAttribute("aria-label"), "External folder history")
+    assert.equal(historyEl.title, "External folder history")
 
     actionsHostEl.children = []
     document.body.hasAttribute = () => false

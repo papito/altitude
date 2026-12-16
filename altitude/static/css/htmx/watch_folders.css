@@ -68,7 +68,7 @@
   overflow-wrap: anywhere;
 }
 
-.watch-folder-card :is(.meta, .counts, .reason) {
+.watch-folder-card :is(.meta, .counts, .reason, .held-up) {
   color: var(--theme-neutral-3);
   font-size: var(--font-size-small);
   line-height: var(--line-height-text);
@@ -98,4 +98,9 @@
 
 .watch-folder-card .failed {
   color: var(--error-color);
+}
+
+/* Each deleted External folder that holds up its deletions is a sentence of its own, under the counts */
+.watch-folder-card .held-up p {
+  margin: 0;
 }

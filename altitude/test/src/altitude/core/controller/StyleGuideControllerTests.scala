@@ -15,7 +15,10 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.ExternalFolderStatus
+import altitude.core.models.ExternalHistoryKind
+import altitude.core.routes.web.ExternalHistorySample
 import altitude.core.routes.web.StyleGuideController
+import altitude.core.util.Util
 
 /** `App` as it is in dev: its decorators and routes, plus the style guide's, which `App` registers only there */
 object DevApp extends cask.Main:
@@ -298,6 +301,164 @@ object DevApp extends cask.Main:
 
         for (id <- List("externalFolderForm", "externalFolder", "deleteExternalFolder")) count(s"""id="$id"""") shouldBe 1
         (page should not).include("external-folders/r/")
+    }
+  }
+
+  test(
+    "The style guide's History opens a sample External folder history: every kind of entry, every fate of a file and both confirmations, by routes of its own") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in Admin's Library, which has no External folder history, and the app with the style guide's routes registered, as
+     * in dev.
+     *
+     * Assertions:
+     *
+     * The page's History control asks for the sample, which is the Library's history in its dialog: as many entries as a history
+     * shows at first, of every kind among them, and "Show more". Every control of it asks the style guide's routes: the files of
+     * the removal of what was on hold have every fate, from back in the Library to no asset's, with a file held past the end of
+     * its window and why, and Purge now of all it keeps; the deletion of Old drive lists its files a page at a time; Purge now of
+     * Old drive and Restore of it confirm what they would do, and are sent to the style guide's routes too.
+     *
+     * Edge cases:
+     *
+     * Nothing of the sample names a route of the External folders.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    // Every kind is among the entries that the history shows at first
+    val first = ExternalHistorySample(Util.utcNow.toLocalDateTime).page(Const.ExternalHistory.ENTRIES_STEP)
+    first.entries.map(_.entry.kind).toSet shouldBe ExternalHistoryKind.values.toSet
+
+    withServer(DevApp) {
+      host =>
+        def get(path: String) = requests.get(s"$host$path", cookies = testContext.cookies, check = false)
+        val sample = s"/htmx/style-guide/r/$repoId"
+        def isOwn(urls: List[String]) = urls.foreach(url => url should startWith(sample))
+
+        val page = get(s"/style-guide/r/$repoId").text()
+        page should include(s"""id="externalHistoryBtn" class="action-button small"""")
+        page should include(s"""hx-get="$sample/dialogs/external-history"""")
+
+        val dialog = get(s"$sample/dialogs/external-history")
+        dialog.statusCode shouldBe 200
+        val history = dialog.text()
+        history should include("""<div id="externalHistoryDialog"""")
+        valuesOf(history, "data-app-history-entry") should have size Const.ExternalHistory.ENTRIES_STEP.toLong
+        isOwn(valuesOf(history, "data-app-more-entries") ++ valuesOf(history, "data-app-files-url"))
+        valuesOf(history, "data-app-confirm-url") shouldBe List(s"$sample/dialogs/restore", s"$sample/dialogs/purge-now") ++
+          List(s"$sample/dialogs/restore", s"$sample/dialogs/purge-now")
+        plain(history) should include("DriveAsleep (minutes: 20)")
+
+        val held = get(s"$sample/external-history/files?entryId=styleGuideEntryRemovedGone").text()
+        """<li class="(\w+)"""".r.findAllMatchIn(held).map(_.group(1)).toSet shouldBe
+          Set("back", "recoverable", "removed", "purged", "none")
+        held should include("""<p class="purge-all">""")
+        plain(held) should include("Its Recovery window ended on")
+        isOwn(valuesOf(held, "data-app-confirm-url"))
+
+        val remembered = get(s"$sample/external-history/files?entryId=styleGuideEntryOldDriveDeleted").text()
+        "<li ".r.findAllIn(remembered) should have size Const.ExternalHistory.FILES_PAGE.toLong
+        val List(next) = valuesOf(remembered, "data-app-more-files"): @unchecked
+        isOwn(List(next))
+        "<li ".r.findAllIn(get(next).text()) should have size Const.ExternalHistory.FILES_PAGE.toLong
+
+        val purge = get(
+          s"$sample/dialogs/purge-now?externalFolderId=styleGuideOldDrive" +
+            "&entryId=styleGuideEntryOldDriveDeleted&deleted=true&ofLibrary=true").text()
+        purge should include("""<form id="purgeNow"""")
+        purge should include(s"""hx-put="$sample/purge-now"""")
+        plain(purge) should include("Purge Old drive now, deleted on")
+
+        val restore = get(s"$sample/dialogs/restore?externalFolderId=styleGuideOldDrive&ofLibrary=true").text()
+        restore should include("""<form id="restoreExternalFolder"""")
+        restore should include(s"""hx-put="$sample/restore"""")
+        plain(restore) should include("It comes back paused, as it was")
+
+        for (answer <- List(history, held, remembered, purge, restore)) (answer should not).include("external-folders/r/")
+    }
+  }
+
+  test(
+    "The sample External folder history's Purge now and Restore answer as the real ones do, store nothing, and send no event") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in Admin's Library, which has no External folder history, the app with the style guide's routes registered, and
+     * the sample's Purge now and Restore confirmed.
+     *
+     * Assertions:
+     *
+     * Purge now of Old drive answers the history with one more entry, its own first, and the entry it was asked from open, which
+     * offers no Restore any more. The Restore of Old drive is refused, as another External folder has its path: the confirmation
+     * comes back with why under its Restore, which keeps the focus. That of Scans 2019 answers the history with its entry first
+     * and what came of it, which has the focus: the assets that came back, and the two whose contents other assets have, each
+     * with a link to the one that has it.
+     *
+     * Edge cases:
+     *
+     * Each answer is retargeted at the confirmation with no success detail, so the page sends no event, which would read the
+     * Library's folders into the page's specimen of them. The Library's history is still empty after them.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(DevApp) {
+      host =>
+        val sample = s"/htmx/style-guide/r/$repoId"
+        def put(path: String, fields: (String, String)*) = requests.put(
+          s"$host$sample/$path",
+          headers = Map("Content-Type" -> "application/json"),
+          data = ujson.write(ujson.Obj.from(fields.map((name, value) => name -> ujson.Str(value)))),
+          cookies = testContext.cookies,
+          check = false
+        )
+        def asRefused(answer: requests.Response): String = {
+          answer.statusCode shouldBe 200
+          answer.headers("hx-retarget") shouldBe Seq("this")
+          answer.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
+          answer.text()
+        }
+        val step = Const.ExternalHistory.ENTRIES_STEP.toString
+
+        val purged = asRefused(
+          put(
+            "purge-now",
+            "externalFolderId" -> "styleGuideOldDrive",
+            "entryId" -> "styleGuideEntryOldDriveDeleted",
+            "entries" -> step,
+            "shown" -> "styleGuide",
+            "deleted" -> "true",
+            "ofLibrary" -> "true"
+          ))
+        valuesOf(purged, "data-app-history-entry").take(2) shouldBe List("styleGuideEntryDone", "styleGuideEntryHeldNow")
+        valuesOf(purged, "data-app-history-entry") should have size (Const.ExternalHistory.ENTRIES_STEP + 1).toLong
+        plain(purged) should include("The deleted External folder was purged with them")
+        valuesOf(purged, "data-app-dialog-autofocus-selector") shouldBe List(
+          "#externalHistoryEntry-styleGuideEntryOldDriveDeleted")
+        valuesOf(purged, "data-app-confirm-url") should have size 2
+
+        val refused = asRefused(put("restore", "externalFolderId" -> "styleGuideOldDrive", "entries" -> step))
+        refused should include("""<form id="restoreExternalFolder"""")
+        valuesOf(refused, "data-app-dialog-autofocus-selector") shouldBe List("#restoreExternalFolderBtn")
+        plain(divIn(refused, """<div id="restoreExternalFolderRefused" class="error">""")) shouldBe
+          "This path is the External folder \"Archive\". Edit or delete the other one first, then restore this one."
+
+        val restored = asRefused(put("restore", "externalFolderId" -> "styleGuideScans", "entries" -> step))
+        valuesOf(restored, "data-app-history-entry").head shouldBe "styleGuideEntryDone"
+        valuesOf(restored, "data-app-dialog-autofocus-selector") shouldBe List("#externalRestored")
+        val outcome = divIn(restored, """<div id="externalRestored"""")
+        plain(outcome) should include("Scans 2019 is restored, with 118 assets.")
+        plain(outcome) should include("1998/Scan 0007.tif")
+        valuesOf(outcome, "href") shouldBe
+          List(s"/r/$repoId/asset/styleGuideHolder6", s"/r/$repoId/asset/styleGuideHolder7")
+
+        testApp.service.externalFolder.history(Const.ExternalHistory.ENTRIES_STEP).entries shouldBe Nil
     }
   }
 

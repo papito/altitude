@@ -174,6 +174,11 @@ object Const:
     // Purge now is reachable on any page
     val FILES_PAGE = 50
 
+    // The control that opens an entry's files, by which a dialog that comes back with the entry open puts the focus on it, and
+    // the entry itself, which has the focus in its place where it lists no files
+    def filesId(entryId: String): String = s"externalHistoryFiles-$entryId"
+    def entryElementId(entryId: String): String = s"externalHistoryEntry-$entryId"
+
   // A directory on the server that the app scans, whichever feature scans it (`service/scan`)
   object ScannedDirectory:
     // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their indexes take on PostgreSQL. A btree
@@ -412,17 +417,19 @@ object Const:
         "The files that are gone changed since they were shown, so nothing was done: look at them again, then decide"
       val EXTERNAL_FOLDER_UNAVAILABLE = "The External folder is unavailable, so nothing was done: %s"
       val EXTERNAL_FOLDER_SCANNING = "The External folder is being scanned: try again when the scan is over"
-      // Why Purge now purges nothing: none of the assets it names is a Recoverable asset any more; the External folder it names
-      // as deleted is not, as a Restore has brought it back, or was purged now already (which refuses its Restore too); what its
-      // confirmation counted is not what it would purge now
-      val RECOVERABLE_GONE = "The assets came back or were purged already, so nothing was purged"
-      val EXTERNAL_FOLDER_RESTORED = "The External folder was restored, so nothing was purged"
-      val EXTERNAL_FOLDER_PURGED = "The External folder was purged already"
-      val PURGE_NOW_CHANGED = "The assets changed since they were counted, so nothing was purged: look at them again, then purge"
+      // Why Purge now purges nothing: none of the assets it names is a Recoverable asset any more, as the entry it was asked from
+      // shows; the External folder it names as deleted is not, as a Restore has brought it back since that deletion, or was purged
+      // now already (which refuses its Restore too); what its confirmation counted is not what it would purge now
+      val RECOVERABLE_GONE =
+        "The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each"
+      val EXTERNAL_FOLDER_RESTORED = "The External folder was restored after this deletion, so nothing was purged"
+      val EXTERNAL_FOLDER_PURGED = "The External folder was purged already, so there is nothing left to purge or restore"
+      val PURGE_NOW_CHANGED =
+        "The assets changed since they were counted, so nothing was purged: look at them again, then purge them now"
       // Why a Restore of a deleted External folder restores nothing: it is in the Library, as a Restore brought it back already;
       // its Recovery window has ended, whether or not the daily job has purged its assets yet
-      val EXTERNAL_FOLDER_NOT_DELETED = "The External folder is in the Library, so there is nothing to restore"
-      val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it cannot be restored"
+      val EXTERNAL_FOLDER_NOT_DELETED = "The External folder was restored already, so there is nothing to restore"
+      val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it can no longer be restored"
       // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
@@ -456,10 +463,16 @@ object Const:
       val EXTERNAL_PATH_SAME = "This path is the External folder \"%s\"%s"
       val EXTERNAL_PATH_INSIDE = "This path is inside the External folder \"%s\" (%s)%s"
       val EXTERNAL_PATH_CONTAINS = "The External folder \"%s\" (%s) is inside this path%s"
-      // The same of one that was removed and that no list has any more, while its row is still there, in its Recovery window or
-      // as its assets are purged: its name
-      val EXTERNAL_PATH_BEING_REMOVED =
-        "This path overlaps the External folder \"%s\", which is still being removed: try again in a while"
+      // The same of one that was deleted and that no list has any more, while its row is still there: through its Recovery window,
+      // and then until its purge is done. Its name, path and Library as above, then what is left of it: within its window, the
+      // instant it ends, until which it can be restored, which the form shows as a day, and that Purge now frees the path sooner;
+      // once it was purged now or its window has ended, that it is being purged
+      val EXTERNAL_PATH_DELETED_SAME = "This path is the deleted External folder \"%s\"%s"
+      val EXTERNAL_PATH_DELETED_INSIDE = "This path is inside the deleted External folder \"%s\" (%s)%s"
+      val EXTERNAL_PATH_DELETED_CONTAINS = "The deleted External folder \"%s\" (%s) is inside this path%s"
+      val EXTERNAL_PATH_RESTORABLE =
+        ". It can be restored until %s: purge it now in the External folder history to use this path sooner"
+      val EXTERNAL_PATH_BEING_PURGED = ". It is being purged: try again in a while"
       // Keeping the folder structure with no folder chosen, in the Watch folder dialog and the upload sections
       val DESTINATION_REQUIRED = "Choose the folder to sort into"
       val WATCH_FOLDER_PAUSED = "The Watch folder is paused"
@@ -609,10 +622,13 @@ object Const:
     val ADD_WATCH_FOLDER_DIALOG_TITLE = "Add Watch folder"
     val EDIT_WATCH_FOLDER_DIALOG_TITLE = "Edit %s"
     val REMOVE_WATCH_FOLDER_DIALOG_TITLE = "Remove %s"
-    // An External folder's dialogs; a delete is titled by its name
+    // An External folder's dialogs; a delete and a Restore are titled by its name
     val ADD_EXTERNAL_FOLDER_DIALOG_TITLE = "Add External folder"
     val EDIT_EXTERNAL_FOLDER_DIALOG_TITLE = "Edit External folder"
     val EXTERNAL_FOLDER_DIALOG_TITLE = "External folder"
     val DELETE_EXTERNAL_FOLDER_DIALOG_TITLE = "Delete %s"
+    val RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE = "Restore %s"
+    // Every External folder's history, deleted ones included, which the control beside "Add External folder" opens
+    val EXTERNAL_HISTORY_DIALOG_TITLE = "External folder history"
     // The folder, album and Location tabs' warning for an account without Organize: "folders", "albums" or "Locations"
     val CANNOT_ORGANIZE = "You cannot create %s as you do not have the Permission to organize this Library"

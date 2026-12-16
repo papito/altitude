@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.Logger
@@ -42,6 +43,7 @@ import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalHistoryCause
+import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
@@ -51,6 +53,7 @@ import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
+import altitude.core.models.ToRestore
 import altitude.core.models.UnreadableOriginals
 import altitude.core.models.User
 import altitude.core.service.scan.Availability
@@ -87,13 +90,21 @@ object ExternalFolderService:
     reason = Const.ExternalFolder.PATH_OVERLAPS
   )
 
-  // The same of one that was deleted and whose row is still there: through its Recovery window, and until it is purged
-  private val OVERLAP_WORDS_OF_REMOVED = PathRules.OverlapWords(
-    same = Const.Msg.Err.EXTERNAL_PATH_BEING_REMOVED,
-    inside = Const.Msg.Err.EXTERNAL_PATH_BEING_REMOVED,
-    contains = Const.Msg.Err.EXTERNAL_PATH_BEING_REMOVED,
-    reason = Const.ExternalFolder.PATH_OVERLAPS
-  )
+  /**
+   * The same of one that was deleted and whose row is still there: through its Recovery window, and then until its purge is done.
+   * The words follow on with what is left of it: `until` when it can be restored, as an instant, which the form shows as a day in
+   * the viewer's zone (`includes/error_words`), and that Purge now frees the path sooner; or with none, as it was purged now or
+   * its window has ended, that it is being purged.
+   */
+  private def overlapWordsOfDeleted(until: Option[LocalDateTime]): PathRules.OverlapWords =
+    val E = Const.Msg.Err
+    val follows = until.fold(E.EXTERNAL_PATH_BEING_PURGED)(end => E.EXTERNAL_PATH_RESTORABLE.format(Util.instantOf(end)))
+    PathRules.OverlapWords(
+      same = E.EXTERNAL_PATH_DELETED_SAME + follows,
+      inside = E.EXTERNAL_PATH_DELETED_INSIDE + follows,
+      contains = E.EXTERNAL_PATH_DELETED_CONTAINS + follows,
+      reason = Const.ExternalFolder.PATH_OVERLAPS
+    )
 
   export ExternalMemory.PATH_CHANGED
   export ExternalMemory.REMOVED
@@ -372,7 +383,7 @@ class ExternalFolderService(val app: Altitude):
   /**
    * Restores a deleted External folder within its Recovery window, as an Admin asks, whom the route that calls it is to check,
    * and answers which of its assets came back and which stay Recoverable assets, as other assets have their contents now
-   * (`LibraryService.restoreExternalAssets`).
+   * (`LibraryService.restoreExternalAssets`), with where the files of those are.
    *
    * It brings back what was, and no more: the assets that its deletion took, whole, with their folders, and its top folder at the
    * top level under its name; its Removal hold, a pause of an Admin's and a path that is not proven yet, as they were. A pause
@@ -402,7 +413,8 @@ class ExternalFolderService(val app: Altitude):
     txManager.withTransaction {
       app.DAO.watchFolder.lockPaths()
       app.service.folder.lockTree()
-      val deleted = restorable(id, window)
+      val deleted = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw dao.notFound(id))
+      requireRestorable(deleted, window)
       val name = app.service.folder.getById(deleted.folderId).name
       requireFree(deleted, name)
       owners.lockEditor()
@@ -410,11 +422,10 @@ class ExternalFolderService(val app: Altitude):
 
       // As the lock finds it: an account write may have paused it for its owner, or passed it on, since it was read
       val locked = dao.lockRemoved(id).getOrElse(throw dao.notFound(id))
-      requireWindowOpen(locked, window)
-      val takesOver = !OwnerRules.mayOwn(app.DAO.user.getById(locked.accountId))
-      // While it is paused, a status reason is its owner's (`ExternalFolder`)
-      val endsPause = takesOver && locked.isPaused && locked.statusReason.isDefined
-      val isPaused = locked.isPaused && !endsPause
+      requireRestorable(locked, window)
+      val (takesOver, isPaused) = restoredAs(locked)
+      // While it is paused, a status reason is its owner's (`ExternalFolder`), so it goes with a pause that ends
+      val endsPause = locked.isPaused && !isPaused
       dao.setRestored(
         id,
         accountId = if takesOver then by else locked.accountId,
@@ -449,21 +460,48 @@ class ExternalFolderService(val app: Altitude):
           try scanAndLookAgain(id, LookAgain.values.toList): Unit
           catch case NonFatal(e) => logger.warn(s"No scan of External folder [$id] started as it was restored", e)
       }
-      restored
+      restored.copy(relPaths = places)
     }
 
-  // The deleted External folder that a Restore may bring back now, or the refusal
-  private def restorable(id: String, window: RecoveryWindow): ExternalFolder =
-    val deleted = dao.findRemoved(id).getOrElse {
-      throw if dao.find(id).isDefined then IllegalOperationException(E.EXTERNAL_FOLDER_NOT_DELETED) else dao.notFound(id)
+  /**
+   * What a Restore of the External folder would bring back, as its confirmation shows it before an Admin confirms, in one read:
+   * how many of its assets come back, as [[restore]] takes them, until when it can be restored, whether it comes back paused, and
+   * why a Restore would be refused now, where it would be by its window, a Purge now or a Restore that has come before. Whether
+   * another holds its path or its name the Restore alone asks, as it asks it of the directories under their turn. Of an External
+   * folder that the Library has, deleted or not, and a `NotFoundException` of any other. An Admin's, as [[restore]] is.
+   */
+  def toRestore(id: String): ToRestore =
+    val window = RecoveryWindow.of(app.settings.current)
+    txManager.asReadOnly {
+      val stored = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw dao.notFound(id))
+      ToRestore(
+        stored,
+        name = app.service.folder.getById(stored.folderId).name,
+        assets = fileDao.recoverableRemembered(id).size,
+        until = stored.removedAt.map(window.endOf),
+        isPaused = restoredAs(stored)._2,
+        refusal = refusalOf(stored, window)
+      )
     }
-    if deleted.isPurged then throw IllegalOperationException(E.EXTERNAL_FOLDER_PURGED)
-    requireWindowOpen(deleted, window)
-    deleted
 
-  private def requireWindowOpen(deleted: ExternalFolder, window: RecoveryWindow): Unit =
-    if !deleted.removedAt.map(window.endOf).exists(_.isAfter(Util.utcNow.toLocalDateTime)) then
-      throw IllegalOperationException(E.RECOVERY_WINDOW_ENDED)
+  // Why a Restore of the External folder as it is stored is refused, none where it is deleted, not purged now, and within its
+  // window. Whether its path and its name are free is asked apart ([[requireFree]])
+  private def refusalOf(stored: ExternalFolder, window: RecoveryWindow): Option[String] =
+    if !stored.isRemoved then Some(E.EXTERNAL_FOLDER_NOT_DELETED)
+    else if stored.isPurged then Some(E.EXTERNAL_FOLDER_PURGED)
+    else if !stored.removedAt.map(window.endOf).exists(_.isAfter(Util.utcNow.toLocalDateTime)) then Some(E.RECOVERY_WINDOW_ENDED)
+    else None
+
+  private def requireRestorable(stored: ExternalFolder, window: RecoveryWindow): Unit =
+    refusalOf(stored, window).foreach(why => throw IllegalOperationException(why))
+
+  // Whether the Admin who restores the deleted External folder takes it over, as its owner can own it no longer, and whether it
+  // comes back paused: a pause for that owner ends with it, as a resume would end it, and any other pause stays
+  private def restoredAs(deleted: ExternalFolder): (Boolean, Boolean) =
+    val takesOver = !OwnerRules.mayOwn(app.DAO.user.getById(deleted.accountId))
+    // While it is paused, a status reason is its owner's (`ExternalFolder`)
+    val endsPause = takesOver && deleted.isPaused && deleted.statusReason.isDefined
+    (takesOver, deleted.isPaused && !endsPause)
 
   /**
    * Purges at once what the target keeps recoverable, as an Admin confirmed who was shown it ([[toPurgeNow]], whose `bound` is
@@ -503,6 +541,13 @@ class ExternalFolderService(val app: Altitude):
    */
   def entryFiles(entryId: String, after: Option[ExternalHistoryFiles.After] = None): ExternalHistoryFiles =
     externalHistory.files(entryId, after, purges.heldOpen)
+
+  /**
+   * The entry of the External folder's history in the context Library, whatever became of the External folder since: a
+   * `NotFoundException` where the Library has no such entry, or not of that External folder. An Admin's, as [[history]] is.
+   */
+  def entryOf(externalFolderId: String, entryId: String): ExternalHistoryEntry =
+    externalHistory.entryOf(externalFolderId, entryId)
 
   /**
    * Deletes each External folder of the context repository that was removed and is done with: its Recovery window has ended or an
@@ -563,6 +608,16 @@ class ExternalFolderService(val app: Altitude):
     }
 
   /**
+   * The External folder, or one that was deleted while its row is there: until its Recovery window has ended, or an Admin purged
+   * it now, and its purge is done ([[finishRemovals]]). A `NotFoundException` where the context Library has neither, as what its
+   * history alone names any more.
+   */
+  def getIncludingDeleted(id: String): ExternalFolder =
+    txManager.asReadOnly {
+      dao.find(id).orElse(dao.findRemoved(id)).getOrElse(throw dao.notFound(id))
+    }
+
+  /**
    * The External folder with what its dialog shows of it, for an Admin alone: its path and its reasons are told nobody else. It
    * reads no directory, as to list one on a network mount may take minutes, so it is as old as the last scan.
    */
@@ -577,6 +632,7 @@ class ExternalFolderService(val app: Altitude):
         files = fileDao.countsOf(id),
         unreadable = dao.closedDirectories(id).map(_.relPath).sorted,
         hold = holdInDetail(id),
+        window = RecoveryWindow.of(app.settings.current),
         watchProblem = watchers.problemOf(id)
       )
     }
@@ -666,8 +722,11 @@ class ExternalFolderService(val app: Altitude):
   def directories(): List[PathRules.InUse] = inUse(_ => true)
 
   private def inUse(isAmong: Placed => Boolean): List[PathRules.InUse] =
+    val (window, now) = (RecoveryWindow.of(app.settings.current), Util.utcNow.toLocalDateTime)
     everywhere().filter(isAmong).map {
-      placed => PathRules.InUse.of(placed, if placed.isRemoved then OVERLAP_WORDS_OF_REMOVED else OVERLAP_WORDS)
+      placed =>
+        val words = if placed.isRemoved then overlapWordsOfDeleted(placed.restorableUntil(window, now)) else OVERLAP_WORDS
+        PathRules.InUse.of(placed, words)
     }
 
   /** What an External folder, of any Library, remembers of the files of its directory */

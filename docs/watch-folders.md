@@ -47,8 +47,9 @@ In any scan:
 - **Decide a write by the row as you locked it, or in its own `WHERE`**, never by what the scan read before its walk,
   which may be hours old (**Status and owner**).
 - **Name no other directory in a status reason.** A Watch folder's card shows it to every holder of Import, and the
-  other directory may be of a Library they cannot open. Only the error of the form's path field, which an Admin alone
-  sees, names the directory and its Library (`PathRules.OverlapWords`).
+  other directory may be of a Library they cannot open. Only what an Admin alone sees names the directory and its
+  Library: the error of the form's path field (`PathRules.OverlapWords`), and on an Admin's card the deleted External
+  folder that holds up its deletions, which no Library shows any more.
 - **Build on `service/scan/` for any directory that the app scans, and copy none of it** (**Shared by every scanned
   directory**).
 
@@ -113,10 +114,11 @@ A share may show a symbolic link as the file it leads to, and to delete that del
 **The price is accepted.** One External folder whose drive is away for a month stops every deletion on the server for a
 month. One with a directory that was emptied or rewritten whole, or whose path was edited, does so until its scans have
 caught up, or an Admin has decided on the Removal hold. The files wait as `imported`, each scan has them looked at again,
-and the Watch folder's card says so (`keptFor` names the External folders they wait for). Never end the wait by a
-timeout, nor by leaving an External folder out: an Admin who does not want to wait deletes that External folder and
-purges it now. Deleted alone, it holds the deletions up, and keeps its path from a Watch folder, through its Recovery
-window, as a Restore would bring its assets back; purged now, until the purge has taken its assets and its rows are gone.
+and the Watch folder's card says so, naming to an Admin a deleted External folder among those they wait for, and
+until when it may hold them up (`keptFor`, `WatchFolderCard.heldUpBy`). Never end the wait by a timeout, nor by leaving
+an External folder out: an Admin who does not want to wait deletes that External folder and purges it now. Deleted
+alone, it holds the deletions up, and keeps its path from a Watch folder, through its Recovery window, as a Restore
+would bring its assets back; purged now, until the purge has taken its assets and its rows are gone.
 
 `WatchFolderDeletionTests` has a directory of hard links, or of copies with the same names, sizes and times, stand for a
 second mount, as the server sees no more in common there.

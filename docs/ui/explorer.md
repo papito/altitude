@@ -137,17 +137,19 @@ Once the folders tab has been on show the reads go on under another tab, for the
 not follow them: new assets come with the next search, and only results with nothing in them are searched again.
 
 **What follows an action** is one event, `EXTERNAL_FOLDERS_CHANGED_EVENT` (`js/listeners/external-folders.js`). A new
-action announces it with `message`, with `assetsLeft` where assets left the Library, and with `kept` where the message
-is a warning. The listener reads the tree at once, and where assets left it runs the search again. A folder that went
+action announces it with `message`, with `assetsLeft` where assets left the Library, with `assetsCame` where a Restore
+brought assets back, and with `kept` where the message is a warning. The listener reads the tree at once, and where
+assets left or came back it runs the search again, letting go of the Selection only where they left. A folder that went
 too is first taken out of the search, which would fail with it.
 
 An Admin decides by the dialogs what leaves the Library for good, so they say only what is known:
 
 - Where the code cannot tell why a scan asks (`HoldReason.Unknown`), the dialog gives no reason. Of files that are gone
-  off a hold it says only that the next scans decide: some may be no asset's, and many at once go on hold.
+  off a hold it says only that the next scans decide, and for how long an asset they remove can come back: some may be
+  no asset's, and many at once go on hold.
 - A confirmation that removes assets says what people made of them, or that there is nothing of the kind
-  (`includes/asset_work`). One that keeps the assets says what of that stays and what is lost. The words are in
-  `MESSAGES.md` too, and change there with them.
+  (`includes/asset_work`), and until when they can come back with it, if anything can bring them back. One that keeps
+  the assets says what of that stays and what is lost. The words are in `MESSAGES.md` too, and change there with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
 ## Albums tab

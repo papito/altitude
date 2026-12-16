@@ -1,6 +1,6 @@
 /**
  * What the page does once an External folder was changed (`js/listeners/external-folders.js`): it says what was done, reads the tree
- * again, and where assets left the Library searches again, without a folder that went with them. And how the tree's reads keep
+ * again, and where assets left the Library or came back to it searches again, without a folder that went with them. And how the tree's reads keep
  * following it (`js/common/folder-tree.js`), also where one fails. The listener is the page's, on a
  * stand-in for its body; the stores are Alpine's own, and htmx notes what it is asked. Run by `make test-js`.
  */
@@ -174,6 +174,20 @@ test("Where assets left, the search on show runs again in the folder it is of, w
         [["archive", "2019-01-01"]],
     )
     assert.deepEqual(done, ["counts"])
+})
+
+test("Where assets came back, the search on show runs again with every count, and the Selection stays", async () => {
+    await view("trips", external("archive"), own)
+    const selection = Alpine.store(Const.state.selectedAssets)
+    selection.select("picked")
+    await change({ message: "Archive restored", assetsCame: true })
+    assert.deepEqual(
+        searches.map((params) => params.get("folderId")),
+        ["trips"],
+    )
+    assert.deepEqual(done, ["counts"])
+    assert.deepEqual(selection.toArray(), ["picked"])
+    selection.reset()
 })
 
 test("A viewed folder that went with the change is dropped from the search, which goes on with its other filters", async () => {

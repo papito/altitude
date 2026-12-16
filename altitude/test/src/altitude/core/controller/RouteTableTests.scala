@@ -243,6 +243,13 @@ import altitude.core.util.Sha256
   private def externalFolderBody(fx: Fixtures): Option[ujson.Value] =
     json(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 
+  // An entry of an External folder's history, and the file a page of its files starts after, which no fixture has: an Admin's
+  // route refuses the probes' User before it reads them, so an ID that does not exist serves
+  private val ENTRY = Api.Field.ExternalFolder.ENTRY_ID
+  private val AFTER_PATH = Api.Field.ExternalFolder.AFTER_PATH
+  private val AFTER = Api.Field.ExternalFolder.AFTER_ID
+  private def randomId: String = UUID.randomUUID.toString
+
   // The filters that name a row, and the search a Batch op's probe starts from, by the names a request gives them
   private val FOLDER = Api.Field.Search.FOLDER_ID
   private val ALBUM = Api.Field.Search.ALBUM_ID
@@ -396,6 +403,24 @@ import altitude.core.util.Sha256
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/delete")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
     probed(DELETE, "/htmx/external-folders/r/:repoId/external-folder")(
       fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/history")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/history/files")(
+      _ => List(adminOnly(query = Map(ENTRY -> randomId, AFTER_PATH -> "a.png", AFTER -> randomId)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/purge-now")(
+      fx => List(adminOnly(query = externalFolderOf(fx) ++ Map(ENTRY -> randomId, Api.Field.ASSET_ID -> fx.asset)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/purge-now")(
+      fx =>
+        List(
+          adminOnly(body = json(
+            Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder,
+            ENTRY -> randomId,
+            Api.Field.ASSET_ID -> fx.asset,
+            Api.Field.ExternalFolder.SHOWN -> "what was shown"
+          )))).forAdmins,
+    none(GET, "/htmx/external-folders/r/:repoId/dialogs/history").forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/restore")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
     probed(GET, "/content/r/:repoId/:dataType/:itemId") {
       fx =>
         List(

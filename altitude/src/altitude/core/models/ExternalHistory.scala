@@ -105,7 +105,50 @@ object ExternalHistoryKind:
  * one code to the next and are only ever shown: none for a code that has none. A change of several reasons, as a Removal hold may
  * have, is the first, with the others under [[ExternalHistoryReason.ALSO]] ([[ExternalHistoryReason.ofAll]]).
  */
-case class ExternalHistoryReason(code: String, params: ujson.Obj = ujson.Obj())
+case class ExternalHistoryReason(code: String, params: ujson.Obj = ujson.Obj()):
+  /**
+   * This reason and the others of the same change, in their order, each with its own parameters alone: a reason read as it was
+   * stored, of a change of one reason or of several ([[ExternalHistoryReason.ofAll]]). One of the others that is not as `ofAll`
+   * writes it is left out, as it says nothing that can be read.
+   */
+  def all: List[ExternalHistoryReason] =
+    val others = param(ExternalHistoryReason.ALSO).flatMap(_.arrOpt).toList.flatten.flatMap {
+      other =>
+        for
+          fields <- other.objOpt
+          code <- fields.get("code").flatMap(_.strOpt)
+        yield ExternalHistoryReason(code, fields.get("params").flatMap(_.objOpt).fold(ujson.Obj())(ujson.Obj(_)))
+    }
+    copy(params = ujson.Obj.from(params.value.filterNot(_._1 == ExternalHistoryReason.ALSO))) :: others
+
+  // Each reads a parameter as `ExternalHistoryReason.of` writes a field of its kind, by its name in snake case; none where it is
+  // missing, null or of another kind, as where the case it was written by has changed since
+
+  /** A text */
+  def text(name: String): Option[String] = param(name).flatMap(_.strOpt)
+
+  /** A number */
+  def number(name: String): Option[Long] = param(name).flatMap(_.numOpt).filter(_.isWhole).map(_.toLong)
+
+  /** A flag */
+  def flag(name: String): Option[Boolean] = param(name).flatMap(_.boolOpt)
+
+  /** A time, in UTC */
+  def time(name: String): Option[LocalDateTime] = text(name).flatMap(at => scala.util.Try(LocalDateTime.parse(at)).toOption)
+
+  /** A list of texts, none where any of it is no text */
+  def texts(name: String): Option[List[String]] =
+    param(name).flatMap(_.arrOpt).flatMap {
+      values =>
+        val read = values.toList.flatMap(_.strOpt)
+        Option.when(read.size == values.size)(read)
+    }
+
+  /** An account as it was */
+  def account(name: String): Option[AccountSnapshot] =
+    param(name).flatMap(value => scala.util.Try(JsonCodec.read[AccountSnapshot](value)).toOption)
+
+  private def param(name: String): Option[ujson.Value] = params.value.get(name).filterNot(_.isNull)
 
 object ExternalHistoryReason:
   /**
@@ -244,13 +287,20 @@ case class ExternalDeletion(until: LocalDateTime, isPurged: Boolean):
  * An entry as the External folder history shows it: with how many files it lists ([[ExternalHistoryCounts]]), and for the entry
  * of a deletion that stands, the deleted External folder as an Admin may restore it or purge it now (`deletion`)
  */
-case class ExternalHistoryShown(entry: ExternalHistoryEntry, files: ExternalHistoryCounts, deletion: Option[ExternalDeletion])
+case class ExternalHistoryShown(entry: ExternalHistoryEntry, files: ExternalHistoryCounts, deletion: Option[ExternalDeletion]):
+  /**
+   * Whether it has files to show at `now`: those it lists, or for the entry of a deletion that stands with its window running,
+   * those that the deleted External folder remembers ([[ExternalHistoryFiles]])
+   */
+  def listsFiles(now: LocalDateTime): Boolean = files.total > 0 || deletion.exists(_.isOpen(now))
 
 /**
  * The newest entries of the External folder history, of one External folder or of a whole Library, deleted External folders
  * included, newest first, as many as were asked for; `hasEarlier` is whether earlier ones follow
  */
-case class ExternalHistoryPage(entries: List[ExternalHistoryShown], hasEarlier: Boolean)
+case class ExternalHistoryPage(entries: List[ExternalHistoryShown], hasEarlier: Boolean):
+  /** Whether the entry of this ID is among those shown */
+  def shows(entryId: String): Boolean = entries.exists(_.entry.id.contains(entryId))
 
 /**
  * What became of the file of an entry of the External folder history since that entry, as it is read: from its asset as it is

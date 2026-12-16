@@ -308,8 +308,22 @@ object Api:
       val SHOWN = "shown"
       // In the success detail of a write: assets have left the Library, so the page reads its results and every count again
       val ASSETS_LEFT = "assetsLeft"
+      // There too: assets have come back to the Library, as a Restore brings them, so the page reads them again as well
+      val ASSETS_CAME = "assetsCame"
       // There too: how many files an Admin's removal left on hold
       val KEPT = "kept"
+      // An entry of its history (`ExternalHistoryEntry`), and how many of its entries the history shows
+      val ENTRY_ID = "entryId"
+      val ENTRIES = "entries"
+      // "true" where the history that asks is the whole Library's, in a dialog of its own, rather than an External folder's in its
+      // dialog: what is asked from it comes back to it
+      val OF_LIBRARY = "ofLibrary"
+      // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
+      // (`PurgeNowTarget.Deleted`)
+      val DELETED = "deleted"
+      // Where a page of an entry's files begins: after the file of this path and ID (`ExternalHistoryFiles.After`)
+      val AFTER_PATH = "afterPath"
+      val AFTER_ID = "afterId"
 
     // A message of the import status feed, as `hx-ws` reads it: markup, its target and swap, and the Import it is about; or,
     // alone, that the socket is connected

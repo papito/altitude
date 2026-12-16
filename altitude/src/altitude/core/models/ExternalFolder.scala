@@ -267,9 +267,10 @@ enum HoldReason:
 case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int, goneWork: AssetWork, changedWork: AssetWork)
 
 /**
- * What people have made of some assets in the Library, and no file brings back. `assets` is how many assets they are. Of them
- * `inAlbums` are in an album, `atLocations` at a Location, and `edited` have an Edit. `people` is how many named people have a
- * Face on one of them. Metadata values are not counted: no page takes any yet.
+ * What people have made of some assets in the Library, which goes with them as they leave it and comes back only with them, as
+ * nothing else brings it back. `assets` is how many assets they are. Of them `inAlbums` are in an album, `atLocations` at a
+ * Location, and `edited` have an Edit. `people` is how many named people have a Face on one of them. Metadata values are not
+ * counted: no page takes any yet.
  */
 case class AssetWork(assets: Int, inAlbums: Int, atLocations: Int, edited: Int, people: Int):
   def isNone: Boolean = inAlbums + atLocations + edited + people == 0
@@ -314,7 +315,8 @@ enum WatchProblem:
 /**
  * An External folder as the dialog of it shows it to an Admin. `unreadable` are the directories below its own that the last scan
  * could not look into whole, by their paths there. `hold` is there while it is on a Removal hold, and `watchProblem` while its
- * directory was to be watched and is not, or not all of it.
+ * directory was to be watched and is not, or not all of it. `window` is the Recovery window as the Settings have it, for which an
+ * asset that is removed now can come back.
  */
 case class ExternalFolderOverview(
     externalFolder: ExternalFolder,
@@ -324,6 +326,7 @@ case class ExternalFolderOverview(
     files: ExternalFileCounts,
     unreadable: List[String],
     hold: Option[HoldInDetail],
+    window: RecoveryWindow,
     watchProblem: Option[WatchProblem] = None)
 
 /**
@@ -335,10 +338,26 @@ case class RemovedGone(removed: Int, kept: Int, firstKept: List[KeptFile])
 /**
  * What came of an Admin's Restore of a deleted External folder (`ExternalFolderService.restore`): the IDs of the assets that came
  * back with it (`restored`), and of those that stay Recoverable assets as another asset of the Library has their contents now,
- * each with the ID of that one (`contentTaken`). Each of those comes back once its content is free and a scan reads its file
- * again.
+ * each with the ID of that one (`contentTaken`) and with the path of its file under the directory (`relPaths`). Each of those
+ * comes back once its content is free and a scan reads its file again.
  */
-case class ExternalRestore(restored: Set[String], contentTaken: Map[String, String])
+case class ExternalRestore(restored: Set[String], contentTaken: Map[String, String], relPaths: Map[String, String] = Map.empty)
+
+/**
+ * What a Restore of an External folder would bring back, as its confirmation shows it before an Admin confirms
+ * (`ExternalFolderService.toRestore`): the External folder as it is stored, its top folder's `name`, how many `assets` come back
+ * with it (its Recoverable assets whose files it remembers), `until` when it can be restored (the end of its Recovery window,
+ * none for one that is not deleted), and whether it comes back paused (`isPaused`), as no scan follows then. `refusal` is why a
+ * Restore would be refused now, where it would be by what is read here: whether another holds its path or its name only the
+ * Restore asks.
+ */
+case class ToRestore(
+    externalFolder: ExternalFolder,
+    name: String,
+    assets: Int,
+    until: Option[LocalDateTime],
+    isPaused: Boolean,
+    refusal: Option[String])
 
 case class KeptFile(relPath: String, reason: String)
 
