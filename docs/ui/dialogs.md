@@ -309,6 +309,10 @@ timers and how a repeat is counted.
 
 - The stacks are in the top layer, above the modal hosts. What enters that layer after a stack covers it, and
   `raiseSnackbarStacks()` puts the stacks on top again, as on entering fullscreen.
+- Successes and warnings keep to the left of the general modal's box while it is open, by its anchor name, so that the
+  message of an action in a dialog that stays open, as the History dialog does after a Restore or a Purge now, hides
+  none of it. A window that leaves less room than `--snackbar-min-width` has them over the box's edge. Errors keep
+  their place at the top center.
 - A click on a message is an outside click to the popover dialog, so it closes one that is open.
 - Screen readers hear messages through hidden live regions (`data-app-snackbar-announcer`), never through the stacks.
   `x-trap.inert` hides all that is outside the active modal host, so each trapped host holds a pair of its own, a

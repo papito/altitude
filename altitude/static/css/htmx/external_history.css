@@ -62,16 +62,25 @@
 }
 
 /* The entries, the notice and what came of a Restore over them, and "Show more", which scroll. Where the window is low they
-   keep as much as they have up to their least height, and the body scrolls instead. A focus ring at their edge is drawn in
-   their padding, which their negative margin takes out of the body's, so the scrolling does not cut it */
+   keep their least height, and the body scrolls instead: as a scroll container they would otherwise give all of it up. It is
+   a plain length, which a single short entry fills with room under it: a least height of as much as they have, up to it, is
+   a calc-size(), which Firefox does not have and WebKit takes but leaves out of a grid row's least size. A focus ring at their
+   edge is drawn in their padding, which their negative margin takes out of the body's, so the scrolling does not cut it */
 #externalHistoryDialog .middle {
   display: grid;
   align-content: start;
   row-gap: var(--space-6);
-  min-height: calc-size(max-content, min(size, var(--external-history-min-height)));
+  min-height: var(--external-history-min-height);
   margin: calc(-1 * var(--space-2));
   padding: var(--space-2);
   overflow: auto;
+}
+
+/* "No entries match" has nothing to scroll: it keeps its one line, with no room under it, and the body scrolls where the
+   window is lower */
+#externalHistoryDialog .middle:has(> #externalHistory > .empty) {
+  min-height: auto;
+  overflow: visible;
 }
 
 /* It is a stop of Tab, so the keys scroll it: its ring is drawn inside it, as it clips what it holds */
@@ -97,12 +106,10 @@
   border-top: var(--border-hairline) var(--popover-border-color);
 }
 
-/* In "All", the External folder that an entry is of, as it was then: its name, then its path */
+/* In "All", the External folder that an entry is of, as it was then: its name, and its path on the line under it, whether
+   short or long, so every entry reads alike */
 #externalHistory .folder {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-3);
+  display: grid;
 }
 
 #externalHistory .folder .name {

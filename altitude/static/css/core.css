@@ -125,6 +125,9 @@
     --nav-browse-min-width: min(18.5rem, 18vw);
 
     --snackbar-width: 31.25rem;
+    /* The least the successes and warnings narrow to beside the general modal's box, which they lie over where the window
+       leaves less */
+    --snackbar-min-width: 16rem;
     /* A snackbar message's entry and dismiss fade; the script reads it, in ms, to remove the message after the fade */
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 4rem;
@@ -1541,10 +1544,14 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: auto;
 }
 
-/* Successes and warnings: bottom left, over the footer, growing upward */
+/* Successes and warnings: bottom left, over the footer, growing upward. While the general modal is open they keep to the room
+   on the left of its box, which is centered, so that a message after an action in a dialog that stays open, as the History
+   dialog does, hides none of it; down to --snackbar-min-width, at which they lie over its edge. Its box is an anchor only
+   while it is displayed: with no anchor, as in a browser without anchor-size(), the max-width is none */
 #snackbarNotices {
     left: var(--viewport-gap);
     bottom: var(--viewport-gap);
+    max-width: max(var(--snackbar-min-width), (100% - anchor-size(--general-modal-box width)) / 2 - 2 * var(--viewport-gap));
 }
 
 /* The message takes the rest of the row and wraps, a long unbroken path included */
@@ -1863,8 +1870,10 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     box-shadow: var(--drop-shadow);
 }
 
-/* The general modal's box wears the popover dialog's frosted surface */
+/* The general modal's box wears the popover dialog's frosted surface. The successes and warnings of the snackbar keep beside it,
+   by its anchor name */
 #modalContainer .modal-box {
+    anchor-name: --general-modal-box;
     background: var(--popover-background-color);
     backdrop-filter: var(--popover-backdrop-filter);
     border: var(--border-hairline) var(--popover-border-color);
