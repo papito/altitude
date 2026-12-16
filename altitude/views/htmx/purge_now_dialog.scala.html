@@ -13,7 +13,8 @@
    cannot be restored after it and holds up no Watch folder's deletions once its purge is done, and what people made of them,
    which goes with them (`includes/asset_work`). It opens in the place of the History dialog that asked, and its answer brings
    that dialog back as it showed the history (`state`), read anew from the newest entry down to the one asked from, which is
-   open. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog.
+   open. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog, or of the root folder where
+   none did.
 
    The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
    more that is a Recoverable asset, refuses the whole. It sends `state` too, a field for each of its parameters. It names no field
@@ -33,7 +34,7 @@
       x-data
       data-app-fragment="modal"
       data-app-modal-title="Purge now"
-      data-app-dialog-return-focus="#folderMenuCtrl-@state.folder.folderId"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
       data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"

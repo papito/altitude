@@ -206,10 +206,11 @@ file may be there unseen, as on a drive that is away; a deleted External folder'
 directory emptied on purpose looks like a drive that is away: it stays unavailable until an Admin purges the photos
 that left it (**Purge now**, below).
 
-To restore a deleted External folder, press **History**, beside **Add External folder**, as an Admin, then **Restore**
-on the entry of its deletion. It comes back with its photos as they were, and unless it was paused a scan catches up
-with its directory. Restore is refused while another External folder overlaps its path, or another folder has its
-name: edit or delete that one first. Adding the directory again instead makes new photos, without albums or edits.
+To restore a deleted External folder, choose **External folder history** in the **⋯** menu of the top folder, as an
+Admin, then **Restore** on the entry of its deletion. It comes back with its photos as they were, and unless it was
+paused a scan catches up with its directory. Restore is refused while another External folder overlaps its path, or
+another folder has its name: edit or delete that one first. Adding the directory again instead makes new photos,
+without albums or edits.
 **Purge now**, on an entry there or in the folder's dialog, purges at once what could still come back, and a deleted
 External folder can then no longer be restored. The history tells what left the Library and why, with the names of the
 files and who acted, and keeps each entry for **External folder history (days)**: 90 by default, never shorter than

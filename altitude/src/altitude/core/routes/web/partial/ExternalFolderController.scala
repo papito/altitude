@@ -91,31 +91,44 @@ object ExternalFolderController:
   /**
    * What the History dialog shows, which a read of its next page, each confirmation that it opens and each one's answer carry, so
    * that the dialog comes back as it was: the External folder that opened it (`folder`), whatever its scope, and what of the
-   * history it keeps (`filter`), of that External folder alone or of the whole Library.
+   * history it keeps (`filter`), of that External folder alone or of the whole Library. The root folder's ⋯ menu opens it with no
+   * External folder, as the Library may have none left: it keeps the whole Library's history then, and has no other side.
    */
-  case class HistoryState(folder: HistoryFolder, filter: ExternalHistoryFilter):
+  case class HistoryState(folder: Option[HistoryFolder], filter: ExternalHistoryFilter):
     require(
-      filter.externalFolderId.forall(_ == folder.externalFolderId),
-      "The History dialog shows its External folder's history or the whole Library's")
+      filter.externalFolderId.forall(id => folder.exists(_.externalFolderId == id)),
+      "The History dialog shows its External folder's history or the whole Library's"
+    )
 
     /** Whether it shows the whole Library's history, rather than its External folder's alone */
     def isAll: Boolean = filter.externalFolderId.isEmpty
 
     /**
+     * The folder whose ⋯ trigger the dialog and its confirmations give the focus back to: its External folder's top folder, or
+     * the root folder, whose menu opened it where it has none
+     */
+    def menuFolderId: String = folder.fold(RequestContext.getRepository.rootFolderId)(_.folderId)
+
+    /**
      * Its request parameters, as a read and a confirmation send them and a confirmation's form has them as fields: the External
-     * folder by its ID, `all` where it is the whole Library's, each kind it keeps by its `dbValue` in the order of the enum
-     * (every kind too, as a read names one or more), and the days of its range that are set, as 2024-06-01
+     * folder by its ID where it has one, `all` where it is the whole Library's, each kind it keeps by its `dbValue` in the order
+     * of the enum (every kind too, as a read names one or more), and the days of its range that are set, as 2024-06-01
      */
     def params: List[(String, String)] =
       val F = Api.Field.ExternalFolder
       val kinds = ExternalHistoryKind.values.toList.filter(filter.kinds.contains).map(F.KIND -> _.dbValue)
       val days =
         filter.days.toList.flatMap(range => range.from.map(F.FROM -> _.toString).toList ++ range.to.map(F.TO -> _.toString))
-      (F.HISTORY_FOLDER_ID -> folder.externalFolderId) :: (if isAll then List(F.ALL -> "true") else Nil) ++ kinds ++ days
+      folder.map(F.HISTORY_FOLDER_ID -> _.externalFolderId).toList ++ (if isAll then List(F.ALL -> "true") else Nil) ++
+        kinds ++ days
 
   object HistoryState:
-    /** As an External folder opens its History dialog: on its side, of every kind on any day */
-    def of(folder: HistoryFolder): HistoryState = HistoryState(folder, ExternalHistoryFilter.all(Some(folder.externalFolderId)))
+    /**
+     * As an External folder opens its History dialog, on its side, or as the root folder's ⋯ menu opens it with none, on the
+     * whole Library's: of every kind on any day
+     */
+    def of(folder: Option[HistoryFolder]): HistoryState =
+      HistoryState(folder, ExternalHistoryFilter.all(folder.map(_.externalFolderId)))
 
   /** What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, paused or not */
   case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
@@ -322,10 +335,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     answering {
       val stored = externalFolders.getById(uuid(externalFolderId))
       val window = RecoveryWindow.of(App.altitude.settings.current)
-      // No other live External folder is left to open the History of, where it would be restored or purged now from
-      val isLast = externalFolders.all().forall(_.persistedId == stored.persistedId)
       val work = externalFolders.workOf(stored.persistedId)
-      htmlResponse(htmx.html.delete_external_folder_dialog(stored, nameOf(stored), work, window, isLast))
+      htmlResponse(htmx.html.delete_external_folder_dialog(stored, nameOf(stored), work, window))
     }
 
   @requireLogin()
@@ -364,16 +375,17 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The History dialog of the External folder whose ⋯ menu or dialog opened it (`externalFolderId`), on its side: its history of
-   * every kind on any day, newest first. Of an External folder that the Library has, or had and deleted while its row is there,
-   * as every route of the history answers; any other is a 404, and an ID that is no UUID a 400.
+   * The History dialog of the External folder whose ⋯ menu or dialog opened it (`externalFolderId`), on its side, or with none,
+   * as the root folder's ⋯ menu opens it, of the whole Library: of every kind on any day, newest first. Of an External folder
+   * that the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404,
+   * and an ID that is no UUID a 400.
    */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.historyDialog.path)
-  def showHistoryDialog(repoId: String, externalFolderId: String)(using request: Request): Response[String] =
+  def showHistoryDialog(repoId: String, externalFolderId: String = "")(using request: Request): Response[String] =
     answering {
-      htmlResponse(historyDialog(HistoryState.of(historyFolderOf(externalFolders.getIncludingDeleted(uuid(externalFolderId))))))
+      htmlResponse(historyDialog(HistoryState.of(historyFolderOf(externalFolderId))))
     }
 
   /**
@@ -535,8 +547,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
    * What the History dialog shows, as a read and a confirmation send it ([[HistoryState.params]]): the External folder that
    * opened it (`historyFolderId`), its history alone or with `all` "true" the whole Library's, the kinds named, each `kind` an
    * `ExternalHistoryKind.dbValue`, one or more, and the days from `from` to `to`, by the server's time zone, either left open or
-   * empty. An ID that is no UUID, an unknown kind, no kind, a bad day or a reversed range is a 400. Of an External folder that
-   * the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404.
+   * empty. With no External folder, as the root folder's ⋯ menu opens the dialog, it is the whole Library's history, whatever
+   * `all` says. An ID that is no UUID, an unknown kind, no kind, a bad day or a reversed range is a 400. Of an External folder
+   * that the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404.
    */
   private def historyStateOf(
       historyFolderId: String,
@@ -544,9 +557,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       kinds: Seq[String],
       from: Option[String],
       to: Option[String]): HistoryState =
-    val folder = historyFolderOf(externalFolders.getIncludingDeleted(uuid(historyFolderId)))
+    val folder = historyFolderOf(historyFolderId)
     val days = DateRange.parse(F.FROM, from.filter(_.nonEmpty), F.TO, to.filter(_.nonEmpty))
-    val of = Option.when(all != "true")(folder.externalFolderId)
+    val of = folder.filter(_ => all != "true").map(_.externalFolderId)
     HistoryState(folder, ExternalHistoryFilter(of, kindsOf(kinds), days.fold(why => throw ValidationException(why), identity)))
 
   /**
@@ -558,8 +571,13 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     def day(field: String) = Option(text(json, field))
     historyStateOf(text(json, F.HISTORY_FOLDER_ID), text(json, F.ALL), kinds, day(F.FROM), day(F.TO))
 
-  private def historyFolderOf(externalFolder: ExternalFolder): HistoryFolder =
-    HistoryFolder(externalFolder.persistedId, externalFolder.folderId, nameOf(externalFolder))
+  /** The External folder of the ID that opened the History dialog, live or deleted, or none where it is empty */
+  private def historyFolderOf(externalFolderId: String): Option[HistoryFolder] =
+    Option(externalFolderId).filter(_.nonEmpty).map {
+      id =>
+        val externalFolder = externalFolders.getIncludingDeleted(uuid(id))
+        HistoryFolder(externalFolder.persistedId, externalFolder.folderId, nameOf(externalFolder))
+    }
 
   // The kinds of change that a read of the history names, by their `dbValue`s: one or more, each one that is known
   private def kindsOf(names: Seq[String]): Set[ExternalHistoryKind] =

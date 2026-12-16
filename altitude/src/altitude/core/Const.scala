@@ -630,7 +630,7 @@ object Const:
     val DELETE_EXTERNAL_FOLDER_DIALOG_TITLE = "Delete %s"
     val RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE = "Restore %s"
     // The History dialog, opened from an External folder's ⋯ menu or its dialog: its history, or in "All" every External
-    // folder's, deleted ones included
+    // folder's, deleted ones included; or from the root folder's ⋯ menu, in "All" alone
     val EXTERNAL_HISTORY_DIALOG_TITLE = "External folder history"
     // The folder, album and Location tabs' warning for an account without Organize: "folders", "albums" or "Locations"
     val CANNOT_ORGANIZE = "You cannot create %s as you do not have the Permission to organize this Library"

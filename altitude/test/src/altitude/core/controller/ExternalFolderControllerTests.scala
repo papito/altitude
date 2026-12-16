@@ -118,8 +118,9 @@ import altitude.core.util.Util
   }
 
   /**
-   * What the History dialog shows, as its reads and its confirmations send it: opened from the External folder `home`, of its
-   * history alone or of the whole Library's (`all`), of the kinds and on the days given, in the order the dialog writes them
+   * What the History dialog shows, as its reads and its confirmations send it: opened from the External folder `home`, or from
+   * the root folder's ⋯ menu where it is empty, of its history alone or of the whole Library's (`all`), of the kinds and on the
+   * days given, in the order the dialog writes them
    */
   private def historyState(
       home: String,
@@ -127,7 +128,7 @@ import altitude.core.util.Util
       kinds: Set[ExternalHistoryKind] = ExternalHistoryKind.values.toSet,
       from: Option[LocalDate] = None,
       to: Option[LocalDate] = None): List[(String, String)] =
-    (F.HISTORY_FOLDER_ID -> home) :: (if (all) List(F.ALL -> "true") else Nil) ++
+    (if (home.isEmpty) Nil else List(F.HISTORY_FOLDER_ID -> home)) ++ (if (all) List(F.ALL -> "true") else Nil) ++
       ExternalHistoryKind.values.toList.filter(kinds.contains).map(F.KIND -> _.dbValue) ++
       from.map(F.FROM -> _.toString) ++ to.map(F.TO -> _.toString)
 
@@ -251,6 +252,9 @@ import altitude.core.util.Util
       ExternalRoute("GET", "history", history, inWindow = 200),
       ExternalRoute("GET", "history", ofAll, inWindow = 200),
       ExternalRoute("GET", "dialogs/history", folder, inWindow = 200),
+      // As the root folder's ⋯ menu opens the History dialog, with no External folder, and its reads ask
+      ExternalRoute("GET", "dialogs/history", _ => Nil, namesFolder = false, inWindow = 200),
+      ExternalRoute("GET", "history", _ => historyState("", all = true), namesFolder = false, inWindow = 200),
       ExternalRoute(
         "GET",
         "history/files",
@@ -1099,8 +1103,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Of one with no asset it says so, and until when it can be restored. Once Archive is deleted, the dialog of the other says
-     * that it is the Library's last External folder, which that of Archive did not say beside it.
+     * Of one with no asset it says so, and until when it can be restored.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "a.png", "b.png", "c.png")
@@ -1130,7 +1133,6 @@ import altitude.core.util.Util
           "Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder " +
             "history to end that sooner.")
         textOf(confirmation) should include(s"The files in ${archive.path} are not touched")
-        (textOf(confirmation) should not).include("last External folder")
         textOf(dialog(empty)) should include(
           s"It has no assets, so nothing leaves the Library. Until ${inAWindow()} you can restore it from the External folder history.")
 
@@ -1138,7 +1140,6 @@ import altitude.core.util.Util
         val deleted = delete(archive)
         (messageOf(deleted), detailOf(deleted)(F.ASSETS_LEFT).bool) shouldBe ("Archive deleted, with its 3 assets", true)
         (tree should not).include(archive.persistedId)
-        textOf(dialog(empty)) should include("It is the Library's last External folder")
         Files.readAllBytes(Path.of(archive.path, "a.png")).toList shouldBe bytes
         messageOf(delete(empty)) shouldBe "Empty deleted"
         detailOf(delete(externalFolders.add(ExternalFolderSpec("Empty", empty.path)))).value.contains(F.ASSETS_LEFT) shouldBe true
@@ -1415,7 +1416,8 @@ import altitude.core.util.Util
       externalFolderId): Unit
   }
 
-  test("The Library's history lists every External folder's entries, and a deleted one's Restore and Purge now") {
+  test(
+    "The History dialog of the root folder lists every External folder's entries with no toggle, and a deleted one's Restore") {
 
     /**
      * Setup:
@@ -1425,12 +1427,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The History dialog opened from Archive returns the focus to Archive's menu. The Library's history, read of every kind in
-     * "All" from Archive's History dialog, shows all 24 of its entries, fewer than a page, the last change first, each naming its
-     * External folder and its path as they were, and no "Show more". The deletion of "Gone" says until when it can be restored,
-     * with its Restore and its Purge now, which ask for their confirmations of the deleted External folder through the entry of
-     * its deletion, with what the dialog shows, which the list carries. The deletion of "Old" says that it can no longer be
-     * restored, and offers neither.
+     * The History dialog opened from Archive returns the focus to Archive's menu. Opened from the root folder's ⋯ menu, with no
+     * External folder, it has no toggle, returns the focus to the root folder's menu, and carries the whole Library's history of
+     * every kind on any day, which a read in "All" from Archive's History dialog has too. It shows all 24 entries, fewer than a
+     * page, the last change first, each naming its External folder and its path as they were, and no "Show more". The deletion of
+     * "Gone" says until when it can be restored, with its Restore and its Purge now, which ask for their confirmations of the
+     * deleted External folder through the entry of its deletion, with what the dialog shows, which the list carries; the
+     * confirmation of its Restore, so asked, returns the focus to the root folder's menu too. The deletion of "Old" says that it
+     * can no longer be restored, and offers neither.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1445,12 +1449,17 @@ import altitude.core.util.Util
     withServer(App) {
       host =>
         def at(path: String) = route(host, repoId, path)
-        val opened = get(at(s"dialogs/history?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text()
-        opened should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
-        opened should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${archive.folderId}"""")
-        val ofAll = historyState(archive.persistedId, all = true)
-        val dialog = get(at(s"history?${queryOf(ofAll)}")).text()
+        val returnsTo = (folderId: String) => s"""data-app-dialog-return-focus="#folderMenuCtrl-$folderId""""
+        get(at(s"dialogs/history?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text() should include(
+          returnsTo(archive.folderId))
+        val toRoot = returnsTo(testContext.repository.rootFolderId)
+        val dialog = get(at("dialogs/history")).text()
+        dialog should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
+        dialog should include(toRoot)
+        scopeIn(dialog) shouldBe empty
+        val ofAll = historyState("", all = true)
         historyStateIn(dialog) shouldBe ofAll
+        entriesIn(get(at(s"history?${queryOf(historyState(archive.persistedId, all = true))}")).text()) shouldBe entriesIn(dialog)
         entriesIn(dialog) should have size 24
         entriesIn(dialog).take(2) shouldBe List(oldDeletion.persistedId, goneDeletion.persistedId)
         Markup.plain(dialog) should include(s"Old ${old.path} Deleted, with no assets.")
@@ -1471,6 +1480,8 @@ import altitude.core.util.Util
           s"""/htmx/external-folders/r/$repoId/dialogs/purge-now {$named,"${F.DELETED}":"true"}"""
         )
         Markup.plain(dialog) should include("It can be restored until")
+        val restoreAsk = List(F.EXTERNAL_FOLDER_ID -> gone.persistedId, F.ENTRY_ID -> goneDeletion.persistedId) ++ ofAll
+        get(at(s"dialogs/restore?${queryOf(restoreAsk)}")).text() should include(toRoot)
         confirmations(oldDeletion) shouldBe empty
         Markup.plain(dialog) should include("Its Recovery window ended on")
     }

@@ -24,7 +24,8 @@
   overflow: auto;
 }
 
-/* The top: the toggle on a row of its own, at the width of its two sides, then the Changes chips, which wrap, then the Dates */
+/* The top: the toggle on a row of its own, at the width of its two sides, where an External folder opened the dialog, then the
+   Changes chips, which wrap, then the Dates */
 #externalHistoryDialog .filters {
   display: grid;
   row-gap: var(--control-vertical-space);

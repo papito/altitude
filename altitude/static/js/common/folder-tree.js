@@ -625,7 +625,7 @@ function _makeSearchTrigger(el, folderId) {
  * The folder's ⋯ menu cell. The trigger ID is stable across rebuilds, since folder dialogs return
  * focus to it. Search here is offered to every account but not on the root, which is no filter, and
  * is disabled while the folder is empty, where it could find nothing; the folder's actions follow,
- * and a menu with no action is the empty cell.
+ * then on the root an Admin's "External folder history", and a menu with no action is the empty cell.
  */
 function _buildMenuCtrl(folder, repoId, folderName) {
     const searchHere = folder.isRoot
@@ -639,12 +639,17 @@ function _buildMenuCtrl(folder, repoId, folderName) {
           ]
     const folderActions = folder.externalFolderId
         ? _externalFolderActions(folder, repoId)
-        : _folderActions(folder).map(({ label, dialog, vals, isDisabled }) => ({
-              label,
-              url: `/htmx/folder/r/${repoId}/dialogs/${dialog}`,
-              vals,
-              isDisabled,
-          }))
+        : [
+              ..._folderActions(folder).map(
+                  ({ label, dialog, vals, isDisabled }) => ({
+                      label,
+                      url: `/htmx/folder/r/${repoId}/dialogs/${dialog}`,
+                      vals,
+                      isDisabled,
+                  }),
+              ),
+              ..._libraryHistoryAction(folder, repoId),
+          ]
     const separator =
         searchHere.length > 0 && folderActions.length > 0
             ? [{ separator: true }]
@@ -710,9 +715,27 @@ function _folderActions(folder) {
 }
 
 /**
+ * The root's "External folder history", an Admin's alone: the History dialog of the whole Library, deleted External
+ * folders included, with no External folder of its own, so that one deleted is restored or purged now from there where
+ * the Library has no other. It shows whether or not the Library has any history, as the tree does not know.
+ */
+function _libraryHistoryAction(folder, repoId) {
+    if (!folder.isRoot || !context.isAdmin()) {
+        return []
+    }
+    return [
+        {
+            label: "External folder history",
+            url: `/htmx/external-folders/r/${repoId}/dialogs/history`,
+            host: ModalHost.general,
+        },
+    ]
+}
+
+/**
  * The actions of an External folder, on its top folder's row, an Admin's alone. The folders below it mirror the directory and
  * have none. It is changed, paused and decided on in its dialog. History opens the External folder history on its
- * side, the one place the history is opened from the tree: the whole Library's, deleted folders included, is read there.
+ * side, where "All" reads the whole Library's, as the root's "External folder history" does.
  */
 function _externalFolderActions(folder, repoId) {
     const status = folder.externalFolderStatus

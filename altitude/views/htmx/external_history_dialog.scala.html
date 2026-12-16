@@ -11,10 +11,12 @@
 @import altitude.core.util.Util
 
 @* The History dialog, an Admin's, of the External folder history as `state` shows it. An External folder's ⋯ menu or its dialog
-   opens it (`state.folder`) on that External folder's side, of every kind on any day, at its first page.
+   opens it (`state.folder`) on that External folder's side, of every kind on any day, at its first page. The root folder's ⋯
+   menu opens it with no External folder, as the Library may have none left, in "All" alone.
 
-   Its top stays in place: the toggle of "All", the whole Library's history, deleted External folders included, and "<name>
-   only", the External folder's by its ID, its entries from before a rename or a path edit included; the Changes chips, each a
+   Its top stays in place: where an External folder opened it, the toggle of "All", the whole Library's history, deleted
+   External folders included, and "<name> only", the External folder's by its ID, its entries from before a rename or a path
+   edit included; where none did, no toggle, and "All" as a field of the top that nothing changes; the Changes chips, each a
    group of kinds (`ExternalHistoryGroup`), on where `state` keeps every kind of its group, the last one on disabled, as a read
    keeps one kind or more; and the Dates, a range of days, empty for any day. Under it the entries scroll
    (htmx/external_history), with "Show more" at their end, and with what the dialog opens with over them
@@ -34,7 +36,7 @@
    their contents now, where their files are and which asset has each content, as the entry of the Restore lists them.
 
    Elsewhere the focus opens on the dialog itself. Its × and Escape, and each confirmation's Cancel, give the focus back to the ⋯
-   trigger of the External folder that opened it, which outlives what they do. *@
+   trigger of the External folder that opened it, or of the root folder (`state.menuFolderId`), which outlives what they do. *@
 @(
   page: ExternalHistoryPage,
   state: HistoryState,
@@ -92,16 +94,21 @@
      x-data="externalHistory"
      data-app-fragment="modal"
      data-app-modal-title="@Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE"
-     data-app-dialog-return-focus="#folderMenuCtrl-@state.folder.folderId"
+     data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
      @for(selector <- focus) {data-app-dialog-autofocus-selector="#@selector"}>
     <div class="dialog-body">
         <div class="filters" data-app-history-filters data-app-history-url="@Urls.ExternalFolder.history()" x-on:date-range-set="applyFilters()">
-            <input type="hidden" name="@F.HISTORY_FOLDER_ID" value="@state.folder.externalFolderId">
+            @state.folder match {
+            case Some(folder) => {
+            <input type="hidden" name="@F.HISTORY_FOLDER_ID" value="@folder.externalFolderId">
             <div class="toggle-group" role="group" aria-label="External folders" x-on:click="pickScope($event)">
                 <input type="hidden" name="@F.ALL" value="@if(state.isAll) {true}">
                 @scope("All", isAll = true)
-                @scope(s"${state.folder.name} only", isAll = false)
+                @scope(s"${folder.name} only", isAll = false)
             </div>
+            }
+            case None => {<input type="hidden" name="@F.ALL" value="true">}
+            }
             <fieldset class="changes" data-app-history-kinds-param="@F.KIND" x-on:change="pickChanges($event)">
                 <legend>Changes</legend>
                 @for(group <- ExternalHistoryGroup.values) {

@@ -45,7 +45,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Purge | Purge and Purge recycle bin |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
-| Is an Admin | All of it, and alone: Settings, "Add External folder" and an External folder's actions, "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
+| Is an Admin | All of it, and alone: Settings, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
 
 Four of these are easy to get wrong:
 

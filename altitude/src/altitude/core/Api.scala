@@ -321,9 +321,9 @@ object Api:
       val AFTER_PATH = "afterPath"
       val AFTER_ID = "afterId"
       // What the History dialog shows, which its reads and its confirmations carry (`HistoryState`): the External folder that
-      // opened it, "true" in `all` where it shows the whole Library's history rather than that External folder's alone, a kind of
-      // change by its `ExternalHistoryKind.dbValue`, once for each kind kept, and the first and the last day of a range, as
-      // 2024-06-01
+      // opened it, none where the root folder's ⋯ menu did, "true" in `all` where it shows the whole Library's history rather than
+      // that External folder's alone, a kind of change by its `ExternalHistoryKind.dbValue`, once for each kind kept, and the
+      // first and the last day of a range, as 2024-06-01
       val HISTORY_FOLDER_ID = "historyFolderId"
       val ALL = "all"
       val KIND = "kind"

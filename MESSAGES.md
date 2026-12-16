@@ -226,7 +226,6 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`. `{date}`
 | Body | 1 asset | Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged. | |
 | Body | Several | Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged. | |
 | Body | | Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner. | |
-| Body | The Library's last External folder | It is the Library's last External folder: to restore it or purge it now, open the History of another External folder, which you can add at any path. | |
 | Body | | The files in {path} are not touched. | |
 | Adds | 1 asset or more | If you add the directory again instead, they are new assets, without any of that. | |
 | Adds | The same, where nothing goes with them | If you add the directory again instead, they are new assets. | |
@@ -275,7 +274,7 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 
 ### Purge now
 
-From an entry of the External folder history, in History, which an External folder's ⋯ menu or the History button in the band of its dialog opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
+From an entry of the External folder history, in History, which an External folder's ⋯ menu, the History button in the band of its dialog or "External folder history" in the root folder's ⋯ menu opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -298,7 +297,7 @@ From an entry of the External folder history, in History, which an External fold
 
 ### Purge now of a deleted External folder
 
-From the entry of its deletion in History, opened in another External folder's ⋯ menu, under "All", while it can be restored: the External folder with every Recoverable asset it has. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_RESTORED`, `EXTERNAL_FOLDER_PURGED`). `{date}` is when it was deleted, in the viewer's date format.
+From the entry of its deletion in History, opened in the root folder's ⋯ menu, or in another External folder's under "All", while it can be restored: the External folder with every Recoverable asset it has. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_RESTORED`, `EXTERNAL_FOLDER_PURGED`). `{date}` is when it was deleted, in the viewer's date format.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -318,7 +317,7 @@ From the entry of its deletion in History, opened in another External folder's �
 
 ### Restore External folder
 
-From the entry of its deletion in History, opened in another External folder's ⋯ menu, under "All", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
+From the entry of its deletion in History, opened in the root folder's ⋯ menu, or in another External folder's under "All", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -467,7 +466,7 @@ Source: `altitude/views/htmx/external_folder_dialog.scala.html`. `{date}` is whe
 
 ### The External folder history
 
-History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`.
+History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side, or by "External folder history" in the root folder's ⋯ menu, on the whole Library's, with no toggle. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`.
 
 | Part | When | Current | New wording |
 |---|---|---|---|

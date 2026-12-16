@@ -217,10 +217,9 @@ row (`isCleared`), as a Restore, or a Setting raised since, may have come first.
 External asset, by the daily job, by each round of scans and after Purge now of a deleted one. One whose asset cannot
 be purged waits alone.
 
-**A Restore** (`restore`) is an Admin's, within the window, from the entry of the deletion, as is its Purge now. Nothing
-opens the history but a live External folder, so where the Library has none left, nothing reaches that entry until
-an Admin adds another External folder, at any path; the delete dialog of the Library's last one says so. A Restore
-brings back what was, and no more:
+**A Restore** (`restore`) is an Admin's, within the window, from the entry of the deletion, as is its Purge now. The
+History of the root folder reaches that entry where the Library has no External folder left. A Restore brings back
+what was, and no more:
 
 - The assets that the deletion took, whole, by `recoverableRemembered`, in their folders, which come back with the top
   folder under its name (`FolderService.restoreExternal`); one statement for each table however many. Those that scans

@@ -432,8 +432,9 @@ import altitude.core.util.Sha256
             Api.Field.ExternalFolder.SHOWN -> "what was shown",
             Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder
           )))).forAdmins,
+    // Opened from an External folder's ⋯ menu, and from the root folder's, which names none
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/history")(
-      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+      fx => List(adminOnly(query = externalFolderOf(fx)), adminOnly())).forAdmins,
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
       fx => List(adminOnly(query = externalFolderOf(fx) ++ historyOf(fx) + (ENTRY -> randomId)))).forAdmins,
     probed(PUT, "/htmx/external-folders/r/:repoId/restore")(

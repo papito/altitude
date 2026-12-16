@@ -92,15 +92,15 @@ the file.
   until an Admin says so. They choose **External folder…** in the **⋯** menu to see which files, and why.
 - **Delete…** in the same menu takes the folder and its photos out of the Library at once, and leaves the files on the drive. It
   is an Admin's too: for anybody else the menu has only **Search here**. For the same 30 days the folder can come back as it
-  was, photos included: an Admin opens **History** of another External folder, chooses **All**, and presses **Restore** on
-  its deletion. Where it was the last External folder, they first add another, at another path. If another External folder
-  has its path by then, or another folder its name, change that one first. As long as it can come back, no Watch folder
-  deletes what it imports while its drive is away; **Purge now** on its deletion ends that, and the folder can no longer come
-  back.
+  was, photos included: an Admin chooses **External folder history** in the **⋯** menu of the top folder, and presses
+  **Restore** on its deletion. If another External folder has its path by then, or another folder its name, change that
+  one first. As long as it can come back, no Watch folder deletes what it imports while its drive is away; **Purge now**
+  on its deletion ends that, and the folder can no longer come back.
 - **History**, in an External folder's **⋯** menu and under **External folder…**, tells an Admin what became of that folder
-  and its files, and why, or with **All** of every External folder. **Changes** and **Dates** narrow it to some kinds of
-  change and to some days. With **Purge now** there, photos that could still come back are gone for good at once; their
-  files stay. History goes back 90 days, or as many as **External folder history (days)** in Settings says.
+  and its files, and why, or with **All** of every External folder, as **External folder history** in the top folder's
+  **⋯** menu does. **Changes** and **Dates** narrow it to some kinds of change and to some days. With **Purge now** there,
+  photos that could still come back are gone for good at once; their files stay. History goes back 90 days, or as many
+  as **External folder history (days)** in Settings says.
 - Altitude keeps no copy of these files. Back them up yourself, beside Altitude's own data.
 - A **Watch folder** that deletes what it imports must not lead to the same files by another path. The
   [setup guide](../README-DOCKER.md#a-watch-folder-that-deletes) says what to avoid.

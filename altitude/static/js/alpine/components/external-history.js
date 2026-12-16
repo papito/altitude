@@ -6,8 +6,9 @@ import { http } from "../../http/client.js"
  * The History dialog (`htmx/external_history_dialog`), from its root: its filters at the top, its list of the External folder
  * history (`htmx/external_history`), and the files of an entry (`htmx/external_history_files`).
  *
- * The filters apply on change, with no button to press: the toggle of "All" and "<name> only" as a side is pressed, each Changes
- * chip as it is turned on or off, and the Dates as their calendar closes on a range or the field is cleared (`date-range-set`).
+ * The filters apply on change, with no button to press: the toggle of "All" and "<name> only" as a side is pressed, where an
+ * External folder opened the dialog (opened from the root folder's ⋯ menu it has "All" alone, and no toggle), each Changes chip
+ * as it is turned on or off, and the Dates as their calendar closes on a range or the field is cleared (`date-range-set`).
  * Each change reads the first page anew by what the top holds (`stateOf`) and puts it in the list's place: an entry that was open
  * closes, what the dialog opened with over the list (a refusal, what came of a Restore, which its entry says too) goes, the
  * entries scroll to their top, and how many are shown is said politely, never how many match. The control that changed keeps the
@@ -23,9 +24,9 @@ import { http } from "../../http/client.js"
  * asked again by the next press, opening or change; one of the filters leaves the list as it was. An aborted read says nothing.
  *
  * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with the filter that the shown list was
- * read by, which the list carries (`data-app-history-state`: the External folder, "All" or not, the kinds and the days), so that
- * the dialog that comes back after it shows the history as it was. It differs from what the top holds only while a read is out,
- * or after one failed.
+ * read by, which the list carries (`data-app-history-state`: the External folder if any, "All" or not, the kinds and the days),
+ * so that the dialog that comes back after it shows the history as it was. It differs from what the top holds only while a read
+ * is out, or after one failed.
  */
 export function externalHistory() {
     // The read of the filters still out. Closure state rather than component data, as nothing shows it
