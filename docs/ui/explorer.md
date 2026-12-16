@@ -160,15 +160,18 @@ opens (`#externalHistoryBtn` beside "Add External folder", named "External folde
 [external-recovery.md](../external-recovery.md).
 
 - **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
-  closes the dialog. "Show more" of entries (up to `MAX_ENTRIES`), the files of an entry as it opens, and their later
-  pages are added to what is shown, so an entry that is open stays open.
+  closes the dialog. "Show more" of entries (the next page, from a cursor and of the same filter), the files of an
+  entry as it opens, and their later pages are added to what is shown, so an entry that is open stays open.
 - **A confirmation opens in the place of the dialog** (Purge now, `htmx/purge_now_dialog`; Restore,
-  `htmx/restore_external_folder_dialog`), with how many entries were shown. Its answer brings the dialog back, read anew
-  and one entry longer, with the entry that it was asked from open and focused. A refused Purge now comes back so too,
-  its reason said in that entry (`#externalHistoryRefused`), which the focused control names by `aria-describedby`: at
-  the top of a long history it would be out of sight. An External folder's own dialog that cannot come back, as the
-  folder was deleted meanwhile, closes, and a refusal goes to the snackbar. Cancel closes, and the focus goes back to
-  what opened the dialog: the place in a long history is not kept.
+  `htmx/restore_external_folder_dialog`), with what the History dialog shows (`HistoryState`: the External folder that
+  opened it, "All" or that folder alone, the kinds and the days), in the parameters that "Show more" sends, which the
+  list carries (`data-app-history-state`) and the confirmation's form has as fields. Its answer is the History dialog as
+  it was, read anew from the newest entry through the one acted on, which is open and focused; the entry that the action
+  wrote is not shown where the filters leave its kind out, and an entry pruned meanwhile brings back the first page. A
+  refused Purge now comes back so too, its reason said in that entry (`#externalHistoryRefused`), which the focused
+  control names by `aria-describedby`: at the top of a long history it would be out of sight. Cancel closes, and the
+  focus goes back to the ⋯ trigger of the External folder that opened the dialog: the place in a long history is not
+  kept.
 - **Restore and Purge now of a deleted External folder** are offered in the Library's history alone, on the entry of
   its deletion, while its Recovery window runs. A Restore's answer says what came back, and which assets stay
   Recoverable assets with the asset that holds each content; its event has `assetsCame`.

@@ -1,5 +1,5 @@
-/* An External folder history (htmx/external_history), in the dialog of an External folder or of the whole Library in a dialog of
-   its own (htmx/external_history_dialog), under the rules of the External folder's dialog (external_folder_dialog.css): its
+/* An External folder history (htmx/external_history), of an External folder or of the whole Library, in its own dialog
+   (htmx/external_history_dialog), under the rules of the External folder's dialog (external_folder_dialog.css): its
    entries, newest first, each set apart from the one before by a hairline, with a disclosure of its files where it lists any
    (external_history_files.css) */
 #externalHistory {

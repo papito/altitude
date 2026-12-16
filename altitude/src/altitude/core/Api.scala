@@ -312,18 +312,27 @@ object Api:
       val ASSETS_CAME = "assetsCame"
       // There too: how many files an Admin's removal left on hold
       val KEPT = "kept"
-      // An entry of its history (`ExternalHistoryEntry`), and how many of its entries the history shows
+      // An entry of its history (`ExternalHistoryEntry`)
       val ENTRY_ID = "entryId"
-      val ENTRIES = "entries"
-      // "true" where the history that asks is the whole Library's, in a dialog of its own, rather than an External folder's in its
-      // dialog: what is asked from it comes back to it
-      val OF_LIBRARY = "ofLibrary"
       // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
       // (`PurgeNowTarget.Deleted`)
       val DELETED = "deleted"
       // Where a page of an entry's files begins: after the file of this path and ID (`ExternalHistoryFiles.After`)
       val AFTER_PATH = "afterPath"
       val AFTER_ID = "afterId"
+      // What the History dialog shows, which its reads and its confirmations carry (`HistoryState`): the External folder that
+      // opened it, "true" in `all` where it shows the whole Library's history rather than that External folder's alone, a kind of
+      // change by its `ExternalHistoryKind.dbValue`, once for each kind kept, and the first and the last day of a range, as
+      // 2024-06-01
+      val HISTORY_FOLDER_ID = "historyFolderId"
+      val ALL = "all"
+      val KIND = "kind"
+      val FROM = "from"
+      val TO = "to"
+      // Where a page of the history begins: before the entry of this time, as `LocalDateTime` writes it, and ID
+      // (`ExternalHistoryPage.Before`)
+      val BEFORE_AT = "beforeAt"
+      val BEFORE_ID = "beforeId"
 
     // A message of the import status feed, as `hx-ws` reads it: markup, its target and swap, and the Import it is about; or,
     // alone, that the socket is connected

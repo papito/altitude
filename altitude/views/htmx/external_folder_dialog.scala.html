@@ -4,7 +4,6 @@
 @import altitude.core.Urls
 @import altitude.core.models.ExternalFolderOverview
 @import altitude.core.models.ExternalFolderStatus
-@import altitude.core.models.ExternalHistoryPage
 @import altitude.core.models.HoldInDetail
 @import altitude.core.models.HoldReason
 @import altitude.core.models.RemovalHold
@@ -18,27 +17,18 @@
    of its own.
 
    It shows what was so as it opened. An action closes it, and the folder's row in the explorer says what follows. `notice` is
-   what it opens with where it is not what was asked for, and `outcome` what came of a removal that left files on hold.
-
-   Last is its External folder history (htmx/external_history), the newest `entries` entries of it, and under it, however long
-   it is, the band of what can be done with the External folder. After Purge now from an entry, the dialog comes back with that
-   entry `opened`, which has the focus, and which says the `notice` of a refusal over its files; elsewhere initial focus is on
-   the dialog itself.
-   `scanInterval` is in minutes. *@
+   what it opens with where it is not what was asked for, and `outcome` what came of a removal that left files on hold. Its
+   External folder history is not in it: History in its band opens the History dialog (htmx/external_history_dialog) on the
+   External folder's side, in this one's place. `scanInterval` is in minutes. *@
 @(
   overview: ExternalFolderOverview,
   scanInterval: Int,
   notice: Option[String] = None,
-  outcome: Option[RemovedGone] = None,
-  history: ExternalHistoryPage = ExternalHistoryPage(Nil, next = None),
-  entries: Int = Const.ExternalHistory.ENTRIES_STEP,
-  opened: Option[String] = None
+  outcome: Option[RemovedGone] = None
 )
 
 @externalFolder = @{ overview.externalFolder }
 
-@* Whether the notice is said in the opened entry of the history, where the focus comes back to *@
-@isInEntry = @{ opened.exists(history.shows) }
 @files = @{ overview.files }
 @isPaused = @{ overview.status == ExternalFolderStatus.Paused }
 @named = @{ ujson.write(ujson.Obj(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> externalFolder.persistedId)) }
@@ -57,11 +47,12 @@
 <button type="button" class="action-button@if(color.nonEmpty) { @color}" hx-get="@route()" hx-vals='@named' hx-target="#modalContent" hx-swap="innerHTML"@if(isDisabled) { disabled}>@label</button>
 }
 
-@* Its band, under the history: what can be done with it, none of which this dialog confirms, so it has no Cancel *@
+@* Its band: what can be done with it, then what opens in its place, none of which this dialog confirms, so it has no Cancel *@
 @band = {
 @action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
 @if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
 @if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Read again")}
+@opens(Urls.ExternalFolder.historyDialog, "History")
 @opens(Urls.ExternalFolder.editDialog, "Edit…")
 }
 
@@ -211,7 +202,6 @@
      data-app-fragment="modal"
      data-app-modal-title="@Const.UI.EXTERNAL_FOLDER_DIALOG_TITLE"
      data-app-dialog-return-focus="#folderMenuCtrl-@externalFolder.folderId"
-     @for(entryId <- opened) {data-app-dialog-autofocus-selector="#@Const.ExternalHistory.filesId(entryId)"}
      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT">
     <div class="dialog-body">
         <header>
@@ -219,7 +209,7 @@
             <span class="status-chip @overview.status.jsonValue">@overview.status.label</span>
         </header>
 
-        @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
+        @for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}
         @for(removed <- outcome) {@outcomeOf(removed)}
 
         @{ overview.status match {
@@ -294,8 +284,6 @@
             <dt>Owner</dt>
             <dd>New assets belong to @overview.owner.</dd>
         </dl>
-
-        @htmx.html.external_history(history, Some(externalFolder.persistedId), entries, opened, notice.filter(_ => isInEntry))
     </div>
     @includes.html.dialog_actions(band)()
 </div>

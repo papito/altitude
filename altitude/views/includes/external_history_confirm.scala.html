@@ -2,7 +2,8 @@
 
 @* A control of the External folder history (htmx/external_history, htmx/external_history_files) that opens the confirmation of
    what `values` name, which the server answers at `route` (htmx/purge_now_dialog, htmx/restore_external_folder_dialog), in the
-   place of the dialog: the `externalHistory` component asks for it, with how many entries the history shows and whose it is.
+   place of the dialog: the `externalHistory` component asks for it, with what the History dialog shows (`data-app-history-state`
+   of htmx/external_history), which the confirmation's answer brings it back as.
    `ofWhat` follows the label for a screen reader, which hears it among the others of the history. *@
 @(route: Urls.InLibrary, values: ujson.Obj, label: String, ofWhat: String, color: String = "")
 

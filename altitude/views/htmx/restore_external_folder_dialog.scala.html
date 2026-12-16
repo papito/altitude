@@ -3,16 +3,19 @@
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.ToRestore
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.util.Util
 
-@* The confirmation of a Restore of a deleted External folder, from the Library's history (htmx/external_history_dialog): what comes
-   back with it, as it was when it was deleted (`shown`), whether a scan follows, and until when it can be restored. Its answer
-   brings the history back in its place, read anew, as long as it was (`entries`) and one more, as the Restore is an entry of it.
+@* The confirmation of a Restore of a deleted External folder, from the entry of its deletion (`entryId`) in the Library's history
+   (htmx/external_history_dialog): what comes back with it, as it was when it was deleted (`shown`), whether a scan follows, and
+   until when it can be restored. Its answer brings the History dialog back in its place as it showed the history (`state`), read
+   anew from the newest entry down to that deletion. The form sends the entry and `state`, a field for each of its parameters. A
+   close returns the focus to the ⋯ trigger of the External folder that opened the dialog.
 
    A refusal comes back as this form with why (`refused`, each a sentence as the server words it) at the end of its body, right
    over its Restore, which keeps the focus: where another holds the path or the name, the Admin frees it and restores again.
    Elsewhere initial focus is on the dialog itself. *@
-@(shown: ToRestore, entries: Int, refused: List[String] = Nil)
+@(shown: ToRestore, entryId: String, state: HistoryState, refused: List[String] = Nil)
 
 @F = @{ Api.Field.ExternalFolder }
 @assets = @{ shown.assets }
@@ -25,7 +28,7 @@
       x-data
       data-app-fragment="modal"
       data-app-modal-title="@Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format(shown.name)"
-      data-app-dialog-return-focus="#externalHistoryBtn"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.folder.folderId"
       @if(refused.nonEmpty) {data-app-dialog-autofocus-selector="#restoreExternalFolderBtn"}
       data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
       hx-target="this"
@@ -37,7 +40,8 @@
       hx-json-enc>
     <div class="dialog-body">
         <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@shown.externalFolder.persistedId">
-        <input type="hidden" name="@F.ENTRIES" value="@entries">
+        <input type="hidden" name="@F.ENTRY_ID" value="@entryId">
+        @includes.html.external_history_state(state)
 
         <p>
             Restore <strong>@shown.name</strong>@for(at <- shown.externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(assets == 0) {. It has no assets to bring back.} else {@if(assets == 1) {, with its <strong>1 asset</strong> and its albums, Locations, Edit and Faces.} else {, with its <strong>@Util.counted(assets, "asset")</strong> and their albums, Locations, Edits and Faces.}}

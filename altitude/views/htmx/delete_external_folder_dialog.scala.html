@@ -10,11 +10,12 @@
 @* An Admin's Delete of an External folder: its assets leave the Library at once, with what people have made of them (`work`), and
    the files of its directory stay. Until its Recovery window ends (`window`, counted from now) a Restore in the External folder
    history brings it back with them, and after that they are purged. Meanwhile, while its directory cannot be read, it holds up
-   every Watch folder's deletions, which its Purge now ends sooner: the way out is said here, as nothing else shows it. Like every
-   confirmation of a removal, it leaves initial focus on the dialog itself, so opening it cannot press Delete. Focus returns to a
-   control that outlives the row. While the delete is out its buttons are disabled (`hx-disable`): nothing stops it, and Cancel
-   would look as if it did. *@
-@(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow)
+   every Watch folder's deletions, which its Purge now ends sooner: the way out is said here, as nothing else shows it. The History
+   that both are in is opened from an External folder, so where it is the Library's last one (`isLast`), it says to add another
+   for them. Like every confirmation of a removal, it leaves initial focus on the dialog itself, so opening it cannot press
+   Delete. Focus returns to a control that outlives the row. While the delete is out its buttons are disabled (`hx-disable`):
+   nothing stops it, and Cancel would look as if it did. *@
+@(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow, isLast: Boolean)
 
 @day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
 @until = @{ window.endOf(Util.utcNow.toLocalDateTime) }
@@ -47,6 +48,9 @@
         </p>
         }
         <p>Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
+        @if(isLast) {
+        <p>It is the Library's last External folder: to restore it or purge it now, open the History of another External folder, which you can add at any path.</p>
+        }
         <p>The files in <span class="path">@externalFolder.path</span> are not touched.@if(work.assets > 0) { If you add the directory again instead, they are new assets@if(!work.isNone) {, without any of that}.}</p>
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}

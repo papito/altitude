@@ -59,7 +59,8 @@ The groups (D6):
 - No index is added: the kinds are tested on the rows read in the order of `external_history_01` or `_02`. An entry is
   one per change, not per file, and the history is pruned by `external_folder.history_days`.
 - The dialog's title stays "External folder history"; the toggle names the folder.
-- Every chip on, and no date range, send no kind and no day: the statement has no clause for them.
+- Every chip on sends every kind, and no date range sends no day: the statement has no clause for either
+  (`narrowsKinds`). A read that names no kind is a 400, so "never none" holds at the server too.
 - "N entries" counts the entries shown, never all that match: a count of all would read every one.
 - The History dialog's controls give the focus back to the ⋯ trigger of the folder it was opened from
   (`folderMenuCtrl-<folderId>`), and the External folder dialog's History button opens it in that dialog's place with

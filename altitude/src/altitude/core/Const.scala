@@ -168,10 +168,6 @@ object Const:
 
   // The External folder history as it is read (`ExternalFolderService.history`, `entryFiles`)
   object ExternalHistory:
-    // The entries that a list of it shows at first, and how many more each "Show more" adds, as the Import history's
-    val ENTRIES_STEP: Int = ImportHistory.IMPORTS_STEP
-    // The most entries that a list of it shows, in one read: more than an Admin reads through, and few enough to render
-    val MAX_ENTRIES = 2000
     // The entries of a page of it. A page is read from the last entry of the one before, however many there are, so each costs
     // the entries it shows: as many as an Admin reads through at a time, and few enough to render
     val ENTRIES_PAGE = 500

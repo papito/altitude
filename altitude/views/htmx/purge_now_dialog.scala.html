@@ -2,6 +2,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.ExternalFolder
 @import altitude.core.models.ToPurgeNow
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
 @import altitude.core.util.Util
 
@@ -11,14 +12,14 @@
    their Recovery windows have ended though their files could still bring them back, or of the deleted External folder that it
    cannot be restored after it and holds up no Watch folder's deletions once its purge is done, and what people made of them,
    which goes with them (`includes/asset_work`). It opens in the place
-   of the dialog of the history that asked, the External folder's or the Library's, which its answer brings back with the entry
-   open, its history read anew, as `entries` long and one more, as Purge now is an entry of it. A close returns the focus to what
-   opened that dialog.
+   of the dialog of the history that asked, and its answer brings the History dialog back as that dialog showed the history
+   (`state`), read anew from the newest entry down to the one asked from, which is open. A close returns the focus to the ⋯
+   trigger of the External folder that opened the dialog.
 
    The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
-   more that is a Recoverable asset, refuses the whole. It names no field to focus: initial focus is on the dialog itself, and
-   opening it cannot press Purge. *@
-@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, toPurge: ToPurgeNow)
+   more that is a Recoverable asset, refuses the whole. It sends `state` too, a field for each of its parameters. It names no field
+   to focus: initial focus is on the dialog itself, and opening it cannot press Purge. *@
+@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, state: HistoryState, toPurge: ToPurgeNow)
 
 @F = @{ Api.Field.ExternalFolder }
 @work = @{ toPurge.work }
@@ -33,7 +34,7 @@
       x-data
       data-app-fragment="modal"
       data-app-modal-title="Purge now"
-      data-app-dialog-return-focus="@if(ask.ofLibrary) {#externalHistoryBtn} else {#folderMenuCtrl-@externalFolder.folderId}"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.folder.folderId"
       data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"
@@ -46,10 +47,9 @@
         <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
         <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
         @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
-        <input type="hidden" name="@F.ENTRIES" value="@ask.entries">
         <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
         @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
-        @if(ask.ofLibrary) {<input type="hidden" name="@F.OF_LIBRARY" value="true">}
+        @includes.html.external_history_state(state)
 
         @if(ask.isDeleted) {
         <p>

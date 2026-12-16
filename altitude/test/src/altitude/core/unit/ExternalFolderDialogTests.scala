@@ -22,6 +22,7 @@ import altitude.core.models.ExternalHistoryFate
 import altitude.core.models.ExternalHistoryFile
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFileShown
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
@@ -34,14 +35,16 @@ import altitude.core.models.RemovalHold
 import altitude.core.models.Repository
 import altitude.core.models.WatchProblem
 import altitude.core.models.WindowOpen
+import altitude.core.routes.web.partial.ExternalFolderController.HistoryFolder
+import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 import altitude.core.routes.web.partial.ExternalFolderController.Restored
 import altitude.core.service.scan.ExternalReturns
 import altitude.core.service.scan.Losses
 import altitude.core.util.Util
 
 /**
- * The dialog of an External folder as `htmx/external_folder_dialog` renders it, and its External folder history as
- * `htmx/external_history` and `htmx/external_history_files` do, for what no scan of a test brings about
+ * The dialog of an External folder as `htmx/external_folder_dialog` renders it, its delete dialog, and the External folder
+ * history as `htmx/external_history` and `htmx/external_history_files` do, for what no scan of a test brings about
  */
 @DoNotDiscover class ExternalFolderDialogTests extends AnyFunSuite {
 
@@ -183,6 +186,42 @@ import altitude.core.util.Util
     dialog(List(HoldReason.Unknown), gone = 3, files = counted(3)) should include("3 gone, on hold")
   }
 
+  test("The delete dialog of the Library's last External folder says where to restore it from, and that of any other does not") {
+
+    /**
+     * Setup:
+     *
+     * The delete dialog of the External folder "Archive", with no assets and with 3, as the Library's last External folder and
+     * beside another.
+     *
+     * Assertions:
+     *
+     * As the last one it says, after its lines on the External folder history, that it is restored or purged now from the History
+     * of another External folder, which can be added at any path. Beside another it says nothing of the kind.
+     */
+    val last = "It is the Library's last External folder: to restore it or purge it now, open the History of another External " +
+      "folder, which you can add at any path."
+    def deleteDialog(assets: Int, isLast: Boolean): String = RequestContext.repository.withValue(Some(library)) {
+      plain(
+        htmx.html
+          .delete_external_folder_dialog(
+            ExternalFolder(id = Some("archive"), folderId = "top", path = "/srv/photos", accountId = "admin"),
+            name = "Archive",
+            work = AssetWork(assets, 0, 0, 0, 0),
+            window = RecoveryWindow(30),
+            isLast = isLast
+          )
+          .body)
+    }
+    for (assets <- List(0, 3); isLast <- List(true, false)) withClue(s"$assets assets, last: $isLast: ") {
+      val words = deleteDialog(assets, isLast)
+      if isLast then
+        words should include(last)
+        words.indexOf(last) should be > words.indexOf("Purge it now in the External folder history")
+      else (words should not).include("last External folder")
+    }
+  }
+
   // -- Its history ---------------------------------------------------------------------------------------------------------------
 
   private val Kind = ExternalHistoryKind
@@ -209,11 +248,14 @@ import altitude.core.util.Util
       assets,
       Some(day))
 
+  /** The External folder "Archive" as it opens its History dialog */
+  private val archiveFolder = HistoryFolder("archive", "top", "Archive")
+
   /** The markup of the history of the one entry, which lists files of these reasons */
   private def historyOf(entry: ExternalHistoryEntry, files: Map[Option[String], Int] = Map.empty): String =
     RequestContext.repository.withValue(Some(library)) {
       val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(files), deletion = None)
-      htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), Some("archive"), entries = 20).body
+      htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), HistoryState.of(archiveFolder)).body
     }
 
   /** What a reader sees, where a path or a name in bold may come before a colon */
@@ -522,7 +564,11 @@ import altitude.core.util.Util
       RequestContext.repository.withValue(Some(library)) {
         val entry = entryOf(Kind.Deleted, Some(ada), assets = Some(2))
         val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(Map.empty), Some(ExternalDeletion(until, isPurged)))
-        htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), of, entries = 20).body
+        htmx.html
+          .external_history(
+            ExternalHistoryPage(List(shown), next = None),
+            HistoryState(archiveFolder, ExternalHistoryFilter.all(of)))
+          .body
       }
     def confirmations(html: String) = """data-app-confirm-url="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
@@ -548,7 +594,8 @@ import altitude.core.util.Util
     confirmations(purged) shouldBe empty
 
     def outcomeOf(restored: Restored): String = RequestContext.repository.withValue(Some(library)) {
-      read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, next = None), 20, restored = Some(restored)).body)
+      val inAll = HistoryState(archiveFolder, ExternalHistoryFilter.all(None))
+      read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, next = None), inAll, restored = Some(restored)).body)
     }
     val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true)
     outcomeOf(none) should include(

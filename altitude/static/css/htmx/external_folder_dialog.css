@@ -1,7 +1,7 @@
 /* The dialog of an External folder, the two that confirm a decision on its Removal hold (external_folder_removal_dialog,
-   external_folder_acceptance_dialog) and the confirmation of Purge now from its history (purge_now_dialog), which open from it in
-   the same place and so have its width; and so do the Library's history (external_history_dialog), from which Purge now opens too,
-   and the confirmation of a Restore (restore_external_folder_dialog) */
+   external_folder_acceptance_dialog) and its History dialog (external_history_dialog), which open from it in the same place and
+   so have its width; and so do the confirmations that open from the History dialog: of Purge now (purge_now_dialog) and of a
+   Restore (restore_external_folder_dialog) */
 #modalContent:has(.external-folder) {
   --modal-content-width: var(--watch-folder-form-width);
   /* A Removal hold has more to say than a low window has room for: it scrolls under the title bar, which stays, in a box that is

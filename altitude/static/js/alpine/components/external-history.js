@@ -3,10 +3,9 @@ import { announcePolitely } from "../../common/snackbar.js"
 import { http } from "../../http/client.js"
 
 /**
- * An External folder history (`htmx/external_history`), in the dialog of an External folder or, of the whole Library, in a dialog
- * of its own (`data-app-of-library`): "Show more" of its entries, the files of an entry as it opens and a page at a time after that
- * (`htmx/external_history_files`), and the confirmations of Purge now of what they keep recoverable and of a deleted External
- * folder's Restore.
+ * An External folder history (`htmx/external_history`), in the dialog of an External folder or in the History dialog: "Show
+ * more" of its entries, the files of an entry as it opens and a page at a time after that (`htmx/external_history_files`), and the
+ * confirmations of Purge now of what they keep recoverable and of a deleted External folder's Restore.
  *
  * Its reads go by axios: an htmx request from inside a dialog is a dialog operation, whose success closes the dialog. What a read
  * brings is added to what is shown, never put in its place, so an entry that is open, and the pages of its files that were read,
@@ -15,8 +14,9 @@ import { http } from "../../http/client.js"
  * meanwhile asks nothing. A failed read is reported as a failed htmx request is (`reportFailure`), and is asked again by the
  * next press or opening.
  *
- * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with how many entries are shown and
- * whose history they are, so that the dialog that comes back after it is the same, as long.
+ * A confirmation opens in the place of the dialog, as each of the dialog's actions does, with what the History dialog shows, as
+ * the list carries it in the parameters that "Show more" sends too (`data-app-history-state`), so that the dialog that comes
+ * back after it shows the history as it was.
  */
 export function externalHistory() {
     return {
@@ -92,18 +92,20 @@ export function externalHistory() {
             })
         },
 
-        /** Opens the confirmation that the control asks for of what it names, in the place of the dialog */
+        /**
+         * Opens the confirmation that the control asks for of what it names, in the place of the dialog, with what the dialog
+         * shows. In the URL, as htmx sends a value of several kinds as one
+         */
         confirm(button) {
-            const ofLibrary = this.$root.hasAttribute("data-app-of-library")
-            htmx.ajax("GET", button.dataset.appConfirmUrl, {
-                target: "#modalContent",
-                swap: "innerHTML",
-                values: {
-                    ...JSON.parse(button.dataset.appConfirm),
-                    entries: this.$refs.entries.children.length,
-                    ...(ofLibrary ? { ofLibrary: "true" } : {}),
-                },
-            })
+            const asked = new URLSearchParams(
+                JSON.parse(button.dataset.appConfirm),
+            )
+            const state = this.$root.dataset.appHistoryState
+            htmx.ajax(
+                "GET",
+                `${button.dataset.appConfirmUrl}?${asked}&${state}`,
+                { target: "#modalContent", swap: "innerHTML" },
+            )
         },
 
         /**

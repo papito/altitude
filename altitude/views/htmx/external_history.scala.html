@@ -5,40 +5,42 @@
 @import altitude.core.models.ExternalHistoryKind
 @import altitude.core.models.ExternalHistoryPage
 @import altitude.core.models.ExternalHistoryShown
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.service.scan.ExternalReturns
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* An External folder history, an Admin's: of the External folder `of`, in its dialog (htmx/external_folder_dialog), or with none,
-   of the whole Library, in a dialog of its own (htmx/external_history_dialog), where each entry names its External folder as it
-   was, as it may be deleted since. Its newest `entries` entries, newest first, each with what changed, when, who did it (an Admin,
-   a scan or the daily purge) and why, and for one that lists files a disclosure that reads them a page at a time
-   (htmx/external_history_files). "Show more" asks for this again with more entries. The entry of a deletion that stands says
-   until when the External folder can be restored, and in the Library's history offers its Restore and its Purge now, each of which
-   opens its confirmation in the place of the dialog.
+@* An External folder history, an Admin's, as the History dialog (htmx/external_history_dialog) shows it (`state`): of the
+   External folder that opened it, or of the whole Library, where each entry names its External folder as it was, as it may be
+   deleted since. A page of its entries, newest first, each with what changed, when, who did it (an Admin, a scan or the daily
+   purge) and why, and for one that lists files a disclosure that reads them a page at a time (htmx/external_history_files). "Show
+   more" asks for the page after it, as `state` shows the history, from its last entry (`page.next`), and where none follows there
+   is none. The entry of a deletion that stands says until when the External folder can be restored, and in the Library's history
+   offers its Restore and its Purge now, each of which opens its confirmation in the place of the dialog. The list carries `state`
+   in the parameters that "Show more" sends too (`data-app-history-state`), which each confirmation sends, so that its answer
+   brings the dialog back as it was.
 
    The `externalHistory` component (js/alpine/components/external-history.js) does the reading, by axios: an htmx request from
    inside a dialog is a dialog operation, whose success closes it. It adds what it reads to what is shown, never in its place, so an
    entry that is open stays so. `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an
-   Admin purged from, as the dialog comes back after Purge now. `refusal` is why what was asked of it was refused, which the
+   Admin purged from, or whose deleted External folder they restored, as the dialog comes back after either. `refusal` is why what was asked of it was refused, which the
    entry says over its files, where the focus comes back to, and which the control that has the focus names as its description:
    at the top of a long history it would be out of sight. *@
 @(
   page: ExternalHistoryPage,
-  of: Option[String],
-  entries: Int,
+  state: HistoryState,
   opened: Option[String] = None,
   refusal: Option[String] = None
 )
 
 @F = @{ Api.Field.ExternalFolder }
-@isOfLibrary = @{ of.isEmpty }
+@isOfLibrary = @{ state.isAll }
 @now = @{ Util.utcNow.toLocalDateTime }
 
-@* The URL of the newest `number` entries, as many as can be asked for *@
-@url(number: Long) = @{
-  val entries = F.ENTRIES -> number.min(Int.MaxValue - 1).toString
-  Urls.withQuery(Urls.ExternalFolder.history(), (of.map(F.EXTERNAL_FOLDER_ID -> _).toList :+ entries)*)
+@* The URL of the page that begins before `before`, as `state` shows the history *@
+@nextUrl(before: ExternalHistoryPage.Before) = @{
+  val cursor = List(F.BEFORE_AT -> before.createdAt.toString, F.BEFORE_ID -> before.entryId)
+  Urls.withQuery(Urls.ExternalFolder.history(), (state.params ++ cursor)*)
 }
 
 @filesUrl(entryId: String) = @{ Urls.withQuery(Urls.ExternalFolder.historyFiles(), F.ENTRY_ID -> entryId) }
@@ -117,10 +119,10 @@
 @if(deletion.isOpen(now)) {
     <p class="deletion">It can be restored until <strong>@day(deletion.until)</strong>.</p>
     @if(isOfLibrary) {
-    @defining(ujson.Obj(F.EXTERNAL_FOLDER_ID -> shown.entry.externalFolderId)) { named =>
+    @defining(ujson.Obj(F.EXTERNAL_FOLDER_ID -> shown.entry.externalFolderId, F.ENTRY_ID -> shown.entry.persistedId)) { named =>
     <div class="actions">
         @includes.html.external_history_confirm(Urls.ExternalFolder.restoreDialog, named, "Restore", shown.entry.name)
-        @includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, ujson.Obj.from(named.value.toSeq ++ Seq(F.ENTRY_ID -> ujson.Str(shown.entry.persistedId), F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
+        @includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, ujson.Obj.from(named.value.toSeq :+ (F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
     </div>
     }
     }
@@ -158,7 +160,7 @@
 }
 }
 
-<section id="externalHistory" x-data="externalHistory"@if(isOfLibrary) { data-app-of-library} else { aria-labelledby="externalHistoryTitle"}>
+<section id="externalHistory" x-data="externalHistory" data-app-history-state="@{ Urls.query(state.params*) }"@if(!isOfLibrary) { aria-labelledby="externalHistoryTitle"}>
     @if(!isOfLibrary) {<h4 id="externalHistoryTitle" class="label">History</h4>}
     @if(page.entries.isEmpty) {
     <p class="empty">No entries.</p>
@@ -166,9 +168,7 @@
     <ol class="entries" x-ref="entries">
         @for(shown <- page.entries) {@entry(shown)}
     </ol>
-    @if(page.next.isDefined && entries >= Const.ExternalHistory.MAX_ENTRIES) {
-    <p class="empty">Earlier entries are not shown.</p>
-    } else if(page.next.isDefined) {
-    <button type="button" class="action-button small more" data-app-more-entries="@url(entries.toLong + Const.ExternalHistory.ENTRIES_STEP)" @@click="showMore($el)">Show more</button>
+    @for(before <- page.next) {
+    <button type="button" class="action-button small more" data-app-more-entries="@nextUrl(before)" @@click="showMore($el)">Show more</button>
     }
 </section>

@@ -2,6 +2,8 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
+import java.time.LocalDateTime
+import java.time.format.DateTimeParseException
 import org.slf4j.Logger
 import play.twirl.api.Html
 
@@ -20,6 +22,7 @@ import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFilter
+import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
 import altitude.core.models.HoldInDetail
@@ -30,6 +33,7 @@ import altitude.core.models.RemovedGone
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.util.DateRange
 import altitude.core.util.Util
 
 object ExternalFolderController:
@@ -42,6 +46,13 @@ object ExternalFolderController:
   private val PART_IS_OVER = "This part of the hold is over. What is left to decide on is below."
   private val CHANGED_SINCE =
     "The files changed since you were shown them, so nothing was done. This is how it is now: look again, then decide."
+
+  // Why a read of the history is refused: a kind it does not know, none at all, or a cursor that is not one
+  private val UNKNOWN_KIND = s"Unknown ${Api.Field.ExternalFolder.KIND} value"
+  private val NO_KIND = s"A read of the history names one ${Api.Field.ExternalFolder.KIND} or more"
+  private val HALF_CURSOR =
+    s"${Api.Field.ExternalFolder.BEFORE_AT} and ${Api.Field.ExternalFolder.BEFORE_ID} are given together or not at all"
+  private val CURSOR_AT_NO_TIME = s"${Api.Field.ExternalFolder.BEFORE_AT} must be a time, as 2024-06-01T10:15:30.123456"
 
   // Why Purge now has nothing to confirm: what was asked for came back, or was purged, since the history was read
   private val NOTHING_TO_PURGE = "These assets came back or were purged meanwhile, so there is nothing to purge"
@@ -63,19 +74,48 @@ object ExternalFolderController:
   /**
    * What Purge now is asked of, from an entry of an External folder history: what the entry keeps recoverable, with `assetId`
    * that one file's Recoverable asset, or where `isDeleted` the deleted External folder that the entry of its deletion stands
-   * for. `entries` is how many entries the history showed, as many as it shows again after it, with the entry open: the External
-   * folder's in its dialog, or where `ofLibrary` the whole Library's in a dialog of its own.
+   * for. The History dialog comes back after it through the entry, open.
    */
-  case class PurgeNowAsk(
-      externalFolderId: String,
-      entryId: String,
-      assetId: Option[String],
-      entries: Int,
-      isDeleted: Boolean = false,
-      ofLibrary: Boolean = false):
+  case class PurgeNowAsk(externalFolderId: String, entryId: String, assetId: Option[String], isDeleted: Boolean = false):
     def target: PurgeNowTarget =
       if isDeleted then PurgeNowTarget.Deleted(externalFolderId)
       else assetId.fold(PurgeNowTarget.Entry(externalFolderId, entryId))(one => PurgeNowTarget.Assets(externalFolderId, Set(one)))
+
+  /**
+   * The External folder whose History dialog it is, as its ⋯ menu or its dialog opened it: by its ID, its top folder
+   * (`folderId`), whose ⋯ trigger the dialog and its confirmations give the focus back to, and its name as it is now, which the
+   * dialog names it by
+   */
+  case class HistoryFolder(externalFolderId: String, folderId: String, name: String)
+
+  /**
+   * What the History dialog shows, which a read of its next page, each confirmation that it opens and each one's answer carry, so
+   * that the dialog comes back as it was: the External folder that opened it (`folder`), whatever its scope, and what of the
+   * history it keeps (`filter`), of that External folder alone or of the whole Library.
+   */
+  case class HistoryState(folder: HistoryFolder, filter: ExternalHistoryFilter):
+    require(
+      filter.externalFolderId.forall(_ == folder.externalFolderId),
+      "The History dialog shows its External folder's history or the whole Library's")
+
+    /** Whether it shows the whole Library's history, rather than its External folder's alone */
+    def isAll: Boolean = filter.externalFolderId.isEmpty
+
+    /**
+     * Its request parameters, as a read and a confirmation send them and a confirmation's form has them as fields: the External
+     * folder by its ID, `all` where it is the whole Library's, each kind it keeps by its `dbValue` in the order of the enum
+     * (every kind too, as a read names one or more), and the days of its range that are set, as 2024-06-01
+     */
+    def params: List[(String, String)] =
+      val F = Api.Field.ExternalFolder
+      val kinds = ExternalHistoryKind.values.toList.filter(filter.kinds.contains).map(F.KIND -> _.dbValue)
+      val days =
+        filter.days.toList.flatMap(range => range.from.map(F.FROM -> _.toString).toList ++ range.to.map(F.TO -> _.toString))
+      (F.HISTORY_FOLDER_ID -> folder.externalFolderId) :: (if isAll then List(F.ALL -> "true") else Nil) ++ kinds ++ days
+
+  object HistoryState:
+    /** As an External folder opens its History dialog: on its side, of every kind on any day */
+    def of(folder: HistoryFolder): HistoryState = HistoryState(folder, ExternalHistoryFilter.all(Some(folder.externalFolderId)))
 
   /** What came of a Restore, as the Library's history says it once it is done: of the External folder `name`, paused or not */
   case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
@@ -97,7 +137,6 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   import ExternalFolderController.*
 
   private val F = Api.Field.ExternalFolder
-  private val ENTRIES_STEP = C.ExternalHistory.ENTRIES_STEP
   private def externalFolders = App.altitude.service.externalFolder
 
   @requireLogin()
@@ -258,8 +297,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       case Some(detail) if isToDecide(detail.hold) => dialog(shown, detail)
       case rest =>
         val notice = if rest.isDefined then PART_IS_OVER else HOLD_IS_OVER
-        val history = historyOf(Some(shown.externalFolder.persistedId))
-        htmx.html.external_folder_dialog(shown, scanInterval, notice = Some(notice), history = history))
+        htmx.html.external_folder_dialog(shown, scanInterval, notice = Some(notice)))
 
   /** Takes the files that have another picture as they are, as the Admin was shown them, and starts the scan that refreshes them */
   @requireLogin()
@@ -284,8 +322,10 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     answering {
       val stored = externalFolders.getById(uuid(externalFolderId))
       val window = RecoveryWindow.of(App.altitude.settings.current)
-      htmlResponse(
-        htmx.html.delete_external_folder_dialog(stored, nameOf(stored), externalFolders.workOf(stored.persistedId), window))
+      // No other live External folder is left to open the History of, where it would be restored or purged now from
+      val isLast = externalFolders.all().forall(_.persistedId == stored.persistedId)
+      val work = externalFolders.workOf(stored.persistedId)
+      htmlResponse(htmx.html.delete_external_folder_dialog(stored, nameOf(stored), work, window, isLast))
     }
 
   @requireLogin()
@@ -301,30 +341,39 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The first page of the External folder history of the External folder, or with none of the whole Library, as "Show more" of
-   * either dialog asks for it; `entries` goes on to the next "Show more". Of an External folder that the Library has, or had and
-   * deleted while its row is there: the service reads an empty history of any other, which the route answers as unknown.
+   * A page of the External folder history that the History dialog shows ([[historyStateOf]]), as "Show more" asks for it: the
+   * first page, or the one of the entries older than that of `beforeAt` and `beforeId`, the last of the page before, which are
+   * given together or not at all. Half a cursor, or one at no time, is a 400, as is what [[historyStateOf]] refuses.
    */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.history.path)
-  def showHistory(repoId: String, externalFolderId: String = "", entries: Int = ENTRIES_STEP)(using
-      request: Request): Response[String] =
+  def showHistory(
+      repoId: String,
+      historyFolderId: String = "",
+      all: String = "",
+      kind: Seq[String] = Nil,
+      from: Option[String] = None,
+      to: Option[String] = None,
+      beforeAt: String = "",
+      beforeId: String = "")(using request: Request): Response[String] =
     answering {
-      val of = Option(externalFolderId).filter(_.nonEmpty).map(id => externalFolders.getIncludingDeleted(uuid(id)).persistedId)
-      val within = entriesWithin(entries)
-      htmlResponse(htmx.html.external_history(historyOf(of), of, within))
+      val state = historyStateOf(historyFolderId, all, kind, from, to)
+      htmlResponse(htmx.html.external_history(externalFolders.history(state.filter, cursorOf(beforeAt, beforeId)), state))
     }
 
   /**
-   * Every External folder's history of the Library, deleted ones and those whose rows are gone included, newest first, in a
-   * dialog of its own, where a deleted External folder within its Recovery window can be restored or purged now
+   * The History dialog of the External folder whose ⋯ menu or dialog opened it (`externalFolderId`), on its side: its history of
+   * every kind on any day, newest first. Of an External folder that the Library has, or had and deleted while its row is there,
+   * as every route of the history answers; any other is a 404, and an ID that is no UUID a 400.
    */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.historyDialog.path)
-  def showHistoryDialog(repoId: String)(using request: Request): Response[String] =
-    answering(htmlResponse(libraryHistory()))
+  def showHistoryDialog(repoId: String, externalFolderId: String)(using request: Request): Response[String] =
+    answering {
+      htmlResponse(historyDialog(HistoryState.of(historyFolderOf(externalFolders.getIncludingDeleted(uuid(externalFolderId))))))
+    }
 
   /**
    * A page of the files of an entry of the history, with what became of each: the first, or the one after the file of `afterPath`
@@ -347,9 +396,10 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   /**
    * The confirmation of Purge now of what an entry of the history keeps recoverable, of one file's Recoverable asset, or of the
    * deleted External folder that the entry of its deletion stands for (`deleted`): what people made of the assets, until when
-   * they can come back, and what holds Purge now to them. Where nothing of it can come back any more, a 409 that says so, and the
-   * dialog it was asked from stays as it is. `ofLibrary` says whose history asks: the whole Library's, or the External folder's.
-   * Of an External folder that the Library does not have any more, or an entry that is not one of its, a 404.
+   * they can come back, and what holds Purge now to them. It carries what the History dialog that asks shows
+   * ([[historyStateOf]]), which it comes back to. Where nothing of it can come back any more, a 409 that says so, and the dialog
+   * it was asked from stays as it is. Of an External folder that the Library does not have any more, or an entry that is not one
+   * of its, a 404.
    */
   @requireLogin()
   @requireAdmin()
@@ -359,32 +409,33 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       externalFolderId: String,
       entryId: String,
       assetId: String = "",
-      entries: Int = ENTRIES_STEP,
       deleted: String = "",
-      ofLibrary: String = "")(using request: Request): Response[String] =
+      historyFolderId: String = "",
+      all: String = "",
+      kind: Seq[String] = Nil,
+      from: Option[String] = None,
+      to: Option[String] = None)(using request: Request): Response[String] =
     answering {
       val ask = ofItsEntry(
         PurgeNowAsk(
           uuid(externalFolderId),
           uuid(entryId),
           Option(assetId).filter(_.nonEmpty).map(uuid),
-          entriesWithin(entries),
-          isDeleted = deleted == "true",
-          ofLibrary = ofLibrary == "true"
-        ))
+          isDeleted = deleted == "true"))
+      val state = historyStateOf(historyFolderId, all, kind, from, to)
       val stored = externalFolders.getIncludingDeleted(ask.externalFolderId)
       val toPurge =
         try externalFolders.toPurgeNow(ask.target)
         catch case IllegalOperationException(C.Msg.Err.RECOVERABLE_GONE) => throw IllegalOperationException(NOTHING_TO_PURGE)
-      htmlResponse(htmx.html.purge_now_dialog(stored, nameOf(stored), ask, toPurge))
+      htmlResponse(htmx.html.purge_now_dialog(stored, nameOf(stored), ask, state, toPurge))
     }
 
   /**
-   * Purges now what the Admin was shown in the confirmation (`shown`), and answers with the dialog of the history that asked
-   * again, the External folder's or the Library's, its history read anew with the entry open, and a message for the snackbar. A
-   * refusal, as what was shown came back or changed since, purges nothing, and answers that dialog in the same way with why. From
-   * the dialog of an External folder that is deleted by then, the message alone, and a refusal as a 409. Of an External folder
-   * that the Library does not have any more, or an entry that is not one of its, a 404.
+   * Purges now what the Admin was shown in the confirmation (`shown`), and answers with the History dialog that asked, as it
+   * showed the history ([[historyStateIn]]), read anew from the newest entry through the one Purge now was asked from, which is
+   * open, and a message for the snackbar. A refusal, as what was shown came back or changed since, purges nothing, and answers
+   * that dialog in the same way with why. Of an External folder that the Library does not have any more, or an entry that is not
+   * one of its, a 404.
    */
   @requireLogin()
   @requireAdmin()
@@ -397,54 +448,55 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
           idIn(json),
           uuid(required(json, F.ENTRY_ID)),
           Option(text(json, Api.Field.ASSET_ID)).filter(_.nonEmpty).map(uuid),
-          entriesIn(json),
-          isDeleted = text(json, F.DELETED) == "true",
-          ofLibrary = text(json, F.OF_LIBRARY) == "true"
+          isDeleted = text(json, F.DELETED) == "true"
         ))
-      val shown = shownIn(json)
-      def isLive = externalFolders.statusIfAny(ask.externalFolderId).isDefined
       // Before, as the purge of a deleted External folder with no asset deletes it at once
+      val state = historyStateIn(json)
       val name = nameOf(externalFolders.getIncludingDeleted(ask.externalFolderId))
-      def again(entries: Int, notice: Option[String]): Html =
-        if ask.ofLibrary then libraryHistory(entries, notice, opened = Some(ask.entryId))
-        else overview(ask.externalFolderId, notice = notice, entries = entries, opened = Some(ask.entryId))
+      val shown = shownIn(json)
+      def again(notice: Option[String]): String =
+        "<!doctype html>" + historyDialog(state, notice = notice, opened = Some(ask.entryId))
       try
         val purged = Util.counted(externalFolders.purgeNow(ask.target, shown).size, "asset")
         val message = if ask.isDeleted then s"$name purged now, with $purged" else s"$purged of $name purged now"
-        if !ask.ofLibrary && !isLive then done(s"$purged purged now")
-        else
-          // One more entry is the history's now: this Purge now's own, which comes first
-          dialogOutcomeResponse(
-            "<!doctype html>" + again(ask.entries + 1, None),
-            ujson.Obj("message" -> message, F.ASSETS_LEFT -> false))
-      catch
-        case refused: IllegalOperationException if ask.ofLibrary || isLive =>
-          dialogFormValidationResponse("<!doctype html>" + again(ask.entries, Some(refused.msg)))
+        dialogOutcomeResponse(again(None), ujson.Obj("message" -> message, F.ASSETS_LEFT -> false))
+      catch case refused: IllegalOperationException => dialogFormValidationResponse(again(Some(refused.msg)))
     }
 
   /**
-   * The confirmation of a Restore of the deleted External folder, from the Library's history: how many assets come back with it,
-   * whether a scan follows, and until when it can be restored. Where it cannot be restored any more, a 409 that says why, and the
-   * history stays as it is. `ofLibrary` is sent with every confirmation that the Library's history opens, and says nothing here:
-   * a Restore is offered there only, and comes back to it.
+   * The confirmation of a Restore of the deleted External folder, from the entry of its deletion (`entryId`) in the whole
+   * Library's history: how many assets come back with it, whether a scan follows, and until when it can be restored. It carries
+   * the entry and what the History dialog that asks shows ([[historyStateOf]]), which it comes back to. Where it cannot be
+   * restored any more, a 409 that says why, and the dialog stays as it is.
    */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.restoreDialog.path)
-  def showRestoreDialog(repoId: String, externalFolderId: String, entries: Int = ENTRIES_STEP, ofLibrary: String = "")(using
-      request: Request): Response[String] =
+  def showRestoreDialog(
+      repoId: String,
+      externalFolderId: String,
+      entryId: String = "",
+      historyFolderId: String = "",
+      all: String = "",
+      kind: Seq[String] = Nil,
+      from: Option[String] = None,
+      to: Option[String] = None)(using request: Request): Response[String] =
     answering {
+      val deletion = uuid(entryId)
+      val state = historyStateOf(historyFolderId, all, kind, from, to)
       val shown = externalFolders.toRestore(uuid(externalFolderId))
       shown.refusal.foreach(why => throw IllegalOperationException(why))
-      htmlResponse(htmx.html.restore_external_folder_dialog(shown, entriesWithin(entries)))
+      htmlResponse(htmx.html.restore_external_folder_dialog(shown, deletion, state))
     }
 
   /**
-   * Restores the deleted External folder, and answers with the Library's history again, read anew, which says how many assets
-   * came back and which assets have the contents of those that stay Recoverable assets, and a message for the snackbar, from
-   * which the explorer reads the folders again. A refusal restores nothing, and answers the confirmation again with why under its
-   * Restore, which keeps the focus: another holds its path or its name, which the Admin frees first, or its window has ended, or
-   * a Purge now or another Restore came first.
+   * Restores the deleted External folder, and answers with the History dialog that asked, as it showed the history
+   * ([[historyStateIn]]), read anew from the newest entry through the deletion the Restore was asked from (`entryId`), which says
+   * how many assets came back and which assets have the contents of those that stay Recoverable assets, and a message for the
+   * snackbar, from which the explorer reads the folders again. The entry is read only to come back through it: where it was
+   * pruned meanwhile, the dialog comes back with its first page. A refusal restores nothing, and answers the confirmation again
+   * with why under its Restore, which keeps the focus: another holds its path or its name, which the Admin frees first, or its
+   * window has ended, or a Purge now or another Restore came first.
    */
   @requireLogin()
   @requireAdmin()
@@ -453,17 +505,17 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     answering {
       val json = unscrubbedJson.get
       val id = idIn(json)
-      val entries = entriesIn(json)
+      val entryId = uuid(required(json, F.ENTRY_ID))
+      val state = historyStateIn(json)
       def refused(why: List[String]): Response[String] =
         logger.debug(s"Restore of External folder [$id] refused: ${why.mkString("; ")}")
         dialogFormValidationResponse(
-          "<!doctype html>" + htmx.html.restore_external_folder_dialog(externalFolders.toRestore(id), entries, why))
+          "<!doctype html>" + htmx.html.restore_external_folder_dialog(externalFolders.toRestore(id), entryId, state, why))
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
         val restored = Restored(nameOf(stored), outcome, stored.isPaused)
-        // One more entry is the history's now: this Restore's own, which comes first
-        val again = libraryHistory(entries + 1, restored = Some(restored))
+        val again = historyDialog(state, restored = Some(restored), opened = Some(entryId))
         val detail = ujson.Obj("message" -> restored.message, F.ASSETS_LEFT -> false, F.ASSETS_CAME -> outcome.restored.nonEmpty)
         dialogOutcomeResponse("<!doctype html>" + again, detail)
       catch
@@ -478,17 +530,63 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def uuid(id: String): String =
     if Validators.isUuid(id) then id else throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
 
+  /**
+   * What the History dialog shows, as a read and a confirmation send it ([[HistoryState.params]]): the External folder that
+   * opened it (`historyFolderId`), its history alone or with `all` "true" the whole Library's, the kinds named, each `kind` an
+   * `ExternalHistoryKind.dbValue`, one or more, and the days from `from` to `to`, by the server's time zone, either left open or
+   * empty. An ID that is no UUID, an unknown kind, no kind, a bad day or a reversed range is a 400. Of an External folder that
+   * the Library has, or had and deleted while its row is there, as every route of the history answers; any other is a 404.
+   */
+  private def historyStateOf(
+      historyFolderId: String,
+      all: String,
+      kinds: Seq[String],
+      from: Option[String],
+      to: Option[String]): HistoryState =
+    val folder = historyFolderOf(externalFolders.getIncludingDeleted(uuid(historyFolderId)))
+    val days = DateRange.parse(F.FROM, from.filter(_.nonEmpty), F.TO, to.filter(_.nonEmpty))
+    val of = Option.when(all != "true")(folder.externalFolderId)
+    HistoryState(folder, ExternalHistoryFilter(of, kindsOf(kinds), days.fold(why => throw ValidationException(why), identity)))
+
+  /**
+   * [[historyStateOf]] the fields of a confirmation's form, as `hx-json-enc` sends them: `kind` a string where the dialog keeps
+   * one kind, and an array of them where it keeps several
+   */
+  private def historyStateIn(json: ujson.Obj): HistoryState =
+    val kinds = json.value.get(F.KIND).toList.flatMap(value => value.arrOpt.fold(value.strOpt.toList)(_.toList.flatMap(_.strOpt)))
+    def day(field: String) = Option(text(json, field))
+    historyStateOf(text(json, F.HISTORY_FOLDER_ID), text(json, F.ALL), kinds, day(F.FROM), day(F.TO))
+
+  private def historyFolderOf(externalFolder: ExternalFolder): HistoryFolder =
+    HistoryFolder(externalFolder.persistedId, externalFolder.folderId, nameOf(externalFolder))
+
+  // The kinds of change that a read of the history names, by their `dbValue`s: one or more, each one that is known
+  private def kindsOf(names: Seq[String]): Set[ExternalHistoryKind] =
+    if names.isEmpty then throw ValidationException(NO_KIND)
+    names.map {
+      name =>
+        try ExternalHistoryKind.fromDbValue(name)
+        catch case _: IllegalArgumentException => throw ValidationException(UNKNOWN_KIND)
+    }.toSet
+
+  // Where a page of the history begins: before the entry of this time, as `LocalDateTime` writes it, and ID, or with neither the
+  // first page
+  private def cursorOf(beforeAt: String, beforeId: String): Option[ExternalHistoryPage.Before] =
+    (beforeAt, beforeId) match
+      case ("", "") => None
+      case (at, id) if at.nonEmpty && id.nonEmpty =>
+        val time =
+          try LocalDateTime.parse(at)
+          catch case _: DateTimeParseException => throw ValidationException(CURSOR_AT_NO_TIME)
+        Some(ExternalHistoryPage.Before(time, uuid(id)))
+      case _ => throw ValidationException(HALF_CURSOR)
+
   // The ask, once its entry is known to be one of its External folder's in the Library, as every entry that the history offers
   // Purge now in is. Purge now of one asset or of the deleted External folder reads the entry only to open it again after, so an
   // entry that is not one of its is a 404 here, as Purge now of the entry itself has it
   private def ofItsEntry(ask: PurgeNowAsk): PurgeNowAsk =
     externalFolders.entryOf(ask.externalFolderId, ask.entryId): Unit
     ask
-
-  // As many entries as were asked for, at least as many as a first read shows and at most as many as a list of them does
-  private def entriesWithin(entries: Int): Int = entries.max(ENTRIES_STEP).min(C.ExternalHistory.MAX_ENTRIES)
-
-  private def entriesIn(json: ujson.Obj): Int = entriesWithin(text(json, F.ENTRIES).toIntOption.getOrElse(ENTRIES_STEP))
 
   private def text(json: ujson.Obj, field: String): String = json.value.get(field).flatMap(_.strOpt).getOrElse("")
 
@@ -510,43 +608,28 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def rendered(form: Form, errors: Map[String, String] = Map.empty): Html =
     htmx.html.external_folder_form(form, RequestContext.getAccount.name, scanInterval, errors)
 
-  /**
-   * The dialog of the External folder, with its history down to `opened` at least, which is open ([[historyThrough]]): entries
-   * written since the history was shown come before that one. `entries` goes on to its "Show more" and its confirmations.
-   */
-  private def overview(
-      id: String,
-      notice: Option[String] = None,
-      outcome: Option[RemovedGone] = None,
-      entries: Int = ENTRIES_STEP,
-      opened: Option[String] = None): Html =
-    val history = historyThrough(Some(id), opened)
-    htmx.html.external_folder_dialog(externalFolders.overview(id), scanInterval, notice, outcome, history, entries, opened)
+  /** The dialog of the External folder as it is now */
+  private def overview(id: String, notice: Option[String] = None, outcome: Option[RemovedGone] = None): Html =
+    htmx.html.external_folder_dialog(externalFolders.overview(id), scanInterval, notice, outcome)
 
   /**
-   * The Library's history in its dialog, down to `opened` at least, which is open, as [[overview]] has it, and what it opens with
-   * where it is not only what was asked for: a `notice`, or what came of a Restore
+   * The History dialog as `state` shows it, and what it opens with where it is not only what was asked for: a `notice`, or what
+   * came of a Restore. Its first page, or where an entry was acted on (`opened`), every entry that it keeps from the newest down
+   * to that one, which is open, as Purge now and Restore come back to it. One pruned meanwhile is on no page: the first is shown
+   * without it.
    */
-  private def libraryHistory(
-      entries: Int = ENTRIES_STEP,
+  private def historyDialog(
+      state: HistoryState,
       notice: Option[String] = None,
       restored: Option[Restored] = None,
       opened: Option[String] = None): Html =
-    htmx.html.external_history_dialog(historyThrough(None, opened), entries, notice, restored, opened)
-
-  // The first page of the history of the External folder, or with none of the whole Library: of every kind, on any day
-  private def historyOf(of: Option[String]): ExternalHistoryPage =
-    externalFolders.history(ExternalHistoryFilter.all(of), before = None)
-
-  // The first page of the history, or where it does not show the opened entry, every entry from the newest down to that one. One
-  // pruned meanwhile is on no page: the first is shown without it
-  private def historyThrough(of: Option[String], opened: Option[String]): ExternalHistoryPage =
-    val page = historyOf(of)
-    opened.filterNot(page.shows).fold(page) {
+    def firstPage = externalFolders.history(state.filter, before = None)
+    val page = opened.fold(firstPage) {
       entryId =>
-        try externalFolders.historyThrough(ExternalHistoryFilter.all(of), entryId)
-        catch case _: NotFoundException => page
+        try externalFolders.historyThrough(state.filter, entryId)
+        catch case _: NotFoundException => firstPage
     }
+    htmx.html.external_history_dialog(page, state, notice, restored, opened)
 
   /** The answer of what was done: `message` for the snackbar, and whether the page has assets on show that are no more */
   private def done(message: String, haveAssetsLeft: Boolean = false): Response[String] =

@@ -226,6 +226,7 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`. `{date}`
 | Body | 1 asset | Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged. | |
 | Body | Several | Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged. | |
 | Body | | Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner. | |
+| Body | The Library's last External folder | It is the Library's last External folder: to restore it or purge it now, open the History of another External folder, which you can add at any path. | |
 | Body | | The files in {path} are not touched. | |
 | Adds | 1 asset or more | If you add the directory again instead, they are new assets, without any of that. | |
 | Adds | The same, where nothing goes with them | If you add the directory again instead, they are new assets. | |

@@ -240,6 +240,10 @@ import altitude.core.util.Sha256
   private def externalFolderOf(fx: Fixtures): Map[String, String] =
     Map(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 
+  /** The other repository's External folder as the one whose History dialog a request comes from */
+  private def historyOf(fx: Fixtures): Map[String, String] =
+    Map(Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder)
+
   private def externalFolderBody(fx: Fixtures): Option[ujson.Value] =
     json(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 
@@ -403,11 +407,21 @@ import altitude.core.util.Sha256
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/delete")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
     probed(DELETE, "/htmx/external-folders/r/:repoId/external-folder")(
       fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
-    probed(GET, "/htmx/external-folders/r/:repoId/history")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/history")(
+      fx =>
+        List(
+          adminOnly(query = historyOf(fx) ++ Map(
+            Api.Field.ExternalFolder.KIND -> "deleted",
+            Api.Field.ExternalFolder.BEFORE_AT -> "2024-06-01T10:15:30.123456",
+            Api.Field.ExternalFolder.BEFORE_ID -> randomId
+          )))).forAdmins,
     probed(GET, "/htmx/external-folders/r/:repoId/history/files")(
       _ => List(adminOnly(query = Map(ENTRY -> randomId, AFTER_PATH -> "a.png", AFTER -> randomId)))).forAdmins,
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/purge-now")(
-      fx => List(adminOnly(query = externalFolderOf(fx) ++ Map(ENTRY -> randomId, Api.Field.ASSET_ID -> fx.asset)))).forAdmins,
+      fx =>
+        List(
+          adminOnly(query =
+            externalFolderOf(fx) ++ historyOf(fx) ++ Map(ENTRY -> randomId, Api.Field.ASSET_ID -> fx.asset)))).forAdmins,
     probed(PUT, "/htmx/external-folders/r/:repoId/purge-now")(
       fx =>
         List(
@@ -415,12 +429,20 @@ import altitude.core.util.Sha256
             Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder,
             ENTRY -> randomId,
             Api.Field.ASSET_ID -> fx.asset,
-            Api.Field.ExternalFolder.SHOWN -> "what was shown"
+            Api.Field.ExternalFolder.SHOWN -> "what was shown",
+            Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder
           )))).forAdmins,
-    none(GET, "/htmx/external-folders/r/:repoId/dialogs/history").forAdmins,
-    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/history")(
       fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
-    probed(PUT, "/htmx/external-folders/r/:repoId/restore")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
+      fx => List(adminOnly(query = externalFolderOf(fx) ++ historyOf(fx) + (ENTRY -> randomId)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/restore")(
+      fx =>
+        List(
+          adminOnly(body = json(
+            Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder,
+            ENTRY -> randomId,
+            Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder)))).forAdmins,
     probed(GET, "/content/r/:repoId/:dataType/:itemId") {
       fx =>
         List(

@@ -41,9 +41,11 @@ object Urls:
   private def currentLibrary: String = RequestContext.getRepository.persistedId
 
   /** `url` with a query string of `params`, in their order, the values encoded */
-  def withQuery(url: String, params: (String, String)*): String =
-    if params.isEmpty then url
-    else params.map((name, value) => s"$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}").mkString(s"$url?", "&", "")
+  def withQuery(url: String, params: (String, String)*): String = if params.isEmpty then url else s"$url?${query(params*)}"
+
+  /** A query string of `params`, in their order, the values encoded, with no `?` */
+  def query(params: (String, String)*): String =
+    params.map((name, value) => s"$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}").mkString("&")
 
   object Page:
     val home: Fixed = Fixed("/")
@@ -128,8 +130,8 @@ object Urls:
     val delete: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/external-folder")
 
     /**
-     * Its External folder history, or the whole Library's, its newest entries first; a page of the files of an entry; and the
-     * Library's in a dialog of its own
+     * A page of its External folder history, or of the whole Library's, newest first, of the kinds and days it is asked for and
+     * from a cursor; a page of the files of an entry; and the History dialog, which an External folder opens on its side
      */
     val history: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history")
     val historyFiles: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history/files")
