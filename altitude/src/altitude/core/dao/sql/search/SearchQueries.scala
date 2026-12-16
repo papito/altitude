@@ -3,9 +3,7 @@ package altitude.core.dao.sql.search
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import scalasql.Sc
 import scalasql.core.Context
 import scalasql.core.Expr
@@ -1482,28 +1480,20 @@ object SearchQueries:
     withinBoth(engine, fromFirst, toLast)
 
   /**
-   * Assets imported on a day of the range, the days being those of `zone`, so a day the clocks change is as long as the zone
-   * makes it. The import time is compared bare, so a range is a seek in `asset_search_created`, and `asset_search_date_taken`
-   * carries it, so a Date Taken page tests the range on its index.
-   *
-   * A range ending on the last day of year 9999 is open at that end: the next day begins in a five-digit year, which SQLite's
-   * text writes with a sign and so orders before every other, and no import is that late.
+   * Assets imported on a day of the range, the days being those of `zone`, between the instants [[DateRange.boundsIn]] gives. The
+   * import time is compared bare, so a range is a seek in `asset_search_created`, and `asset_search_date_taken` carries it, so a
+   * Date Taken page tests the range on its index. A range left with no bound (one that only ends on the last day of year 9999)
+   * holds every asset with an import time.
    */
   private def importedFilter(engine: SearchDialect, asset: AssetRow[Expr], range: DateRange, zone: ZoneId): Expr[Boolean] =
     import engine.dialect.*
 
-    def startOf(day: LocalDate): OffsetDateTime = day.atStartOfDay(zone).toOffsetDateTime
-    val fromFirst = range.from.map(first => Expr[Boolean](implicit ctx => sql"${asset.createdAt} >= ${startOf(first)}"))
-    val beforeNext = range.to
-      .map(last => startOf(last.plusDays(1)))
-      .filter(_.withOffsetSameInstant(ZoneOffset.UTC).getYear <= MAX_STORED_YEAR)
-      .map(next => Expr[Boolean](implicit ctx => sql"${asset.createdAt} < $next"))
+    val (firstBegins, afterLastBegins) = range.boundsIn(zone)
+    val fromFirst = firstBegins.map(first => Expr[Boolean](implicit ctx => sql"${asset.createdAt} >= $first"))
+    val beforeNext = afterLastBegins.map(next => Expr[Boolean](implicit ctx => sql"${asset.createdAt} < $next"))
 
     if fromFirst.isEmpty && beforeNext.isEmpty then Expr[Boolean](implicit ctx => sql"${asset.createdAt} IS NOT NULL")
     else withinBoth(engine, fromFirst, beforeNext)
-
-  // The last year an instant is stored in on both engines in one form: four digits
-  private val MAX_STORED_YEAR = 9999
 
   /** The bounds of a date range AND-ed; a range has at least one end */
   private def withinBoth(engine: SearchDialect, lower: Option[Expr[Boolean]], upper: Option[Expr[Boolean]]): Expr[Boolean] =

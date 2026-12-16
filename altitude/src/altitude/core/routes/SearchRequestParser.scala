@@ -1,12 +1,5 @@
 package altitude.core.routes
 
-import java.time.LocalDate
-import java.time.chrono.IsoChronology
-import java.time.format.DateTimeFormatterBuilder
-import java.time.format.DateTimeParseException
-import java.time.format.ResolverStyle
-import java.time.temporal.ChronoField
-
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
@@ -138,11 +131,15 @@ object SearchRequestParser:
       case Some(Some(found)) => found
 
     val takenRange =
-      rangeOf(Api.Field.Search.TAKEN_FROM, request.takenFrom, Api.Field.Search.TAKEN_TO, request.takenTo) match
+      DateRange.parse(Api.Field.Search.TAKEN_FROM, request.takenFrom, Api.Field.Search.TAKEN_TO, request.takenTo) match
         case Left(message) => return Left(message)
         case Right(range) => range
     val importedRange =
-      rangeOf(Api.Field.Search.IMPORTED_FROM, request.importedFrom, Api.Field.Search.IMPORTED_TO, request.importedTo) match
+      DateRange.parse(
+        Api.Field.Search.IMPORTED_FROM,
+        request.importedFrom,
+        Api.Field.Search.IMPORTED_TO,
+        request.importedTo) match
         case Left(message) => return Left(message)
         case Right(range) => range
     val dates = takenRange.isDefined || importedRange.isDefined
@@ -216,35 +213,3 @@ object SearchRequestParser:
   /** An empty segment is no ID, as the browser's store reads it (`idsOf` in js/stores/search-params.js) */
   private[routes] def idsOf(value: Option[String]): List[String] =
     value.toList.flatMap(_.split(",")).filter(_.nonEmpty).distinct
-
-  /**
-   * Exactly `2024-06-01`, a day the calendar has. `LocalDate.parse` would also read a longer, signed year (`+10000-01-01`), whose
-   * instants SQLite's text does not order with the others.
-   */
-  private val ISO_DAY = new DateTimeFormatterBuilder()
-    .appendValue(ChronoField.YEAR, 4)
-    .appendLiteral('-')
-    .appendValue(ChronoField.MONTH_OF_YEAR, 2)
-    .appendLiteral('-')
-    .appendValue(ChronoField.DAY_OF_MONTH, 2)
-    .toFormatter
-    .withChronology(IsoChronology.INSTANCE)
-    .withResolverStyle(ResolverStyle.STRICT)
-
-  /** None when both ends are left out; a bad day or a reversed range is a 400's message naming the parameters */
-  private def rangeOf(
-      fromName: String,
-      from: Option[String],
-      toName: String,
-      to: Option[String]): Either[String, Option[DateRange]] =
-    def day(name: String, value: Option[String]): Either[String, Option[LocalDate]] =
-      try Right(value.map(LocalDate.parse(_, ISO_DAY)))
-      catch case _: DateTimeParseException => Left(s"$name must be a date, as 2024-06-01")
-
-    for
-      first <- day(fromName, from)
-      last <- day(toName, to)
-      range <-
-        try Right(Option.when(first.isDefined || last.isDefined)(DateRange(first, last)))
-        catch case ex: IllegalArgumentException => Left(s"Invalid $fromName and $toName: ${ex.getMessage}")
-    yield range
