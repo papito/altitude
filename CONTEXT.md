@@ -159,11 +159,12 @@ Soft-deleted, Pending purge.
 An Admin's record of what became of a Library's External folders and their
 files, and why: removals with every file, Removal holds, path edits, pauses,
 deletions, Restores, files that came back and purges, each by an Admin, a scan
-or the daily purge. Each External folder's dialog shows its own, and the
-History button beside "Add External folder" the whole Library's, deleted
-External folders included. No entry is ever changed; one is deleted once older
+or the daily purge. It is read in a dialog of its own, opened from an External
+folder: that External folder's, or the whole Library's, deleted External
+folders included. No entry is ever changed; one is deleted once older
 than a Setting says, never while an asset of it can still come back.
-_Avoid_: Audit log (the accounts' log), Activity log.
+_Avoid_: Audit log (the accounts' log), Activity log; Event (for one of its
+entries, each the record of one change).
 
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never
