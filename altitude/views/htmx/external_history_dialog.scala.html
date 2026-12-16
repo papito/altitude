@@ -13,15 +13,16 @@
 @* The History dialog, an Admin's, of the External folder history as `state` shows it. An External folder's ⋯ menu or its dialog
    opens it (`state.folder`) on that External folder's side, of every kind on any day, at its first page.
 
-   Its top stays in place: the toggle of "All", the whole Library's history, deleted External folders included, and "<name> only",
-   the External folder's by its ID, its entries from before a rename or a path edit included; the Changes chips, each a group of
-   kinds (`ExternalHistoryGroup`), on where `state` keeps every kind of its group, the last one on disabled, as a read keeps one
-   kind or more; and the Dates, a range of days, empty for any day. Under it the entries scroll (htmx/external_history), with
-   "Show more" at their end, and with what the dialog opens with over them (`data-app-history-scroller`). It confirms nothing, so
-   it has no band. Each control applies on change, the Dates as their calendar closes on a range or the field is cleared
-   (`date-range-set`): the `externalHistory` component, on the root, reads the first page anew by what the top holds, and puts it
-   in the list's place, which takes away what the dialog opened with. The top's named fields are the parameters of that read
-   (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
+   Its top stays in place: the toggle of "All", the whole Library's history, deleted External folders included, and "<name>
+   only", the External folder's by its ID, its entries from before a rename or a path edit included; the Changes chips, each a
+   group of kinds (`ExternalHistoryGroup`), on where `state` keeps every kind of its group, the last one on disabled, as a read
+   keeps one kind or more; and the Dates, a range of days, empty for any day. Under it the entries scroll
+   (htmx/external_history), with "Show more" at their end, and with what the dialog opens with over them
+   (`data-app-history-scroller`), a stop of Tab of its own, so the keys scroll a list whose entries take no focus. It confirms
+   nothing, so it has no band. Each control applies on change, the Dates as their calendar closes on a range or the field is
+   cleared (`date-range-set`): the `externalHistory` component, on the root, reads the first page anew by what the top holds,
+   and puts it in the list's place, which takes away what the dialog opened with. The top's named fields are the parameters of
+   that read (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
    `data-app-history-kinds-param`.
 
    In "All", a deleted External folder within its Recovery window can be restored or purged now, from the entry of its deletion.
@@ -109,7 +110,7 @@
             </fieldset>
             @includes.html.date_range_field("externalHistoryDates", "Dates", F.FROM, F.TO, state.filter.days)
         </div>
-        <div class="middle" data-app-history-scroller>
+        <div class="middle" data-app-history-scroller tabindex="0" role="region" aria-label="Entries">
             @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
             @for(back <- restored) {@outcomeOf(back)}
 

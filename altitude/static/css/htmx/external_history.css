@@ -73,6 +73,11 @@
   overflow: auto;
 }
 
+/* It is a stop of Tab, so the keys scroll it: its ring is drawn inside it, as it clips what it holds */
+#externalHistoryDialog .middle:focus-visible {
+  outline-offset: -2px;
+}
+
 #externalHistory {
   display: grid;
   row-gap: var(--space-4);

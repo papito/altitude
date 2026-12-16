@@ -1180,7 +1180,7 @@ import altitude.core.util.Util
   private case class Chip(label: String, kinds: List[String], isOn: Boolean, isDisabled: Boolean)
 
   private def chipsIn(dialog: String): List[Chip] =
-    """<label><input type="checkbox" data-app-history-kinds="([^"]*)"( checked)?( disabled)?> ([^<]*)</label>""".r
+    """<label><input type="checkbox" data-app-history-kinds="([^"]*)"( checked)?( disabled)?><span class="name"[^>]*>([^<]*)</span></label>""".r
       .findAllMatchIn(dialog)
       .map(chip => Chip(chip.group(4), chip.group(1).split(" ").toList, chip.group(2) != null, chip.group(3) != null))
       .toList
