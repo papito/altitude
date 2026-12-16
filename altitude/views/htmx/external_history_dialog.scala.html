@@ -72,7 +72,7 @@
      data-app-dialog-return-focus="#externalHistoryBtn"
      @for(selector <- focus) {data-app-dialog-autofocus-selector="#@selector"}>
 
-    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert">@words</p>}}
+    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
     @for(back <- restored) {@outcomeOf(back)}
 
     @htmx.html.external_history(page, None, entries, opened, notice.filter(_ => isInEntry), routes)

@@ -12,18 +12,27 @@
    history brings it back with them, and after that they are purged. Meanwhile, while its directory cannot be read, it holds up
    every Watch folder's deletions, which its Purge now ends sooner: the way out is said here, as nothing else shows it. Like every
    confirmation of a removal, it leaves initial focus on the close control, so opening it cannot press Delete. Focus returns to a
-   control that outlives the row. *@
+   control that outlives the row. While the delete is out its buttons are disabled (`hx-disable`): nothing stops it, and Cancel
+   would look as if it did. *@
 @(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow)
 
 @day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
 @until = @{ window.endOf(Util.utcNow.toLocalDateTime) }
 
-<div id="deleteExternalFolder"
-     x-data
-     data-app-fragment="modal"
-     data-app-modal-title="@{ Const.UI.DELETE_EXTERNAL_FOLDER_DIALOG_TITLE.format(name) }"
-     data-app-dialog-return-focus="#addExternalFolderBtn"
-     data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT">
+<form id="deleteExternalFolder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.DELETE_EXTERNAL_FOLDER_DIALOG_TITLE.format(name) }"
+      data-app-dialog-return-focus="#addExternalFolderBtn"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-delete="@Urls.ExternalFolder.delete()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button">
+    <input type="hidden" name="@{Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}" value="@externalFolder.persistedId">
     @if(work.assets == 0) {
     <p>It has no assets, so nothing leaves the Library. Until <strong>@day(until)</strong> you can restore it from the External folder history.</p>
     } else {
@@ -39,13 +48,7 @@
     <p>Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
     <p>The files in <span class="path">@externalFolder.path</span> are not touched.@if(work.assets > 0) { If you add the directory again instead, they are new assets@if(!work.isNone) {, without any of that}.}</p>
     <div class="actions">
-        <button type="button"
-                class="action-button error"
-                hx-delete="@Urls.ExternalFolder.delete()"
-                hx-vals='{"@{Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}": "@externalFolder.persistedId"}'
-                hx-swap="none"
-                hx-sync="drop"
-                hx-trigger="click">Delete</button>
+        <button type="submit" class="action-button error">Delete</button>
         <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
     </div>
-</div>
+</form>

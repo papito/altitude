@@ -173,6 +173,13 @@ export const Const = {
         categoryId: "data-category-id",
         kind: "data-kind",
         assetId: "data-asset-id",
+        // On a grid cell of an External asset, which a Batch op leaves where it is and whose path has the External folder's icon
+        isExternal: "data-is-external",
+        // On such a cell while the asset's own file is gone, which slashes the eye of its path (`search-results/folder-paths.js`)
+        isOriginalGone: "data-is-original-gone",
+        // On such a cell's image: the key of the original's content, which the URL of its Preview carries
+        // (`common/content-urls.js`)
+        contentKey: "data-content-key",
         dataSrc: "data-src",
         personId: "data-person-id",
         faceId: "data-face-id",

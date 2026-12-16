@@ -149,7 +149,7 @@
     @if(words.body.trim.nonEmpty) {<p class="why">@words</p>}
     }}
     @deletionOf(shown)
-    @for(words <- refused(id)) {<p id="@refusalId" class="notice warning">@words</p>}
+    @for(words <- refused(id)) {<p id="@refusalId" class="notice warning" data-app-refusal>@words</p>}
     @if(shown.listsFiles(now)) {
     <details data-app-files-url="@filesUrl(id)"@if(opened.contains(id)) { open} @@toggle="readFiles($el)">
         <summary id="@Const.ExternalHistory.filesId(id)"@describedBy(id)>@if(shown.files.total > 0) {@Util.counted(shown.files.total, "file")} else {Its files}</summary>
@@ -168,7 +168,9 @@
     <ol class="entries" x-ref="entries">
         @for(shown <- page.entries) {@entry(shown)}
     </ol>
-    @if(page.hasEarlier) {
+    @if(page.hasEarlier && entries >= Const.ExternalHistory.MAX_ENTRIES) {
+    <p class="empty">Earlier entries are not shown.</p>
+    } else if(page.hasEarlier) {
     <button type="button" class="action-button small more" data-app-more-entries="@url(entries.toLong + Const.ExternalHistory.ENTRIES_STEP)" @@click="showMore($el)">Show more</button>
     }
 </section>

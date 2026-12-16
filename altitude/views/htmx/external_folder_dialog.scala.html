@@ -210,7 +210,7 @@
         <span class="status-chip @overview.status.jsonValue">@overview.status.label</span>
     </header>
 
-    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert">@words</p>}}
+    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
     @for(removed <- outcome) {@outcomeOf(removed)}
 
     @{ overview.status match {

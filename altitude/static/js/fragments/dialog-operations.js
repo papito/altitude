@@ -175,10 +175,11 @@ function hasPendingOperation(fragmentEl) {
     )
 }
 
+/** Why a form was refused, as its answer says it: under its fields, or in a notice that a refusal alone has */
 function extractValidationMessages(responseText) {
     const doc = new DOMParser().parseFromString(responseText, "text/html")
 
-    return [...doc.querySelectorAll("div.error")]
+    return [...doc.querySelectorAll("div.error, [data-app-refusal]")]
         .map((el) => el.textContent.trim())
         .filter(Boolean)
         .join(" ")
