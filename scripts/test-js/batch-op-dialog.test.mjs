@@ -93,7 +93,11 @@ function thumbnailOf(assetId) {
 const elements = {
     content: element(),
     assets: element(),
-    modalContainer: element(),
+    // Its box takes the focus of a dialog that names no field
+    modalContainer: element({
+        querySelector: (selector) =>
+            selector === "[data-app-dialog-box]" ? element() : null,
+    }),
     modalContent: element(),
     popoverDialog: element(),
     popoverContent: element(),

@@ -347,6 +347,13 @@ body {
     outline-offset: 2px;
 }
 
+/* The popover host and the general modal's box are no control: a dialog that names no field opens with the focus on
+   them, a screen reader announces its title, and the first Tab puts the ring on a control. Neither draws a ring on
+   itself, whether a key or the pointer put the focus there. */
+:is(#popoverDialog, #modalContainer > .modal-box):focus {
+    outline: none;
+}
+
 .action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
@@ -1873,6 +1880,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     border-bottom: var(--border-hairline) var(--panel-border-color);
 }
 
+/* The ×, padded evenly so its focus ring sits evenly around it; the toolbar's end padding places it. Its negative margin
+   keeps that padding out of the toolbar's height */
 .close-modal {
     background: none;
     border: 0;
@@ -1881,19 +1890,20 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     font-size: var(--font-size-xl);
     font-weight: var(--font-weight-bold);
     line-height: 1;
-    padding: 0 var(--space-4) 0 0;
+    padding: var(--space-2);
+    margin-block: calc(-1 * var(--space-2));
     cursor: pointer;
 }
 
-/* The line under the title of either dialog host, in the dialog's color */
+/* The line under the title of either dialog host, in the dialog's color. The end padding puts the × in line with the
+   text of the body */
 :is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar) {
+    padding-right: calc(var(--modal-content-padding) - var(--space-2));
     background: none;
     border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
 }
 
-/* The general modal's × in line with the text of its body */
 #modalContainer .close-modal {
-    padding-right: var(--modal-content-padding);
     font-size: var(--font-size-large);
 }
 
@@ -1987,6 +1997,16 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     background-color: transparent;
     box-shadow: none;
     border-radius: 0;
+}
+
+/* The ×'s place at the toolbar's end, less its own padding */
+#imageDetailModalContainer .modal-toolbar {
+    padding-right: var(--space-2);
+}
+
+/* Its toolbar is barely taller than the ×, and the box can touch the window's top, so the ring is drawn inside it */
+#imageDetailModalContainer .close-modal:focus-visible {
+    outline-offset: -2px;
 }
 
 /* With the Detail or Edit panel open the box fills the viewport, less the side gap, and the panels and the stage share it;
@@ -2085,7 +2105,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    padding: var(--space-5) 0 var(--space-5) var(--modal-content-padding);
+    padding-block: var(--space-5);
+    padding-left: var(--modal-content-padding);
 }
 
 /* The toolbar's padding lines the title up with the content, in place of the title's own */

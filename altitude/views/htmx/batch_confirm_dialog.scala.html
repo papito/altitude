@@ -18,7 +18,7 @@
    dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js). Not where the op leaves External assets: those
    are what the results hold, and a search would clear what is selected for nothing.
 
-   The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
+   The dialog names no field to focus: initial focus is on the dialog itself, and opening it, from a drop or a key as well,
    cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
    click on the action would ask for the op again once the first was refused. The action and Cancel are disabled meanwhile
    (`hx-disable`), since an op has no time limit and no way to stop it, and Cancel would look like one; the × and Escape still

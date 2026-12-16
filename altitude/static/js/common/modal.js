@@ -161,7 +161,7 @@ export function isInModalHost(el) {
 
 /**
  * Displays `host`, replacing any active modal, and returns the new open identity. Initial focus
- * goes to `focusSelector`, else to the close control, never a destructive action. On close, focus
+ * goes to `focusSelector`, else to the dialog itself, never a destructive action. On close, focus
  * goes to `returnFocusSelector`, a control chosen to survive the page update the operation
  * triggers, else back to the opener (`openerOf`), or to the control of its ID that the page built
  * in its place meanwhile.
@@ -426,8 +426,8 @@ function clearOtherDialogHost(host) {
 /**
  * Shows a dialog that opens from its top, once its host is displayed: a hidden element takes no
  * scroll. The host and its content element stay across opens, and keep the scroll of the dialog
- * before, so a long one would open where that one was left, its beginning out of sight while its
- * close control has the focus. A form that validation re-hydrates keeps its place.
+ * before, so a long one would open where that one was left, its beginning out of sight. A form that
+ * validation re-hydrates keeps its place.
  */
 function scrollToTop(host) {
     for (const el of [
@@ -602,17 +602,34 @@ function whenHostDisplayed(host, openId, callback, attempt = 0) {
 }
 
 function placeInitialFocus({ host, focusSelector, selectOnFocus }) {
-    const container = getContainer(host)
     const content = document.getElementById(hostContentIds[host])
     const focusEl =
         (focusSelector && content.querySelector(focusSelector)) ||
-        container.querySelector(".close-modal") ||
-        container
+        defaultFocusOf(host)
 
     focusEl.focus()
 
     if (selectOnFocus && typeof focusEl.select === "function") {
         focusEl.select()
+    }
+}
+
+/**
+ * Where the focus rests when a dialog names no field. The general and popover hosts take it on the dialog box itself,
+ * not on its ×: no control holds it, so the key that opened the dialog cannot press one, a screen reader announces the
+ * title, and the first Tab reaches the first control. The general modal's box is the element inside its focus trap,
+ * which would pull the focus back from the container around it. Asset detail and Curation keep it on their ×.
+ */
+function defaultFocusOf(host) {
+    const container = getContainer(host)
+
+    switch (host) {
+        case ModalHost.popover:
+            return container
+        case ModalHost.general:
+            return container.querySelector("[data-app-dialog-box]")
+        default:
+            return container.querySelector(".close-modal") || container
     }
 }
 

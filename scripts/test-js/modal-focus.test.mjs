@@ -1,8 +1,8 @@
 /**
  * Where the focus goes as a dialog closes (`js/common/modal.js`): back to the control that opened it, also where the page has
  * built that control again meanwhile, as a read of the folder tree that nobody asked for builds its rows again under a dialog
- * opened from one. The module is the page's own, with Alpine's own store, on stand-ins for the general modal's host and for the
- * controls. Run by `make test-js`.
+ * opened from one. The dialog, which names no field, opens with the focus on its box. The module is the page's own, with
+ * Alpine's own store, on stand-ins for the general modal's host, its box and the controls. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -22,9 +22,10 @@ function control(id) {
     return el
 }
 
-const closeEl = control("")
+const boxEl = control("")
 const containerEl = {
-    querySelector: (selector) => (selector === ".close-modal" ? closeEl : null),
+    querySelector: (selector) =>
+        selector === "[data-app-dialog-box]" ? boxEl : null,
     querySelectorAll: () => [],
     contains: () => false,
     getAnimations: () => [],
@@ -43,12 +44,12 @@ const { ModalHost, closeModal, createModalStore, openModal } = await import(
 
 Alpine.store(Const.state.modal, createModalStore())
 
-/** The dialog opens with the focus on `opener`, and shows */
+/** The dialog opens with the focus on `opener`, and shows with the focus on its box */
 async function openFrom(opener) {
     focused = opener
     openModal({ host: ModalHost.general, title: "Add folder" })
     await turn()
-    assert.equal(focused, closeEl)
+    assert.equal(focused, boxEl)
 }
 
 /** The page builds the control again: the one that was on show has left it, and another of its ID is there */
