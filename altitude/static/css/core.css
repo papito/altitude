@@ -1753,10 +1753,19 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 /* MODAL */
 /*       */
 
+/* The general modal: wider and more padded than the popover dialog, under a taller title bar, over a darker page. A dialog
+   that needs more room sets its own --modal-content-width on #modalContent, which wins over the one inherited from here. The
+   box is centered in the window by its auto margins, which a grid takes on both axes and drops from a box taller than it, so
+   that one starts at the top and scrolls */
 #modalContainer {
+    --modal-content-width: 28rem;
+    --modal-content-padding: var(--space-8);
+    --modal-toolbar-height: 2.75rem;
+    --scrim-color: hsl(from var(--shadow-color) h s l / 0.55);
     position: fixed;
     z-index: 4;
-    padding-top: 100px;
+    display: grid;
+    padding-block: var(--viewport-gap);
     left: 0;
     top: 0;
     width: 100%;
@@ -1774,12 +1783,63 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 
 /* A dialog whose buttons stand on a band of their own, after its body. The body's padding is the only room around it: the
    same under the title's line as over the band, and at the bottom of a dialog with no button. The band has no margin */
-#modalContent:has(.dialog-body) {
+:is(#modalContent, #popoverContent):has(.dialog-body) {
     padding: 0;
 }
 
 .dialog-body {
     padding: var(--modal-content-padding);
+}
+
+/* Cuts the band to the box's lower corners, which the box would do at the cost of the ×'s focus ring. The popover dialog's
+   own overflow cuts it there */
+#modalContent:has(> * > .actions) {
+    overflow: clip;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+}
+
+/* A dialog's color is that of its main action, the last button of its band: the accent, or the warning or the error color.
+   One with no band, or whose last button has no color, takes the accent */
+:is(#modalContainer, #popoverDialog) {
+    --action-color: var(--theme-accent);
+}
+
+:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.warning) {
+    --action-color: var(--warning-color);
+}
+
+:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.error) {
+    --action-color: var(--error-color);
+}
+
+/* The band, a row of buttons that is a child of the dialog's root, from edge to edge in the dialog's color, its buttons in line
+   with the body. A row deeper in the dialog stays inline in its section */
+:is(#modalContent, #popoverContent) > * > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    padding: var(--space-6) var(--modal-content-padding);
+    background: hsl(from var(--action-color) h s l / 0.1);
+}
+
+/* Equal shares, but for a label that needs more than its share, which stays on one line and takes the rest from the others.
+   Where they do not fit side by side the main action goes under the rest */
+:is(#modalContent, #popoverContent) > * > .actions > .action-button {
+    flex: 1 1 0;
+    white-space: nowrap;
+}
+
+/* The main action is solid, where a warning or an error button is elsewhere a tint of its color */
+:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child:is(.warning, .error) {
+    --button-fill: var(--action-color);
+    color: var(--theme-on-accent);
+}
+
+/* The popover dialog's ×, Escape and a click outside close it, so it shows no Cancel. The band renders one in either host
+   (includes/dialog_actions), as no dialog says which it opens in */
+#popoverContent > * > .actions > .cancel {
+    display: none;
 }
 
 .modal-box {
@@ -1791,6 +1851,15 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     border: var(--border-double) var(--theme-secondary);
     border-radius: var(--radius);
     box-shadow: var(--drop-shadow);
+}
+
+/* The general modal's box wears the popover dialog's frosted surface */
+#modalContainer .modal-box {
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
 }
 
 /* The title, then whatever controls the host adds, then the × */
@@ -1814,6 +1883,18 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     line-height: 1;
     padding: 0 var(--space-4) 0 0;
     cursor: pointer;
+}
+
+/* The line under the title of either dialog host, in the dialog's color */
+:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar) {
+    background: none;
+    border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
+}
+
+/* The general modal's × in line with the text of its body */
+#modalContainer .close-modal {
+    padding-right: var(--modal-content-padding);
+    font-size: var(--font-size-large);
 }
 
 /* An icon toggle in a modal's toolbar, before its ×; it takes the accent while pressed, as the current nav entry does */
@@ -1847,6 +1928,15 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding-left: var(--space-5);
     font-size: var(--font-size-medium);
     font-weight: var(--font-weight-bold);
+}
+
+/* The title of either dialog host, the general modal's in line with the text of its body */
+:is(#modalContainer, #popoverDialog) .modal-title {
+    font-size: var(--font-size-large);
+}
+
+#modalContainer .modal-title {
+    padding-left: var(--modal-content-padding);
 }
 
 /* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,
@@ -1970,7 +2060,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     grid-template-rows: auto 1fr;
 }
 
-/* With no displayed trigger to anchor to, placed like the general modal host */
+/* With no displayed trigger to anchor to, centered across the window near its top */
 #popoverDialog[data-unanchored] {
     position-area: none;
     position-try-fallbacks: none;
@@ -1995,7 +2085,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    padding: var(--modal-content-padding) 0 0 var(--modal-content-padding);
+    padding: var(--space-5) 0 var(--space-5) var(--modal-content-padding);
 }
 
 /* The toolbar's padding lines the title up with the content, in place of the title's own */
@@ -2011,7 +2101,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 /* `anywhere`, unlike break-word, lowers the min-content width the popover's grid sizes the content by, so a long
    unbroken name wraps */
 #popoverContent {
-    padding: var(--space-4) var(--modal-content-padding) var(--modal-content-padding);
+    padding: var(--modal-content-padding);
     overflow-wrap: anywhere;
 }
 
@@ -2020,12 +2110,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     max-width: 100%;
 }
 
-#popoverContent :is(input, select) {
-    width: 100%;
+/* A form whose body is padded on its own is as wide as one in the padded host, so its fields keep their width */
+#popoverContent > form:has(> .dialog-body) {
+    width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
 }
 
-#popoverContent form > button {
-    margin-top: var(--space-5);
+#popoverContent :is(input, select) {
+    width: 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {

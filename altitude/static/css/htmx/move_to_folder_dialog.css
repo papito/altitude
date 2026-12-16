@@ -1,20 +1,22 @@
-/* The dialog has the general modal's shared look, with the width, the padding, the dimmed page and the line under the title of
-   the Batch op confirmation, whose rules for the sentence over a whole search, for the buttons and for the band behind them name
-   this dialog too (batch_confirm_dialog.css). A row's icon and branch button are the explorer's (folders.css), and the filter
-   box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
+/* The tree of the Move to folder dialog, and its height bound. Its frame, its band and its color are the base of every dialog
+   (core.css), and what it says of its assets is the Batch op confirmation's (batch_confirm_dialog.css). A row's icon and branch
+   button are the explorer's (folders.css), and the filter box and the line that says nothing matches are the advanced search
+   panel's (search_panel.css) */
 
-/* This dialog hangs from its top, where the confirmation is centered, so the filter box stays in place under what is
+/* This dialog hangs from the top of the window, where other dialogs are centered, so the filter box stays in place under what is
    typed while the tree changes its height. Its box is no taller than the window has room for, so the buttons stay in
-   sight: the tree, which scrolls by itself, gives its
-   rows up first, and once it has none left to give the body scrolls between the title bar and the buttons. That of an External
-   folder's dialogs is bounded so too (external_folder_dialog.css) */
+   sight: the tree, which scrolls by itself, gives its rows up first, and once it has none left to give the body scrolls
+   between the title bar and the buttons. An External folder's dialogs hang and are bounded so too
+   (external_folder_dialog.css). The host's one row is as tall as the window less its gaps, which the box's height bound
+   needs: the row would otherwise grow with the box */
 #modalContainer:has(#moveToFolder, .external-folder) {
-    padding-bottom: var(--viewport-gap);
+    grid-template-rows: minmax(0, 1fr);
 }
 
 #modalContainer:has(#moveToFolder, .external-folder) .modal-box {
     grid-template-rows: var(--modal-toolbar-height) minmax(0, 1fr);
     max-height: 100%;
+    margin-top: 0;
 }
 
 #modalContent:has(#moveToFolder) {

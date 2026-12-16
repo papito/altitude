@@ -109,10 +109,3 @@
   background-color: hsl(from var(--theme-accent) h s l / 0.2);
   font-size: var(--font-size-small);
 }
-
-#accountInfo .actions {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}

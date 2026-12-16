@@ -102,6 +102,8 @@
   text-transform: uppercase;
 }
 
+/* A row of buttons inside a section, as the Removal hold's and the history's entries'. The row that closes a dialog is its band
+   (core.css), whose rule outweighs this one */
 .external-folder .actions {
   display: flex;
   flex-wrap: wrap;

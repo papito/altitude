@@ -17,9 +17,3 @@
 #deleteExternalFolder .path {
   font-family: var(--font-nav);
 }
-
-#deleteExternalFolder .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}

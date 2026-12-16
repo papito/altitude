@@ -33,9 +33,3 @@
 #externalFolderForm > .help {
   margin: 0;
 }
-
-#externalFolderForm > .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}

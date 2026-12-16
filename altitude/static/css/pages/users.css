@@ -320,11 +320,6 @@
   color: var(--warning-color);
 }
 
-#accountForm > .actions, #setPassword .actions, #deleteAccount .actions {
-  display: flex;
-  gap: var(--space-3);
-}
-
 /* The password and its confirmation share one component element; each field stays a row of the identity's grid */
 #accountForm .password-fields {
   display: contents;
