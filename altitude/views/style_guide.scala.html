@@ -70,7 +70,7 @@
         <a href="#spacing">Spacing &amp; sizing</a>
         <a href="#borders-shadows">Borders &amp; shadows</a>
         <a href="#buttons">Buttons</a>
-        <a href="#menus-dialogs">Menus &amp; dialogs</a>
+        <a href="#dialogs-and-modals">Dialogs &amp; Modals</a>
         <a href="#feedback">Feedback</a>
         <a href="#badges-states">Badges &amp; states</a>
         <a href="#token-audit">Token audit</a>
@@ -175,8 +175,46 @@
           </div>
         </section>
 
-        <section id="menus-dialogs">
-          <h2>Menus &amp; dialogs</h2>
+        <section id="dialogs-and-modals">
+          <h2>Dialogs &amp; Modals</h2>
+          @* The two hosts of includes/html_common, opened with no request from the templates below (js/fragments/dialog-openers.js):
+             the general modal, and the popover dialog anchored to its button. Each holds the typical content of its host, with no
+             route: every button and a submit only close it *@
+          <div class="sg-row">
+            <button type="button" class="action-button" data-app-open-dialog="#styleGuideGeneralDialog">General modal</button>
+            <button type="button" id="styleGuidePopoverBtn" class="action-button" style="anchor-name: --styleGuidePopoverBtn"
+                    data-app-dialog-anchor="styleGuidePopoverBtn" data-app-open-dialog="#styleGuidePopoverDialog">Popover</button>
+          </div>
+          @* A confirmation: what it does in words, then its action before Cancel *@
+          <template id="styleGuideGeneralDialog">
+            <div id="styleGuideGeneral"
+                 x-data
+                 data-app-fragment="modal"
+                 data-app-modal-title="@{ Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format("Old drive") }">
+              <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces.</p>
+              <p>A scan follows, which catches up with what changed in its directory meanwhile.</p>
+              <div class="actions">
+                <button type="button" class="action-button primary" x-on:click="$store.modal.close()">Restore</button>
+                <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+              </div>
+            </div>
+          </template>
+          @* A form of one field, which Return submits, as the server answers it refused: the field in error, its reason under it *@
+          <template id="styleGuidePopoverDialog">
+            <form id="styleGuidePopover"
+                  x-data
+                  x-on:submit.prevent="$store.modal.close()"
+                  data-app-fragment="modal"
+                  data-app-modal-title="@Const.UI.RENAME_FOLDER_DIALOG_TITLE"
+                  data-app-dialog-autofocus-selector="#field-styleGuidePopoverName"
+                  data-app-dialog-select-on-focus="true">
+              <div>
+                <input type="text" id="field-styleGuidePopoverName" class="error" value="Trips" autocomplete="off"
+                       aria-label="Folder name" placeholder="New folder name">
+                <div class="error">@Const.Msg.Err.FOLDER_NAME_EXISTS</div>
+              </div>
+            </form>
+          </template>
         </section>
 
         <section id="feedback">

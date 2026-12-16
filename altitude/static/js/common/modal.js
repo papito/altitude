@@ -51,7 +51,8 @@ const trappedHosts = [
 // The store mirrors the current open identity for reactive consumers
 let lastOpenId = 0
 
-// The latest request that loads a modal fragment, until it is displayed, dismissed or superseded
+// The latest request that loads a modal fragment, or open of a dialog the page holds (`expectHeldOpen`, with no
+// request: `ctx` null), until it is displayed, dismissed or superseded
 let pendingOpen = null
 
 let returnFocus = null
@@ -187,10 +188,10 @@ export function openModal({
             opener: pendingOpen?.opener ?? document.activeElement,
             fallbackSelector: returnFocusSelector,
         }
-        openIsStale = pendingOpen?.ctx.isStale ?? null
+        openIsStale = pendingOpen?.ctx?.isStale ?? null
     }
     const anchorId = pendingOpen?.anchorId
-    openSource = pendingOpen?.ctx.sourceElement ?? null
+    openSource = pendingOpen?.ctx?.sourceElement ?? null
     pendingOpen = null
 
     console.debug(`Opening ${host} modal "${title}" (open ${openId})`)
@@ -559,11 +560,12 @@ export function settleModalOpenRequest(event, { onFailure }) {
 }
 
 /**
- * Drops the open still on its way, for a dialog the page already holds, which opens in its place: its answer
- * is then a superseded one, and the dialog takes over neither its opener nor its `isStale`.
+ * Declares the open of a dialog the page already holds, which opens at once in place of the open still on its
+ * way: that one's answer is then a superseded one, and the dialog takes over neither its opener nor its
+ * `isStale`. A popover dialog is anchored to the control of `anchorId`, as one a request loads is.
  */
-export function dropPendingOpen() {
-    pendingOpen = null
+export function expectHeldOpen({ anchorId } = {}) {
+    pendingOpen = { ctx: null, opener: document.activeElement, anchorId }
 }
 
 export function isModalOpenRequest(event) {
