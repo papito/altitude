@@ -51,9 +51,8 @@ object ExternalFolderController:
     def spec: ExternalFolderSpec = ExternalFolderSpec(name, path)
 
   // What the Admin does where another holds the path of an External folder they restore, or its name alone: an External folder,
-  // a Watch folder or a folder, each of which an Admin can edit or delete. The style guide's sample of a refused Restore says the
-  // first too
-  private[web] val FREE_THE_PATH_FIRST = "Edit or delete the other one first, then restore this one"
+  // a Watch folder or a folder, each of which an Admin can edit or delete
+  private val FREE_THE_PATH_FIRST = "Edit or delete the other one first, then restore this one"
   private val FREE_THE_NAME_FIRST = "Rename or delete the other one first, then restore this one"
 
   // Why a Restore restores nothing where an import of a content that one of its assets brings back has not committed yet: tried

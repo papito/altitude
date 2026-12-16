@@ -87,7 +87,7 @@ The `dev.*` keys are set in `application-dev.conf`, which is not in git. `applic
   (`docs/import.md`).
 
 The controller tests run as `test`, where `App` has no dev route. They reach one through a `cask.Main` of their own
-(`DevApp` in `StyleGuideControllerTests`).
+(`DevApp`, in the controller tests' package).
 
 ## Logging
 

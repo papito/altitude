@@ -41,8 +41,6 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
   module. An Edit control that takes the arrows or Space itself joins `isInEditTools`.
 - **Keep `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and `edit-session.js` of `js/edit/` free of DOM access.**
   `make test-js` runs them under Node.
-- **Repeat a change of this markup in the style guide** (Panels & layout): it holds specimens of the Face highlight, a
-  selected row's actions, the Change combobox in both its modes, the Edit panel and the warning.
 
 ## Detail navigation
 

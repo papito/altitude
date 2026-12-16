@@ -1,6 +1,6 @@
-/* The advanced search panel and the form it loads, scoped by `.search-panel` so the style guide's specimen gets the
-   same rules. Those of a box and of the line in place of the options also draw the filter box of the dialog a move's folder
-   is chosen in, and its tree where nothing matches (htmx/move_to_folder_dialog) */
+/* The advanced search panel and the form it loads, scoped by `.search-panel`. Those of a box and of the line in place of
+   the options also draw the filter box of the dialog a move's folder is chosen in, and its tree where nothing matches
+   (htmx/move_to_folder_dialog) */
 
 /* Frosted glass of its own, clearer and more blurred than the popover dialog's. Its listboxes and calendars are
    top-layer popovers of their own, so nothing it holds is clipped */

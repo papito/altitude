@@ -39,8 +39,6 @@ writes is **Curation** (`docs/sequences.md`). JS and CSS paths are under `altitu
   `curation-writes.js` and `common/histogram.js`, with the exported arithmetic of `common/loupe.js`. They run under Node
   (`make test-js`). The modal has no automated test, so a rule that needs no DOM goes into such a module, and the rest
   is checked in the browser.
-- **Keep the style guide's Badges & states section current.** It shows the notice, the chip, a Bundle's row and the
-  Sequence rail's rows. The pane's tag and the keep hint are scoped to the set, so only its text covers them.
 
 ## Ways in
 

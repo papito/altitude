@@ -66,7 +66,6 @@ import altitude.core.unit.SqlDialectTests
 import altitude.core.unit.SqlExplainerTests
 import altitude.core.unit.SqliteOverridesTests
 import altitude.core.unit.StartupConfigTests
-import altitude.core.unit.StyleGuideScanTests
 import altitude.core.unit.SystemLibrariesTests
 import altitude.core.unit.TempFolderTests
 import altitude.core.unit.TransactionBoundaryTests
@@ -146,7 +145,6 @@ abstract class AllUnitTestSuites
     new TransactionBoundaryTests,
     new SqlExplainerTests,
     new SqliteOverridesTests,
-    new StyleGuideScanTests,
     new EditRecipeTests,
     new EditRendererTests
   )

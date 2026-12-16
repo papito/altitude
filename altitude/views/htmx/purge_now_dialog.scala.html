@@ -17,9 +17,8 @@
 
    The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
    more that is a Recoverable asset, refuses the whole. It names no field to focus: initial focus is on the close control, and
-   opening it cannot press Purge. `routes` give where it is sent, which differs only in the style guide, whose sample purges
-   nothing. *@
-@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, toPurge: ToPurgeNow, routes: Urls.ExternalFolder.HistoryRoutes = Urls.ExternalFolder.historyRoutes)
+   opening it cannot press Purge. *@
+@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, toPurge: ToPurgeNow)
 
 @F = @{ Api.Field.ExternalFolder }
 @work = @{ toPurge.work }
@@ -38,7 +37,7 @@
       data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"
-      hx-put="@routes.purgeNow()"
+      hx-put="@Urls.ExternalFolder.purgeNow()"
       hx-trigger="submit"
       hx-sync="drop"
       hx-disable="findAll button"

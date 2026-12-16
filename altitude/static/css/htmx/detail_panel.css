@@ -1,5 +1,4 @@
-/* The Detail panel's People and Details sections. The rules go by class, so the style guide shows the rows with the same
-   markup. */
+/* The Detail panel's People and Details sections */
 .detail-panel {
     display: grid;
     row-gap: var(--space-8);

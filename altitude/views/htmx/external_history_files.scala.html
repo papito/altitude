@@ -18,15 +18,14 @@
    Purge now of all it keeps. Each Purge now opens its confirmation (htmx/purge_now_dialog) in the place of the dialog.
 
    The `externalHistory` component reads it into the entry as it opens, and of a later page adds its files and its "Show more" to
-   those of the first: `isFirst` is whether it is the first. `routes` are where it reads the next page and where its confirmations
-   come from: they differ only in the style guide, whose sample stores nothing. *@
-@(page: ExternalHistoryFiles, isFirst: Boolean, routes: Urls.ExternalFolder.HistoryRoutes = Urls.ExternalFolder.historyRoutes)
+   those of the first: `isFirst` is whether it is the first. *@
+@(page: ExternalHistoryFiles, isFirst: Boolean)
 
 @F = @{ Api.Field.ExternalFolder }
 @entry = @{ page.entry }
 
 @moreUrl(after: ExternalHistoryFiles.After) = @{
-  Urls.withQuery(routes.historyFiles(), F.ENTRY_ID -> entry.persistedId, F.AFTER_PATH -> after.relPath, F.AFTER_ID -> after.fileId)
+  Urls.withQuery(Urls.ExternalFolder.historyFiles(), F.ENTRY_ID -> entry.persistedId, F.AFTER_PATH -> after.relPath, F.AFTER_ID -> after.fileId)
 }
 
 @day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
@@ -37,7 +36,7 @@
 @purgeNow(assetId: Option[String], ofWhat: String) = @{
   val one = assetId.map(id => Api.Field.ASSET_ID -> ujson.Str(id)).toList
   val values = ujson.Obj.from(List(F.EXTERNAL_FOLDER_ID -> ujson.Str(entry.externalFolderId), F.ENTRY_ID -> ujson.Str(entry.persistedId)) ++ one)
-  includes.html.external_history_confirm(routes.purgeNowDialog, values, "Purge now", ofWhat, "error")
+  includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, values, "Purge now", ofWhat, "error")
 }
 
 @* Of the kinds whose files may name Recoverable assets that it keeps so, as no later entry brought them back or purged them *@

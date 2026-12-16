@@ -22,15 +22,13 @@
    entry that is open stays so. `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an
    Admin purged from, as the dialog comes back after Purge now. `refusal` is why what was asked of it was refused, which the
    entry says over its files, where the focus comes back to, and which the control that has the focus names as its description:
-   at the top of a long history it would be out of sight. `routes` are where it reads and where its confirmations come from:
-   they differ only in the style guide, whose sample stores nothing. *@
+   at the top of a long history it would be out of sight. *@
 @(
   page: ExternalHistoryPage,
   of: Option[String],
   entries: Int,
   opened: Option[String] = None,
-  refusal: Option[String] = None,
-  routes: Urls.ExternalFolder.HistoryRoutes = Urls.ExternalFolder.historyRoutes
+  refusal: Option[String] = None
 )
 
 @F = @{ Api.Field.ExternalFolder }
@@ -40,10 +38,10 @@
 @* The URL of the newest `number` entries, as many as can be asked for *@
 @url(number: Long) = @{
   val entries = F.ENTRIES -> number.min(Int.MaxValue - 1).toString
-  Urls.withQuery(routes.history(), (of.map(F.EXTERNAL_FOLDER_ID -> _).toList :+ entries)*)
+  Urls.withQuery(Urls.ExternalFolder.history(), (of.map(F.EXTERNAL_FOLDER_ID -> _).toList :+ entries)*)
 }
 
-@filesUrl(entryId: String) = @{ Urls.withQuery(routes.historyFiles(), F.ENTRY_ID -> entryId) }
+@filesUrl(entryId: String) = @{ Urls.withQuery(Urls.ExternalFolder.historyFiles(), F.ENTRY_ID -> entryId) }
 
 @at(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim) }
 
@@ -121,8 +119,8 @@
     @if(isOfLibrary) {
     @defining(ujson.Obj(F.EXTERNAL_FOLDER_ID -> shown.entry.externalFolderId)) { named =>
     <div class="actions">
-        @includes.html.external_history_confirm(routes.restoreDialog, named, "Restore", shown.entry.name)
-        @includes.html.external_history_confirm(routes.purgeNowDialog, ujson.Obj.from(named.value.toSeq ++ Seq(F.ENTRY_ID -> ujson.Str(shown.entry.persistedId), F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
+        @includes.html.external_history_confirm(Urls.ExternalFolder.restoreDialog, named, "Restore", shown.entry.name)
+        @includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, ujson.Obj.from(named.value.toSeq ++ Seq(F.ENTRY_ID -> ujson.Str(shown.entry.persistedId), F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
     </div>
     }
     }

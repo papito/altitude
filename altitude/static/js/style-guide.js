@@ -7,22 +7,8 @@
  * themes) are duplicates unless both take their color from the same tokens: the aliases of one color
  * share it by design, while two recipes computing one color should be one token.
  */
-import {
-    buildChoiceMenuCtrl,
-    buildContextMenuCtrl,
-    buildModalTriggerCtrl,
-} from "./common/context-menu-markup.js"
-import {
-    showErrorSnackBar,
-    showSuccessSnackBar,
-    showWarningSnackBar,
-} from "./common/snackbar.js"
+import { showErrorSnackBar, showSuccessSnackBar } from "./common/snackbar.js"
 import { asFontFamily, isFontAvailable } from "./common/font-availability.js"
-import {
-    channelPaths,
-    HISTOGRAM_BOX,
-    HISTOGRAM_TALLEST,
-} from "./common/histogram.js"
 import {
     applyTheme,
     chooseTheme,
@@ -42,7 +28,6 @@ import {
     TOKEN_REFERENCE,
 } from "./common/token-kinds.js"
 import { Const } from "./constants.js"
-import { openSearchPanel } from "./search-results/search-panel.js"
 import { Alpine } from "./lib/alpine.esm.min.js"
 
 // Two lengths are equal by coincidence far more often than by design, so they are not duplicates
@@ -72,7 +57,6 @@ const COLOR_FUNCTION = new RegExp(
     "i",
 )
 
-const SVG_NS = "http://www.w3.org/2000/svg"
 const ALPHA_SLIDER_TOKEN = "--scrim-color"
 // A color with its alpha replaced, as `withAlpha` writes it: the groups are the function, the
 // color and the channels
@@ -80,45 +64,6 @@ const ALPHA_REPLACEMENT = /^(rgb|hsl)\(from (.+) (r g b|h s l) \/ [\d.]+\)$/
 
 // Registered on import, before the page starts the app
 Alpine.data("styleGuide", styleGuide)
-
-/** Builds the specimens no template renders, once the app has started and the repository is set */
-export function initStyleGuide() {
-    mountMenuSpecimens()
-
-    document.body.addEventListener(Const.events.styleGuideSampleSubmitted, () =>
-        showSuccessSnackBar("Sample submitted. Nothing was saved."),
-    )
-}
-
-/** A sample Histogram's paths, scaled as the server's bytes are: the tallest bin of the four at the box's top */
-function sampleHistogramPaths() {
-    const bins = HISTOGRAM_BOX.width
-    const channel = (...bumps) =>
-        Array.from({ length: bins }, (_, i) =>
-            bumps.reduce(
-                (sum, [center, width, height]) =>
-                    sum + height * Math.exp(-(((i - center) / width) ** 2)),
-                0,
-            ),
-        )
-    const raw = {
-        luminance: channel([26, 10, 0.8], [48, 6, 0.4]),
-        red: channel([30, 9, 0.7], [52, 5, 0.5]),
-        green: channel([24, 11, 0.9]),
-        blue: channel([18, 8, 0.6], [44, 7, 0.3]),
-    }
-    const tallest = Math.max(...Object.values(raw).flat())
-    return channelPaths(
-        Object.fromEntries(
-            Object.entries(raw).map(([name, values]) => [
-                name,
-                values.map((v) =>
-                    Math.round((v / tallest) * HISTOGRAM_TALLEST),
-                ),
-            ]),
-        ),
-    )
-}
 
 function styleGuide() {
     const scan = JSON.parse(
@@ -135,32 +80,17 @@ function styleGuide() {
     return {
         theme,
         rootTokens,
-        icons: Object.keys(scan.icons)
-            .sort()
-            .map((name) => ({ name, count: scan.icons[name] })),
         // The tokens declared outside `:root`, and the ones only set from JavaScript
         scopedTokens: scan.scopedTokens,
         runtimeTokens: scan.runtimeTokens,
         literals: groupLiterals(scan.literals, rootTokens),
         lengthLiterals: scan.lengthLiterals ?? [],
         fontInput: "",
-        // The Edit panel specimen's Histogram; its Clipping blink only shows the pressed look
-        editHistogram: sampleHistogramPaths(),
-        clippingBlink: false,
-
-        showSuccessSnackBar,
-        showWarningSnackBar,
-        showErrorSnackBar,
-
         init() {
             document.body.addEventListener(
                 Const.events.themeChanged,
                 ({ detail }) => this.followTheme(detail.theme),
             )
-        },
-
-        toggleClippingBlink() {
-            this.clippingBlink = !this.clippingBlink
         },
 
         isTheme(theme) {
@@ -469,86 +399,4 @@ function groupLiterals(literals, rootTokens) {
     return Array.from(byColor.values()).sort(
         (a, b) => b.locations.length - a.locations.length,
     )
-}
-
-/** The live menu specimens, built by the functions the explorer lists build theirs with */
-function mountMenuSpecimens() {
-    const hostEl = document.getElementById("styleGuideMenuSpecimens")
-    const url = `/htmx/style-guide/r/${window.ctx.getRepoId()}/dialogs/sample`
-
-    hostEl.appendChild(
-        buildModalTriggerCtrl({
-            triggerId: "styleGuideAddBtn",
-            label: "Add sample",
-            iconClass: "fas fa-plus",
-            url,
-            buttonClass: "action-button small",
-        }),
-    )
-
-    hostEl.appendChild(
-        buildContextMenuCtrl({
-            triggerId: "styleGuideMenuCtrl",
-            panelId: "styleGuideMenu",
-            ariaLabel: "Actions for the sample row",
-            entityAttr: "data-style-guide-specimen",
-            entityId: "sample",
-            // A folder's shape: Search here, a rule, then the dialogs, the last one disabled
-            actions: [
-                { label: "Search here", run: () => openSearchPanel() },
-                { separator: true },
-                { label: "Rename", url },
-                { label: "Delete", url, isDisabled: () => true },
-            ],
-        }),
-    )
-    hostEl.append("A row's ⋯ menu")
-
-    // A choice menu from a static host of options, as the results fragment renders Group and Sort
-    const choiceHostEl = document.createElement("div")
-    choiceHostEl.id = "styleGuideChoiceHost"
-    choiceHostEl.dataset.choiceMenu = "Sort"
-    choiceHostEl.dataset.choiceMenuIcon = "fas fa-sort-amount-down"
-    ;["Newest first", "Oldest first", "File name"].forEach((label, index) => {
-        const optionEl = document.createElement("button")
-        optionEl.type = "button"
-        optionEl.textContent = label
-        if (index === 0) {
-            optionEl.setAttribute("aria-checked", "true")
-        }
-        choiceHostEl.appendChild(optionEl)
-    })
-    hostEl.appendChild(choiceHostEl)
-    buildChoiceMenuCtrl(choiceHostEl)
-
-    // A compact choice menu, as the explorer's Dock side menu is rendered: each option a glyph and a label
-    const compactHostEl = document.createElement("div")
-    compactHostEl.id = "styleGuideCompactChoiceHost"
-    compactHostEl.dataset.choiceMenu = "Dock side"
-    compactHostEl.dataset.choiceMenuCompact = ""
-    Object.values(Const.dockSides).forEach((side, index) => {
-        const optionEl = document.createElement("button")
-        optionEl.type = "button"
-        const glyphEl = document.createElementNS(SVG_NS, "svg")
-        glyphEl.setAttribute("class", "glyph")
-        glyphEl.setAttribute("width", "16")
-        glyphEl.setAttribute("height", "16")
-        glyphEl.setAttribute("aria-hidden", "true")
-        const useEl = document.createElementNS(SVG_NS, "use")
-        useEl.setAttribute("href", `#dockGlyph-${side}`)
-        glyphEl.appendChild(useEl)
-        const labelEl = document.createElement("span")
-        labelEl.textContent = side.charAt(0).toUpperCase() + side.slice(1)
-        optionEl.append(glyphEl, labelEl)
-        if (index === 0) {
-            optionEl.setAttribute("aria-checked", "true")
-        }
-        compactHostEl.appendChild(optionEl)
-    })
-    hostEl.appendChild(compactHostEl)
-    buildChoiceMenuCtrl(compactHostEl)
-    hostEl.append("A compact choice menu")
-
-    // Alpine's mutation observer initializes the new controls; htmx needs to be told
-    htmx.process(hostEl)
 }

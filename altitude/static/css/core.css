@@ -608,12 +608,10 @@ nav .context-menu .actions a > span {
 }
 
 /* The quick search cell is as wide as every entry and holds the form at its own width. The rules target the cell's own
-   form, since the advanced search panel beside it holds a form too. The form is the panel's anchor, scoped to its cell
-   because the style guide holds a second nav */
+   form, since the advanced search panel beside it holds a form too. The form is the panel's anchor */
 nav .search {
     flex: 1 1 0;
     padding: 0 var(--space-3);
-    anchor-scope: --search-form;
 }
 
 nav .search > form {

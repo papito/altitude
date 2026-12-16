@@ -98,7 +98,7 @@ test an asset with the subset's one `subsetFilter`, in the scope of the Triage v
 
 **A new Triage to-do** is a case in its place in the order, and with it:
 
-- its filter in `subsetFilter`, its sentence in `htmx/triage_summary` and its glyph in `includes/todo_glyph`. A case
+- its filter in `subsetFilter`, its sentence in `htmx/triage_summary` and its glyph in `glyph`. A case
   left out of one of these matches is a warning of the compiler, not an error, and fails as it is rendered or searched
 - its API value in `Const.search.subsets` (`static/js/constants.js`)
 - the columns of `asset` its filter reads, in the index `asset_triage_date_taken` on both engines. The summary counts

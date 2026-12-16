@@ -7,10 +7,10 @@
 @import altitude.core.util.DateRange
 @import altitude.core.util.PeopleMatch
 
-@(text: String, names: SearchFilterNames, peopleMatch: PeopleMatch, takenRange: Option[DateRange], importedRange: Option[DateRange], showTriaged: Boolean = false, idPrefix: String = "searchPanel", description: String = "", view: String = Const.Search.View.DEFAULT)
+@(text: String, names: SearchFilterNames, peopleMatch: PeopleMatch, takenRange: Option[DateRange], importedRange: Option[DateRange], showTriaged: Boolean = false, description: String = "", view: String = Const.Search.View.DEFAULT)
 
 @* The advanced search panel's form, filled in from a search's parameters; each filter is a field under its parameter's
-   name (`Api.Field.Search`). `idPrefix` opens every ID, so the style guide's specimen can share a page with the nav's panel.
+   name (`Api.Field.Search`).
 
    "Search in" adds no parameter: a pick is the search's `view` and `triaged`, held in two hidden inputs. A Guest sees no
    triaged asset, so its form has neither.
@@ -41,7 +41,7 @@
 }
 
 @combobox(key: String, label: String, param: String, options: Urls.InLibrary, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html) = {
-@includes.html.filter_combobox(idPrefix + key, label, param, options(), kind, placeholder, ids, fullMessage, afterLabel, optionsParams)(chips)
+@includes.html.filter_combobox("searchPanel" + key, label, param, options(), kind, placeholder, ids, fullMessage, afterLabel, optionsParams)(chips)
 }
 
 @peopleMatchSwitch = {
@@ -51,11 +51,11 @@
     <button type="button"
             role="switch"
             class="switch"
-            id="@{idPrefix}PeopleMatch"
+            id="searchPanelPeopleMatch"
             aria-checked="@{peopleMatch == PeopleMatch.All}"
             :aria-checked="matchesAll"
             x-on:click="toggleMatch()"></button>
-    <label for="@{idPrefix}PeopleMatch"><span class="visually-hidden">Match </span>All</label>
+    <label for="searchPanelPeopleMatch"><span class="visually-hidden">Match </span>All</label>
 </span>
 }
 
@@ -67,11 +67,11 @@
      x-data="dateRange"
      x-on:search-panel-clear="clear()"
      x-on:keydown.escape.capture="onEscape($event)">
-    <label for="@idPrefix@key">@label</label>
+    <label for="searchPanel@key">@label</label>
     <div class="box">
         @includes.html.search_filter_icon("dates")
         <input type="text"
-               id="@idPrefix@key"
+               id="searchPanel@key"
                readonly
                autocomplete="off"
                placeholder="any time"
@@ -87,7 +87,7 @@
 </div>
 }
 
-<form id="@{idPrefix}Form" role="search" x-data="searchPanel" x-on:submit.prevent="search()" x-on:input="countFilters()" x-on:change="countFilters()">
+<form id="searchPanelForm" role="search" x-data="searchPanel" x-on:submit.prevent="search()" x-on:input="countFilters()" x-on:change="countFilters()">
     <div class="fields">
         @if(isMember) {
         <div class="toggle-group search-in" role="group" aria-label="Search in">
@@ -100,10 +100,10 @@
         }
 
         <div class="field">
-            <label for="@{idPrefix}Describe">Describe</label>
+            <label for="searchPanelDescribe">Describe</label>
             <div class="box">
                 @includes.html.search_filter_icon("describe")
-                <textarea id="@{idPrefix}Describe"
+                <textarea id="searchPanelDescribe"
                           name="@{Api.Field.Search.DESCRIBE}"
                           maxlength="@{Const.Search.MAX_DESCRIPTION_LENGTH}"
                           autocomplete="off"
@@ -113,11 +113,11 @@
         </div>
 
         <div class="field">
-            <label for="@{idPrefix}Text">Keywords</label>
+            <label for="searchPanelText">Keywords</label>
             <div class="box">
                 @includes.html.search_filter_icon("search-text")
                 <input type="search"
-                       id="@{idPrefix}Text"
+                       id="searchPanelText"
                        name="@{Api.Field.Search.QUERY_TEXT}"
                        autocomplete="off"
                        placeholder="words, names, &quot;a phrase&quot;, -exclude"

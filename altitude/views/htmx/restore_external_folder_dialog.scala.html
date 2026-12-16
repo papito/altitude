@@ -11,8 +11,8 @@
 
    A refusal comes back as this form with why (`refused`, each a sentence as the server words it) right under its Restore, which
    keeps the focus: where another holds the path or the name, the Admin frees it and restores again. Elsewhere initial focus is on
-   the close control. `routes` give where it is sent, which differs only in the style guide, whose sample restores nothing. *@
-@(shown: ToRestore, entries: Int, refused: List[String] = Nil, routes: Urls.ExternalFolder.HistoryRoutes = Urls.ExternalFolder.historyRoutes)
+   the close control. *@
+@(shown: ToRestore, entries: Int, refused: List[String] = Nil)
 
 @F = @{ Api.Field.ExternalFolder }
 @assets = @{ shown.assets }
@@ -30,7 +30,7 @@
       data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
       hx-target="this"
       hx-swap="none"
-      hx-put="@routes.restore()"
+      hx-put="@Urls.ExternalFolder.restore()"
       hx-trigger="submit"
       hx-sync="drop"
       hx-disable="findAll button"

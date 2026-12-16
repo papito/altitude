@@ -2,13 +2,11 @@
 @import altitude.core.Const
 @import altitude.core.Urls
 
-@(fieldErrors: Map[String, String] = Map.empty,
-  formJson: ujson.Obj = ujson.Obj(),
-  postUrl: String = Urls.Library.create())
+@(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
 
 @* The New library dialog, an Admin's or the Create Libraries flag's. The field sets no length limits: the rule counts the
    name with its spaces collapsed, which the browser cannot. The bare x-data serves Cancel's Alpine handler, since the
-   popover host has none. `postUrl` differs only in the style guide, whose sample creates nothing. *@
+   popover host has none. *@
 <form action="#"
       id="newLibrary"
       x-data
@@ -17,7 +15,7 @@
       data-app-dialog-autofocus-selector="#field-libraryName"
       hx-target="this"
       hx-swap="none"
-      hx-post="@postUrl"
+      hx-post="@Urls.Library.create()"
       hx-trigger="submit"
       hx-json-enc>
 

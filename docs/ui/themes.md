@@ -1,10 +1,15 @@
 # Themes, design tokens and the style guide
 
-What the color, border, size and type tokens are for, how the light and the dark theme work, and what a change to the
+What the color, border, size and type tokens are for, how the light and the dYark theme work, and what a change to the
 design must keep in step. Read it before adding a token or changing `css/core.css`, the theme scripts, the style guide
 page or the Design tweaks panel. The rules for every stylesheet are in **Do** of
 [views/AGENTS.md](../../altitude/views/AGENTS.md). Here `js/` and `css/` are under `altitude/static/`, and templates
 under `altitude/views/`.
+
+## Do Not
+- **Create new Style Guide sections**, the developer decides which class of components to document.
+- **Document one-off components**, only document reusable components and their general use. Yes - "Dialog". No - "Add to Folder dialog".
+- **Add unnecessary prose**, focus on the visual aspect of components.
 
 ## Do
 
@@ -28,8 +33,7 @@ under `altitude/views/`.
   style guide's audit takes `rgb(from …)` in a rule for a literal.
 - **Put what moves in a `@media (prefers-reduced-motion: no-preference)` block**, and leave changes of color and shadow
   out of it.
-- **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.** `StyleGuideControllerTests` fails when
-  the main page carries it outside dev.
+- **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.**
 
 ## Themes
 
@@ -219,45 +223,12 @@ entry, in `--success-color`.
 `/style-guide/r/:repoId`. `App` registers its routes in dev alone, and the nav shows its entry only there. Its prose is
 where the look of each shared component is described.
 
-**The tokens and the icons maintain themselves**: `StyleGuideScan` reads the sources at each request. A card's note is
+**The tokens maintain themselves**: `StyleGuideScan` reads the sources at each request. A card's note is
 the comment that ends on the line right above the token, so write that comment for that one token. "Unused", "Off
 palette" (a color literal in a token that should be derived) and "Same value as" mark a token to fix.
 
 **The Token audit** lists the scoped and runtime tokens and the literals. No test fails on a literal, so read the audit
-after a change, knowing what it misses:
-
-- Of colors it finds hex values and `rgb(` in stylesheets and templates. A named color, an `hsl()` written out and
-  anything in a script pass unseen.
-- Of lengths it finds those of a font size, a width, a height, a bound, a grid's tracks and `top`, `right`, `bottom` or
-  `left`. Those of a padding, margin, gap, `inset`, border or radius pass unseen.
-- It skips `lib/` and `StyleGuideController.excludedFiles`. A vendored stylesheet, or another file of the guide's own,
-  joins that list.
-
-**By hand you keep in step:**
-
-- The specimens, with the real classes. `css/pages/style_guide.css` (`sg-` classes) only lays out the page.
-- The values that the prose and the specimens state in text: a size, a token, an icon.
-- A new section's link in `#styleGuideToc`, and its ID in `sectionIds` of `StyleGuideControllerTests`.
-
-**A specimen of a scoped feature does nothing.** The page starts the whole app (`initApp()`), so whatever can bind does:
-
-- It is the template's markup, or the real include where that binds nothing, inside an element with the ID or class that
-  the feature's rules are scoped by (`#people`, `#rootFolderList`).
-- Unless it is to run, it has no route, no component in its `x-data`, no `data-app-fragment` or search trigger, and no
-  `drag-drop` or `dropzone` class. It leaves out an ID that a script looks for, as `selectAll` and those of the
-  explorer's rows.
-- No ID is on the page twice, one inside a `<template>` included: `StyleGuideControllerTests` fails on it. So one
-  template holds the states of a dialog, and the prose says what to type to see another.
-- A dialog whose look is also its host's is a `<template>` that a button opens in the general modal
-  (`data-app-open-dialog`, **Modals**, `docs/ui/dialogs.md`).
-- The Move to folder dialog and the External folder form run their real scripts. A part that the real template gains is
-  added to the specimen too, as its script looks for it, and so is a change to the markup that a script writes and the
-  specimen repeats (a Recent destination).
-- One that must reach the server has a route of its own in `StyleGuideController`, which stores nothing. A template that
-  names the routes it asks takes them as a parameter for that, as the New library dialog takes `postUrl` and the External
-  folder history's templates `Urls.ExternalFolder.HistoryRoutes` (`ExternalHistorySample` is what they show). A submit is
-  answered retargeted with no success detail: a success event would run on this page too, and the External folders' reads
-  the Library's folder tree into the specimen of `#rootFolderList`.
+after a change.
 
 ## Design tweaks
 

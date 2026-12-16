@@ -172,7 +172,6 @@ the Similarity sort, whatever sort was in force. A sort picked after it stays.
 
 What a component inside the form must do, as `filterCombobox` and `dateRange` do:
 
-- Open every ID with the template's `idPrefix`: the style guide shows the form on a page that has the nav's panel too.
 - Put its icon, chips and input in a `.box`, which wears the field style in the input's place and draws the focus edge
   and ring around them all.
 - Hold its value in a named hidden input, and fire a bubbling `change` there each time a script writes it. The filter

@@ -116,7 +116,6 @@ export const Const = {
         passwordChanged: "PASSWORD_CHANGED_EVENT",
         // The Dock side changed, by a pick or the viewport's orientation; `detail.side` is the new one
         dockSideChanged: "DOCK_SIDE_CHANGED_EVENT",
-        styleGuideSampleSubmitted: "STYLE_GUIDE_SAMPLE_SUBMITTED_EVENT",
         // `detail.theme` is the theme now shown
         themeChanged: "THEME_CHANGED_EVENT",
         // The batch ops' Curate: opens Curation on the picked assets unless they exceed the button's `data-max-selection`
