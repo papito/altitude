@@ -238,6 +238,10 @@ object Settings:
   import SettingGroup.*
   import SettingType.*
 
+  // A hundred years. The time that a prune goes by is that of so many days ago, and one of millions of days is before the first
+  // that PostgreSQL stores
+  private val MAX_HISTORY_DAYS = 36_500
+
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
   // The four absolute exposure Settings say the same thing about a problem no Pick can fix
@@ -531,7 +535,7 @@ object Settings:
       "Import history (days)",
       "An Import and its Import files leave the Import history once the Import is closed and older than this many days; a " +
         "daily prune deletes them. The assets they imported stay. 0 keeps the history forever.",
-      Integer(0)
+      Integer(0, MAX_HISTORY_DAYS)
     ),
     SettingDef(
       WATCH_FOLDER_SCAN_INTERVAL,
@@ -582,7 +586,7 @@ object Settings:
         "files and who acted. A daily prune deletes an entry once it is older than this many days, but never while an asset " +
         "of it can still come back. It is never shorter than the recovery window. A change applies to every entry, also those " +
         "written before it. 0 keeps the history forever.",
-      Integer(0)
+      Integer(0, MAX_HISTORY_DAYS)
     )
   )
 

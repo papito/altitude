@@ -74,7 +74,7 @@ object FolderForm:
       orErrors(PARENT_ID, names)(ask(names.map(form(_).str), Some(form(PARENT_ID).str)))
 
     val folders = App.altitude.service.folder
-    orErrors(PARENT_ID, fields)(validate(form, required = List(PARENT_ID), names = fields)) match
+    orErrors(PARENT_ID, fields)(validate(form, required = List(PARENT_ID), names = fields, uuid = List(PARENT_ID))) match
       case Right(_) => asked(fields)(folders.addAll(_, _, fromTriage))
       case Left(errors) if errors.contains(PARENT_ID) => Left(errors)
       case Left(errors) =>

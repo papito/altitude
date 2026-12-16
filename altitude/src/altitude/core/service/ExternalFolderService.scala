@@ -689,8 +689,8 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * Pauses every External folder that `owner` owns, in every Library, in the transaction in which the Admin `by` deactivates or
-   * demotes the account, for `reason`. The history records each that it pauses anew, or for another reason, before it is paused,
-   * in one statement for them all (`ExternalHistory.pausedFor`).
+   * demotes the account, for `reason`; one that an Admin paused stays paused by them. The history records each that it pauses
+   * anew, or for another reason, before it is paused, in one statement for them all (`ExternalHistory.pausedFor`).
    */
   def pauseOwnedBy(owner: User, reason: String, by: User): Unit =
     externalHistory.pausedFor(owner, reason, by): Unit

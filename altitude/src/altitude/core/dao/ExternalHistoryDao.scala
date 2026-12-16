@@ -34,12 +34,12 @@ trait ExternalHistoryDao extends BaseDao[ExternalHistoryEntry]:
 
   /**
    * Stores an entry of a pause for each External folder of the account, in every Library, that a pause for `statusReason`
-   * changes: it is not paused, or for another reason. In one statement, however many there are, which is to come before the pause
-   * writes them (`AdminOwnedDao.pauseOwnedBy`). Answers how many.
+   * changes: it is not paused, or for another reason, which an Admin's pause has none of. In one statement, however many there
+   * are, which is to come before the pause writes them (`AdminOwnedDao.pauseOwnedBy`). Answers how many.
    */
   def addPausedFor(accountId: String, statusReason: String, actor: Option[AccountSnapshot], reason: ExternalHistoryReason): Int
 
-  /** Stores the files, each of its entry, stamped now, in one statement however many they are */
+  /** Stores the files, each of its entry, stamped now, in one statement for every 50,000 of them */
   def addFiles(files: Seq[ExternalHistoryFile]): Unit
 
   /**

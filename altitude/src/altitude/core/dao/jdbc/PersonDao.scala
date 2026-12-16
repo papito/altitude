@@ -270,6 +270,43 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       updateByBySql(s"DELETE FROM person WHERE repository_id = ? AND id $inIdSet", List(repositoryId, idSet(faceless)))
     faceless
 
+  // The people by `person_04`, the Faces of the assets by the index that leads with the asset, and each Person's best Face by
+  // `face_02`, whose order it is read in, so it stops at the first that can be one. The set is excluded through a subselect, which
+  // both engines look up by hash: tested directly, PostgreSQL goes through all of it for each Face once it has a plan for any set
+  // (10 s instead of 0.2 s for the covers of 5,000 people among 100,000 assets)
+  override def coverMoves(assetIds: Set[String]): List[altitude.core.dao.PersonDao.MovedCover] =
+    if assetIds.isEmpty then return Nil
+
+    val cover = FieldConst.Person.COVER_FACE_ID
+    val sql = s"""
+      SELECT person.${FieldConst.ID}, person.$cover,
+             (SELECT face.${FieldConst.ID}
+                FROM face, asset
+               WHERE face.${FieldConst.REPO_ID} = person.${FieldConst.REPO_ID}
+                 AND face.${FieldConst.Face.PERSON_ID} = person.${FieldConst.ID}
+                 AND face.${FieldConst.Face.ASSET_ID} NOT IN (SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.ID} $inIdSet)
+                 AND asset.${FieldConst.ID} = face.${FieldConst.Face.ASSET_ID}
+                 AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
+               ORDER BY face.${FieldConst.Face.DETECTION_SCORE} DESC, face.${FieldConst.ID}
+               LIMIT 1) AS next_cover
+        FROM person
+       WHERE person.${FieldConst.REPO_ID} = ?
+         AND person.$cover IN (
+               SELECT ${FieldConst.ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Face.ASSET_ID} $inIdSet)
+    """
+    val repositoryId = RequestContext.getRepository.persistedId
+    val ids = idSet(assetIds)
+    manyBySqlQuery(sql, List(ids, repositoryId, repositoryId, ids)).map {
+      rec =>
+        altitude.core.dao.PersonDao
+          .MovedCover(rec(FieldConst.ID).toString, rec(cover).toString, Option(rec("next_cover")).map(_.toString))
+    }
+
+  override def moveCovers(moves: List[altitude.core.dao.PersonDao.MovedCover]): Unit =
+    val sql = s"UPDATE person SET ${FieldConst.Person.COVER_FACE_ID} = ? WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
+    val repositoryId = RequestContext.getRepository.persistedId
+    batchBySql(sql, moves.map(move => List(move.givenFaceId.orNull, repositoryId, move.personId))): Unit
+
   // One batch. Where a cover was set on a Face again after it was moved off it, and is moved off once more, the row keeps the one
   // given last (`recoverable_cover_01`)
   override def keepMovedCovers(moved: List[altitude.core.dao.PersonDao.MovedCover]): Unit =

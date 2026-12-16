@@ -1,9 +1,11 @@
 package altitude.core.service
 
 import java.io.InputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.UUID
 import org.apache.commons.io.FileUtils
 import org.slf4j.Logger
@@ -13,6 +15,10 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.StorageException
+
+object StagingService:
+  private val BUFFER_BYTES = 64 * 1024
 
 /**
  * The staging directory, `data/staging`, where a file to import waits until the file store renames it into place or the pipeline
@@ -30,11 +36,22 @@ class StagingService(app: Altitude):
   def stage(bytes: Array[Byte]): Path =
     logStaged(s"${bytes.length} bytes", Files.write(freshPath(), bytes))
 
-  /** Writes a stream into staging, to its end; a stream that fails leaves nothing staged */
+  /**
+   * Writes a stream into staging, to its end; a stream that fails leaves nothing staged. A failure to write is a
+   * `StorageException`, which tells it from one to read the stream.
+   */
   def stage(in: InputStream): Path =
-    val staged = freshPath()
+    def writing[T](write: => T): T =
+      try write
+      catch case failure: IOException => throw StorageException(s"Error writing a file into staging: $failure")
+
+    val staged = writing(freshPath())
     try
-      Files.copy(in, staged): Unit
+      val out = writing(Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))
+      try
+        val buffer = new Array[Byte](StagingService.BUFFER_BYTES)
+        Iterator.continually(in.read(buffer)).takeWhile(_ >= 0).foreach(count => writing(out.write(buffer, 0, count)))
+      finally writing(out.close())
       logStaged("a stream", staged)
     catch
       case NonFatal(failure) =>

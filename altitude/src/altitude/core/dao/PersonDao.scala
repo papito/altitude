@@ -4,7 +4,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Person
 
 object PersonDao:
-  /** A cover moved off a Face of a Recoverable asset: the Person, the Face that was their cover, and the one given, if any */
+  /** A cover moved off a Face of an asset that is going: the Person, the Face that was their cover, and the one given, if any */
   case class MovedCover(personId: String, faceId: String, givenFaceId: Option[String])
 
 trait PersonDao extends BaseDao[Person]:
@@ -45,6 +45,16 @@ trait PersonDao extends BaseDao[Person]:
 
   /** Deletes those with no Face left, or with `keepNamed` only the unnamed among them; returns their IDs */
   def deleteFaceless(personIds: Set[String], keepNamed: Boolean): Set[String]
+
+  /**
+   * Where each cover on a Face of the assets would move: for every Person who has one, merged away or not, their best Face that
+   * can be a cover (`FaceDao.getTopFaces`) on another asset, or none. One statement however many people and assets there are, as
+   * a removal may take the covers of thousands of people at once, each of whom had a statement with the IDs of all its assets.
+   */
+  def coverMoves(assetIds: Set[String]): List[PersonDao.MovedCover]
+
+  /** Gives each Person the cover of their move, in one batch */
+  def moveCovers(moves: List[PersonDao.MovedCover]): Unit
 
   /** Keeps the covers moved off Faces of Recoverable assets (`recoverable_cover`), for the assets' return to give back */
   def keepMovedCovers(moved: List[PersonDao.MovedCover]): Unit

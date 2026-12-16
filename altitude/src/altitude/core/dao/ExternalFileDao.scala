@@ -176,7 +176,7 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
   /** Has the originals that are gone and were by `upTo` held by a Removal hold */
   def hold(externalFolderId: String, upTo: OffsetDateTime): Int
 
-  /** Writes what the files are the originals of: each as `files` has it, its path, size and modified time included */
+  /** Writes what the files are the originals of: each as `files` has it, its size and modified time included, but for its path */
   def relink(files: Seq[ExternalFile]): Unit
 
   /** Forgets the files, each whether or not it is an asset's original, in one statement; how many rows it deleted */

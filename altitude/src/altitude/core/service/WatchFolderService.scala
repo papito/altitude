@@ -390,7 +390,10 @@ class WatchFolderService(val app: Altitude):
       .filter(_.own.isEmpty)
       .map(_.files.size)
 
-  /** Pauses every Watch folder the account owns, in every Library, in the transaction that deactivates or demotes it */
+  /**
+   * Pauses every Watch folder the account owns, in every Library, in the transaction that deactivates or demotes it. One that an
+   * Admin paused stays paused by them
+   */
   def pauseOwnedBy(accountId: String, reason: String): Unit =
     owners.pauseOwnedBy(accountId, reason)
 
@@ -722,8 +725,9 @@ class WatchFolderService(val app: Altitude):
    * Stages one file, as the Watch folder's owner, and adds it to the scan's Import; the file is never moved, so its source is the
    * retry. The scan ends if the server is stopping or the Watch folder changed since the scan read it. A file that is gone or
    * changed since the walk, or while being copied, is left for a later scan; one that cannot be read fails in the Import and
-   * counts as an attempt. One whose folder has the name of an External folder fails in the Import unread
-   * (`ImportService.externalInTheWay`), which counts as none: it is to be retried, by the first scan that finds the name free.
+   * counts as an attempt, and one that the app cannot store fails in it and counts as none. One whose folder has the name of an
+   * External folder fails in the Import unread (`ImportService.externalInTheWay`), which counts as none: it is to be retried, by
+   * the first scan that finds the name free.
    */
   private def take(run: Run, file: Found): Taken =
     if rounds.isStopping || !isAsScanned(run) then Taken.Stop
@@ -759,6 +763,12 @@ class WatchFolderService(val app: Altitude):
         case _: IllegalOperationException =>
           staged.foreach(app.service.staging.discard)
           Taken.Stop
+        // No fault of the file's, so it stays as it is remembered, for every later scan to try again
+        case NonFatal(failure) if PipelineUtils.isStoreFailing(failure) =>
+          staged.foreach(app.service.staging.discard)
+          logger.warn(s"Cannot store ${file.logged} of Watch folder [${run.watchFolder.persistedId}]", failure)
+          unread(run, file, PipelineUtils.dropReason(Some(failure)))((_, _, _, _) => 0)
+          Taken.Skipped
         case NonFatal(failure) =>
           staged.foreach(app.service.staging.discard)
           unreadable(run, file, failure)
@@ -798,10 +808,10 @@ class WatchFolderService(val app: Altitude):
    * Records what became of a Watch folder's file, called by the pipeline's last working stage once its import or drop has
    * committed (`cause` is why it was dropped). Imported files and duplicates of a completed asset are handled; a duplicate of an
    * asset whose original the Library does not keep, an External folder's file, is final, and so never deleted: it may be the last
-   * copy; files that can never import are final until they change; failures that are the Watch folder's fault rather than the
-   * file's leave the memory untouched; one whose folder's name an External folder took meanwhile is to be retried once the name
-   * is free, with no attempt counted, as [[take]] has it; any other failure is an attempt, parked at
-   * `Const.WatchFolder.MAX_ATTEMPTS`.
+   * copy; files that can never import are final until they change; failures that are the Watch folder's fault, or the app's own
+   * store's or database's (`PipelineUtils.isStoreFailing`), rather than the file's leave the memory untouched; one whose folder's
+   * name an External folder took meanwhile is to be retried once the name is free, with no attempt counted, as [[take]] has it;
+   * any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
    *
    * A handled file of a Watch folder that deletes is deleted once this has committed ([[deleteSource]]), by this thread where
    * there is no External folder on the server. Where there is one, the file is remembered as imported first, and then judged and
@@ -857,6 +867,7 @@ class WatchFolderService(val app: Altitude):
       case Some(_: DuplicateException) => whatCopyBecame(flown, asset.checksum)
       case Some(_: UnsupportedMediaTypeException | _: ImageException | _: VideoException) => Settled.Now(WatchFileState.Final)
       case Some(_: ImporterUnavailableException) => Settled.Untouched
+      case Some(failure) if PipelineUtils.isStoreFailing(failure) => Settled.Untouched
       case Some(lost: ImportDestinationException) if lost.getMessage == Const.Msg.Err.DESTINATION_IN_TRASH => Settled.Untouched
       case Some(refused: ImportDestinationException) if refused.getMessage == ImportService.EXTERNAL_IN_THE_WAY =>
         Settled.Now(WatchFileState.Retry)

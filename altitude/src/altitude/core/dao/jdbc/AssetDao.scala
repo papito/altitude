@@ -538,11 +538,39 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     def count(column: String): Int = getIntField(rec(column))
     AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
 
-  // One statement whatever the number of assets, each read by the index that leads with the asset
+  /**
+   * Share-locks the albums, and then the Locations, whose IDs each of the subselects names, in ID order, before rows that refer
+   * to them are written: a delete of one that commits meanwhile would fail the write at its key. Each takes `values`. SQLite has
+   * no row locks, and its one write connection already holds off a delete.
+   */
+  private def shareLockGroups(albumIds: String, locationIds: String, values: List[Any]): Unit =
+    if forKeyShare.nonEmpty then
+      for (table, ids) <- List("album" -> albumIds, "location" -> locationIds) do
+        val sql = s"""
+          SELECT ${FieldConst.ID}
+            FROM $table
+           WHERE ${FieldConst.REPO_ID} = ?
+             AND ${FieldConst.ID} IN ($ids)
+        ORDER BY ${FieldConst.ID}
+             $forKeyShare
+        """
+        manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values): Unit
+
+  // One statement whatever the number of assets, each read by the index that leads with the asset. The albums and Locations are
+  // locked first, so the rows of one that is deleted meanwhile are gone by the time they are read
   override def keepMemberships(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
     val M = FieldConst.RecoverableMembership
+    val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
+    def groupsOf(table: String, group: String, asset: String): String =
+      s"SELECT $group FROM $table WHERE ${FieldConst.REPO_ID} = ? AND $asset $inIdSet"
+    shareLockGroups(
+      groupsOf("album_asset", FieldConst.Album.ALBUM_ID, FieldConst.Album.ASSET_ID),
+      groupsOf("location_asset", FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID),
+      values
+    )
+
     val sql = s"""
       INSERT INTO recoverable_membership (${FieldConst.REPO_ID}, ${M.ASSET_ID}, ${M.ALBUM_ID}, ${M.LOCATION_ID})
       SELECT ${FieldConst.REPO_ID}, ${FieldConst.Album.ASSET_ID}, ${FieldConst.Album.ALBUM_ID}, NULL
@@ -553,7 +581,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         FROM location_asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Location.ASSET_ID} $inIdSet
     """
-    val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
     updateByBySql(sql, values ::: values)
 
   // What was kept of the assets by the index that leads with the asset, each album and Location by its key
@@ -564,26 +591,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
     val kept = s"FROM recoverable_membership WHERE ${FieldConst.REPO_ID} = ? AND ${M.ASSET_ID} $inIdSet"
     val groups = List(
-      ("album", "album_asset", M.ALBUM_ID, FieldConst.Album.ALBUM_ID),
-      ("location", "location_asset", M.LOCATION_ID, FieldConst.Location.LOCATION_ID))
-
-    // SQLite has no row locks, and its one write connection already holds off a delete
-    if forKeyShare.nonEmpty then
-      for (table, _, keptColumn, _) <- groups do
-        val sql = s"""
-          SELECT ${FieldConst.ID}
-            FROM $table
-           WHERE ${FieldConst.REPO_ID} = ?
-             AND ${FieldConst.ID} IN (SELECT $keptColumn $kept AND $keptColumn IS NOT NULL)
-        ORDER BY ${FieldConst.ID}
-             $forKeyShare
-        """
-        manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values): Unit
+      ("album_asset", M.ALBUM_ID, FieldConst.Album.ALBUM_ID),
+      ("location_asset", M.LOCATION_ID, FieldConst.Location.LOCATION_ID))
+    def groupsKept(column: String): String = s"SELECT $column $kept AND $column IS NOT NULL"
+    shareLockGroups(groupsKept(M.ALBUM_ID), groupsKept(M.LOCATION_ID), values)
 
     // Each group's rows in asset ID order, and each asset's in ID order, as an add writes them. The `WHERE` stays ahead of the
     // `ORDER BY`: SQLite reads an upsert after a `SELECT` with none as a join's `ON`
     val returned = groups.map {
-      (_, membershipTable, keptColumn, column) =>
+      (membershipTable, keptColumn, column) =>
         val sql = s"""
           INSERT INTO $membershipTable (${FieldConst.REPO_ID}, $column, ${M.ASSET_ID})
           SELECT ${FieldConst.REPO_ID}, $keptColumn, ${M.ASSET_ID}

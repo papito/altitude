@@ -487,8 +487,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     externalFolders.entryOf(ask.externalFolderId, ask.entryId): Unit
     ask
 
-  // As many entries as were asked for, at least as many as a first read shows, and never so many that one more overflows
-  private def entriesWithin(entries: Int): Int = entries.max(ENTRIES_STEP).min(Int.MaxValue - 1)
+  // As many entries as were asked for, at least as many as a first read shows and at most as many as a list of them does
+  private def entriesWithin(entries: Int): Int = entries.max(ENTRIES_STEP).min(C.ExternalHistory.MAX_ENTRIES)
 
   private def entriesIn(json: ujson.Obj): Int = entriesWithin(text(json, F.ENTRIES).toIntOption.getOrElse(ENTRIES_STEP))
 

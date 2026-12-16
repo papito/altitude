@@ -309,17 +309,12 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
 
   /**
    * Moves the covers off the Faces of the context Library's Recoverable assets, where a failure or a crash after their removal
-   * had committed left any, each move kept as the removal keeps it (`PersonService.moveCoversOffRecoverable`). The assets are
-   * locked first as Recoverable assets, so one that comes back meanwhile is left alone. Answers how many assets had any.
+   * had committed left any, as the removal does it (`PersonService.moveCoversOffRecoverable`). Answers how many assets had any.
    */
   private def moveCoversOff(): Int =
     val covered = txManager.asReadOnly(app.DAO.person.coveredRecoverable())
     if covered.isEmpty then 0
     else
-      val moved = txManager.withTransaction {
-        val assetIds = app.service.asset.lockRecoverableAmong(covered).map(_.persistedId).toSet
-        app.service.person.moveCoversOffRecoverable(assetIds)
-        assetIds.size
-      }
+      val moved = app.service.person.moveCoversOffRecoverable(covered)
       logger.info(s"Moved the covers off the Faces of $moved Recoverable assets, which their removal had left there")
       moved

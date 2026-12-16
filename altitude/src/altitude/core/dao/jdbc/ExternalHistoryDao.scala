@@ -18,6 +18,14 @@ import altitude.core.models.ExternalHistoryReason
 import altitude.core.util.JsonCodec
 import altitude.core.util.Util
 
+object ExternalHistoryDao:
+  /**
+   * How many files one statement stores. They are one JSON value to it, and PostgreSQL takes none of over 256 MB, which the files
+   * of an External folder with a million assets are: the purge that lists them would fail each time. This many stay under it
+   * though each has the longest path there is (`Const.ScannedDirectory.MAX_PATH_BYTES`).
+   */
+  private val FILES_PER_STATEMENT = 50_000
+
 abstract class ExternalHistoryDao(override val config: Config)
   extends BaseDao[ExternalHistoryEntry]
   with altitude.core.dao.ExternalHistoryDao:
@@ -160,17 +168,18 @@ abstract class ExternalHistoryDao(override val config: Config)
       ${entrySelected(newId)}
       $ofFolders
        WHERE e.${E.ACCOUNT_ID} = ?
-         AND (e.${E.IS_PAUSED} = ? OR e.${E.STATUS_REASON} IS DISTINCT FROM ?)
+         AND (e.${E.IS_PAUSED} = ? OR e.${E.STATUS_REASON} <> ?)
       ${if forNoKeyUpdate.isEmpty then "" else s"$forNoKeyUpdate OF e"}
     """
 
     val values = entryValues(ExternalHistoryKind.Paused, actor, Some(reason), assets = None)
     updateByBySql(sql, values ::: List(accountId, nativeBool(false), statusReason))
 
-  // One statement whatever their number, as a removal of 100,000 assets lists 100,000 files under the tree's turn
+  // As few statements as their size allows, as a removal of 100,000 assets lists 100,000 files under the tree's turn
   override def addFiles(files: Seq[ExternalHistoryFile]): Unit =
-    if files.isEmpty then return
+    files.grouped(ExternalHistoryDao.FILES_PER_STATEMENT).foreach(addGroup)
 
+  private def addGroup(files: Seq[ExternalHistoryFile]): Unit =
     val columns = List(FieldConst.ID, F.ENTRY_ID, F.REL_PATH, F.ASSET_ID, F.REASON, F.PARAMS)
     val sql = s"""
       INSERT INTO $FILES (${columns.mkString(", ")}, ${FieldConst.REPO_ID}, ${FieldConst.CREATED_AT})

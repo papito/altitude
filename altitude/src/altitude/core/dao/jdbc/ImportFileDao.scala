@@ -49,7 +49,6 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
   override protected val sortKeyColumns: Map[String, String] =
     Map(FieldConst.ImportFile.REL_PATH -> FieldConst.ImportFile.REL_PATH_SORT)
 
-  // A new file is pending, by the column's default
   // With its outcome and reason: pending, or failed before it got to the pipeline
   override def add(file: ImportFile): ImportFile =
     val sql = s"""

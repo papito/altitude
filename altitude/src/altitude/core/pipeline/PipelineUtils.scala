@@ -1,6 +1,7 @@
 package altitude.core.pipeline
 
 import java.io.IOException
+import java.sql.SQLException
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.scaladsl.Flow
 import org.slf4j.Logger
@@ -24,6 +25,7 @@ import altitude.core.StorageException
 import altitude.core.UnreadableFileException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.VideoException
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountType
 import altitude.core.models.AssetWithData
 import altitude.core.models.Permissions
@@ -63,6 +65,16 @@ object PipelineUtils:
         _: SamePersonDetectedTwiceException | _: ImporterUnavailableException | _: ImportDestinationException |
         _: SceneEmbedderClosedException | _: ExternalFolderClosedException | _: FileChangedException =>
       true
+    case _ => false
+
+  /**
+   * Whether a file failed as the app's own store or database did, as on a full disk: no fault of the file's, which the next scan
+   * of its directory may well import. A file whose own data the database refuses is none of these (`BaseDao.isRefusal`): it would
+   * be refused again by every scan.
+   */
+  def isStoreFailing(cause: Throwable): Boolean = cause match
+    case _: StorageException => true
+    case failure: SQLException => !BaseDao.isRefusal(failure)
     case _ => false
 
   /** Why a file was dropped, fit to show and keep: an unnamed cause by its class alone, never its message (paths, SQL) */

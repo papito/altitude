@@ -232,7 +232,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
           .coverFaceId
           .flatMap(faceId => faceDao.getByIds(Set(faceId)).headOption)
           .filter(face => face.personId.contains(persistedDest.persistedId) && !isOnAssetMarkedForPurging(face))
-        val cover = sourceCover.orElse(faceDao.getBestCoverCandidate(persistedDest.persistedId, Set.empty))
+        val cover = sourceCover.orElse(faceDao.getBestCoverCandidate(persistedDest.persistedId))
         logger.debug(
           s"Person [${persistedDest.persistedId}], who has no cover, takes [${cover.map(_.persistedId).getOrElse("none")}]")
         Map(FieldConst.Person.COVER_FACE_ID -> cover.map(_.persistedId))
@@ -404,14 +404,21 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * [[moveCoversOff]] of Recoverable assets, whose Faces no list may show while they stay, and keeps each move: the Person, the
-   * cover they had and the one they were given, for the assets' return to give the cover back. It runs once their removal has
-   * committed, in a transaction of its own: the removal writes these people's counts, and a second write of their rows in it
-   * would share-lock what an account write holds (**A transaction writes a row once**, `docs/concurrency.md`).
+   * [[moveCoversOff]] of those of the assets that are Recoverable assets, whose Faces no list may show while they stay, and keeps
+   * each move: the Person, the cover they had and the one they were given, for the assets' return to give the cover back. It runs
+   * once their removal has committed, in a transaction of its own: the removal writes these people's counts, and a second write
+   * of their rows in it would write a row twice (**A transaction writes a row once**, `docs/concurrency.md`).
+   *
+   * An asset may have come back by then, whose return has given its covers back already, so each that has a cover is locked as a
+   * Recoverable asset first, and one that is none any more keeps its covers. Answers how many assets had any.
    */
-  def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
+  def moveCoversOffRecoverable(assetIds: Set[String]): Int =
     txManager.withTransaction {
-      dao.keepMovedCovers(coversMovedOff(assetIds))
+      // Those with a cover alone, a few of the many that a removal may take
+      val covered = dao.coveredRecoverable().intersect(assetIds)
+      val still = if covered.isEmpty then covered else app.service.asset.lockRecoverableAmong(covered).map(_.persistedId).toSet
+      dao.keepMovedCovers(coversMovedOff(still))
+      still.size
     }
 
   /**
@@ -459,23 +466,12 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     if assetIds.isEmpty then return Nil
 
     lockAssetPeople(assetIds): Unit
-
-    val faceIds = faceDao
-      .query(new Query().add(FieldConst.Face.ASSET_ID -> Query.IN(assetIds.toSet[Any])))
-      .records
-      .map(_.persistedId)
-      .toSet[Any]
-
-    if faceIds.isEmpty then Nil
-    else
-      dao.query(new Query().add(FieldConst.Person.COVER_FACE_ID -> Query.IN(faceIds))).records.map {
-        person =>
-          val cover = faceDao.getBestCoverCandidate(person.persistedId, assetIds).map(_.persistedId)
-          logger.debug(
-            s"Cover of person [${person.persistedId}] moves off face [${person.coverFaceId.get}] to [${cover.getOrElse("none")}]")
-          updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> cover))
-          PersonDao.MovedCover(person.persistedId, person.coverFaceId.get, cover)
-      }
+    val moves = dao.coverMoves(assetIds)
+    for move <- moves do
+      logger.debug(
+        s"Cover of person [${move.personId}] moves off face [${move.faceId}] to [${move.givenFaceId.getOrElse("none")}]")
+    dao.moveCovers(moves)
+    moves
 
   /** Every Face of an asset, hidden and bad-match people's too */
   def getAllAssetFaces(assetId: String): List[Face] =
@@ -700,7 +696,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     if !faceDao.hasFaceOfPerson(face.assetId.get, personId) then increment(personId, FieldConst.Person.NUM_OF_FACES, -1)
 
     if person.coverFaceId.contains(face.persistedId) then
-      val cover = successor.orElse(faceDao.getBestCoverCandidate(personId, Set.empty))
+      val cover = successor.orElse(faceDao.getBestCoverCandidate(personId))
       updateById(personId, Map(FieldConst.Person.COVER_FACE_ID -> cover.map(_.persistedId)))
 
     val deleted = deletePeopleWithoutFaces(Set(personId)).nonEmpty

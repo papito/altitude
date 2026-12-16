@@ -144,7 +144,7 @@ object Losses:
  *   - One that a scan passed over, or that its import was refused or broken off for by a pause, a full or closed queue or a stop
  *     (`seen`): as a new one.
  *   - One that could not be read at all (`parked`, or `final` where its name is no text), since the file went or before that, as
- *     it may have been a copy. Each scan tries it again.
+ *     it may have been a copy. Each scan tries a `parked` one again (`ExternalMemory`), and a `final` one only an Admin has read.
  *   - One whose content is known and is that of the file, so that it is the file: the next scan gives it the asset. It may not
  *     succeed, as where the directory has a name that no folder can have.
  *   - One that was there at the last scan, with the content of the file or not read yet, and of which the walk cannot tell now,

@@ -45,9 +45,14 @@ object PathRules:
   def accepted(text: String)(problem: Path => Option[PathProblem]): Either[String, String] =
     parsed(text).flatMap(path => problem(path).map(_.error).toLeft(path.toString))
 
-  /** The path as typed: absolute, with no "." or ".." left in it, and within the bytes its unique index takes; or the error */
+  /**
+   * The path as typed: absolute, with no "." or ".." left in it, within the bytes its unique index takes, and with nothing in it
+   * that ends a line, or another control character, as the log names a directory by its path; or the error. The invisible
+   * characters that a name of the app's own may not have are let be: a directory on the disk may
+   */
   def parsed(text: String): Either[String, Path] =
     if text.trim.isEmpty then Left(Const.Msg.Err.VALUE_REQUIRED)
+    else if text.trim.codePoints.anyMatch(endsLine(_)) then Left(Const.Msg.Err.CONTROL_CHARACTERS)
     else
       try
         val path = Path.of(text.trim)
@@ -56,6 +61,10 @@ object PathRules:
           Left(Const.Msg.Err.SERVER_PATH_TOO_LONG.format(Const.ScannedDirectory.MAX_PATH_BYTES))
         else Right(path.normalize())
       catch case _: InvalidPathException => Left(Const.Msg.Err.SERVER_PATH_INVALID)
+
+  private def endsLine(codePoint: Int): Boolean =
+    val kind = Character.getType(codePoint)
+    Character.isISOControl(codePoint) || kind == Character.LINE_SEPARATOR || kind == Character.PARAGRAPH_SEPARATOR
 
   /** What keeps the path from being read as a directory, if anything: it is missing, no directory, or cannot be listed */
   def unreadable(path: Path): Option[PathProblem] =

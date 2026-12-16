@@ -105,29 +105,23 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       .map(makeModel)
       .getOrElse(throw BaseDao.notFound(tableName, id))
 
-  override def getTopFaces(personId: String, limit: Int): List[Face] = coverCandidates(personId, Set.empty, limit)
+  override def getBestCoverCandidate(personId: String): Option[Face] = getTopFaces(personId, limit = 1).headOption
 
-  override def getBestCoverCandidate(personId: String, excludedAssetIds: Set[String]): Option[Face] =
-    coverCandidates(personId, excludedAssetIds, limit = 1).headOption
-
-  /**
-   * The person's Faces a cover can be, on no excluded or purged asset, best detection score first. `face_02` leads with the
-   * person and orders by detection score, so the read stops at the limit.
-   */
-  private def coverCandidates(personId: String, excludedAssetIds: Set[String], limit: Int): List[Face] =
+  // The person's Faces a cover can be, on no purged asset. `face_02` leads with the person and orders by detection score, so the
+  // read stops at the limit
+  override def getTopFaces(personId: String, limit: Int): List[Face] =
     val sql = s"""
         SELECT face.*
           FROM face, asset
          WHERE face.repository_id = ?
            AND face.person_id = ?
-           AND NOT (face.asset_id $inIdSet)
            AND asset.id = face.asset_id
            AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
          ORDER BY face.detection_score DESC, face.id
          LIMIT ?
       """
 
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, personId, idSet(excludedAssetIds), limit))
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, personId, limit))
       .map(makeModel)
 
   // Reads `face_01`, which leads with the asset

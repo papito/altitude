@@ -630,9 +630,8 @@ abstract class ExternalFileDao(override val config: Config)
         Some(Recoverable(rec(A.CHECKSUM).toString, rec(A.FILENAME).toString, picture))
     }.kept
 
-  // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as a deleted External folder may have as many as
-  // its directory had files
-  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key
+  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key. Streamed into the list, as a deleted
+  // External folder may have as many as its directory had files
   override def removedBy(externalFolderId: String, at: LocalDateTime, among: Option[Set[String]]): List[RemovedFile] =
     if among.exists(_.isEmpty) then return Nil
 

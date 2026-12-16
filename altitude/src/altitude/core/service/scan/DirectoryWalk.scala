@@ -200,6 +200,9 @@ object DirectoryWalk:
   // What the JVM reads in the place of bytes of a name that are no text in its encoding
   private val UNREAD = '\uFFFD'
 
+  /** Whether a name, or one in a path, is no text in the JVM's file name encoding, so that it finds nothing as it reads */
+  def readsAsNoText(path: String): Boolean = path.contains(UNREAD)
+
   /**
    * What a name reads as in every encoding that has ASCII in it: its characters of ASCII, with each run of others as one
    * [[UNREAD]]. Two readings of one name have the same key, whatever each made of the bytes between. So have some names that are
@@ -306,7 +309,7 @@ object DirectoryWalk:
           if entry != root then
             entries += 1
             val name = entry.getFileName.toString
-            if name.contains(UNREAD) then
+            if readsAsNoText(name) then
               unreadNames.updateWith(relPathOf(root, entry.getParent))(
                 keys => Some(keys.getOrElse(Set.empty) + keyOf(name))): Unit
     )

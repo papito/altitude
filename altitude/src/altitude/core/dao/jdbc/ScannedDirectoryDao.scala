@@ -117,15 +117,17 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
     updateByBySql(sql, List(nativeUtcTimestamp(at), statusReason.orNull) ::: own.map(_._2).toList ::: List(id, repositoryId))
 
   // Across Libraries, by the account, when it is deactivated or demoted. The rows are written in no order, as in `reassignOwner`:
-  // only an account write takes more than one, and account writes take turns at the active Admins (**Lock order**)
+  // only an account write takes more than one, and account writes take turns at the active Admins (**Lock order**). One that an
+  // Admin paused has no reason, and keeps that: a reason would make the pause its owner's, which ends with the owner
   override def pauseOwnedBy(accountId: String, reason: String): Int =
     val sql = s"""
       UPDATE $tableName
          SET ${C.IS_PAUSED} = ?, ${C.STATUS_REASON} = ?
        WHERE ${C.ACCOUNT_ID} = ?
+         AND (${C.IS_PAUSED} = ? OR ${C.STATUS_REASON} IS NOT NULL)
     """
 
-    updateByBySql(sql, List(nativeBool(true), reason, accountId))
+    updateByBySql(sql, List(nativeBool(true), reason, accountId, nativeBool(false)))
 
   // Across Libraries, by the account, when it is deleted
   override def reassignOwner(fromAccountId: String, toAccountId: String): Int =

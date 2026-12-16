@@ -862,7 +862,7 @@ class LibraryService(val app: Altitude):
    * two writes of 100,000 rows took 19 s on PostgreSQL), and what is kept of them by one `INSERT … SELECT` each. The removal of
    * 100,000 assets, each in an album and at a Location, has them wait for 15 s on PostgreSQL and 4 s on SQLite (on a local SSD),
    * over half of it on PostgreSQL in the checks of the keys of the rows kept. With the entry of the External folder history that
-   * lists the file of each, as a scan's removal writes it, it is 17 s on PostgreSQL: the entry's files are one statement too
+   * lists the file of each, as a scan's removal writes it, it is 17 s on PostgreSQL: the entry's files are few statements too
    * (`ExternalHistoryDao.addFiles`). The deletion of an External folder is such a removal of all of its assets, whose entry lists
    * no file.
    *
@@ -900,7 +900,7 @@ class LibraryService(val app: Altitude):
   // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
   private def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
     if assetIds.nonEmpty then
-      try app.service.person.moveCoversOffRecoverable(assetIds)
+      try app.service.person.moveCoversOffRecoverable(assetIds): Unit
       catch
         case NonFatal(failure) =>
           logger.error(

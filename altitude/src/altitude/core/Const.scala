@@ -170,6 +170,8 @@ object Const:
   object ExternalHistory:
     // The entries that a list of it shows at first, and how many more each "Show more" adds, as the Import history's
     val ENTRIES_STEP: Int = ImportHistory.IMPORTS_STEP
+    // The most entries that a list of it shows, in one read: more than an Admin reads through, and few enough to render
+    val MAX_ENTRIES = 2000
     // The files of an entry on a page. A page is read from the last file of the one before, however many there are, so a file's
     // Purge now is reachable on any page
     val FILES_PAGE = 50

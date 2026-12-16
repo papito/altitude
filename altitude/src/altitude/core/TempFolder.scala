@@ -30,7 +30,7 @@ object TempFolder:
   private val TMPDIR = "java.io.tmpdir"
 
   /** Empties the JVM's temp folder when the `altitude.tmpdir.own` property says it is the server's own; else nothing */
-  def prepare(): Unit = ownFolder.foreach(prepare(_, own = true))
+  def prepare(): Unit = ownFolder.foreach(prepare)
 
   /** The JVM's temp folder when the `altitude.tmpdir.own` property says it is the server's own, which a start empties */
   def ownFolder: Option[Path] =
@@ -38,15 +38,13 @@ object TempFolder:
     else sys.props.get(TMPDIR).filter(_.nonEmpty).map(Path.of(_).toAbsolutePath)
 
   /**
-   * With `own`, makes `dir` when it is not there, removes everything in it, and leaves it writable by any user, so a container
-   * run later as another user (compose's `user:`) can use it and clear what this one left. The JVM does not make its temp folder
-   * itself. Answers how many entries were removed. A symbolic link is removed, never followed; an entry that cannot be removed is
-   * logged at WARN and left, since a start does not fail for a leftover. A file system's root is refused. Without `own`, nothing
-   * is touched.
+   * Makes `dir`, a folder of the server's own, when it is not there, removes everything in it, and leaves it writable by any
+   * user, so a container run later as another user (compose's `user:`) can use it and clear what this one left. The JVM does not
+   * make its temp folder itself. Answers how many entries were removed. A symbolic link is removed, never followed; an entry that
+   * cannot be removed is logged at WARN and left, since a start does not fail for a leftover. A file system's root is refused.
    */
-  def prepare(dir: Path, own: Boolean): Int =
-    if !own then 0
-    else if dir.getParent == null then
+  def prepare(dir: Path): Int =
+    if dir.getParent == null then
       throw IllegalStateException(s"$OWN says the temp folder $dir is this server's own, to be emptied: a root never is")
     else
       Files.createDirectories(dir)

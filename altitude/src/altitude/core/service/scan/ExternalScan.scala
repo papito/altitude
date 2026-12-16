@@ -24,6 +24,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ImportOrigin
+import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ExternalOriginals
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -111,8 +112,9 @@ class ExternalScan(
    * Recoverable asset of the External folder, which then comes back with it ([[ExternalReturns]]). The scan ends if the server is
    * stopping or the External folder changed since the scan read it. A file that is gone or changed since the walk, or while it
    * was read, is left for a later scan: so every file is when the directory goes away under the scan. One that is there and
-   * cannot be read, or decoded for the picture that a Recoverable asset may have, fails in the Import and counts as an attempt;
-   * one that is not found by its path as that is written fails for good, since nothing would find it later either.
+   * cannot be read, or decoded for the picture that a Recoverable asset may have, fails in the Import and counts as an attempt,
+   * also where it is not found for a moment, as on a share that reconnects. One that is not found as its name is no text fails
+   * for good, since nothing would find it by that later either.
    */
   private def take(run: ExternalRun, file: Found): Taken =
     if !run.goesOn then Taken.Stop
@@ -133,7 +135,7 @@ class ExternalScan(
           Taken.Skipped
         case Right((dataAsset, Some(found))) => returnedOrOffered(run, file, dataAsset, found)
         case Right((dataAsset, None)) => offered(run, file, dataAsset)
-        case Left(_: NoSuchFileException) =>
+        case Left(_: NoSuchFileException) if DirectoryWalk.readsAsNoText(file.relPath) =>
           unread(run, file, Const.ExternalFolder.UNREADABLE_NAME)(
             fileDao.setState(_, _, _, _, ExternalFileState.Final, checksum = None))
         case Left(failure) =>
@@ -211,8 +213,8 @@ class ExternalScan(
    * committed (`cause` is why it was dropped). An imported one is its asset's original already
    * (`ExternalOriginals.linkOriginal`). A duplicate of a completed asset is one until no asset has its content; a file that can
    * never import is final until it changes; any other failure is an attempt, parked at `Const.ExternalFolder.MAX_ATTEMPTS`. What
-   * is no fault of the file's ([[ExternalRefreshes.isNoFaultOfFile]]) leaves it as it was, for a later scan to read with no
-   * attempt counted.
+   * is no fault of the file's ([[ExternalRefreshes.isNoFaultOfFile]]), or is the app's own store's or database's
+   * (`PipelineUtils.isStoreFailing`), leaves it as it was, for a later scan to read with no attempt counted.
    */
   def settled(origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
     // The file is in the pipeline until all of this is done
@@ -239,7 +241,7 @@ class ExternalScan(
         case _: DuplicateException =>
           if app.service.asset.getByChecksum(asset.checksum).exists(_.isPipelineProcessed) then read(ExternalFileState.Duplicate)
         case _: UnsupportedMediaTypeException | _: ImageException | _: VideoException => read(ExternalFileState.Final)
-        case _ if ExternalRefreshes.isNoFaultOfFile(cause) =>
+        case _ if ExternalRefreshes.isNoFaultOfFile(cause) || PipelineUtils.isStoreFailing(cause) =>
           logger.debug(
             s"${DirectoryWalk.logged(file.relPath)} of External folder [${file.externalFolderId}] is left for a later scan: " +
               Util.printable(cause))

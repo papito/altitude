@@ -22,9 +22,10 @@ object SqliteOverrides:
    * second is written only when there is one, with no trailing zeros, so a whole second is `yyyy-MM-dd HH:mm:ss` and `date()`
    * reads both. Every writer, test helpers included, must write this canonical form: hand-written statements compare the stored
    * text (`BETWEEN` on a capture-time window), which orders as the times do only while no row carries trailing zeros or a `.0`.
+   * The year is written with its sign (`uuuu`, where `yyyy` is the year of its era), so a time before the year 1 sorts first.
    */
   val DATETIME_FORMATTER: DateTimeFormatter = new DateTimeFormatterBuilder()
-    .appendPattern("yyyy-MM-dd HH:mm:ss")
+    .appendPattern("uuuu-MM-dd HH:mm:ss")
     .optionalStart()
     .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
     .optionalEnd()

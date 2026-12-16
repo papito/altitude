@@ -91,20 +91,23 @@ class FolderActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Folder.add.path)
   def htmxAddFolder(repoId: String)(using request: Request): Response[String] =
-    val form = FolderForm.scrubbed(unscrubbedJson.get)
-    val fromTriage = submittedInTriage(form)
+    answering {
+      val form = FolderForm.scrubbed(unscrubbedJson.get)
+      val fromTriage = submittedInTriage(form)
 
-    FolderForm.addedAll(form, fromTriage) match
-      case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
-      case Left(errors) =>
-        logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
-        val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
-          fieldErrors = errors,
-          formJson = form,
-          parentId = form(Api.Field.Folder.PARENT_ID).str,
-          fromTriage = fromTriage
-        )
-        dialogFormValidationResponse(payload)
+      FolderForm.addedAll(form, fromTriage) match
+        case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
+        case Left(errors) =>
+          logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
+          val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
+            fieldErrors = errors,
+            formJson = form,
+            // The form names its parent, but for a request that no page made
+            parentId = form.value.get(Api.Field.Folder.PARENT_ID).flatMap(_.strOpt).getOrElse(""),
+            fromTriage = fromTriage
+          )
+          dialogFormValidationResponse(payload)
+    }
 
   /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
