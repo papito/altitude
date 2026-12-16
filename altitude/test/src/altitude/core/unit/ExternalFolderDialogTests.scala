@@ -213,7 +213,7 @@ import altitude.core.util.Util
   private def historyOf(entry: ExternalHistoryEntry, files: Map[Option[String], Int] = Map.empty): String =
     RequestContext.repository.withValue(Some(library)) {
       val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(files), deletion = None)
-      htmx.html.external_history(ExternalHistoryPage(List(shown), hasEarlier = false), Some("archive"), entries = 20).body
+      htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), Some("archive"), entries = 20).body
     }
 
   /** What a reader sees, where a path or a name in bold may come before a colon */
@@ -522,7 +522,7 @@ import altitude.core.util.Util
       RequestContext.repository.withValue(Some(library)) {
         val entry = entryOf(Kind.Deleted, Some(ada), assets = Some(2))
         val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(Map.empty), Some(ExternalDeletion(until, isPurged)))
-        htmx.html.external_history(ExternalHistoryPage(List(shown), hasEarlier = false), of, entries = 20).body
+        htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), of, entries = 20).body
       }
     def confirmations(html: String) = """data-app-confirm-url="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
@@ -548,7 +548,7 @@ import altitude.core.util.Util
     confirmations(purged) shouldBe empty
 
     def outcomeOf(restored: Restored): String = RequestContext.repository.withValue(Some(library)) {
-      read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, hasEarlier = false), 20, restored = Some(restored)).body)
+      read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, next = None), 20, restored = Some(restored)).body)
     }
     val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true)
     outcomeOf(none) should include(

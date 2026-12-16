@@ -30,7 +30,7 @@
   scanInterval: Int,
   notice: Option[String] = None,
   outcome: Option[RemovedGone] = None,
-  history: ExternalHistoryPage = ExternalHistoryPage(Nil, hasEarlier = false),
+  history: ExternalHistoryPage = ExternalHistoryPage(Nil, next = None),
   entries: Int = Const.ExternalHistory.ENTRIES_STEP,
   opened: Option[String] = None
 )

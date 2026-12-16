@@ -5,13 +5,12 @@ import cask.Response
 import org.slf4j.Logger
 import play.twirl.api.Html
 
-import scala.annotation.tailrec
-
 import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
@@ -20,6 +19,7 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalHistoryFiles
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
 import altitude.core.models.HoldInDetail
@@ -258,7 +258,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       case Some(detail) if isToDecide(detail.hold) => dialog(shown, detail)
       case rest =>
         val notice = if rest.isDefined then PART_IS_OVER else HOLD_IS_OVER
-        val history = externalFolders.history(shown.externalFolder.persistedId, ENTRIES_STEP)
+        val history = historyOf(Some(shown.externalFolder.persistedId))
         htmx.html.external_folder_dialog(shown, scanInterval, notice = Some(notice), history = history))
 
   /** Takes the files that have another picture as they are, as the Admin was shown them, and starts the scan that refreshes them */
@@ -301,10 +301,9 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The newest `entries` entries of the External folder history of the External folder, or with none of the whole Library, as
-   * "Show more" of either dialog asks for them, at least as many as a first read shows. Of an External folder that the Library
-   * has, or had and deleted while its row is there: the service reads an empty history of any other, which the route answers as
-   * unknown.
+   * The first page of the External folder history of the External folder, or with none of the whole Library, as "Show more" of
+   * either dialog asks for it; `entries` goes on to the next "Show more". Of an External folder that the Library has, or had and
+   * deleted while its row is there: the service reads an empty history of any other, which the route answers as unknown.
    */
   @requireLogin()
   @requireAdmin()
@@ -314,7 +313,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     answering {
       val of = Option(externalFolderId).filter(_.nonEmpty).map(id => externalFolders.getIncludingDeleted(uuid(id)).persistedId)
       val within = entriesWithin(entries)
-      htmlResponse(htmx.html.external_history(historyOf(of, within), of, within))
+      htmlResponse(htmx.html.external_history(historyOf(of), of, within))
     }
 
   /**
@@ -512,8 +511,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
     htmx.html.external_folder_form(form, RequestContext.getAccount.name, scanInterval, errors)
 
   /**
-   * The dialog of the External folder, with the newest `entries` of its history, `opened` among them open. Entries written since
-   * the history was shown come before that one, so as many more are shown as it takes to reach it, if the history has it.
+   * The dialog of the External folder, with its history down to `opened` at least, which is open ([[historyThrough]]): entries
+   * written since the history was shown come before that one. `entries` goes on to its "Show more" and its confirmations.
    */
   private def overview(
       id: String,
@@ -521,33 +520,33 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       outcome: Option[RemovedGone] = None,
       entries: Int = ENTRIES_STEP,
       opened: Option[String] = None): Html =
-    val (history, shown) = historyThrough(Some(id), entries, opened)
-    htmx.html.external_folder_dialog(externalFolders.overview(id), scanInterval, notice, outcome, history, shown, opened)
+    val history = historyThrough(Some(id), opened)
+    htmx.html.external_folder_dialog(externalFolders.overview(id), scanInterval, notice, outcome, history, entries, opened)
 
   /**
-   * The Library's history in its dialog, with its newest `entries` entries, `opened` among them open as [[overview]] has it, and
-   * what it opens with where it is not only what was asked for: a `notice`, or what came of a Restore
+   * The Library's history in its dialog, down to `opened` at least, which is open, as [[overview]] has it, and what it opens with
+   * where it is not only what was asked for: a `notice`, or what came of a Restore
    */
   private def libraryHistory(
       entries: Int = ENTRIES_STEP,
       notice: Option[String] = None,
       restored: Option[Restored] = None,
       opened: Option[String] = None): Html =
-    val (history, shown) = historyThrough(None, entries, opened)
-    htmx.html.external_history_dialog(history, shown, notice, restored, opened)
+    htmx.html.external_history_dialog(historyThrough(None, opened), entries, notice, restored, opened)
 
-  // The newest `shown` entries of the history of the External folder, or with none of the whole Library
-  private def historyOf(of: Option[String], shown: Int): ExternalHistoryPage =
-    of.fold(externalFolders.history(shown))(externalFolders.history(_, shown))
+  // The first page of the history of the External folder, or with none of the whole Library: of every kind, on any day
+  private def historyOf(of: Option[String]): ExternalHistoryPage =
+    externalFolders.history(ExternalHistoryFilter.all(of), before = None)
 
-  // The newest `entries` entries of the history, then twice as many and so on, until they have the opened one or are all there
-  // is: each read costs the entries it shows
-  @tailrec
-  private def historyThrough(of: Option[String], entries: Int, opened: Option[String]): (ExternalHistoryPage, Int) =
-    val page = historyOf(of, entries)
-    val hasOpened = opened.forall(page.shows)
-    if hasOpened || !page.hasEarlier || entries == entriesWithin(Int.MaxValue) then (page, entries)
-    else historyThrough(of, entriesWithin((entries * 2L).min(Int.MaxValue).toInt), opened)
+  // The first page of the history, or where it does not show the opened entry, every entry from the newest down to that one. One
+  // pruned meanwhile is on no page: the first is shown without it
+  private def historyThrough(of: Option[String], opened: Option[String]): ExternalHistoryPage =
+    val page = historyOf(of)
+    opened.filterNot(page.shows).fold(page) {
+      entryId =>
+        try externalFolders.historyThrough(ExternalHistoryFilter.all(of), entryId)
+        catch case _: NotFoundException => page
+    }
 
   /** The answer of what was done: `message` for the snackbar, and whether the page has assets on show that are no more */
   private def done(message: String, haveAssetsLeft: Boolean = false): Response[String] =

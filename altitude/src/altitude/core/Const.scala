@@ -172,6 +172,9 @@ object Const:
     val ENTRIES_STEP: Int = ImportHistory.IMPORTS_STEP
     // The most entries that a list of it shows, in one read: more than an Admin reads through, and few enough to render
     val MAX_ENTRIES = 2000
+    // The entries of a page of it. A page is read from the last entry of the one before, however many there are, so each costs
+    // the entries it shows: as many as an Admin reads through at a time, and few enough to render
+    val ENTRIES_PAGE = 500
     // The files of an entry on a page. A page is read from the last file of the one before, however many there are, so a file's
     // Purge now is reachable on any page
     val FILES_PAGE = 50

@@ -166,9 +166,9 @@
     <ol class="entries" x-ref="entries">
         @for(shown <- page.entries) {@entry(shown)}
     </ol>
-    @if(page.hasEarlier && entries >= Const.ExternalHistory.MAX_ENTRIES) {
+    @if(page.next.isDefined && entries >= Const.ExternalHistory.MAX_ENTRIES) {
     <p class="empty">Earlier entries are not shown.</p>
-    } else if(page.hasEarlier) {
+    } else if(page.next.isDefined) {
     <button type="button" class="action-button small more" data-app-more-entries="@url(entries.toLong + Const.ExternalHistory.ENTRIES_STEP)" @@click="showMore($el)">Show more</button>
     }
 </section>

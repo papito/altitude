@@ -3,6 +3,7 @@ package altitude.core.models
 import java.time.LocalDateTime
 
 import altitude.core.Const
+import altitude.core.util.DateRange
 import altitude.core.util.JsonCodec
 
 /**
@@ -295,12 +296,39 @@ case class ExternalHistoryShown(entry: ExternalHistoryEntry, files: ExternalHist
   def listsFiles(now: LocalDateTime): Boolean = files.total > 0 || deletion.exists(_.isOpen(now))
 
 /**
- * The newest entries of the External folder history, of one External folder or of a whole Library, deleted External folders
- * included, newest first, as many as were asked for; `hasEarlier` is whether earlier ones follow
+ * Which entries of the External folder history a read keeps. `externalFolderId` narrows them to one External folder's, by its ID,
+ * so those from before a rename or a path edit are among them; none keeps the whole Library's, deleted External folders included.
+ * `kinds` narrows them to those of its kinds: never none, and every kind narrows nothing ([[narrowsKinds]]). `days` narrows them
+ * to those made on a day of the range, by the server's time zone, as Date Imported is; none keeps those of any day.
  */
-case class ExternalHistoryPage(entries: List[ExternalHistoryShown], hasEarlier: Boolean):
+case class ExternalHistoryFilter(externalFolderId: Option[String], kinds: Set[ExternalHistoryKind], days: Option[DateRange]):
+  require(kinds.nonEmpty, "An External folder history filter keeps one kind or more")
+
+  /** Whether it narrows by kind, as it does with fewer than every kind: a read of one that does not has no clause of kinds */
+  def narrowsKinds: Boolean = kinds != ExternalHistoryFilter.EVERY_KIND
+
+object ExternalHistoryFilter:
+  private val EVERY_KIND: Set[ExternalHistoryKind] = ExternalHistoryKind.values.toSet
+
+  /** Every entry of the External folder, or of the whole Library where none is given: of every kind, on any day */
+  def all(externalFolderId: Option[String]): ExternalHistoryFilter = ExternalHistoryFilter(externalFolderId, EVERY_KIND, None)
+
+/**
+ * The newest entries of the External folder history, of one External folder or of a whole Library, deleted External folders
+ * included, newest first, as many as were asked for. `next` is where the page after it begins, none where no earlier entry
+ * follows.
+ */
+case class ExternalHistoryPage(entries: List[ExternalHistoryShown], next: Option[ExternalHistoryPage.Before]):
   /** Whether the entry of this ID is among those shown */
   def shows(entryId: String): Boolean = entries.exists(_.entry.id.contains(entryId))
+
+object ExternalHistoryPage:
+  /**
+   * Where a page of the entries begins, newest first: before the entry of this time and ID, the last of the page before it, by
+   * the order of the history's indexes (`created_at`, then the ID), so that no page reads those of the pages before it, however
+   * many they are. `createdAt` is the entry's own, as stored: UTC, to the microsecond.
+   */
+  case class Before(createdAt: LocalDateTime, entryId: String)
 
 /**
  * What became of the file of an entry of the External folder history since that entry, as it is read: from its asset as it is

@@ -45,6 +45,7 @@ import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalHistoryCause
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFiles
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
@@ -518,20 +519,28 @@ class ExternalFolderService(val app: Altitude):
   // -- Its history -----------------------------------------------------------------------------------------------------------
 
   /**
-   * The External folder's history, removed or not: its newest `shown` entries, newest first, as its dialog shows them, with
-   * whether earlier ones follow (`ExternalHistory.entries`). Each read costs the entries it shows, however long the history is.
-   * Of the context Library alone, so an External folder of another has none. An Admin's, whom the route that calls it is to
-   * check, as the history holds paths on the server, file names and reasons: the service asks nothing of who calls it.
+   * A page of the External folder history that the filter keeps: of one External folder, removed or not, or of the whole Library,
+   * every External folder of it, deleted ones and those whose rows are gone included; of the kinds and the days it names. `limit`
+   * entries, newest first, from the newest or after the last of the page before (`before`), with where the next page begins, none
+   * where no earlier ones follow (`ExternalHistory.entries`). Each page costs the entries it shows, however long the history is
+   * and however many pages came before. The entry of a deletion that stands has the deleted External folder, which an Admin may
+   * restore within its window ([[restore]]) or purge now ([[purgeNow]]). Of the context Library alone, so an External folder of
+   * another has none. An Admin's, whom the route that calls it is to check, as the history holds paths on the server, file names
+   * and reasons: the service asks nothing of who calls it.
    */
-  def history(externalFolderId: String, shown: Int): ExternalHistoryPage =
-    externalHistory.entries(Some(externalFolderId), shown)
+  def history(
+      filter: ExternalHistoryFilter,
+      before: Option[ExternalHistoryPage.Before],
+      limit: Int = Const.ExternalHistory.ENTRIES_PAGE): ExternalHistoryPage =
+    externalHistory.entries(filter, before, limit)
 
   /**
-   * The context Library's history, that of every External folder of it, deleted ones and those whose rows are gone included, as
-   * [[history]] of one has its own. The entry of a deletion that stands has the deleted External folder, which an Admin may
-   * restore within its window ([[restore]]) or purge now ([[purgeNow]]).
+   * The history that the filter keeps from the newest entry down to the one of this ID, which an Admin acted on, in one page, as
+   * [[history]] shows it, with where the next page begins (`ExternalHistory.through`): it costs the entries it shows. An entry
+   * that the context Library does not have is a `NotFoundException`. An Admin's, as [[history]] is.
    */
-  def history(shown: Int): ExternalHistoryPage = externalHistory.entries(None, shown)
+  def historyThrough(filter: ExternalHistoryFilter, entryId: String): ExternalHistoryPage =
+    externalHistory.through(filter, entryId)
 
   /**
    * A page of the files of an entry of the context Library's history, with what became of each since: from its first file, or

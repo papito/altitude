@@ -1,8 +1,13 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import altitude.test.StatementCall
 import java.nio.file.Files
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.tagobjects.Slow
@@ -20,11 +25,14 @@ import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFate
 import altitude.core.models.ExternalHistoryFile
 import altitude.core.models.ExternalHistoryFiles
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.WindowOpen
+import altitude.core.util.DateRange
 import altitude.core.util.Util
 
 /**
@@ -87,7 +95,80 @@ import altitude.core.util.Util
 
   /** The entries of the External folder as its history reads them, oldest first */
   private def entriesOf(archive: ExternalFolder): List[ExternalHistoryEntry] =
-    externalFolders.history(archive.persistedId, shown = 100).entries.map(_.entry).reverse
+    externalFolders.history(ExternalHistoryFilter.all(Some(archive.persistedId)), before = None).entries.map(_.entry).reverse
+
+  /** The time of day on the day in the server's time zone, as an entry stores it: in UTC */
+  private def atServer(day: LocalDate, time: LocalTime): LocalDateTime =
+    day.atTime(time).atZone(ZoneId.systemDefault).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime
+
+  /** Whether the entry comes before the other in the history, newest first: by its time, then by its ID, as the indexes have it */
+  private def isNewer(entry: ExternalHistoryEntry, other: ExternalHistoryEntry): Boolean = {
+    val (at, otherAt) = (entry.createdAt.get, other.createdAt.get)
+    at.isAfter(otherAt) || at.isEqual(otherAt) && entry.persistedId > other.persistedId
+  }
+
+  /** Every page of the entries that the filter keeps, from the cursor on, each read from the `next` of the one before, to the last */
+  private def pagesFrom(
+      filter: ExternalHistoryFilter,
+      before: Option[ExternalHistoryPage.Before],
+      limit: Int): List[ExternalHistoryPage] =
+    Iterator
+      .unfold(Option(before)) {
+        _.map {
+          from =>
+            val page = externalFolders.history(filter, from, limit)
+            (page, page.next.map(Some(_)))
+        }
+      }
+      .toList
+
+  /** The cursor of the page that begins after the entry */
+  private def cursorAfter(entry: ExternalHistoryEntry): ExternalHistoryPage.Before =
+    ExternalHistoryPage.Before(entry.createdAt.get, entry.persistedId)
+
+  /** The IDs of the entries of the pages, in their order */
+  private def idsIn(pages: List[ExternalHistoryPage]): List[String] = pages.flatMap(_.entries.map(_.entry.persistedId))
+
+  // Four days in a row, of which the middle two are the range that the filters of the days read
+  private val (dayBefore, firstDay, lastDay, dayAfter) =
+    (LocalDate.of(2024, 6, 9), LocalDate.of(2024, 6, 10), LocalDate.of(2024, 6, 11), LocalDate.of(2024, 6, 12))
+  private val range = DateRange(Some(firstDay), Some(lastDay))
+  private val lastMicro = LocalTime.MAX.withNano(999999000)
+
+  /**
+   * Entries of the External folders on the four days in the server's time zone, newest first, each with its day there: at the
+   * first instant and at the last microsecond of the range's days and of those around it, and two pairs of one instant each,
+   * which only their IDs order
+   */
+  private def entriesOnDays(first: ExternalFolder, second: ExternalFolder): List[(ExternalHistoryEntry, LocalDate)] = {
+    val written = List(
+      (first, Kind.Paused, dayBefore, LocalTime.NOON),
+      (second, Kind.Resumed, dayBefore, lastMicro),
+      (first, Kind.Removed, firstDay, LocalTime.MIDNIGHT),
+      (second, Kind.Paused, firstDay, LocalTime.MIDNIGHT),
+      (first, Kind.Resumed, firstDay, LocalTime.of(9, 30)),
+      (first, Kind.Paused, firstDay, LocalTime.of(18, 0)),
+      (second, Kind.Removed, lastDay, LocalTime.of(7, 0)),
+      (first, Kind.Resumed, lastDay, LocalTime.NOON),
+      (first, Kind.Paused, lastDay, LocalTime.NOON),
+      (second, Kind.Resumed, lastDay, lastMicro),
+      (first, Kind.Removed, dayAfter, LocalTime.MIDNIGHT),
+      (first, Kind.Resumed, dayAfter, LocalTime.of(15, 0)),
+      (second, Kind.Paused, dayAfter, LocalTime.of(20, 0))
+    ).map((of, kind, day, time) => writtenEntry(entryOf(of.persistedId, kind, atServer(day, time))) -> day)
+    written.sortWith((one, other) => isNewer(one._1, other._1))
+  }
+
+  /** The entries, newest first, that the filter keeps of those with their days */
+  private def keptBy(
+      filter: ExternalHistoryFilter,
+      entries: List[(ExternalHistoryEntry, LocalDate)]): List[ExternalHistoryEntry] =
+    entries.collect {
+      case (entry, day)
+          if filter.externalFolderId.forall(_ == entry.externalFolderId) && filter.kinds.contains(entry.kind) &&
+            filter.days.forall(days => days.from.forall(!day.isBefore(_)) && days.to.forall(!day.isAfter(_))) =>
+        entry
+    }
 
   /** The last entry of the kind of the External folder, as its history reads it */
   private def lastOf(archive: ExternalFolder, kind: ExternalHistoryKind): ExternalHistoryEntry =
@@ -179,13 +260,15 @@ import altitude.core.util.Util
     val deletedAt = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(gone.persistedId)).get.removedAt.get
 
     val ofFirst = removal.persistedId :: older.filterNot(_.externalFolderId == second.persistedId).reverse.map(_.persistedId)
-    val firstPage = externalFolders.history(first.persistedId, shown = 20)
-    (firstPage.entries.map(_.entry.persistedId), firstPage.hasEarlier) shouldBe (ofFirst.take(20), true)
-    val whole = externalFolders.history(first.persistedId, shown = 40)
-    (whole.entries.map(_.entry.persistedId), whole.hasEarlier) shouldBe (ofFirst, false)
+    val ofItsOwn = ExternalHistoryFilter.all(Some(first.persistedId))
+    val firstPage = externalFolders.history(ofItsOwn, before = None, limit = 20)
+    (firstPage.entries.map(_.entry.persistedId), firstPage.next.isDefined) shouldBe (ofFirst.take(20), true)
+    val whole = externalFolders.history(ofItsOwn, before = None, limit = 40)
+    (whole.entries.map(_.entry.persistedId), whole.next.isDefined) shouldBe (ofFirst, false)
 
-    val library = externalFolders.history(shown = 20)
-    library.hasEarlier shouldBe true
+    val ofLibrary = ExternalHistoryFilter.all(None)
+    val library = externalFolders.history(ofLibrary, before = None, limit = 20)
+    library.next.isDefined shouldBe true
     val List(deletion, removed) = library.entries.take(2): @unchecked
     (deletion.entry.kind, deletion.entry.externalFolderId, deletion.entry.assets) shouldBe (
       Kind.Deleted,
@@ -200,11 +283,120 @@ import altitude.core.util.Util
     (removed.files.total, removed.deletion) shouldBe (4, None)
     library.entries.filterNot(_ == removed).map(_.files.total).toSet shouldBe Set(0)
 
-    externalFolders.history(shown = 100).entries.map(_.entry.externalFolderId) should not contain theirs.persistedId
-    externalFolders.history(theirs.persistedId, shown = 20).entries shouldBe empty
+    externalFolders.history(ofLibrary, before = None).entries.map(_.entry.externalFolderId) should not contain theirs.persistedId
+    externalFolders.history(ExternalHistoryFilter.all(Some(theirs.persistedId)), before = None).entries shouldBe empty
     intercept[NotFoundException](externalFolders.entryFiles(theirEntry.persistedId))
     intercept[NotFoundException](externalFolders.toPurgeNow(PurgeNowTarget.Entry(theirs.persistedId, theirEntry.persistedId)))
     intercept[NotFoundException](externalFolders.toPurgeNow(PurgeNowTarget.Entry(second.persistedId, removal.persistedId)))
+  }
+
+  test("The history is read a page at a time from a cursor, by External folder, kinds and days, each entry once and in order") {
+
+    /**
+     * Setup:
+     *
+     * The server's time zone is New York's. The External folders "First" and "Second" have 13 entries of three kinds over four
+     * days there: on the day before a two-day range, at noon and at its last microsecond; on the range's first day, two at its
+     * first instant and two later; on its last day, two at noon, one in the morning and one at its last microsecond; and on the
+     * day after it, one at its first instant and two later.
+     *
+     * Assertions:
+     *
+     * Read three at a time, each page from the cursor of the one before, every filter of the table reads the entries that it
+     * keeps, newest first and those of one instant by their IDs, each once and none missed, to its last page, which alone says
+     * that none follows: all 13; First's 8; the 8 of the range; its 6 pauses and resumes, in two full pages; First's one removal
+     * in it; Second's 3 from its last day on; the 3 pauses until its first day; and none of Second's deletions, in one empty
+     * page. Every page but the last has three entries, and its next page begins after the last of them.
+     *
+     * Edge cases:
+     *
+     * By the server's time zone, the range keeps the entries at its first day's first instant and at its last day's last
+     * microsecond, which are the last and the first that it reads, and neither the one a microsecond before it nor the one at the
+     * first instant of the day after. A cursor later than the range's last day, and one at the first instant of the day after it
+     * with an ID after every other, read the range from its last day, as its first page does.
+     */
+    withJvmTimeZone("America/New_York") {
+      val (first, second) = (external(directory(), "First"), external(directory(), "Second"))
+      val entries = entriesOnDays(first, second)
+      val every = ExternalHistoryKind.values.toSet
+      val inRange = ExternalHistoryFilter(None, every, Some(range))
+      val filters = List(
+        ExternalHistoryFilter(None, every, None) -> 13,
+        ExternalHistoryFilter(Some(first.persistedId), every, None) -> 8,
+        inRange -> 8,
+        ExternalHistoryFilter(None, Set(Kind.Paused, Kind.Resumed), Some(range)) -> 6,
+        ExternalHistoryFilter(Some(first.persistedId), Set(Kind.Removed), Some(range)) -> 1,
+        ExternalHistoryFilter(Some(second.persistedId), every, Some(DateRange(Some(lastDay), None))) -> 3,
+        ExternalHistoryFilter(None, Set(Kind.Paused), Some(DateRange(None, Some(firstDay)))) -> 3,
+        ExternalHistoryFilter(Some(second.persistedId), Set(Kind.Deleted), None) -> 0
+      )
+      for ((filter, kept) <- filters) withClue(s"$filter: ") {
+        val pages = pagesFrom(filter, before = None, limit = 3)
+        idsIn(pages) shouldBe keptBy(filter, entries).map(_.persistedId)
+        idsIn(pages) should have size kept
+        for (page <- pages.init) (page.entries.size, page.next) shouldBe (3, Some(cursorAfter(page.entries.last.entry)))
+        pages.last.next shouldBe None
+      }
+
+      val ofRange = pagesFrom(inRange, before = None, limit = 3).flatMap(_.entries.map(_.entry.createdAt.get))
+      (ofRange.head, ofRange.last) shouldBe (atServer(lastDay, lastMicro), atServer(firstDay, LocalTime.MIDNIGHT))
+      val firstPage = externalFolders.history(inRange, before = None, limit = 3)
+      val lastId = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+      for (at <- List(atServer(dayAfter, LocalTime.of(16, 0)), atServer(dayAfter, LocalTime.MIDNIGHT)))
+        withClue(s"From $at: ") {
+          externalFolders.history(inRange, Some(ExternalHistoryPage.Before(at, lastId)), limit = 3) shouldBe firstPage
+        }
+    }
+  }
+
+  test("The history read through an entry has each entry that the filter keeps down to it, and says whether earlier ones follow") {
+
+    /**
+     * Setup:
+     *
+     * The server's time zone is New York's, and the External folders "First" and "Second" have the 13 entries over four days
+     * there of the test before.
+     *
+     * Assertions:
+     *
+     * Read through an entry, each filter of the table answers every entry that it keeps from the newest down to that entry,
+     * newest first, and none older; its next page begins after them, and the pages from it read the rest of what it keeps, each
+     * once. Every entry through a resume of the range's first day: 9, and 4 more follow. First's through its oldest: all 8 of
+     * them, and none follows. The pauses through that resume, which they leave out: the 3 pauses newer than it, and 2 follow.
+     *
+     * Edge cases:
+     *
+     * Through an entry older than the range's first day, the range's read stops at that day: all 8 of the range, and none
+     * follows. Through one later than its last day, it answers none, and the 8 of the range follow. An entry ID that the Library
+     * does not have is a `NotFoundException`.
+     */
+    withJvmTimeZone("America/New_York") {
+      val (first, second) = (external(directory(), "First"), external(directory(), "Second"))
+      val entries = entriesOnDays(first, second)
+      def at(day: LocalDate, time: LocalTime): ExternalHistoryEntry =
+        entries.collectFirst { case (entry, _) if entry.createdAt.get == atServer(day, time) => entry }.get
+      val every = ExternalHistoryKind.values.toSet
+      val inRange = ExternalHistoryFilter(None, every, Some(range))
+      val resume = at(firstDay, LocalTime.of(9, 30))
+      val throughs = List(
+        (ExternalHistoryFilter(None, every, None), resume, 9, 4),
+        (ExternalHistoryFilter(Some(first.persistedId), every, None), at(dayBefore, LocalTime.NOON), 8, 0),
+        (ExternalHistoryFilter(None, Set(Kind.Paused), None), resume, 3, 2),
+        (inRange, at(dayBefore, LocalTime.NOON), 8, 0),
+        (inRange, at(dayAfter, LocalTime.of(15, 0)), 0, 8)
+      )
+      for ((filter, entry, answered, following) <- throughs)
+        withClue(s"$filter through the ${entry.kind} of ${entry.createdAt.get}: ") {
+          val (through, earlier) = keptBy(filter, entries).span(!isNewer(entry, _))
+          val page = externalFolders.historyThrough(filter, entry.persistedId)
+          page.entries.map(_.entry.persistedId) shouldBe through.map(_.persistedId)
+          page.next.isDefined shouldBe earlier.nonEmpty
+          idsIn(page.next.toList.flatMap(next => pagesFrom(filter, Some(next), limit = 3))) shouldBe earlier.map(_.persistedId)
+          (through.size, earlier.size) shouldBe (answered, following)
+        }
+
+      intercept[NotFoundException](externalFolders.historyThrough(ExternalHistoryFilter.all(None), BaseDao.genId))
+    }
   }
 
   test("The files of an entry say what became of each since, and Purge now of the entry takes those that are recoverable") {
@@ -346,7 +538,7 @@ import altitude.core.util.Util
     externalFolders.remove(id) shouldBe 3
     val firstDeletion = lastOf(archive, Kind.Deleted)
     def deletionNow(entry: ExternalHistoryEntry): Option[ExternalDeletion] =
-      externalFolders.history(id, shown = 100).entries.find(_.entry == entry).get.deletion
+      externalFolders.history(ExternalHistoryFilter.all(Some(id)), before = None).entries.find(_.entry == entry).get.deletion
     def until = windowEndOf(ids.head)
 
     deletionNow(firstDeletion) shouldBe Some(ExternalDeletion(until, isPurged = false))
@@ -391,17 +583,19 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * 5,000 entries a minute apart of 50 External folders, the oldest of which lists 10,000 files each of an asset of its own;
-     * and an External folder that remembers the files of 10,000 assets, as a deleted one does. Analyzed, then rolled back once
-     * the plans are read.
+     * 5,000 entries a minute apart of 50 External folders, of four kinds in turn, the oldest of which lists 10,000 files each of
+     * an asset of its own; and an External folder that remembers the files of 10,000 assets, as a deleted one does. Analyzed,
+     * then rolled back once the plans are read.
      *
      * Assertions:
      *
-     * Each statement of the reads reads an index: the newest entries of an External folder by `external_history_02`, and of the
-     * Library by `external_history_01`, neither sorting what it reads; the counts of a page's entries' files, and a page of the
-     * files of the entry from the middle on, by `external_history_file_01`, the page with no sort; the files that name the assets
-     * of a page by `external_history_file_02`; and a page of what the External folder remembers, from the middle on, by
-     * `external_file_01`, with no sort.
+     * Each statement of the reads reads an index: a page of the entries of two kinds within a range of days, from a cursor, of an
+     * External folder by `external_history_02` and of the Library by `external_history_01`, and the Library's entries of that
+     * filter through one of them, none of the three sorting what it reads, each page seeking its cursor and the read through the
+     * entry ending at that entry in the index, though the range's days bound both ends too; the counts of a page's entries'
+     * files, and a page of the files of the entry from the middle on, by `external_history_file_01`, the page with no sort; the
+     * files that name the assets of a page by `external_history_file_02`; and a page of what the External folder remembers, from
+     * the middle on, by `external_file_01`, with no sort.
      */
     val repositoryId = RequestContext.getRepository.persistedId
     val dao = history.asInstanceOf[altitude.core.dao.jdbc.ExternalHistoryDao]
@@ -410,14 +604,20 @@ import altitude.core.util.Util
     val template = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
     val createdAt = if (isPostgres) "now() - g.n * interval '1 minute'" else "datetime('now', '-' || g.n || ' minutes')"
     val now = if (isPostgres) "now()" else "datetime('now')"
+    val kind = "CASE g.n % 4 WHEN 0 THEN 'removed' WHEN 1 THEN 'paused' WHEN 2 THEN 'resumed' ELSE 'path_edited' END"
     val oldest = seededId("entry-", 5000)
+    // Two of the four kinds, on the days of every entry, by the server's time zone as the read cuts them
+    val today = LocalDate.now()
+    val days = Some(DateRange(Some(today.minusDays(7)), Some(today)))
+    def filtered(externalFolderId: Option[String]) = ExternalHistoryFilter(externalFolderId, Set(Kind.Removed, Kind.Paused), days)
+    val cursor = Some(ExternalHistoryPage.Before(minutesAgo(100), seededId("entry-", 100)))
     val assetIds = (1 to 50).map(seededId("asset-", _)).toSet
 
     val plans = atScale {
       update(
         s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 5000)
            |INSERT INTO external_history (id, repository_id, external_folder_id, name, path, kind, created_at)
-           |SELECT ${seeded("entry-", "g.n")}, ?, ${seeded("folder-", "g.n % 50")}, 'Archive', '/archive', 'paused', $createdAt
+           |SELECT ${seeded("entry-", "g.n")}, ?, ${seeded("folder-", "g.n % 50")}, 'Archive', '/archive', $kind, $createdAt
            |  FROM g""".stripMargin,
         repositoryId
       )
@@ -442,13 +642,16 @@ import altitude.core.util.Util
       )
     } {
       if (isPostgres) update("SET LOCAL enable_bitmapscan = off")
-      val newestOfFolder = dao.newestStatement(Some(seededId("folder-", 7)), 21)
-      val newest = dao.newestStatement(None, 21)
+      val pageOfFolder = dao.entriesStatement(filtered(Some(seededId("folder-", 7))), cursor, through = None, limit = Some(21))
+      val page = dao.entriesStatement(filtered(None), cursor, through = None, limit = Some(21))
+      val through =
+        dao.entriesStatement(filtered(None), before = None, Some(history.getById(seededId("entry-", 300))), limit = None)
       val firstPage = (1 to 20).map(seededId("entry-", _)).toSet
       val middle = Some((seededId("dir/", 5000), seededId("file-", 5000)))
       List(
-        newestOfFolder,
-        newest,
+        pageOfFolder,
+        page,
+        through,
         dao.countsStatement(firstPage),
         dao.filesStatement(oldest, middle, 51),
         dao.namingStatement(assetIds, besides = oldest),
@@ -457,11 +660,12 @@ import altitude.core.util.Util
     }
 
     val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
-    val List(ofFolder, ofLibrary, counts, files, naming, remembered) = plans: @unchecked
+    val List(ofFolder, ofLibrary, throughEntry, counts, files, naming, remembered) = plans: @unchecked
     for (
       (plan, index) <- List(
         ofFolder -> "external_history_02",
         ofLibrary -> "external_history_01",
+        throughEntry -> "external_history_01",
         counts -> "external_history_file_01",
         files -> "external_history_file_01",
         naming -> "external_history_file_02",
@@ -469,7 +673,14 @@ import altitude.core.util.Util
       )
     )
       withClue(plan)(plan should include(index))
-    for (plan <- List(ofFolder, ofLibrary, files, remembered)) withClue(plan)(sortOfAll.findFirstIn(plan) shouldBe None)
+    for (plan <- List(ofFolder, ofLibrary, throughEntry, files, remembered))
+      withClue(plan)(sortOfAll.findFirstIn(plan) shouldBe None)
+    // A page begins at its cursor in the index, and the read through an entry ends at that entry, though a day bounds each end too
+    val (fromCursor, downToEntry) =
+      if (isPostgres) ("ROW(created_at, id) < ROW(", "ROW(created_at, id) >= ROW(")
+      else ("(created_at,id)<(?,?)", "(created_at,id)>(?,?)")
+    for (plan <- List(ofFolder, ofLibrary)) withClue(plan)(plan should include(fromCursor))
+    withClue(throughEntry)(throughEntry should include(downToEntry))
   }
 
   test("An entry of 100,000 files is read a page at a time to its last page, each page in as many statements", Slow) {

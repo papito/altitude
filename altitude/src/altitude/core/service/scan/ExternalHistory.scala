@@ -21,6 +21,7 @@ import altitude.core.models.ExternalHistoryFate
 import altitude.core.models.ExternalHistoryFile
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFileShown
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
@@ -57,11 +58,12 @@ object ExternalHistory:
  *
  * The daily job and the start delete the entries past `external_folder.history_days` ([[prune]]).
  *
- * An Admin reads it a page at a time ([[entries]], [[files]]), each read in a fixed number of statements, by the order of an
- * index, whatever comes before or after the page. Nothing is stored of what became of a file since its entry: it is read as it is
- * shown, from the file's asset as it is now and from the entries after its own that name the asset ([[ExternalHistoryFate]]), and
- * the counts of an entry's files are counted as it is read. A reason is read as the code and the parameters it was stored with,
- * so one whose code the code no longer knows, as where a case was renamed since, is shown as stored.
+ * An Admin reads it a page at a time ([[entries]], [[through]], [[files]]), each read in a fixed number of statements, by the
+ * order of an index, whatever comes before or after the page. Nothing is stored of what became of a file since its entry: it is
+ * read as it is shown, from the file's asset as it is now and from the entries after its own that name the asset
+ * ([[ExternalHistoryFate]]), and the counts of an entry's files are counted as it is read. A reason is read as the code and the
+ * parameters it was stored with, so one whose code the code no longer knows, as where a case was renamed since, is shown as
+ * stored.
  */
 class ExternalHistory(app: Altitude):
   import ExternalHistory.*
@@ -143,26 +145,54 @@ class ExternalHistory(app: Altitude):
   // -- Its reads ---------------------------------------------------------------------------------------------------------------
 
   /**
-   * The newest `shown` entries of the External folder's history, removed or not, or of the context Library's where none is given,
-   * which has those of every External folder, deleted ones too: newest first, each with how many files it lists, counted as it is
-   * read, and for the entry of a deletion that stands, the deleted External folder as an Admin may restore it or purge it now.
-   * Whether earlier entries follow is read with them, by one more. In two statements however many entries the history has, the
-   * entries and one count of the files of them all, and where any is a deletion, one for the deleted External folders and one for
-   * the last deletion of each of them that is on the page.
+   * A page of the entries of the External folder history that the filter keeps (`ExternalHistoryFilter`), of one External folder,
+   * removed or not, or of the context Library, which has those of every External folder, deleted ones too: `limit` of them,
+   * newest first, from the newest or from the entry after the last of the page before (`before`). Each with how many files it
+   * lists, counted as it is read, and for the entry of a deletion that stands, the deleted External folder as an Admin may
+   * restore it or purge it now. Whether earlier entries follow, and so where the next page begins, is read with them, by one
+   * more. In two statements however many entries the history and the pages before have, the entries and one count of the files of
+   * them all, and where any is a deletion, one for the deleted External folders and one for the last deletion of each of them
+   * that is on the page.
    */
-  def entries(externalFolderId: Option[String], shown: Int): ExternalHistoryPage =
+  def entries(
+      filter: ExternalHistoryFilter,
+      before: Option[ExternalHistoryPage.Before],
+      limit: Int = Const.ExternalHistory.ENTRIES_PAGE): ExternalHistoryPage =
     txManager.asReadOnly {
-      val newest = dao.newest(externalFolderId, shown + 1)
-      val listed = newest.take(shown)
-      val counts = dao.countsOf(listed.map(_.persistedId).toSet)
-      val deletions = deletionsOf(listed.filter(_.kind == Kind.Deleted))
-      val entries = listed.map {
-        entry =>
-          val files = ExternalHistoryCounts(counts.getOrElse(entry.persistedId, Map.empty))
-          ExternalHistoryShown(entry, files, deletions.get(entry.persistedId))
-      }
-      ExternalHistoryPage(entries, hasEarlier = newest.size > shown)
+      val read = dao.page(filter, before, limit + 1)
+      val listed = read.take(limit)
+      shownOf(listed, next = Option.when(read.size > limit)(cursorAfter(listed.last)))
     }
+
+  /**
+   * Every entry that the filter keeps from the newest down to the entry of this ID, as [[entries]] shows them, in one page
+   * however many they are: that entry too where the filter keeps it, and none older (`ExternalHistoryDao.through`). Whether
+   * earlier entries follow is read after them, by one more, and so where the next page begins: after the last of them, or where
+   * the filter keeps none of them, after that entry. An entry that the Library does not have is a `NotFoundException`.
+   */
+  def through(filter: ExternalHistoryFilter, entryId: String): ExternalHistoryPage =
+    txManager.asReadOnly {
+      val listed = dao.through(filter, entryId)
+      // Where the filter keeps none of them, the entry itself, read by its key: it keeps none newer than that either
+      val after = cursorAfter(listed.lastOption.getOrElse(dao.getById(entryId)))
+      shownOf(listed, next = Option.when(dao.page(filter, Some(after), 1).nonEmpty)(after))
+    }
+
+  // The entries as a page shows them: each with the counts of its files, and for a deletion that stands, the deleted External
+  // folder. One statement for the counts of them all, and two where any is a deletion
+  private def shownOf(listed: List[ExternalHistoryEntry], next: Option[ExternalHistoryPage.Before]): ExternalHistoryPage =
+    val counts = dao.countsOf(listed.map(_.persistedId).toSet)
+    val deletions = deletionsOf(listed.filter(_.kind == Kind.Deleted))
+    val entries = listed.map {
+      entry =>
+        val files = ExternalHistoryCounts(counts.getOrElse(entry.persistedId, Map.empty))
+        ExternalHistoryShown(entry, files, deletions.get(entry.persistedId))
+    }
+    ExternalHistoryPage(entries, next)
+
+  // Where the page after the entry begins
+  private def cursorAfter(entry: ExternalHistoryEntry): ExternalHistoryPage.Before =
+    ExternalHistoryPage.Before(entry.createdAt.get, entry.persistedId)
 
   /**
    * A page of the files of the entry of the context Library (`Const.ExternalHistory.FILES_PAGE` of them), from the first or from

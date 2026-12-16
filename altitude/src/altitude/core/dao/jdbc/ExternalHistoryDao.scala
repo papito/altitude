@@ -1,7 +1,9 @@
 package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import scalasql.Sc
@@ -13,7 +15,9 @@ import altitude.core.dao.sql.tables.ExternalHistoryRow
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFile
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
 import altitude.core.util.JsonCodec
 import altitude.core.util.Util
@@ -215,27 +219,61 @@ abstract class ExternalHistoryDao(override val config: Config)
     )
 
   /**
-   * The statement of [[newest]]: an External folder's entries by `external_history_02`, a Library's by `external_history_01`,
-   * either read backwards in the order of the index, so it stops at `limit`
+   * The statement of [[page]] and [[through]]: the entries that the filter keeps, of an External folder by `external_history_02`,
+   * of a Library by `external_history_01`, read backwards in the order of the index from the newest or from before `before`, down
+   * to `through` where one is given, that entry included, and stopping at `limit` where one is given. Each end of the read is
+   * bound once, on the bare columns, by the tighter of the range's day there and the entry that ends the read there: SQLite seeks
+   * by one bound at each end of a column and tests any other on every row it reads, so with both a page could be read from the
+   * range's last day down, through every page before it. The kinds are tested on the rows it reads. A filter of every kind on any
+   * day adds nothing to the scope.
    */
-  def newestStatement(externalFolderId: Option[String], limit: Int): (String, List[Any]) =
-    val (of, values) = externalFolderId match
+  def entriesStatement(
+      filter: ExternalHistoryFilter,
+      before: Option[ExternalHistoryPage.Before],
+      through: Option[ExternalHistoryEntry],
+      limit: Option[Int]): (String, List[Any]) =
+    def instant(utc: LocalDateTime): OffsetDateTime = utc.atOffset(ZoneOffset.UTC)
+    def ofEntry(op: String, at: LocalDateTime, entryId: String) =
+      s"(${FieldConst.CREATED_AT}, ${FieldConst.ID}) $op (?, ?)" -> List(nativeUtcTimestamp(instant(at)), entryId)
+    def ofDay(op: String, at: OffsetDateTime) = s"${FieldConst.CREATED_AT} $op ?" -> List(nativeUtcTimestamp(at))
+
+    val (firstBegins, afterLastBegins) = filter.days.map(_.boundsIn(ZoneId.systemDefault)).getOrElse((None, None))
+    // The cursor where it is before the day after the range, and the entry where it is not before the range's first day
+    val upper = before.filter(last => afterLastBegins.forall(instant(last.createdAt).isBefore)) match
+      case Some(last) => Some(ofEntry("<", last.createdAt, last.entryId))
+      case None => afterLastBegins.map(ofDay("<", _))
+    val lower = through.filterNot(entry => firstBegins.exists(instant(entry.createdAt.get).isBefore)) match
+      case Some(entry) => Some(ofEntry(">=", entry.createdAt.get, entry.persistedId))
+      case None => firstBegins.map(ofDay(">=", _))
+    val scope = filter.externalFolderId match
       case Some(id) => (s"${H.EXTERNAL_FOLDER_ID} = ? AND ${FieldConst.REPO_ID} = ?", List(id, repositoryId))
       case None => (s"${FieldConst.REPO_ID} = ?", List(repositoryId))
+    val kinds = Option.when(filter.narrowsKinds)(s"${H.KIND} $inIdSet" -> List(idSet(filter.kinds.map(_.dbValue))))
+
+    val clauses = scope :: List(kinds, lower, upper).flatten
     val sql = s"""
       SELECT *
         FROM $tableName
-       WHERE $of
+       WHERE ${clauses.map(_._1).mkString("\n         AND ")}
        ORDER BY ${FieldConst.CREATED_AT} DESC, ${FieldConst.ID} DESC
-       LIMIT ?
+       ${if limit.isDefined then "LIMIT ?" else ""}
     """
-    (sql, values :+ limit)
+    (sql, clauses.flatMap(_._2) ++ limit)
 
-  override def newest(externalFolderId: Option[String], limit: Int): List[ExternalHistoryEntry] =
-    val (sql, values) = newestStatement(externalFolderId, limit)
+  override def page(
+      filter: ExternalHistoryFilter,
+      before: Option[ExternalHistoryPage.Before],
+      limit: Int): List[ExternalHistoryEntry] =
+    val (sql, values) = entriesStatement(filter, before, through = None, Some(limit))
     manyBySqlQuery(sql, values).map(makeModel)
 
-  // By `external_history_02`, read backwards from the newest, as [[newest]] reads, to the first of the kind: a deleted External
+  // Two statements: the entry by its key, then the read down to its time and ID, bound as values, so that the statement can keep the
+  // tighter of them and the range's first day, which it could not compare with a subquery's
+  override def through(filter: ExternalHistoryFilter, entryId: String): List[ExternalHistoryEntry] =
+    val (sql, values) = entriesStatement(filter, before = None, Some(getById(entryId)), limit = None)
+    manyBySqlQuery(sql, values).map(makeModel)
+
+  // By `external_history_02`, read backwards from the newest, as [[page]] reads, to the first of the kind: a deleted External
   // folder, whose last deletion is asked for, has few entries after it
   override def lastOf(externalFolderId: String, kind: ExternalHistoryKind): Option[String] =
     val sql = s"""

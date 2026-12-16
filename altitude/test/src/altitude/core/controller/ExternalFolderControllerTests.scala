@@ -40,6 +40,7 @@ import altitude.core.models.ExternalHistoryCause
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFate
 import altitude.core.models.ExternalHistoryFile
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.Permissions
@@ -1105,7 +1106,12 @@ import altitude.core.util.Util
 
   /** The newest entry of the kind of the External folder's history, as the service reads it */
   private def lastEntryOf(externalFolder: ExternalFolder, kind: ExternalHistoryKind): ExternalHistoryEntry =
-    externalFolders.history(externalFolder.persistedId, shown = 100).entries.map(_.entry).find(_.kind == kind).get
+    externalFolders
+      .history(ExternalHistoryFilter.all(Some(externalFolder.persistedId)), before = None)
+      .entries
+      .map(_.entry)
+      .find(_.kind == kind)
+      .get
 
   /** What became of each file of the entry, by its path */
   private def fatesOf(entry: ExternalHistoryEntry): Map[String, ExternalHistoryFate] =
@@ -1130,15 +1136,13 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The dialog ends with the newest 20 entries, the last change first, each with who made it, and a "Show more" that asks for
-     * 40, which has the other two, the removal last, and no "Show more". The removal opens to its first 50 files by their paths,
-     * each with what became of it and why, and a "Show more" that asks for the page after the last of them, which has the one
-     * file left and no "Show more".
+     * The dialog ends with all 22 entries, fewer than a page, the last change first, each with who made it, the removal last, and
+     * no "Show more". The removal opens to its first 50 files by their paths, each with what became of it and why, and a "Show
+     * more" that asks for the page after the last of them, which has the one file left and no "Show more".
      *
      * Edge cases:
      *
-     * The dialog that comes back after Purge now from the removal, asked for as the first 20 entries showed it, has as many more
-     * as it takes to show the removal, open.
+     * The dialog that comes back after Purge now from the removal shows the removal, open.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1169,19 +1173,14 @@ import altitude.core.util.Util
       host =>
         def at(path: String) = route(host, repoId, path)
         val dialog = get(at(s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text()
-        entriesIn(dialog) shouldBe changes.reverse.take(20).map(_.persistedId)
+        entriesIn(dialog) shouldBe changes.reverse.map(_.persistedId) :+ removal.persistedId
         Markup.plain(dialog) should include("Paused.")
         Markup.plain(dialog) should include("by Ada Admin")
-        val more = moreIn(dialog, "data-app-more-entries").get
-        more should include(s"${F.ENTRIES}=40")
+        Markup.plain(dialog) should include("Removed the assets of 51 files that were gone.")
+        Markup.plain(dialog) should include("by a scan")
+        moreIn(dialog, "data-app-more-entries") shouldBe None
 
-        val earlier = get(s"$host$more").text()
-        entriesIn(earlier) shouldBe changes.reverse.map(_.persistedId) :+ removal.persistedId
-        Markup.plain(earlier) should include("Removed the assets of 51 files that were gone.")
-        Markup.plain(earlier) should include("by a scan")
-        moreIn(earlier, "data-app-more-entries") shouldBe None
-
-        val firstPage = get(s"$host${moreIn(earlier, "data-app-files-url").get}").text()
+        val firstPage = get(s"$host${moreIn(dialog, "data-app-files-url").get}").text()
         filesIn(firstPage) shouldBe 50
         Markup.plain(firstPage) should include("photo-01.png No asset The scans missed it from")
         (firstPage should not).include("photo-51.png")
@@ -1300,7 +1299,7 @@ import altitude.core.util.Util
   /** The entry of the External folder's deletion that stands, as the Library's history reads it */
   private def deletionOf(externalFolder: ExternalFolder): ExternalHistoryEntry =
     externalFolders
-      .history(shown = 100)
+      .history(ExternalHistoryFilter.all(None), before = None)
       .entries
       .map(_.entry)
       .find(entry => entry.kind == ExternalHistoryKind.Deleted && entry.externalFolderId == externalFolder.persistedId)
@@ -1333,11 +1332,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The dialog of the Library's history returns the focus to the control that opens it, and shows its newest 20 entries, the
-     * last change first, each naming its External folder and its path as they were. The deletion of "Gone" says until when it can
-     * be restored, with its Restore and its Purge now, which ask for their confirmations of the deleted External folder. The
-     * deletion of "Old" says that it can no longer be restored, and offers neither. "Show more" asks the Library's history for 40
-     * entries, which have the rest, and no "Show more".
+     * The dialog of the Library's history returns the focus to the control that opens it, and shows all 24 of its entries, fewer
+     * than a page, the last change first, each naming its External folder and its path as they were, and no "Show more". The
+     * deletion of "Gone" says until when it can be restored, with its Restore and its Purge now, which ask for their
+     * confirmations of the deleted External folder. The deletion of "Old" says that it can no longer be restored, and offers
+     * neither.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1355,11 +1354,13 @@ import altitude.core.util.Util
         val dialog = get(at("dialogs/history")).text()
         dialog should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
         dialog should include("""data-app-dialog-return-focus="#externalHistoryBtn"""")
-        entriesIn(dialog) should have size 20
+        entriesIn(dialog) should have size 24
         entriesIn(dialog).take(2) shouldBe List(oldDeletion.persistedId, goneDeletion.persistedId)
         Markup.plain(dialog) should include(s"Old ${old.path} Deleted, with no assets.")
         Markup.plain(dialog) should include(s"Gone ${gone.path} Deleted, with its 1 asset.")
         Markup.plain(dialog) should include(s"Archive ${archive.path} Resumed.")
+        Markup.plain(dialog) should include(s"Archive ${archive.path} Paused.")
+        moreIn(dialog, "data-app-more-entries") shouldBe None
 
         def confirmations(entry: ExternalHistoryEntry): List[String] =
           s"""(?s)id="${Const.ExternalHistory.entryElementId(entry.persistedId)}".*?</li>""".r
@@ -1375,14 +1376,6 @@ import altitude.core.util.Util
         Markup.plain(dialog) should include("It can be restored until")
         confirmations(oldDeletion) shouldBe empty
         Markup.plain(dialog) should include("Its Recovery window ended on")
-
-        val more = moreIn(dialog, "data-app-more-entries").get
-        (more should not).include(F.EXTERNAL_FOLDER_ID)
-        more should include(s"${F.ENTRIES}=40")
-        val earlier = get(s"$host$more").text()
-        entriesIn(earlier) should have size 24
-        Markup.plain(earlier) should include(s"Archive ${archive.path} Paused.")
-        moreIn(earlier, "data-app-more-entries") shouldBe None
     }
   }
 

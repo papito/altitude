@@ -6,7 +6,9 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFile
+import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
+import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
 
 /**
@@ -43,10 +45,19 @@ trait ExternalHistoryDao extends BaseDao[ExternalHistoryEntry]:
   def addFiles(files: Seq[ExternalHistoryFile]): Unit
 
   /**
-   * The newest `limit` entries of the External folder, removed or not, or of the whole Library where none is given, newest first:
-   * by the order of an index, so the read costs the entries it answers, however many the history has
+   * The first `limit` entries that the filter keeps, newest first: from the newest, or with `before` from the entry after that
+   * one alone. By the order of an index, from its place, so a page costs the entries it reads to fill it, however many the
+   * history and the pages before it have: those it answers, and where the filter narrows the kinds, those of the other kinds
+   * among them.
    */
-  def newest(externalFolderId: Option[String], limit: Int): List[ExternalHistoryEntry]
+  def page(filter: ExternalHistoryFilter, before: Option[ExternalHistoryPage.Before], limit: Int): List[ExternalHistoryEntry]
+
+  /**
+   * Every entry that the filter keeps from the newest down to the entry of this ID, newest first: that one too where the filter
+   * keeps it, and none older. By the order of an index, as [[page]] reads, down to that entry, which is read by its key. A
+   * `NotFoundException` where the Library has no such entry.
+   */
+  def through(filter: ExternalHistoryFilter, entryId: String): List[ExternalHistoryEntry]
 
   /**
    * The ID of the External folder's newest entry of the kind, if any: by the order of the index of its entries, so it reads those
