@@ -344,7 +344,10 @@ test("Every row of an External folder has the eye on its glyph, slashed while th
 
     await render({ trips: 2, lisbon: 1 })
     for (const folderId of ["trips", "lisbon"]) {
-        assert.equal(iconOf(folderId).classList.contains("external-icon"), false)
+        assert.equal(
+            iconOf(folderId).classList.contains("external-icon"),
+            false,
+        )
         assert.deepEqual(wordsOf(folderId), [undefined, ""])
     }
 })
@@ -389,13 +392,14 @@ test("The rows of an External folder are neither dragged nor dropped on, whoever
     }
 })
 
-test("An Admin's menu of an External folder scans, opens and deletes it, and those below it are only searched in", async () => {
+test("An Admin's menu of an External folder scans, opens, reads the history of and deletes it, and those below it are only searched in", async () => {
     for (const status of STATUSES) {
         await renderForAdmin({ trips: 2, lisbon: 1, status })
         assert.deepEqual(openMenuOf("trips"), {
             "Search here": true,
             "Scan now": !["paused", "scanning"].includes(status),
             "External folder…": true,
+            History: true,
             "Delete…": true,
         })
         assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
@@ -406,18 +410,20 @@ test("An Admin's menu of an External folder scans, opens and deletes it, and tho
         [...elementOf("menu-trips").all()].find(
             (el) => el.textContent === label,
         )
-    // The dialog has the room of the general host, and the delete is by the row
-    assert.equal(
-        actionOf("External folder…").getAttribute("hx-target"),
-        "#modalContent",
-    )
-    assert.equal(
-        actionOf("Delete…").getAttribute("hx-target"),
-        "#popoverContent",
-    )
-    for (const label of ["External folder…", "Delete…"]) {
+    // The dialogs have the room of the general host, and the delete is by the row
+    for (const [label, dialog, target] of [
+        ["External folder…", "external-folder", "#modalContent"],
+        ["History", "history", "#modalContent"],
+        ["Delete…", "delete", "#popoverContent"],
+    ]) {
+        const el = actionOf(label)
         assert.equal(
-            actionOf(label).getAttribute("hx-vals"),
+            el.getAttribute("hx-get"),
+            `/htmx/external-folders/r/library/dialogs/${dialog}`,
+        )
+        assert.equal(el.getAttribute("hx-target"), target)
+        assert.equal(
+            el.getAttribute("hx-vals"),
             '{"externalFolderId":"external"}',
         )
     }
@@ -434,21 +440,17 @@ test("Anybody else's menu of an External folder has Search here alone, whatever 
     assert.equal(elementOf("menu-root"), null)
 })
 
-test("Add External folder and the External folder history stand beside Add folder for an Admin, and for nobody else", async () => {
+test("Add External folder alone stands beside Add folder for an Admin, and for nobody else", async () => {
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(
         actionsHostEl.children.map((el) => el.id),
-        ["addFolderBtn", "addExternalFolderBtn", "externalHistoryBtn"],
+        ["addFolderBtn", "addExternalFolderBtn"],
     )
-    // Both open the general modal, which has room for them
-    for (const el of actionsHostEl.children.slice(1)) {
-        assert.equal(el.getAttribute("hx-target"), "#modalContent")
-    }
-    // "History" is all it shows; its name and its tooltip say whose
-    const historyEl = actionsHostEl.children[2]
-    assert.equal(historyEl.children.at(-1).textContent, "History")
-    assert.equal(historyEl.getAttribute("aria-label"), "External folder history")
-    assert.equal(historyEl.title, "External folder history")
+    // It opens the general modal, which has room for it
+    assert.equal(
+        actionsHostEl.children[1].getAttribute("hx-target"),
+        "#modalContent",
+    )
 
     actionsHostEl.children = []
     document.body.hasAttribute = () => false
