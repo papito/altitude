@@ -12,25 +12,24 @@
      data-app-success-event="PERSON_COVER_FACE_SET_EVENT"
      data-app-success-detail='{"@{ Api.Field.PERSON_ID }":"@{ person.persistedId }"}'
      data-app-success-detail-target-attr-face-id="data-face-id">
-    <div class="info">
-        <div>
-            Best faces for <strong>@{person.name}</strong>
+    <div class="dialog-body">
+        <div class="info">
+            <div>
+                Best faces for <strong>@{person.name}</strong>
+            </div>
+        </div>
+
+        <div class="faces">
+            @for(face <- faces) {
+                <img src="@Urls.Content.item(Const.DataStore.FACE, face.persistedId)"
+                     alt="Face option for @{person.name}"
+                     data-face-id="@{face.persistedId}"
+                     hx-swap="innerHTML"
+                     hx-target="#person"
+                     hx-put="@{Urls.withQuery(Urls.Person.cover(person.persistedId), Api.Field.FACE_ID -> face.persistedId)}"
+                     hx-trigger="click"
+                >
+            }
         </div>
     </div>
-
-    <div class="faces">
-        @for(face <- faces) {
-            <img src="@Urls.Content.item(Const.DataStore.FACE, face.persistedId)"
-                 alt="Face option for @{person.name}"
-                 data-face-id="@{face.persistedId}"
-                 hx-swap="innerHTML"
-                 hx-target="#person"
-                 hx-put="@{Urls.withQuery(Urls.Person.cover(person.persistedId), Api.Field.FACE_ID -> face.persistedId)}"
-                 hx-trigger="click"
-            >
-        }
-    </div>
-
 </div>
-
-

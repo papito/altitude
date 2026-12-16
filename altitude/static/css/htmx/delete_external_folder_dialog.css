@@ -7,9 +7,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Its paragraphs, spaced in a body that is as wide as a popover form (core.css) */
+#deleteExternalFolder .dialog-body {
+  display: grid;
+  row-gap: var(--space-5);
+}
+
 #deleteExternalFolder p {
-  margin: 0 0 var(--space-5);
-  max-width: var(--popover-form-width);
+  margin: 0;
   line-height: var(--line-height-text);
   overflow-wrap: anywhere;
 }

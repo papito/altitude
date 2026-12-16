@@ -5,12 +5,16 @@
   border-top: var(--border-band) var(--account-type-color);
 }
 
+/* Its body, padded on its own, has the width of the account info; its band (core.css) is outside the grid, edge to edge */
 #accountInfo {
+  width: calc(var(--account-info-width) + 2 * var(--modal-content-padding));
+  max-width: 100%;
+}
+
+#accountInfo .dialog-body {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--space-5) var(--space-6);
-  width: var(--account-info-width);
-  max-width: 100%;
 }
 
 #accountInfo :is(header, dl, section) {

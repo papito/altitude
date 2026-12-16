@@ -6,33 +6,35 @@
 @(folder: Folder, title: String, watchFolders: List[WatchFolder] = Nil)
 
 @* `watchFolders` are the Watch folders whose destination is the folder or one below it; the delete pauses them. Focus returns
-   to the parent's menu control, which survives the deletion *@
+   to the parent's menu control, which survives the deletion. The bare x-data serves Cancel's Alpine handler *@
 <div id="deleteFolder"
+     x-data
      data-app-fragment="modal"
      data-app-modal-title="@{title}"
      data-app-dialog-return-focus="#folderMenuCtrl-@{folder.parentId}"
      data-app-success-event="FOLDER_DELETED_EVENT"
      data-app-success-detail='{"@{Api.Field.ID}":"@{folder.persistedId}"}'>
 
-    @if(watchFolders.nonEmpty) {
-    <p class="notice warning" role="alert">
-        @if(watchFolders.size == 1) {
-        The Watch folder <strong>@watchFolders.head.name</strong> sorts its files into this folder. It pauses until the folder
-        is restored, or until an Admin gives it another destination.
-        } else {
-        The Watch folders @for((watchFolder, index) <- watchFolders.zipWithIndex) {@if(index > 0) {, }<strong>@watchFolder.name</strong>}
-        sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another
-        destination.
-        }
-    </p>
-    }
+    <div class="dialog-body">
+        <p>Folder <strong>"@{folder.name}"</strong> is deleted with the folders in it, and their assets go to the Trash.</p>
 
-    <button type="button"
+        @if(watchFolders.nonEmpty) {
+        <p class="notice warning" role="alert">
+            @if(watchFolders.size == 1) {
+            The Watch folder <strong>@watchFolders.head.name</strong> sorts its files into this folder. It pauses until the folder
+            is restored, or until an Admin gives it another destination.
+            } else {
+            The Watch folders @for((watchFolder, index) <- watchFolders.zipWithIndex) {@if(index > 0) {, }<strong>@watchFolder.name</strong>}
+            sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another
+            destination.
+            }
+        </p>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="button"
             class="action-button error"
             hx-swap="none"
             hx-delete="@Urls.Folder.delete()"
             hx-trigger="click"
-            hx-vals='{"@{Api.Field.ID}": "@{folder.persistedId}"}'>
-        Delete "<strong>@{folder.name}</strong>" and move assets into Recycle Bin
-    </button>
+            hx-vals='{"@{Api.Field.ID}": "@{folder.persistedId}"}'>Delete</button>}
 </div>

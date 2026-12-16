@@ -162,9 +162,6 @@
     }
   </div>
   @if(!isOfNone) {
-  <div class="actions">
-    <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-    <button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count, counted.external)}")</button>
-  </div>
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count, counted.external)}")</button>}
   }
 </form>

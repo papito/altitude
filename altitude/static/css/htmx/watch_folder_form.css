@@ -3,7 +3,7 @@
   --modal-content-width: var(--watch-folder-form-width);
 }
 
-#watchFolderForm {
+#watchFolderForm .dialog-body {
   display: grid;
   row-gap: var(--space-6);
 }
@@ -48,7 +48,7 @@
   line-height: var(--line-height-text);
 }
 
-#watchFolderForm > .help {
+#watchFolderForm .dialog-body > .help {
   margin: 0;
 }
 
@@ -96,8 +96,9 @@
   background-color: var(--error-background-color);
 }
 
+/* The Remove confirmation's sentence, as wide as a popover form */
 #removeWatchFolder p {
-  margin: 0 0 var(--space-5);
+  margin: 0;
   max-width: var(--popover-form-width);
   line-height: var(--line-height-text);
   overflow-wrap: anywhere;

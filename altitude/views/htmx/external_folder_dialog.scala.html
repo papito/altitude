@@ -20,9 +20,10 @@
    It shows what was so as it opened. An action closes it, and the folder's row in the explorer says what follows. `notice` is
    what it opens with where it is not what was asked for, and `outcome` what came of a removal that left files on hold.
 
-   Last is its External folder history (htmx/external_history), the newest `entries` entries of it. After Purge now from an entry,
-   the dialog comes back with that entry `opened`, which has the focus, and which says the `notice` of a refusal over its files;
-   elsewhere initial focus is on the close control.
+   Last is its External folder history (htmx/external_history), the newest `entries` entries of it, and under it, however long
+   it is, the band of what can be done with the External folder. After Purge now from an entry, the dialog comes back with that
+   entry `opened`, which has the focus, and which says the `notice` of a refusal over its files; elsewhere initial focus is on
+   the close control.
    `scanInterval` is in minutes. *@
 @(
   overview: ExternalFolderOverview,
@@ -54,6 +55,14 @@
 @* An action with a dialog of its own, which takes the place of this one *@
 @opens(route: Urls.InLibrary, label: String, color: String = "", isDisabled: Boolean = false) = {
 <button type="button" class="action-button@if(color.nonEmpty) { @color}" hx-get="@route()" hx-vals='@named' hx-target="#modalContent" hx-swap="innerHTML"@if(isDisabled) { disabled}>@label</button>
+}
+
+@* Its band, under the history: what can be done with it, none of which this dialog confirms, so it has no Cancel *@
+@band = {
+@action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
+@if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
+@if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Read again")}
+@opens(Urls.ExternalFolder.editDialog, "Edit…")
 }
 
 @* A hold stays while it is paused or its directory is away, and no decision on it is taken then *@
@@ -204,94 +213,89 @@
      data-app-dialog-return-focus="#folderMenuCtrl-@externalFolder.folderId"
      @for(entryId <- opened) {data-app-dialog-autofocus-selector="#@Const.ExternalHistory.filesId(entryId)"}
      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT">
+    <div class="dialog-body">
+        <header>
+            <h3>@overview.name</h3>
+            <span class="status-chip @overview.status.jsonValue">@overview.status.label</span>
+        </header>
 
-    <header>
-        <h3>@overview.name</h3>
-        <span class="status-chip @overview.status.jsonValue">@overview.status.label</span>
-    </header>
+        @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
+        @for(removed <- outcome) {@outcomeOf(removed)}
 
-    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
-    @for(removed <- outcome) {@outcomeOf(removed)}
+        @{ overview.status match {
+          case ExternalFolderStatus.Paused => {
+            <p>
+              {externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}. ")}No scan runs until it is resumed, and its assets stay
+              as they are.{if (externalFolder.statusReason.isDefined) " If you resume it, it is yours, and so are the assets its scans add." else ""}
+            </p>
+          }
+          case ExternalFolderStatus.Unavailable => {
+            <p>
+              <strong>{externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}.")}</strong>
+              Its assets stay, with their Previews, and everything made of them. Each scan looks for the directory again.
+            </p>
+          }
+          case ExternalFolderStatus.Scanning => <p>New files show in the explorer as they are read.</p>
+          case _ => ""
+        } }
 
-    @{ overview.status match {
-      case ExternalFolderStatus.Paused => {
+        @for(detail <- overview.hold) {@holdOf(detail)}
+
+        @if(externalFolder.isPathUnproven && overview.hold.isEmpty) {
         <p>
-          {externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}. ")}No scan runs until it is resumed, and its assets stay
-          as they are.{if (externalFolder.statusReason.isDefined) " If you resume it, it is yours, and so are the assets its scans add." else ""}
+            The path was edited. Until a scan has found every file of its assets there, nothing is removed or replaced without asking you.
         </p>
-      }
-      case ExternalFolderStatus.Unavailable => {
-        <p>
-          <strong>{externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}.")}</strong>
-          Its assets stay, with their Previews, and everything made of them. Each scan looks for the directory again.
-        </p>
-      }
-      case ExternalFolderStatus.Scanning => <p>New files show in the explorer as they are read.</p>
-      case _ => ""
-    } }
+        }
 
-    @for(detail <- overview.hold) {@holdOf(detail)}
-
-    @if(externalFolder.isPathUnproven && overview.hold.isEmpty) {
-    <p>
-        The path was edited. Until a scan has found every file of its assets there, nothing is removed or replaced without asking you.
-    </p>
-    }
-
-    <dl>
-        <dt>Path</dt>
-        <dd class="path">@externalFolder.path</dd>
-        <dt>Scanned</dt>
-        <dd>
-            @externalFolder.lastScanAt match {
-            case Some(at) => {@scannedAt(at)@if(!isPaused) {, then every @Util.minutesText(scanInterval)}}
-            case None => {Not scanned yet}
+        <dl>
+            <dt>Path</dt>
+            <dd class="path">@externalFolder.path</dd>
+            <dt>Scanned</dt>
+            <dd>
+                @externalFolder.lastScanAt match {
+                case Some(at) => {@scannedAt(at)@if(!isPaused) {, then every @Util.minutesText(scanInterval)}}
+                case None => {Not scanned yet}
+                }
+            </dd>
+            @for(problem <- overview.watchProblem) {
+            <dt>Changes</dt>
+            <dd>@unwatched(problem)</dd>
             }
-        </dd>
-        @for(problem <- overview.watchProblem) {
-        <dt>Changes</dt>
-        <dd>@unwatched(problem)</dd>
-        }
-        <dt>Files</dt>
-        <dd>
-            <ul class="counts">
-                <li><b>@count(files.indexed)</b> indexed</li>
-                @counted(files.unread, "found, not read yet")
-                @counted(files.changed, "rewritten, not refreshed yet")
-                @counted(files.inLibrary, "already in the Library")
-                @counted(files.unsupported, "unsupported, or cannot be decoded")
-                @counted(files.failed, "failed")
-                @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
-                   nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
-                   `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
-                   the Recovery window, counted from then *@
-                @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold(files.gone))
-            </ul>
-        </dd>
-        @for(note <- externalFolder.scanNote) {
-        <dt>Note</dt>
-        <dd>@sentence(note)</dd>
-        }
-        @* The note names one directory that could not be read, and the first of several: the list is there for several *@
-        @if(overview.unreadable.size > 1) {
-        <dt>Not read</dt>
-        <dd>
-            <ul class="paths" tabindex="0" aria-label="Directories that could not be read">
-                @for(directory <- overview.unreadable.take(Const.ExternalFolder.SHOWN_GONE)) {<li>@directory</li>}
-                @if(overview.unreadable.size > Const.ExternalFolder.SHOWN_GONE) {<li class="more">and @count(overview.unreadable.size - Const.ExternalFolder.SHOWN_GONE) more</li>}
-            </ul>
-        </dd>
-        }
-        <dt>Owner</dt>
-        <dd>New assets belong to @overview.owner.</dd>
-    </dl>
+            <dt>Files</dt>
+            <dd>
+                <ul class="counts">
+                    <li><b>@count(files.indexed)</b> indexed</li>
+                    @counted(files.unread, "found, not read yet")
+                    @counted(files.changed, "rewritten, not refreshed yet")
+                    @counted(files.inLibrary, "already in the Library")
+                    @counted(files.unsupported, "unsupported, or cannot be decoded")
+                    @counted(files.failed, "failed")
+                    @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
+                       nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
+                       `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
+                       the Recovery window, counted from then *@
+                    @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold(files.gone))
+                </ul>
+            </dd>
+            @for(note <- externalFolder.scanNote) {
+            <dt>Note</dt>
+            <dd>@sentence(note)</dd>
+            }
+            @* The note names one directory that could not be read, and the first of several: the list is there for several *@
+            @if(overview.unreadable.size > 1) {
+            <dt>Not read</dt>
+            <dd>
+                <ul class="paths" tabindex="0" aria-label="Directories that could not be read">
+                    @for(directory <- overview.unreadable.take(Const.ExternalFolder.SHOWN_GONE)) {<li>@directory</li>}
+                    @if(overview.unreadable.size > Const.ExternalFolder.SHOWN_GONE) {<li class="more">and @count(overview.unreadable.size - Const.ExternalFolder.SHOWN_GONE) more</li>}
+                </ul>
+            </dd>
+            }
+            <dt>Owner</dt>
+            <dd>New assets belong to @overview.owner.</dd>
+        </dl>
 
-    <div class="actions">
-        @action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
-        @if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
-        @if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Read again")}
-        @opens(Urls.ExternalFolder.editDialog, "Edit…")
+        @htmx.html.external_history(history, Some(externalFolder.persistedId), entries, opened, notice.filter(_ => isInEntry))
     </div>
-
-    @htmx.html.external_history(history, Some(externalFolder.persistedId), entries, opened, notice.filter(_ => isInEntry))
+    @includes.html.dialog_actions(band)()
 </div>

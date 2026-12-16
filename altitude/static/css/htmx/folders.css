@@ -137,8 +137,13 @@
     margin-left: var(--space-3);
 }
 
-/* The Delete confirmation's warning about Watch folders that sort files into the folder */
-#deleteFolder .notice {
+/* The Delete confirmation's sentence, then its warning about Watch folders that sort files into the folder */
+#deleteFolder p {
     max-width: var(--popover-form-width);
-    margin-bottom: var(--space-5);
+    margin: 0;
+    line-height: var(--line-height-text);
+}
+
+#deleteFolder .notice {
+    margin-top: var(--space-5);
 }

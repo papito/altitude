@@ -1,7 +1,7 @@
 @import altitude.core.Urls
 
 @* The trash view's Purge button, which opens the confirmation below in the modal host without a request
-   (js/fragments/dialog-openers.js) *@
+   (js/fragments/dialog-openers.js). The confirmation's bare x-data serves Cancel's Alpine handler *@
 <div id="purgeRecycleBin">
     <button type="button"
             class="action-button error"
@@ -12,17 +12,18 @@
 
 <template id="purgeRecycleBinDialog">
     <div id="purgeRecycleBinConfirm"
+         x-data
          data-app-fragment="modal"
          data-app-modal-title="Purge recycle bin"
          data-app-success-event="TRASH_PURGED_EVENT">
-        <div>This will PERMANENTLY delete all items in the recycle bin.</div>
-        <button type="button"
+        <div class="dialog-body">
+            <p>This will PERMANENTLY delete all items in the recycle bin.</p>
+        </div>
+        @includes.html.dialog_actions() {<button type="button"
                 class="action-button error"
                 hx-swap="innerHTML"
                 hx-target="#content"
                 hx-delete="@Urls.Trash.purge()"
-                hx-trigger="click">
-            Delete everything permanently
-        </button>
+                hx-trigger="click">Delete everything permanently</button>}
     </div>
 </template>

@@ -68,9 +68,10 @@
      data-app-modal-title="@Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE"
      data-app-dialog-return-focus="#externalHistoryBtn"
      @for(selector <- focus) {data-app-dialog-autofocus-selector="#@selector"}>
+    <div class="dialog-body">
+        @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
+        @for(back <- restored) {@outcomeOf(back)}
 
-    @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
-    @for(back <- restored) {@outcomeOf(back)}
-
-    @htmx.html.external_history(page, None, entries, opened, notice.filter(_ => isInEntry))
+        @htmx.html.external_history(page, None, entries, opened, notice.filter(_ => isInEntry))
+    </div>
 </div>

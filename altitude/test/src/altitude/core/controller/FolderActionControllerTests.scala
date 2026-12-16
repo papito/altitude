@@ -29,8 +29,8 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * The add folder dialog renders its form under the title "Add folder", with one empty field, which has the focus, and the
-     * link that brings more. The form has no button that submits it. A submit made while one is out is dropped, and the form's
-     * buttons, the link among them, are disabled meanwhile.
+     * link that brings more. Its band holds Cancel, which the popover host hides, and the main action Add folder. A submit made
+     * while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -49,7 +49,7 @@ import altitude.core.util.BatchOp
         val form = AddForm(response)
         form.title shouldBe "Add folder"
         form.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", None))
-        form.buttons shouldBe List("button" -> "Add multiple")
+        form.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add folder")
         form.focused shouldBe Api.Field.Folder.NAME
         form.errors shouldBe Nil
         response.text() should include("""hx-sync="drop"""")
@@ -446,8 +446,8 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Sent with its first field alone the form comes back with one field, under the title "Add folder", with the link to add
-     * several and no button that submits. Sent with additional fields, filled or not, it comes back with all five, each with a
-     * label of its own, under the title "Add folders", with the Add folders button in place of the link.
+     * several and the main action Add folder. Sent with additional fields, filled or not, it comes back with all five, each with
+     * a label of its own, under the title "Add folders", with no link and the main action Add folders.
      *
      * Edge cases:
      *
@@ -472,7 +472,7 @@ import altitude.core.util.BatchOp
         val one = answered(List(""))
         one.title shouldBe "Add folder"
         one.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", Some(required)))
-        one.buttons shouldBe List("button" -> "Add multiple")
+        one.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add folder")
 
         for (names <- List(List("", "", "", "", ""), List("Rome", "", "Oslo"))) withClue(s"$names: ") {
           val several = answered(names)
@@ -481,7 +481,7 @@ import altitude.core.util.BatchOp
           several.fields.map(_.label) shouldBe labels
           several.fields.map(_.value) shouldBe names.padTo(nameFields.size, "")
           several.fields.flatMap(_.error).size shouldBe 1
-          several.buttons shouldBe List("submit" -> "Add folders")
+          several.buttons shouldBe List("button" -> "Cancel", "submit" -> "Add folders")
         }
 
         val parents = List(

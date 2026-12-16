@@ -53,8 +53,3 @@
     display: block;
     margin: var(--space-7) auto 0;
 }
-
-#addFolder > .action-button {
-    display: block;
-    margin: var(--space-6) auto 0;
-}

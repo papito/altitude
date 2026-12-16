@@ -42,30 +42,29 @@
       hx-trigger="submit"
       hx-json-enc>
 
-    @for(externalFolderId <- form.externalFolderId) {
-    <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@externalFolderId">
-    }
+    <div class="dialog-body">
+        @for(externalFolderId <- form.externalFolderId) {
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@externalFolderId">
+        }
 
-    @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes) {
-        <div class="help">
-            @if(editing) {
-            If the directory was moved, enter where it is now. The assets stay, and are matched with the files there.
-            } else {
-            The directory is shown with its subfolders as it is, as a folder of this Library.
-            }
-            Its files are only read: nothing in the directory is ever changed, moved or deleted.
-        </div>
-    }
+        @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes) {
+            <div class="help">
+                @if(editing) {
+                If the directory was moved, enter where it is now. The assets stay, and are matched with the files there.
+                } else {
+                The directory is shown with its subfolders as it is, as a folder of this Library.
+                }
+                Its files are only read: nothing in the directory is ever changed, moved or deleted.
+            </div>
+        }
 
-    @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)(Html(""))
+        @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)(Html(""))
 
-    <p class="help">
-        Scanned every @Util.minutesText(scanInterval), and at startup. The assets that its scans add@if(editing) { from now on} belong
-        to your account, @account.
-    </p>
-
-    <div class="actions">
-        <button type="submit" class="action-button primary">Save</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+        <p class="help">
+            Scanned every @Util.minutesText(scanInterval), and at startup. The assets that its scans add@if(editing) { from now on} belong
+            to your account, @account.
+        </p>
     </div>
+
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Save</button>}
 </form>

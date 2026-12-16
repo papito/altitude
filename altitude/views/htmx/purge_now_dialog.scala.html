@@ -42,42 +42,40 @@
       hx-sync="drop"
       hx-disable="findAll button"
       hx-json-enc>
-    <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
-    <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
-    @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
-    <input type="hidden" name="@F.ENTRIES" value="@ask.entries">
-    <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
-    @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
-    @if(ask.ofLibrary) {<input type="hidden" name="@F.OF_LIBRARY" value="true">}
+    <div class="dialog-body">
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
+        <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
+        @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
+        <input type="hidden" name="@F.ENTRIES" value="@ask.entries">
+        <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
+        @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
+        @if(ask.ofLibrary) {<input type="hidden" name="@F.OF_LIBRARY" value="true">}
 
-    @if(ask.isDeleted) {
-    <p>
-        Purge <strong>@name</strong> now@for(at <- externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(work.assets == 0) {. It has no Recoverable asset.} else {, with its <strong>@Util.counted(work.assets, "Recoverable asset")</strong>. @includes.html.asset_work(work)}
-    </p>
-    <p>
-        After this it can no longer be restored@if(work.assets > 0) {, and nothing brings @if(isOne) {its asset} else {its assets} back}.
-        Once the purge is done, it holds up no Watch folder any more.
-    </p>
-    } else {
-    <p>
-        Purge <strong>@assets</strong> now.
-        @for(until <- toPurge.until) {
-        @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
-        @if(isOne) {It can come back until <strong>@day(until)</strong>, if its file does.} else {They can come back until <strong>@day(until)</strong> at the latest, if their files do.}
+        @if(ask.isDeleted) {
+        <p>
+            Purge <strong>@name</strong> now@for(at <- externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(work.assets == 0) {. It has no Recoverable asset.} else {, with its <strong>@Util.counted(work.assets, "Recoverable asset")</strong>. @includes.html.asset_work(work)}
+        </p>
+        <p>
+            After this it can no longer be restored@if(work.assets > 0) {, and nothing brings @if(isOne) {its asset} else {its assets} back}.
+            Once the purge is done, it holds up no Watch folder any more.
+        </p>
         } else {
-        @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>, but its file could still bring it back.} else {Their Recovery windows ended by <strong>@day(until)</strong>, but their files could still bring them back.}
+        <p>
+            Purge <strong>@assets</strong> now.
+            @for(until <- toPurge.until) {
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            @if(isOne) {It can come back until <strong>@day(until)</strong>, if its file does.} else {They can come back until <strong>@day(until)</strong> at the latest, if their files do.}
+            } else {
+            @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>, but its file could still bring it back.} else {Their Recovery windows ended by <strong>@day(until)</strong>, but their files could still bring them back.}
+            }
+            }
+            @includes.html.asset_work(work)
+        </p>
+        <p>
+            @if(isOne) {After this, nothing brings it back: its file in} else {After this, nothing brings them back: their files in}
+            <span class="path">@externalFolder.path</span> @if(isOne) {is a new asset if it comes back.} else {are new assets if they come back.}
+        </p>
         }
-        }
-        @includes.html.asset_work(work)
-    </p>
-    <p>
-        @if(isOne) {After this, nothing brings it back: its file in} else {After this, nothing brings them back: their files in}
-        <span class="path">@externalFolder.path</span> @if(isOne) {is a new asset if it comes back.} else {are new assets if they come back.}
-    </p>
-    }
-
-    <div class="actions">
-        <button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge @assets now}</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
     </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge @assets now}</button>}
 </form>

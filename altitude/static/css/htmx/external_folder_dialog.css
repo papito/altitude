@@ -10,9 +10,13 @@
 }
 
 .external-folder {
+  overflow-wrap: anywhere;
+}
+
+/* Its sections, spaced in the dialog's body, over the band where it has one */
+.external-folder > .dialog-body {
   display: grid;
   row-gap: var(--space-6);
-  overflow-wrap: anywhere;
 }
 
 .external-folder :is(p, ul, dl, dd, h3) {

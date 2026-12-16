@@ -13,17 +13,16 @@
      data-app-modal-title="@{ Const.UI.REMOVE_WATCH_FOLDER_DIALOG_TITLE.format(watchFolder.name) }"
      data-app-dialog-return-focus="#addWatchFolderBtn"
      data-app-success-event="WATCH_FOLDERS_CHANGED_EVENT">
-    <p>
-        <span class="path">@watchFolder.path</span> is no longer scanned. Its files stay on the server, and what it imported
-        stays in the Library and in the Import history.
-    </p>
-    <div class="actions">
-        <button type="button"
-                class="action-button error"
-                hx-delete="@Urls.WatchFolder.remove()"
-                hx-vals='{"@{Api.Field.WatchFolder.WATCH_FOLDER_ID}": "@watchFolder.persistedId"}'
-                hx-swap="none"
-                hx-trigger="click">Remove</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    <div class="dialog-body">
+        <p>
+            <span class="path">@watchFolder.path</span> is no longer scanned. Its files stay on the server, and what it imported
+            stays in the Library and in the Import history.
+        </p>
     </div>
+    @includes.html.dialog_actions() {<button type="button"
+            class="action-button error"
+            hx-delete="@Urls.WatchFolder.remove()"
+            hx-vals='{"@{Api.Field.WatchFolder.WATCH_FOLDER_ID}": "@watchFolder.persistedId"}'
+            hx-swap="none"
+            hx-trigger="click">Remove</button>}
 </div>

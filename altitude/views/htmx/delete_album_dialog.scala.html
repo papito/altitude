@@ -4,20 +4,23 @@
 
 @(album: Album, title: String)
 
-@* Focus returns to "Add album"; the list renderer moves it to the empty-state button after the last album *@
+@* Focus returns to "Add album"; the list renderer moves it to the empty-state button after the last album. The bare x-data
+   serves Cancel's Alpine handler *@
 <div id="deleteAlbum"
+     x-data
      data-app-fragment="modal"
      data-app-modal-title="@{title}"
      data-app-dialog-return-focus="#addAlbumBtn"
      data-app-success-event="ALBUM_DELETED_EVENT"
      data-app-success-detail='{"@{Api.Field.ID}":"@{album.persistedId}"}'>
 
-    <button type="button"
+    <div class="dialog-body">
+        <p>Album <strong>"@{album.name}"</strong> is deleted. Its assets are not affected.</p>
+    </div>
+    @includes.html.dialog_actions() {<button type="button"
             class="action-button error"
             hx-swap="none"
             hx-delete="@Urls.Album.delete()"
             hx-trigger="click"
-            hx-vals='{"@{Api.Field.ID}": "@{album.persistedId}"}'>
-        Delete "<strong>@{album.name}</strong>" (its assets are not affected)
-    </button>
+            hx-vals='{"@{Api.Field.ID}": "@{album.persistedId}"}'>Delete</button>}
 </div>

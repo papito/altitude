@@ -2,20 +2,21 @@
 @import altitude.core.Urls
 
 @* The dialog that adds folders in the folder `parentId`. It opens with the field of one name, and the link under that brings the
-   additional ones, by which several folders are added at once, all or none. The browser submits a form on Return with no button
-   while it has one text field alone, so the additional fields come with the Add folders button.
+   additional ones, by which several folders are added at once, all or none. Its main action, which reads as the title does,
+   says "Add folders" from then on.
 
    A validation response replaces this form, keeping its values and errors. `formJson` is the form as it was sent, so it says
    whether that had the additional fields: all of them then come back, filled or not. The focus goes to the first refused name.
 
-   While an add is out the link and the button are disabled (`hx-disable`), since the answer would replace the fields that the
-   link brings and what was typed in them. Return submits nothing more (`hx-sync`): htmx would otherwise queue it, and send it
-   once the add had failed. *@
+   While an add is out the link and the band's buttons are disabled (`hx-disable`), since the answer would replace the fields
+   that the link brings and what was typed in them. Return submits nothing more (`hx-sync`): htmx would otherwise queue it, and
+   send it once the add had failed. *@
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String, fromTriage: Boolean = false)
 
 @hasAdditional = @{ Api.Field.Folder.ADDITIONAL_NAMES.exists(formJson.value.contains) }
 
-@* The title of the dialog with several fields *@
+@* The title of the dialog with one field and with several, which its main action reads too *@
+@oneTitle = @{ "Add folder" }
 @severalTitle = @{ "Add folders" }
 
 @focusField = @{
@@ -50,9 +51,9 @@
 
 <form action="#"
       id="addFolder"
-      x-data="addFolderDialog"
+      x-data="addFolderDialog(@hasAdditional)"
       data-app-fragment="modal"
-      data-app-modal-title="@{ if (hasAdditional) severalTitle else "Add folder" }"
+      data-app-modal-title="@{ if (hasAdditional) severalTitle else oneTitle }"
       data-app-dialog-autofocus-selector="#field@{ focusField }"
       data-app-success-event="FOLDER_ADDED_EVENT"
       data-app-success-detail='{"@{ Api.Field.Folder.PARENT_ID }":"@{ parentId }"}'
@@ -64,7 +65,7 @@
       hx-disable="findAll button"
       hx-json-enc>
 
-    <div>
+    <div class="dialog-body">
         @nameField(Api.Field.Folder.NAME, "Folder name")
         @withAdditional {
             <div class="additional">
@@ -83,7 +84,9 @@
             <button type="button" class="link-button" x-show="!hasAdditional" x-on:click="bringAdditional('@severalTitle')">Add multiple</button>
         }
     </div>
-    @withAdditional {
-        <button type="submit" class="action-button primary" x-on:mousedown="keepFieldFocus($event)">Add folders</button>
+    @includes.html.dialog_actions() {
+        <button type="submit"
+                class="action-button primary"
+                x-text="hasAdditional ? '@severalTitle' : '@oneTitle'">@{ if (hasAdditional) severalTitle else oneTitle }</button>
     }
 </form>

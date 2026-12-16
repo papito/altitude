@@ -19,7 +19,7 @@
       hx-trigger="submit"
       hx-json-enc>
 
-    <div>
+    <div class="dialog-body">
         <input type="text"
                id="field-libraryName"
             @if(fieldErrors.contains(Api.Field.Library.NAME)) {
@@ -34,8 +34,5 @@
             <div class="error">@{ fieldErrors(Api.Field.Library.NAME) }</div>
         }
     </div>
-    <div class="actions">
-        <button type="submit" class="action-button primary">Create</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Create</button>}
 </form>

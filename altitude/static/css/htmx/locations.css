@@ -154,3 +154,16 @@
 #locationActions .action-button span, #noLocations .action-button span {
     margin-left: var(--space-3);
 }
+
+/* Move to category's sentence over its select */
+#moveLocation .dialog-body {
+    display: grid;
+    row-gap: var(--control-vertical-space);
+}
+
+/* The sentence of the Delete confirmation and of Move to category */
+:is(#deleteLocation, #moveLocation) p {
+    max-width: var(--popover-form-width);
+    margin: 0;
+    line-height: var(--line-height-text);
+}

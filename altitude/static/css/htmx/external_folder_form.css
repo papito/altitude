@@ -3,7 +3,7 @@
   --modal-content-width: var(--watch-folder-form-width);
 }
 
-#externalFolderForm {
+#externalFolderForm .dialog-body {
   display: grid;
   row-gap: var(--space-6);
 }
@@ -30,6 +30,6 @@
   overflow-wrap: anywhere;
 }
 
-#externalFolderForm > .help {
+#externalFolderForm .dialog-body > .help {
   margin: 0;
 }

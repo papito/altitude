@@ -13,21 +13,20 @@
      data-app-modal-title="@{ Const.UI.DELETE_USER_DIALOG_TITLE.format(account.name) }"
      data-app-dialog-return-focus="#addUserBtn"
      data-app-success-event="ACCOUNTS_CHANGED_EVENT">
-    <p>
-        @account.name (@@@account.username) is deleted for good.
-        @if(assets == 0) {
-            They own no assets.
-        } else {
-            @{ if (assets == 1) "Their 1 asset moves" else s"Their $assets assets move" } to you, in every Library.
-        }
-    </p>
-    <div class="actions">
-        <button type="button"
-                class="action-button error"
-                hx-delete="@Urls.User.delete()"
-                hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
-                hx-swap="none"
-                hx-trigger="click">Delete</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+    <div class="dialog-body">
+        <p>
+            @account.name (@@@account.username) is deleted for good.
+            @if(assets == 0) {
+                They own no assets.
+            } else {
+                @{ if (assets == 1) "Their 1 asset moves" else s"Their $assets assets move" } to you, in every Library.
+            }
+        </p>
     </div>
+    @includes.html.dialog_actions() {<button type="button"
+            class="action-button error"
+            hx-delete="@Urls.User.delete()"
+            hx-vals='{"@{Api.Field.User.ACCOUNT_ID}": "@account.persistedId"}'
+            hx-swap="none"
+            hx-trigger="click">Delete</button>}
 </div>

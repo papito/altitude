@@ -113,12 +113,12 @@
   overflow-wrap: anywhere;
 }
 
-/* The Add User modal, widened; its body scrolls while the actions stay in view */
+/* The Add User modal, widened; its body scrolls while the band stays in view */
 #modalContent:has(#accountForm) {
   --modal-content-width: var(--account-form-width);
 }
 
-#accountForm {
+#accountForm .dialog-body {
   display: grid;
   row-gap: var(--space-6);
 }
@@ -332,13 +332,14 @@
   gap: var(--space-3);
 }
 
-#setPassword {
+#setPassword .dialog-body {
   display: grid;
   row-gap: var(--space-5);
 }
 
+/* The Delete confirmation's sentence, as wide as a popover form */
 #deleteAccount p {
-  margin: 0 0 var(--space-5);
+  margin: 0;
   max-width: var(--popover-form-width);
   line-height: var(--line-height-text);
 }

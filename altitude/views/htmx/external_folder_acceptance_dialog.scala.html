@@ -30,27 +30,25 @@
       hx-sync="drop"
       hx-disable="findAll button"
       hx-json-enc>
-    <input type="hidden" name="@Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID" value="@overview.externalFolder.persistedId">
-    <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
+    <div class="dialog-body">
+        <input type="hidden" name="@Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID" value="@overview.externalFolder.persistedId">
+        <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
 
-    @if(anew > 0) {
-    <p>
-        Make <strong>@Util.counted(anew, "asset")</strong> anew from @if(anew == 1) {its file, which has another picture now.} else {their files, which have other pictures now.}
-        What @if(anew == 1) {it shows} else {they show} today is not kept. @if(anew == 1) {It stays in its albums, at its Locations and with its Edit.} else {They stay in their albums, at their Locations and with their Edits.}
-    </p>
-    <p>
-        @if(anew == 1) {Its Faces are found anew.} else {Their Faces are found anew.}
-        @if(people > 0) {
-        @if(people == 1) {1 named person is} else {@Util.count(people) named people are} on @if(anew == 1) {it} else {them} now, and what you corrected of the Faces is lost.
+        @if(anew > 0) {
+        <p>
+            Make <strong>@Util.counted(anew, "asset")</strong> anew from @if(anew == 1) {its file, which has another picture now.} else {their files, which have other pictures now.}
+            What @if(anew == 1) {it shows} else {they show} today is not kept. @if(anew == 1) {It stays in its albums, at its Locations and with its Edit.} else {They stay in their albums, at their Locations and with their Edits.}
+        </p>
+        <p>
+            @if(anew == 1) {Its Faces are found anew.} else {Their Faces are found anew.}
+            @if(people > 0) {
+            @if(people == 1) {1 named person is} else {@Util.count(people) named people are} on @if(anew == 1) {it} else {them} now, and what you corrected of the Faces is lost.
+            }
+        </p>
         }
-    </p>
-    }
-    @if(hold.copies == 1) {<p>1 file is a copy of another asset's now, so its asset stays as it was.</p>}
-    @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are copies of other assets' now, so their assets stay as they were.</p>}
-    @if(hold.assets + hold.otherFiles > 0) {<p>The files that are gone stay on hold.</p>}
-
-    <div class="actions">
-        <button type="submit" class="action-button warning">@title</button>
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
+        @if(hold.copies == 1) {<p>1 file is a copy of another asset's now, so its asset stays as it was.</p>}
+        @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are copies of other assets' now, so their assets stay as they were.</p>}
+        @if(hold.assets + hold.otherFiles > 0) {<p>The files that are gone stay on hold.</p>}
     </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button warning">@title</button>}
 </form>

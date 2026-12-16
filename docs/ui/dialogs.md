@@ -191,8 +191,8 @@ more, and Add location is a general modal, with room for its map.
 
 **Add folder** (`htmx/add_folder_dialog`, `js/alpine/components/add-folder-dialog.js`) adds up to five folders to one
 parent, all or none (**Several folders at once**, `docs/organizing.md`). It opens with one field and the link "Add
-multiple", which gives way for good to the other fields and a button. Its compact fields, and a refused field with no
-fill, are its own look, which no other dialog copies.
+multiple", which gives way for good to the other fields, as its title and its main action turn from "Add folder" to
+"Add folders". Its compact fields, and a refused field with no fill, are its own look, which no other dialog copies.
 
 ## New library dialog
 

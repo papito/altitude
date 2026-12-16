@@ -17,6 +17,7 @@
    goes nowhere. Without one, focus returns to the control that asked for the modal. *@
 <form action="#"
       id="mergePeople"
+      x-data
       data-app-fragment="modal"
       data-app-modal-title="@{title}"
       @for((pane, personId) <- returnFocusPencil) {
@@ -27,44 +28,38 @@
       hx-put="@Urls.Person.merge(mergeSourcePerson.persistedId, mergeDestPerson.persistedId)"
       hx-trigger="submit"
       hx-swap="none">
-    <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">
-        <div class="person-to-merge">
-            <div>
-                @cover(mergeSourcePerson, "Source")
-            </div>
-            <div class="person-info">
+    <div class="dialog-body">
+        <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">
+            <div class="person-to-merge">
                 <div>
-                    @{mergeSourcePerson.name}
+                    @cover(mergeSourcePerson, "Source")
                 </div>
-                <span>
-                    (@{mergeSourcePerson.numOfFaces} instances)
-                </span>
+                <div class="person-info">
+                    <div>
+                        @{mergeSourcePerson.name}
+                    </div>
+                    <span>
+                        (@{mergeSourcePerson.numOfFaces} instances)
+                    </span>
+                </div>
             </div>
-        </div>
-        <div class="merge-arrow">
-            <i class="fas fa-arrow-right"></i>
-        </div>
-        <div class="person-to-merge">
-            <div>
-                @cover(mergeDestPerson, "Destination")
+            <div class="merge-arrow">
+                <i class="fas fa-arrow-right"></i>
             </div>
-            <div class="person-info">
+            <div class="person-to-merge">
                 <div>
-                    @{mergeDestPerson.name}
+                    @cover(mergeDestPerson, "Destination")
                 </div>
-                <span>
-                    (@{mergeDestPerson.numOfFaces} instances)
-                </span>
+                <div class="person-info">
+                    <div>
+                        @{mergeDestPerson.name}
+                    </div>
+                    <span>
+                        (@{mergeDestPerson.numOfFaces} instances)
+                    </span>
+                </div>
             </div>
         </div>
     </div>
-    <div>
-        <button type="submit"
-                class="action-button primary">
-            Merge
-        </button>
-    </div>
-
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Merge</button>}
 </form>
-
-
