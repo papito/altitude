@@ -1881,7 +1881,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 }
 
 /* The ×, padded evenly so its focus ring sits evenly around it; the toolbar's end padding places it. Its negative margin
-   keeps that padding out of the toolbar's height */
+   keeps that padding out of the toolbar's height. The glyph sits low in its line box, so the box is trimmed to the
+   x-height and the baseline, which centres it in the ring */
 .close-modal {
     background: none;
     border: 0;
@@ -1890,6 +1891,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     font-size: var(--font-size-xl);
     font-weight: var(--font-weight-bold);
     line-height: 1;
+    text-box: trim-both ex alphabetic;
     padding: var(--space-2);
     margin-block: calc(-1 * var(--space-2));
     cursor: pointer;
