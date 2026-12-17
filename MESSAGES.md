@@ -1,6 +1,8 @@
 # Confirmation messages
 
-Every confirmation message in the app, with room for new wording. Fill in **New wording** to change a message; a blank cell keeps it as it is.
+Every confirmation message in the app, with room for new wording. Fill in **New wording** to change a message; a blank cell keeps it as it is. 
+
+Do not update messages unless directed.
 
 - **Bold** in a message is bold in the app.
 - `{…}` is filled in at runtime. Keep the ones a new wording still needs.
@@ -18,10 +20,10 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Move to folder | |
-| Body | 1 asset | **1 asset** moves to folder **"{name}"**. | Move **1 asset** to folder **"{name}"**. |
-| Body | Several | **{n} assets** move to folder **"{name}"**. | Move **{n} assets** to folder **"{name}"**. |
-| Body | 1 asset, to the root folder | **1 asset** moves to the root folder. | Move **1 asset** to the root folder. |
-| Body | Several, to the root folder | **{n} assets** move to the root folder. | Move **{n} assets** to the root folder. |
+| Body | 1 asset | **1 asset** moves to folder **"{name}"**. | Move **1 asset** to **"{name}"**? |
+| Body | Several | **{n} assets** move to folder **"{name}"**. | Move **{n} assets** to **"{name}"**? |
+| Body | 1 asset, to the root folder | **1 asset** moves to the root folder. | Move **1 asset** to the root folder? |
+| Body | Several, to the root folder | **{n} assets** move to the root folder. | Move **{n} assets** to the root folder? |
 | Body | None (shared with the dialog in section 2) | There is nothing to move. | |
 | Button | 1 asset | Move 1 | |
 | Button | Several | Move all {n} | |
@@ -32,8 +34,8 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Recycle assets | |
-| Body | 1 asset | **1 asset** goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there. | Recycle **1 asset** |
-| Body | Several | **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there. | Recycle **{n} assets** |
+| Body | 1 asset | **1 asset** goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there. | Recycle **1 asset**? |
+| Body | Several | **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there. | Recycle **{n} assets**? |
 | Body | None | There is nothing to recycle. | |
 | Button | 1 asset | Recycle 1 | |
 | Button | Several | Recycle all {n} | |
@@ -48,17 +50,17 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Body | Several | Restore **{n} assets**? | |
 | Body | None | There is nothing to restore. | |
 | Button | 1 asset | Restore 1 | |
-| Button | Several | Restore all {n} | |
+| Button | Several | Restore all {n} | Restore all {n} assets |
 
 ### Purge assets
 
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Purge assets | |
-| Body | 1 asset | **1 asset** is deleted permanently. Nothing brings it back. | Delete **1 asset** permanently |
-| Body | Several | **{n} assets** are deleted permanently. Nothing brings them back. | Delete **{n} assets** permanently |
-| Adds | 1 of the picked assets has left the Trash | 1 of the {picked} you picked is no longer in the Trash. | |
-| Adds | Several of the picked assets have left the Trash | {x} of the {picked} you picked are no longer in the Trash. | |
+| Body | 1 asset | **1 asset** is deleted permanently. Nothing brings it back. | Delete **1 asset** permanently? |
+| Body | Several | **{n} assets** are deleted permanently. Nothing brings them back. | Delete **{n} assets** permanently? |
+| Adds | 1 of the picked assets has left the Trash | 1 of the {picked} you picked is no longer in the Trash. | 1 of the {picked} assets is no longer in the Trash. |
+| Adds | Several of the picked assets have left the Trash | {x} of the {picked} you picked are no longer in the Trash. | {x} of the {picked} assets are no longer in the Trash. |
 | Body | None | There is nothing to delete. | |
 | Button | 1 asset | Delete 1 permanently | |
 | Button | Several | Delete all {n} permanently | |
@@ -68,8 +70,8 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Remove from album | |
-| Body | 1 asset | **1 asset** leaves album **"{name}"**. The asset itself stays. | Remove **1 asset** from album **"{name}"** |
-| Body | Several | **{n} assets** leave album **"{name}"**. The assets themselves stay. | Remove **{n} assets** from album **"{name}"** |
+| Body | 1 asset | **1 asset** leaves album **"{name}"**. The asset itself stays. | Remove **1 asset** from album **"{name}"**? |
+| Body | Several | **{n} assets** leave album **"{name}"**. The assets themselves stay. | Remove **{n} assets** from album **"{name}"**? |
 | Body | None | There is nothing to remove. | |
 | Button | 1 asset | Remove 1 | |
 | Button | Several | Remove all {n} | |
@@ -79,8 +81,8 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Remove from location | |
-| Body | 1 asset | **1 asset** leaves Location **"{name}"**. The asset itself stays. | Remove **1 asset** from Location **"{name}"** |
-| Body | Several | **{n} assets** leave Location **"{name}"**. The assets themselves stay. | Remove **{n} assets** from Location **"{name}"** |
+| Body | 1 asset | **1 asset** leaves Location **"{name}"**. The asset itself stays. | Remove **1 asset** from Location **"{name}"**? |
+| Body | Several | **{n} assets** leave Location **"{name}"**. The assets themselves stay. | Remove **{n} assets** from Location **"{name}"**? |
 | Body | None | There is nothing to remove. | |
 | Button | 1 asset | Remove 1 | |
 | Button | Several | Remove all {n} | |
@@ -90,8 +92,8 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Move out of Triage | |
-| Body | 1 asset | **1 asset** leaves Triage. Nothing puts it back. | Move **1 asset** out of Triage into the Library |
-| Body | Several | **{n} assets** leave Triage. Nothing puts them back. | Move **{n} assets** out of Triage into the Library |
+| Body | 1 asset | **1 asset** leaves Triage. Nothing puts it back. | Move **1 asset** out of Triage into the Library? |
+| Body | Several | **{n} assets** leave Triage. Nothing puts them back. | Move **{n} assets** out of Triage into the Library? |
 | Body | None | There is nothing to move out of Triage. | |
 | Button | 1 asset | Move 1 out of Triage | |
 | Button | Several | Move all {n} out of Triage | |
@@ -102,12 +104,12 @@ The two exclusion sentences are in `altitude/views/includes/batch_assets.scala.h
 
 | Part | When | Current | New wording |
 |---|---|---|---|
-| Adds | 1 asset excluded (every op but Restore, and section 2) | The 1 you excluded stays as it is. | |
-| Adds | Several excluded (every op but Restore, and section 2) | The {x} you excluded stay as they are. | |
-| Adds | 1 asset in an External folder (Move and Recycle, and Move to folder in section 2) | The 1 in an External folder stays as it is. | |
-| Adds | Several in External folders (the same) | The {x} in External folders stay as they are. | |
-| Body | Purge or Restore, the only picked asset has left the Trash | The asset you picked is not in the Trash any more. | |
-| Body | Purge or Restore, all the picked assets have left the Trash | None of the assets you picked is in the Trash any more. | |
+| Adds | 1 asset excluded (every op but Restore, and section 2) | The 1 you excluded stays as it is. | Except for one excluded asset. |
+| Adds | Several excluded (every op but Restore, and section 2) | The {x} you excluded stay as they are. | Except for {x} excluded assets. |
+| Adds | 1 asset in an External folder (Move and Recycle, and Move to folder in section 2) | The 1 in an External folder stays as it is. | One asset in an External folder cannot be moved. |
+| Adds | Several in External folders (the same) | The {x} in External folders stay as they are. | {x} assets in External folders cannot be moved. |
+| Body | Purge or Restore, the only picked asset has left the Trash | The asset you picked is not in the Trash any more. | The asset is no longer in the Trash. |
+| Body | Purge or Restore, all the picked assets have left the Trash | None of the assets you picked is in the Trash any more. | The assets are no longer in the Trash. |
 | Button | Every op | Cancel | |
 
 ## 2. Choose a target and confirm
@@ -120,9 +122,9 @@ Source: `altitude/views/htmx/move_to_folder_dialog.scala.html`. The title and th
 
 | Part | When | Current | New wording |
 |---|---|---|---|
-| Body | 1 asset | **1 asset** of these results moves to the folder you choose. | Move **1 asset** to the folder you choose |
-| Body | Several | All **{n} assets** of these results move to the folder you choose. | Move **{n} assets** to the folder you choose |
-| Body | Several, with some in External folders that stay | **{n} assets** of these results move to the folder you choose. | |
+| Body | 1 asset | **1 asset** of these results moves to the folder you choose. | Move **1 asset** to another folder? |
+| Body | Several | All **{n} assets** of these results move to the folder you choose. | Move **{n} assets** to another folder? |
+| Body | Several, with some in External folders that stay | **{n} assets** of these results move to the folder you choose. | Move **{n} assets** to another folder? |
 | Button | Picked assets | Move | |
 | Button | After Select all, 1 asset | Move 1 | |
 | Button | After Select all, several | Move all {n} | |
@@ -137,8 +139,8 @@ Source: `altitude/views/includes/added_assets.scala.html` (body, shared by the t
 |---|---|---|---|
 | Title | Album | Add to album | |
 | Title | Location | Add to location | |
-| Body | 1 asset | 1 asset of these results is added. | Add **1 asset** |
-| Body | Several | All {n} assets of these results are added. | Add **{n} assets** |
+| Body | 1 asset | 1 asset of these results is added. | Add **1 asset** to album? |
+| Body | Several | All {n} assets of these results are added. | Add **{n} assets** to album? |
 | Body | None | There is nothing to add. | |
 | Button | | Add | |
 | Button | Every case but None, which has no buttons | Cancel | |
@@ -150,7 +152,7 @@ Source: `altitude/views/htmx/move_location_dialog.scala.html`; the title in `alt
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Move to category | |
-| Body | | Location **"{name}"** moves into the category chosen below. | |
+| Body | | Location **"{name}"** moves into the category chosen below. | Move Location **"{name}"** into the category chosen below? |
 | Button | | Move | |
 | Button | | Cancel | |
 
@@ -163,7 +165,7 @@ Source: `altitude/views/htmx/trashbin_header.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Purge recycle bin | |
-| Body | | This will PERMANENTLY delete all items in the recycle bin. | |
+| Body | | This will PERMANENTLY delete all items in the recycle bin. | Delete all items in the recycle bin permanently? |
 | Button | | Delete everything permanently | |
 | Button | | Cancel | |
 
@@ -174,7 +176,7 @@ Source: `altitude/views/htmx/delete_folder_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete folder | |
-| Body | | Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash. | |
+| Body | | Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash. | Delete folder **"{name}"** and the folders in it? The assets will go into the Recycle Bin. |
 | Adds | 1 Watch folder | The Watch folder **{name}** sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination. | |
 | Adds | Several Watch folders | The Watch folders **{a}**, **{b}** sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another destination. | |
 | Button | | Delete | |
@@ -187,7 +189,7 @@ Source: `altitude/views/htmx/delete_album_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete album | |
-| Body | | Album **"{name}"** is deleted. Its assets are not affected. | |
+| Body | | Album **"{name}"** is deleted. Its assets are not affected. | Delete album **"{name}"**? Its assets are not affected. |
 | Button | | Delete | |
 | Button | | Cancel | |
 
@@ -199,8 +201,8 @@ Source: `altitude/views/htmx/delete_location_dialog.scala.html`. The two share t
 |---|---|---|---|
 | Title | Location | Delete location | |
 | Title | Category | Delete category | |
-| Body | Location | Location **"{name}"** is deleted. Its assets are not affected. | |
-| Body | Category | Category **"{name}"** is deleted. Its Locations move to the top level, and their assets are not affected. | Locations in this Category will become top-level |
+| Body | Location | Location **"{name}"** is deleted. Its assets are not affected. | Delete Location **"{name}"**? Its assets are not affected. |
+| Body | Category | Category **"{name}"** is deleted. Its Locations move to the top level, and their assets are not affected. | Delete Category **"{name}"**? Locations in this Category will become top-level. |
 | Button | Location | Delete | Delete "**{name}**" (assets stay)|
 | Button | Category | Delete | Delete "**{name}**" (assets stay)|
 | Button | Both | Cancel | |
@@ -212,7 +214,7 @@ Source: `altitude/views/htmx/delete_account_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete {name} | |
-| Body | | {name} (@{username}) is deleted for good. | Delete {name} (@{username}) permanently |
+| Body | | {name} (@{username}) is deleted for good. | Delete {name} (@{username}) permanently? |
 | Adds | No assets | They own no assets. | Huh?|
 | Adds | 1 asset | Their 1 asset moves to you, in every Library. | |
 | Adds | Several | Their {n} assets move to you, in every Library. | |
@@ -226,7 +228,7 @@ Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`.
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Remove {name} | |
-| Body | | {path} is no longer scanned. Its files stay on the server, and what it imported stays in the Library and in the Import history. | |
+| Body | | {path} is no longer scanned. Its files stay on the server, and what it imported stays in the Library and in the Import history. | Stop scanning {path}? Its files stay on the server, and what it imported stays in the Library and in the Import history. |
 | Button | | Remove | |
 | Button | | Cancel | |
 
@@ -262,15 +264,15 @@ Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`; the sna
 | Title | 1 asset | Remove 1 asset | |
 | Title | Several | Remove {n} assets | |
 | Title | Only files that are no asset's, 1 or several | Forget 1 file; Forget {n} files | |
-| Body | 1 asset | Remove **1 asset** from the Library. Its file is gone from {path}. | |
-| Body | Several | Remove **{n} assets** from the Library. Their files are gone from {path}. | |
+| Body | 1 asset | Remove **1 asset** from the Library. Its file is gone from {path}. | Remove **1 asset** from the Library? Its file is gone from {path}. |
+| Body | Several | Remove **{n} assets** from the Library. Their files are gone from {path}. | Remove **{n} assets** from the Library? Their files are gone from {path}. |
 | Adds | 1 asset or more | *(what goes with them, below)* | |
 | Body | 1 asset | It can come back as it was until **{date}**, if its file does. | |
 | Body | Several | They can come back as they were until **{date}**, if their files do. | |
 | Adds | 1 more file | 1 more file is gone, which is no asset's: it is forgotten. | |
 | Adds | Several more files | {x} more files are gone, which are no asset's: they are forgotten. | |
-| Body | Only files that are no asset's, 1 file | Forget **1 file** that is gone and is no asset's. Nothing leaves the Library. | |
-| Body | Only files that are no asset's, several | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | |
+| Body | Only files that are no asset's, 1 file | Forget **1 file** that is gone and is no asset's. Nothing leaves the Library. | Forget **1 file** that is gone and is no asset's? Nothing leaves the Library. |
+| Body | Only files that are no asset's, several | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | Forget **{n} files** that are gone and are no asset's? Nothing leaves the Library. |
 | Button | | *(the title)* | |
 | Button | | Cancel | |
 | Snackbar | 1 asset removed | 1 asset removed from {name} | |
@@ -293,8 +295,8 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the 
 |---|---|---|---|
 | Title | 1 file | Accept 1 changed file | |
 | Title | Several | Accept {n} changed files | |
-| Body | 1 asset | Make **1 asset** anew from its file, which has another picture now. What it shows today is not kept. It stays in its albums, at its Locations and with its Edit. | |
-| Body | Several | Make **{n} assets** anew from their files, which have other pictures now. What they show today is not kept. They stay in their albums, at their Locations and with their Edits. | |
+| Body | 1 asset | Make **1 asset** anew from its file, which has another picture now. What it shows today is not kept. It stays in its albums, at its Locations and with its Edit. | Make **1 asset** anew from its file, which has another picture now? What it shows today is not kept. It stays in its albums, at its Locations and with its Edit. |
+| Body | Several | Make **{n} assets** anew from their files, which have other pictures now. What they show today is not kept. They stay in their albums, at their Locations and with their Edits. | Make **{n} assets** anew from their files, which have other pictures now? What they show today is not kept. They stay in their albums, at their Locations and with their Edits. |
 | Body | 1 asset | Its Faces are found anew. | |
 | Body | Several | Their Faces are found anew. | |
 | Adds | 1 named person, 1 asset | 1 named person is on it now, and what you corrected of the Faces is lost. | |
@@ -316,8 +318,8 @@ From an entry of the External folder history, in History, which an External fold
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Purge now | |
-| Body | 1 asset | Purge **1 asset** now. | |
-| Body | Several | Purge **{n} assets** now. | |
+| Body | 1 asset | Purge **1 asset** now. | Purge **1 asset** now? |
+| Body | Several | Purge **{n} assets** now. | Purge **{n} assets** now? |
 | Adds | 1 asset, its window runs | It can come back until **{date}**, if its file does. | |
 | Adds | Several, their windows run | They can come back until **{date}** at the latest, if their files do. | |
 | Adds | 1 asset, its window ended | Its Recovery window ended on **{date}**, but its file could still bring it back. | |
@@ -342,9 +344,9 @@ From the entry of its deletion in History, opened in the root folder's ⋯ menu,
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Purge now | |
-| Body | No Recoverable asset | Purge **{name}** now, deleted on **{date}**. It has no Recoverable asset. | |
-| Body | 1 asset | Purge **{name}** now, deleted on **{date}**, with its **1 Recoverable asset**. | |
-| Body | Several | Purge **{name}** now, deleted on **{date}**, with its **{n} Recoverable assets**. | |
+| Body | No Recoverable asset | Purge **{name}** now, deleted on **{date}**. It has no Recoverable asset. | Purge **{name}** now, deleted on **{date}**? It has no Recoverable asset. |
+| Body | 1 asset | Purge **{name}** now, deleted on **{date}**, with its **1 Recoverable asset**. | Purge **{name}** now, deleted on **{date}**, with its **1 Recoverable asset**? |
+| Body | Several | Purge **{name}** now, deleted on **{date}**, with its **{n} Recoverable assets**. | Purge **{name}** now, deleted on **{date}**, with its **{n} Recoverable assets**? |
 | Adds | 1 asset or more | *(what goes with them, below)* | |
 | Body | No Recoverable asset | After this it can no longer be restored. | |
 | Body | 1 asset | After this it can no longer be restored, and nothing brings its asset back. | |
@@ -365,9 +367,9 @@ From the entry of its deletion in History, opened in the root folder's ⋯ menu,
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Restore {name} | |
-| Body | No asset | Restore **{name}**, deleted on **{date}**. It has no assets to bring back. | |
-| Body | 1 asset | Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces. | |
-| Body | Several | Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces. | |
+| Body | No asset | Restore **{name}**, deleted on **{date}**. It has no assets to bring back. | Restore **{name}**, deleted on **{date}**? It has no assets to bring back. |
+| Body | 1 asset | Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces. | Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces? |
+| Body | Several | Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces. | Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces? |
 | Adds | Not paused | A scan follows, which catches up with what changed in {path} meanwhile. | |
 | Adds | Paused by an Admin | It comes back paused, as it was: no scan runs until it is resumed. | |
 | Body | | It can be restored until **{date}**. | |
