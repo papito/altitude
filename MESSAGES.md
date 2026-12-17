@@ -5,6 +5,7 @@ Every confirmation message in the app, with room for new wording. Fill in **New 
 - **Bold** in a message is bold in the app.
 - `{…}` is filled in at runtime. Keep the ones a new wording still needs.
 - "Adds" marks a sentence that follows the main one.
+- A dialog's buttons are in one row, Cancel first and its main action last (`altitude/views/includes/dialog_actions.scala.html`), whatever order the rows of a table give them.
 
 ## 1. Batch op confirmation
 
@@ -31,8 +32,8 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Recycle assets | |
-| Body | 1 asset | **1 asset** goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there. | Recyle **1 asset** |
-| Body | Several | **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there. | Reycle **{n} assets** |
+| Body | 1 asset | **1 asset** goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there. | Recycle **1 asset** |
+| Body | Several | **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there. | Recycle **{n} assets** |
 | Body | None | There is nothing to recycle. | |
 | Button | 1 asset | Recycle 1 | |
 | Button | Several | Recycle all {n} | |
@@ -97,7 +98,7 @@ Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`; titles in `altitu
 
 ### Shared by several Batch ops
 
-The two exclusion sentences are in `altitude/views/includes/batch_assets.scala.html`, and the two of External folders in `BatchOp.externalStay` (`altitude/src/altitude/core/util/BatchOp.scala`). Those follow "There is nothing to move." and "There is nothing to recycle." too.
+The two exclusion sentences are in `altitude/views/includes/batch_assets.scala.html`, and the two of External folders in `BatchOp.externalStay` (`altitude/src/altitude/core/util/BatchOp.scala`). The two of External folders follow "There is nothing to move." and "There is nothing to recycle." too; the exclusion sentences do not.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -121,6 +122,7 @@ Source: `altitude/views/htmx/move_to_folder_dialog.scala.html`. The title and th
 |---|---|---|---|
 | Body | 1 asset | **1 asset** of these results moves to the folder you choose. | Move **1 asset** to the folder you choose |
 | Body | Several | All **{n} assets** of these results move to the folder you choose. | Move **{n} assets** to the folder you choose |
+| Body | Several, with some in External folders that stay | **{n} assets** of these results move to the folder you choose. | |
 | Button | Picked assets | Move | |
 | Button | After Select all, 1 asset | Move 1 | |
 | Button | After Select all, several | Move all {n} | |
@@ -139,6 +141,18 @@ Source: `altitude/views/includes/added_assets.scala.html` (body, shared by the t
 | Body | Several | All {n} assets of these results are added. | Add **{n} assets** |
 | Body | None | There is nothing to add. | |
 | Button | | Add | |
+| Button | Every case but None, which has no buttons | Cancel | |
+
+### Move to category
+
+Source: `altitude/views/htmx/move_location_dialog.scala.html`; the title in `altitude/src/altitude/core/Const.scala` (`MOVE_LOCATION_DIALOG_TITLE`).
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Title | | Move to category | |
+| Body | | Location **"{name}"** moves into the category chosen below. | |
+| Button | | Move | |
+| Button | | Cancel | |
 
 ## 3. Other confirmation dialogs
 
@@ -151,6 +165,7 @@ Source: `altitude/views/htmx/trashbin_header.scala.html`.
 | Title | | Purge recycle bin | |
 | Body | | This will PERMANENTLY delete all items in the recycle bin. | |
 | Button | | Delete everything permanently | |
+| Button | | Cancel | |
 
 ### Delete folder
 
@@ -163,6 +178,7 @@ Source: `altitude/views/htmx/delete_folder_dialog.scala.html`.
 | Adds | 1 Watch folder | The Watch folder **{name}** sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination. | |
 | Adds | Several Watch folders | The Watch folders **{a}**, **{b}** sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another destination. | |
 | Button | | Delete | |
+| Button | | Cancel | |
 
 ### Delete album
 
@@ -173,6 +189,7 @@ Source: `altitude/views/htmx/delete_album_dialog.scala.html`.
 | Title | | Delete album | |
 | Body | | Album **"{name}"** is deleted. Its assets are not affected. | |
 | Button | | Delete | |
+| Button | | Cancel | |
 
 ### Delete location and Delete category
 
@@ -184,8 +201,9 @@ Source: `altitude/views/htmx/delete_location_dialog.scala.html`. The two share t
 | Title | Category | Delete category | |
 | Body | Location | Location **"{name}"** is deleted. Its assets are not affected. | |
 | Body | Category | Category **"{name}"** is deleted. Its Locations move to the top level, and their assets are not affected. | Locations in this Category will become top-level |
-| Button | Location | Delete | Delete "**{name}** (assets stay)|
+| Button | Location | Delete | Delete "**{name}**" (assets stay)|
 | Button | Category | Delete | Delete "**{name}**" (assets stay)|
+| Button | Both | Cancel | |
 
 ### Delete account
 
@@ -231,10 +249,13 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`. `{date}`
 | Adds | The same, where nothing goes with them | If you add the directory again instead, they are new assets. | |
 | Button | | Delete | |
 | Button | | Cancel | |
+| Snackbar | No assets | {name} deleted | |
+| Snackbar | 1 asset | {name} deleted, with its 1 asset | |
+| Snackbar | Several | {name} deleted, with its {n} assets | |
 
 ### Remove the assets on a Removal hold
 
-Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`. `{date}` is when the Recovery window of an asset removed now ends, in the viewer's date format.
+Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`; the snackbar and the notices that take its place in `ExternalFolderController` (`htmxRemoveGone`, `HOLD_IS_OVER`, `PART_IS_OVER`, `CHANGED_SINCE`), the refusals in the snackbar in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_FOLDER_PAUSED`, `EXTERNAL_FOLDER_SCANNING`, `EXTERNAL_FOLDER_UNAVAILABLE`). `{date}` is when the Recovery window of an asset removed now ends, in the viewer's date format. A notice that takes its place opens the External folder dialog as it is now, with the notice over it.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -248,13 +269,25 @@ Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`. `{date}
 | Body | Several | They can come back as they were until **{date}**, if their files do. | |
 | Adds | 1 more file | 1 more file is gone, which is no asset's: it is forgotten. | |
 | Adds | Several more files | {x} more files are gone, which are no asset's: they are forgotten. | |
-| Body | Only files that are no asset's | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | |
+| Body | Only files that are no asset's, 1 file | Forget **1 file** that is gone and is no asset's. Nothing leaves the Library. | |
+| Body | Only files that are no asset's, several | Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library. | |
 | Button | | *(the title)* | |
 | Button | | Cancel | |
+| Snackbar | 1 asset removed | 1 asset removed from {name} | |
+| Snackbar | Several | {n} assets removed from {name} | |
+| Snackbar, a warning | Some files stay on hold, and assets were removed | {n} assets removed from {name}: {x} files stay on hold *(and "1 asset", "1 file stays on hold")* | |
+| Snackbar, a warning | Some files stay on hold, and nothing was removed | Nothing removed from {name}: {x} files stay on hold *(and "1 file stays on hold")* | |
+| Snackbar | Only files that are no asset's | The files of {name} that are gone are forgotten | |
+| Refused, in its place, as it opens | The hold ended meanwhile | The hold is over: nothing is left to decide on. | |
+| Refused, in its place, as it opens | No file of this kind is on hold any more, but others are | This part of the hold is over. What is left to decide on is below. | |
+| Refused, in its place | What is on hold changed once the confirmation was open | The files changed since you were shown them, so nothing was done. This is how it is now: look again, then decide. | |
+| Refused, in the snackbar | It was paused meanwhile | The External folder is paused | |
+| Refused, in the snackbar | A scan runs | The External folder is being scanned: try again when the scan is over | |
+| Refused, in the snackbar | Its directory cannot be read now | The External folder is unavailable, so nothing was done: {reason} | |
 
 ### Accept the changed files on a Removal hold
 
-Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The assets and the people are those that are made anew, without the copies.
+Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the snackbar in `ExternalFolderController` (`htmxAcceptChanges`). The assets and the people are those that are made anew, without the copies. Its refusals are those of Remove the assets on a Removal hold, above.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -264,6 +297,8 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 | Body | Several | Make **{n} assets** anew from their files, which have other pictures now. What they show today is not kept. They stay in their albums, at their Locations and with their Edits. | |
 | Body | 1 asset | Its Faces are found anew. | |
 | Body | Several | Their Faces are found anew. | |
+| Adds | 1 named person, 1 asset | 1 named person is on it now, and what you corrected of the Faces is lost. | |
+| Adds | 1 named person, several assets | 1 named person is on them now, and what you corrected of the Faces is lost. | |
 | Adds | Named people, 1 asset | {x} named people are on it now, and what you corrected of the Faces is lost. | |
 | Adds | Named people, several assets | {x} named people are on them now, and what you corrected of the Faces is lost. | |
 | Adds | 1 file is a copy | 1 file is a copy of another asset's now, so its asset stays as it was. | |
@@ -271,10 +306,12 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`. The 
 | Adds | Other files are gone | The files that are gone stay on hold. | |
 | Button | | *(the title)* | |
 | Button | | Cancel | |
+| Snackbar | 1 file | 1 changed file of {name} accepted | |
+| Snackbar | Several | {n} changed files of {name} accepted | |
 
 ### Purge now
 
-From an entry of the External folder history, in History, which an External folder's ⋯ menu, the History button in the band of its dialog or "External folder history" in the root folder's ⋯ menu opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`, `EXTERNAL_FOLDER_PURGED`) and `NOTHING_TO_PURGE` in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end.
+From an entry of the External folder history, in History, which an External folder's ⋯ menu, the History button in the band of its dialog or "External folder history" in the root folder's ⋯ menu opens: every Recoverable asset of the entry, or one file's. Source: `altitude/views/htmx/purge_now_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERABLE_GONE`, `PURGE_NOW_CHANGED`, `EXTERNAL_FOLDER_PURGED`) and `NOTHING_TO_PURGE`, and the snackbar (`htmxPurgeNow`), in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is shown in the viewer's date format; with several assets it is the last of their Recovery windows to end. A refusal "over the history" is said in the entry that it was asked from, over its files, and over the list only where the History no longer shows that entry.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -291,6 +328,8 @@ From an entry of the External folder history, in History, which an External fold
 | Button | 1 asset | Purge 1 asset now | |
 | Button | Several | Purge {n} assets now | |
 | Button | | Cancel | |
+| Snackbar | 1 asset | 1 asset of {name} purged now | |
+| Snackbar | Several | {n} assets of {name} purged now | |
 | Refused, in the snackbar | Nothing of it can come back by the time the confirmation is asked for | These assets came back or were purged meanwhile, so there is nothing to purge | |
 | Refused, over the history | It came back or was purged once the confirmation was open | The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each | |
 | Refused, over the history | Another asset of the entry can come back now, or one of them no more | The assets changed since they were counted, so nothing was purged: look at them again, then purge them now | |
@@ -313,12 +352,15 @@ From the entry of its deletion in History, opened in the root folder's ⋯ menu,
 | Adds | | Once the purge is done, it holds up no Watch folder any more. | |
 | Button | | Purge {name} now | |
 | Button | | Cancel | |
-| Refused, over the history | Restored meanwhile, and maybe deleted anew | The External folder was restored after this deletion, so nothing was purged | |
+| Snackbar | No Recoverable asset | {name} purged now, with 0 assets | |
+| Snackbar | 1 asset | {name} purged now, with 1 asset | |
+| Snackbar | Several | {name} purged now, with {n} assets | |
+| Refused, over the history, or in the snackbar as it opens | Restored meanwhile, and maybe deleted anew | The External folder was restored after this deletion, so nothing was purged | |
 | Refused, over the history, or in the snackbar as it opens | Purged meanwhile, now or by the daily job | The External folder was purged already, so there is nothing left to purge or restore | |
 
 ### Restore External folder
 
-From the entry of its deletion in History, opened in the root folder's ⋯ menu, or in another External folder's under "All", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window.
+From the entry of its deletion in History, opened in the root folder's ⋯ menu, or in another External folder's under "All", while it can be restored. Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; the refusals in `altitude/src/altitude/core/Const.scala` (`RECOVERY_WINDOW_ENDED`, `EXTERNAL_FOLDER_PURGED`, `EXTERNAL_FOLDER_NOT_DELETED`) and `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala` (`FREE_THE_PATH_FIRST`, `FREE_THE_NAME_FIRST`, `RESTORE_IMPORTED_MEANWHILE`). `{date}` is in the viewer's date format: when it was deleted, then the end of its Recovery window. Under Restore each refusal ends with a period; in the snackbar it has none.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -351,17 +393,25 @@ Once it is restored, History comes back, read anew, and opens with what came of 
 | Adds | 1 stays a Recoverable asset | 1 more stays a Recoverable asset, as another asset has its content now. It comes back once no other asset has its content, within its Recovery window: | |
 | Adds | Several stay | {x} more stay Recoverable assets, as other assets have their contents now. Each comes back once no other asset has its content, within its Recovery window: | |
 | Adds | More than are listed | and {x} more, in the entry of the Restore | |
-| Snackbar | | {name} restored, with {n} assets | |
-| Snackbar | Some stay Recoverable assets | {name} restored, with {n} assets: {x} more stay Recoverable assets | |
+| Snackbar | No asset came back | {name} restored, with no assets | |
+| Snackbar | 1 came back | {name} restored, with 1 asset | |
+| Snackbar | Several came back | {name} restored, with {n} assets | |
+| Snackbar | 1 stays a Recoverable asset (`{assets}` as in the three rows above: no assets, 1 asset, {n} assets) | {name} restored, with {assets}: 1 more stays a Recoverable asset | |
+| Snackbar | Several stay Recoverable assets | {name} restored, with {assets}: {x} more stay Recoverable assets | |
 
 ### What goes with the assets of an External folder
 
-Shared by Delete External folder, Remove the assets on a Removal hold, Purge now and Purge now of a deleted External folder. Source: `altitude/views/includes/asset_work.scala.html`.
+Shared by Delete External folder, Remove the assets on a Removal hold, Purge now and Purge now of a deleted External folder. Source: `altitude/views/includes/asset_work.scala.html`. Only the kinds that there are are named, in this order, the last after "and" and the others after commas: "It is edited: all of that goes with it.", "It is in an album and it is edited: all of that goes with it."
 
 | Part | When | Current | New wording |
 |---|---|---|---|
-| Adds | 1 asset | It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it. | |
-| Adds | Several | Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them. | |
+| Adds | 1 asset, every kind | It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it. | |
+| Adds | Several, every kind | Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them. | |
+| Kind | Several, 1 of them in albums | 1 is in an album | |
+| Kind | Several, 1 of them at Locations | 1 is at a Location | |
+| Kind | Several, 1 of them edited | 1 is edited | |
+| Kind | 1 named person, 1 asset | 1 named person is on it | |
+| Kind | 1 named person, several assets | 1 named person is on them | |
 | Adds | 1 asset, nothing of the kind | It is in no album and at no Location, it is not edited, and no named person is on it. | |
 | Adds | Several, nothing of the kind | None of them is in an album, at a Location or edited, and no named person is on them. | |
 
@@ -375,6 +425,7 @@ Source: `altitude/views/htmx/merge_people_modal.scala.html`. The dialog has no s
 | Body | | *(none)* | |
 | Label | Under each person | {name} ({n} instances) | |
 | Button | | Merge | |
+| Button | | Cancel | |
 
 ### Changes not saved (the Edit panel)
 
@@ -427,16 +478,28 @@ Source: `altitude/views/includes/watch_folder_deletion_notice.scala.html`; the b
 
 These are no confirmations. They are said once the op is done, or in place of it where External assets are all that is selected. A new wording of the sentences in section 1 goes for these too.
 
-Source: `altitude/static/js/assets/asset-actions.js` (`leftExternal`, `reportOnlyExternal`).
+Source: `altitude/static/js/assets/asset-actions.js` (`reportMoved`, `reportRecycled`, `leftExternal`, `reportOnlyExternal`); the refusals in `altitude/src/altitude/core/Const.scala` (`NOTHING_TO_MOVE_BUT_EXTERNAL`, `EXTERNAL_FOLDER_READ_ONLY`).
+
+A message is its parts joined by "; ": what was done, then what was left, each that applies. Where something was left it is a warning, and where nothing was done the first part is left out. `{x}` can be a capped total after Select all, such as 10000+.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
-| Message | Moved, 1 left | {n} assets moved to folder "{name}"; the 1 in an External folder stays as it is | |
-| Message | Moved, several left | {n} assets moved to folder "{name}"; the {x} in External folders stay as they are | |
-| Message | Recycled, 1 left | {n} assets moved to the trash bin; the 1 in an External folder stays as it is | |
-| Message | Recycled, several left | {n} assets moved to the trash bin; the {x} in External folders stay as they are | |
+| Message | Moved, 1 asset | Asset moved to folder "{name}" | |
+| Message | Moved, several | {n} assets moved to folder "{name}" | |
+| Message | Moved to the root folder, 1 asset | Asset moved to the root folder | |
+| Message | Moved to the root folder, several | {n} assets moved to the root folder | |
+| Message | Recycled, 1 asset | Asset moved to the trash bin | |
+| Message | Recycled, several | {n} assets moved to the trash bin | |
+| Message, a warning | Nothing recycled, and nothing left | No assets moved to the trash bin | |
+| Left | Moved, some stay in the trash as their contents are live again | {d} not moved: an asset with the same content exists | |
+| Left | 1 left in an External folder | the 1 in an External folder stays as it is | |
+| Left | Several left | the {x} in External folders stay as they are | |
+| Message | Move, 1 External asset alone | There is nothing to move. The 1 in an External folder stays as it is. | |
 | Message | Move, External assets alone | There is nothing to move. The {x} in External folders stay as they are. | |
+| Message | Recycle, 1 External asset alone | There is nothing to recycle. The 1 in an External folder stays as it is. | |
 | Message | Recycle, External assets alone | There is nothing to recycle. The {x} in External folders stay as they are. | |
+| Refused, a warning | Move to folder with a new folder typed, every asset External: nothing moves and no folder is added | There is nothing to move: an asset of an External folder stays where its file is | |
+| Refused | A move, a rename, a delete or an added folder in or into an External folder's folders, which the explorer does not offer: a race, or the API | An External folder shows a directory on the server as it is, so it cannot be changed here | |
 
 ## 6. The original of an External asset is away
 
@@ -455,20 +518,79 @@ What the page says of the Recovery window where nothing is confirmed. `{date}` i
 
 ### The External folder dialog
 
-Source: `altitude/views/htmx/external_folder_dialog.scala.html`. `{date}` is when the Recovery window of an asset removed now ends, and `{days}` how long the window is.
+Source: `altitude/views/htmx/external_folder_dialog.scala.html` (`holdOf`, `why`, `outcomeOf`); the reasons a file stays on hold in `altitude/src/altitude/core/Const.scala` (`Const.ExternalFolder.KEPT_UNTOLD`, `KEPT_UNREAD`, `KEPT_FOUND`, `KEPT_CLOSED`); the snackbars in `altitude/src/altitude/core/routes/web/partial/ExternalFolderController.scala`. `{date}` is when the Recovery window of an asset removed now ends, and `{days}` how long the window is.
+
+On a Removal hold its notice says what is on hold, each sentence that applies, then why the scans ask, one paragraph for each reason, then what to do instead. `{so}` is "remove", "replace" or "remove or replace", as files are gone, have another picture, or both. `{counted}` is ", counted with {n} files that they removed within the last day" ("assets" for the originals), or nothing where they removed none.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
+| Notice, on a Removal hold | 1 asset's file is gone | **The file of 1 asset is gone** from the directory. | |
+| Notice, on a Removal hold | Several | **The files of {n} assets are gone** from the directory. | |
+| Adds | 1 file that is no asset's is gone, alone | 1 file that is no asset's is gone. | |
+| Adds | Several, alone | {n} files that are no asset's are gone. | |
+| Adds | 1, beside assets' files | 1 more file that is no asset's is gone too. | |
+| Adds | Several, beside assets' files | {n} more files that are no asset's are gone too. | |
+| Adds | 1 file has another picture | **1 file has another picture** than its asset was made from. | |
+| Adds | Several | **{n} files have another picture** than their assets were made from. | |
+| Adds | Always | Nothing is removed or replaced until you decide. | |
+| Why | Many at once | That is many at once: the scans ask before they {so} {limit} files or more{counted}. | |
+| Why | Most of the files | That is more than half of the files there were, and the scans ask before they {so} so much{counted}. | |
+| Why | Most of the originals | Of the files that assets were made from, that is more than half, and the scans ask before they {so} so much{counted}. | |
+| Why | The path was edited and is not proven | The path was edited, and the directory it leads to does not have all that was there before: it may be the wrong one. | |
+| Why | A drive was mounted there | What was in {directory} was on another drive, which was mounted there and may be away. | |
+| Why | Another drive is mounted there | Another drive is mounted at {directory} now. What was there before may still be there, hidden below it. | |
+| Why | In doubt, 1 file | It cannot be told whether it was deleted: a file that is there may be the same one, or it may be in a directory that cannot be read. | |
+| Why | In doubt, several | It cannot be told whether they were deleted: a file that is there may be one of them, or they may be in a directory that cannot be read. | |
+| Why | 1 more file not decided yet | 1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at once that they ask before they {so} any. | |
+| Why | Several more | {n} more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so much at once that they ask before they {so} any. | |
+| Why | No longer above the limits, 1 file | The scans would not ask about this one file any more, but what is on hold waits for you. | |
+| Why | No longer above the limits, several | The scans would not ask about so few files any more, but what is on hold waits for you. | |
+| Why | No reason known, 1 file | It waits for your decision. | |
+| Why | No reason known, several | They wait for your decision. | |
+| Adds | 1 file is gone | If the file is only away, put it back: mount the drive again, or edit the path to where it is now. | |
+| Adds | Several are gone | If the files are only away, put them back: mount the drive again, or edit the path to where they are now. | |
+| Adds | Only changed files, 1 | To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory. | |
+| Adds | Only changed files, several | To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory. | |
+| Adds | Always | The hold then ends by itself with the next scan. | |
 | Adds, on a Removal hold | 1 asset's file is gone | An asset that you remove can come back until **{date}**, if its file does. | |
 | Adds, on a Removal hold | Several | Assets that you remove can come back until **{date}**, if their files do. | |
+| Label, over the files | Gone | Gone | |
+| Label, over the files | With another picture | Another picture | |
+| Body, on a Removal hold | Paused | You can decide once it is resumed. | |
+| Body, on a Removal hold | Unavailable | You can decide once its directory can be read again. | |
+| Button, on a Removal hold | 1 asset's file gone | Remove 1 asset… | |
+| Button, on a Removal hold | Several | Remove {n} assets… | |
+| Button, on a Removal hold | Only files that are no asset's, 1 | Forget 1 file… | |
+| Button, on a Removal hold | Only files that are no asset's, several | Forget {n} files… | |
+| Button, on a Removal hold | 1 file with another picture | Accept 1 changed file… | |
+| Button, on a Removal hold | Several | Accept {n} changed files… | |
+| Answer, after a removal that left files on hold | Nothing was removed | **Nothing was removed.** | |
+| Answer, after a removal that left files on hold | 1 asset was removed | **1 asset was removed.** | |
+| Answer, after a removal that left files on hold | Several were | **{n} assets were removed.** | |
 | Adds, after a removal that left files on hold | 1 asset was removed | It can come back until **{date}**, if its file does. | |
 | Adds, after a removal that left files on hold | Several were | They can come back until **{date}**, if their files do. | |
+| Adds, after a removal that left files on hold | 1 file stays | 1 file stays on hold, as it cannot be told that it is gone: | |
+| Adds, after a removal that left files on hold | Several stay | {x} files stay on hold, as it cannot be told that they are gone: | |
+| Why, under each file that stays | It, or a directory above it, cannot be read | It cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now | |
+| Why, under each file that stays | A file that may be it is not read yet | A file that may be it was not read yet: {path} | |
+| Why, under each file that stays | Its content is elsewhere in the directory | Its content is in the directory, and its asset cannot go there: {path} | |
+| Why, under each file that stays | It may have moved into a directory that cannot be read | It may have been moved into a directory that cannot be read: {path} | |
+| More | More files stay than are listed | and {x} more | |
 | Files, off a hold | 1 gone | gone: the next scans decide what becomes of it. An asset they remove can come back for {days} days. | |
 | Files, off a hold | Several gone | gone: the next scans decide what becomes of them. Assets they remove can come back for {days} days. | |
+| Snackbar | Added in the Add External folder form | External folder {name} added: its files show as they are read | |
+| Snackbar | Saved in the Edit External folder form | External folder {name} saved | |
+| Snackbar | Scan now, in its band or its ⋯ menu | Scanning {name} | |
+| Snackbar | Pause | {name} paused | |
+| Snackbar | Resume | {name} resumed | |
+| Snackbar | Read again, 1 file | 1 file of {name} is read again | |
+| Snackbar | Read again, several | {n} files of {name} are read again | |
+| Adds, to Read again | Paused | once it is resumed | |
+| Refused, in the snackbar | Scan now of one paused meanwhile | The External folder is paused | |
 
 ### The External folder history
 
-History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side, or by "External folder history" in the root folder's ⋯ menu, on the whole Library's, with no toggle. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`; a failed read in `altitude/static/js/common/request-failure.js`, as any failed request of the page, after which a read of the filters puts them back as the list has them.
+History, opened in an External folder's ⋯ menu or by the History button in the band of its dialog, on that External folder's side, or by "External folder history" in the root folder's ⋯ menu, on the whole Library's, with no toggle. Its top filters the list as each control changes: the toggle, the Changes chips, all on as it opens, of which the last one on cannot be turned off, and the Dates, empty as it opens. Source: `altitude/views/htmx/external_history_dialog.scala.html`, its title in `altitude/src/altitude/core/Const.scala` (`EXTERNAL_HISTORY_DIALOG_TITLE`) and the chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`); the Dates field in `altitude/views/includes/date_range_field.scala.html`; the list in `altitude/views/htmx/external_history.scala.html`, an entry's files in `altitude/views/htmx/external_history_files.scala.html` and its Restore and Purge now in `altitude/views/includes/external_history_confirm.scala.html`; what a screen reader is told in `altitude/static/js/alpine/components/external-history.js`; a failed read in `altitude/static/js/common/request-failure.js`, as any failed request of the page, after which a read of the filters puts them back as the list has them.
 
 | Part | When | Current | New wording |
 |---|---|---|---|
@@ -488,13 +610,40 @@ History, opened in an External folder's ⋯ menu or by the History button in the
 | Placeholder | No range of days | any time | |
 | Body | No entry matches the filters | No entries match. | |
 | Button | More entries follow | Show more | |
+| Entry of a deletion | It can be restored | It can be restored until **{date}**. | |
+| Entry of a deletion | Its window ended, its purge not done yet | Its Recovery window ended on {date}, so it can no longer be restored. | |
+| Button | Entry of a deletion that can be restored | Restore… | |
+| Button | The same, and on what can still come back of an entry, or of one file | Purge now… | |
+| Said to a screen reader | After Restore or Purge now of a deletion, before the "…" | {name} | |
+| Said to a screen reader | After Purge now of an entry's every Recoverable asset | all of its assets that can still come back | |
+| Said to a screen reader | After Purge now of one file's | the asset of {path} | |
+| Label | Before Purge now of an entry's every Recoverable asset | All of its assets that can still come back: | |
+| Body | An entry with no files | No files | |
+| File | A Recoverable asset within its window | Can come back until {date} | |
+| File | A Recoverable asset past its window, which something holds | Can still come back | |
+| Adds, under that file | Its window ended (`{why}` in the rows below) | Its Recovery window ended on {date}, {why}. | |
+| Why | Its External folder is paused | but its External folder is paused: a scan after it is resumed decides | |
+| Why | Its directory cannot be read | but its directory cannot be read: its drive may be away | |
+| Why | On a Removal hold | but its External folder is on a Removal hold, until you decide on it | |
+| Why | The edited path is not proven | but the edited path is not proven yet | |
+| Why | No scan looked since | but no scan has looked since: the next one decides | |
+| Why | The drive is away | but the drive that had its file is away | |
+| Why | A directory that may have it cannot be read | but a directory that may have its file cannot be read | |
+| Why | A file that may be it is to be read again | but a file there that may be it is to be read again | |
+| Why | A new file that may be it is not read yet | but a new file there that may be it is not read yet | |
+| Why | Nothing holds it | and nothing holds it any more: the next daily purge takes it | |
+| Button | More files of an entry follow | Show more | |
 | Said to a screen reader | A filter changed, no entry matches | No entries match | |
 | Said to a screen reader | A filter changed, 1 entry shown | 1 entry | |
 | Said to a screen reader | A filter changed, several shown | {n} entries | |
 | Said to a screen reader | Show more added 1, and more follow | 1 more entry shown | |
 | Said to a screen reader | Show more added several, and more follow | {n} more entries shown | |
+| Said to a screen reader | Show more of an entry's files added 1 | 1 more file shown | |
+| Said to a screen reader | Show more of an entry's files added several | {n} more files shown | |
 | Snackbar | A read of the list or of an entry's files failed | Error for request to {path}. HTTP {status} | |
 | Snackbar | A read got no answer (the server stopped, the connection was lost) | Error for request to {path}. No answer from the server | |
+| Who | An Admin, by the account's name as it was then | by {name} | |
+| Who | A scan | by a scan | |
 | Who | The end of a Recovery window | by the daily purge | |
 
 ### A Watch folder's card
@@ -506,10 +655,13 @@ Under its counts, while it keeps imported files that it is to delete because a d
 | Line, an Admin's | It can be restored | The deleted External folder "{name}" holds up their deletion until {date}, unless you purge it now in the External folder history. | |
 | Line, an Admin's | It can be restored, of another Library | The deleted External folder "{name}" of the Library "{library}" holds up their deletion until {date}, unless you purge it now in that Library's External folder history. | |
 | Line, an Admin's | It was purged now, or its window has ended | The deleted External folder "{name}" holds up their deletion until its purge is done. | |
+| Line, an Admin's | The same, of another Library | The deleted External folder "{name}" of the Library "{library}" holds up their deletion until its purge is done. | |
 | Line, anybody else's | 1 can be restored | A deleted External folder holds up their deletion until {date}, unless an Admin purges it now. | |
 | Line, anybody else's | Several, one of them can be restored (`{date}` is the last) | Deleted External folders hold up their deletion until {date}, unless an Admin purges them now. | |
 | Line, anybody else's | 1, purged now or its window ended | A deleted External folder holds up their deletion until its purge is done. | |
 | Line, anybody else's | Several, all of them so | Deleted External folders hold up their deletion until their purges are done. | |
+| Counts, after "{n} imported" | It deletes imported files | deletes imported files | |
+| Counts, after "{n} imported" | It keeps them while deleted External folders hold up their deletion | keeps imported files while an External folder may have them | |
 
 ### A Watch folder's path at a deleted External folder's directory
 
@@ -522,3 +674,41 @@ The error under the path in the Watch folder dialog, which only an Admin sees. S
 | Error | It is inside the path | The deleted External folder "{name}" ({path}) is inside this path | |
 | Adds | It can be restored | . It can be restored until {date}: purge it now in the External folder history to use this path sooner | |
 | Adds | It was purged now, or its window has ended | . It is being purged: try again in a while | |
+
+## 8. Names and paths refused, and what an added folder says
+
+Errors under a field of a dialog, and the answer of a folder added. Source: `altitude/src/altitude/core/Const.scala` (`Msg.Err`); the adoption in `altitude/static/js/listeners/folders.js` (`adoptionMessage`).
+
+### A folder's name
+
+Under the name in Add folder, Rename folder, the new folder of Move to folder, and the Add and Edit External folder forms.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Error | An External folder has the name at that level, which the tree a move's folder is chosen from does not list | An External folder already has this name at this level | |
+| Error | Add folder: two of the names typed are the same | This name is already in the list | |
+| Snackbar | The folder added, or a move's new folder, took a Triaged folder of that name into Browse | Triaged folder "{name}" already existed and is now in Browse | |
+| Snackbar | The same, several | Triaged folders "{a}", "{b}" and "{c}" already existed and are now in Browse | |
+
+### A path on the server
+
+Under the path in the Watch folder dialog and the Add and Edit External folder forms. ` of the Library "{library}"` follows the name or the path where the other is another Library's (`SERVER_PATH_OTHER_LIBRARY`). A deleted External folder's are in section 7.
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Error | The path is an External folder's directory | This path is the External folder "{name}" | |
+| Error | The path is inside one | This path is inside the External folder "{name}" ({path}) | |
+| Error | One is inside the path | The External folder "{name}" ({path}) is inside this path | |
+| Error | The path is a Watch folder's | This path is the Watch folder "{name}" | |
+| Error | The path is inside one | This path is inside the Watch folder "{name}" ({path}) | |
+| Error | One is inside the path | The Watch folder "{name}" ({path}) is inside this path | |
+| Error | The path overlaps the app's own directories | This path overlaps a directory where the app keeps its own files | |
+
+## 9. A request that fails
+
+Any dialog's request, as any of the page's, where the server answers no words of its own: a refusal with words (a 409) is said in them, as a warning. Source: `altitude/static/js/common/request-failure.js` (`reportFailure`).
+
+| Part | When | Current | New wording |
+|---|---|---|---|
+| Snackbar | The server answered an error | Error for request to {path}. HTTP {status} | |
+| Snackbar | No answer came: the server stopped, or the connection was lost | Error for request to {path}. No answer from the server | |

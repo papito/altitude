@@ -137,6 +137,7 @@ make test-unit            # one bundle; also test-sqlite, test-controllers and t
 make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers
 make test-with-slow       # NEVER run it unless the user asks for it
 make clear-db             # drops the dev database and its stored files
+make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
 ```
 
 - **Run no Scala tests if only the frontend changed** (Twirl templates, CSS, JS, HTML): verify it in the browser. After

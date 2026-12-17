@@ -5,10 +5,25 @@
 The run of `plans/done/external-history-dialog.md` ended with every task done, and left these, each a small change of
 its own or a check:
 
-- The delete dialog of the Library's last External folder says "which you can add at any path", but a path that is, holds
-  or is inside the deleted External folder's is refused while it can be restored. Say "at another path", as
-  `docs/guide.draft.md` does, and in `MESSAGES.md`'s **Delete External folder** table and `docs/external-recovery.md`
-  (**A Restore**).
+- **"External folder history" in the root folder's ⋯ menu**, an Admin's, so the history is reached where the Library has
+  no live External folder: a deleted one is then restored or purged now from there, not from the History of another that
+  the Admin has to add first. It opens the History dialog in "All", with no External folder of its own, so with no
+  toggle, and gives the focus back to the root folder's ⋯ trigger.
+  - The dialog's state names the External folder that opened it (`HistoryFolder` in `HistoryState`), and every route of
+    the history parses it (`historyStateOf`): it becomes optional, "All" alone where there is none.
+    `showHistoryDialog`'s `externalFolderId` becomes optional too, and its row of `RouteTableTests` probes both.
+  - `_folderActions` in `js/common/folder-tree.js` gives the root folder the item for an Admin, beside "Add folder",
+    which needs Organize. Whether it shows while the Library has no External folder history at all is to decide: an
+    empty dialog says "No entries match".
+  - The gap that the plan accepted closes. The delete dialog of the Library's last External folder says where its
+    History is now instead (its "which you can add at any path" was not right either: a path that is, holds or is inside
+    the deleted External folder's is refused while it can be restored), or says nothing more. `docs/external-recovery.md`
+    (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, `docs/guide.draft.md`, the Current
+    column of `MESSAGES.md`'s **Delete External folder** table, and the glossary's **External folder history**
+    (`CONTEXT.md`), which says it is opened from an External folder, follow.
+  - Tests: the History dialog opened from the root lists every External folder's entries with no toggle, a test of
+    `ExternalFolderControllerTests`; the root's ⋯ lists the item for an Admin and not for anyone else, in
+    `scripts/test-js/folder-menu.test.mjs`; the last-folder case of `ExternalFolderDialogTests` changes with the dialog.
 - A read of the History dialog that fails as its filters change is said to the console alone: the list stays as it was
   while the controls show the new filter. Tell it as other failed reads are told (`reportFailure`), and put the controls
   back as the list has them, or say why not.
@@ -26,6 +41,9 @@ its own or a check:
 
 ## What to look at
 
+`altitude/static/js/common/folder-tree.js` (`_buildMenuCtrl`, `_folderActions`), `HistoryState`, `HistoryFolder`,
+`historyStateOf` and `showHistoryDialog` in `ExternalFolderController`, `altitude/views/htmx/external_history_dialog.scala.html`
+and `includes/external_history_state.scala.html`,
 `altitude/views/htmx/delete_external_folder_dialog.scala.html`, `altitude/static/js/alpine/components/external-history.js`
 (`applyFilters`, `reportReadFailure`), `ExternalFolderController.htmxPurgeNow` and its refusals,
 `altitude/static/css/htmx/external_history.css`, the snackbar's placement (`docs/ui/dialogs.md`), and **The External

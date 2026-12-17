@@ -33,7 +33,6 @@ fixtures are `TestContext`'s (`testContext` in a test), and the shared utilities
   that it does not set itself (**Creating assets**).
 - **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
 - **Put a read that only tests need into `TestContext`**, never into a service.
-- **Call nothing outside the machine.** A local stub stands in for an HTTP service (**An outside service**).
 - **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
 - **In a JS test, put a stand-in in place of a browser storage before a module reads it** (**JS tests**).
 
@@ -79,20 +78,6 @@ and never by `new Altitude`, which opens the real models.
   `Files.isWritable` after the change, since `withPermissions` cancels a test whose paths can still be read.
 - Make a symbolic link with `IntegrationTestUtil.symbolicLink`. It cancels the test where the system makes none, as
   Windows does without the privilege.
-
-### Scene models in tests
-
-The test instances have the Scene models and the Describe model switched off, so an import stores no Scene embedding,
-frames pair by their hash alone, and a description has no embedding.
-
-- A suite whose subject is the embeddings turns a model on for all its tests (`override def usesSceneModels = true`,
-  `usesDescribeModel`). In any other suite, one test turns it on for itself (`withSceneModels { ... }`,
-  `withDescribeModel { ... }`).
-- The controller tests' server has the real models, as in production, with no switch. A test of the Describe search
-  needs no import for its fixtures: `lookingLike(description, cosine, seed)` (`ControllerTestCore`) inserts an asset at
-  a chosen cosine to the server's embedding of the description.
-- A unit suite that runs a model takes its files from `TestModelFiles.models`.
-- `withSceneEmbedderClosed { ... }` refuses every image, as during a stop.
 
 ## Assertions
 
@@ -307,7 +292,8 @@ val near = testContext.insertAsset(
 ### Real images and synthesized ones
 
 The files under `altitude/test/resources/import/` are imported as they are: `images/` (`images/exif/` holds the GPS and
-orientation cases), `people/` (real faces) and `audio/`.
+orientation cases), `people/` (real faces) and `audio/`. They are for tests: a browser check fills its Library with
+the sample images of `make sample-images` (**Checking in the browser**, `altitude/views/AGENTS.md`).
 
 ```scala
 val importAsset = IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg")

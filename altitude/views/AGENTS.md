@@ -9,8 +9,13 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 
 ### Checking in the browser
 
-- If localhost:8080 is unreachable or the repo is not initialized (setup form shown, or no assets), prompt the
-  developer to run `make db` and `make watch`.
+- If localhost:8080 is unreachable or the repo is not initialized (setup form shown), prompt the developer to run
+  `make db` and `make watch`. A Library with no assets is filled with the sample images (next point).
+- A Library that a check needs filled, on a scratch instance or the dev server, gets the sample images: import the
+  folder that `make sample-images` prints, 50 photos of vintage cars from the public `altitude-doc-images` repository,
+  downloaded once into the per-user cache. The files under `altitude/test/resources/import/` are the Scala tests'
+  fixtures: import them only for what the photos lack, faces and People (`people/`), GPS and orientation
+  (`images/exif/`).
 - A browser check needs the login out of the way: every page redirects to `/login` unless `dev.user` and `dev.password`
   are set in `application-dev.conf` (project root, gitignored). A form login is lost on each dev server restart (every
   CSS or Scala change under `make watch`).
