@@ -239,14 +239,14 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`. `{date}`
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Delete {name} | |
-| Body | No assets | It has no assets, so nothing leaves the Library. Until **{date}** you can restore it from the External folder history. | |
-| Body | 1 asset | Its **1 asset** leaves the Library now. | |
-| Body | Several | Its **{n} assets** leave the Library now. | |
+| Body | No assets | It has no assets, so nothing leaves the Library. Until **{date}** you can restore it from the External folder history. | Delete **{name}**? Asset metadata can be restored from history until **{date}**. |
+| Body | 1 asset | Its **1 asset** leaves the Library now. | Delete **{name}** from the Library? The actual files are unaffected. |
+| Body | Several | Its **{n} assets** leave the Library now. | Delete **{name}** from the Library? The actual files are unaffected. |
 | Adds | 1 asset or more | *(what goes with them, below)* | |
-| Body | 1 asset | Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged. | |
-| Body | Several | Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged. | |
-| Body | | Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner. | |
-| Body | | The files in {path} are not touched. | |
+| Body | 1 asset | Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged. | Assets can be restored from history until **{date}**. Asset metadata is purged after that. |
+| Body | Several | Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged. | Assets can be restored from history until **{date}**. Asset metadata is purged after that.|
+| Body | | Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner. | Until then, no Watch folder can delete imported files while its drive is away. Purge it now in the External Folder History to end that sooner.|
+| Body | | The files in {path} are not touched. | The files in {path} won't be affected.|
 | Adds | 1 asset or more | If you add the directory again instead, they are new assets, without any of that. | |
 | Adds | The same, where nothing goes with them | If you add the directory again instead, they are new assets. | |
 | Button | | Delete | |
@@ -436,8 +436,8 @@ Source: `altitude/views/includes/edit_panel.scala.html`; the body is in `altitud
 | Part | When | Current | New wording |
 |---|---|---|---|
 | Title | | Changes not saved | |
-| Body | Changes held, not yet saved | The changes to this photo are not saved yet. | |
-| Body | A save still on its way after a second | The last change to this photo is not saved yet. | |
+| Body | Changes held, not yet saved | The changes to this photo are not saved yet. | Save the changes to this photo? |
+| Body | A save still on its way after a second | The last change to this photo is not saved yet. | Save the last change to this photo? |
 | Button | | Keep editing | |
 | Button | | Discard | |
 | Button | | Save | |
