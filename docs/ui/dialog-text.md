@@ -1233,11 +1233,7 @@ An Admin opens it from an External folder's ⋯ menu.
 
 #### Several assets
 
-> Delete **{name}**? This will remove **{n} assets** from the Library.
->
-> Of these assets, {a} belong to albums, {b} have Locations and {c} have Edits. A total of {x} named people are tagged.
->
-> You can restore this folder and its assets from the External folder history until **{date}**. After that, the assets will be permanently deleted.
+> Delete **{name}**? You can restore this folder and its assets from the External folder history until **{date}**. After that, the assets will be permanently deleted.
 >
 > If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select **Purge now** in the External folder history.
 >
@@ -1245,11 +1241,7 @@ An Admin opens it from an External folder's ⋯ menu.
 
 #### 1 asset
 
-> Delete **{name}**? This will remove **1 asset** from the Library.
->
-> It belongs to an album and has a Location and an Edit. {x} named people are tagged in it.
->
-> You can restore this folder and its asset from the External folder history until **{date}**. After that, the asset will be permanently deleted.
+> Delete **{name}**? You can restore this folder and its asset from the External folder history until **{date}**. After that, the asset will be permanently deleted.
 >
 > If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select **Purge now** in the External folder history.
 >
@@ -1257,13 +1249,11 @@ An Admin opens it from an External folder's ⋯ menu.
 
 #### No assets
 
-> Delete **{name}**? It has no assets. You can restore it from the External folder history until **{date}**.
+> Delete **{name}**? You can restore it from the External folder history until **{date}**.
 >
 > If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select **Purge now** in the External folder history.
 >
 > **The original files at {path} will remain untouched.**
-
-The sentence about albums, Locations, Edits and people names only the kinds that apply, the last after "and": "Of these assets, 2 belong to albums and 1 has an Edit.", "It has an Edit."; "1 named person is tagged in it/them". With none of them: "These assets have no album memberships, Locations, Edits or tags for named people." (1 asset: "This asset has no album memberships, Locations, Edits or tags for named people.")
 
 **Snackbar:** "{name} deleted" · "{name} deleted, with its 1 asset" · "{name} deleted, with its {n} assets"
 

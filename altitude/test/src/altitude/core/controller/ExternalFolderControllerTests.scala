@@ -1185,18 +1185,15 @@ import altitude.core.util.Util
         confirmation.text() should include("""data-app-modal-title="Delete Archive"""")
         confirmation.text() should include("""data-app-dialog-return-focus="#addExternalFolderBtn"""")
         (confirmation.text() should not).include("autofocus")
-        textOf(confirmation) should include("Delete Archive? This will remove 3 assets from the Library.")
         textOf(confirmation) should include(
-          "Of these assets, 1 belongs to an album and 1 has an Edit. 1 named person is tagged in them.")
-        textOf(confirmation) should include(
-          s"You can restore this folder and its assets from the External folder history until ${inAWindow()}. After that, the " +
+          s"Delete Archive? You can restore this folder and its assets from the External folder history until ${inAWindow()}. After that, the " +
             "assets will be permanently deleted.")
         textOf(confirmation) should include(
           "If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains " +
             "recoverable. To end this restriction sooner, select Purge now in the External folder history.")
         textOf(confirmation) should include(s"The original files at ${archive.path} will remain untouched.")
         textOf(dialog(empty)) should include(
-          s"Delete Empty? It has no assets. You can restore it from the External folder history until ${inAWindow()}.")
+          s"Delete Empty? You can restore it from the External folder history until ${inAWindow()}.")
 
         tree should include(archive.persistedId)
         val deleted = delete(archive)

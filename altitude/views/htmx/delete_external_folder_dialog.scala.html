@@ -7,9 +7,9 @@
 @import altitude.core.models.RecoveryWindow
 @import altitude.core.util.Util
 
-@* An Admin's Delete of an External folder: its assets leave the Library at once, with what people have made of them (`work`), and
-   the files of its directory stay. Until its Recovery window ends (`window`, counted from now) a Restore in the External folder
-   history brings it back with them, and after that they are purged. Meanwhile, while its directory cannot be read, it holds up
+@* An Admin's Delete of an External folder: its assets (`work`) leave the Library at once, and the files of
+   its directory stay. Until its Recovery window ends (`window`, counted from now) a Restore in the External folder history
+   brings it back with them, and after that they are purged. Meanwhile, while its directory cannot be read, it holds up
    every Watch folder's deletions, which its Purge now ends sooner: the way out is said here, as nothing else shows it. Like every
    confirmation of a removal, it leaves initial focus on the dialog itself, so opening it cannot press Delete. Focus returns to a
    control that outlives the row. While the delete is out its buttons are disabled (`hx-disable`): nothing stops it, and Cancel
@@ -34,15 +34,10 @@
       hx-disable="findAll button">
     <div class="dialog-body">
         <input type="hidden" name="@{Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}" value="@externalFolder.persistedId">
-        @if(work.assets == 0) {
-        <p>Delete <strong>@name</strong>? It has no assets. You can restore it from the External folder history until <strong>@day(until)</strong>.</p>
-        } else {
-        <p>Delete <strong>@name</strong>? This will remove <strong>@Util.counted(work.assets, "asset")</strong> from the Library.</p>
-        <p>@includes.html.asset_work(work)</p>
         <p>
-            @if(work.assets == 1) {You can restore this folder and its asset from the External folder history until <strong>@day(until)</strong>. After that, the asset will be permanently deleted.} else {You can restore this folder and its assets from the External folder history until <strong>@day(until)</strong>. After that, the assets will be permanently deleted.}
+            Delete <strong>@name</strong>?
+            @if(work.assets == 0) {You can restore it from the External folder history until <strong>@day(until)</strong>.} else if(work.assets == 1) {You can restore this folder and its asset from the External folder history until <strong>@day(until)</strong>. After that, the asset will be permanently deleted.} else {You can restore this folder and its assets from the External folder history until <strong>@day(until)</strong>. After that, the assets will be permanently deleted.}
         </p>
-        }
         <p>If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select <strong>Purge now</strong> in the External folder history.</p>
         <p><strong>The original files at <span class="path">@externalFolder.path</span> will remain untouched.</strong>@if(work.assets > 0) { Adding the directory again instead of restoring it will create new assets.}</p>
     </div>
