@@ -1041,8 +1041,7 @@ import altitude.core.service.FaceDetectionService
       () => testApp.service.library.moveAssetsToFolder(ids(List(pick, recycled)), rootFolderId): Unit,
       () =>
         reopened.set(
-          Some(curation.reopen(
-            undoOf(Restoration(ids(List(recycled)), Map(pick.persistedId -> UUID.randomUUID.toString))))))
+          Some(curation.reopen(undoOf(Restoration(ids(List(recycled)), Map(pick.persistedId -> UUID.randomUUID.toString))))))
     )
 
     reopened.get shouldBe Some(RestoreResult(restored = Set(), duplicates = Set()))

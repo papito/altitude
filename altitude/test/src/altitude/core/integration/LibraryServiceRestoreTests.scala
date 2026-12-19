@@ -315,12 +315,12 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and two Locations, and a keeper at
-     * the root, in the same albums and Locations, that stays live. The ways, in then out: a recycle by ID, then a Restore by ID; a
-     * recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move out of
-     * the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's folder,
-     * so it leaves the keeper out. While the asset is in the Trash, one album is renamed, and the other album and one Location are
-     * deleted.
+     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and two Locations, and a keeper
+     * at the root, in the same albums and Locations, that stays live. The ways, in then out: a recycle by ID, then a Restore by
+     * ID; a recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move
+     * out of the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's
+     * folder, so it leaves the keeper out. While the asset is in the Trash, one album is renamed, and the other album and one
+     * Location are deleted.
      *
      * Assertions:
      *
