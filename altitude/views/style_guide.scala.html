@@ -39,6 +39,33 @@
   </div>
 }
 
+@* A dialog specimen: the `modal` fragment `dialog`, drawn by the `styleGuide` component in a copy of its host, the popover
+   dialog or the general modal, and opened in the real one by its button with no request (js/fragments/dialog-openers.js).
+   The popover dialog is anchored to the button. *@
+@dialogSpecimen(id: String, caption: String, popover: Boolean = false)(dialog: Html) = {
+  @defining(id + "Open") { openId =>
+  <div class="sg-dialog">
+    <div data-app-dialog-specimen="#@id" data-app-specimen-host="@{if (popover) "popover" else "general"}" inert></div>
+    <div class="sg-row">
+      @if(popover) {
+      <button type="button" id="@openId" class="action-button small" style="anchor-name: --@openId"
+              data-app-dialog-anchor="@openId" data-app-open-dialog="#@id">Open</button>
+      } else {
+      <button type="button" class="action-button small" data-app-open-dialog="#@id">Open</button>
+      }
+      <span>@caption</span>
+    </div>
+    <template id="@id">@dialog</template>
+  </div>
+  }
+}
+
+@* The band of a dialog that confirms nothing: plain buttons, with no Cancel *@
+@plainBand = {
+  <button type="button" class="action-button" x-on:click="$store.modal.close()">Quis autem</button>
+  <button type="button" class="action-button" x-on:click="$store.modal.close()">Vel eum</button>
+}
+
 <!DOCTYPE html>
 
 <html lang="en">
@@ -70,7 +97,6 @@
         <a href="#spacing">Spacing &amp; sizing</a>
         <a href="#borders-shadows">Borders &amp; shadows</a>
         <a href="#buttons">Buttons</a>
-        <a href="#dialogs-and-modals">Dialogs &amp; Modals</a>
         <a href="#feedback">Feedback</a>
         <a href="#badges-states">Badges &amp; states</a>
         <a href="#token-audit">Token audit</a>
@@ -175,65 +201,132 @@
           </div>
         </section>
 
-        <section id="dialogs-and-modals">
-          <h2>Dialogs &amp; Modals</h2>
-          @* The two hosts of includes/html_common, opened with no request from the templates below (js/fragments/dialog-openers.js):
-             the general modal, and the popover dialog anchored to its button. Each holds the typical content of its host, with no
-             route: every button and a submit only close it *@
-          <div class="sg-row">
-            <button type="button" class="action-button" data-app-open-dialog="#styleGuideGeneralDialog">General modal</button>
-            <button type="button" id="styleGuidePopoverBtn" class="action-button" style="anchor-name: --styleGuidePopoverBtn"
-                    data-app-dialog-anchor="styleGuidePopoverBtn" data-app-open-dialog="#styleGuidePopoverDialog">Popover</button>
-          </div>
-          @* A confirmation: what it does, asked as a question, then its band, Cancel and its action last *@
-          <template id="styleGuideGeneralDialog">
-            <div id="styleGuideGeneral"
-                 x-data
-                 data-app-fragment="modal"
-                 data-app-modal-title="@{ Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format("Old drive") }">
-              <div class="dialog-body">
-                <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces?</p>
-              </div>
-              @includes.html.dialog_actions() {<button type="button" class="action-button primary" x-on:click="$store.modal.close()">Restore</button>}
-            </div>
-          </template>
-          @* A form of one field, as the server answers it refused: the field in error, its reason under it, then its band of
-             one action, which Return also submits *@
-          <template id="styleGuidePopoverDialog">
-            <form id="styleGuidePopover"
-                  x-data
-                  x-on:submit.prevent="$store.modal.close()"
-                  data-app-fragment="modal"
-                  data-app-modal-title="@Const.UI.RENAME_FOLDER_DIALOG_TITLE"
-                  data-app-dialog-autofocus-selector="#field-styleGuidePopoverName"
-                  data-app-dialog-select-on-focus="true">
-              <div class="dialog-body">
-                <input type="text" id="field-styleGuidePopoverName" class="error" value="Trips" autocomplete="off"
-                       aria-label="Folder name" placeholder="New folder name">
-                <div class="error">@Const.Msg.Err.FOLDER_NAME_EXISTS</div>
-              </div>
-              @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Rename</button>}
-            </form>
-          </template>
-        </section>
-
         <section id="feedback">
           <h2>Feedback</h2>
-          @* A static message as the stacks render it, repeated once: its count badge and its dismiss button *@
+          <p>A dialog takes the color of its main action, the last button of its band: the accent, the warning or the error
+             color. The popover dialog shows no Cancel. A message says what came of an action; a notice says what a view
+             holds. Each specimen opens in its real host.</p>
+
+          <h3>Dialogs</h3>
+          <div class="sg-dialogs">
+            @dialogSpecimen("sgDialogAccent", "General modal, accent action") {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Lorem ipsum dolor">
+              <div class="dialog-body">
+                <p>Lorem ipsum dolor sit amet, <strong>consectetur adipiscing</strong> elit, sed do eiusmod tempor incididunt?</p>
+              </div>
+              @includes.html.dialog_actions() {<button type="button" class="action-button primary" x-on:click="$store.modal.close()">Lorem ipsum</button>}
+            </div>
+            }
+            @dialogSpecimen("sgDialogWarning", "General modal, warning action") {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Ut enim ad minim">
+              <div class="dialog-body">
+                <p>Ut enim ad minim veniam, quis <strong>nostrud exercitation</strong> ullamco laboris nisi ut aliquip ex ea commodo?</p>
+              </div>
+              @includes.html.dialog_actions() {<button type="button" class="action-button warning" x-on:click="$store.modal.close()">Ut enim</button>}
+            </div>
+            }
+            @dialogSpecimen("sgDialogError", "General modal, error action, with a warning notice") {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Duis aute irure">
+              <div class="dialog-body">
+                <p>Duis aute irure dolor in <strong>reprehenderit</strong> in voluptate velit esse cillum dolore?</p>
+                <p class="notice warning">Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit
+                   anim id est laborum.</p>
+              </div>
+              @includes.html.dialog_actions() {<button type="button" class="action-button error" x-on:click="$store.modal.close()">Duis aute</button>}
+            </div>
+            }
+            @* A refusal of a confirmation with no field: at the end of its body, and the main action, focused, names it *@
+            @dialogSpecimen("sgDialogRefused", "General modal, refused") {
+            <form x-data x-on:submit.prevent="$store.modal.close()" data-app-fragment="modal"
+                  data-app-modal-title="Sed ut perspiciatis" data-app-dialog-autofocus-selector="#sgDialogRefusedBtn">
+              <div class="dialog-body">
+                <p>Sed ut perspiciatis unde omnis iste natus error sit <strong>voluptatem accusantium</strong>?</p>
+                <div id="sgDialogRefusedWhy" class="error">Nemo enim ipsam voluptatem quia voluptas sit aspernatur.</div>
+              </div>
+              @includes.html.dialog_actions() {<button id="sgDialogRefusedBtn" type="submit" class="action-button primary" aria-describedby="sgDialogRefusedWhy">Sed ut</button>}
+            </form>
+            }
+            @dialogSpecimen("sgDialogField", "General modal, a labelled field refused") {
+            <form x-data x-on:submit.prevent="$store.modal.close()" data-app-fragment="modal"
+                  data-app-modal-title="Neque porro quisquam" data-app-dialog-autofocus-selector="#field-sgDialogField">
+              <div class="dialog-body">
+                <label for="field-sgDialogField">Lorem ipsum</label>
+                <input type="text" id="field-sgDialogField" class="error" value="Dolor sit amet" autocomplete="off">
+                <div class="error">Neque porro quisquam est qui dolorem ipsum.</div>
+              </div>
+              @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Neque porro</button>}
+            </form>
+            }
+            @dialogSpecimen("sgDialogPlain", "General modal, confirms nothing, with a notice") {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Quis autem vel">
+              <div class="dialog-body">
+                <p>Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae.</p>
+                <p class="notice">At vero eos et accusamus et iusto odio dignissimos ducimus qui blanditiis praesentium.</p>
+              </div>
+              @includes.html.dialog_actions(plainBand)()
+            </div>
+            }
+            @dialogSpecimen("sgDialogBodyOnly", "General modal, nothing to act on") {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Nam libero tempore">
+              <div class="dialog-body">
+                <p>Nam libero tempore, cum soluta nobis est eligendi optio.</p>
+              </div>
+            </div>
+            }
+            @dialogSpecimen("sgPopoverField", "Popover, one field refused", popover = true) {
+            <form x-data x-on:submit.prevent="$store.modal.close()" data-app-fragment="modal"
+                  data-app-modal-title="Temporibus autem" data-app-dialog-autofocus-selector="#field-sgPopoverField"
+                  data-app-dialog-select-on-focus="true">
+              <div class="dialog-body">
+                <input type="text" id="field-sgPopoverField" class="error" value="Lorem ipsum" autocomplete="off"
+                       aria-label="Lorem ipsum" placeholder="Lorem ipsum">
+                <div class="error">Temporibus autem quibusdam et aut officiis.</div>
+              </div>
+              @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Temporibus</button>}
+            </form>
+            }
+            @dialogSpecimen("sgPopoverError", "Popover, error action, with a warning notice", popover = true) {
+            <div x-data data-app-fragment="modal" data-app-modal-title="Itaque earum">
+              <div class="dialog-body">
+                <p>Itaque earum rerum hic tenetur <strong>"a sapiente"</strong> delectus?</p>
+                <p class="notice warning">Ut aut reiciendis voluptatibus maiores alias consequatur aut perferendis doloribus.</p>
+              </div>
+              @includes.html.dialog_actions() {<button type="button" class="action-button error" x-on:click="$store.modal.close()">Itaque</button>}
+            </div>
+            }
+          </div>
+
+          <h3>Messages</h3>
+          @* As the stacks render them; the success arrived twice *@
           <div class="sg-row">
             <div class="snackbar success">
               <i class="fas fa-check-circle" aria-hidden="true"></i>
-              <span class="snackbar-message">.snackbar.success, arrived twice</span>
+              <span class="snackbar-message">Lorem ipsum dolor sit amet.</span>
               <span class="snackbar-count">&times;2</span>
               <button type="button" class="snackbar-dismiss" aria-label="Dismiss message">&times;</button>
             </div>
+            <div class="snackbar warning">
+              <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+              <span class="snackbar-message">Ut enim ad minim veniam.</span>
+              <button type="button" class="snackbar-dismiss" aria-label="Dismiss message">&times;</button>
+            </div>
+            <div class="snackbar error">
+              <i class="fas fa-times-circle" aria-hidden="true"></i>
+              <span class="snackbar-message">Duis aute irure dolor.</span>
+              <button type="button" class="snackbar-dismiss" aria-label="Dismiss message">&times;</button>
+            </div>
           </div>
-          <div id="serverError">#serverError: something went wrong on the server.</div>
-          <div class="sg-row">
-            <div class="notice">.notice: what a view holds, with its kind's glyph hanging beside the text as it wraps.</div>
-            <div class="notice warning">.notice.warning</div>
-            <div class="notice error">.notice.error</div>
-          </div>
+          <div id="serverError">Lorem ipsum dolor sit amet, consectetur adipiscing elit.</div>
+
+          <h3>Notices</h3>
+          <p class="notice">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et
+             dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo
+             consequat.</p>
+          <p class="notice warning">Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla
+             pariatur.</p>
+          <p class="notice error">Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id
+             est laborum.</p>
+
           <div class="sg-row">
             <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
             <span>Loading indicator: <code>fa-spinner fa-spin</code></span>

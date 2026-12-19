@@ -230,6 +230,10 @@ where the look of each shared component is described.
 the comment that ends on the line right above the token, so write that comment for that one token. "Unused", "Off
 palette" (a color literal in a token that should be derived) and "Same value as" mark a token to fix.
 
+**The dialog specimens** under Feedback are each one `<template>` (`dialogSpecimen`), drawn at once in copies of the real
+hosts, each copy in a shadow root of its own, and opened in the real host by its button. The copies are taken from
+`includes/html_common` as the page loads, so a change to the hosts or the dialog base shows in both.
+
 **The Token audit** lists the scoped and runtime tokens and the literals. No test fails on a literal, so read the audit
 after a change.
 

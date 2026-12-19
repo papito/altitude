@@ -62,6 +62,20 @@ const ALPHA_SLIDER_TOKEN = "--scrim-color"
 // color and the channels
 const ALPHA_REPLACEMENT = /^(rgb|hsl)\(from (.+) (r g b|h s l) \/ [\d.]+\)$/
 
+// The IDs of each dialog host of includes/html_common, and of its title and content
+const SPECIMEN_HOSTS = {
+    general: {
+        host: "modalContainer",
+        title: "modalTitle",
+        content: "modalContent",
+    },
+    popover: {
+        host: "popoverDialog",
+        title: "popoverTitle",
+        content: "popoverContent",
+    },
+}
+
 // Registered on import, before the page starts the app
 Alpine.data("styleGuide", styleGuide)
 
@@ -87,6 +101,7 @@ function styleGuide() {
         lengthLiterals: scan.lengthLiterals ?? [],
         fontInput: "",
         init() {
+            drawDialogSpecimens(this.$root)
             document.body.addEventListener(
                 Const.events.themeChanged,
                 ({ detail }) => this.followTheme(detail.theme),
@@ -398,5 +413,48 @@ function groupLiterals(literals, rootTokens) {
 
     return Array.from(byColor.values()).sort(
         (a, b) => b.locations.length - a.locations.length,
+    )
+}
+
+/**
+ * Draws every dialog specimen at once, each in a copy of its real host in a shadow root of its own: the
+ * dialog base's rules name the hosts' IDs, which a page holds once. The page's stylesheets go in with it,
+ * and a `body` element, as the form rules are scoped by the body. Alpine and htmx reach no shadow root, so
+ * the copy keeps no behavior; the copied general modal loses the `display: none` that its `x-show` left.
+ */
+function drawDialogSpecimens(root) {
+    const stylesheets = document.head.querySelectorAll('link[rel="stylesheet"]')
+
+    root.querySelectorAll("[data-app-dialog-specimen]").forEach(
+        (specimenEl) => {
+            if (specimenEl.shadowRoot) {
+                return
+            }
+
+            const ids = SPECIMEN_HOSTS[specimenEl.dataset.appSpecimenHost]
+            const templateEl = document.querySelector(
+                specimenEl.dataset.appDialogSpecimen,
+            )
+            const dialog = templateEl.content.cloneNode(true)
+            const hostEl = document.getElementById(ids.host).cloneNode(true)
+            hostEl.removeAttribute("style")
+            if (hostEl.hasAttribute("popover")) {
+                hostEl.removeAttribute("popover")
+                hostEl.setAttribute("open", "")
+            }
+
+            const shadow = specimenEl.attachShadow({ mode: "open" })
+            const bodyEl = document.createElement("body")
+            bodyEl.className = "sg-specimen"
+            bodyEl.append(hostEl)
+            shadow.append(
+                ...[...stylesheets].map((linkEl) => linkEl.cloneNode()),
+                bodyEl,
+            )
+
+            shadow.getElementById(ids.title).textContent =
+                dialog.firstElementChild.dataset.appModalTitle
+            shadow.getElementById(ids.content).replaceChildren(dialog)
+        },
     )
 }

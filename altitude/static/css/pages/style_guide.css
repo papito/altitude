@@ -54,6 +54,48 @@
   gap: var(--control-vertical-space) var(--control-horizontal-space);
 }
 
+/* The dialog specimens, each as wide as its dialog, its button under it */
+.sg-dialogs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--section-vertical-space) var(--control-horizontal-space);
+}
+
+.sg-dialog {
+  display: grid;
+  row-gap: var(--control-vertical-space);
+  justify-items: start;
+}
+
+/* Inside a specimen's shadow root, whose body element lets the form rules, scoped by the body, apply. The copy of a host
+   lies in the flow, where the real general modal is fixed over the window and the popover dialog is in the top layer */
+body.sg-specimen {
+  display: block;
+  min-height: 0;
+  background: none;
+}
+
+.sg-specimen #modalContainer {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: var(--viewport-gap);
+  border-radius: var(--radius-large);
+}
+
+/* The snackbar's stacks size by the real box's anchor name */
+.sg-specimen #modalContainer .modal-box {
+  anchor-name: none;
+}
+
+.sg-specimen #popoverDialog {
+  position: static;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  opacity: 1;
+}
+
 .sg-tokens {
   display: grid;
   /* auto-fit, so a kind with fewer cards than tracks (shadows) still spans the width */
