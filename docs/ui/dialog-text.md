@@ -19,7 +19,7 @@ Dialogs below name these sets in bold.
 - **Name errors:** This field is required · Value is longer than 250 characters · Remove any control characters · Value is too long
 - **Folder name errors:** the Name errors, then Folder already exists at this level · A Triaged folder already has this name at this level · An External folder already has this name at this level
 - **Location name errors:** the Name errors, then Location name already exists · A Triaged Location already has this name · A Triaged Category already has this name
-- **Parent folder errors:** The parent folder does not exist · The parent folder is in the Trash · An External folder is read-only and cannot be moved into a managed folder
+- **Parent folder errors:** The parent folder does not exist · The parent folder is in the Trash · An External folder is read-only and cannot be altered or moved into a managed folder.
 - **Path errors**, under Path on the server in the Watch folder and External folder forms:
   - As it is typed: This field is required · Remove any control characters · Enter an absolute path, one that starts at the root of the file system · This path is longer than 2600 bytes · This is not a path
   - As the server finds it: There is no such directory on the server · This is not a directory · The server cannot read this directory · This path overlaps a directory where the app keeps its own files
@@ -41,6 +41,7 @@ Dialogs below name these sets in bold.
 
     For example: This path is the deleted External folder "Old drive". It can be restored until Jan 16: purge it now in the External folder history to use this path sooner
   - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name, or its path where the path is shown. For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
+- **Any dialog**, in the snackbar: "The request did not complete. Please try again." where no answer came, and "The request was rejected" where a refusal comes after its dialog closed.
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -54,6 +55,33 @@ beside it, where they leave any. No other op mentions the Exclusions.
 - **Ignored** (Move and Recycle): "**Ignored**: {x} excluded and {y} in External folders.", each part only where it applies:
   "**Ignored**: {x} excluded.", "**Ignored**: {y} in External folders."; 1 reads "1 excluded" and "1 in an External folder".
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
+
+**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "Assets", "{n} assets" or "No assets":
+
+- Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
+- Recycle: "{assets} moved to the trash bin"
+- Restore: "{assets} restored"
+- Purge: "{assets} permanently deleted"
+- Remove from album: "{assets} removed from album "{name}""
+- Remove from location: "{assets} removed from location "{name}""
+- Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
+
+What an op left follows after "; ", or stands alone where it did nothing:
+
+- "{n} not moved: an asset with the same content exists" · "{n} not restored: an asset with the same content exists"
+- "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "recycled" for Recycle
+- With External assets alone, the "There is nothing to move." and "There is nothing to recycle." sentences of the dialogs.
+
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from location: {error}"
+
+**Refused, in the snackbar:**
+
+- There is nothing to move: an asset of an External folder stays where its file is *(External assets alone, to a new folder)*
+- The destination folder is in the Trash
+- The results of a description are not acted on as a whole: pick the assets instead
+- Only a search of Triage is moved out of Triage as a whole
+- The assets changed since they were counted, so nothing was deleted: search again, then purge
+- An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again
 
 ### Move to folder (a drop on a folder)
 
@@ -247,7 +275,7 @@ Opens from Move to… › Folder in the toolbar of the selection.
 
 #### Picked assets
 
-No sentence, only the folder chooser.
+No sentence, only the folder chooser (see **Fields**).
 
 #### After Select all, 1 asset
 
@@ -261,6 +289,8 @@ No sentence, only the folder chooser.
 
 > Move **{n} assets**?
 
+"all" is dropped only where some are in External folders.
+
 #### After Select all, nothing to move
 
 > There is nothing to move.
@@ -272,6 +302,14 @@ With External assets alone:
 > There is nothing to move. {x} assets are in External folders and cannot be moved.
 
 No folder chooser.
+
+**Fields:**
+
+- "Recent", over a list read aloud as "Recent destinations"
+- A filter box, placeholder and label "Filter folders", with a New folder button beside it. With no match: "No folders match"
+- The folder tree, read aloud as "Folders": the root folder's row is "/", tooltip "The root folder"; a Triaged folder is read aloud as "{name}, Triaged folder"; a branch's button as "Subfolders of {name}"
+- A new folder's row: a radio read aloud as "New folder", a field with placeholder and label "New folder name", and a × with the tooltip "Take the new folder away"
+- Destination: "Choose a folder", "Name the new folder", or "{folder above} › **{name}**"
 
 **Errors:**
 
@@ -315,6 +353,8 @@ No field.
 - Under the album field: the reason an album chosen is no longer there.
 - Over the form, for picked assets the page sent none of: "This field is required".
 
+**Snackbar:** "{assets} added to album "{name}"" · "Already in album "{name}"" · "Error adding assets to album: {error}"
+
 ### Add to location
 
 Opens from Move to… › Location in the toolbar of the selection.
@@ -350,6 +390,8 @@ No field.
 - Under the Location field: the reason a Location chosen cannot take the assets, or is no longer there.
 - Over the form, for picked assets the page sent none of: "This field is required".
 
+**Snackbar:** "{assets} added to location "{name}"" · "Already in location "{name}"" · "Error adding assets to location: {error}"
+
 ### Move to category
 
 Opens from "Move to category" in a Location's ⋯ menu in the explorer.
@@ -378,6 +420,8 @@ Opens from the "Purge recycle bin" button at the top of the Trash.
 
 **Buttons:** Cancel · Delete everything permanently
 
+After it, the Trash reads "Items have been purged".
+
 ## 2. Folders, albums, Locations, People and the Edit panel
 
 ### Add folder
@@ -405,6 +449,8 @@ Opens from "Add folder" over the folder tree, or in a folder's ⋯ menu.
 **Errors:**
 - Under each refused name: **Folder name errors** · This name is already in the list *(a name that an earlier field of the same add has)*
 - Once, under the names, of the folder it is added in: **Parent folder errors**
+
+**Snackbar**, where a name was a Triaged folder's: "Triaged folder "{name}" already existed and is now in Browse" · "Triaged folders "{a}", "{b}" and "{c}" already existed and are now in Browse" (no comma before "and")
 
 ### Rename folder
 
@@ -444,6 +490,8 @@ Opens from Delete in a folder's ⋯ menu.
 
 The Watch folders' names are joined by commas only, with no "and" before the last.
 
+**Snackbar:** "Folder "{name}" deleted"
+
 ### Add album
 
 Opens from "Add album" in the Albums tab.
@@ -478,6 +526,8 @@ Opens from Delete in an album's ⋯ menu.
 
 **Buttons:** Cancel · Delete
 
+**Snackbar:** "Album "{name}" deleted"
+
 ### Add location
 
 Opens from "Add location" in the Locations tab, or "Add your first location" where there are none.
@@ -495,7 +545,10 @@ Opens from "Add location" in the Locations tab, or "Add your first location" whe
 
 **Errors:**
 - Under the name: **Location name errors**
+- Under Category: the reason the category is refused, or that it is no longer there.
 - Under the map: Place the pin on the map
+
+**Snackbar:** "Place search failed: {error}". Where the name was a Triaged Location's: "Triaged Location "{name}" already existed and is now in Browse. It kept its pin and Category." or "… It kept its pin and stays at the top level."
 
 ### Add category
 
@@ -508,6 +561,8 @@ Opens from "Add category" in the Locations tab.
 **Buttons:** Cancel · Add
 
 **Errors** (under the name): **Location name errors** *("Location name already exists" for a category too)*
+
+**Snackbar**, where the name was a Triaged Category's: "Triaged Category "{name}" already existed and is now in Browse"
 
 ### Rename location and Rename category
 
@@ -547,6 +602,8 @@ Opens from Delete in a Location's or a category's ⋯ menu.
 
 > Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
+**Snackbar** (both): ""{name}" deleted"
+
 ### Rename person
 
 Opens from the pencil beside a person in the People tab.
@@ -584,7 +641,11 @@ Opens when one person is dropped on another in the People tab, or from "Merge in
 
 > [face] {source name} ({n} instances) → [face] {destination name} ({n} instances)
 
+The faces are read aloud as "Source person face for {name}" and "Destination person face for {name}".
+
 **Buttons:** Cancel · Merge
+
+**Snackbar:** "Person merged successfully"
 
 ### Change cover image
 
@@ -594,7 +655,7 @@ Opens from a click on a person's cover in the title over their results, for an a
 
 > Best faces for **{name}**
 
-Under it, up to 24 of the person's faces.
+Under it, up to 24 of the person's faces, each read aloud as "Face option for {name}".
 
 **Buttons:** none
 
@@ -643,7 +704,7 @@ While Admin is chosen, in place of the Libraries:
 
 > An Admin will hold every Permission in every Library, with no grant.
 
-While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column header's tooltip reads "Toggle {permission} in every Library chosen". Each row has the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission. For a Guest only the Library column shows.
+While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column header's tooltip reads "Toggle {permission} in every Library chosen". Each row has a checkbox with the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission (screen-reader name "{permission} in {library}"). For a Guest only the Library column shows.
 
 Where the creator may give no Library at all, in place of the table:
 
@@ -665,6 +726,8 @@ Once the account has as many Libraries as it may hold:
 - Account type: Choose an account type
 - Libraries: Choose at least one Library · An account can be given access to at most 35 Libraries
 
+**Snackbar:** "{name} added"
+
 ### Edit account
 
 Opens from an account's Edit on the Users page.
@@ -679,6 +742,8 @@ The same as Add User, without the two password fields, with the account's curren
 
 - Account type, where an Admin edits their own account: You cannot deactivate, delete or demote your own account
 - Under the whole form, where the account changed after the form was opened: This account was changed since you opened it. Reopen it to see the change.
+
+**Snackbar:** "{name} saved"
 
 ### Set password
 
@@ -695,6 +760,8 @@ An Admin opens it from an account's Set password on the Users page.
 **Errors:**
 
 - New password: Use 8 to 50 characters
+
+**Snackbar:** "The password of {name} is set"
 
 ### Delete account
 
@@ -715,6 +782,8 @@ An Admin opens it from an account's Delete on the Users page.
 #### Several assets
 
 > Delete {name} (@{username}) for good? Their {n} assets will move to you, in every Library.
+
+**Snackbar:** "{name} deleted"
 
 ### Your account
 
@@ -784,6 +853,8 @@ Opens from Change password… in Your account.
 - Current password: This is not your current password
 - New password: Use 8 to 50 characters
 - New password again: Passwords do not match
+
+**Snackbar:** "Your password is changed"
 
 ### New library
 
@@ -865,14 +936,18 @@ A path that cannot be a Watch folder's:
 
 **Buttons:** Cancel · Save and delete imported files
 
+Where the files cannot be counted, in the snackbar: "Could not count the files of the folder: {error}"
+
 **Errors:**
 
-- Name: This field is required · Value is longer than 80 characters · Remove any control characters · Value is too long
+- Name: This field is required · Remove any control characters · Value is longer than 80 characters · Value is too long
 - Path on the server: **Path errors**, and The server cannot write to this directory, so it cannot delete imported files
 - Destination:
   - With "Keep folder structure" on and no folder chosen: Choose the folder to sort into
   - A folder that is in the Trash: The destination folder is in the Trash
-  - A folder of an External folder: An External folder is read-only and cannot be moved into a managed folder
+  - A folder of an External folder: An External folder is read-only and cannot be altered or moved into a managed folder.
+
+**Snackbar:** "Watch folder {name} added"
 
 ### Edit Watch folder
 
@@ -886,6 +961,8 @@ The same as Add Watch folder in every permutation, with the Watch folder's value
 
 **Errors:** those of Add Watch folder.
 
+**Snackbar:** "Watch folder {name} saved"
+
 ### Remove Watch folder
 
 An Admin opens it from a Watch folder's Remove on the Import page.
@@ -895,6 +972,8 @@ An Admin opens it from a Watch folder's Remove on the Import page.
 > Stop scanning {path}?
 
 **Buttons:** Cancel · Remove
+
+**Snackbar:** "Watch folder {name} removed"
 
 ### View settings
 
@@ -955,13 +1034,27 @@ An Admin opens it from an External folder's ⋯ menu.
 
 Under the title is the External folder's name, with a status chip: **Available**, **Scanning now**, **Paused**, **Unavailable** or **On hold**.
 
-**Buttons:** Scan now · Pause · Read again · History · Edit…
+**Buttons:** Scan now · Pause · Read again · History · Edit… *(Read again only where files failed or are unsupported)*
+
+**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "1 file of {name} is read again" · "{n} files of {name} are read again", followed by " once it is resumed" while it is paused
+
+It can open with a warning notice in place of what was asked for:
+
+- The hold is over: nothing is left to decide on.
+- This part of the hold is over. What is left to decide on is below.
+- The files changed since you were shown them, so nothing was done. This is how it is now: look again, then decide.
 
 #### Available
 
-> **Path:** {path}
-> **Scanned:** {time}, then every {interval}
-> **Files:**
+The details:
+
+> Path {path}
+>
+> Scanned {time}, then every {interval} *(or "Not scanned yet")*
+>
+> Changes {why} *(only where changes are not watched)*
+>
+> Files
 > - **{n}** indexed
 > - **{n}** found, not read yet
 > - **{n}** rewritten, not refreshed yet
@@ -969,6 +1062,33 @@ Under the title is the External folder's name, with a status chip: **Available**
 > - **{n}** unsupported, or cannot be decoded
 > - **{n}** failed
 > - **{n}** gone but recoverable for the next {days} days.
+>
+> Note {note} *(only where the last scan left one)*
+>
+> Not read *(a list read aloud as "Directories that could not be read", ending in "and {x} more")*
+
+Each count but indexed shows only where it is not 0. "1 day" where it is one. On a hold, the gone files read "**{n}** gone, on hold".
+
+Changes, where a change waits for the scan:
+- Noticed by the scan every {interval} only, as the system lets the server watch no more directories.
+- Noticed by the scan every {interval} only for now, as it takes long to have all the directories watched.
+- Noticed by the scan every {interval} only, as the directory cannot be watched.
+- Noticed by the scan every {interval} only in some of its directories, as the system lets the server watch no more of them.
+- Noticed by the scan every {interval} only in some of its directories, as those cannot be watched.
+
+Note, as the last scan left it:
+- A directory could not be read, the rest is scanned: {path}.
+- {n} directories could not be read, the rest is scanned; the first: {path}.
+- A file's path is longer than {limit} bytes and is skipped, the rest is scanned: {path}.
+- {n} files' paths are longer than {limit} bytes and are skipped, the rest is scanned; the first: {path}.
+- A file's name reads as another file's and is skipped, the rest is scanned: {path}.
+- {n} files' names read as other files' and are skipped, the rest is scanned; the first: {path}.
+- The file of an asset has changed and cannot be read as an image or a video: {path}.
+- The files of {n} assets have changed and cannot be read as images or videos, the first: {path}.
+- The file of an asset is a copy of another asset's now, so the asset stays as it was: {path}.
+- The files of {n} assets are copies of other assets' now, so these assets stay as they were, the first: {path}.
+- The file of an asset is empty, or behind a symbolic link, and is not read: {path}.
+- The files of {n} assets are empty, or behind a symbolic link, and are not read, the first: {path}.
 
 #### Scanning now
 
@@ -988,7 +1108,7 @@ Paused by an Admin, with no reason stored:
 
 > No scan will run until it is resumed, and its assets will stay as they are.
 
-Then the details. **Scanned:** shows {time} alone, with no "then every …".
+Then the details. Scanned shows {time} alone, with no "then every …".
 
 **Buttons:** Scan now (disabled) · Resume · Read again · History · Edit…
 
@@ -1020,7 +1140,7 @@ A warning notice, after any status sentence and before the details, here at its 
 
 > **The files of {n} assets are gone** from the directory. {x} more files that are no asset's are gone too. **{c} files have another picture** than their assets were made from. Nothing will be removed or replaced until you decide.
 >
-> That is many at once: the scans ask before they remove or replace {limit} files or more, counted with {r} files that they removed within the last day.
+> {why}
 >
 > If the files are only away, put them back: mount the drive again, or edit the path to where they are now. The hold will then end by itself with the next scan. Assets that you remove can come back until **{date}**, if their files do.
 >
@@ -1034,7 +1154,31 @@ A warning notice, after any status sentence and before the details, here at its 
 > - …
 > - and {x} more
 
-**Hold buttons** (under the lists): Remove assets… · Accept changed files…
+The first paragraph names only what applies:
+- "**The file of 1 asset is gone** from the directory."
+- "1 more file that is no asset's is gone too."; with no asset gone: "1 file that is no asset's is gone." · "{x} files that are no asset's are gone."
+- "**1 file has another picture** than its asset was made from."
+
+`{why}` is one paragraph for each reason. `{so}` is "remove", "replace" or "remove or replace", by what is on hold. `{counted}` is ", counted with {r} files that they removed within the last day" ("{r} assets" in the third), or nothing:
+- That is many at once: the scans ask before they {so} {limit} files or more{counted}.
+- That is more than half of the files there were, and the scans ask before they {so} so much{counted}.
+- Of the files that assets were made from, that is more than half, and the scans ask before they {so} so much{counted}.
+- The path was edited, and the directory it leads to does not have all that was there before: it may be the wrong one.
+- What was in {directory} was on another drive, which was mounted there and may be away.
+- Another drive is mounted at {directory} now. What was there before may still be there, hidden below it.
+- It cannot be told whether it was deleted: a file that is there may be the same one, or it may be in a directory that cannot be read. / It cannot be told whether they were deleted: a file that is there may be one of them, or they may be in a directory that cannot be read.
+- 1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at once that they ask before they {so} any. / {x} more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so much at once that they ask before they {so} any.
+- The scans would not ask about this one file any more, but what is on hold waits for you. / The scans would not ask about so few files any more, but what is on hold waits for you.
+- It waits for your decision. / They wait for your decision.
+
+The third paragraph changes:
+- 1 file gone: "If the file is only away, put it back: mount the drive again, or edit the path to where it is now."
+- Only files with another picture: "To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory." · "To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory."
+- 1 asset: "An asset that you remove can come back until **{date}**, if its file does."; with no asset, no such sentence.
+
+While it is paused or its directory cannot be read, under the lists: "You can decide once it is resumed." · "You can decide once its directory can be read again."
+
+**Hold buttons** (under the lists): Remove assets… where assets are gone, or Forget files… where only files that are no asset's are gone · Accept changed files… where files have another picture
 
 #### After a removal that left files on hold
 
@@ -1051,6 +1195,8 @@ A warning over everything else, then the hold as it is now:
 > - {path}
 >   It may have been moved into a directory that cannot be read: {other path}
 > - and {x} more
+
+The list is read aloud as "Files that stay on hold".
 
 How the first line changes:
 - "**Nothing was removed.**", with no "can come back" sentence
@@ -1183,7 +1329,7 @@ The second sentence changes:
 - 1 asset: "Its Recovery window ended on **{date}**."
 - Several: "Their Recovery windows ended by **{date}**."
 
-With several assets, `{date}` is the last of their windows to end. The sentence about albums, Locations, Edits and people changes as in Delete External folder.
+With several assets, `{date}` is the last of their windows to end. Where no window end is known, there is no second sentence.
 
 **Snackbar:** "1 asset of {name} purged now" · "{n} assets of {name} purged now"
 
@@ -1290,11 +1436,11 @@ An Admin opens it from an External folder's ⋯ menu or with History in its dial
 
 #### Its top
 
-- **Toggle** (only when opened from an External folder): **All** · **{name} only**
+- **Toggle** (only when opened from an External folder), read aloud as "External folders": **All** · **{name} only**
 - **Changes** (chips): Removals · Removal holds · Path edits · Pauses · Availability · Deletions · Returns · Purges
-- **Dates**: a range field with the placeholder "any time" and a "Clear Dates" button
+- **Dates**: a range field with the placeholder "any time", and a × read aloud as "Clear Dates"
 
-The list follows. With nothing to show:
+The list follows, read aloud as "Entries". With nothing to show:
 
 > No entries match.
 
@@ -1428,7 +1574,7 @@ Why, on a file:
 - Its asset did not come back: an import of its content came first, the asset it made. *(or "…came first." when that asset is not known)*
 - Its asset did not come back: by then it had come back with another file, or was purged.
 
-"another asset" and "the asset it made" are links to that asset.
+"another asset" and "the asset it made" are links to that asset, read aloud with " (opens in a new tab)".
 
 **Buttons:** Show more (under the files, when more follow)
 
