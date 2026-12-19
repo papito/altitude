@@ -4,60 +4,82 @@ The full text of every dialog in the app, as it reads today, with each permutati
 changes this file too.
 
 - `{…}` is filled in at runtime: `{name}`, `{n}`, `{x}` and `{y}` for names and counts, `{path}` for a path on the server,
-  `{date}` for a day in the viewer's date format.
+  `{date}` for a day in the viewer's date format, `{interval}` for a scan interval such as "5 min", "1 h" or "1 h 30 min".
 - **Bold** in a message is bold in the app. A `>` quote is the body text, one paragraph for each quoted paragraph.
-- Buttons are listed in the order they appear: Cancel first and the main action last
-  (`altitude/views/includes/dialog_actions.scala.html`). A button names its action, never how many assets it takes.
-- A dialog that opens as a popover under the control that opened it hides Cancel, since its ×, Escape and a click outside
-  close it. Cancel is listed anyway, as every dialog renders it and only the popover hides it.
+- Buttons are listed in the order they appear: Cancel first and the main action last. A button names its action, never how
+  many assets it takes. They are listed once for a dialog, and again under a case only where they differ. Cancel is listed
+  even where a popover hides it.
 - A dialog with nothing to act on has no buttons at all: the × and Escape close it.
 - A dialog that confirms an action asks it as a question; what follows from it is said in the future tense.
+
+## Shared errors
+
+Dialogs below name these sets in bold.
+
+- **Name errors:** This field is required · Value is longer than 250 characters · Remove any control characters · Value is too long
+- **Folder name errors:** the Name errors, then Folder already exists at this level · A Triaged folder already has this name at this level · An External folder already has this name at this level
+- **Location name errors:** the Name errors, then Location name already exists · A Triaged Location already has this name · A Triaged Category already has this name
+- **Parent folder errors:** The parent folder does not exist · The parent folder is in the Trash · An External folder is read-only and cannot be moved into a managed folder
+- **Path errors**, under Path on the server in the Watch folder and External folder forms:
+  - As it is typed: This field is required · Remove any control characters · Enter an absolute path, one that starts at the root of the file system · This path is longer than 2600 bytes · This is not a path
+  - As the server finds it: There is no such directory on the server · This is not a directory · The server cannot read this directory · This path overlaps a directory where the app keeps its own files
+  - Where it overlaps a directory already in use:
+    - This path is the Watch folder "{name}"
+    - This path is inside the Watch folder "{name}" ({path})
+    - The Watch folder "{name}" ({path}) is inside this path
+    - This path is the External folder "{name}"
+    - This path is inside the External folder "{name}" ({path})
+    - The External folder "{name}" ({path}) is inside this path
+  - Where it overlaps a deleted External folder, one of these:
+    - This path is the deleted External folder "{name}"
+    - This path is inside the deleted External folder "{name}" ({path})
+    - The deleted External folder "{name}" ({path}) is inside this path
+
+    then one of these, joined straight on:
+    - While it can be restored: `. It can be restored until {date}: purge it now in the External folder history to use this path sooner`
+    - Once it was purged now, or its window has ended: `. It is being purged: try again in a while`
+
+    For example: This path is the deleted External folder "Old drive". It can be restored until Jan 16: purge it now in the External folder history to use this path sooner
+  - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name, or its path where the path is shown. For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
 
 ## 1. Batch ops and the dialogs that choose a target
 
 ### Batch op confirmation: what every op shares
 
-Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`, `altitude/views/includes/batch_assets.scala.html`, `BatchOp.allOf` and `BatchOp.externalStay` in `altitude/src/altitude/core/util/BatchOp.scala`, titles in `altitude/src/altitude/core/Const.scala`. It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
+It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
 The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Recycle only, what they leave
 beside it, where they leave any. No other op mentions the Exclusions.
 
 - **Ignored** (Move and Recycle): "**Ignored**: {x} excluded and {y} in External folders.", each part only where it applies:
   "**Ignored**: {x} excluded.", "**Ignored**: {y} in External folders."; 1 reads "1 excluded" and "1 in an External folder".
-- **The button** names the op alone, with no count, however many assets it takes.
-- **Over no asset** the dialog has only the op's "nothing to …" sentence (followed by how many are in External folders, for Move and Recycle) and **no buttons at all**, not even Cancel: the × and Escape close it.
+- Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
 ### Move to folder (a drop on a folder)
 
-Source: see "Batch op confirmation: what every op shares". Opens when assets are dropped on a folder in the explorer after Select all.
+Opens when assets are dropped on a folder in the explorer after Select all.
 
 **Title:** Move to folder
+
+**Buttons:** Cancel · Move
 
 #### 1 asset
 
 > Move **1 asset** to **"{name}"**?
 
-**Buttons:** Cancel · Move
-
 #### Several assets
 
 > Move **{n} assets** to **"{name}"**?
 
-**Buttons:** Cancel · Move
-
 #### Several assets, some excluded, some in External folders (the fullest case)
 
 > Move **{n} assets** to **"{name}"**? **Ignored**: {x} excluded and {y} in External folders.
-
-**Buttons:** Cancel · Move
 
 #### To the root folder
 
 > Move **1 asset** to the root folder?
 
 > Move **{n} assets** to the root folder?
-
-**Buttons:** Cancel · Move
 
 #### Nothing to move
 
@@ -69,31 +91,25 @@ With External assets alone:
 
 > There is nothing to move. {x} assets are in External folders and cannot be moved.
 
-**Buttons:** none
-
 ### Recycle assets
 
-Source: see "Batch op confirmation: what every op shares". Opens from Recycle after Select all.
+Opens from Recycle after Select all.
 
 **Title:** Recycle assets
+
+**Buttons:** Cancel · Recycle
 
 #### 1 asset
 
 > Recycle **1 asset**?
 
-**Buttons:** Cancel · Recycle
-
 #### Several assets
 
 > Recycle **{n} assets**?
 
-**Buttons:** Cancel · Recycle
-
 #### Several assets, some excluded, some in External folders (the fullest case)
 
 > Recycle **{n} assets**? **Ignored**: {x} excluded and {y} in External folders.
-
-**Buttons:** Cancel · Recycle
 
 #### Nothing to recycle
 
@@ -105,115 +121,75 @@ With External assets alone:
 
 > There is nothing to recycle. {x} assets are in External folders and cannot be recycled.
 
-**Buttons:** none
-
 ### Restore assets
 
-Source: see "Batch op confirmation: what every op shares". Opens in the Trash from Restore, after Select all or for picked assets.
+Opens in the Trash from Restore, after Select all or for picked assets.
 
 **Title:** Restore assets
+
+**Buttons:** Cancel · Restore
 
 #### 1 asset
 
 > Restore **1 asset**?
 
-**Buttons:** Cancel · Restore
-
 #### Several assets
 
 > Restore **{n} assets**?
-
-**Buttons:** Cancel · Restore
-
-Exclusions are never mentioned in this dialog, and it has no External folders sentence.
 
 #### Nothing to restore, after Select all
 
 > There is nothing to restore.
 
-**Buttons:** none
-
 #### Nothing to restore, the only picked asset has left the Trash
 
 > The asset is not in the Trash anymore.
-
-**Buttons:** none
 
 #### Nothing to restore, all the picked assets have left the Trash
 
 > None of the assets is in the Trash anymore.
 
-**Buttons:** none
-
-Where only some of the picked assets have left the Trash, Restore counts the rest and says nothing of those that left.
-
 ### Purge assets
 
-Source: see "Batch op confirmation: what every op shares". Opens in the Trash from Purge, after Select all or for picked assets.
+Opens in the Trash from Purge, after Select all or for picked assets.
 
 **Title:** Purge assets
+
+**Buttons:** Cancel · Delete
 
 #### 1 asset
 
 > Delete **1 asset** permanently?
 
-**Buttons:** Cancel · Delete
-
 #### Several assets
 
 > Delete **{n} assets** permanently?
-
-**Buttons:** Cancel · Delete
-
-#### After Select all, some excluded
-
-> Delete **{n} assets** permanently?
-
-#### Picked assets, some have left the Trash
-
-> Delete **{n} assets** permanently?
-
-> Delete **1 asset** permanently?
-
-`{n}` is how many of the picked assets are still in the Trash; those that left it are not mentioned.
 
 #### Nothing to delete, after Select all
 
 > There is nothing to delete.
 
-**Buttons:** none
-
 #### Nothing to delete, the only picked asset has left the Trash
 
 > The asset is not in the Trash anymore.
-
-**Buttons:** none
 
 #### Nothing to delete, all the picked assets have left the Trash
 
 > None of the assets is in the Trash anymore.
 
-**Buttons:** none
-
 ### Remove from album
 
-Source: see "Batch op confirmation: what every op shares". Opens from Remove from album, while an album is viewed, after Select all.
+Opens from Remove from album, while an album is viewed, after Select all.
 
 **Title:** Remove from album
+
+**Buttons:** Cancel · Remove
 
 #### 1 asset
 
 > Remove **1 asset reference** from album **"{name}"**?
 
-**Buttons:** Cancel · Remove
-
 #### Several assets
-
-> Remove **{n} asset references** from album **"{name}"**?
-
-**Buttons:** Cancel · Remove
-
-#### Several assets, some excluded
 
 > Remove **{n} asset references** from album **"{name}"**?
 
@@ -221,27 +197,19 @@ Source: see "Batch op confirmation: what every op shares". Opens from Remove fro
 
 > There is nothing to remove.
 
-**Buttons:** none
-
 ### Remove from location
 
-Source: see "Batch op confirmation: what every op shares". Opens from Remove from location, while one Location is viewed, after Select all.
+Opens from Remove from location, while one Location is viewed, after Select all.
 
 **Title:** Remove from location
+
+**Buttons:** Cancel · Remove
 
 #### 1 asset
 
 > Remove **1 asset reference** from Location **"{name}"**?
 
-**Buttons:** Cancel · Remove
-
 #### Several assets
-
-> Remove **{n} asset references** from Location **"{name}"**?
-
-**Buttons:** Cancel · Remove
-
-#### Several assets, some excluded
 
 > Remove **{n} asset references** from Location **"{name}"**?
 
@@ -249,27 +217,19 @@ Source: see "Batch op confirmation: what every op shares". Opens from Remove fro
 
 > There is nothing to remove.
 
-**Buttons:** none
-
 ### Move out of Triage
 
-Source: see "Batch op confirmation: what every op shares". Opens in Triage after Select all, or with nothing selected.
+Opens in Triage after Select all, or with nothing selected.
 
 **Title:** Move out of Triage
+
+**Buttons:** Cancel · Move out of Triage
 
 #### 1 asset
 
 > Move **1 asset** out of Triage into the main Library?
 
-**Buttons:** Cancel · Move out of Triage
-
 #### Several assets
-
-> Move **{n} assets** out of Triage into the main Library?
-
-**Buttons:** Cancel · Move out of Triage
-
-#### Several assets, some excluded
 
 > Move **{n} assets** out of Triage into the main Library?
 
@@ -277,37 +237,29 @@ Source: see "Batch op confirmation: what every op shares". Opens in Triage after
 
 > There is nothing to move out of Triage.
 
-**Buttons:** none
-
 ### Move to folder (the Move to menu)
 
-Source: `altitude/views/htmx/move_to_folder_dialog.scala.html`; the Recent destinations in `altitude/static/js/fragments/recent-destinations-list.js`; the Destination in `altitude/static/js/fragments/move-to-folder.js` and `folders-on-show.js`; the errors in `altitude/src/altitude/core/Const.scala` (`Msg.Err`). Opens from Move to… › Folder in the toolbar of the selection.
+Opens from Move to… › Folder in the toolbar of the selection.
 
 **Title:** Move to folder
 
+**Buttons:** Cancel · Move
+
 #### Picked assets
 
-No sentence: the dialog is the folder chooser alone (see **Fields**).
-
-**Buttons:** Cancel · Move
+No sentence, only the folder chooser.
 
 #### After Select all, 1 asset
 
 > Move **1 asset**?
 
-**Buttons:** Cancel · Move
-
 #### After Select all, several assets
 
 > Move all **{n} assets**?
 
-**Buttons:** Cancel · Move
-
 #### After Select all, several assets, some excluded, some in External folders (the fullest case)
 
 > Move **{n} assets**?
-
-**Buttons:** Cancel · Move
 
 #### After Select all, nothing to move
 
@@ -319,59 +271,38 @@ With External assets alone:
 
 > There is nothing to move. {x} assets are in External folders and cannot be moved.
 
-No filter box, no tree, no Destination. **Buttons:** none
-
+No folder chooser.
 
 **Errors:**
 
-- Under the new folder's name:
-  - "This field is required"
-  - "Value is longer than 250 characters"
-  - "Remove any control characters"
-  - "Value is too long"
-  - "Folder already exists at this level"
-  - "A Triaged folder already has this name at this level"
-  - "An External folder already has this name at this level"
-- Under the Destination (the folder it was to go in):
-  - "The parent folder does not exist"
-  - "The parent folder is in the Trash"
-  - "An External folder is read-only and cannot be moved into a managed folder"
+- Under the new folder's name: **Folder name errors**
+- Under the Destination (the folder it was to go in): **Parent folder errors**
 
 ### Add to album
 
-Source: `altitude/views/htmx/add_to_album_dialog.scala.html`, `altitude/views/includes/added_assets.scala.html`; errors in `AlbumActionController` and `Const.Msg.Err`. Opens from Move to… › Album in the toolbar of the selection.
+Opens from Move to… › Album in the toolbar of the selection.
 
 **Title:** Add to album
 
+**Buttons:** Cancel · Add
+
 #### Picked assets
 
-No sentence: the dialog is the album field alone (see **Fields**).
-
-**Buttons:** Cancel · Add
+No sentence, only the album field.
 
 #### After Select all, 1 asset
 
 > Add 1 asset to the album?
 
-**Buttons:** Cancel · Add
-
 #### After Select all, several assets
 
 > Add all {n} assets to the album?
-
-**Buttons:** Cancel · Add
-
-#### After Select all, several assets, some excluded
-
-> Add all {n} assets to the album?
-
-**Buttons:** Cancel · Add
 
 #### After Select all, nothing to add
 
 > There is nothing to add.
 
-No field. **Buttons:** none
+No field.
 
 **Fields:**
 
@@ -380,50 +311,35 @@ No field. **Buttons:** none
 
 **Errors:**
 
-- Under the new album's name:
-  - "This field is required"
-  - "Value is longer than 250 characters"
-  - "Remove any control characters"
-  - "Value is too long"
-  - "Album already exists"
+- Under the new album's name: **Name errors** · Album already exists
 - Under the album field: the reason an album chosen is no longer there.
 - Over the form, for picked assets the page sent none of: "This field is required".
 
 ### Add to location
 
-Source: `altitude/views/htmx/add_to_location_dialog.scala.html`, `altitude/views/includes/added_assets.scala.html`; errors in `LocationActionController`. Opens from Move to… › Location in the toolbar of the selection.
+Opens from Move to… › Location in the toolbar of the selection.
 
 **Title:** Add to location
 
+**Buttons:** Cancel · Add
+
 #### Picked assets
 
-No sentence: the dialog is the Location field alone (see **Fields**).
-
-**Buttons:** Cancel · Add
+No sentence, only the Location field.
 
 #### After Select all, 1 asset
 
 > Add 1 asset to the Location?
 
-**Buttons:** Cancel · Add
-
 #### After Select all, several assets
 
 > Add all {n} assets to the Location?
-
-**Buttons:** Cancel · Add
-
-#### After Select all, several assets, some excluded
-
-> Add all {n} assets to the Location?
-
-**Buttons:** Cancel · Add
 
 #### After Select all, nothing to add
 
 > There is nothing to add.
 
-No field. **Buttons:** none
+No field.
 
 **Fields:**
 
@@ -436,7 +352,7 @@ No field. **Buttons:** none
 
 ### Move to category
 
-Source: `altitude/views/htmx/move_location_dialog.scala.html`, `altitude/views/includes/location_category_select.scala.html`; the title in `altitude/src/altitude/core/Const.scala` (`MOVE_LOCATION_DIALOG_TITLE`). Opens from "Move to category" in a Location's ⋯ menu in the explorer.
+Opens from "Move to category" in a Location's ⋯ menu in the explorer.
 
 **Title:** Move to category
 
@@ -454,7 +370,7 @@ Source: `altitude/views/htmx/move_location_dialog.scala.html`, `altitude/views/i
 
 ### Purge recycle bin
 
-Source: `altitude/views/htmx/trashbin_header.scala.html`. Opens from the "Purge recycle bin" button at the top of the Trash.
+Opens from the "Purge recycle bin" button at the top of the Trash.
 
 **Title:** Purge recycle bin
 
@@ -466,7 +382,9 @@ Source: `altitude/views/htmx/trashbin_header.scala.html`. Opens from the "Purge 
 
 ### Add folder
 
-Source: `altitude/views/htmx/add_folder_dialog.scala.html`, `altitude/src/altitude/core/routes/web/partial/FolderForm.scala`. Opens from "Add folder" over the folder tree, or "Add folder" in a folder's ⋯ menu. A popover dialog, which hides Cancel: its ×, Escape and a click outside close it.
+Opens from "Add folder" over the folder tree, or in a folder's ⋯ menu.
+
+**Buttons:** Cancel · Add
 
 #### One folder (as it opens)
 
@@ -476,57 +394,37 @@ Source: `altitude/views/htmx/add_folder_dialog.scala.html`, `altitude/src/altitu
 - One name field (read aloud as "Folder name"), placeholder "New folder name"
 - Link under it: Add multiple
 
-**Buttons:** Cancel · Add
-
 #### Several folders (after Add multiple)
 
 **Title:** Add folders
 
 **Fields:**
-- Five name fields (read aloud as "Folder name", "Folder name 2" … "Folder name 5"), each with the placeholder "New folder name". An empty additional field is left out.
-- The Add multiple link is gone.
+- Five name fields (read aloud as "Folder name", "Folder name 2" … "Folder name 5"), each with the placeholder "New folder name".
+- No Add multiple link.
 
-**Buttons:** Cancel · Add
-
-**Errors** (under the refused name; every refused name shows its own at once):
-- This field is required
-- Value is longer than 250 characters
-- Remove any control characters
-- Value is too long
-- Folder already exists at this level
-- A Triaged folder already has this name at this level
-- An External folder already has this name at this level
-- This name is already in the list *(a name that an earlier field of the same add has)*
-
-**Errors** (once, under the names, of the folder it is added in):
-- The parent folder does not exist
-- The parent folder is in the Trash
-- An External folder is read-only and cannot be moved into a managed folder
+**Errors:**
+- Under each refused name: **Folder name errors** · This name is already in the list *(a name that an earlier field of the same add has)*
+- Once, under the names, of the folder it is added in: **Parent folder errors**
 
 ### Rename folder
 
-Source: `altitude/views/htmx/rename_folder_dialog.scala.html`. Opens from Rename in a folder's ⋯ menu. A popover dialog, which hides Cancel.
+Opens from Rename in a folder's ⋯ menu.
 
 **Title:** Rename folder
 
-**Fields:** One name field (read aloud as "Folder name"), placeholder "New folder name". It opens holding the folder's name, selected.
+**Fields:** One name field (read aloud as "Folder name"), placeholder "New folder name".
 
 **Buttons:** Cancel · Rename
 
-**Errors** (under the name):
-- This field is required
-- Value is longer than 250 characters
-- Remove any control characters
-- Value is too long
-- Folder already exists at this level
-- A Triaged folder already has this name at this level
-- An External folder already has this name at this level
+**Errors** (under the name): **Folder name errors**
 
 ### Delete folder
 
-Source: `altitude/views/htmx/delete_folder_dialog.scala.html`. Opens from Delete in a folder's ⋯ menu. A popover dialog, which hides Cancel.
+Opens from Delete in a folder's ⋯ menu.
 
 **Title:** Delete folder
+
+**Buttons:** Cancel · Delete
 
 #### No Watch folder sorts into it
 
@@ -544,13 +442,11 @@ Source: `altitude/views/htmx/delete_folder_dialog.scala.html`. Opens from Delete
 >
 > ⚠ The Watch folders **{a}**, **{b}**, **{c}** sort their files into this folder. They will pause until the folder is restored, or until an Admin gives them another destination.
 
-The Watch folders' names are joined by commas only, with no "and" before the last. The second paragraph is a warning notice.
-
-**Buttons:** Cancel · Delete
+The Watch folders' names are joined by commas only, with no "and" before the last.
 
 ### Add album
 
-Source: `altitude/views/htmx/add_album_dialog.scala.html`. Opens from "Add album" in the Albums tab. A popover dialog, which hides Cancel.
+Opens from "Add album" in the Albums tab.
 
 **Title:** Add album
 
@@ -558,20 +454,15 @@ Source: `altitude/views/htmx/add_album_dialog.scala.html`. Opens from "Add album
 
 **Buttons:** Cancel · Add
 
-**Errors** (under the name):
-- This field is required
-- Value is longer than 250 characters
-- Remove any control characters
-- Value is too long
-- Album already exists
+**Errors** (under the name): **Name errors** · Album already exists
 
 ### Rename album
 
-Source: `altitude/views/htmx/rename_album_dialog.scala.html`. Opens from Rename in an album's ⋯ menu. A popover dialog, which hides Cancel.
+Opens from Rename in an album's ⋯ menu.
 
 **Title:** Rename album
 
-**Fields:** One name field (read aloud as "Album name"), placeholder "New album name". It opens holding the album's name, selected.
+**Fields:** One name field (read aloud as "Album name"), placeholder "New album name".
 
 **Buttons:** Cancel · Rename
 
@@ -579,7 +470,7 @@ Source: `altitude/views/htmx/rename_album_dialog.scala.html`. Opens from Rename 
 
 ### Delete album
 
-Source: `altitude/views/htmx/delete_album_dialog.scala.html`. Opens from Delete in an album's ⋯ menu. A popover dialog, which hides Cancel.
+Opens from Delete in an album's ⋯ menu.
 
 **Title:** Delete album
 
@@ -589,7 +480,7 @@ Source: `altitude/views/htmx/delete_album_dialog.scala.html`. Opens from Delete 
 
 ### Add location
 
-Source: `altitude/views/htmx/add_location_dialog.scala.html`, `altitude/views/includes/location_category_select.scala.html`, `altitude/static/js/fragments/location-editor.js`. Opens from "Add location" in the Locations tab, or "Add your first location" where there are none. A general modal, with room for its map, so Cancel shows.
+Opens from "Add location" in the Locations tab, or "Add your first location" where there are none.
 
 **Title:** Add location
 
@@ -603,12 +494,12 @@ Source: `altitude/views/htmx/add_location_dialog.scala.html`, `altitude/views/in
 **Buttons:** Cancel · Add
 
 **Errors:**
-- Under the name: This field is required · Value is longer than 250 characters · Remove any control characters · Value is too long · Location name already exists · A Triaged Location already has this name · A Triaged Category already has this name
+- Under the name: **Location name errors**
 - Under the map: Place the pin on the map
 
 ### Add category
 
-Source: `altitude/views/htmx/add_category_dialog.scala.html`. Opens from "Add category" in the Locations tab. A popover dialog, which hides Cancel.
+Opens from "Add category" in the Locations tab.
 
 **Title:** Add category
 
@@ -616,40 +507,33 @@ Source: `altitude/views/htmx/add_category_dialog.scala.html`. Opens from "Add ca
 
 **Buttons:** Cancel · Add
 
-**Errors** (under the name):
-- This field is required
-- Value is longer than 250 characters
-- Remove any control characters
-- Value is too long
-- Location name already exists *(the same words for a category)*
-- A Triaged Location already has this name
-- A Triaged Category already has this name
+**Errors** (under the name): **Location name errors** *("Location name already exists" for a category too)*
 
 ### Rename location and Rename category
 
-Source: `altitude/views/htmx/rename_location_dialog.scala.html`. Opens from Rename in a Location's or a category's ⋯ menu. A popover dialog, which hides Cancel.
-
-#### Location
-
-**Title:** Rename location
-
-**Fields:** One name field (read aloud as "Location name"), placeholder "New location name". It opens holding the name, selected.
-
-**Buttons:** Cancel · Rename
-
-#### Category
-
-**Title:** Rename category
-
-**Fields:** One name field (read aloud as "Category name"), placeholder "New category name". It opens holding the name, selected.
+Opens from Rename in a Location's or a category's ⋯ menu.
 
 **Buttons:** Cancel · Rename
 
 **Errors** (under the name, both): as Add category's.
 
+#### Location
+
+**Title:** Rename location
+
+**Fields:** One name field (read aloud as "Location name"), placeholder "New location name".
+
+#### Category
+
+**Title:** Rename category
+
+**Fields:** One name field (read aloud as "Category name"), placeholder "New category name".
+
 ### Delete location and Delete category
 
-Source: `altitude/views/htmx/delete_location_dialog.scala.html`. Opens from Delete in a Location's or a category's ⋯ menu. A popover dialog, which hides Cancel.
+Opens from Delete in a Location's or a category's ⋯ menu.
+
+**Buttons:** Cancel · Delete
 
 #### Location
 
@@ -657,23 +541,19 @@ Source: `altitude/views/htmx/delete_location_dialog.scala.html`. Opens from Dele
 
 > Delete Location **"{name}"**?
 
-**Buttons:** Cancel · Delete
-
 #### Category
 
 **Title:** Delete category
 
 > Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
-**Buttons:** Cancel · Delete
-
 ### Rename person
 
-Source: `altitude/views/htmx/rename_person_dialog.scala.html`, `altitude/views/includes/person_name_taken.scala.html`. Opens from the pencil beside a person in the People tab. A popover dialog, which hides Cancel.
+Opens from the pencil beside a person in the People tab.
 
 **Title:** Rename person
 
-**Fields:** One name field (read aloud as "Person name"), placeholder "New person name". It opens holding the person's name, selected.
+**Fields:** One name field (read aloud as "Person name"), placeholder "New person name".
 
 **Buttons:** Cancel · Rename
 
@@ -694,39 +574,37 @@ Source: `altitude/views/htmx/rename_person_dialog.scala.html`, `altitude/views/i
 
 > {other} already exists and is hidden. [Merge into {other}…]
 
-The button "Merge into {other}…" is in the error row, only for an account that holds Organize. It opens Merge people, with the renamed person merged into {other}.
+The button "Merge into {other}…" shows only to an account that holds Organize.
 
 ### Merge people
 
-Source: `altitude/views/htmx/merge_people_modal.scala.html`. Opens when one person is dropped on another in the People tab (the person with fewer faces is merged into the other), or from "Merge into {other}…" in Rename person (the renamed person into {other}). A general modal.
+Opens when one person is dropped on another in the People tab, or from "Merge into {other}…" in Rename person.
 
 **Title:** Merge people
 
-No sentence: the two people side by side, an arrow from the first to the second.
-
 > [face] {source name} ({n} instances) → [face] {destination name} ({n} instances)
-
-A person with no cover face shows a silhouette in place of the face.
 
 **Buttons:** Cancel · Merge
 
 ### Change cover image
 
-Source: `altitude/views/htmx/choose_person_cover_face_modal.scala.html`. Opens from a click on a person's cover in the title over their results, for an account that holds Organize. A general modal.
+Opens from a click on a person's cover in the title over their results, for an account that holds Organize.
 
 **Title:** Change cover image
 
 > Best faces for **{name}**
 
-Under it, up to 24 of the person's faces, best first. A click on one makes it the cover.
+Under it, up to 24 of the person's faces.
 
 **Buttons:** none
 
 ### Changes not saved (the Edit panel)
 
-Source: `altitude/views/includes/edit_panel.scala.html`, `altitude/static/js/edit/edit-panel.js`, `altitude/static/js/edit/leave-dialog.js`. A native dialog over Asset detail, which opens when the Edit panel is closed or Asset detail is left with an Edit not saved. Escape is Keep editing; Save is focused first.
+Opens when the Edit panel is closed or Asset detail is left with an Edit not saved.
 
 **Title:** Changes not saved
+
+**Buttons:** Keep editing · Discard · Save
 
 #### Changes held, not yet saved
 
@@ -736,33 +614,25 @@ Source: `altitude/views/includes/edit_panel.scala.html`, `altitude/static/js/edi
 
 > Save the last change to this photo?
 
-**Buttons:** Keep editing · Discard · Save *(its own row, in this order, not the band of the other dialogs)*
-
 ## 3. Accounts, Libraries, Watch folders and View settings
 
 ### Add User
 
-Source: `altitude/views/htmx/account_form.scala.html`, `altitude/views/includes/password_field.scala.html`; the title in `Const.UI`; the account types' descriptions in `AccountType`, the Permissions' labels in `Permission`. Opens from Add User on the Users page.
+Opens from Add User on the Users page.
 
 **Title:** Add User
-
-#### Body
-
-The form is in two parts: who the account is, then what it may reach.
 
 **Fields:**
 
 - Name
 - Username
 - Email
-- Password, with two buttons beside it: Generate · Show (it reads Hide while the password is shown; Show and Hide act on both password fields)
+- Password, with two buttons beside it: Generate · Show (it reads Hide while the password is shown)
 - Confirm password
 - **Account type**, one card for each type the creator may give, each with its name and description:
   - Admin: Every Permission in every Library, and the accounts and Settings
   - User: The Permissions chosen in each Library
   - Guest: Browses the Libraries shared with it
-
-  An Admin is offered all three. Anybody else is offered User, Guest or both, depending on their Create Users and Create Guests Permissions.
 
 Shown to an Admin only, while User or Guest is chosen:
 
@@ -773,7 +643,7 @@ While Admin is chosen, in place of the Libraries:
 
 > An Admin will hold every Permission in every Library, with no grant.
 
-While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column's header is a button, whose tooltip reads "Toggle {permission} in every Library chosen". Each row has a checkbox with the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission. For a Guest only the Library column shows. The rows listed are the Libraries where the creator may give that type access.
+While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column header's tooltip reads "Toggle {permission} in every Library chosen". Each row has the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission. For a Guest only the Library column shows.
 
 Where the creator may give no Library at all, in place of the table:
 
@@ -797,15 +667,11 @@ Once the account has as many Libraries as it may hold:
 
 ### Edit account
 
-Source: `altitude/views/htmx/account_form.scala.html`, the same form as Add User. Opens from an account's Edit on the Users page.
+Opens from an account's Edit on the Users page.
 
 **Title:** Edit {name}
 
-`{name}` is the account's name as stored, not as typed into the form.
-
-#### Body
-
-The same as Add User, without the two password fields (Set password changes the password). The account's current values are filled in.
+The same as Add User, without the two password fields, with the account's current values filled in.
 
 **Buttons:** Cancel · Save
 
@@ -816,17 +682,13 @@ The same as Add User, without the two password fields (Set password changes the 
 
 ### Set password
 
-Source: `altitude/views/htmx/set_password_dialog.scala.html`, `altitude/views/includes/password_field.scala.html`. An Admin opens it from an account's Set password on the Users page.
+An Admin opens it from an account's Set password on the Users page.
 
 **Title:** Set the password of {name}
 
-#### Body
-
-There is no sentence, only the one field.
-
 **Fields:**
 
-- New password (no visible label, only a screen-reader label), with two buttons beside it: Generate · Show (it reads Hide while the password is shown)
+- New password (screen-reader label only), with two buttons beside it: Generate · Show (it reads Hide while the password is shown)
 
 **Buttons:** Cancel · Set password
 
@@ -836,9 +698,11 @@ There is no sentence, only the one field.
 
 ### Delete account
 
-Source: `altitude/views/htmx/delete_account_dialog.scala.html`. An Admin opens it from an account's Delete on the Users page.
+An Admin opens it from an account's Delete on the Users page.
 
 **Title:** Delete {name}
+
+**Buttons:** Cancel · Delete
 
 #### No assets
 
@@ -852,15 +716,11 @@ Source: `altitude/views/htmx/delete_account_dialog.scala.html`. An Admin opens i
 
 > Delete {name} (@{username}) for good? Their {n} assets will move to you, in every Library.
 
-**Buttons:** Cancel · Delete
-
 ### Your account
 
-Source: `altitude/views/htmx/account_info_dialog.scala.html`, `altitude/views/includes/account_libraries.scala.html`. Opens from the account button in the nav. It confirms nothing, so it has no Cancel.
+Opens from the account button in the nav.
 
 **Title:** Your account
-
-#### Body
 
 At the top: {name}, then @{username} under it.
 
@@ -890,10 +750,7 @@ At the top: {name}, then @{username} under it.
 
 #### How each value changes
 
-- **Type:** Admin, User or Guest, with its description:
-  - Admin: Every Permission in every Library, and the accounts and Settings
-  - User: The Permissions chosen in each Library
-  - Guest: Browses the Libraries shared with it
+- **Type:** Admin, User or Guest, with its description as in Add User.
 - **What this account holds in this Library:**
   - An Admin: Every Permission
   - An account holding no Permission here: Access only
@@ -910,13 +767,9 @@ At the top: {name}, then @{username} under it.
 
 ### Change password
 
-Source: `altitude/views/htmx/own_password_dialog.scala.html`. Opens from Change password… in Your account, for any account.
+Opens from Change password… in Your account.
 
 **Title:** Change password
-
-#### Body
-
-There is no sentence, only the fields.
 
 **Fields:**
 
@@ -934,13 +787,9 @@ There is no sentence, only the fields.
 
 ### New library
 
-Source: `altitude/views/htmx/new_library_dialog.scala.html`. Opens from "New library…", the last entry of the nav's Library menu, for an Admin or an account with Create Libraries.
+Opens from "New library…", the last entry of the nav's Library menu.
 
 **Title:** New library
-
-#### Body
-
-There is no sentence, only the one field.
 
 **Fields:**
 
@@ -959,11 +808,11 @@ There is no sentence, only the one field.
 
 ### Add Watch folder
 
-Source: `altitude/views/htmx/watch_folder_form.scala.html`, `altitude/views/includes/watch_folder_deletion_notice.scala.html`, `altitude/static/js/alpine/components/watch-folder-form.js`; the path errors in `Const.Msg.Err`. An Admin opens it from Add Watch folder on the Import page.
+An Admin opens it from Add Watch folder on the Import page.
 
 **Title:** Add Watch folder
 
-#### Body, with both switches off
+#### Both switches off
 
 **Source**
 
@@ -971,8 +820,6 @@ Source: `altitude/views/htmx/watch_folder_form.scala.html`, `altitude/views/incl
 - Path on the server, with help text under it:
 
 > It will be scanned with its subfolders every {interval}, and at startup for anything that arrived meanwhile.
-
-`{interval}` reads as "5 min", "1 h" or "1 h 30 min".
 
 **Destination**
 
@@ -998,7 +845,7 @@ Source: `altitude/views/htmx/watch_folder_form.scala.html`, `altitude/views/incl
 
 #### With "Delete imported files" on
 
-A red notice shows under the switch. It counts the files in the path now, and is read again whenever the path changes. Its first two sentences are one of these, and its last two are always the same.
+A red notice shows under the switch. Its first two sentences are one of these; its last two are always the same.
 
 No files:
 
@@ -1012,7 +859,7 @@ Several files:
 
 > **{n} files are in this folder now.** Once the files are imported, they will be deleted. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
-A path that cannot be a Watch folder's as it stands (its error shows under the path once the form is saved):
+A path that cannot be a Watch folder's:
 
 > **The files in this folder will be deleted.** Each will be deleted from the server once it is imported. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
@@ -1021,35 +868,7 @@ A path that cannot be a Watch folder's as it stands (its error shows under the p
 **Errors:**
 
 - Name: This field is required · Value is longer than 80 characters · Remove any control characters · Value is too long
-- Path on the server, as it is typed:
-  - This field is required
-  - Remove any control characters
-  - Enter an absolute path, one that starts at the root of the file system
-  - This path is longer than 2600 bytes
-  - This is not a path
-- Path on the server, as the server finds it:
-  - There is no such directory on the server
-  - This is not a directory
-  - The server cannot read this directory
-  - The server cannot write to this directory, so it cannot delete imported files
-  - This path overlaps a directory where the app keeps its own files
-- Path on the server, where it overlaps a directory already in use:
-  - This path is the Watch folder "{name}"
-  - This path is inside the Watch folder "{name}" ({path})
-  - The Watch folder "{name}" ({path}) is inside this path
-  - This path is the External folder "{name}"
-  - This path is inside the External folder "{name}" ({path})
-  - The External folder "{name}" ({path}) is inside this path
-- Path on the server, where it overlaps a deleted External folder:
-  - One of these:
-    - This path is the deleted External folder "{name}"
-    - This path is inside the deleted External folder "{name}" ({path})
-    - The deleted External folder "{name}" ({path}) is inside this path
-  - Then one of these, joined straight on:
-    - While it can be restored: It can be restored until {date}: purge it now in the External folder history to use this path sooner
-    - Once it was purged now, or its window has ended: . It is being purged: try again in a while
-  - For example: This path is the deleted External folder "Old drive". It can be restored until Jan 16: purge it now in the External folder history to use this path sooner
-- Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name, or its path where the path is shown. For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
+- Path on the server: **Path errors**, and The server cannot write to this directory, so it cannot delete imported files
 - Destination:
   - With "Keep folder structure" on and no folder chosen: Choose the folder to sort into
   - A folder that is in the Trash: The destination folder is in the Trash
@@ -1057,15 +876,11 @@ A path that cannot be a Watch folder's as it stands (its error shows under the p
 
 ### Edit Watch folder
 
-Source: `altitude/views/htmx/watch_folder_form.scala.html`, the same form as Add Watch folder. An Admin opens it from a Watch folder's Edit on the Import page.
+An Admin opens it from a Watch folder's Edit on the Import page.
 
 **Title:** Edit {name}
 
-`{name}` is the Watch folder's name as stored.
-
-#### Body
-
-The same as Add Watch folder in every permutation, with the Watch folder's values filled in. The deletion notice shows as it opens when "Delete imported files" is on.
+The same as Add Watch folder in every permutation, with the Watch folder's values filled in.
 
 **Buttons:** Cancel · Save, or Cancel · Save and delete imported files while "Delete imported files" is on
 
@@ -1073,11 +888,9 @@ The same as Add Watch folder in every permutation, with the Watch folder's value
 
 ### Remove Watch folder
 
-Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`. An Admin opens it from a Watch folder's Remove on the Import page.
+An Admin opens it from a Watch folder's Remove on the Import page.
 
 **Title:** Remove {name}
-
-#### Body
 
 > Stop scanning {path}?
 
@@ -1085,13 +898,9 @@ Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`. An Admin op
 
 ### View settings
 
-Source: `altitude/views/htmx/view_settings_dialog.scala.html`. Opens from the ⚙ View button over the results. It is a panel, not a modal dialog: it has no title and no buttons, and each switch applies at once.
+Opens from the ⚙ View button over the results. A panel with no title and no buttons.
 
-**Title:** none
-
-#### Body
-
-Switches in the left column, which show or hide details on the grid's cells:
+Switches in the left column:
 
 - Triage To-dos (in Triage only)
 - File Name
@@ -1106,15 +915,19 @@ In the right column, for anybody but a Guest, where the view offers it:
 
 - Show triaged items
 
-**Buttons:** none
-
 ## 4. External folders
 
 ### Add External folder and Edit External folder
 
-Source: `altitude/views/htmx/external_folder_form.scala.html`; titles in `altitude/src/altitude/core/Const.scala`; errors in `Const.Msg.Err`, `altitude/src/altitude/core/service/scan/PathRules.scala` and `ExternalFolderService`. An Admin opens Add from the explorer's Add External folder button, and Edit from an External folder's ⋯ menu or the Edit… button in the band of its dialog.
+An Admin opens Add from the explorer's Add External folder button, and Edit from an External folder's ⋯ menu or the Edit… button in its dialog.
 
 **Title:** Add External folder · Edit External folder
+
+**Fields:**
+- **Path on the server**
+- **Name**
+
+**Buttons:** Cancel · Save
 
 #### Add External folder
 
@@ -1122,76 +935,29 @@ An info notice opens the form:
 
 > The directory and its subfolders will be mirrored in read-only mode. It will be scanned every {interval}, and at startup.
 
-**Fields:**
-- **Path on the server**
-- **Name**. Until something is typed in it, it is filled in from the last part of the path.
-
-**Buttons:** Cancel · Save
-
 #### Edit External folder
 
 An info notice opens the form:
 
 > If the directory was moved, enter where it is now. The asset metadata will stay. It will be scanned every {interval}, and at startup.
 
-**Fields:**
-- **Path on the server**
-- **Name**. It is not filled in from the path.
-
-**Buttons:** Cancel · Save
-
-`{interval}` is the scan interval, written as "10 min", "2 h" or "1 h 30 min".
-
-**Errors, under Path on the server:**
-- This field is required
-- Remove any control characters
-- This is not a path
-- Enter an absolute path, one that starts at the root of the file system
-- This path is longer than 2600 bytes
-- There is no such directory on the server
-- This is not a directory
-- The server cannot read this directory
-- This path overlaps a directory where the app keeps its own files
-- This path is the External folder "{name}"
-- This path is inside the External folder "{name}" ({path})
-- The External folder "{name}" ({path}) is inside this path
-- This path is the Watch folder "{name}"
-- This path is inside the Watch folder "{name}" ({path})
-- The Watch folder "{name}" ({path}) is inside this path
-- This path is the deleted External folder "{name}", then one of the endings below
-- This path is inside the deleted External folder "{name}" ({path}), then one of the endings below
-- The deleted External folder "{name}" ({path}) is inside this path, then one of the endings below
-
-Where the other External folder or Watch folder belongs to another Library, ` of the Library "{library}"` follows its name (or its path, in the "inside" forms).
-
-The endings after a deleted External folder:
-- While it can be restored: `. It can be restored until {date}: purge it now in the External folder history to use this path sooner`
-- Once it was purged now, or its window has ended: `. It is being purged: try again in a while`
-
-This form prints `{date}` as the server wrote it, a full instant such as 2027-01-16T10:00:00Z. Only the Watch folder form turns it into a day.
-
-**Errors, under Name:**
-- This field is required
-- Remove any control characters
-- Value is longer than 250 characters
-- Value is too long
-- Folder already exists at this level
-- A Triaged folder already has this name at this level
-- An External folder already has this name at this level
+**Errors:**
+- Under Path on the server: **Path errors**. This form prints `{date}` as the server wrote it, a full instant such as 2027-01-16T10:00:00Z.
+- Under Name: **Folder name errors**
 
 **Snackbar after Save:** "External folder {name} added: its files show as they are read" (Add) · "External folder {name} saved" (Edit)
 
 ### External folder
 
-Source: `altitude/views/htmx/external_folder_dialog.scala.html`; status labels in `ExternalFolderStatus` (`altitude/src/altitude/core/models/ExternalFolder.scala`); reasons and notes in `altitude/src/altitude/core/Const.scala` (`ScannedDirectory`, `Const.ExternalFolder`). An Admin opens it from an External folder's ⋯ menu.
+An Admin opens it from an External folder's ⋯ menu.
 
 **Title:** External folder
 
 Under the title is the External folder's name, with a status chip: **Available**, **Scanning now**, **Paused**, **Unavailable** or **On hold**.
 
-#### Available
+**Buttons:** Scan now · Pause · Read again · History · Edit…
 
-No sentence over the details.
+#### Available
 
 > **Path:** {path}
 > **Scanned:** {time}, then every {interval}
@@ -1204,13 +970,11 @@ No sentence over the details.
 > - **{n}** failed
 > - **{n}** gone but recoverable for the next {days} days.
 
-**Buttons:** Scan now · Pause · Read again · History · Edit…
-
 #### Scanning now
 
 > Refresh the Library to see newly indexed files.
 
-Then the details as in Available. Scan now is disabled.
+Then the details. Scan now is disabled.
 
 #### Paused
 
@@ -1224,7 +988,7 @@ Paused by an Admin, with no reason stored:
 
 > No scan will run until it is resumed, and its assets will stay as they are.
 
-Then the details. **Scanned:** shows {time} alone, with no "then every …". Scan now is disabled, and Pause becomes Resume.
+Then the details. **Scanned:** shows {time} alone, with no "then every …".
 
 **Buttons:** Scan now (disabled) · Resume · Read again · History · Edit…
 
@@ -1242,7 +1006,7 @@ The bold reason is one of these:
 - The path overlaps another External folder.
 - The directory is empty, though it held files: its volume may not be mounted.
 
-Then the details, and the band as in Available.
+Then the details.
 
 #### The path was edited, and no Removal hold is on
 
@@ -1252,7 +1016,7 @@ Shown after any status sentence:
 
 #### On a Removal hold, files gone and files with another picture
 
-The hold section is a warning notice. It comes after any status sentence and before the details. It is shown here at its fullest:
+A warning notice, after any status sentence and before the details, here at its fullest:
 
 > **The files of {n} assets are gone** from the directory. {x} more files that are no asset's are gone too. **{c} files have another picture** than their assets were made from. Nothing will be removed or replaced until you decide.
 >
@@ -1272,12 +1036,9 @@ The hold section is a warning notice. It comes after any status sentence and bef
 
 **Hold buttons** (under the lists): Remove assets… · Accept changed files…
 
-**Band buttons:** Scan now · Pause · Read again · History · Edit…
-
-
 #### After a removal that left files on hold
 
-It opens again with a warning over everything else, then the hold as it is now:
+A warning over everything else, then the hold as it is now:
 
 > **{n} assets were removed.** They can come back until **{date}**, if their files do. {x} files will stay on hold, as it is not certain that they are gone:
 >
@@ -1300,9 +1061,11 @@ The snackbar says "{n} assets removed from {name}: {x} files stay on hold", or "
 
 ### Delete External folder
 
-Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`, with `altitude/views/includes/asset_work.scala.html`. An Admin opens it from an External folder's ⋯ menu.
+An Admin opens it from an External folder's ⋯ menu.
 
 **Title:** Delete {name}
+
+**Buttons:** Cancel · Delete
 
 #### Several assets
 
@@ -1314,8 +1077,6 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`, with `al
 >
 > The files in {path} will not be touched. If you add the directory again instead, its files will be added as new assets.
 
-**Buttons:** Cancel · Delete
-
 #### 1 asset
 
 > Delete **{name}**? Its **1 asset** will leave the Library. It is in an album, it is at a Location, it is edited and {x} named people are tagged in it.
@@ -1326,8 +1087,6 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`, with `al
 >
 > The files in {path} will not be touched. If you add the directory again instead, its files will be added as new assets.
 
-**Buttons:** Cancel · Delete
-
 #### No assets
 
 > Delete **{name}**? It has no assets. You can restore it from the External folder history until **{date}**.
@@ -1336,17 +1095,17 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`, with `al
 >
 > The files in {path} will not be touched.
 
-**Buttons:** Cancel · Delete
-
 The sentence about albums, Locations, Edits and people names only the kinds that apply, the last after "and": "Of them, 2 are in albums and 1 is edited.", "It is edited."; "1 named person is tagged in it/them". With none of them: "None of them is in an album, at a Location or edited, and no named person is tagged in them." (1 asset: "It is in no album and at no Location, it is not edited, and no named person is tagged in it.")
 
 **Snackbar:** "{name} deleted" · "{name} deleted, with its 1 asset" · "{name} deleted, with its {n} assets"
 
 ### Remove the assets on a Removal hold
 
-Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`, with `includes/asset_work.scala.html`; the snackbar and the notices that take its place in `ExternalFolderController`. An Admin opens it with Remove … or Forget … in the External folder dialog.
+An Admin opens it with Remove … or Forget … in the External folder dialog.
 
 **Title:** Remove {n} assets · Remove 1 asset · Forget {n} files · Forget 1 file
+
+**Buttons:** Cancel · Remove assets, or Cancel · Forget files where only files that are no asset's are gone
 
 #### Several assets, and more files that are no asset's
 
@@ -1354,15 +1113,11 @@ Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`, with `i
 >
 > They can come back until **{date}**, if their files do.
 
-**Buttons:** Cancel · Remove assets
-
 #### 1 asset
 
 > Remove **1 asset** from the Library?
 >
 > It can come back until **{date}**, if its file does.
-
-**Buttons:** Cancel · Remove assets
 
 #### Only files that are no asset's
 
@@ -1370,17 +1125,17 @@ Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`, with `i
 
 > Forget **1 file**? Nothing will leave the Library.
 
-**Buttons:** Cancel · Forget files
-
 **Snackbar:** "1 asset removed from {name}" · "{n} assets removed from {name}" · "The files of {name} that are gone are forgotten". Where files stay on hold, the External folder dialog opens instead (see **After a removal that left files on hold**).
 
 **Refused, in the snackbar:** "The External folder is paused" · "The External folder is being scanned: try again when the scan is over" · "The External folder is unavailable, so nothing was done: {reason}"
 
 ### Accept the changed files on a Removal hold
 
-Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the snackbar in `ExternalFolderController`. An Admin opens it with Accept … changed files… in the External folder dialog.
+An Admin opens it with Accept … changed files… in the External folder dialog.
 
 **Title:** Accept {n} changed files · Accept 1 changed file
+
+**Buttons:** Cancel · Accept changed files
 
 #### Several assets, with named people, copies and gone files
 
@@ -1392,15 +1147,11 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the 
 >
 > The files that are gone will stay on hold.
 
-**Buttons:** Cancel · Accept changed files
-
 #### 1 asset
 
 > Make **1 asset** anew from its file, which has another picture now? What it shows today will not be kept. It will stay in its albums, at its Locations and with its Edit.
 >
 > Its Faces will be found anew. 1 named person is on it now, and what you corrected of the Faces will be lost.
-
-**Buttons:** Cancel · Accept changed files
 
 #### Every changed file is a copy
 
@@ -1412,21 +1163,19 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the 
 
 ### Purge now
 
-Source: `altitude/views/htmx/purge_now_dialog.scala.html`, with `includes/asset_work.scala.html`; refusals in `altitude/src/altitude/core/Const.scala` and `ExternalFolderController`. An Admin opens it from an entry of the External folder history: "Purge now…" for all of an entry's assets that can still come back, or for one file's. It opens in place of the History dialog.
+An Admin opens it from an entry of the External folder history: "Purge now…" for all of an entry's assets that can still come back, or for one file's. It opens in place of the History dialog.
 
 **Title:** Purge now
+
+**Buttons:** Cancel · Purge now
 
 #### Several assets, their windows still running
 
 > Purge **{n} assets** now? They can be restored until **{date}** at the latest, if their original files come back.
 
-**Buttons:** Cancel · Purge now
-
 #### 1 asset, its window still running
 
 > Purge **1 asset** now? It can be restored until **{date}**, if its original file comes back.
-
-**Buttons:** Cancel · Purge now
 
 #### Their windows have ended
 
@@ -1449,27 +1198,23 @@ With several assets, `{date}` is the last of their windows to end. The sentence 
 
 ### Purge now of a deleted External folder
 
-Source: `altitude/views/htmx/purge_now_dialog.scala.html`. An Admin opens it with "Purge now…" on the entry of the deletion in the External folder history, under "All", while the folder can still be restored.
+An Admin opens it with "Purge now…" on the entry of the deletion in the External folder history, under "All", while the folder can still be restored.
 
 **Title:** Purge now
+
+**Buttons:** Cancel · Purge {name} now
 
 #### Several Recoverable assets
 
 > Purge **{name}** (deleted on **{date}**) and its **{n} Recoverable assets** now?
 
-**Buttons:** Cancel · Purge {name} now
-
 #### 1 Recoverable asset
 
 > Purge **{name}** (deleted on **{date}**) and its **1 Recoverable asset** now?
 
-**Buttons:** Cancel · Purge {name} now
-
 #### No Recoverable asset
 
 > Purge **{name}** (deleted on **{date}**) now? It has no Recoverable asset.
-
-**Buttons:** Cancel · Purge {name} now
 
 **Snackbar:** "{name} purged now, with 0 assets" · "{name} purged now, with 1 asset" · "{name} purged now, with {n} assets"
 
@@ -1479,15 +1224,15 @@ Source: `altitude/views/htmx/purge_now_dialog.scala.html`. An Admin opens it wit
 
 ### Restore External folder
 
-Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; refusals in `altitude/src/altitude/core/Const.scala` and `ExternalFolderController`. An Admin opens it with "Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History dialog.
+An Admin opens it with "Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History dialog.
 
 **Title:** Restore {name}
+
+**Buttons:** Cancel · Restore
 
 #### Several assets, not paused
 
 > Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces?
-
-**Buttons:** Cancel · Restore
 
 #### 1 asset, not paused
 
@@ -1505,8 +1250,8 @@ It adds:
 
 #### Refused, under Restore
 
-The dialog comes back with the reason in red at the end of its body, over Restore. Each sentence ends with a period:
-- Another External folder or Watch folder holds the path: "{path error}. Edit or delete the other one first, then restore this one." `{path error}` is one of the path errors of the Add External folder form that say what the path overlaps, such as: This path is the External folder "{other}".
+The reason, in red at the end of the body. Each sentence ends with a period:
+- Another External folder or Watch folder holds the path: "{path error}. Edit or delete the other one first, then restore this one." `{path error}` is one of the **Path errors** that say what the path overlaps, such as: This path is the External folder "{other}".
 - Another holds the name: "{name error}. Rename or delete the other one first, then restore this one." `{name error}` is, for example, "An External folder already has this name at this level" or "Folder already exists at this level".
 - Both: "{path error}. {name error}. Edit or delete the other one first, then restore this one."
 - The External folder's Recovery window has ended, so it can no longer be restored.
@@ -1533,26 +1278,25 @@ The History dialog comes back with this notice at the top of its list. The entry
 
 With **no assets** or **1 asset** the count reads so. Paused, the second sentence is "It is paused, as it was: no scan will run until it is resumed." 1 that stays: "1 more will stay a Recoverable asset, as another asset has its content now. It will come back once no other asset has its content, within its Recovery window:". Where none stays, the second paragraph and the list are left out.
 
-
 **Snackbar:** "{name} restored, with no assets" · "… with 1 asset" · "… with {n} assets". When assets stay Recoverable, it adds ": 1 more stays a Recoverable asset" or ": {x} more stay Recoverable assets".
 
 ### External folder history
 
-Source: `altitude/views/htmx/external_history_dialog.scala.html`, `altitude/views/htmx/external_history.scala.html`, `altitude/views/htmx/external_history_files.scala.html`, `altitude/views/includes/external_history_reason.scala.html`, `altitude/views/includes/external_history_confirm.scala.html`, `altitude/views/includes/date_range_field.scala.html`; chips in `ExternalHistoryGroup` (`altitude/src/altitude/core/models/ExternalHistory.scala`). An Admin opens it from an External folder's ⋯ menu or with History in the band of its dialog, on that External folder's side. "External folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle.
+An Admin opens it from an External folder's ⋯ menu or with History in its dialog, on that External folder's side. "External folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle.
 
 **Title:** External folder history
+
+**Buttons:** Show more (under the list, when more entries follow)
 
 #### Its top
 
 - **Toggle** (only when opened from an External folder): **All** · **{name} only**
-- **Changes** (chips, all on as it opens; the last one on cannot be turned off): Removals · Removal holds · Path edits · Pauses · Availability · Deletions · Returns · Purges
+- **Changes** (chips): Removals · Removal holds · Path edits · Pauses · Availability · Deletions · Returns · Purges
 - **Dates**: a range field with the placeholder "any time" and a "Clear Dates" button
 
 The list follows. With nothing to show:
 
 > No entries match.
-
-**Buttons:** Show more (under the list, when more entries follow). The dialog has no band and no Cancel.
 
 #### An entry
 
@@ -1684,7 +1428,7 @@ Why, on a file:
 - Its asset did not come back: an import of its content came first, the asset it made. *(or "…came first." when that asset is not known)*
 - Its asset did not come back: by then it had come back with another file, or was purged.
 
-"another asset" and "the asset it made" link to that asset in a new tab.
+"another asset" and "the asset it made" are links to that asset.
 
 **Buttons:** Show more (under the files, when more follow)
 
