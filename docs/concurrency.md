@@ -59,14 +59,14 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
 | Import: the discard (`discardImport`) | the unfinished asset, people |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
-| Recycle, purge | assets, stats; a recycle then people and memberships |
-| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people. A move to a new folder takes its name before the assets |
+| Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships |
+| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people, share of the albums and Locations of those out of the Trash, memberships. A move to a new folder takes its name before the assets |
 | Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
-| Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, memberships |
-| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore, memberships |
+| Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, share of the albums and Locations of the frames it recycles, memberships |
+| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |

@@ -43,12 +43,12 @@ The state of an asset marked for purging (**The purge queue**, `docs/library-ope
 out what is marked for purging leaves it out as it is, the Trash's included, and its content is free for another asset
 (`asset_01`). A `CHECK` lets only an External asset in that state have the flag (**Schema guards**, `docs/database.md`).
 
-Beside the row, in tables of their own:
+Beside the row, in other tables:
 
 | Table | Holds | Goes |
 |---|---|---|
 | `recoverable_asset` | Where its file was: its External folder, path, size and volume, as the memory had them | With the flag, both ways; with the asset |
-| `recoverable_membership` | The albums and Locations that its removal took it out of | With the asset, or with the album or Location, so a return puts back those still there |
+| `recoverable_membership` | The albums and Locations that its removal took it out of, and those of each asset in the Trash (`docs/library-operations.md`) | With the asset, or with the album or Location, so a return puts back those still there |
 | `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none | When it comes back; with the Person or either Face |
 
 Its Faces are recycled with it and stay, with their people, and so do its Edit, metadata values and Search document,

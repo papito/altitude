@@ -40,9 +40,10 @@ How an operation writes:
 - **Write sets, never asset by asset.** A search can match a whole Library, and as long as the statements run the
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
   restore's statements grow with its assets.
-- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, and write it inside
-  `refusingAContentImportedMeanwhile`. A Library holds one live copy of a content (the index `asset_01`), so a duplicate
-  of a live asset stays in the Trash and is named in the answer, while the rest go on.
+- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, write it inside
+  `refusingAContentImportedMeanwhile`, and give it back its memberships (`rejoinEverything`), as a row left kept can
+  refuse its next recycle (`recoverable_membership_02`). A Library holds one live copy of a content (the index
+  `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer, while the rest go on.
 - **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
   (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
   marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
@@ -70,8 +71,10 @@ assets that a move or a recycle leaves (**What a user does with its assets**, `d
 duplicates that a restore or a move does. What each operation does to a Sequence is in **Assignment**
 (`docs/sequences.md`).
 
-A recycle takes the assets out of their albums and Locations, and a restore does not put them back there. Only the Undo
-of Curation does (**Curation**, `docs/sequences.md`).
+A recycle takes the assets out of their albums and Locations but keeps the memberships aside (`recoverable_membership`).
+Every way out of the Trash puts them back in those still there: a restore, a move out of the Trash, and Curation's Undo
+through the restore it runs (**Outcomes**, `docs/sequences.md`). A duplicate held back in the Trash keeps them until it
+leaves. A purge's delete of the asset takes them, as an album's or a Location's delete takes its own.
 
 **Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
 Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.

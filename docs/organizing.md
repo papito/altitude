@@ -86,8 +86,10 @@ both:
 - A membership only points at an asset. No write of an album, a Location or a membership writes an asset.
 - An add leaves out an asset that is recycled, unknown, another Library's or a member already, and answers how many were
   new. So report what the server answers, never how many were picked.
-- A recycle takes its assets out of every album and Location in its own transaction, and a restore does not bring them
-  back. The Undo of a Curation alone does (`MembershipService.restoreMemberships`). A purge's delete cascades.
+- A recycle keeps its assets' memberships aside in `recoverable_membership` (`AssetDao.keepMemberships`), then takes the
+  assets out of every album and Location, in its own transaction. Every write that takes an asset out of the Trash puts
+  it back in those still there (`returnMemberships`): a restore, a move out of the Trash, and Curation's Undo through
+  the restore it runs. Deleting the album or Location, or purging the asset, deletes the kept rows by cascade.
 - `numOfAssets` is counted by `getAll` alone. Any other read answers 0, not the number.
 
 ## Triage summary and empty Triage results
@@ -214,8 +216,9 @@ Triaged assets, a Triaged folder and a Triaged Location leave what they are put 
 
 These need no call:
 
-- What brings an asset back from the Trash to where it was: a restore, and Curation's Undo. Nothing changes a recycled
-  asset's triage flag or folder in the Trash, so what it goes back to was in Browse already if the asset is sorted.
+- What brings an asset back from the Trash to where it was: a restore and Curation's Undo, to its folder and Locations,
+  and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or Locations in
+  the Trash, so what it goes back to was in Browse already if the asset is sorted.
 - A recycle, a delete and a rename, which put nothing anywhere. A Category's delete moves its Locations to the top
   level.
 - A new asset, which is triaged and in no folder.
