@@ -142,10 +142,12 @@ import altitude.core.service.scan.ScanRounds
 
     start()
     follow("a")
+    val ofA = watches.head
+    // Before B is followed, whose watch could otherwise take the turn to register first and keep it
+    ofA.begins()
     follow("b", library = library.copy(id = Some("other"), name = "Other"))
     watches.map(_.root).toList shouldBe List.fill(2)(photos.root)
-    val List(ofA, ofB) = watches.toList
-    ofA.begins()
+    val ofB = watches.last
     pass(ScanPace.QUIET)
     scans.toList shouldBe List("Library a")
 
