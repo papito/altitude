@@ -23,7 +23,7 @@ Paths such as `js/context.js` are under `altitude/static/`, and templates such a
 - **On the Import, Settings and Users pages `context.holds` is always false**, as is `context.recyclesHere`: only
   `index.scala.html` puts `data-app-permissions` and the like on its body. Let the template decide there.
 - **Leave out a control that the account may not use; do not disable it.** The one exception is a folder's Delete
-  without Recycle, which is disabled while the folder is not empty, as the count changes under a menu that stays.
+  without Trash, which is disabled while the folder is not empty, as the count changes under a menu that stays.
 - **A menu left with no action is `buildNoMenuCell()`** (`js/common/context-menu-markup.js`), so that the row keeps its
   grid columns.
 - **Change `RequestContext.selectsAllIn` with the Batch ops bar.** Select all shows only where the bar has an op for
@@ -38,11 +38,11 @@ What each account sees. The check itself is in the template or the script that m
 | Is a member (no Guest) | The nav's Triage and Trash, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
-| Holds Recycle | Recycle and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
-| Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; Recycle and the drop on the Trash in Triage; Restore |
+| Holds Trash | Move to Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
+| Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; Move to Trash and the drop on the Trash in Triage; Restore |
 | Holds Edit metadata | A Person's rename, and the corrections of the Detail panel's People section |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
-| Holds Purge | Purge and Purge recycle bin |
+| Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
 | Is an Admin | All of it, and alone: Settings, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
@@ -152,14 +152,14 @@ the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.
 **External assets.** A move and a recycle leave them (**What a user does with its assets**, `docs/external-folders.md`).
 The page learns which they are in two ways:
 
-- After a drop and the Recycle button, by the IDs in the JSON answer. An asset whose page of the grid is folded away
+- After a drop and the Move to Trash button, by the IDs in the JSON answer. An asset whose page of the grid is folded away
   stays picked too.
 - After the Move to folder dialog, by the cells (`isExternalAsset`, `js/search-results/cells.js`). A dialog's submit
   answers in a header, which cannot hold thousands of IDs, so it gives their number alone. One with no cell in the grid
   is therefore unpicked with the others.
 
 The snackbar and the dialogs tell of the External assets in the same words, which differ by op: a move's cannot be moved,
-a recycle's cannot be recycled. They are written twice, in `BatchOp.externalStay` and in `asset-actions.js`, and listed in
+a recycle's cannot be moved to Trash. They are written twice, in `BatchOp.externalStay` and in `asset-actions.js`, and listed in
 [dialog-text.md](dialog-text.md): change all three.
 
 ## Login page

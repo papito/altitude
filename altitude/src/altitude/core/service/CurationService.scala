@@ -239,7 +239,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   private def requireOutcome(keepIds: Set[String], recycleIds: Set[String]): Unit =
     if keepIds.isEmpty then throw IllegalOperationException("A Curation set needs a Pick")
-    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be recycled")
+    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be moved to Trash")
     requireSetSize(keepIds ++ recycleIds)
 
   /** No set holds more frames, and the cap keeps a write's work small within its limit, so a larger body is refused unread */

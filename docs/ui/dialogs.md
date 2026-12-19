@@ -82,7 +82,7 @@ The ways to open one:
 - **From a script**: `htmx.ajax` with that target. One that is no GET names a `source` (**HTMX 4 conventions**,
   `docs/ui/wiring.md`).
 - **With no request**: `data-app-open-dialog="#id"` names a `<template>` in the page that holds a `modal` fragment, as
-  the confirmation of Purge recycle bin does. It opens in the general modal, or in the popover host where the button
+  the confirmation of Empty Trash does. It opens in the general modal, or in the popover host where the button
   has the ID, the anchor name and the `data-app-dialog-anchor` of a server-rendered control, as the style guide's
   specimen does.
 

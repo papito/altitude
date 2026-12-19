@@ -47,12 +47,12 @@ import altitude.core.util.BatchOp
       none = "There is nothing to move."
     ),
     BatchOp.Recycle -> Words(
-      "Recycle assets",
+      "Move to Trash",
       "warning",
-      one = "Recycle 1 asset?",
-      several = "Recycle 12 assets?",
-      does = "Recycle",
-      none = "There is nothing to recycle."
+      one = "Move 1 asset to the Trash?",
+      several = "Move 12 assets to the Trash?",
+      does = "Move to Trash",
+      none = "There is nothing to move to Trash."
     ),
     BatchOp.Restore -> Words(
       "Restore assets",
@@ -268,8 +268,8 @@ import altitude.core.util.BatchOp
             3 -> "3 assets are in External folders and cannot be moved.")
         else
           Map(
-            1 -> "One asset is in an External folder and cannot be recycled.",
-            3 -> "3 assets are in External folders and cannot be recycled.")
+            1 -> "One asset is in an External folder and cannot be moved to Trash.",
+            3 -> "3 assets are in External folders and cannot be moved to Trash.")
       for (external <- List(1, 3)) {
         plain(dialog(op, external = external)) shouldBe s"${expected.several} ${ignores(external)} Cancel ${expected.does}"
 

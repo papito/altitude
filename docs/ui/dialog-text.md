@@ -49,17 +49,17 @@ Dialogs below name these sets in bold.
 
 It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
-The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Recycle only, what they leave
+The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
 beside it, where they leave any. No other op mentions the Exclusions.
 
-- **Ignored** (Move and Recycle): "**Ignored**: {x} excluded and {y} in External folders.", each part only where it applies:
+- **Ignored** (Move and Move to Trash): "**Ignored**: {x} excluded and {y} in External folders.", each part only where it applies:
   "**Ignored**: {x} excluded.", "**Ignored**: {y} in External folders."; 1 reads "1 excluded" and "1 in an External folder".
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
 **Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "Assets", "{n} assets" or "No assets":
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
-- Recycle: "{assets} moved to the Trash"
+- Move to Trash: "{assets} moved to Trash"
 - Restore: "{assets} restored"
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
@@ -69,10 +69,10 @@ beside it, where they leave any. No other op mentions the Exclusions.
 What an op left follows after "; ", or stands alone where it did nothing:
 
 - "{n} not moved: an asset with the same content exists" · "{n} not restored: an asset with the same content exists"
-- "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "recycled" for Recycle
-- With External assets alone, the "There is nothing to move." and "There is nothing to recycle." sentences of the dialogs.
+- "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
+- With External assets alone, the "There is nothing to move." and "There is nothing to move to Trash." sentences of the dialogs.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to the Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}"
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}"
 
 **Refused, in the snackbar:**
 
@@ -119,35 +119,35 @@ With External assets alone:
 
 > There is nothing to move. {x} assets are in External folders and cannot be moved.
 
-### Recycle assets
+### Move to Trash
 
-Opens from Recycle after Select all.
+Opens from Move to Trash after Select all.
 
-**Title:** Recycle assets
+**Title:** Move to Trash
 
-**Buttons:** Cancel · Recycle
+**Buttons:** Cancel · Move to Trash
 
 #### 1 asset
 
-> Recycle **1 asset**?
+> Move **1 asset** to Trash?
 
 #### Several assets
 
-> Recycle **{n} assets**?
+> Move **{n} assets** to Trash?
 
 #### Several assets, some excluded, some in External folders (the fullest case)
 
-> Recycle **{n} assets**? **Ignored**: {x} excluded and {y} in External folders.
+> Move **{n} assets** to Trash? **Ignored**: {x} excluded and {y} in External folders.
 
-#### Nothing to recycle
+#### Nothing to move to Trash
 
-> There is nothing to recycle.
+> There is nothing to move to Trash.
 
 With External assets alone:
 
-> There is nothing to recycle. One asset is in an External folder and cannot be recycled.
+> There is nothing to move to Trash. One asset is in an External folder and cannot be moved to Trash.
 
-> There is nothing to recycle. {x} assets are in External folders and cannot be recycled.
+> There is nothing to move to Trash. {x} assets are in External folders and cannot be moved to Trash.
 
 ### Restore assets
 
@@ -410,13 +410,13 @@ Opens from "Move to category" in a Location's ⋯ menu in the explorer.
 
 **Buttons:** Cancel · Move
 
-### Purge recycle bin
+### Empty Trash
 
-Opens from the "Purge recycle bin" button at the top of the Trash.
+Opens from the "Empty Trash" button at the top of the Trash.
 
-**Title:** Purge recycle bin
+**Title:** Empty Trash
 
-> Delete all items in the recycle bin PERMANENTLY?
+> Delete everything in the Trash permanently?
 
 **Buttons:** Cancel · Delete everything permanently
 
@@ -698,7 +698,7 @@ Opens from Add User on the Users page.
 Shown to an Admin only, while User or Guest is chosen:
 
 - A switch: Create Libraries (User only)
-- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate all · Organize · Edit metadata · Create Users · Create Guests · Recycle · Purge · Edit images
+- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate all · Organize · Edit metadata · Create Users · Create Guests · Trash · Purge · Edit images
 
 While Admin is chosen, in place of the Libraries:
 
@@ -823,7 +823,7 @@ At the top: {name}, then @{username} under it.
 - **What this account holds in this Library:**
   - An Admin: Every Permission
   - An account holding no Permission here: Access only
-  - Otherwise: one chip for each Permission held, such as Import · Organize · Recycle
+  - Otherwise: one chip for each Permission held, such as Import · Organize · Trash
 - **Libraries:**
   - An Admin: All Libraries
   - An account with no Library: None

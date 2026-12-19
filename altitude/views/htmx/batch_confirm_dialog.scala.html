@@ -117,10 +117,10 @@
   case BatchOp.Recycle =>
     worded(
       title = Const.UI.RECYCLE_ASSETS_DIALOG_TITLE,
-      none = "There is nothing to recycle.",
-      one = html"Recycle $oneAsset?",
-      many = html"Recycle $assetsOf?",
-      action = "Recycle",
+      none = "There is nothing to move to Trash.",
+      one = html"Move $oneAsset to Trash?",
+      many = html"Move $assetsOf to Trash?",
+      action = "Move to Trash",
       color = "warning")
   case BatchOp.Restore =>
     worded(

@@ -6,7 +6,7 @@
     <button type="button"
             class="action-button error"
             data-app-open-dialog="#purgeRecycleBinDialog">
-        Purge recycle bin
+        Empty Trash
     </button>
 </div>
 
@@ -14,10 +14,10 @@
     <div id="purgeRecycleBinConfirm"
          x-data
          data-app-fragment="modal"
-         data-app-modal-title="Purge recycle bin"
+         data-app-modal-title="Empty Trash"
          data-app-success-event="TRASH_PURGED_EVENT">
         <div class="dialog-body">
-            <p>Delete all items in the recycle bin PERMANENTLY?</p>
+            <p>Delete everything in the Trash permanently?</p>
         </div>
         @includes.html.dialog_actions() {<button type="button"
                 class="action-button error"

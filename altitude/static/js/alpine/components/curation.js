@@ -621,7 +621,7 @@ export function curation() {
         },
 
         get recycleLabel() {
-            return `, recycle ${this.frames.length - this.keepIds.length}`
+            return `, trash ${this.frames.length - this.keepIds.length}`
         },
 
         // The footer reserves the note's row whenever this holds, so a Pick does not shrink the panes
@@ -644,8 +644,8 @@ export function curation() {
                 return ""
             }
             return count === 1
-                ? "1 frame to recycle is in an album or Location: recycling takes it out, and only Undo puts it back"
-                : `${count} frames to recycle are in an album or Location: recycling takes them out, and only Undo puts them back`
+                ? "1 frame to trash is in an album or Location: the Trash takes it out, and only Undo puts it back"
+                : `${count} frames to trash are in an album or Location: the Trash takes them out, and only Undo puts them back`
         },
 
         fileUrl,
@@ -1827,7 +1827,7 @@ export function curation() {
                 announceChanged()
 
                 if (changed && !this.isQueue) {
-                    this.reportText = `Kept ${framesText(keepIds.length)}, recycled ${framesText(recycled.length)}`
+                    this.reportText = `Kept ${framesText(keepIds.length)}, trashed ${framesText(recycled.length)}`
                     this.showNoSet(Phase.report)
                     return
                 }

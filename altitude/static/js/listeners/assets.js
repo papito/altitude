@@ -229,7 +229,7 @@ export function registerAssetListeners(app) {
         app.assetActions.refreshCounts({ assetIds: NONE })
     }
 
-    // Purge recycle bin puts its message in place of the results, so nothing is left to be selected. The counts exclude
+    // Empty Trash puts its message in place of the results, so nothing is left to be selected. The counts exclude
     // recycled assets, but every asset mutation refreshes them, so the rule has no exceptions
     document.body.addEventListener(Const.events.trashPurged, () => {
         selectedAssets().reset()

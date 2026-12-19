@@ -68,7 +68,7 @@
 @emptyHeadline = @{
   view match {
     case Const.Search.View.TRIAGE => "No triaged assets here"
-    case Const.Search.View.TRASHBIN => if (isNarrowed) "No recycled assets here" else "Trash is empty"
+    case Const.Search.View.TRASHBIN => if (isNarrowed) "No assets in the Trash here" else "Trash is empty"
     case _ => "No assets here"
   }
 }

@@ -600,7 +600,7 @@ object Const:
     // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
     // Move's is also the dialog its folder is chosen in, of picked assets too; the adds' are their own dialogs above
     val MOVE_ASSETS_DIALOG_TITLE = "Move to folder"
-    val RECYCLE_ASSETS_DIALOG_TITLE = "Recycle assets"
+    val RECYCLE_ASSETS_DIALOG_TITLE = "Move to Trash"
     val RESTORE_ASSETS_DIALOG_TITLE = "Restore assets"
     val PURGE_ASSETS_DIALOG_TITLE = "Purge assets"
     val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"

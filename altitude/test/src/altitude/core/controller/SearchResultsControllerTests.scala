@@ -2273,7 +2273,7 @@ import altitude.core.util.Util
      * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
      * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
      * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
-     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No recycled assets here" under the folder's
+     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No assets in the Trash here" under the folder's
      * icon.
      *
      * Edge cases:
@@ -2350,7 +2350,7 @@ import altitude.core.util.Util
         val emptyInTrash =
           emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
         emptyInTrash should include(icon("fa-folder"))
-        plain(emptyInTrash) shouldBe "No recycled assets here"
+        plain(emptyInTrash) shouldBe "No assets in the Trash here"
 
         (htmlSearch(host, repoId, inTrash).text() should not).include("emptyResults")
     }

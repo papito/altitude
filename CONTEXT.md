@@ -96,7 +96,7 @@ folder, which takes its files into the Library and is no folder of it.
 **External asset**:
 An asset whose original is a file of an External folder's directory, where it
 stays. What the Library itself holds of it can change (its albums, Locations,
-people, metadata values and Edit); it is never moved, recycled or renamed, and
+people, metadata values and Edit); it is never moved, moved to Trash or renamed, and
 it leaves the Library when its file leaves the directory, though it can come
 back with the file until its Recovery window ends (Recoverable asset). It stays
 the asset it is when its file is rewritten there (Refresh). A file whose
@@ -335,12 +335,12 @@ Picked assets have none: there an asset is unpicked.
 _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
-An operation on the Selection: Move, Recycle, Add to album, Remove from album,
+An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
 Add to location and Remove from location; in Triage, Sort and Curate Selected
 too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
-own, are confirmed. A Move or a Recycle leaves the Selection's External assets
+own, are confirmed. A Move or a Move to Trash leaves the Selection's External assets
 as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -490,7 +490,7 @@ _Avoid_: Client, Viewer, Read-only user.
 **Permission**:
 One thing a User may do in one Library, granted per account and per Library:
 Import, Curate own, Curate all, Organize, Edit metadata, Create Users, Create
-Guests, Recycle, Purge, Edit images. Looking needs none. Creating Libraries is
+Guests, Trash, Purge, Edit images. Looking needs none. Creating Libraries is
 allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 
@@ -697,7 +697,7 @@ the results title names, or of the view when nothing is named: "No triaged
 assets here" for narrowed Triage results, with the Triage-only notice's link
 when that search in Browse finds something; "No assets here" in Browse, with
 "Show triaged items" when they are hidden and would be found; "Trash is
-empty", or "No recycled assets here" when narrowed, in the Trash. The whole of
+empty", or "No assets in the Trash here" when narrowed, in the Trash. The whole of
 Triage shows its Triage summary instead.
 _Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
@@ -742,8 +742,8 @@ size.
 _Avoid_: Face quality (how recognizable a face is).
 
 **Curation**:
-The modal where the user keeps the best frames of a Curation set and recycles
-the rest. The button that opens it on picked assets, offered in Triage alone,
+The modal where the user keeps the best frames of a Curation set and moves
+the rest to Trash. The button that opens it on picked assets, offered in Triage alone,
 reads "Curate Selected", and the one that opens it on the queue reads "Curate
 all 3 sequences", with the count.
 _Avoid_: Culling, Review.

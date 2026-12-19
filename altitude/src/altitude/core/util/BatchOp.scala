@@ -77,8 +77,8 @@ object BatchOp:
    */
   def externalStay(op: BatchOp, external: Int): String = (op, external) match
     case (_, 0) => ""
-    case (Recycle, 1) => "One asset is in an External folder and cannot be recycled."
-    case (Recycle, n) => s"$n assets are in External folders and cannot be recycled."
+    case (Recycle, 1) => "One asset is in an External folder and cannot be moved to Trash."
+    case (Recycle, n) => s"$n assets are in External folders and cannot be moved to Trash."
     case (_, 1) => "One asset is in an External folder and cannot be moved."
     case (_, n) => s"$n assets are in External folders and cannot be moved."
 

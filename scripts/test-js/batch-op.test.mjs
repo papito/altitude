@@ -485,8 +485,8 @@ const EXTERNAL = { isExternal: "true" }
 /** What moves or recycles the Selection: the buttons, and a drop of one of its thumbnails, here X's, on a folder */
 const taking = [
     [
-        "recycle",
-        "The Recycle button",
+        "move to Trash",
+        "The Move to Trash button",
         () => app.dispatch(events.batchAssetsRecycled),
     ],
     [
@@ -509,10 +509,10 @@ for (const [op, by, start] of taking) {
     test(`${by} on External assets alone says that there is nothing to ${op}, and asks for nothing`, async () => {
         // The words of the op's dialog for `count` External assets it cannot take
         const stayOf = (count) => {
-            if (op === "recycle") {
+            if (op === "move to Trash") {
                 return count === "1"
-                    ? "One asset is in an External folder and cannot be recycled."
-                    : `${count} assets are in External folders and cannot be recycled.`
+                    ? "One asset is in an External folder and cannot be moved to Trash."
+                    : `${count} assets are in External folders and cannot be moved to Trash.`
             }
             return count === "1"
                 ? "One asset is in an External folder and cannot be moved."
@@ -705,8 +705,8 @@ test("The actions on picked assets say what was done, with a number only where t
             actions.recycleAssets,
             {},
             (ids) => ({ recycled: ids.length, external: [] }),
-            "Asset moved to the Trash",
-            "2 assets moved to the Trash",
+            "Asset moved to Trash",
+            "2 assets moved to Trash",
         ],
         [
             actions.sortAssets,
@@ -767,7 +767,7 @@ test("The actions on picked assets say what was done, with a number only where t
         ],
         [
             "warning",
-            "There is nothing to recycle. 2 assets are in External folders and cannot be recycled.",
+            "There is nothing to move to Trash. 2 assets are in External folders and cannot be moved to Trash.",
         ],
         [
             "warning",
@@ -775,7 +775,7 @@ test("The actions on picked assets say what was done, with a number only where t
         ],
         [
             "warning",
-            "There is nothing to recycle. One asset is in an External folder and cannot be recycled.",
+            "There is nothing to move to Trash. One asset is in an External folder and cannot be moved to Trash.",
         ],
     ])
 
@@ -800,7 +800,7 @@ test("The actions on picked assets say what was done, with a number only where t
         ["warning", `2 assets moved to folder "Summer"; ${stays}`],
         [
             "warning",
-            "Asset moved to the Trash; 2 assets are in External folders and cannot be recycled",
+            "Asset moved to Trash; 2 assets are in External folders and cannot be moved to Trash",
         ],
         [
             "warning",

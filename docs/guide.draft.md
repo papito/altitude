@@ -17,10 +17,10 @@ The first six sections are the core. The last four can wait until you need them.
 | 4 | [Put names to faces](#4-put-names-to-faces) | Altitude finds the faces, you name the people. |
 | 5 | [Browse your Library](#5-browse-your-library) | Folders, albums, People and Locations, on a grid or a map. |
 | 6 | [Find anything](#6-find-anything) | Search by name, or describe what the photo shows. |
-| 7 | [Keep the best shot](#7-keep-the-best-shot) | Compare near-identical photos and recycle the rest. |
+| 7 | [Keep the best shot](#7-keep-the-best-shot) | Compare near-identical photos and move the rest to Trash. |
 | 8 | [Edit without worry](#8-edit-without-worry) | Crop and adjust; the original is never changed. |
 | 9 | [Put photos on the map with Locations](#9-put-photos-on-the-map-with-locations) | Drop a pin, name it, add photos. |
-| 10 | [Nothing is lost by accident](#10-nothing-is-lost-by-accident) | Recycled photos wait in the Trash. |
+| 10 | [Nothing is lost by accident](#10-nothing-is-lost-by-accident) | Photos moved to Trash wait there. |
 
 ## 1. Create your Library
 
@@ -65,8 +65,8 @@ folder**:
    there.
 3. Press **Save**. The folder fills as Altitude reads the files. An eye on its icon tells it from the others.
 
-Altitude only reads these files. It never changes, moves or deletes one, so you cannot move or recycle them here either. You
-can put them in albums, name the people and edit them as any other photo. If you move or recycle a mix of photos, the ones from
+Altitude only reads these files. It never changes, moves or deletes one, so you cannot move them or move them to Trash here either. You
+can put them in albums, name the people and edit them as any other photo. If you move a mix of photos, or move it to Trash, the ones from
 the drive stay where they are, and Altitude tells you how many.
 
 Each of these photos has the same eye in its corner, wherever you see it. The eye is crossed out while Altitude cannot get at
@@ -195,13 +195,13 @@ Good to know:
 ## 7. Keep the best shot
 
 When you take five photos of the same moment, Altitude notices. It calls them a Sequence, and Curation is where you
-keep the good ones and recycle the rest.
+keep the good ones and move the rest to Trash.
 
 1. Open **Triage**. If Altitude found any Sequences, a button reads **Curate all 3 sequences**. Press it.
 2. Two photos show side by side. The list beside them sets apart the frames with a problem: **Poor faces**, **Blurry**,
    **Too dark** or **Too bright**.
 3. Use the arrow keys to move through the frames. Press **1** to keep the left photo or **2** to keep the right one.
-4. Press **Enter**. Altitude keeps your picks, recycles the others and moves to the next Sequence.
+4. Press **Enter**. Altitude keeps your picks, moves the others to Trash and goes on to the next Sequence.
 
 Good to know:
 
@@ -209,7 +209,7 @@ Good to know:
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
 - You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.
-- Recycled frames go to the Trash, so nothing is gone yet (section 10).
+- Frames moved to Trash are not gone yet (section 10).
 
 ## 8. Edit without worry
 
@@ -248,14 +248,14 @@ Good to know:
 
 Removing a photo takes two steps, and only the second is final.
 
-1. Select photos and press **Recycle**. They move to the **Trash**, at the top.
+1. Select photos and press **Move to Trash**. They move to the **Trash**, at the top.
 2. Open the Trash to see them. Select any you want back and press **Restore**.
-3. To delete for good, select photos there and press **Purge**. **Purge recycle bin** empties the whole Trash.
+3. To delete for good, select photos there and press **Purge**. **Empty Trash** empties the whole Trash.
 
 Good to know:
 
 - Purge cannot be undone. Altitude asks before it deletes anything permanently.
-- A recycled photo leaves its albums and Locations, and restoring it does not put it back in them.
+- A photo moved to Trash leaves its albums and Locations, and restoring it does not put it back in them.
 
 ## Selecting photos
 
@@ -266,7 +266,7 @@ Several sections above start with "select some photos". There are three ways:
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid. **Recycle** sends them to the Trash. **Move to…**
+Once photos are selected, the buttons for them appear above the grid. **Move to Trash** sends them to the Trash. **Move to…**
 opens a menu of the places they can go:
 
 - **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders

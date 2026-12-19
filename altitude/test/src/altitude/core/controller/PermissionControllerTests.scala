@@ -55,7 +55,7 @@ import altitude.core.models.Permissions
         val recycle =
           sendJson("DELETE", s"$host/api/asset/r/$repoId/move", jsonBody(Api.Field.ASSET_IDS -> ujson.Arr(triaged.persistedId)))
         recycle.statusCode shouldBe 403
-        ujson.read(recycle.text())("error").str should include("recycle 1 of these assets")
+        ujson.read(recycle.text())("error").str should include("move to Trash 1 of these assets")
         (testApp.service.asset.getById(triaged.persistedId): Asset).isRecycled shouldBe false
 
         val restore =
@@ -74,7 +74,7 @@ import altitude.core.models.Permissions
           check = false)
         delete.statusCode shouldBe 403
         delete.headers("content-type").head should startWith("text/plain")
-        delete.text() should include("recycle 1 of these assets")
+        delete.text() should include("move to Trash 1 of these assets")
         testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe false
     }
   }

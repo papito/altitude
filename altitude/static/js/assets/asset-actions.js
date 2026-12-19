@@ -67,7 +67,7 @@ const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
 // A move to the root folder has no `name`: the one it is stored under is shown nowhere, and "/" is its row's in the tree
 const moved = (assets, name) =>
     `${assets} moved to ${name ? `folder "${name}"` : "the root folder"}`
-const recycled = (assets) => `${assets} moved to the Trash`
+const recycled = (assets) => `${assets} moved to Trash`
 const purged = (assets) => `${assets} permanently deleted`
 const removedFromAlbum = (assets, name) =>
     `${assets} removed from album "${name}"`
@@ -121,8 +121,8 @@ const externalStay = (op, count) => {
     const one = String(count) === "1"
     if (op === batchOps.recycle) {
         return one
-            ? "One asset is in an External folder and cannot be recycled"
-            : `${count} assets are in External folders and cannot be recycled`
+            ? "One asset is in an External folder and cannot be moved to Trash"
+            : `${count} assets are in External folders and cannot be moved to Trash`
     }
     return one
         ? "One asset is in an External folder and cannot be moved"
@@ -140,7 +140,7 @@ const leftExternal = (op, count) => {
 
 /** A move or a recycle of External assets alone has nothing to take, which its dialog says in the same words */
 export function reportOnlyExternal(op, count) {
-    const verb = op === batchOps.move ? "move" : "recycle"
+    const verb = op === batchOps.move ? "move" : "move to Trash"
     showWarningSnackBar(
         `There is nothing to ${verb}. ${externalStay(op, count)}.`,
     )
@@ -448,7 +448,7 @@ export function createAssetActions({
             assetsLeftView(withoutLeft(assetIds, external))
         } catch (error) {
             showErrorSnackBar(
-                `Error moving assets to the Trash: ${getHttpErrorMessage(error)}`,
+                `Error moving assets to Trash: ${getHttpErrorMessage(error)}`,
             )
         }
     }

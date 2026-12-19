@@ -396,7 +396,7 @@ object decorators:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       allowedOnly(req, delegate, "requirePermission", lacking(anyOf))(_ => RequestContext.holds(permissions*))
 
-  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Recycle Permission" */
+  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Trash Permission" */
   private def lacking(anyOf: Set[Permission]): String =
     // The labels in the order of the Permissions
     val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)

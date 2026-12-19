@@ -23,7 +23,7 @@ writes is **Curation** (`docs/sequences.md`). JS and CSS paths are under `altitu
 - **Believe the answer, not the request.** What was recycled is the answer's `recycled`, which can be less than was
   asked. `undo` is sealed on the server: hold it and post it back unread.
 - **Put `data-app-click-once` on a control that writes.** The write replaces what is under the pointer, so a double
-  click's later click would land on the next set's Keep all or the next Bundle's Recycle. Leave it off every other
+  click's later click would land on the next set's Keep all or the next Bundle's Trash. Leave it off every other
   control, where each quick click counts.
 - **Swap the set only through `replaceSetHost`**, which destroys the old fragment's Alpine trees first. Otherwise its
   loops run once more on the new set's state.

@@ -934,7 +934,7 @@ test("A dialog asked for from anywhere else stays open whatever lands under it",
     assert.deepEqual(said, [])
 })
 
-/** Presses a button that opens a dialog the page holds, as Purge recycle bin does, with no request */
+/** Presses a button that opens a dialog the page holds, as Empty Trash does, with no request */
 function pressPageHeld() {
     const template = new HTMLTemplateElement()
     const formEl = dialogFor({ values: { op: "ofThePage" } })
@@ -1018,9 +1018,9 @@ const reports = [
     },
     {
         op: batchOps.recycle,
-        one: "Asset moved to the Trash",
-        many: "1231 assets moved to the Trash",
-        none: "No assets moved to the Trash",
+        one: "Asset moved to Trash",
+        many: "1231 assets moved to Trash",
+        none: "No assets moved to Trash",
     },
     {
         op: batchOps.restore,
@@ -1194,7 +1194,7 @@ test("An op's late answer keeps what was selected since on other results, with t
         assert.deepEqual(searches(), [])
         assert.deepEqual(done, [["refreshCounts", undefined]])
         assert.deepEqual(said, [
-            ["success", "1234 assets moved to the Trash"],
+            ["success", "1234 assets moved to Trash"],
         ])
     }
 })

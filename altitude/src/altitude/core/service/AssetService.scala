@@ -94,7 +94,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val asset: Asset = getById(assetId)
 
       if asset.isExternal then throw IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
-      if asset.isRecycled then throw IllegalOperationException(s"Cannot rename a recycled asset: [$asset]")
+      if asset.isRecycled then throw IllegalOperationException(s"Cannot rename an asset in the Trash: [$asset]")
       renamed(assetId, newFilename)
     }
 
