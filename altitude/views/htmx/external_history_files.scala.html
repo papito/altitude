@@ -84,16 +84,16 @@
 @* What can still bring back a Recoverable asset whose window has ended by the clock (`WindowOpen`), or that nothing does *@
 @heldOpen(ended: LocalDateTime, heldBy: Option[WindowOpen]) = @{
   val why = heldBy match {
-    case Some(WindowOpen.Paused) => "but its External folder is paused: a scan after it is resumed decides"
+    case Some(WindowOpen.Paused) => "but its External folder is paused: a scan after it is resumed will decide"
     case Some(WindowOpen.Unavailable) => "but its directory cannot be read: its drive may be away"
     case Some(WindowOpen.OnHold) => "but its External folder is on a Removal hold, until you decide on it"
     case Some(WindowOpen.PathUnproven) => "but the edited path is not proven yet"
-    case Some(WindowOpen.NotWalkedSince) => "but no scan has looked since: the next one decides"
+    case Some(WindowOpen.NotWalkedSince) => "but no scan has looked since: the next one will decide"
     case Some(WindowOpen.VolumeAway) => "but the drive that had its file is away"
     case Some(WindowOpen.InClosedDirectory) => "but a directory that may have its file cannot be read"
     case Some(WindowOpen.ToBeReadAgain) => "but a file there that may be it is to be read again"
     case Some(WindowOpen.Unread) => "but a new file there that may be it is not read yet"
-    case None => "and nothing holds it any more: the next daily purge takes it"
+    case None => "and nothing holds it any more: the next daily purge will take it"
   }
   html"Its Recovery window ended on ${day(ended)}, $why."
 }

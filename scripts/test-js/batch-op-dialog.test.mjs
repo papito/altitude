@@ -1690,7 +1690,7 @@ test("A move of picked assets by its dialog leaves the External ones picked and 
     assert.deepEqual(said, [
         [
             "warning",
-            'Asset moved to folder "Summer"; the 2 in External folders stay as they are',
+            'Asset moved to folder "Summer"; 2 assets are in External folders and cannot be moved',
         ],
     ])
     assert.deepEqual(

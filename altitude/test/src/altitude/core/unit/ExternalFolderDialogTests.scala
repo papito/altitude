@@ -67,10 +67,9 @@ import altitude.core.util.Util
             ExternalFolder(id = Some("archive"), folderId = "top", path = "/srv/photos", accountId = "admin"),
             name = "Archive",
             status = if (reasons.isEmpty) ExternalFolderStatus.Available else ExternalFolderStatus.OnHold,
-            owner = "Ada",
             files = files,
             unreadable = Nil,
-            hold = Option.when(reasons.nonEmpty)(HoldInDetail(hold, reasons, limit = 50, goneWork = none, changedWork = none)),
+            hold = Option.when(reasons.nonEmpty)(HoldInDetail(hold, reasons, limit = 50, changedWork = none)),
             window = window,
             watchProblem = problem
           ),
@@ -163,9 +162,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Off a hold it counts them as gone and says that the next scans decide what becomes of them, and that an asset they remove
-     * can come back for as many days as the Recovery window has, in words that fit one file and several. On a hold it says that
-     * they are on hold.
+     * Off a hold it counts them as gone but recoverable for as many days as the Recovery window has, in the same words for one
+     * file and several. On a hold it says that they are on hold.
      *
      * Edge cases:
      *
@@ -174,10 +172,8 @@ import altitude.core.util.Util
      */
     def counted(gone: Int) = ExternalFileCounts(Map(ExternalFileState.Indexed -> 5, ExternalFileState.Gone -> gone))
 
-    dialog(files = counted(1)) should include(
-      "1 gone: the next scans decide what becomes of it. An asset they remove can come back for 30 days.")
-    dialog(files = counted(3), window = RecoveryWindow(45)) should include(
-      "3 gone: the next scans decide what becomes of them. Assets they remove can come back for 45 days.")
+    dialog(files = counted(1)) should include("1 gone but recoverable for the next 30 days.")
+    dialog(files = counted(3), window = RecoveryWindow(45)) should include("3 gone but recoverable for the next 45 days.")
     for (gone <- List(1, 3)) withClue(s"$gone gone: ") {
       val words = dialog(files = counted(gone))
       (words should not).include("removed")
@@ -421,16 +417,16 @@ import altitude.core.util.Util
     for ((path, _, words) <- fates) withClue(s"$path: ")(fileIn(markup, path) should include(words))
     fileIn(markup, "a.png") should include("The scans missed it from")
     val heldWords = Map[Option[WindowOpen], String](
-      Some(WindowOpen.Paused) -> "but its External folder is paused: a scan after it is resumed decides.",
+      Some(WindowOpen.Paused) -> "but its External folder is paused: a scan after it is resumed will decide.",
       Some(WindowOpen.Unavailable) -> "but its directory cannot be read: its drive may be away.",
       Some(WindowOpen.OnHold) -> "but its External folder is on a Removal hold, until you decide on it.",
       Some(WindowOpen.PathUnproven) -> "but the edited path is not proven yet.",
-      Some(WindowOpen.NotWalkedSince) -> "but no scan has looked since: the next one decides.",
+      Some(WindowOpen.NotWalkedSince) -> "but no scan has looked since: the next one will decide.",
       Some(WindowOpen.VolumeAway) -> "but the drive that had its file is away.",
       Some(WindowOpen.InClosedDirectory) -> "but a directory that may have its file cannot be read.",
       Some(WindowOpen.ToBeReadAgain) -> "but a file there that may be it is to be read again.",
       Some(WindowOpen.Unread) -> "but a new file there that may be it is not read yet.",
-      None -> "and nothing holds it any more: the next daily purge takes it."
+      None -> "and nothing holds it any more: the next daily purge will take it."
     )
     heldWords.keySet shouldBe held.toSet
     for ((heldBy, n) <- held.zipWithIndex) withClue(s"$heldBy: ") {
@@ -564,7 +560,7 @@ import altitude.core.util.Util
     }
     val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true)
     outcomeOf(none) should include(
-      "Archive is restored, with no assets. It is paused, as it was: no scan runs until it is resumed.")
+      "Archive has been restored, with no assets. It is paused, as it was: no scan will run until it is resumed.")
     none.message shouldBe "Archive restored, with no assets"
 
     val some = Restored(
@@ -572,9 +568,10 @@ import altitude.core.util.Util
       ExternalRestore(Set("a"), Map("c" -> "holder", "b" -> "holder"), Map("c" -> "x/c.png", "b" -> "b.png")),
       isPaused = false)
     val words = outcomeOf(some)
-    words should include("Archive is restored, with 1 asset. A scan catches up with what changed in its directory meanwhile.")
     words should include(
-      "2 more stay Recoverable assets, as other assets have their contents now. Each comes back once no other asset has its " +
+      "Archive has been restored, with 1 asset. A scan will catch up with what changed in its directory meanwhile.")
+    words should include(
+      "2 more will stay Recoverable assets, as other assets have their contents now. Each will come back once no other asset has its " +
         "content, within its Recovery window:")
     words.indexOf("b.png") should be < words.indexOf("x/c.png")
     some.message shouldBe "Archive restored, with 1 asset: 2 more stay Recoverable assets"

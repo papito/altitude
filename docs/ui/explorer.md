@@ -148,9 +148,10 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
 - Where the code cannot tell why a scan asks (`HoldReason.Unknown`), the dialog gives no reason. Of files that are gone
   off a hold it says only that the next scans decide, and for how long an asset they remove can come back: some may be
   no asset's, and many at once go on hold.
-- A confirmation that removes assets says what people made of them, or that there is nothing of the kind
-  (`includes/asset_work`), and until when they can come back with it, if anything can bring them back. One that keeps
-  the assets says what of that stays and what is lost. The words are in `MESSAGES.md` too, and change there with them.
+- A confirmation that removes assets says until when they can come back, if anything can bring them back. Delete
+  External folder also says what people made of them, or that there is nothing of the kind (`includes/asset_work`). One
+  that keeps the assets says what of that stays and what is lost. The words are in `DIALOGS.md` too, and change there
+  with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
 **The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's, read in one

@@ -15,10 +15,10 @@
      data-app-success-detail='@{ujson.Obj("id" -> location.persistedId)}'>
   <div class="dialog-body">
   @if(location.kind == LocationKind.Category) {
-    <p>Category <strong>"@{location.name}"</strong> is deleted. Its Locations move to the top level, and their assets are not
-      affected.</p>
+    <p>Delete category <strong>"@{location.name}"</strong>? Its Locations will move to the top level, and their assets will not
+      be affected.</p>
   } else {
-    <p>Location <strong>"@{location.name}"</strong> is deleted. Its assets are not affected.</p>
+    <p>Delete Location <strong>"@{location.name}"</strong>?</p>
   }
   </div>
   @includes.html.dialog_actions() {<button type="button" class="action-button error"

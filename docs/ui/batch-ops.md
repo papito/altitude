@@ -6,7 +6,7 @@ what happens after either. JS and CSS paths are under `altitude/static/`, templa
 
 The server's half (the routes, the counts, what a submit may hold) is **An operation on a whole search**
 (`docs/library-operations.md`). What every dialog shares is **Modals** (`docs/ui/dialogs.md`), the two forms of the
-Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [MESSAGES.md](../../MESSAGES.md).
+Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [DIALOGS.md](../../DIALOGS.md).
 
 ## Do
 
@@ -113,13 +113,14 @@ assets or the Exclusions. Its `isStale` compares that with what the page shows l
 
 ### What the dialog says and sends
 
-- The number is exact, and without the Exclusions and the External assets that stay, which the dialog counts beside it.
-  Where External assets stay the action does not say "all" (`BatchOp.allOf`).
+- The number is exact, and without the Exclusions and the External assets that stay. A move and a recycle count those
+  beside it as what they ignore (`BatchOp.ignored`); no other op names its Exclusions. The action names the op alone,
+  with no number.
 - An op with a target is never rendered without its name. That of the root folder is "the root folder": no page shows
   the name it is stored under.
 - A new op is a case of the template's one match on `BatchOp`, with its title, its words, its action and the action's
   color.
-- The sentence and the hidden fields are written by `includes/batch_assets`, in every dialog of an op over a search.
+- The question and the hidden fields are written by `includes/batch_assets`, in every dialog of an op over a search.
 - The fields of a search are its filters as the request spelled them, the Exclusions (`exceptIds`) and a move's
   `targetId`. A purge has two more, `confirmedDigest` and `recycledUpTo`, which hold it to the assets its dialog
   counted. The page hands them back unread.

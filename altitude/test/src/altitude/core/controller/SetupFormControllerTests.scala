@@ -147,7 +147,7 @@ import altitude.core.util.Query
         tooShort.text() should include("value='e\u0301'")
 
         val withControl = postSetup(host, "Client\u0007Smith")
-        withControl.text() should include("Remove the control characters")
+        withControl.text() should include(Const.Msg.Err.CONTROL_CHARACTERS)
 
         testApp.service.repository.getAll shouldBe List()
         testApp.service.system.readMetadata.isInitialized shouldBe false

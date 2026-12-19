@@ -36,19 +36,19 @@
 
         @if(anew > 0) {
         <p>
-            Make <strong>@Util.counted(anew, "asset")</strong> anew from @if(anew == 1) {its file, which has another picture now.} else {their files, which have other pictures now.}
-            What @if(anew == 1) {it shows} else {they show} today is not kept. @if(anew == 1) {It stays in its albums, at its Locations and with its Edit.} else {They stay in their albums, at their Locations and with their Edits.}
+            Make <strong>@Util.counted(anew, "asset")</strong> anew from @if(anew == 1) {its file, which has another picture now?} else {their files, which have other pictures now?}
+            What @if(anew == 1) {it shows} else {they show} today will not be kept. @if(anew == 1) {It will stay in its albums, at its Locations and with its Edit.} else {They will stay in their albums, at their Locations and with their Edits.}
         </p>
         <p>
-            @if(anew == 1) {Its Faces are found anew.} else {Their Faces are found anew.}
+            @if(anew == 1) {Its Faces will be found anew.} else {Their Faces will be found anew.}
             @if(people > 0) {
-            @if(people == 1) {1 named person is} else {@Util.count(people) named people are} on @if(anew == 1) {it} else {them} now, and what you corrected of the Faces is lost.
+            @if(people == 1) {1 named person is} else {@Util.count(people) named people are} on @if(anew == 1) {it} else {them} now, and what you corrected of the Faces will be lost.
             }
         </p>
         }
-        @if(hold.copies == 1) {<p>1 file is a copy of another asset's now, so its asset stays as it was.</p>}
-        @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are copies of other assets' now, so their assets stay as they were.</p>}
-        @if(hold.assets + hold.otherFiles > 0) {<p>The files that are gone stay on hold.</p>}
+        @if(hold.copies == 1) {<p>1 file is a copy of an existing one, so its asset will stay as it was.</p>}
+        @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are copies of existing ones, so their assets will stay as they were.</p>}
+        @if(hold.assets + hold.otherFiles > 0) {<p>The files that are gone will stay on hold.</p>}
     </div>
-    @includes.html.dialog_actions() {<button type="submit" class="action-button warning">@title</button>}
+    @includes.html.dialog_actions() {<button type="submit" class="action-button warning">Accept changed files</button>}
 </form>

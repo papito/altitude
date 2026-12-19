@@ -35,19 +35,19 @@
     <div class="dialog-body">
         <input type="hidden" name="@{Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}" value="@externalFolder.persistedId">
         @if(work.assets == 0) {
-        <p>It has no assets, so nothing leaves the Library. Until <strong>@day(until)</strong> you can restore it from the External folder history.</p>
+        <p>Delete <strong>@name</strong>? It has no assets. You can restore it from the External folder history until <strong>@day(until)</strong>.</p>
         } else {
         <p>
-            Its <strong>@Util.counted(work.assets, "asset")</strong> @if(work.assets == 1) {leaves} else {leave} the Library now.
+            Delete <strong>@name</strong>? Its <strong>@Util.counted(work.assets, "asset")</strong> will leave the Library.
             @includes.html.asset_work(work)
         </p>
         <p>
-            Until <strong>@day(until)</strong> you can restore it from the External folder history, and
-            @if(work.assets == 1) {its asset comes back with it. After that the asset is purged.} else {its assets come back with it. After that they are purged.}
+            You can restore it from the External folder history until <strong>@day(until)</strong>.
+            @if(work.assets == 1) {After that, the asset will be purged.} else {After that, they will be purged.}
         </p>
         }
-        <p>Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
-        <p>The files in <span class="path">@externalFolder.path</span> are not touched.@if(work.assets > 0) { If you add the directory again instead, they are new assets@if(!work.isNone) {, without any of that}.}</p>
+        <p>Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
+        <p>The files in <span class="path">@externalFolder.path</span> will not be touched.@if(work.assets > 0) { If you add the directory again instead, its files will be added as new assets.}</p>
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}
 </form>

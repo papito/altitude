@@ -1,20 +1,17 @@
 # Dialogs
 
-The full text of every dialog in the app, as it reads today, with each permutation spelled out. To change a message's wording, use [MESSAGES.md](MESSAGES.md); this file shows what the app says now, in context.
+The full text of every dialog in the app, as it reads today, with each permutation spelled out. A change to a dialog's words
+changes this file too.
 
-- `{…}` is filled in at runtime: `{name}`, `{n}` and `{x}` for names and counts, `{path}` for a path on the server, `{date}` for a day in the viewer's date format.
+- `{…}` is filled in at runtime: `{name}`, `{n}`, `{x}` and `{y}` for names and counts, `{path}` for a path on the server,
+  `{date}` for a day in the viewer's date format.
 - **Bold** in a message is bold in the app. A `>` quote is the body text, one paragraph for each quoted paragraph.
-- Buttons are listed in the order they appear: Cancel first and the main action last (`altitude/views/includes/dialog_actions.scala.html`).
-- A dialog that opens as a popover under the control that opened it hides Cancel, since its ×, Escape and a click outside close it. Cancel is listed anyway, as every dialog renders it and only the popover hides it.
+- Buttons are listed in the order they appear: Cancel first and the main action last
+  (`altitude/views/includes/dialog_actions.scala.html`). A button names its action, never how many assets it takes.
+- A dialog that opens as a popover under the control that opened it hides Cancel, since its ×, Escape and a click outside
+  close it. Cancel is listed anyway, as every dialog renders it and only the popover hides it.
 - A dialog with nothing to act on has no buttons at all: the × and Escape close it.
-- Where optional sentences combine freely, the fullest case is written out, followed by a list of how it changes.
-
-## Contents
-
-- **Batch ops and the dialogs that choose a target**: Batch op confirmation: what every op shares · Move to folder (a drop on a folder) · Recycle assets · Restore assets · Purge assets · Remove from album · Remove from location · Move out of Triage · Move to folder (the Move to menu) · Add to album · Add to location · Move to category · Purge recycle bin
-- **Folders, albums, Locations, People and the Edit panel**: Add folder · Rename folder · Delete folder · Add album · Rename album · Delete album · Add location · Add category · Rename location and Rename category · Delete location and Delete category · Rename person · Merge people · Change cover image · Changes not saved (the Edit panel)
-- **Accounts, Libraries, Watch folders and View settings**: Add User · Edit account · Set password · Delete account · Your account · Change password · New library · Add Watch folder · Edit Watch folder · Remove Watch folder · View settings
-- **External folders**: Add External folder and Edit External folder · External folder · Delete External folder · Remove the assets on a Removal hold · Accept the changed files on a Removal hold · Purge now · Purge now of a deleted External folder · Restore External folder · External folder history
+- A dialog that confirms an action asks it as a question; what follows from it is said in the future tense.
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -22,16 +19,13 @@ The full text of every dialog in the app, as it reads today, with each permutati
 
 Source: `altitude/views/htmx/batch_confirm_dialog.scala.html`, `altitude/views/includes/batch_assets.scala.html`, `BatchOp.allOf` and `BatchOp.externalStay` in `altitude/src/altitude/core/util/BatchOp.scala`, titles in `altitude/src/altitude/core/Const.scala`. It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
-The body is a single paragraph: the op's sentence for 1 or several assets, then the Exclusions sentence, then the External folders sentence, each only where it applies.
+The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Recycle only, what they leave
+beside it, where they leave any. No other op mentions the Exclusions.
 
-- **Exclusions** (every op but Restore; only after Select all, as picked assets have no Exclusions):
-  - 1 excluded: "The 1 you excluded stays as it is."
-  - Several: "The {x} you excluded stay as they are."
-- **External folders** (Move and Recycle only):
-  - 1: "The 1 in an External folder stays as it is."
-  - Several: "The {x} in External folders stay as they are."
-- **The count on the button** is "1" for one asset, "all {n}" for several, and "{n}" alone for several where External assets stay.
-- **Over no asset** the dialog has only the op's "nothing to …" sentence (followed by the External folders sentence, for Move and Recycle) and **no buttons at all**, not even Cancel: the × and Escape close it.
+- **Ignored** (Move and Recycle): "**Ignored**: {x} excluded and {y} in External folders.", each part only where it applies:
+  "**Ignored**: {x} excluded.", "**Ignored**: {y} in External folders."; 1 reads "1 excluded" and "1 in an External folder".
+- **The button** names the op alone, with no count, however many assets it takes.
+- **Over no asset** the dialog has only the op's "nothing to …" sentence (followed by how many are in External folders, for Move and Recycle) and **no buttons at all**, not even Cancel: the × and Escape close it.
 
 ### Move to folder (a drop on a folder)
 
@@ -41,29 +35,29 @@ Source: see "Batch op confirmation: what every op shares". Opens when assets are
 
 #### 1 asset
 
-> **1 asset** moves to folder **"{name}"**.
+> Move **1 asset** to **"{name}"**?
 
-**Buttons:** Cancel · Move 1
+**Buttons:** Cancel · Move
 
 #### Several assets
 
-> **{n} assets** move to folder **"{name}"**.
+> Move **{n} assets** to **"{name}"**?
 
-**Buttons:** Cancel · Move all {n}
+**Buttons:** Cancel · Move
 
 #### Several assets, some excluded, some in External folders (the fullest case)
 
-> **{n} assets** move to folder **"{name}"**. The {x} you excluded stay as they are. The {x} in External folders stay as they are.
+> Move **{n} assets** to **"{name}"**? **Ignored**: {x} excluded and {y} in External folders.
 
-**Buttons:** Cancel · Move {n}
+**Buttons:** Cancel · Move
 
 #### To the root folder
 
-> **1 asset** moves to the root folder.
+> Move **1 asset** to the root folder?
 
-> **{n} assets** move to the root folder.
+> Move **{n} assets** to the root folder?
 
-**Buttons:** Cancel · Move 1 / Move all {n} / Move {n}
+**Buttons:** Cancel · Move
 
 #### Nothing to move
 
@@ -71,17 +65,11 @@ Source: see "Batch op confirmation: what every op shares". Opens when assets are
 
 With External assets alone:
 
-> There is nothing to move. The 1 in an External folder stays as it is.
+> There is nothing to move. One asset is in an External folder and cannot be moved.
 
-> There is nothing to move. The {x} in External folders stay as they are.
+> There is nothing to move. {x} assets are in External folders and cannot be moved.
 
 **Buttons:** none
-
-#### How it changes
-
-- "folder **"{name}"**" becomes "the root folder" for the root folder.
-- The Exclusions and External folders sentences follow in that order, each 1 or several, each only where it applies.
-- The button is "Move {n}" (no "all") whenever External assets stay.
 
 ### Recycle assets
 
@@ -91,21 +79,21 @@ Source: see "Batch op confirmation: what every op shares". Opens from Recycle af
 
 #### 1 asset
 
-> **1 asset** goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there.
+> Recycle **1 asset**?
 
-**Buttons:** Cancel · Recycle 1
+**Buttons:** Cancel · Recycle
 
 #### Several assets
 
-> **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there.
+> Recycle **{n} assets**?
 
-**Buttons:** Cancel · Recycle all {n}
+**Buttons:** Cancel · Recycle
 
 #### Several assets, some excluded, some in External folders (the fullest case)
 
-> **{n} assets** go to the Trash. They leave their albums and Locations, and a restore does not put them back there. The {x} you excluded stay as they are. The {x} in External folders stay as they are.
+> Recycle **{n} assets**? **Ignored**: {x} excluded and {y} in External folders.
 
-**Buttons:** Cancel · Recycle {n}
+**Buttons:** Cancel · Recycle
 
 #### Nothing to recycle
 
@@ -113,16 +101,11 @@ Source: see "Batch op confirmation: what every op shares". Opens from Recycle af
 
 With External assets alone:
 
-> There is nothing to recycle. The 1 in an External folder stays as it is.
+> There is nothing to recycle. One asset is in an External folder and cannot be recycled.
 
-> There is nothing to recycle. The {x} in External folders stay as they are.
+> There is nothing to recycle. {x} assets are in External folders and cannot be recycled.
 
 **Buttons:** none
-
-#### How it changes
-
-- The Exclusions and External folders sentences follow, each 1 or several, each only where it applies.
-- The button is "Recycle {n}" (no "all") whenever External assets stay.
 
 ### Restore assets
 
@@ -134,13 +117,13 @@ Source: see "Batch op confirmation: what every op shares". Opens in the Trash fr
 
 > Restore **1 asset**?
 
-**Buttons:** Cancel · Restore 1
+**Buttons:** Cancel · Restore
 
 #### Several assets
 
 > Restore **{n} assets**?
 
-**Buttons:** Cancel · Restore all {n}
+**Buttons:** Cancel · Restore
 
 Exclusions are never mentioned in this dialog, and it has no External folders sentence.
 
@@ -152,13 +135,13 @@ Exclusions are never mentioned in this dialog, and it has no External folders se
 
 #### Nothing to restore, the only picked asset has left the Trash
 
-> The asset you picked is not in the Trash any more.
+> The asset is not in the Trash anymore.
 
 **Buttons:** none
 
 #### Nothing to restore, all the picked assets have left the Trash
 
-> None of the assets you picked is in the Trash any more.
+> None of the assets is in the Trash anymore.
 
 **Buttons:** none
 
@@ -172,29 +155,27 @@ Source: see "Batch op confirmation: what every op shares". Opens in the Trash fr
 
 #### 1 asset
 
-> **1 asset** is deleted permanently. Nothing brings it back.
+> Delete **1 asset** permanently?
 
-**Buttons:** Cancel · Delete 1 permanently
+**Buttons:** Cancel · Delete
 
 #### Several assets
 
-> **{n} assets** are deleted permanently. Nothing brings them back.
+> Delete **{n} assets** permanently?
 
-**Buttons:** Cancel · Delete all {n} permanently
+**Buttons:** Cancel · Delete
 
 #### After Select all, some excluded
 
-> **{n} assets** are deleted permanently. Nothing brings them back. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Delete **{n} assets** permanently?
 
 #### Picked assets, some have left the Trash
 
-> **{n} assets** are deleted permanently. Nothing brings them back. {x} of the {picked} you picked are no longer in the Trash.
+> Delete **{n} assets** permanently?
 
-> **1 asset** is deleted permanently. Nothing brings it back. 1 of the {picked} you picked is no longer in the Trash.
+> Delete **1 asset** permanently?
 
-`{picked}` is how many were picked, `{n}` how many are still in the Trash, `{x}` the difference. Any combination of 1 / several applies.
+`{n}` is how many of the picked assets are still in the Trash; those that left it are not mentioned.
 
 #### Nothing to delete, after Select all
 
@@ -204,13 +185,13 @@ Source: see "Batch op confirmation: what every op shares". Opens in the Trash fr
 
 #### Nothing to delete, the only picked asset has left the Trash
 
-> The asset you picked is not in the Trash any more.
+> The asset is not in the Trash anymore.
 
 **Buttons:** none
 
 #### Nothing to delete, all the picked assets have left the Trash
 
-> None of the assets you picked is in the Trash any more.
+> None of the assets is in the Trash anymore.
 
 **Buttons:** none
 
@@ -222,21 +203,19 @@ Source: see "Batch op confirmation: what every op shares". Opens from Remove fro
 
 #### 1 asset
 
-> **1 asset** leaves album **"{name}"**. The asset itself stays.
+> Remove **1 asset reference** from album **"{name}"**?
 
-**Buttons:** Cancel · Remove 1
+**Buttons:** Cancel · Remove
 
 #### Several assets
 
-> **{n} assets** leave album **"{name}"**. The assets themselves stay.
+> Remove **{n} asset references** from album **"{name}"**?
 
-**Buttons:** Cancel · Remove all {n}
+**Buttons:** Cancel · Remove
 
 #### Several assets, some excluded
 
-> **{n} assets** leave album **"{name}"**. The assets themselves stay. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Remove **{n} asset references** from album **"{name}"**?
 
 #### Nothing to remove
 
@@ -252,21 +231,19 @@ Source: see "Batch op confirmation: what every op shares". Opens from Remove fro
 
 #### 1 asset
 
-> **1 asset** leaves Location **"{name}"**. The asset itself stays.
+> Remove **1 asset reference** from Location **"{name}"**?
 
-**Buttons:** Cancel · Remove 1
+**Buttons:** Cancel · Remove
 
 #### Several assets
 
-> **{n} assets** leave Location **"{name}"**. The assets themselves stay.
+> Remove **{n} asset references** from Location **"{name}"**?
 
-**Buttons:** Cancel · Remove all {n}
+**Buttons:** Cancel · Remove
 
 #### Several assets, some excluded
 
-> **{n} assets** leave Location **"{name}"**. The assets themselves stay. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Remove **{n} asset references** from Location **"{name}"**?
 
 #### Nothing to remove
 
@@ -282,21 +259,19 @@ Source: see "Batch op confirmation: what every op shares". Opens in Triage after
 
 #### 1 asset
 
-> **1 asset** leaves Triage. Nothing puts it back.
+> Move **1 asset** out of Triage into the main Library?
 
-**Buttons:** Cancel · Move 1 out of Triage
+**Buttons:** Cancel · Move out of Triage
 
 #### Several assets
 
-> **{n} assets** leave Triage. Nothing puts them back.
+> Move **{n} assets** out of Triage into the main Library?
 
-**Buttons:** Cancel · Move all {n} out of Triage
+**Buttons:** Cancel · Move out of Triage
 
 #### Several assets, some excluded
 
-> **{n} assets** leave Triage. Nothing puts them back. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Move **{n} assets** out of Triage into the main Library?
 
 #### Nothing to move out of Triage
 
@@ -318,21 +293,21 @@ No sentence: the dialog is the folder chooser alone (see **Fields**).
 
 #### After Select all, 1 asset
 
-> **1 asset** of these results moves to the folder you choose.
+> Move **1 asset**?
 
-**Buttons:** Cancel · Move 1
+**Buttons:** Cancel · Move
 
 #### After Select all, several assets
 
-> All **{n} assets** of these results move to the folder you choose.
+> Move all **{n} assets**?
 
-**Buttons:** Cancel · Move all {n}
+**Buttons:** Cancel · Move
 
 #### After Select all, several assets, some excluded, some in External folders (the fullest case)
 
-> **{n} assets** of these results move to the folder you choose. The {x} you excluded stay as they are. The {x} in External folders stay as they are.
+> Move **{n} assets**?
 
-**Buttons:** Cancel · Move {n}
+**Buttons:** Cancel · Move
 
 #### After Select all, nothing to move
 
@@ -340,49 +315,27 @@ No sentence: the dialog is the folder chooser alone (see **Fields**).
 
 With External assets alone:
 
-> There is nothing to move. The 1 in an External folder stays as it is.
+> There is nothing to move. One asset is in an External folder and cannot be moved.
 
-> There is nothing to move. The {x} in External folders stay as they are.
+> There is nothing to move. {x} assets are in External folders and cannot be moved.
 
 No filter box, no tree, no Destination. **Buttons:** none
 
-#### How the sentence changes
-
-- "All" leads the several-assets sentence only where no External asset stays.
-- The Exclusions and External folders sentences follow, each 1 or several, each only where it applies.
-
-**Fields:**
-
-- **Recent** (a label), over a row of chips, one per folder last moved into from this browser that the tree lists, most recent first. Each chip reads "{a} › {b} › {name}" (the folders above it, then its name); a chip of the root folder reads "The root folder". Not shown where none of them is in the tree.
-- Filter box, placeholder: "Filter folders". Where nothing matches, the tree says "No folders match".
-- Button beside it: "New folder".
-- The tree (a list of folders, screen readers: "Folders"):
-  - The root folder's row: "/" (tooltip "The root folder").
-  - Every other row: the folder's name. A Triaged folder in Browse has "(triage)" after its name (screen readers: "{name}, Triaged folder").
-  - A folder with subfolders has an expand button (screen readers: "Subfolders of {name}").
-- The new folder's row, after New folder: a text field, placeholder "New folder name", and a × button (tooltip "Take the new folder away").
-- **Destination** (a label), followed by:
-  - Before a choice: "Choose a folder"
-  - A new folder with no name yet: "Name the new folder"
-  - A folder chosen: "{a} › {b} › **{name}**", the folders above it, then its name in bold; the root folder is "**The root folder**".
-  - A new folder named: the same, with the new name in bold last.
-
-The Move button stays disabled until a folder is chosen, or while the new folder has no name.
 
 **Errors:**
 
 - Under the new folder's name:
   - "This field is required"
   - "Value is longer than 250 characters"
-  - "Remove the control characters"
-  - "Value is too long: some of its characters stand for several"
-  - "Folder name already exists at this level"
+  - "Remove any control characters"
+  - "Value is too long"
+  - "Folder already exists at this level"
   - "A Triaged folder already has this name at this level"
   - "An External folder already has this name at this level"
 - Under the Destination (the folder it was to go in):
   - "The parent folder does not exist"
   - "The parent folder is in the Trash"
-  - "An External folder shows a directory on the server as it is, so it cannot be changed here"
+  - "An External folder is read-only and cannot be moved into a managed folder"
 
 ### Add to album
 
@@ -398,21 +351,19 @@ No sentence: the dialog is the album field alone (see **Fields**).
 
 #### After Select all, 1 asset
 
-> 1 asset of these results is added.
+> Add 1 asset to the album?
 
 **Buttons:** Cancel · Add
 
 #### After Select all, several assets
 
-> All {n} assets of these results are added.
+> Add all {n} assets to the album?
 
 **Buttons:** Cancel · Add
 
 #### After Select all, several assets, some excluded
 
-> All {n} assets of these results are added. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Add all {n} assets to the album?
 
 **Buttons:** Cancel · Add
 
@@ -432,9 +383,9 @@ No field. **Buttons:** none
 - Under the new album's name:
   - "This field is required"
   - "Value is longer than 250 characters"
-  - "Remove the control characters"
-  - "Value is too long: some of its characters stand for several"
-  - "Album name already exists"
+  - "Remove any control characters"
+  - "Value is too long"
+  - "Album already exists"
 - Under the album field: the reason an album chosen is no longer there.
 - Over the form, for picked assets the page sent none of: "This field is required".
 
@@ -452,21 +403,19 @@ No sentence: the dialog is the Location field alone (see **Fields**).
 
 #### After Select all, 1 asset
 
-> 1 asset of these results is added.
+> Add 1 asset to the Location?
 
 **Buttons:** Cancel · Add
 
 #### After Select all, several assets
 
-> All {n} assets of these results are added.
+> Add all {n} assets to the Location?
 
 **Buttons:** Cancel · Add
 
 #### After Select all, several assets, some excluded
 
-> All {n} assets of these results are added. The {x} you excluded stay as they are.
-
-(or "The 1 you excluded stays as it is.")
+> Add all {n} assets to the Location?
 
 **Buttons:** Cancel · Add
 
@@ -491,7 +440,7 @@ Source: `altitude/views/htmx/move_location_dialog.scala.html`, `altitude/views/i
 
 **Title:** Move to category
 
-> Location **"{name}"** moves into the category chosen below.
+> Move Location **"{name}"** into the category?
 
 **Fields:**
 
@@ -509,7 +458,7 @@ Source: `altitude/views/htmx/trashbin_header.scala.html`. Opens from the "Purge 
 
 **Title:** Purge recycle bin
 
-> This will PERMANENTLY delete all items in the recycle bin.
+> Delete all items in the recycle bin PERMANENTLY?
 
 **Buttons:** Cancel · Delete everything permanently
 
@@ -527,7 +476,7 @@ Source: `altitude/views/htmx/add_folder_dialog.scala.html`, `altitude/src/altitu
 - One name field (read aloud as "Folder name"), placeholder "New folder name"
 - Link under it: Add multiple
 
-**Buttons:** Cancel · Add folder
+**Buttons:** Cancel · Add
 
 #### Several folders (after Add multiple)
 
@@ -537,14 +486,14 @@ Source: `altitude/views/htmx/add_folder_dialog.scala.html`, `altitude/src/altitu
 - Five name fields (read aloud as "Folder name", "Folder name 2" … "Folder name 5"), each with the placeholder "New folder name". An empty additional field is left out.
 - The Add multiple link is gone.
 
-**Buttons:** Cancel · Add folders
+**Buttons:** Cancel · Add
 
 **Errors** (under the refused name; every refused name shows its own at once):
 - This field is required
 - Value is longer than 250 characters
-- Remove the control characters
-- Value is too long: some of its characters stand for several
-- Folder name already exists at this level
+- Remove any control characters
+- Value is too long
+- Folder already exists at this level
 - A Triaged folder already has this name at this level
 - An External folder already has this name at this level
 - This name is already in the list *(a name that an earlier field of the same add has)*
@@ -552,7 +501,7 @@ Source: `altitude/views/htmx/add_folder_dialog.scala.html`, `altitude/src/altitu
 **Errors** (once, under the names, of the folder it is added in):
 - The parent folder does not exist
 - The parent folder is in the Trash
-- An External folder shows a directory on the server as it is, so it cannot be changed here
+- An External folder is read-only and cannot be moved into a managed folder
 
 ### Rename folder
 
@@ -567,9 +516,9 @@ Source: `altitude/views/htmx/rename_folder_dialog.scala.html`. Opens from Rename
 **Errors** (under the name):
 - This field is required
 - Value is longer than 250 characters
-- Remove the control characters
-- Value is too long: some of its characters stand for several
-- Folder name already exists at this level
+- Remove any control characters
+- Value is too long
+- Folder already exists at this level
 - A Triaged folder already has this name at this level
 - An External folder already has this name at this level
 
@@ -581,19 +530,19 @@ Source: `altitude/views/htmx/delete_folder_dialog.scala.html`. Opens from Delete
 
 #### No Watch folder sorts into it
 
-> Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash.
+> Delete folder **"{name}"** and the folders in it? Their assets will go to the Trash.
 
 #### 1 Watch folder sorts into it, or into a folder below it
 
-> Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash.
+> Delete folder **"{name}"** and the folders in it? Their assets will go to the Trash.
 >
-> ⚠ The Watch folder **{watch folder}** sorts its files into this folder. It pauses until the folder is restored, or until an Admin gives it another destination.
+> ⚠ The Watch folder **{watch folder}** sorts its files into this folder. It will pause until the folder is restored, or until an Admin gives it another destination.
 
 #### Several Watch folders sort into it
 
-> Folder **"{name}"** is deleted with the folders in it, and their assets go to the Trash.
+> Delete folder **"{name}"** and the folders in it? Their assets will go to the Trash.
 >
-> ⚠ The Watch folders **{a}**, **{b}**, **{c}** sort their files into this folder. They pause until the folder is restored, or until an Admin gives them another destination.
+> ⚠ The Watch folders **{a}**, **{b}**, **{c}** sort their files into this folder. They will pause until the folder is restored, or until an Admin gives them another destination.
 
 The Watch folders' names are joined by commas only, with no "and" before the last. The second paragraph is a warning notice.
 
@@ -612,9 +561,9 @@ Source: `altitude/views/htmx/add_album_dialog.scala.html`. Opens from "Add album
 **Errors** (under the name):
 - This field is required
 - Value is longer than 250 characters
-- Remove the control characters
-- Value is too long: some of its characters stand for several
-- Album name already exists
+- Remove any control characters
+- Value is too long
+- Album already exists
 
 ### Rename album
 
@@ -634,7 +583,7 @@ Source: `altitude/views/htmx/delete_album_dialog.scala.html`. Opens from Delete 
 
 **Title:** Delete album
 
-> Album **"{name}"** is deleted. Its assets are not affected.
+> Delete album **"{name}"**?
 
 **Buttons:** Cancel · Delete
 
@@ -654,7 +603,7 @@ Source: `altitude/views/htmx/add_location_dialog.scala.html`, `altitude/views/in
 **Buttons:** Cancel · Add
 
 **Errors:**
-- Under the name: This field is required · Value is longer than 250 characters · Remove the control characters · Value is too long: some of its characters stand for several · Location name already exists · A Triaged Location already has this name · A Triaged Category already has this name
+- Under the name: This field is required · Value is longer than 250 characters · Remove any control characters · Value is too long · Location name already exists · A Triaged Location already has this name · A Triaged Category already has this name
 - Under the map: Place the pin on the map
 
 ### Add category
@@ -670,8 +619,8 @@ Source: `altitude/views/htmx/add_category_dialog.scala.html`. Opens from "Add ca
 **Errors** (under the name):
 - This field is required
 - Value is longer than 250 characters
-- Remove the control characters
-- Value is too long: some of its characters stand for several
+- Remove any control characters
+- Value is too long
 - Location name already exists *(the same words for a category)*
 - A Triaged Location already has this name
 - A Triaged Category already has this name
@@ -706,7 +655,7 @@ Source: `altitude/views/htmx/delete_location_dialog.scala.html`. Opens from Dele
 
 **Title:** Delete location
 
-> Location **"{name}"** is deleted. Its assets are not affected.
+> Delete Location **"{name}"**?
 
 **Buttons:** Cancel · Delete
 
@@ -714,7 +663,7 @@ Source: `altitude/views/htmx/delete_location_dialog.scala.html`. Opens from Dele
 
 **Title:** Delete category
 
-> Category **"{name}"** is deleted. Its Locations move to the top level, and their assets are not affected.
+> Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
 **Buttons:** Cancel · Delete
 
@@ -732,10 +681,10 @@ Source: `altitude/views/htmx/rename_person_dialog.scala.html`, `altitude/views/i
 - This field is required
 - Value should be at least 2 characters long
 - Value is longer than 80 characters
-- Remove the control characters
-- Value is too long: some of its characters stand for several
+- Remove any control characters
+- Value is too long
 - Unknown N names are reserved
-- Person by that name already exists *(the name is taken, but no live person holds it to merge into)*
+- Person by that name already exists
 
 #### The name is another person's
 
@@ -781,11 +730,11 @@ Source: `altitude/views/includes/edit_panel.scala.html`, `altitude/static/js/edi
 
 #### Changes held, not yet saved
 
-> The changes to this photo are not saved yet.
+> Save the changes to this photo?
 
 #### A save still on its way after a second
 
-> The last change to this photo is not saved yet.
+> Save the last change to this photo?
 
 **Buttons:** Keep editing · Discard · Save *(its own row, in this order, not the band of the other dialogs)*
 
@@ -822,7 +771,7 @@ Shown to an Admin only, while User or Guest is chosen:
 
 While Admin is chosen, in place of the Libraries:
 
-> An Admin holds every Permission in every Library, with no grant.
+> An Admin will hold every Permission in every Library, with no grant.
 
 While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column's header is a button, whose tooltip reads "Toggle {permission} in every Library chosen". Each row has a checkbox with the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission. For a Guest only the Library column shows. The rows listed are the Libraries where the creator may give that type access.
 
@@ -838,7 +787,7 @@ Once the account has as many Libraries as it may hold:
 
 **Errors** (under the field they concern):
 
-- Name: Value should be at least 2 characters long · Value is longer than 80 characters · Remove the control characters · Value is too long: some of its characters stand for several
+- Name: Value should be at least 2 characters long · Value is longer than 80 characters · Remove any control characters · Value is too long
 - Username: This field is required · Use 3 to 32 letters, digits, dots, underscores or hyphens · Another account has this username
 - Email: This field is required · Value is longer than 80 characters · Value should be at least 3 characters long · Enter a valid email address · Another account has this email address
 - Password: Use 8 to 50 characters
@@ -893,15 +842,15 @@ Source: `altitude/views/htmx/delete_account_dialog.scala.html`. An Admin opens i
 
 #### No assets
 
-> {name} (@{username}) is deleted for good. They own no assets.
+> Delete {name} (@{username}) for good? They own no assets.
 
 #### 1 asset
 
-> {name} (@{username}) is deleted for good. Their 1 asset moves to you, in every Library.
+> Delete {name} (@{username}) for good? Their 1 asset will move to you, in every Library.
 
 #### Several assets
 
-> {name} (@{username}) is deleted for good. Their {n} assets move to you, in every Library.
+> Delete {name} (@{username}) for good? Their {n} assets will move to you, in every Library.
 
 **Buttons:** Cancel · Delete
 
@@ -1002,10 +951,10 @@ There is no sentence, only the one field.
 **Errors:**
 
 - Enter a name for the library
-- Remove the control characters
+- Remove any control characters
 - Use at least 2 characters
 - Use at most 80 characters
-- Value is too long: some of its characters stand for several
+- Value is too long
 - A library named “{name}” already exists
 
 ### Add Watch folder
@@ -1021,7 +970,7 @@ Source: `altitude/views/htmx/watch_folder_form.scala.html`, `altitude/views/incl
 - Name
 - Path on the server, with help text under it:
 
-> Scanned with its subfolders every {interval}, and at startup for anything that arrived meanwhile.
+> It will be scanned with its subfolders every {interval}, and at startup for anything that arrived meanwhile.
 
 `{interval}` reads as "5 min", "1 h" or "1 h 30 min".
 
@@ -1029,52 +978,52 @@ Source: `altitude/views/htmx/watch_folder_form.scala.html`, `altitude/views/incl
 
 - A switch: Keep folder structure
 
-> Files land in Triage.
+> Files will land in Triage.
 
 **After import**
 
 - A switch: Delete imported files
 
-> Imports as you: the assets it imports belong to your account.
+> It will import as you: the assets it imports will belong to your account.
 
 **Buttons:** Cancel · Save
 
 #### With "Keep folder structure" on
 
-"Files land in Triage." is replaced by a folder field:
+"Files will land in Triage." is replaced by a folder field:
 
 - **into**, with the placeholder "choose a folder"
 
-> The folders under the path are mirrored under this folder.
+> The folders under the path will be mirrored under this folder.
 
 #### With "Delete imported files" on
 
-A red notice shows under the switch. It counts the files in the path now, and is read again whenever the path changes. Its first sentence is one of these, and its ending is always the same.
+A red notice shows under the switch. It counts the files in the path now, and is read again whenever the path changes. Its first two sentences are one of these, and its last two are always the same.
 
 No files:
 
-> **No files are in this folder now.** A file that arrives is deleted from the server once it is imported, and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have.
+> **No files are in this folder now.** Once a file arrives and is imported, it will be deleted. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
 1 file:
 
-> **1 file is in this folder now.** It is deleted from the server once it is imported, and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have.
+> **1 file is in this folder now.** Once the file is imported, it will be deleted. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
 Several files:
 
-> **{n} files are in this folder now.** Each is deleted from the server once it is imported, and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have.
+> **{n} files are in this folder now.** Once the files are imported, they will be deleted. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
 A path that cannot be a Watch folder's as it stands (its error shows under the path once the form is saved):
 
-> **The files in this folder are deleted.** Each is deleted from the server once it is imported, and so is one whose content the Library already has. Unsupported and failed files stay, and so does a file that an External folder may have.
+> **The files in this folder will be deleted.** Each will be deleted from the server once it is imported. A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file that an External folder may have.
 
 **Buttons:** Cancel · Save and delete imported files
 
 **Errors:**
 
-- Name: This field is required · Value is longer than 80 characters · Remove the control characters · Value is too long: some of its characters stand for several
+- Name: This field is required · Value is longer than 80 characters · Remove any control characters · Value is too long
 - Path on the server, as it is typed:
   - This field is required
-  - Remove the control characters
+  - Remove any control characters
   - Enter an absolute path, one that starts at the root of the file system
   - This path is longer than 2600 bytes
   - This is not a path
@@ -1082,7 +1031,7 @@ A path that cannot be a Watch folder's as it stands (its error shows under the p
   - There is no such directory on the server
   - This is not a directory
   - The server cannot read this directory
-  - The server cannot write to this directory, so it cannot delete imported files (only with "Delete imported files" on)
+  - The server cannot write to this directory, so it cannot delete imported files
   - This path overlaps a directory where the app keeps its own files
 - Path on the server, where it overlaps a directory already in use:
   - This path is the Watch folder "{name}"
@@ -1097,14 +1046,14 @@ A path that cannot be a Watch folder's as it stands (its error shows under the p
     - This path is inside the deleted External folder "{name}" ({path})
     - The deleted External folder "{name}" ({path}) is inside this path
   - Then one of these, joined straight on:
-    - While it can be restored: . It can be restored until {date}: purge it now in the External folder history to use this path sooner
+    - While it can be restored: It can be restored until {date}: purge it now in the External folder history to use this path sooner
     - Once it was purged now, or its window has ended: . It is being purged: try again in a while
   - For example: This path is the deleted External folder "Old drive". It can be restored until Jan 16: purge it now in the External folder history to use this path sooner
 - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name, or its path where the path is shown. For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
 - Destination:
   - With "Keep folder structure" on and no folder chosen: Choose the folder to sort into
   - A folder that is in the Trash: The destination folder is in the Trash
-  - A folder of an External folder: An External folder shows a directory on the server as it is, so it cannot be changed here
+  - A folder of an External folder: An External folder is read-only and cannot be moved into a managed folder
 
 ### Edit Watch folder
 
@@ -1130,7 +1079,7 @@ Source: `altitude/views/htmx/remove_watch_folder_dialog.scala.html`. An Admin op
 
 #### Body
 
-> {path} is no longer scanned. Its files stay on the server, and what it imported stays in the Library and in the Import history.
+> Stop scanning {path}?
 
 **Buttons:** Cancel · Remove
 
@@ -1170,28 +1119,28 @@ Source: `altitude/views/htmx/external_folder_form.scala.html`; titles in `altitu
 #### Add External folder
 
 **Fields:**
-- **Path on the server**. Under it: "The directory is shown with its subfolders as it is, as a folder of this Library. Its files are only read: nothing in the directory is ever changed, moved or deleted."
+- **Path on the server**. Under it: "The directory and its subfolders will be mirrored in read-only mode."
 - **Name**. Until something is typed in it, it is filled in from the last part of the path.
 
-> Scanned every {interval}, and at startup. The assets that its scans add belong to your account, {account}.
+> It will be scanned every {interval}, and at startup.
 
 **Buttons:** Cancel · Save
 
 #### Edit External folder
 
 **Fields:**
-- **Path on the server**. Under it: "If the directory was moved, enter where it is now. The assets stay, and are matched with the files there. Its files are only read: nothing in the directory is ever changed, moved or deleted."
+- **Path on the server**. Under it: "If the directory was moved, enter where it is now. The asset metadata will stay."
 - **Name**. It is not filled in from the path.
 
-> Scanned every {interval}, and at startup. The assets that its scans add from now on belong to your account, {account}.
+> It will be scanned every {interval}, and at startup.
 
 **Buttons:** Cancel · Save
 
-`{interval}` is the scan interval, written as "10 min", "2 h" or "1 h 30 min". `{account}` is the Admin's name.
+`{interval}` is the scan interval, written as "10 min", "2 h" or "1 h 30 min".
 
 **Errors, under Path on the server:**
 - This field is required
-- Remove the control characters
+- Remove any control characters
 - This is not a path
 - Enter an absolute path, one that starts at the root of the file system
 - This path is longer than 2600 bytes
@@ -1219,10 +1168,10 @@ This form prints `{date}` as the server wrote it, a full instant such as 2027-01
 
 **Errors, under Name:**
 - This field is required
-- Remove the control characters
+- Remove any control characters
 - Value is longer than 250 characters
-- Value is too long: some of its characters stand for several
-- Folder name already exists at this level
+- Value is too long
+- Folder already exists at this level
 - A Triaged folder already has this name at this level
 - An External folder already has this name at this level
 
@@ -1249,15 +1198,13 @@ No sentence over the details.
 > - **{n}** already in the Library
 > - **{n}** unsupported, or cannot be decoded
 > - **{n}** failed
-> - **{n}** gone: the next scans decide what becomes of them. Assets they remove can come back for {days} days.
->
-> **Owner:** New assets belong to {owner}.
+> - **{n}** gone but recoverable for the next {days} days.
 
 **Buttons:** Scan now · Pause · Read again · History · Edit…
 
 #### Scanning now
 
-> New files show in the explorer as they are read.
+> Refresh the Library to see newly indexed files.
 
 Then the details as in Available. Scan now is disabled.
 
@@ -1265,13 +1212,13 @@ Then the details as in Available. Scan now is disabled.
 
 With the reason it is paused for its owner:
 
-> Its owner was deactivated. No scan runs until it is resumed, and its assets stay as they are. If you resume it, it is yours, and so are the assets its scans add.
+> The owner was deactivated. Scans will continue once you resume it, under your ownership.
 
-The other reason is "Its owner is no longer an Admin."
+The other reason is "The owner is no longer an Admin."
 
 Paused by an Admin, with no reason stored:
 
-> No scan runs until it is resumed, and its assets stay as they are.
+> No scan will run until it is resumed, and its assets will stay as they are.
 
 Then the details. **Scanned:** shows {time} alone, with no "then every …". Scan now is disabled, and Pause becomes Resume.
 
@@ -1279,7 +1226,7 @@ Then the details. **Scanned:** shows {time} alone, with no "then every …". Sca
 
 #### Unavailable
 
-> **The path does not exist.** Its assets stay, with their Previews, and everything made of them. Each scan looks for the directory again.
+> **The path does not exist.** Its assets will stay, with their Previews, and everything made of them. Each scan will look for the directory again.
 
 The bold reason is one of these:
 - The path does not exist.
@@ -1297,17 +1244,17 @@ Then the details, and the band as in Available.
 
 Shown after any status sentence:
 
-> The path was edited. Until a scan has found every file of its assets there, nothing is removed or replaced without asking you.
+> The path was edited. Until a scan has found every file of its assets there, nothing will be removed or replaced without asking you.
 
 #### On a Removal hold, files gone and files with another picture
 
 The hold section is a warning notice. It comes after any status sentence and before the details. It is shown here at its fullest:
 
-> **The files of {n} assets are gone** from the directory. {x} more files that are no asset's are gone too. **{c} files have another picture** than their assets were made from. Nothing is removed or replaced until you decide.
+> **The files of {n} assets are gone** from the directory. {x} more files that are no asset's are gone too. **{c} files have another picture** than their assets were made from. Nothing will be removed or replaced until you decide.
 >
 > That is many at once: the scans ask before they remove or replace {limit} files or more, counted with {r} files that they removed within the last day.
 >
-> If the files are only away, put them back: mount the drive again, or edit the path to where they are now. The hold then ends by itself with the next scan. Assets that you remove can come back until **{date}**, if their files do.
+> If the files are only away, put them back: mount the drive again, or edit the path to where they are now. The hold will then end by itself with the next scan. Assets that you remove can come back until **{date}**, if their files do.
 >
 > **Gone**
 > - {path}
@@ -1319,64 +1266,16 @@ The hold section is a warning notice. It comes after any status sentence and bef
 > - …
 > - and {x} more
 
-**Hold buttons** (under the lists): Remove {n} assets… · Accept {c} changed files…
+**Hold buttons** (under the lists): Remove assets… · Accept changed files…
 
 **Band buttons:** Scan now · Pause · Read again · History · Edit…
 
-#### How the hold notice changes
-
-**First paragraph:** each sentence that applies, in this order:
-- 1 asset's file gone: "**The file of 1 asset is gone** from the directory."
-- Several: "**The files of {n} assets are gone** from the directory."
-- Files that are no asset's, with assets' files gone too: "1 more file that is no asset's is gone too." or "{x} more files that are no asset's are gone too."
-- Files that are no asset's, alone: "1 file that is no asset's is gone." or "{x} files that are no asset's are gone."
-- 1 file changed: "**1 file has another picture** than its asset was made from."
-- Several: "**{c} files have another picture** than their assets were made from."
-- Always: "Nothing is removed or replaced until you decide."
-
-**Why paragraphs:** one paragraph for each reason the hold has. `{so}` is "remove", "replace" or "remove or replace", as files are gone, have changed, or both. `{counted}` is ", counted with {r} files that they removed within the last day" ("{r} assets" in the third), or nothing when the scans removed none.
-- That is many at once: the scans ask before they {so} {limit} files or more{counted}.
-- That is more than half of the files there were, and the scans ask before they {so} so much{counted}.
-- Of the files that assets were made from, that is more than half, and the scans ask before they {so} so much{counted}.
-- The path was edited, and the directory it leads to does not have all that was there before: it may be the wrong one.
-- What was in {directory} was on another drive, which was mounted there and may be away.
-- Another drive is mounted at {directory} now. What was there before may still be there, hidden below it.
-- About 1 file: "It cannot be told whether it was deleted: a file that is there may be the same one, or it may be in a directory that cannot be read."
-- About several: "It cannot be told whether they were deleted: a file that is there may be one of them, or they may be in a directory that cannot be read."
-- 1 file not decided yet: "1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at once that they ask before they {so} any."
-- Several: "{x} more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so much at once that they ask before they {so} any."
-- No longer above the limits, 1 file: "The scans would not ask about this one file any more, but what is on hold waits for you."
-- Several: "The scans would not ask about so few files any more, but what is on hold waits for you."
-- No reason known, 1 file: "It waits for your decision."
-- Several: "They wait for your decision."
-
-**What to do instead:**
-- 1 file gone (an asset's or not): "If the file is only away, put it back: mount the drive again, or edit the path to where it is now."
-- Several gone: "If the files are only away, put them back: mount the drive again, or edit the path to where they are now."
-- Only changed files, 1: "To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory."
-- Only changed files, several: "To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory."
-- Then always: "The hold then ends by itself with the next scan."
-- Then, where 1 asset's file is gone: "An asset that you remove can come back until **{date}**, if its file does."
-- Several: "Assets that you remove can come back until **{date}**, if their files do."
-
-**File lists:** "Gone" is shown when files are gone, and "Another picture" when files have changed. Each lists the first 20 paths, then "and {x} more".
-
-**While paused or unavailable**, a line under the lists, with the hold buttons disabled:
-- "You can decide once it is resumed."
-- "You can decide once its directory can be read again."
-
-**Hold buttons:**
-- Assets' files gone: "Remove 1 asset…" or "Remove {n} assets…"
-- Only files that are no asset's: "Forget 1 file…" or "Forget {n} files…"
-- Changed files: "Accept 1 changed file…" or "Accept {c} changed files…"
-
-**Files, on a hold:** the "gone" count reads "**{n}** gone, on hold".
 
 #### After a removal that left files on hold
 
 It opens again with a warning over everything else, then the hold as it is now:
 
-> **{n} assets were removed.** They can come back until **{date}**, if their files do. {x} files stay on hold, as it cannot be told that they are gone:
+> **{n} assets were removed.** They can come back until **{date}**, if their files do. {x} files will stay on hold, as it is not certain that they are gone:
 >
 > - {path}
 >   It cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now
@@ -1391,42 +1290,9 @@ It opens again with a warning over everything else, then the hold as it is now:
 How the first line changes:
 - "**Nothing was removed.**", with no "can come back" sentence
 - "**1 asset was removed.** It can come back until **{date}**, if its file does."
-- "1 file stays on hold, as it cannot be told that it is gone:"
+- "1 file will stay on hold, as it is not certain that it is gone:"
 
 The snackbar says "{n} assets removed from {name}: {x} files stay on hold", or "Nothing removed from {name}: 1 file stays on hold".
-
-#### Notices it opens with in place of a confirmation
-
-Each is a warning at the top of the dialog, which otherwise shows the External folder as it is now:
-- The hold ended meanwhile: "The hold is over: nothing is left to decide on."
-- Only the other kind of files is still on hold: "This part of the hold is over. What is left to decide on is below."
-- What is on hold changed after the confirmation was opened: "The files changed since you were shown them, so nothing was done. This is how it is now: look again, then decide."
-
-#### How the details change
-
-- **Scanned:** "{time}, then every {interval}", or "{time}" alone while paused, or "Not scanned yet".
-- **Changes:** shown only when the directory cannot be watched for changes. `{interval}` as in the form:
-  - Noticed by the scan every {interval} only, as the system lets the server watch no more directories.
-  - Noticed by the scan every {interval} only for now, as it takes long to have all the directories watched.
-  - Noticed by the scan every {interval} only, as the directory cannot be watched.
-  - Noticed by the scan every {interval} only in some of its directories, as the system lets the server watch no more of them.
-  - Noticed by the scan every {interval} only in some of its directories, as those cannot be watched.
-- **Files:** "indexed" is always listed. Every other count is listed only when it is above 0. The gone count off a hold reads, for 1: "**1** gone: the next scans decide what becomes of it. An asset they remove can come back for {days} days."
-- **Note:** what the last scan noted, as a sentence. Several notes are joined by "; ":
-  - A directory could not be read, the rest is scanned: {path}
-  - {n} directories could not be read, the rest is scanned; the first: {path}
-  - A file's path is longer than 2600 bytes and is skipped, the rest is scanned: {path}
-  - {n} files' paths are longer than 2600 bytes and are skipped, the rest is scanned; the first: {path}
-  - A file's name reads as another file's and is skipped, the rest is scanned: {path}
-  - {n} files' names read as other files' and are skipped, the rest is scanned; the first: {path}
-  - The file of an asset has changed and cannot be read as an image or a video: {path}
-  - The files of {n} assets have changed and cannot be read as images or videos, the first: {path}
-  - The file of an asset is a copy of another asset's now, so the asset stays as it was: {path}
-  - The files of {n} assets are copies of other assets' now, so these assets stay as they were, the first: {path}
-  - The file of an asset is empty, or behind a symbolic link, and is not read: {path}
-  - The files of {n} assets are empty, or behind a symbolic link, and are not read, the first: {path}
-- **Not read:** shown when more than one directory could not be read: the first 20 directories, then "and {x} more".
-- **Band:** "Read again" is shown only when files have failed or are unsupported. The dialog has no Cancel.
 
 ### Delete External folder
 
@@ -1436,47 +1302,39 @@ Source: `altitude/views/htmx/delete_external_folder_dialog.scala.html`, with `al
 
 #### Several assets
 
-> Its **{n} assets** leave the Library now. Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them.
+> Delete **{name}**? Its **{n} assets** will leave the Library. Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are tagged in them.
 >
-> Until **{date}** you can restore it from the External folder history, and its assets come back with it. After that they are purged.
+> You can restore it from the External folder history until **{date}**. After that, they will be purged.
 >
-> Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.
+> Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder history to end that sooner.
 >
-> The files in {path} are not touched. If you add the directory again instead, they are new assets, without any of that.
+> The files in {path} will not be touched. If you add the directory again instead, its files will be added as new assets.
 
 **Buttons:** Cancel · Delete
 
 #### 1 asset
 
-> Its **1 asset** leaves the Library now. It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it.
+> Delete **{name}**? Its **1 asset** will leave the Library. It is in an album, it is at a Location, it is edited and {x} named people are tagged in it.
 >
-> Until **{date}** you can restore it from the External folder history, and its asset comes back with it. After that the asset is purged.
+> You can restore it from the External folder history until **{date}**. After that, the asset will be purged.
 >
-> Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.
+> Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder history to end that sooner.
 >
-> The files in {path} are not touched. If you add the directory again instead, they are new assets, without any of that.
+> The files in {path} will not be touched. If you add the directory again instead, its files will be added as new assets.
 
 **Buttons:** Cancel · Delete
 
 #### No assets
 
-> It has no assets, so nothing leaves the Library. Until **{date}** you can restore it from the External folder history.
+> Delete **{name}**? It has no assets. You can restore it from the External folder history until **{date}**.
 >
-> Until then, no Watch folder deletes imported files while its drive is away. Purge it now in the External folder history to end that sooner.
+> Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder history to end that sooner.
 >
-> The files in {path} are not touched.
+> The files in {path} will not be touched.
 
 **Buttons:** Cancel · Delete
 
-#### How the sentence about albums, Locations, Edits and people changes
-
-The same sentence is in Remove the assets on a Removal hold and in both Purge now dialogs.
-- Only the kinds that apply are named, in this order, the last after "and". For example: "Of them, 2 are in albums and 1 is edited: all of that goes with them." or "It is edited: all of that goes with it."
-- With several assets, a kind that applies to 1 of them reads "1 is in an album", "1 is at a Location" or "1 is edited".
-- The people: "1 named person is on it", "1 named person is on them", "{x} named people are on it", "{x} named people are on them".
-- None of the kinds, 1 asset: "It is in no album and at no Location, it is not edited, and no named person is on it." The last sentence of the dialog then drops ", without any of that".
-- None of the kinds, several: "None of them is in an album, at a Location or edited, and no named person is on them." The same drop applies.
-- With 1 asset the last sentence still says "they are new assets".
+The sentence about albums, Locations, Edits and people names only the kinds that apply, the last after "and": "Of them, 2 are in albums and 1 is edited.", "It is edited."; "1 named person is tagged in it/them". With none of them: "None of them is in an album, at a Location or edited, and no named person is tagged in them." (1 asset: "It is in no album and at no Location, it is not edited, and no named person is tagged in it.")
 
 **Snackbar:** "{name} deleted" · "{name} deleted, with its 1 asset" · "{name} deleted, with its {n} assets"
 
@@ -1488,32 +1346,27 @@ Source: `altitude/views/htmx/external_folder_removal_dialog.scala.html`, with `i
 
 #### Several assets, and more files that are no asset's
 
-> Remove **{n} assets** from the Library. Their files are gone from {path}. Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them.
+> Remove **{n} assets** from the Library?
 >
-> They can come back as they were until **{date}**, if their files do. {x} more files are gone, which are no asset's: they are forgotten.
+> They can come back until **{date}**, if their files do.
 
-**Buttons:** Cancel · Remove {n} assets
+**Buttons:** Cancel · Remove assets
 
 #### 1 asset
 
-> Remove **1 asset** from the Library. Its file is gone from {path}. It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it.
+> Remove **1 asset** from the Library?
 >
-> It can come back as it was until **{date}**, if its file does.
+> It can come back until **{date}**, if its file does.
 
-**Buttons:** Cancel · Remove 1 asset
+**Buttons:** Cancel · Remove assets
 
 #### Only files that are no asset's
 
-> Forget **{n} files** that are gone and are no asset's. Nothing leaves the Library.
+> Forget **{n} files**? Nothing will leave the Library.
 
-> Forget **1 file** that is gone and is no asset's. Nothing leaves the Library.
+> Forget **1 file**? Nothing will leave the Library.
 
-**Buttons:** Cancel · Forget {n} files (or Forget 1 file)
-
-#### How it changes
-
-- The sentence about albums, Locations, Edits and people changes as in Delete External folder.
-- The sentence about files that are no asset's: "1 more file is gone, which is no asset's: it is forgotten." / "{x} more files are gone, which are no asset's: they are forgotten." / left out when there are none.
+**Buttons:** Cancel · Forget files
 
 **Snackbar:** "1 asset removed from {name}" · "{n} assets removed from {name}" · "The files of {name} that are gone are forgotten". Where files stay on hold, the External folder dialog opens instead (see **After a removal that left files on hold**).
 
@@ -1527,37 +1380,31 @@ Source: `altitude/views/htmx/external_folder_acceptance_dialog.scala.html`; the 
 
 #### Several assets, with named people, copies and gone files
 
-> Make **{n} assets** anew from their files, which have other pictures now. What they show today is not kept. They stay in their albums, at their Locations and with their Edits.
+> Make **{n} assets** anew from their files, which have other pictures now? What they show today will not be kept. They will stay in their albums, at their Locations and with their Edits.
 >
-> Their Faces are found anew. {x} named people are on them now, and what you corrected of the Faces is lost.
+> Their Faces will be found anew. {x} named people are on them now, and what you corrected of the Faces will be lost.
 >
-> {c} files are copies of other assets' now, so their assets stay as they were.
+> {c} files are copies of existing ones, so their assets will stay as they were.
 >
-> The files that are gone stay on hold.
+> The files that are gone will stay on hold.
 
-**Buttons:** Cancel · Accept {n} changed files
+**Buttons:** Cancel · Accept changed files
 
 #### 1 asset
 
-> Make **1 asset** anew from its file, which has another picture now. What it shows today is not kept. It stays in its albums, at its Locations and with its Edit.
+> Make **1 asset** anew from its file, which has another picture now? What it shows today will not be kept. It will stay in its albums, at its Locations and with its Edit.
 >
-> Its Faces are found anew. 1 named person is on it now, and what you corrected of the Faces is lost.
+> Its Faces will be found anew. 1 named person is on it now, and what you corrected of the Faces will be lost.
 
-**Buttons:** Cancel · Accept 1 changed file
+**Buttons:** Cancel · Accept changed files
 
 #### Every changed file is a copy
 
-> 1 file is a copy of another asset's now, so its asset stays as it was.
+> 1 file is a copy of an existing one, so its asset will stay as it was.
 
-> {c} files are copies of other assets' now, so their assets stay as they were.
+> {c} files are copies of existing ones, so their assets will stay as they were.
 
-#### How it changes
-
-- `{n}` in the body is the number of changed files minus the copies. The title and button count all the changed files.
-- The people sentence: "1 named person is on it now…", "1 named person is on them now…", "{x} named people are on it now…", "{x} named people are on them now, and what you corrected of the Faces is lost." It is left out when no named person is on them.
-- "The files that are gone stay on hold." is shown only when files are also gone.
-
-**Snackbar:** "1 changed file of {name} accepted" · "{n} changed files of {name} accepted". Its refusals are those of Remove the assets on a Removal hold.
+**Snackbar:** "1 changed file of {name} accepted" · "{n} changed files of {name} accepted".
 
 ### Purge now
 
@@ -1567,25 +1414,21 @@ Source: `altitude/views/htmx/purge_now_dialog.scala.html`, with `includes/asset_
 
 #### Several assets, their windows still running
 
-> Purge **{n} assets** now. They can come back until **{date}** at the latest, if their files do. Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them.
->
-> After this, nothing brings them back: their files in {path} are new assets if they come back.
+> Purge **{n} assets** now? They can be restored until **{date}** at the latest, if their original files come back.
 
-**Buttons:** Cancel · Purge {n} assets now
+**Buttons:** Cancel · Purge now
 
 #### 1 asset, its window still running
 
-> Purge **1 asset** now. It can come back until **{date}**, if its file does. It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it.
->
-> After this, nothing brings it back: its file in {path} is a new asset if it comes back.
+> Purge **1 asset** now? It can be restored until **{date}**, if its original file comes back.
 
-**Buttons:** Cancel · Purge 1 asset now
+**Buttons:** Cancel · Purge now
 
 #### Their windows have ended
 
 The second sentence changes:
-- 1 asset: "Its Recovery window ended on **{date}**, but its file could still bring it back."
-- Several: "Their Recovery windows ended by **{date}**, but their files could still bring them back."
+- 1 asset: "Its Recovery window ended on **{date}**."
+- Several: "Their Recovery windows ended by **{date}**."
 
 With several assets, `{date}` is the last of their windows to end. The sentence about albums, Locations, Edits and people changes as in Delete External folder.
 
@@ -1596,8 +1439,8 @@ With several assets, `{date}` is the last of their windows to end. The sentence 
 - The External folder was purged already, so there is nothing left to purge or restore
 
 **Refused after Purge, over the entry in the History dialog that comes back:**
-- The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each
-- The assets changed since they were counted, so nothing was purged: look at them again, then purge them now
+- The assets came back or were purged meanwhile, so nothing was purged
+- The assets changed since they were counted, so nothing was purged
 - The External folder was purged already, so there is nothing left to purge or restore
 
 ### Purge now of a deleted External folder
@@ -1608,25 +1451,19 @@ Source: `altitude/views/htmx/purge_now_dialog.scala.html`. An Admin opens it wit
 
 #### Several Recoverable assets
 
-> Purge **{name}** now, deleted on **{date}**, with its **{n} Recoverable assets**. Of them, {a} are in albums, {b} are at Locations, {c} are edited and {x} named people are on them: all of that goes with them.
->
-> After this it can no longer be restored, and nothing brings its assets back. Once the purge is done, it holds up no Watch folder any more.
+> Purge **{name}** (deleted on **{date}**) and its **{n} Recoverable assets** now?
 
 **Buttons:** Cancel · Purge {name} now
 
 #### 1 Recoverable asset
 
-> Purge **{name}** now, deleted on **{date}**, with its **1 Recoverable asset**. It is in an album, it is at a Location, it is edited and {x} named people are on it: all of that goes with it.
->
-> After this it can no longer be restored, and nothing brings its asset back. Once the purge is done, it holds up no Watch folder any more.
+> Purge **{name}** (deleted on **{date}**) and its **1 Recoverable asset** now?
 
 **Buttons:** Cancel · Purge {name} now
 
 #### No Recoverable asset
 
-> Purge **{name}** now, deleted on **{date}**. It has no Recoverable asset.
->
-> After this it can no longer be restored. Once the purge is done, it holds up no Watch folder any more.
+> Purge **{name}** (deleted on **{date}**) now? It has no Recoverable asset.
 
 **Buttons:** Cancel · Purge {name} now
 
@@ -1644,35 +1481,29 @@ Source: `altitude/views/htmx/restore_external_folder_dialog.scala.html`; refusal
 
 #### Several assets, not paused
 
-> Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces. A scan follows, which catches up with what changed in {path} meanwhile.
->
-> It can be restored until **{until}**.
+> Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces?
 
 **Buttons:** Cancel · Restore
 
 #### 1 asset, not paused
 
-> Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces. A scan follows, which catches up with what changed in {path} meanwhile.
->
-> It can be restored until **{until}**.
+> Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces?
 
 #### No assets, not paused
 
-> Restore **{name}**, deleted on **{date}**. It has no assets to bring back. A scan follows, which catches up with what changed in {path} meanwhile.
->
-> It can be restored until **{until}**.
+> Restore **{name}**, deleted on **{date}**?
 
 #### Paused by an Admin
 
-The second sentence is instead:
+It adds:
 
-> It comes back paused, as it was: no scan runs until it is resumed.
+> It will come back paused, as it was: no scan will run until it is resumed.
 
 #### Refused, under Restore
 
 The dialog comes back with the reason in red at the end of its body, over Restore. Each sentence ends with a period:
 - Another External folder or Watch folder holds the path: "{path error}. Edit or delete the other one first, then restore this one." `{path error}` is one of the path errors of the Add External folder form that say what the path overlaps, such as: This path is the External folder "{other}".
-- Another holds the name: "{name error}. Rename or delete the other one first, then restore this one." `{name error}` is, for example, "An External folder already has this name at this level" or "Folder name already exists at this level".
+- Another holds the name: "{name error}. Rename or delete the other one first, then restore this one." `{name error}` is, for example, "An External folder already has this name at this level" or "Folder already exists at this level".
 - Both: "{path error}. {name error}. Edit or delete the other one first, then restore this one."
 - The External folder's Recovery window has ended, so it can no longer be restored.
 - The External folder was purged already, so there is nothing left to purge or restore.
@@ -1687,20 +1518,17 @@ The dialog comes back with the reason in red at the end of its body, over Restor
 
 The History dialog comes back with this notice at the top of its list. The entry of the deletion is open:
 
-> **{name}** is restored, with **{n} assets**. A scan catches up with what changed in its directory meanwhile.
+> **{name}** has been restored, with **{n} assets**. A scan will catch up with what changed in its directory meanwhile.
 >
-> {x} more stay Recoverable assets, as other assets have their contents now. Each comes back once no other asset has its content, within its Recovery window:
+> {x} more will stay Recoverable assets, as other assets have their contents now. Each will come back once no other asset has its content, within its Recovery window:
 >
 > - {path}
 >   It stayed a Recoverable asset, as another asset has its content.
 > - …
 > - and {x} more, in the entry of the Restore
 
-How it changes:
-- "with **no assets**", "with **1 asset**"
-- Paused: "It is paused, as it was: no scan runs until it is resumed."
-- 1 stays: "1 more stays a Recoverable asset, as another asset has its content now. It comes back once no other asset has its content, within its Recovery window:"
-- When none stay, the second paragraph and the list are left out. The list shows the first 20 files. "another asset" links to that asset in a new tab.
+With **no assets** or **1 asset** the count reads so. Paused, the second sentence is "It is paused, as it was: no scan will run until it is resumed." 1 that stays: "1 more will stay a Recoverable asset, as another asset has its content now. It will come back once no other asset has its content, within its Recovery window:". Where none stays, the second paragraph and the list are left out.
+
 
 **Snackbar:** "{name} restored, with no assets" · "… with 1 asset" · "… with {n} assets". When assets stay Recoverable, it adds ": 1 more stays a Recoverable asset" or ": {x} more stay Recoverable assets".
 
@@ -1827,16 +1655,16 @@ What became of it:
 - Purged
 - Can come back until {date}
 - Can still come back. Under it: "Its Recovery window ended on {date}, {why}.", where `{why}` is one of:
-  - but its External folder is paused: a scan after it is resumed decides
+  - but its External folder is paused: a scan after it is resumed will decide
   - but its directory cannot be read: its drive may be away
   - but its External folder is on a Removal hold, until you decide on it
   - but the edited path is not proven yet
-  - but no scan has looked since: the next one decides
+  - but no scan has looked since: the next one will decide
   - but the drive that had its file is away
   - but a directory that may have its file cannot be read
   - but a file there that may be it is to be read again
   - but a new file there that may be it is not read yet
-  - and nothing holds it any more: the next daily purge takes it
+  - and nothing holds it any more: the next daily purge will take it
 
 Why, on a file:
 - Stayed on hold, as it cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now.

@@ -31,6 +31,8 @@ messages that say what came of an action. Read it before adding or changing any 
   `includes/batch_ops.css` does.
 - **Report an outcome with the functions of `js/common/snackbar.js`**, in raw text: no markup, no escaping.
 - Never use `hx-confirm`. A confirmation is a dialog.
+- **Word a confirmation as a question**, what follows from it in the future tense, and give its action a label with no
+  count. A change to a dialog's words changes [DIALOGS.md](../../DIALOGS.md) with them.
 
 ## Adding a dialog
 

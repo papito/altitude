@@ -185,15 +185,14 @@
             <button type="button" id="styleGuidePopoverBtn" class="action-button" style="anchor-name: --styleGuidePopoverBtn"
                     data-app-dialog-anchor="styleGuidePopoverBtn" data-app-open-dialog="#styleGuidePopoverDialog">Popover</button>
           </div>
-          @* A confirmation: what it does in words, then its band, Cancel and its action last *@
+          @* A confirmation: what it does, asked as a question, then its band, Cancel and its action last *@
           <template id="styleGuideGeneralDialog">
             <div id="styleGuideGeneral"
                  x-data
                  data-app-fragment="modal"
                  data-app-modal-title="@{ Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format("Old drive") }">
               <div class="dialog-body">
-                <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces.</p>
-                <p>A scan follows, which catches up with what changed in its directory meanwhile.</p>
+                <p>Restore <strong>Old drive</strong>, with its <strong>412 assets</strong> and their albums, Locations, Edits and Faces?</p>
               </div>
               @includes.html.dialog_actions() {<button type="button" class="action-button primary" x-on:click="$store.modal.close()">Restore</button>}
             </div>

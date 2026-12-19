@@ -133,7 +133,7 @@
         @otherFilesOf(hold)
         @if(hold.changed == 1) {<strong>1 file has another picture</strong> than its asset was made from.}
         @if(hold.changed > 1) {<strong>@count(hold.changed) files have another picture</strong> than their assets were made from.}
-        Nothing is removed or replaced until you decide.
+        Nothing will be removed or replaced until you decide.
     </p>
     @for(reason <- detail.reasons) {<p>@why(detail, reason)</p>}
     <p>
@@ -142,7 +142,7 @@
         } else {
         @if(hold.changed == 1) {To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory.} else {To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory.}
         }
-        The hold then ends by itself with the next scan.
+        The hold will then end by itself with the next scan.
         @if(hold.assets == 1) {An asset that you remove can come back until <strong>@comesBackUntil</strong>, if its file does.}
         @if(hold.assets > 1) {Assets that you remove can come back until <strong>@comesBackUntil</strong>, if their files do.}
     </p>
@@ -151,9 +151,9 @@
     @if(hold.firstChanged.nonEmpty) {@fileList("Another picture", hold.firstChanged, hold.changed)}
     @if(!canDecide) {<p>You can decide once @if(isPaused) {it is resumed.} else {its directory can be read again.}</p>}
     <div class="actions">
-        @if(hold.assets > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, s"Remove ${Util.counted(hold.assets, "asset")}…", color = "error", isDisabled = !canDecide)}
-        @if(hold.assets == 0 && hold.otherFiles > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, s"Forget ${Util.counted(hold.otherFiles, "file")}…", color = "warning", isDisabled = !canDecide)}
-        @if(hold.changed > 0) {@opens(Urls.ExternalFolder.acceptChangesDialog, s"Accept ${Util.counted(hold.changed, "changed file")}…", color = "warning", isDisabled = !canDecide)}
+        @if(hold.assets > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Remove assets…", color = "error", isDisabled = !canDecide)}
+        @if(hold.assets == 0 && hold.otherFiles > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Forget files…", color = "warning", isDisabled = !canDecide)}
+        @if(hold.changed > 0) {@opens(Urls.ExternalFolder.acceptChangesDialog, "Accept changed files…", color = "warning", isDisabled = !canDecide)}
     </div>
 </section>
 }
@@ -166,7 +166,7 @@
         <strong>@{ if (removed.removed == 0) "Nothing was removed." else s"${Util.counted(removed.removed, "asset was", "assets were")} removed." }</strong>
         @if(removed.removed == 1) {It can come back until <strong>@comesBackUntil</strong>, if its file does.}
         @if(removed.removed > 1) {They can come back until <strong>@comesBackUntil</strong>, if their files do.}
-        @if(removed.kept == 1) {1 file stays on hold, as it cannot be told that it is gone:} else {@count(removed.kept) files stay on hold, as it cannot be told that they are gone:}
+        @if(removed.kept == 1) {1 file will stay on hold, as it is not certain that it is gone:} else {@count(removed.kept) files will stay on hold, as it is not certain that they are gone:}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files that stay on hold">
         @for(file <- removed.firstKept) {<li>@file.relPath <div class="why">@file.reason.capitalize</div></li>}
@@ -190,11 +190,16 @@
 
 @counted(n: Int, label: String) = {@if(n > 0) {<li><b>@count(n)</b> @label</li>}}
 
-@goneOffHold(n: Int) = @{
-  val days = Util.counted(overview.window.days, "day")
-  if (n == 1) s"gone: the next scans decide what becomes of it. An asset they remove can come back for $days."
-  else s"gone: the next scans decide what becomes of them. Assets they remove can come back for $days."
-}
+@* Off a hold, the files that are gone: what their assets that the next scans remove keep, the Recovery window *@
+@goneOffHold = @{ s"gone but recoverable for the next ${Util.counted(overview.window.days, "day")}." }
+
+@* Why it is paused, where a scan paused it for its owner: the stored reason in the words of the dialog, which also says that
+   resuming makes it the Admin's *@
+@pausedFor(reason: String) = @{ reason match {
+  case Const.ScannedDirectory.OWNER_DEACTIVATED => "The owner was deactivated."
+  case Const.ScannedDirectory.OWNER_DEMOTED => "The owner is no longer an Admin."
+  case other => sentence(other)
+} }
 
 <div id="externalFolder"
      class="external-folder"
@@ -214,18 +219,17 @@
 
         @{ overview.status match {
           case ExternalFolderStatus.Paused => {
-            <p>
-              {externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}. ")}No scan runs until it is resumed, and its assets stay
-              as they are.{if (externalFolder.statusReason.isDefined) " If you resume it, it is yours, and so are the assets its scans add." else ""}
-            </p>
+            <p>{externalFolder.statusReason.fold(
+              "No scan will run until it is resumed, and its assets will stay as they are.")(
+              reason => s"${pausedFor(reason)} Scans will continue once you resume it, under your ownership.")}</p>
           }
           case ExternalFolderStatus.Unavailable => {
             <p>
               <strong>{externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}.")}</strong>
-              Its assets stay, with their Previews, and everything made of them. Each scan looks for the directory again.
+              Its assets will stay, with their Previews, and everything made of them. Each scan will look for the directory again.
             </p>
           }
-          case ExternalFolderStatus.Scanning => <p>New files show in the explorer as they are read.</p>
+          case ExternalFolderStatus.Scanning => <p>Refresh the Library to see newly indexed files.</p>
           case _ => ""
         } }
 
@@ -233,7 +237,7 @@
 
         @if(externalFolder.isPathUnproven && overview.hold.isEmpty) {
         <p>
-            The path was edited. Until a scan has found every file of its assets there, nothing is removed or replaced without asking you.
+            The path was edited. Until a scan has found every file of its assets there, nothing will be removed or replaced without asking you.
         </p>
         }
 
@@ -264,7 +268,7 @@
                        nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
                        `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
                        the Recovery window, counted from then *@
-                    @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold(files.gone))
+                    @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold)
                 </ul>
             </dd>
             @for(note <- externalFolder.scanNote) {
@@ -281,8 +285,6 @@
                 </ul>
             </dd>
             }
-            <dt>Owner</dt>
-            <dd>New assets belong to @overview.owner.</dd>
         </dl>
     </div>
     @includes.html.dialog_actions(band)()

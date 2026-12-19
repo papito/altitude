@@ -467,11 +467,11 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * What a Restore of the External folder would bring back, as its confirmation shows it before an Admin confirms, in one read:
-   * how many of its assets come back, as [[restore]] takes them, until when it can be restored, whether it comes back paused, and
-   * why a Restore would be refused now, where it would be by its window, a Purge now or a Restore that has come before. Whether
-   * another holds its path or its name the Restore alone asks, as it asks it of the directories under their turn. Of an External
-   * folder that the Library has, deleted or not; one whose row is gone, as its purge is done, is refused as [[restore]] refuses
-   * it, and any other is a `NotFoundException`. An Admin's, as [[restore]] is.
+   * how many of its assets come back, as [[restore]] takes them, whether it comes back paused, and why a Restore would be refused
+   * now, where it would be by its window, a Purge now or a Restore that has come before. Whether another holds its path or its
+   * name the Restore alone asks, as it asks it of the directories under their turn. Of an External folder that the Library has,
+   * deleted or not; one whose row is gone, as its purge is done, is refused as [[restore]] refuses it, and any other is a
+   * `NotFoundException`. An Admin's, as [[restore]] is.
    */
   def toRestore(id: String): ToRestore =
     val window = RecoveryWindow.of(app.settings.current)
@@ -481,7 +481,6 @@ class ExternalFolderService(val app: Altitude):
         stored,
         name = app.service.folder.getById(stored.folderId).name,
         assets = fileDao.recoverableRemembered(id).size,
-        until = stored.removedAt.map(window.endOf),
         isPaused = restoredAs(stored)._2,
         refusal = refusalOf(stored, window)
       )
@@ -640,7 +639,6 @@ class ExternalFolderService(val app: Altitude):
         externalFolder,
         name = app.service.folder.getById(externalFolder.folderId).name,
         status = statusOf(externalFolder),
-        owner = app.service.user.getById(externalFolder.accountId).name,
         files = fileDao.countsOf(id),
         unreadable = dao.closedDirectories(id).map(_.relPath).sorted,
         hold = holdInDetail(id),

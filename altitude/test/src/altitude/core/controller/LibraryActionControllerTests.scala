@@ -269,8 +269,8 @@ import altitude.core.util.Util
         assertRefused(create(host, repoId, ""), "Enter a name for the library", "")
         assertRefused(create(host, repoId, "C"), "Use at least 2 characters", "C")
         assertRefused(create(host, repoId, tooLong), "Use at most 80 characters", tooLong)
-        assertRefused(create(host, repoId, "Client\u0007Smith"), "Remove the control characters", "Client\u0007Smith")
-        assertRefused(create(host, repoId, "Client Smith\u0007"), "Remove the control characters", "Client Smith\u0007")
+        assertRefused(create(host, repoId, "Client\u0007Smith"), C.Msg.Err.CONTROL_CHARACTERS, "Client\u0007Smith")
+        assertRefused(create(host, repoId, "Client Smith\u0007"), C.Msg.Err.CONTROL_CHARACTERS, "Client Smith\u0007")
         allLibraryNames shouldBe before
     }
   }

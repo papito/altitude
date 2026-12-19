@@ -507,11 +507,22 @@ const taking = [
 
 for (const [op, by, start] of taking) {
     test(`${by} on External assets alone says that there is nothing to ${op}, and asks for nothing`, async () => {
-        const nothingToTake = (stay) => {
+        // The words of the op's dialog for `count` External assets it cannot take
+        const stayOf = (count) => {
+            if (op === "recycle") {
+                return count === "1"
+                    ? "One asset is in an External folder and cannot be recycled."
+                    : `${count} assets are in External folders and cannot be recycled.`
+            }
+            return count === "1"
+                ? "One asset is in an External folder and cannot be moved."
+                : `${count} assets are in External folders and cannot be moved.`
+        }
+        const nothingToTake = (count) => {
             start()
             assert.deepEqual([asked, done], [[], []])
             assert.deepEqual(said, [
-                ["warning", `There is nothing to ${op}. ${stay}`],
+                ["warning", `There is nothing to ${op}. ${stayOf(count)}`],
             ])
             said = []
         }
@@ -526,9 +537,9 @@ for (const [op, by, start] of taking) {
 
         // Picked, by their cells
         pick("X")
-        nothingToTake("The 1 in an External folder stays as it is.")
+        nothingToTake("1")
         pick("Y")
-        nothingToTake("The 2 in External folders stay as they are.")
+        nothingToTake("2")
         assert.deepEqual(selection().toArray(), ["X", "Y"])
         pick("A")
         somethingToTake()
@@ -543,7 +554,7 @@ for (const [op, by, start] of taking) {
         for (const folderId of ["drive", "harbour"]) {
             show(`view=repository&folderId=${folderId}`)
             selection().selectAll()
-            nothingToTake("The 1234 in External folders stay as they are.")
+            nothingToTake("1234")
             assert.equal(selection().isAll, true)
         }
         for (const search of ["", "&folderId=trips", "&folderId=root"]) {
@@ -749,13 +760,23 @@ test("The actions on picked assets say what was done, with a number only where t
         answer = { recycled: 0, external }
         await actions.recycleAssets({ assetIds: external })
     }
-    const two = "The 2 in External folders stay as they are."
-    const alone = "The 1 in an External folder stays as it is."
     assert.deepEqual(said, [
-        ["warning", `There is nothing to move. ${two}`],
-        ["warning", `There is nothing to recycle. ${two}`],
-        ["warning", `There is nothing to move. ${alone}`],
-        ["warning", `There is nothing to recycle. ${alone}`],
+        [
+            "warning",
+            "There is nothing to move. 2 assets are in External folders and cannot be moved.",
+        ],
+        [
+            "warning",
+            "There is nothing to recycle. 2 assets are in External folders and cannot be recycled.",
+        ],
+        [
+            "warning",
+            "There is nothing to move. One asset is in an External folder and cannot be moved.",
+        ],
+        [
+            "warning",
+            "There is nothing to recycle. One asset is in an External folder and cannot be recycled.",
+        ],
     ])
 
     // Beside others they are what stays, and stays picked
@@ -774,12 +795,12 @@ test("The actions on picked assets say what was done, with a number only where t
     })
     answer = { moved: 0, restored: [], duplicates: ["B"], external: ["X"] }
     await actions.moveAssets({ folderId: "Summer", assetIds: ["B", "X"] })
-    const stays = "the 1 in an External folder stays as it is"
+    const stays = "one asset is in an External folder and cannot be moved"
     assert.deepEqual(said, [
         ["warning", `2 assets moved to folder "Summer"; ${stays}`],
         [
             "warning",
-            "Asset moved to the trash bin; the 2 in External folders stay as they are",
+            "Asset moved to the trash bin; 2 assets are in External folders and cannot be recycled",
         ],
         [
             "warning",

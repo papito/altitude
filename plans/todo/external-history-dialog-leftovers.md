@@ -18,8 +18,8 @@ its own or a check:
   - The gap that the plan accepted closes. The delete dialog of the Library's last External folder says where its
     History is now instead (its "which you can add at any path" was not right either: a path that is, holds or is inside
     the deleted External folder's is refused while it can be restored), or says nothing more. `docs/external-recovery.md`
-    (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, `docs/guide.draft.md`, the Current
-    column of `MESSAGES.md`'s **Delete External folder** table, and the glossary's **External folder history**
+    (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, `docs/guide.draft.md`, the
+    **Delete External folder** section of `DIALOGS.md`, and the glossary's **External folder history**
     (`CONTEXT.md`), which says it is opened from an External folder, follow.
   - Tests: the History dialog opened from the root lists every External folder's entries with no toggle, a test of
     `ExternalFolderControllerTests`; the root's ⋯ lists the item for an Admin and not for anyone else, in
@@ -51,7 +51,7 @@ folder history** in `docs/ui/explorer.md`.
 
 ## What to deliver
 
-Each item fixed in its own change with its words in `MESSAGES.md` where it has any, or a line saying why it stays; the
+Each item fixed in its own change with its words in `DIALOGS.md` where it has any, or a line saying why it stays; the
 browser checks run on an isolated server beside the dev server (the memory notes of this repository say how), in both
 themes, with screenshots in the scratchpad.
 

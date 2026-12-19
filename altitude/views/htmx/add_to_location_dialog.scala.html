@@ -24,7 +24,7 @@
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
       hx-put="@{BatchOp.AddToLocation.submitUrl()}">
   <div class="dialog-body">
-  @over.map(includes.html.added_assets(_))
+  @over.map(includes.html.added_assets(_, "the Location"))
   @if(!isOfNone) {
   @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}

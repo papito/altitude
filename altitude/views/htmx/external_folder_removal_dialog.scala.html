@@ -4,9 +4,8 @@
 @import altitude.core.models.HoldInDetail
 @import altitude.core.util.Util
 
-@* The confirmation of what an Admin removes of a Removal hold (`detail`): the assets whose files are gone, with what people have
-   made of them, which goes with them and comes back with them, as they do if their files come back before their Recovery window
-   ends, counted from now. Where none is an asset's, it only forgets the files. The form sends what it was shown (`bound`), so
+@* The confirmation of what an Admin removes of a Removal hold (`detail`): the assets whose files are gone, which come back if
+   their files do before their Recovery window ends, counted from now. Where none is an asset's, it only forgets the files. The form sends what it was shown (`bound`), so
    that nothing else is removed. It names no field to focus: initial focus is on the dialog itself, and opening it cannot press
    Remove. The answer takes the form's place where there is more to say (`htmx/external_folder_dialog`). *@
 @(overview: ExternalFolderOverview, detail: HoldInDetail)
@@ -37,22 +36,13 @@
         <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
 
         @if(hold.assets > 0) {
+        <p>Remove <strong>@assets</strong> from the Library?</p>
         <p>
-            Remove <strong>@assets</strong> from the Library. @if(hold.assets == 1) {Its file is} else {Their files are} gone from
-            <span class="path">@overview.externalFolder.path</span>.
-            @includes.html.asset_work(detail.goneWork)
-        </p>
-        <p>
-            @if(hold.assets == 1) {It can come back as it was until <strong>@until</strong>, if its file does.} else {They can come back as they were until <strong>@until</strong>, if their files do.}
-            @if(hold.otherFiles == 1) {1 more file is gone, which is no asset's: it is forgotten.}
-            @if(hold.otherFiles > 1) {@Util.count(hold.otherFiles) more files are gone, which are no asset's: they are forgotten.}
+            @if(hold.assets == 1) {It can come back until <strong>@until</strong>, if its file does.} else {They can come back until <strong>@until</strong>, if their files do.}
         </p>
         } else {
-        <p>
-            Forget <strong>@files</strong> that @if(hold.otherFiles == 1) {is gone and is no asset's.} else {are gone and are no asset's.}
-            Nothing leaves the Library.
-        </p>
+        <p>Forget <strong>@files</strong>? Nothing will leave the Library.</p>
         }
     </div>
-    @includes.html.dialog_actions() {<button type="submit" class="action-button@if(hold.assets > 0) { error} else { warning}">@title</button>}
+    @includes.html.dialog_actions() {<button type="submit" class="action-button@if(hold.assets > 0) { error} else { warning}">@if(hold.assets > 0) {Remove assets} else {Forget files}</button>}
 </form>

@@ -8,7 +8,7 @@ Purge now of an External folder (`ExternalFolderService.remove`, `restore`, `pur
 could reach a Recoverable asset.
 
 What a scan decides is gone, and why, is in [external-folders.md](external-folders.md); the dialogs of the history are
-under **External folders in the explorer** (`docs/ui/explorer.md`), and their words in `MESSAGES.md`.
+under **External folders in the explorer** (`docs/ui/explorer.md`), and their words in `DIALOGS.md`.
 
 ## Do
 

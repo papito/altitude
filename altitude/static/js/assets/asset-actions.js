@@ -113,22 +113,36 @@ function reportWithLeft({ doneMessage, doneCount, left }) {
 const leftInTrash = (count, notDone) =>
     count > 0 && `${count} ${notDone}: an asset with the same content exists`
 
-/** The External assets a move or a recycle leaves, in the words of its dialog (`BatchOp.externalStay`) */
-const leftExternal = (count) => count > 0 && `the ${externalStay(count)}`
-
-const externalStay = (count) =>
-    String(count) === "1"
-        ? "1 in an External folder stays as it is"
-        : `${count} in External folders stay as they are`
-
 /**
- * A move or a recycle, as `op` says, of External assets alone has nothing to take, which its dialog says in the same words. `count`
+ * The External assets a move or a recycle, as `op` says, leaves, in the words of its dialog (`BatchOp.externalStay`). `count`
  * is how many they are, or the text of a total that is capped
  */
+const externalStay = (op, count) => {
+    const one = String(count) === "1"
+    if (op === batchOps.recycle) {
+        return one
+            ? "One asset is in an External folder and cannot be recycled"
+            : `${count} assets are in External folders and cannot be recycled`
+    }
+    return one
+        ? "One asset is in an External folder and cannot be moved"
+        : `${count} assets are in External folders and cannot be moved`
+}
+
+/** As `externalStay`, said after what the op did */
+const leftExternal = (op, count) => {
+    if (!(count > 0)) {
+        return false
+    }
+    const words = externalStay(op, count)
+    return words.charAt(0).toLowerCase() + words.slice(1)
+}
+
+/** A move or a recycle of External assets alone has nothing to take, which its dialog says in the same words */
 export function reportOnlyExternal(op, count) {
     const verb = op === batchOps.move ? "move" : "recycle"
     showWarningSnackBar(
-        `There is nothing to ${verb}. The ${externalStay(count)}.`,
+        `There is nothing to ${verb}. ${externalStay(op, count)}.`,
     )
 }
 
@@ -145,7 +159,10 @@ function reportMoved({ name, taken, duplicates, external }) {
     reportWithLeft({
         doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
-        left: [leftInTrash(duplicates, "not moved"), leftExternal(external)],
+        left: [
+            leftInTrash(duplicates, "not moved"),
+            leftExternal(batchOps.move, external),
+        ],
     })
 }
 
@@ -159,7 +176,7 @@ function reportRecycled({ taken, external }) {
     reportWithLeft({
         doneMessage: recycled(countedAssets(taken)),
         doneCount: taken,
-        left: [leftExternal(external)],
+        left: [leftExternal(batchOps.recycle, external)],
     })
 }
 

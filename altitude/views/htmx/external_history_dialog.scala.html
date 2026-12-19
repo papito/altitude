@@ -66,12 +66,12 @@
 @defining(back.outcome.contentTaken.toList.sortBy((assetId, _) => back.outcome.relPaths.getOrElse(assetId, ""))) { taken =>
 <div id="externalRestored" class="notice" tabindex="-1">
     <p>
-        <strong>@back.name</strong> is restored, with <strong>@back.assets</strong>.
-        @if(back.isPaused) {It is paused, as it was: no scan runs until it is resumed.} else {A scan catches up with what changed in its directory meanwhile.}
+        <strong>@back.name</strong> has been restored, with <strong>@back.assets</strong>.
+        @if(back.isPaused) {It is paused, as it was: no scan will run until it is resumed.} else {A scan will catch up with what changed in its directory meanwhile.}
     </p>
     @if(taken.nonEmpty) {
     <p>
-        @if(taken.size == 1) {1 more stays a Recoverable asset, as another asset has its content now. It comes back once no other asset has its content, within its Recovery window:} else {@Util.count(taken.size) more stay Recoverable assets, as other assets have their contents now. Each comes back once no other asset has its content, within its Recovery window:}
+        @if(taken.size == 1) {1 more will stay a Recoverable asset, as another asset has its content now. It will come back once no other asset has its content, within its Recovery window:} else {@Util.count(taken.size) more will stay Recoverable assets, as other assets have their contents now. Each will come back once no other asset has its content, within its Recovery window:}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files whose assets stay Recoverable assets">
         @for((assetId, holderId) <- taken.take(Const.ExternalFolder.SHOWN_GONE)) {

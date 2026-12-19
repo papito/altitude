@@ -1,8 +1,8 @@
 @import altitude.core.models.AssetWork
 @import altitude.core.util.Util
 
-@* What people have made of the assets that a confirmation takes out of the Library, in a sentence of its own, said before they
-   go: it goes with them, and nothing but their coming back brings it back. Of none of it, it says that. *@
+@* What people have made of the assets that Delete External folder takes out of the Library, in a sentence of its own, said
+   before they go: it goes with them, and nothing but their coming back brings it back. Of none of it, it says that. *@
 @(work: AssetWork)
 
 @isOne = @{ work.assets == 1 }
@@ -16,10 +16,10 @@
     said(work.inAlbums, "it is in an album", "is in an album", "are in albums"),
     said(work.atLocations, "it is at a Location", "is at a Location", "are at Locations"),
     said(work.edited, "it is edited", "is edited", "are edited"),
-    Option.when(work.people > 0)(s"$people on ${if (isOne) "it" else "them"}")
+    Option.when(work.people > 0)(s"$people tagged in ${if (isOne) "it" else "them"}")
   ).flatten
 }
 
 @list = @{ if (kinds.size < 2) kinds.mkString else s"${kinds.init.mkString(", ")} and ${kinds.last}" }
 
-@if(work.isNone) {@if(isOne) {It is in no album and at no Location, it is not edited, and no named person is on it.} else {None of them is in an album, at a Location or edited, and no named person is on them.}} else {@if(isOne) {@{list.capitalize}: all of that goes with it.} else {Of them, @list: all of that goes with them.}}
+@if(work.isNone) {@if(isOne) {It is in no album and at no Location, it is not edited, and no named person is tagged in it.} else {None of them is in an album, at a Location or edited, and no named person is tagged in them.}} else {@if(isOne) {@{list.capitalize}.} else {Of them, @list.}}

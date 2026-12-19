@@ -110,10 +110,10 @@ import altitude.core.service.scan.ScanResult
      *
      * Assertions:
      *
-     * Before the scans miss the files the overview names the External folder, its owner, its status and the directory that could
-     * not be read, with no hold. After them it has the hold: the three files, the one that is another picture, that so many are
-     * lost at once is why, and the limit. Of the three assets two are in an album, at a Location and edited, with two named
-     * people on them, and the fourth asset's work is told apart. A removal of the External folder would take all three of them.
+     * Before the scans miss the files the overview names the External folder, its status and the directory that could not be
+     * read, with no hold. After them it has the hold: the three files, the one that is another picture, that so many are lost at
+     * once is why, and the limit. The fourth asset's work is told apart, and a removal of the External folder would take the work
+     * on all of them.
      *
      * Edge cases:
      *
@@ -129,8 +129,8 @@ import altitude.core.service.scan.ScanResult
         scanAndSettle(archive)
 
         val before = externalFolders.overview(archive.persistedId)
-        (before.name, before.owner, before.status, before.unreadable, before.hold) shouldBe
-          (nameOf(archive), admin.name, ExternalFolderStatus.Available, List("Private"), None)
+        (before.name, before.status, before.unreadable, before.hold) shouldBe
+          (nameOf(archive), ExternalFolderStatus.Available, List("Private"), None)
 
         image(dir, "4.png", size = 80)
         scanAndSettle(archive)
@@ -142,7 +142,6 @@ import altitude.core.service.scan.ScanResult
         (detail.hold.assets, detail.hold.firstGone, detail.hold.changed, detail.hold.firstChanged) shouldBe
           (3, numbered(1 to 3).toList, 1, List("4.png"))
         (detail.reasons, detail.limit) shouldBe (List(HoldReason.AtLimit(removedLately = 0)), 3)
-        detail.goneWork shouldBe AssetWork(assets = 3, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
         detail.changedWork shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
         externalFolders.workOf(archive.persistedId) shouldBe
           AssetWork(assets = 6, inAlbums = 3, atLocations = 3, edited = 3, people = 3)

@@ -261,10 +261,10 @@ enum HoldReason:
 
 /**
  * A Removal hold with what an Admin has to know before they decide: the `reasons` of it, `limit` files being what the scans never
- * remove unasked, and what people have made of the assets whose files are gone (`goneWork`) and of those that are made anew from
- * files that have another picture (`changedWork`), which a copy's is not
+ * remove unasked, and what people have made of the assets that are made anew from files that have another picture
+ * (`changedWork`), which a copy's is not
  */
-case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int, goneWork: AssetWork, changedWork: AssetWork)
+case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int, changedWork: AssetWork)
 
 /**
  * What people have made of some assets in the Library, which goes with them as they leave it and comes back only with them, as
@@ -322,7 +322,6 @@ case class ExternalFolderOverview(
     externalFolder: ExternalFolder,
     name: String,
     status: ExternalFolderStatus,
-    owner: String,
     files: ExternalFileCounts,
     unreadable: List[String],
     hold: Option[HoldInDetail],
@@ -346,18 +345,11 @@ case class ExternalRestore(restored: Set[String], contentTaken: Map[String, Stri
 /**
  * What a Restore of an External folder would bring back, as its confirmation shows it before an Admin confirms
  * (`ExternalFolderService.toRestore`): the External folder as it is stored, its top folder's `name`, how many `assets` come back
- * with it (its Recoverable assets whose files it remembers), `until` when it can be restored (the end of its Recovery window,
- * none for one that is not deleted), and whether it comes back paused (`isPaused`), as no scan follows then. `refusal` is why a
- * Restore would be refused now, where it would be by what is read here: whether another holds its path or its name only the
- * Restore asks.
+ * with it (its Recoverable assets whose files it remembers), and whether it comes back paused (`isPaused`), as no scan follows
+ * then. `refusal` is why a Restore would be refused now, where it would be by what is read here: whether another holds its path
+ * or its name only the Restore asks.
  */
-case class ToRestore(
-    externalFolder: ExternalFolder,
-    name: String,
-    assets: Int,
-    until: Option[LocalDateTime],
-    isPaused: Boolean,
-    refusal: Option[String])
+case class ToRestore(externalFolder: ExternalFolder, name: String, assets: Int, isPaused: Boolean, refusal: Option[String])
 
 case class KeptFile(relPath: String, reason: String)
 

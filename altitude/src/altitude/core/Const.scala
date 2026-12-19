@@ -358,7 +358,7 @@ object Const:
       val VALUE_TOO_LONG = "Value is longer than %s characters"
       val VALUE_TOO_SHORT = "Value should be at least %s characters long"
       // A name within its length whose name key passes `NameKey.MAX_KEY_BYTES`: NFKC expands compatibility characters
-      val NAME_KEY_TOO_LONG = "Value is too long: some of its characters stand for several"
+      val NAME_KEY_TOO_LONG = "Value is too long"
       val VALUE_NOT_AN_EMAIL = "Enter a valid email address"
       val VALUE_NOT_A_UUID = "This is not a valid UUID"
       val VALIDATION_ERROR = "Validation error"
@@ -405,7 +405,7 @@ object Const:
         "An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again"
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
-      val EXTERNAL_FOLDER_READ_ONLY = "An External folder shows a directory on the server as it is, so it cannot be changed here"
+      val EXTERNAL_FOLDER_READ_ONLY = "An External folder is read-only and cannot be altered or moved into a managed folder."
       // A move of External assets alone to a folder that was to be made for it
       val NOTHING_TO_MOVE_BUT_EXTERNAL = "There is nothing to move: an asset of an External folder stays where its file is"
       // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
@@ -422,11 +422,11 @@ object Const:
       // shows; the External folder it names as deleted is not, as a Restore has brought it back since that deletion, or was purged
       // now already (which refuses its Restore too); what its confirmation counted is not what it would purge now
       val RECOVERABLE_GONE =
-        "The assets came back or were purged meanwhile, so nothing was purged: their entry shows what became of each"
+        "The assets came back or were purged meanwhile, so nothing was purged"
       val EXTERNAL_FOLDER_RESTORED = "The External folder was restored after this deletion, so nothing was purged"
       val EXTERNAL_FOLDER_PURGED = "The External folder was purged already, so there is nothing left to purge or restore"
       val PURGE_NOW_CHANGED =
-        "The assets changed since they were counted, so nothing was purged: look at them again, then purge them now"
+        "The assets changed since they were counted, so nothing was purged"
       // Why a Restore of a deleted External folder restores nothing: it is in the Library, as a Restore brought it back already;
       // its Recovery window has ended, whether or not the daily job has purged its assets yet
       val EXTERNAL_FOLDER_NOT_DELETED = "The External folder was restored already, so there is nothing to restore"
@@ -501,7 +501,7 @@ object Const:
       val LIBRARY_NAME_REQUIRED = "Enter a name for the library"
       val LIBRARY_NAME_TOO_SHORT = "Use at least %s characters"
       val LIBRARY_NAME_TOO_LONG = "Use at most %s characters"
-      val CONTROL_CHARACTERS = "Remove the control characters"
+      val CONTROL_CHARACTERS = "Remove any control characters"
       // A Library name whose name key another Library holds (`repository_01`), shown as submitted, once normalized
       val LIBRARY_NAME_TAKEN = "A library named “%s” already exists"
       // `/` for an account that sees no Library
@@ -556,7 +556,7 @@ object Const:
       // A folder added under a parent in the Trash, from a dialog opened before the delete
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
       // A name refused because another folder beside it holds it
-      val FOLDER_NAME_EXISTS = "Folder name already exists at this level"
+      val FOLDER_NAME_EXISTS = "Folder already exists at this level"
       // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
       val FOLDER_NAME_TRIAGED = "A Triaged folder already has this name at this level"
       // A name refused because an External folder has it, which the Move to folder dialog does not list

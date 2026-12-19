@@ -70,16 +70,25 @@ object BatchOp:
   def fromApiValue(value: String): Option[BatchOp] = BatchOp.values.find(_.apiValue == value)
 
   /**
-   * How many assets an op takes, as the label of its dialog's action says it after the verb: "1", or "all 1234". Where it leaves
-   * `external` ones beside them ([[BatchOp.leavesExternal]]) it is not of all, so that is "1234" alone.
+   * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]) where it has nothing else to take,
+   * after the words that say so; nothing of none. Where it takes some, the dialog counts them among what it ignores
+   * (`includes/batch_assets`). The page says the same once the op is done (`externalStay` in
+   * `static/js/assets/asset-actions.js`).
    */
-  def allOf(count: Int, external: Int): String = if count == 1 || external > 0 then count.toString else s"all $count"
+  def externalStay(op: BatchOp, external: Int): String = (op, external) match
+    case (_, 0) => ""
+    case (Recycle, 1) => "One asset is in an External folder and cannot be recycled."
+    case (Recycle, n) => s"$n assets are in External folders and cannot be recycled."
+    case (_, 1) => "One asset is in an External folder and cannot be moved."
+    case (_, n) => s"$n assets are in External folders and cannot be moved."
 
   /**
-   * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]), as it says of the Exclusions; nothing
-   * of none. The page says the same once the op is done (`externalStay` in `static/js/assets/asset-actions.js`).
+   * What a Move's or a Recycle's dialog says it leaves beside what it takes: the `excluded` and the `external` ones, joined, or
+   * nothing of none
    */
-  def externalStay(external: Int): String = external match
-    case 0 => ""
-    case 1 => "The 1 in an External folder stays as it is."
-    case n => s"The $n in External folders stay as they are."
+  def ignored(excluded: Int, external: Int): String =
+    val parts = List(
+      Option.when(excluded > 0)(s"$excluded excluded"),
+      Option.when(external > 0)(if external == 1 then "1 in an External folder" else s"$external in External folders")
+    ).flatten
+    parts.mkString(" and ")

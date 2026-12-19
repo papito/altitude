@@ -678,8 +678,8 @@ import altitude.core.models.Folder
      *
      * No Location, an ID that is none, an unknown one, the other repository's and a Category each answer the form with the error,
      * in place of the submitted one, and add nothing. Its hidden fields are the search's filters and the Exclusion, as submitted,
-     * and nothing else, and it still says that 2 assets are added and that the one excluded stays. Its select, still `targetId`,
-     * offers Lisbon by its path, and Faro too for a search that shows the triaged items.
+     * and nothing else, and it still asks whether to add 2 assets to the Location, naming no Exclusion. Its select, still
+     * `targetId`, offers Lisbon by its path, and Faro too for a search that shows the triaged items.
      *
      * Edge cases:
      *
@@ -722,7 +722,7 @@ import altitude.core.models.Folder
         ) withClue(s"[$target], $fields: ") {
           val form = refused(target, fields)
           form should include("""class="error"""")
-          plain(form) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          plain(form) should startWith("Add all 2 assets to the Location? ")
           hiddenFieldsOf(form) should have size fields.size
           hiddenFieldsOf(form).toMap shouldBe fields
           form should include(s"""name="${Api.Field.TARGET_ID}"""")

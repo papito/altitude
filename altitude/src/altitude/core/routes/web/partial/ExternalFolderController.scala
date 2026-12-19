@@ -640,7 +640,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def scanInterval: Int = App.altitude.settings.current.externalFolderScanInterval
 
   private def rendered(form: Form, errors: Map[String, String] = Map.empty): Html =
-    htmx.html.external_folder_form(form, RequestContext.getAccount.name, scanInterval, errors)
+    htmx.html.external_folder_form(form, scanInterval, errors)
 
   /** The dialog of the External folder as it is now */
   private def overview(id: String, notice: Option[String] = None, outcome: Option[RemovedGone] = None): Html =

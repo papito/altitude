@@ -12,11 +12,11 @@ object Markup {
     }
 
   /**
-   * What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma, a period or a question
-   * mark
+   * What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma, a period, a question
+   * mark or a colon
    */
   def plain(html: String): String =
-    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,?])", "$1").trim)
+    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,?:])", "$1").trim)
 
   /** The markup without what its templates hold, which a page does not show: a script copies it from there */
   def shown(html: String): String = html.replaceAll("(?s)<template\\b.*?</template>", "")

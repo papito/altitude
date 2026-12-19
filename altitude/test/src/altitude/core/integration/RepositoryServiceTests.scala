@@ -103,7 +103,7 @@ import altitude.core.util.Util
      * A name typed longer than 80 characters that is 80 once its whitespace is collapsed is accepted, and so are the two join
      * controls: an emoji sequence joined by ZERO WIDTH JOINER and a Persian word holding ZERO WIDTH NON-JOINER.
      */
-    val controls = "Remove the control characters"
+    val controls = "Remove any control characters"
     val refused = List(
       "" -> "Enter a name for the library",
       " \t\n " -> "Enter a name for the library",

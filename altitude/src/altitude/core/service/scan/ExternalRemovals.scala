@@ -253,7 +253,6 @@ class ExternalRemovals(
       Some(dao.getById(id)).filter(_.heldUpTo.isDefined).map {
         externalFolder =>
           val files = memory.of(id)
-          val gone = files.filter(externalFolder.holds).toList
           val changed = files.filter(_.isInQuestion).toList
           val limit = app.settings.current.externalFolderRemovalLimit
           def workOn(originals: List[ExternalFile]) = app.DAO.asset.getWork(originals.flatMap(_.assetId).toSet)
@@ -262,7 +261,6 @@ class ExternalRemovals(
             hold,
             reasonsOf(externalFolder, hold, files, limit),
             limit,
-            goneWork = workOn(gone),
             changedWork = workOn(toRefresh(changed, memory.takenAmong(changed)))
           )
       }

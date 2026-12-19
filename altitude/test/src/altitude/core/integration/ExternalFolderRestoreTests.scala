@@ -20,7 +20,6 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalRestore
 import altitude.core.models.PurgeNowTarget
-import altitude.core.models.RecoveryWindow
 import altitude.core.models.Settings
 import altitude.core.models.Stats
 import altitude.core.models.ToRestore
@@ -70,13 +69,12 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Before the Restore, its confirmation counts the assets that the deletion took, and says until when it can be restored and
-     * that a scan follows. The answer names those assets, and the log says what came back. They are back in the Library, in their
-     * folders, each with all that was made of it, the covers included, and nothing is left of what was kept of them; the stats
-     * count them again. The asset that the scans removed before stays a Recoverable asset beside where its file was, and its
-     * folder stays in the Trash. The top folder is at the top level under its name, with "Trips" and "Lisbon" below it. The
-     * Restore's scan and those after it catch up with the directory: the new file is an asset, and the asset whose file went
-     * meanwhile is removed.
+     * Before the Restore, its confirmation counts the assets that the deletion took, and says that it does not come back paused.
+     * The answer names those assets, and the log says what came back. They are back in the Library, in their folders, each with
+     * all that was made of it, the covers included, and nothing is left of what was kept of them; the stats count them again. The
+     * asset that the scans removed before stays a Recoverable asset beside where its file was, and its folder stays in the Trash.
+     * The top folder is at the top level under its name, with "Trips" and "Lisbon" below it. The Restore's scan and those after
+     * it catch up with the directory: the new file is an asset, and the asset whose file went meanwhile is removed.
      */
     val dir = directory()
     val paths = List("1.png", "2.png", "Trips/Lisbon/3.png", "Old/4.png")
@@ -94,8 +92,7 @@ import altitude.core.util.Sha256
     Files.delete(dir.resolve("2.png"))
     image(dir, "new.png", size = 70)
 
-    val until = RecoveryWindow.of(testApp.settings.current).endOf(rowOf(archive).removedAt.get)
-    externalFolders.toRestore(id) shouldBe ToRestore(rowOf(archive), name, 3, Some(until), isPaused = false, refusal = None)
+    externalFolders.toRestore(id) shouldBe ToRestore(rowOf(archive), name, 3, isPaused = false, refusal = None)
 
     var answer = ExternalRestore(Set(), Map())
     val lines = LoggedLine.during { answer = restored(archive) }.map(_.message)

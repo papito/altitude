@@ -445,11 +445,11 @@ import altitude.core.util.Util
         dialog should include("""data-app-keeps-structure="false"""")
         dialog should include("""data-app-deletes-imported="false"""")
         (dialog should include).regex("""x-text="saveLabel">Save</button>""")
-        dialog should include("Scanned with its subfolders every 10 min, and at startup")
+        dialog should include("It will be scanned with its subfolders every 10 min, and at startup")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "90"))
-        get(at("dialogs/add")).text() should include("Scanned with its subfolders every 1 h 30 min, and at startup")
+        get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 1 h 30 min, and at startup")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
-        get(at("dialogs/add")).text() should include("Scanned with its subfolders every 2 h, and at startup")
+        get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 2 h, and at startup")
         (dialog should not).include("notice deletion")
 
         val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
@@ -536,8 +536,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted and that
-     * a file an External folder may have stays. The Watch folder's own directory, asked for its edit, counts 1.
+     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what will be deleted and
+     * that a file an External folder may have will stay. The Watch folder's own directory, asked for its edit, counts 1.
      *
      * Edge cases:
      *
@@ -563,11 +563,12 @@ import altitude.core.util.Util
 
         val counted = notice(dir.toString)
         counted should include("<strong>2 files are in this folder now.</strong>")
-        counted should include("Unsupported and failed files stay, and so does a file that an External folder may have.")
+        (counted should include).regex(
+          """Unsupported and failed files will stay, and so will a file\s+that an External folder may have\.""")
         notice(watchFolder.path, watchFolder.persistedId) should include("<strong>1 file is in this folder now.</strong>")
 
         for (unusable <- List(notice(dir.resolve("missing").toString), notice(watchFolder.path))) {
-          unusable should include("<strong>The files in this folder are deleted.</strong>")
+          unusable should include("<strong>The files in this folder will be deleted.</strong>")
           (unusable should not).include("in this folder now")
         }
     }
@@ -583,8 +584,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Pause pauses it, and Scan now is then a 409 saying so; Resume resumes it. Scan now answers at once, and its scan remembers
-     * the file; a second scan, once the file has rested, imports it. Retry failed answers 204. The Remove dialog says its files
-     * stay; the removal leaves no Watch folder and the image in its directory.
+     * the file; a second scan, once the file has rested, imports it. Retry failed answers 204. The Remove dialog asks whether to
+     * stop scanning its path; the removal leaves no Watch folder and the image in its directory.
      *
      * Edge cases:
      *
@@ -626,7 +627,7 @@ import altitude.core.util.Util
         val dialog = get(at(s"dialogs/remove?${F.WATCH_FOLDER_ID}=$id")).text()
         dialog should include("""data-app-modal-title="Remove Phone sync"""")
         dialog should include(watchFolder.path)
-        dialog should include("Its files stay on the server")
+        dialog should include(s"Stop scanning <span class=\"path\">${watchFolder.path}</span>?")
 
         val removed = send("DELETE", at(s"watch-folder?${F.WATCH_FOLDER_ID}=$id"))
         removed.statusCode shouldBe 200
@@ -700,8 +701,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, and says they pause until the
-     * folder is restored or they get another destination. That of "Archive/2026" names only the one sorting into it, in the
+     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, and says they will pause until
+     * the folder is restored or they get another destination. That of "Archive/2026" names only the one sorting into it, in the
      * singular.
      *
      * Edge cases:
@@ -729,16 +730,17 @@ import altitude.core.util.Util
         (ofArchive should include).regex(
           """The Watch folders\s+<strong>Phone sync</strong>,\s+<strong>Scanner</strong>\s+sort their files""")
         (ofArchive should include).regex(
-          """They pause until the folder is restored, or until an Admin gives them another\s+destination""")
+          """They will pause until the folder is restored, or until an Admin gives them another\s+destination""")
         (ofArchive should not).include("To Triage")
-        (ofArchive should not).include("It pauses")
+        (ofArchive should not).include("It will pause")
 
         val ofYear = confirmation(year)
-        (ofYear should include).regex("""The Watch folder <strong>Scanner</strong> sorts its files into this folder. It pauses""")
+        (ofYear should include).regex(
+          """The Watch folder <strong>Scanner</strong> sorts its files into this folder. It will pause""")
         (ofYear should not).include("Phone sync")
         // One wording or the other, with no template text such as an `else` leaking between them
         for (text <- List(ofArchive, ofYear)) (text should not).include("else")
-        (ofYear should not).include("They pause")
+        (ofYear should not).include("They will pause")
 
         (confirmation(other) should not).include("notice warning")
     }

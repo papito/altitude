@@ -2,8 +2,8 @@
 @import altitude.core.Urls
 
 @* The dialog that adds folders in the folder `parentId`. It opens with the field of one name, and the link under that brings the
-   additional ones, by which several folders are added at once, all or none. Its main action, which reads as the title does,
-   says "Add folders" from then on.
+   additional ones, by which several folders are added at once, all or none. Its title says "Add folders" from then on; its
+   main action reads "Add" with one field or several.
 
    A validation response replaces this form, keeping its values and errors. `formJson` is the form as it was sent, so it says
    whether that had the additional fields: all of them then come back, filled or not. The focus goes to the first refused name.
@@ -15,7 +15,7 @@
 
 @hasAdditional = @{ Api.Field.Folder.ADDITIONAL_NAMES.exists(formJson.value.contains) }
 
-@* The title of the dialog with one field and with several, which its main action reads too *@
+@* The title of the dialog with one field and with several *@
 @oneTitle = @{ "Add folder" }
 @severalTitle = @{ "Add folders" }
 
@@ -85,8 +85,6 @@
         }
     </div>
     @includes.html.dialog_actions() {
-        <button type="submit"
-                class="action-button primary"
-                x-text="hasAdditional ? '@severalTitle' : '@oneTitle'">@{ if (hasAdditional) severalTitle else oneTitle }</button>
+        <button type="submit" class="action-button primary">Add</button>
     }
 </form>

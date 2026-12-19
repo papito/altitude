@@ -504,7 +504,8 @@ import altitude.core.util.BatchOp
     overSearch(count = 0) shouldNot include("<template")
   }
 
-  test("The Move to folder dialog says over a search how many assets move, for one and for several, and nothing of picked ones") {
+  test(
+    "The Move to folder dialog asks over a search how many assets to move, for one and for several, and nothing of picked ones") {
 
     /**
      * Setup:
@@ -513,16 +514,14 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Over a search the dialog says above the tree how many assets of the results move to the folder chosen, the number alone set
-     * off, and its action says how many it moves, in the singular for one. Both forms have the title of a move, the New folder
-     * button over the tree, which submits nothing, and under it the Destination, then Cancel and, after it, an action in the
-     * color of a move.
+     * Over a search the dialog asks above the tree whether to move all of its assets, or the one, the number alone set off. Both
+     * forms have the title of a move, the New folder button over the tree, which submits nothing, and under it the Destination,
+     * then Cancel and, after it, an action in the color of a move that reads "Move" whatever the count.
      *
      * Edge cases:
      *
-     * The form of picked assets states no number, since the page fills in which they are: its action is "Move". Where the move
-     * leaves an External asset, neither the sentence nor the action calls those it takes all of the results, and the dialog says
-     * how many stay, in the singular for one.
+     * The form of picked assets states no number, since the page fills in which they are. Where the move leaves an External
+     * asset, the question does not call those it takes all of the results, and says nothing of those it leaves.
      */
     def says(page: String): String = {
       page should include("""data-app-modal-title="Move to folder"""")
@@ -533,19 +532,15 @@ import altitude.core.util.BatchOp
     val choice = s"New folder $treeInWords Destination Choose a folder Cancel"
 
     says(ofPicked()) shouldBe s"$choice Move"
-    says(overSearch(count = 1)) shouldBe s"1 asset of these results moves to the folder you choose. $choice Move 1"
-    says(overSearch()) shouldBe s"All 12 assets of these results move to the folder you choose. $choice Move all 12"
-    val stay = Map(1 -> "The 1 in an External folder stays as it is.", 3 -> "The 3 in External folders stay as they are.")
-    for ((external, saysSo) <- stay)
-      says(overSearch(external = external)) shouldBe
-        s"12 assets of these results move to the folder you choose. $saysSo $choice Move 12"
-    says(overSearch(count = 1, external = 3)) shouldBe
-      s"1 asset of these results moves to the folder you choose. ${stay(3)} $choice Move 1"
+    says(overSearch(count = 1)) shouldBe s"Move 1 asset? $choice Move"
+    says(overSearch()) shouldBe s"Move all 12 assets? $choice Move"
+    for (external <- List(1, 3)) says(overSearch(external = external)) shouldBe s"Move 12 assets? $choice Move"
+    says(overSearch(count = 1, external = 3)) shouldBe s"Move 1 asset? $choice Move"
     strongIn(overSearch(count = 1)) shouldBe List("1 asset")
     strongIn(overSearch()) shouldBe List("12 assets")
   }
 
-  test("The Move to folder dialog says the Exclusions stay as they are, beside a count that is without them") {
+  test("The Move to folder dialog says nothing of the Exclusions, beside a count that is without them") {
 
     /**
      * Setup:
@@ -554,15 +549,12 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * After its sentence the dialog says how many were excluded and that they stay as they are, in the singular for one, whatever
-     * the number of assets. The count it states is the one it is given.
+     * The dialog only asks its question, whatever the number of assets and of Exclusions. The count it states is the one it is
+     * given.
      */
-    val all = "All 12 assets of these results move to the folder you choose."
-
-    plain(overSearch(exceptIds = ids(1))) should startWith(s"$all The 1 you excluded stays as it is. New folder $treeInWords")
-    plain(overSearch(exceptIds = ids(3))) should startWith(s"$all The 3 you excluded stay as they are. New folder $treeInWords")
-    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(
-      s"1 asset of these results moves to the folder you choose. The 3 you excluded stay as they are. New folder $treeInWords")
+    plain(overSearch(exceptIds = ids(1))) should startWith(s"Move all 12 assets? New folder $treeInWords")
+    plain(overSearch(exceptIds = ids(3))) should startWith(s"Move all 12 assets? New folder $treeInWords")
+    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(s"Move 1 asset? New folder $treeInWords")
   }
 
   test("The Move to folder dialog over a search with nothing to move says so, and offers no folder and no action") {
@@ -594,7 +586,7 @@ import altitude.core.util.BatchOp
     List(overSearch(count = 1), ofPicked()).foreach(page => searchesAgain(page) shouldBe false)
 
     val ofExternal = overSearch(count = 0, external = 3)
-    plain(ofExternal) shouldBe "There is nothing to move. The 3 in External folders stay as they are."
+    plain(ofExternal) shouldBe "There is nothing to move. 3 assets are in External folders and cannot be moved."
     ofExternal shouldNot include("<button")
     searchesAgain(ofExternal) shouldBe false
   }

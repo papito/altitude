@@ -29,8 +29,8 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * The add folder dialog renders its form under the title "Add folder", with one empty field, which has the focus, and the
-     * link that brings more. Its band holds Cancel, which the popover host hides, and the main action Add folder. A submit made
-     * while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
+     * link that brings more. Its band holds Cancel, which the popover host hides, and the main action Add. A submit made while
+     * one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -49,7 +49,7 @@ import altitude.core.util.BatchOp
         val form = AddForm(response)
         form.title shouldBe "Add folder"
         form.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", None))
-        form.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add folder")
+        form.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add")
         form.focused shouldBe Api.Field.Folder.NAME
         form.errors shouldBe Nil
         response.text() should include("""hx-sync="drop"""")
@@ -183,7 +183,7 @@ import altitude.core.util.BatchOp
           hiddenFieldsOf(form) shouldBe fields
           radiosIn(form) shouldBe repo.rootFolderId :: offered.map(_.persistedId)
           (form should not).include(" checked")
-          (form should not).include("of these results")
+          (form should not).include("Move <strong>")
         }
 
         dialog(Api.Field.Search.TRIAGED -> "maybe").statusCode shouldBe 400
@@ -399,7 +399,7 @@ import altitude.core.util.BatchOp
     val repo = testContext.persistRepository()
     login()
     val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
-    val taken = "Folder name already exists at this level"
+    val taken = Const.Msg.Err.FOLDER_NAME_EXISTS
     val refused = List(
       List(
         "Athens" -> None,
@@ -446,8 +446,8 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Sent with its first field alone the form comes back with one field, under the title "Add folder", with the link to add
-     * several and the main action Add folder. Sent with additional fields, filled or not, it comes back with all five, each with
-     * a label of its own, under the title "Add folders", with no link and the main action Add folders.
+     * several and the main action Add. Sent with additional fields, filled or not, it comes back with all five, each with a label
+     * of its own, under the title "Add folders", with no link and the same main action Add.
      *
      * Edge cases:
      *
@@ -472,7 +472,7 @@ import altitude.core.util.BatchOp
         val one = answered(List(""))
         one.title shouldBe "Add folder"
         one.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", Some(required)))
-        one.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add folder")
+        one.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add")
 
         for (names <- List(List("", "", "", "", ""), List("Rome", "", "Oslo"))) withClue(s"$names: ") {
           val several = answered(names)
@@ -481,7 +481,7 @@ import altitude.core.util.BatchOp
           several.fields.map(_.label) shouldBe labels
           several.fields.map(_.value) shouldBe names.padTo(nameFields.size, "")
           several.fields.flatMap(_.error).size shouldBe 1
-          several.buttons shouldBe List("button" -> "Cancel", "submit" -> "Add folders")
+          several.buttons shouldBe List("button" -> "Cancel", "submit" -> "Add")
         }
 
         val parents = List(
@@ -572,7 +572,7 @@ import altitude.core.util.BatchOp
         testApp.txManager.withTransaction {
           folders.add("Oslo")
 
-          errorsOf(repo.rootFolderId, "", "Rome") shouldBe List(required, "Folder name already exists at this level")
+          errorsOf(repo.rootFolderId, "", "Rome") shouldBe List(required, Const.Msg.Err.FOLDER_NAME_EXISTS)
           errorsOf(trips.persistedId, "") shouldBe List(required, Const.Msg.Err.PARENT_FOLDER_IN_TRASH)
         }
     }
