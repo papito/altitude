@@ -6,13 +6,17 @@
    stands, whose error the save gives under the path. *@
 @count(n: Int) = @{ Util.count(n) }
 
-<p class="notice error" role="alert">
+<div class="notice error" role="alert">
     @fileCount match {
-    case Some(0) => {<strong>No files are in this folder now.</strong> Once a file arrives and is imported, it will be deleted.}
-    case Some(1) => {<strong>1 file is in this folder now.</strong> Once the file is imported, it will be deleted.}
-    case Some(n) => {<strong>@count(n) files are in this folder now.</strong> Once the files are imported, they will be deleted.}
-    case None => {<strong>The files in this folder will be deleted.</strong> Each will be deleted from the server once it is imported.}
+    case Some(0) => {<p><strong>This folder is currently empty.</strong></p>}
+    case Some(1) => {<p><strong>This folder contains 1 file.</strong></p>}
+    case Some(n) => {<p><strong>This folder contains @count(n) files.</strong></p>}
+    case None => {<p><strong>Altitude will delete files from this folder after importing them.</strong></p>}
     }
-    A file whose content the Library already has will be deleted too. Unsupported and failed files will stay, and so will a file
-    that an External folder may have.
-</p>
+    @if(fileCount.isDefined) {
+    <p>Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.</p>
+    } else {
+    <p>It will also delete duplicates of files already in the Library.</p>
+    }
+    <p>Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.</p>
+</div>

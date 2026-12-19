@@ -32,7 +32,7 @@
 @pathAttributes = @{ Html("x-ref=\"path\" x-on:change=\"onPathChange()\"") }
 
 @pathHelp = {
-        <div class="help">It will be scanned with its subfolders every @Util.minutesText(scanInterval), and at startup for anything that arrived meanwhile.</div>
+        <div class="help">Altitude will scan this folder and its subfolders at startup and every @Util.minutesText(scanInterval) thereafter.</div>
 }
 
 @chosenDestination = {@for(folderId <- form.destFolderId; path <- form.destination) {@includes.html.search_chip("folder", path, attributes = Seq("data-option-id" -> folderId, "data-option-label" -> path))}}
@@ -74,13 +74,13 @@
                 <input type="hidden" name="@F.KEEPS_STRUCTURE" value="@form.keepsStructure" x-bind:value="keepsStructure">
             </div>
             <div class="search-panel destination" x-show="keepsStructure"@if(!form.keepsStructure){ style="display: none"}>
-                @includes.html.filter_combobox("watchFolderDestination", "into", F.DEST_FOLDER_ID, Urls.withQuery(Urls.Search.folderOptions(), Api.Field.Search.PICKS_DESTINATION -> "true"), "folder", "choose a folder", form.destFolderId.filter(_ => form.destination.isDefined).toList)(chosenDestination)
+                @includes.html.filter_combobox("watchFolderDestination", "Destination folder", F.DEST_FOLDER_ID, Urls.withQuery(Urls.Search.folderOptions(), Api.Field.Search.PICKS_DESTINATION -> "true"), "folder", "Choose a folder", form.destFolderId.filter(_ => form.destination.isDefined).toList)(chosenDestination)
                 @for(message <- errors.get(F.DEST_FOLDER_ID)) {
                 <div class="error" role="alert">@message</div>
                 }
-                <div class="help">The folders under the path will be mirrored under this folder.</div>
+                <div class="help">Altitude will preserve the original subfolder structure in the destination folder.</div>
             </div>
-            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Files will land in Triage.</div>
+            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Imported assets will appear in Triage.</div>
         </fieldset>
 
         <fieldset>
@@ -96,7 +96,7 @@
             </div>
         </fieldset>
 
-        <p class="help">It will import as you: the assets it imports will belong to your account.</p>
+        <p class="help">You will own all assets imported from this folder.</p>
     </div>
 
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary" x-text="saveLabel">@{ if (form.deletesImported) "Save and delete imported files" else "Save" }</button>}

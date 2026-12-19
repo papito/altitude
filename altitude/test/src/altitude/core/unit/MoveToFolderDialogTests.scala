@@ -365,7 +365,7 @@ import altitude.core.util.BatchOp
       ) withClue(s"$attribute: ")(valuesOf(field, attribute) shouldBe List(value))
       errorsIn(row) shouldBe List("Taken")
       errorsIn(shown(page)) shouldBe List("Taken")
-      """<button type="button" class="remove" aria-label="Take the new folder away"""".r.findAllIn(row) should have size 1
+      """<button type="button" class="remove" aria-label="Cancel folder creation"""".r.findAllIn(row) should have size 1
     }
   }
 
@@ -586,7 +586,7 @@ import altitude.core.util.BatchOp
     List(overSearch(count = 1), ofPicked()).foreach(page => searchesAgain(page) shouldBe false)
 
     val ofExternal = overSearch(count = 0, external = 3)
-    plain(ofExternal) shouldBe "There is nothing to move. 3 assets are in External folders and cannot be moved."
+    plain(ofExternal) shouldBe "These 3 assets cannot be moved because they belong to External folders."
     ofExternal shouldNot include("<button")
     searchesAgain(ofExternal) shouldBe false
   }

@@ -66,18 +66,18 @@
 @defining(back.outcome.contentTaken.toList.sortBy((assetId, _) => back.outcome.relPaths.getOrElse(assetId, ""))) { taken =>
 <div id="externalRestored" class="notice" tabindex="-1">
     <p>
-        <strong>@back.name</strong> has been restored, with <strong>@back.assets</strong>.
-        @if(back.isPaused) {It is paused, as it was: no scan will run until it is resumed.} else {A scan will catch up with what changed in its directory meanwhile.}
+        @if(back.outcome.restored.isEmpty) {<strong>@back.name</strong> has been restored.} else {<strong>@back.name</strong> and its <strong>@back.assets</strong> have been restored.}
+        @if(back.isPaused) {Scanning remains paused. Resume scanning to check for changes.} else {A scan will check for changes made to the directory since it was deleted.}
     </p>
     @if(taken.nonEmpty) {
     <p>
-        @if(taken.size == 1) {1 more will stay a Recoverable asset, as another asset has its content now. It will come back once no other asset has its content, within its Recovery window:} else {@Util.count(taken.size) more will stay Recoverable assets, as other assets have their contents now. Each will come back once no other asset has its content, within its Recovery window:}
+        @if(taken.size == 1) {1 additional asset could not be restored because another asset in the Library has identical content. It will be restored automatically if the duplicate is removed before its Recovery window expires.} else {@Util.count(taken.size) additional assets could not be restored because other assets in the Library have identical content. Each will be restored automatically if the duplicate is removed before its Recovery window expires.}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files whose assets stay Recoverable assets">
         @for((assetId, holderId) <- taken.take(Const.ExternalFolder.SHOWN_GONE)) {
         <li>@back.outcome.relPaths.getOrElse(assetId, "") <div class="why">@includes.html.external_history_reason(ExternalHistoryReason.of(ExternalReturns.Why.ContentTaken(assetId, holderId, isNewContent = false)), ExternalHistoryKind.Restored)</div></li>
         }
-        @if(taken.size > Const.ExternalFolder.SHOWN_GONE) {<li class="more">and @Util.count(taken.size - Const.ExternalFolder.SHOWN_GONE) more, in the entry of the Restore</li>}
+        @if(taken.size > Const.ExternalFolder.SHOWN_GONE) {<li class="more">View @Util.count(taken.size - Const.ExternalFolder.SHOWN_GONE) more in the restoration history entry.</li>}
     </ul>
     }
 </div>

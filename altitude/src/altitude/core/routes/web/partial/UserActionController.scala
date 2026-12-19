@@ -325,7 +325,7 @@ class UserActionController(using logger: Logger) extends BaseController:
       val account = users.getById(accountId)
       try
         users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
-        val answer = dialogSuccessResponse(ujson.Obj("message" -> s"The password of ${account.name} is set"))
+        val answer = dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
         if accountId == admin.persistedId then answer.copy(cookies = OwnPasswordController.renewedSession(accountId))
         else answer
       catch

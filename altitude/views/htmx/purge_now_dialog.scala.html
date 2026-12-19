@@ -51,19 +51,29 @@
 
         @if(ask.isDeleted) {
         <p>
-            Purge <strong>@name</strong>@for(at <- externalFolder.removedAt) { (deleted on <strong>@day(at)</strong>)}@if(work.assets == 0) { now? It has no Recoverable asset.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong> now?}
+            Purge <strong>@name</strong>@for(at <- externalFolder.removedAt) { (deleted on <strong>@day(at)</strong>)}@if(work.assets == 0) { now? It has no Recoverable assets.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong> now?}
         </p>
         } else {
         <p>
-            Purge <strong>@assets</strong> now?
+            Permanently delete <strong>@assets</strong> now?
             @for(until <- toPurge.until) {
             @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
-            @if(isOne) {It can be restored until <strong>@day(until)</strong>, if its original file comes back.} else {They can be restored until <strong>@day(until)</strong> at the latest, if their original files come back.}
+            @if(isOne) {This asset can still be recovered if its original file becomes available by <strong>@day(until)</strong>.}
             } else {
-            @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>.} else {Their Recovery windows ended by <strong>@day(until)</strong>.}
+            @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>.}
             }
             }
         </p>
+        @for(until <- toPurge.until if !isOne) {
+        <p>
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            Each asset can still be recovered if its original file becomes available within its Recovery window.
+            The last Recovery window ends on <strong>@day(until)</strong>.
+            } else {
+            Their Recovery windows ended by <strong>@day(until)</strong>.
+            }
+        </p>
+        }
         }
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge now}</button>}

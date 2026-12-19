@@ -1006,7 +1006,7 @@ const reports = [
         one: 'Asset moved to folder "Summer"',
         many: '1231 assets moved to folder "Summer"',
         none: 'No assets moved to folder "Summer"',
-        left: "not moved",
+        left: true,
     },
     // The root folder, which the dialog calls that too, has no name in the detail
     {
@@ -1014,7 +1014,7 @@ const reports = [
         one: "Asset moved to the root folder",
         many: "1231 assets moved to the root folder",
         none: "No assets moved to the root folder",
-        left: "not moved",
+        left: true,
     },
     {
         op: batchOps.recycle,
@@ -1027,7 +1027,7 @@ const reports = [
         one: "Asset restored",
         many: "1231 assets restored",
         none: "No assets restored",
-        left: "not restored",
+        left: true,
     },
     {
         op: batchOps.purge,
@@ -1104,11 +1104,11 @@ for (const { op, ask, name, one, many, none, left } of confirmations) {
         await confirm(1, 1)
         await confirm(1231, 12)
         await confirm(0, 12)
-        const why = "an asset with the same content exists"
+        const skipped = "skipped because identical assets already exist"
         assert.deepEqual(said, [
-            ["warning", `${one}; 1 ${left}: ${why}`],
-            ["warning", `${many}; 12 ${left}: ${why}`],
-            ["warning", `12 ${left}: ${why}`],
+            ["warning", `${one}; 1 ${skipped}`],
+            ["warning", `${many}; 12 ${skipped}`],
+            ["warning", `12 ${skipped}`],
         ])
     })
 }
@@ -1785,7 +1785,7 @@ for (const [form, openMove] of [
                     moved,
                     [
                         "success",
-                        'Triaged folder "Lisbon" already existed and is now in Browse',
+                        '“Lisbon” already existed in Triage and is now available in Browse.',
                     ],
                 ],
             ],
@@ -1986,7 +1986,7 @@ test("What follows a folder announced as added waits for the latest reload of th
         ["error", "Failed to load folder tree"],
         [
             "success",
-            'Triaged folder "Lisbon" already existed and is now in Browse',
+            '“Lisbon” already existed in Triage and is now available in Browse.',
         ],
     ])
 })
@@ -1996,18 +1996,18 @@ test("The Triaged folders an add adopted are said together, in one message", asy
         [[], []],
         [
             ["Trips"],
-            ['Triaged folder "Trips" already existed and is now in Browse'],
+            ['“Trips” already existed in Triage and is now available in Browse.'],
         ],
         [
             ["Trips", "Work"],
             [
-                'Triaged folders "Trips" and "Work" already existed and are now in Browse',
+                '“Trips” and “Work” already existed in Triage and are now available in Browse.',
             ],
         ],
         [
             ["Trips", "Work", "Salt, pepper"],
             [
-                'Triaged folders "Trips", "Work" and "Salt, pepper" already existed and are now in Browse',
+                '“Trips”, “Work” and “Salt, pepper” already existed in Triage and are now available in Browse.',
             ],
         ],
     ]) {
@@ -2177,7 +2177,7 @@ for (const { op, event, two, one, none } of onPicked) {
     })
 }
 
-const STAYED = "1 not restored: an asset with the same content exists"
+const STAYED = "1 skipped because identical assets already exist"
 
 test("A restore of picked assets that left some in the Trash unpicks them and searches again, since the answer does not say which stayed", async () => {
     for (const [taken, message] of [

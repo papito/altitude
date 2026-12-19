@@ -49,8 +49,8 @@ import altitude.core.util.BatchOp
     BatchOp.Recycle -> Words(
       "Move to Trash",
       "warning",
-      one = "Move 1 asset to the Trash?",
-      several = "Move 12 assets to the Trash?",
+      one = "Move 1 asset to Trash?",
+      several = "Move 12 assets to Trash?",
       does = "Move to Trash",
       none = "There is nothing to move to Trash."
     ),
@@ -73,24 +73,24 @@ import altitude.core.util.BatchOp
     BatchOp.RemoveFromAlbum -> Words(
       "Remove from album",
       "warning",
-      one = """Remove 1 asset reference from album "Portfolio"?""",
-      several = """Remove 12 asset references from album "Portfolio"?""",
+      one = """Remove 1 asset from the album "Portfolio"? The asset will remain in the Library.""",
+      several = """Remove 12 assets from the album "Portfolio"? The assets will remain in the Library.""",
       does = "Remove",
       none = "There is nothing to remove."
     ),
     BatchOp.RemoveFromLocation -> Words(
       "Remove from location",
       "warning",
-      one = """Remove 1 asset reference from Location "Lisbon"?""",
-      several = """Remove 12 asset references from Location "Lisbon"?""",
+      one = """Remove 1 asset from Location "Lisbon"? The asset will remain in the Library.""",
+      several = """Remove 12 assets from Location "Lisbon"? The assets will remain in the Library.""",
       does = "Remove",
       none = "There is nothing to remove."
     ),
     BatchOp.Sort -> Words(
       "Move out of Triage",
       "primary",
-      one = "Move 1 asset out of Triage into the main Library?",
-      several = "Move 12 assets out of Triage into the main Library?",
+      one = "Move 1 asset from Triage to the main Library?",
+      several = "Move 12 assets from Triage to the main Library?",
       does = "Move out of Triage",
       none = "There is nothing to move out of Triage."
     )
@@ -172,8 +172,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The number of assets, or of asset references for a removal, and the target's name in its quotation marks are strong. A move
-     * and a recycle also set off the word that leads what they ignore, here the Exclusions; nothing else is strong.
+     * The number of assets and the target's name in its quotation marks are strong; nothing else is, not even what a move or a
+     * recycle ignores, here the Exclusions.
      *
      * Edge cases:
      *
@@ -185,24 +185,21 @@ import altitude.core.util.BatchOp
         strongIn(htmx.html.batch_confirm_dialog(op, count, ofBrowse, Set("asset-1", "asset-2", "asset-3"), target).body)
       }
 
-    def counted(op: BatchOp.Confirmed, n: Int): String =
-      val isRemoval = op == BatchOp.RemoveFromAlbum || op == BatchOp.RemoveFromLocation
-      if (isRemoval) (if (n == 1) "1 asset reference" else s"$n asset references") else if (n == 1) "1 asset" else s"$n assets"
-    def ignored(op: BatchOp.Confirmed): List[String] = if (op.leavesExternal) List("Ignored") else Nil
+    def counted(n: Int): String = if (n == 1) "1 asset" else s"$n assets"
 
     for (op <- words.keys) withClue(s"$op: ") {
       val name = targets.get(op).map(target => s""""${target.name}"""")
-      strongOf(op, 12, targets.get(op)) shouldBe counted(op, 12) :: name.toList ++ ignored(op)
-      strongOf(op, 1, targets.get(op)) shouldBe counted(op, 1) :: name.toList ++ ignored(op)
+      strongOf(op, 12, targets.get(op)) shouldBe counted(12) :: name.toList
+      strongOf(op, 1, targets.get(op)) shouldBe counted(1) :: name.toList
       strongOf(op, 0, targets.get(op)) shouldBe Nil
     }
-    strongOf(BatchOp.Move, 12, Some(BatchOp.Target(library.rootFolderId, "root"))) shouldBe List("12 assets", "Ignored")
+    strongOf(BatchOp.Move, 12, Some(BatchOp.Target(library.rootFolderId, "root"))) shouldBe List("12 assets")
     strongIn(dialog(BatchOp.Purge, picked = Some(14))) shouldBe List("12 assets")
 
     val awkward = """Ana's "best" <b>Zürich</b> & more"""
     for (op <- targets.keys) withClue(s"$op: ") {
       strongOf(op, 12, targets.get(op).map(_.copy(name = awkward))) shouldBe
-        counted(op, 12) :: s""""$awkward"""" :: ignored(op)
+        counted(12) :: s""""$awkward"""" :: Nil
     }
   }
 
@@ -228,7 +225,7 @@ import altitude.core.util.BatchOp
     for (op <- words.keys) withClue(s"$op: ") {
       val expected = words(op)
       val (oneStays, threeStay) =
-        if (op.leavesExternal) (" Ignored: 1 excluded.", " Ignored: 3 excluded.")
+        if (op.leavesExternal) (" Altitude will skip 1 excluded asset.", " Altitude will skip 3 excluded assets.")
         else ("", "")
       plain(dialog(op, exceptIds = one)) shouldBe s"${expected.several}$oneStays Cancel ${expected.does}"
       plain(dialog(op, exceptIds = three)) shouldBe s"${expected.several}$threeStay Cancel ${expected.does}"
@@ -252,35 +249,38 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * The Exclusions are named first, as they are what the user left out, joined with the External assets in one sentence. Over
-     * External assets alone there is nothing to do, said in the op's own words, and no action. The results still show what is
-     * there, so the dialog does not have the page search for them again once it closes, which would clear what is selected.
+     * External assets alone the dialog says only why they cannot be taken, in the op's own words, and has no action. The results
+     * still show what is there, so the dialog does not have the page search for them again once it closes, which would clear what
+     * is selected.
      */
     val leaving = words.keys.filter(_.leavesExternal)
     leaving.toSet shouldBe Set(BatchOp.Move, BatchOp.Recycle)
 
     for (op <- leaving) withClue(s"$op: ") {
       val expected = words(op)
-      val ignores = Map(1 -> "Ignored: 1 in an External folder.", 3 -> "Ignored: 3 in External folders.")
+      val ignores = Map(
+        1 -> "Altitude will skip 1 asset in an External folder.",
+        3 -> "Altitude will skip 3 assets in External folders.")
       val takesNone =
         if (op == BatchOp.Move)
           Map(
-            1 -> "One asset is in an External folder and cannot be moved.",
-            3 -> "3 assets are in External folders and cannot be moved.")
+            1 -> "This asset cannot be moved because it belongs to an External folder.",
+            3 -> "These 3 assets cannot be moved because they belong to External folders.")
         else
           Map(
-            1 -> "One asset is in an External folder and cannot be moved to Trash.",
-            3 -> "3 assets are in External folders and cannot be moved to Trash.")
+            1 -> "This asset cannot be moved to Trash because it belongs to an External folder.",
+            3 -> "These 3 assets cannot be moved to Trash because they belong to External folders.")
       for (external <- List(1, 3)) {
         plain(dialog(op, external = external)) shouldBe s"${expected.several} ${ignores(external)} Cancel ${expected.does}"
 
         val none = dialog(op, count = 0, external = external)
-        plain(none) shouldBe s"${expected.none} ${takesNone(external)}"
+        plain(none) shouldBe takesNone(external)
         none shouldNot include("<button")
         searchesAgain(none) shouldBe false
       }
       plain(dialog(op, count = 1, external = 3)) shouldBe s"${expected.one} ${ignores(3)} Cancel ${expected.does}"
       plain(dialog(op, exceptIds = Set("a", "b"), external = 3)) shouldBe
-        s"${expected.several} Ignored: 2 excluded and 3 in External folders. Cancel ${expected.does}"
+        s"${expected.several} Altitude will skip 2 excluded assets and 3 assets in External folders. Cancel ${expected.does}"
     }
   }
 
@@ -362,8 +362,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * One picked asset alone is not "none of the assets". Over a search, which nobody picked from, a purge of nothing says that
-     * there is nothing to delete. A dialog that leaves some of the picked assets out does not have the page search again.
+     * One picked asset alone is not "none of the selected assets". Over a search, which nobody picked from, a purge of nothing
+     * says that there is nothing to delete. A dialog that leaves some of the picked assets out does not have the page search again.
      */
     val expected = words(BatchOp.Purge)
     def leftOut(count: Int, picked: Int): String = plain(dialog(BatchOp.Purge, count = count, picked = Some(picked)))
@@ -373,7 +373,7 @@ import altitude.core.util.BatchOp
 
     plain(dialog(BatchOp.Restore, count = 12, picked = Some(14))) shouldBe "Restore 12 assets? Cancel Restore"
 
-    val ofNone = Map(2 -> "None of the assets is in the Trash anymore.", 1 -> "The asset is not in the Trash anymore.")
+    val ofNone = Map(2 -> "None of the selected assets are still in the Trash.", 1 -> "This asset is no longer in the Trash.")
     for (op <- ofPicked; (picked, sentence) <- ofNone) withClue(s"$op, $picked picked: ") {
       val none = dialog(op, count = 0, picked = Some(picked))
       plain(none) shouldBe sentence

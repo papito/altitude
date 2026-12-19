@@ -45,7 +45,7 @@
       @for(pinError <- fieldErrors.get(Api.Field.Location.LATITUDE).orElse(fieldErrors.get(Api.Field.Location.LONGITUDE))) {
         <div class="error">@{pinError}</div>
       }
-      <div id="locationPinReadout" aria-live="polite">No pin yet</div>
+      <div id="locationPinReadout" aria-live="polite">No pin placed</div>
       <input type="hidden" id="field-@{Api.Field.Location.LATITUDE}" name="@{Api.Field.Location.LATITUDE}"
              value="@{formJson.obj.get(Api.Field.Location.LATITUDE).flatMap(_.strOpt).getOrElse("")}">
       <input type="hidden" id="field-@{Api.Field.Location.LONGITUDE}" name="@{Api.Field.Location.LONGITUDE}"

@@ -93,14 +93,14 @@ export function registerFolderListeners(app) {
     })
 }
 
-// British English has no comma before the last "and": "Trips", "Work" and "Inbox"
+// British English has no comma before the last "and": “Trips”, “Work” and “Inbox”
 const LIST = new Intl.ListFormat("en-GB")
 
 /** What is said of the Triaged folders an add adopted, one or several, by their names */
 function adoptionMessage(names) {
-    const quoted = LIST.format(names.map((name) => `"${name}"`))
+    const quoted = LIST.format(names.map((name) => `“${name}”`))
 
     return names.length === 1
-        ? `Triaged folder ${quoted} already existed and is now in Browse`
-        : `Triaged folders ${quoted} already existed and are now in Browse`
+        ? `${quoted} already existed in Triage and is now available in Browse.`
+        : `${quoted} already existed in Triage and are now available in Browse.`
 }

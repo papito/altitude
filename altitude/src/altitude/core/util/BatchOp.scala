@@ -71,24 +71,24 @@ object BatchOp:
 
   /**
    * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]) where it has nothing else to take,
-   * after the words that say so; nothing of none. Where it takes some, the dialog counts them among what it ignores
+   * in place of the words that say there is nothing; nothing of none. Where it takes some, the dialog counts them among what it ignores
    * (`includes/batch_assets`). The page says the same once the op is done (`externalStay` in
    * `static/js/assets/asset-actions.js`).
    */
   def externalStay(op: BatchOp, external: Int): String = (op, external) match
     case (_, 0) => ""
-    case (Recycle, 1) => "One asset is in an External folder and cannot be moved to Trash."
-    case (Recycle, n) => s"$n assets are in External folders and cannot be moved to Trash."
-    case (_, 1) => "One asset is in an External folder and cannot be moved."
-    case (_, n) => s"$n assets are in External folders and cannot be moved."
+    case (Recycle, 1) => "This asset cannot be moved to Trash because it belongs to an External folder."
+    case (Recycle, n) => s"These $n assets cannot be moved to Trash because they belong to External folders."
+    case (_, 1) => "This asset cannot be moved because it belongs to an External folder."
+    case (_, n) => s"These $n assets cannot be moved because they belong to External folders."
 
   /**
-   * What a Move's or a Recycle's dialog says it leaves beside what it takes: the `excluded` and the `external` ones, joined, or
-   * nothing of none
+   * What a Move's or a Recycle's dialog says it leaves beside what it takes: the `excluded` and the `external` ones, in a
+   * sentence, or nothing of none
    */
   def ignored(excluded: Int, external: Int): String =
     val parts = List(
-      Option.when(excluded > 0)(s"$excluded excluded"),
-      Option.when(external > 0)(if external == 1 then "1 in an External folder" else s"$external in External folders")
+      Option.when(excluded > 0)(Util.counted(excluded, "excluded asset")),
+      Option.when(external > 0)(Util.counted(external, "asset in an External folder", "assets in External folders"))
     ).flatten
-    parts.mkString(" and ")
+    if parts.isEmpty then "" else s"Altitude will skip ${parts.mkString(" and ")}."

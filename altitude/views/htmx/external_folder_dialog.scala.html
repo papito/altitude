@@ -51,7 +51,7 @@
 @band = {
 @action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
 @if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
-@if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Read again")}
+@if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Retry reading")}
 @opens(Urls.ExternalFolder.historyDialog, "History")
 @opens(Urls.ExternalFolder.editDialog, "Edit…")
 }
@@ -82,45 +82,43 @@
   val (isGone, isChanged) = (hold.assets + hold.otherFiles > 0, hold.changed > 0)
   val so = if (isGone && isChanged) "remove or replace" else if (isGone) "remove" else "replace"
   def counted(removed: Int, noun: String) =
-    if (removed == 0) "" else s", counted with ${Util.counted(removed, noun)} that they removed within the last day"
+    if (removed == 0) "" else s", including ${Util.counted(removed, noun)} removed in the previous 24 hours"
   reason match {
     case HoldReason.AtLimit(removedLately) =>
-      s"That is many at once: the scans ask before they $so ${Util.counted(detail.limit, "file")} or more${counted(removedLately, "file")}."
+      s"Altitude requires confirmation before it can $so ${Util.count(detail.limit)} or more files at once${counted(removedLately, "file")}."
     case HoldReason.MostFiles(removedLately) =>
-      s"That is more than half of the files there were, and the scans ask before they $so so much${counted(removedLately, "file")}."
+      s"More than half of the files are affected${counted(removedLately, "file")}. Altitude requires your confirmation before proceeding."
     case HoldReason.MostOriginals(removedLately) =>
-      s"Of the files that assets were made from, that is more than half, and the scans ask before they $so so much${counted(removedLately, "asset")}."
+      s"More than half of the original asset files are affected${counted(removedLately, "asset")}. Altitude requires your confirmation before proceeding."
     case HoldReason.PathUnproven =>
-      "The path was edited, and the directory it leads to does not have all that was there before: it may be the wrong one."
+      "The new path is missing some indexed files. Check that the path is correct."
     case HoldReason.VolumeAway(directory) =>
-      s"What was in $directory was on another drive, which was mounted there and may be away."
+      s"The files in $directory were on a different drive that may be disconnected."
     case HoldReason.VolumeOver(directory) =>
-      s"Another drive is mounted at $directory now. What was there before may still be there, hidden below it."
+      s"Another drive is now mounted at $directory."
     case HoldReason.InDoubt if lost == 1 =>
-      "It cannot be told whether it was deleted: a file that is there may be the same one, or it may be in a directory that cannot be read."
+      "This file may have been renamed or moved to a folder that Altitude cannot read."
     case HoldReason.InDoubt =>
-      "It cannot be told whether they were deleted: a file that is there may be one of them, or they may be in a directory that cannot be read."
+      "These files may have been renamed or moved to folders that Altitude cannot read."
     case HoldReason.MayBeMany(1) =>
-      s"1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at once that they ask before they $so any."
+      "1 additional file has changed or is missing. Its status is still unknown. Including this file may bring the total to the limit that requires your confirmation."
     case HoldReason.MayBeMany(others) =>
-      s"${Util.count(others)} more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so much at once that they ask before they $so any."
+      s"${Util.count(others)} additional files have changed or are missing. Their status is still unknown. Including these files may bring the total to the limit that requires your confirmation."
     case HoldReason.Undecided if lost == 1 =>
-      "The scans would not ask about this one file any more, but what is on hold waits for you."
+      "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."
     case HoldReason.Undecided =>
-      "The scans would not ask about so few files any more, but what is on hold waits for you."
-    case HoldReason.Unknown if lost == 1 => "It waits for your decision."
-    case HoldReason.Unknown => "They wait for your decision."
+      "These files no longer meet the threshold for confirmation, but they remain on hold until you decide."
+    case HoldReason.Unknown => "Your confirmation is required."
 } }
 }
 }
 }
 
-@* Those that are gone and are no asset's: a copy of one, or a file that no scan could read *@
+@* Those that are gone and are no asset's (a copy of one, or a file that no scan could read), named only where no asset's
+   file is gone *@
 @otherFilesOf(hold: RemovalHold) = @{
-  val more = if (hold.assets > 0) "more " else ""
-  val too = if (hold.assets > 0) " too" else ""
-  if (hold.otherFiles == 0) ""
-  else s"${Util.counted(hold.otherFiles, s"${more}file that is no asset's is", s"${more}files that are no asset's are")} gone$too."
+  if (hold.otherFiles == 0 || hold.assets > 0) ""
+  else s"${Util.counted(hold.otherFiles, "file that was never added to the Library is", "files that were never added to the Library are")} missing."
 }
 
 @holdOf(detail: HoldInDetail) = {
@@ -128,28 +126,25 @@
 <section class="hold">
     <div class="notice warning">
     <p>
-        @if(hold.assets == 1) {<strong>The file of 1 asset is gone</strong> from the directory.}
-        @if(hold.assets > 1) {<strong>The files of @count(hold.assets) assets are gone</strong> from the directory.}
+        @if(hold.assets == 1) {<strong>1 original file is missing</strong> from the directory.}
+        @if(hold.assets > 1) {<strong>Original files are missing for @count(hold.assets) assets.</strong>}
         @otherFilesOf(hold)
-        @if(hold.changed == 1) {<strong>1 file has another picture</strong> than its asset was made from.}
-        @if(hold.changed > 1) {<strong>@count(hold.changed) files have another picture</strong> than their assets were made from.}
-        Nothing will be removed or replaced until you decide.
+        @if(hold.changed == 1) {<strong>1 file now contains a different image</strong> from the original.}
+        @if(hold.changed > 1) {<strong>@count(hold.changed) files now contain different images</strong> from the originals.}
     </p>
     @for(reason <- detail.reasons) {<p>@why(detail, reason)</p>}
     <p>
         @if(hold.assets + hold.otherFiles > 0) {
-        @if(hold.assets + hold.otherFiles == 1) {If the file is only away, put it back: mount the drive again, or edit the path to where it is now.} else {If the files are only away, put them back: mount the drive again, or edit the path to where they are now.}
+        Restore the original files, reconnect the drive, or update the folder path. The Removal hold will end automatically when a scan finds all the original files.
         } else {
         @if(hold.changed == 1) {To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory.} else {To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory.}
         }
-        The hold will then end by itself with the next scan.
-        @if(hold.assets == 1) {An asset that you remove can come back until <strong>@comesBackUntil</strong>, if its file does.}
-        @if(hold.assets > 1) {Assets that you remove can come back until <strong>@comesBackUntil</strong>, if their files do.}
     </p>
+    @if(hold.assets > 0) {<p>If you remove the affected assets now, they can still be recovered if their files become available by <strong>@comesBackUntil</strong>.</p>}
     </div>
-    @if(hold.firstGone.nonEmpty) {@fileList("Gone", hold.firstGone, hold.assets + hold.otherFiles)}
-    @if(hold.firstChanged.nonEmpty) {@fileList("Another picture", hold.firstChanged, hold.changed)}
-    @if(!canDecide) {<p>You can decide once @if(isPaused) {it is resumed.} else {its directory can be read again.}</p>}
+    @if(hold.firstGone.nonEmpty) {@fileList("Missing files", hold.firstGone, hold.assets + hold.otherFiles)}
+    @if(hold.firstChanged.nonEmpty) {@fileList("Changed images", hold.firstChanged, hold.changed)}
+    @if(!canDecide) {<p>@if(isPaused) {Resume scanning to decide how to handle these changes.} else {You can decide how to handle these changes once the directory is accessible again.}</p>}
     <div class="actions">
         @if(hold.assets > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Remove assets…", color = "error", isDisabled = !canDecide)}
         @if(hold.assets == 0 && hold.otherFiles > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Forget files…", color = "warning", isDisabled = !canDecide)}
@@ -164,9 +159,11 @@
 <div class="notice warning" role="alert">
     <p>
         <strong>@{ if (removed.removed == 0) "Nothing was removed." else s"${Util.counted(removed.removed, "asset was", "assets were")} removed." }</strong>
-        @if(removed.removed == 1) {It can come back until <strong>@comesBackUntil</strong>, if its file does.}
-        @if(removed.removed > 1) {They can come back until <strong>@comesBackUntil</strong>, if their files do.}
-        @if(removed.kept == 1) {1 file will stay on hold, as it is not certain that it is gone:} else {@count(removed.kept) files will stay on hold, as it is not certain that they are gone:}
+        @if(removed.removed == 1) {It can be recovered if its original file becomes available by <strong>@comesBackUntil</strong>.}
+        @if(removed.removed > 1) {They can be recovered if their original files become available by <strong>@comesBackUntil</strong>.}
+    </p>
+    <p>
+        @if(removed.kept == 1) {<strong>1 file remains on hold.</strong> Altitude could not confirm whether this file is missing.} else {<strong>@count(removed.kept) files remain on hold.</strong> Altitude could not confirm whether these files are missing.}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files that stay on hold">
         @for(file <- removed.firstKept) {<li>@file.relPath <div class="why">@file.reason.capitalize</div></li>}
@@ -177,26 +174,27 @@
 
 @* Why a change waits for the next scan. Of one that is watched nothing is said, as a network mount may tell nothing of a change *@
 @unwatched(problem: WatchProblem) = @{
-  val scans = s"by the scan every ${Util.minutesText(scanInterval)} only"
+  val every = s"every ${Util.minutesText(scanInterval)}"
   problem match {
-    case WatchProblem.AtLimit => s"Noticed $scans, as the system lets the server watch no more directories."
-    case WatchProblem.Slow => s"Noticed $scans for now, as it takes long to have all the directories watched."
-    case WatchProblem.Other => s"Noticed $scans, as the directory cannot be watched."
+    case WatchProblem.AtLimit =>
+      s"The system’s directory monitoring limit has been reached. Altitude will check for changes $every."
+    case WatchProblem.Slow => s"Altitude is still setting up directory monitoring. Until then, it will check for changes $every."
+    case WatchProblem.Other => s"This directory cannot be monitored continuously. Altitude will check for changes $every."
     case WatchProblem.PartlyAtLimit =>
-      s"Noticed $scans in some of its directories, as the system lets the server watch no more of them."
-    case WatchProblem.Partly => s"Noticed $scans in some of its directories, as those cannot be watched."
+      s"The system’s directory monitoring limit has been reached. Altitude will check the remaining directories for changes $every."
+    case WatchProblem.Partly => s"Some directories cannot be monitored continuously. Altitude will check them for changes $every."
   }
 }
 
 @counted(n: Int, label: String) = {@if(n > 0) {<li><b>@count(n)</b> @label</li>}}
 
 @* Off a hold, the files that are gone: what their assets that the next scans remove keep, the Recovery window *@
-@goneOffHold = @{ s"gone but recoverable for the next ${Util.counted(overview.window.days, "day")}." }
+@goneOffHold = @{ s"missing, recoverable for another ${Util.counted(overview.window.days, "day")}" }
 
 @* Why it is paused, where a scan paused it for its owner: the stored reason in the words of the dialog, which also says that
    resuming makes it the Admin's *@
 @pausedFor(reason: String) = @{ reason match {
-  case Const.ScannedDirectory.OWNER_DEACTIVATED => "The owner was deactivated."
+  case Const.ScannedDirectory.OWNER_DEACTIVATED => "The owner's account was deactivated."
   case Const.ScannedDirectory.OWNER_DEMOTED => "The owner is no longer an Admin."
   case other => sentence(other)
 } }
@@ -220,13 +218,12 @@
         @{ overview.status match {
           case ExternalFolderStatus.Paused => {
             <p>{externalFolder.statusReason.fold(
-              "No scan will run until it is resumed, and its assets will stay as they are.")(
-              reason => s"${pausedFor(reason)} Scans will continue once you resume it, under your ownership.")}</p>
+              "Scanning is paused.")(
+              reason => s"${pausedFor(reason)} Resuming scanning will transfer ownership of the files to you.")}</p>
           }
           case ExternalFolderStatus.Unavailable => {
             <p>
               <strong>{externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}.")}</strong>
-              Its assets will stay, with their Previews, and everything made of them. Each scan will look for the directory again.
             </p>
           }
           case ExternalFolderStatus.Scanning => <p>Refresh the Library to see newly indexed files.</p>
@@ -237,17 +234,17 @@
 
         @if(externalFolder.isPathUnproven && overview.hold.isEmpty) {
         <p>
-            The path was edited. Until a scan has found every file of its assets there, nothing will be removed or replaced without asking you.
+            The path has changed. Until a scan locates all indexed files at the new path, Altitude will ask before removing or replacing anything.
         </p>
         }
 
         <dl>
             <dt>Path</dt>
             <dd class="path">@externalFolder.path</dd>
-            <dt>Scanned</dt>
+            <dt>Last scanned</dt>
             <dd>
                 @externalFolder.lastScanAt match {
-                case Some(at) => {@scannedAt(at)@if(!isPaused) {, then every @Util.minutesText(scanInterval)}}
+                case Some(at) => {@scannedAt(at)@if(!isPaused) { · Scans every @Util.minutesText(scanInterval)}}
                 case None => {Not scanned yet}
                 }
             </dd>
@@ -259,16 +256,16 @@
             <dd>
                 <ul class="counts">
                     <li><b>@count(files.indexed)</b> indexed</li>
-                    @counted(files.unread, "found, not read yet")
-                    @counted(files.changed, "rewritten, not refreshed yet")
+                    @counted(files.unread, "awaiting processing")
+                    @counted(files.changed, "modified, awaiting refresh")
                     @counted(files.inLibrary, "already in the Library")
-                    @counted(files.unsupported, "unsupported, or cannot be decoded")
+                    @counted(files.unsupported, "unsupported or unreadable")
                     @counted(files.failed, "failed")
                     @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
                        nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
                        `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
                        the Recovery window, counted from then *@
-                    @counted(files.gone, if (overview.hold.isDefined) "gone, on hold" else goneOffHold)
+                    @counted(files.gone, if (overview.hold.isDefined) "missing, on hold" else goneOffHold)
                 </ul>
             </dd>
             @for(note <- externalFolder.scanNote) {
@@ -277,7 +274,7 @@
             }
             @* The note names one directory that could not be read, and the first of several: the list is there for several *@
             @if(overview.unreadable.size > 1) {
-            <dt>Not read</dt>
+            <dt>Unreadable directories</dt>
             <dd>
                 <ul class="paths" tabindex="0" aria-label="Directories that could not be read">
                     @for(directory <- overview.unreadable.take(Const.ExternalFolder.SHOWN_GONE)) {<li>@directory</li>}

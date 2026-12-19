@@ -16,17 +16,17 @@
      data-app-success-detail='{"@{Api.Field.ID}":"@{folder.persistedId}"}'>
 
     <div class="dialog-body">
-        <p>Delete folder <strong>"@{folder.name}"</strong> and the folders in it? Their assets will go to the Trash.</p>
+        <p>Delete <strong>"@{folder.name}"</strong> and all its subfolders? Their assets will be moved to the Trash.</p>
 
         @if(watchFolders.nonEmpty) {
         <p class="notice warning" role="alert">
             @if(watchFolders.size == 1) {
-            The Watch folder <strong>@watchFolders.head.name</strong> sorts its files into this folder. It will pause until the folder
-            is restored, or until an Admin gives it another destination.
+            The Watch folder <strong>@watchFolders.head.name</strong> imports files into this folder or its subfolders. Scanning will
+            pause until the folder is restored or an Admin selects a new destination.
             } else {
-            The Watch folders @for((watchFolder, index) <- watchFolders.zipWithIndex) {@if(index > 0) {, }<strong>@watchFolder.name</strong>}
-            sort their files into this folder. They will pause until the folder is restored, or until an Admin gives them another
-            destination.
+            The Watch folders @for((watchFolder, index) <- watchFolders.zipWithIndex) {@if(index == watchFolders.size - 1) { and } else {@if(index > 0) {, }}<strong>@watchFolder.name</strong>}
+            import files into this folder or its subfolders. Scanning will pause until the folder is restored or an Admin selects a
+            new destination.
             }
         </p>
         }

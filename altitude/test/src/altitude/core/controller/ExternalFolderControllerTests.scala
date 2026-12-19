@@ -460,7 +460,8 @@ import altitude.core.util.Util
         answers(gone.copy(entryId = unknown)) shouldBe byRoute(naming.map(route => if (route.namesEntry) 404 else route.inWindow))
         answers(Asked(unknown, unknown, unknown)) shouldBe byRoute(naming.map(_ => 404))
         val deletions = historyState(gone.externalFolderId, kinds = Set(ExternalHistoryKind.Deleted))
-        Markup.plain(get(at(s"history?${queryOf(deletions)}")).text()) should include("Deleted, with its 1 asset.")
+        Markup.plain(get(at(s"history?${queryOf(deletions)}")).text()) should include(
+          "Deleted the folder and removed 1 asset from the Library.")
         Markup.plain(get(at(s"history/files?${F.ENTRY_ID}=${gone.entryId}")).text()) should include("Gone.png")
         testContext.rowsOf(library) shouldBe before
 
@@ -577,8 +578,8 @@ import altitude.core.util.Util
         val dialog = get(at("dialogs/add"))
         dialog.text() should include("""data-app-modal-title="Add External folder"""")
         dialog.text() should include("""data-app-dialog-autofocus-selector="#field-externalFolderPath"""")
-        textOf(dialog) should include("The directory and its subfolders will be mirrored in read-only mode.")
-        textOf(dialog) should include("It will be scanned every 10 min, and at startup.")
+        textOf(dialog) should include(
+          "Altitude will mirror this directory and its subfolders in read-only mode. Scans will run at startup and every 10 min.")
 
         def refused(method: String, path: String, body: ujson.Obj): requests.Response = {
           val answer = send(method, at(path), body)
@@ -599,7 +600,7 @@ import altitude.core.util.Util
 
         val added = send("POST", at("add"), form(" NAS photos ", dir.toString))
         (added.statusCode, added.headers.get("hx-retarget")) shouldBe (200, None)
-        messageOf(added) shouldBe "External folder NAS photos added: its files show as they are read"
+        messageOf(added) shouldBe "External folder NAS photos added"
         val List(archive) = externalFolders.all(): @unchecked
         (archive.path, archive.accountId, nameOf(archive)) shouldBe (dir.toString, testContext.user.persistedId, "NAS photos")
         eventually(stored(archive).lastScanAt should not be empty)
@@ -612,8 +613,7 @@ import altitude.core.util.Util
         edit.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${archive.folderId}"""")
         edit.text() should include(s"""name="${F.EXTERNAL_FOLDER_ID}" value="${archive.persistedId}"""")
         edit.text() should include(s"""value="${archive.path}"""")
-        textOf(edit) should include("If the directory was moved, enter where it is now. The asset metadata will stay.")
-        textOf(edit) should include("It will be scanned every 10 min, and at startup.")
+        textOf(edit) should include("If you moved the directory, enter its new path. Asset metadata will be preserved.")
         refused("PUT", "edit", named(archive.persistedId, F.NAME -> "Scans", F.PATH -> archive.path)).text() should
           include(s"""name="${F.EXTERNAL_FOLDER_ID}" value="${archive.persistedId}"""")
         nameOf(archive) shouldBe "NAS photos"
@@ -669,7 +669,7 @@ import altitude.core.util.Util
         stored(archive).isPaused shouldBe true
         val refused = put("scan")
         (refused.statusCode, refused.text()) shouldBe (409, E.EXTERNAL_FOLDER_PAUSED)
-        messageOf(put("retry")) shouldBe "1 file of Archive is read again once it is resumed"
+        messageOf(put("retry")) shouldBe "Altitude will retry 1 file in Archive when scanning resumes."
         stateOfNotes shouldBe Some(ExternalFileState.Seen)
 
         val paused = stored(archive).lastScanAt
@@ -680,7 +680,7 @@ import altitude.core.util.Util
 
         Files.writeString(Path.of(archive.path, "more.txt"), "no image either")
         for (_ <- 1 to 2) scan(archive)
-        messageOf(put("retry")) shouldBe "2 files of Archive are read again"
+        messageOf(put("retry")) shouldBe "Retrying 2 files in Archive"
         eventually(stateOfNotes shouldBe Some(ExternalFileState.Final))
 
         for (action <- List("scan", "pause", "resume", "retry", "remove-gone", "accept-changes")) withClue(s"$action: ") {
@@ -732,18 +732,19 @@ import altitude.core.util.Util
             archive.path,
             "2 indexed",
             "1 already in the Library",
-            "1 unsupported, or cannot be decoded",
-            "then every 10 min"
+            "1 unsupported or unreadable",
+            "Scans every 10 min"
           )
         ) textOf(available) should include(words)
-        for (action <- List("Scan now", "Pause", "Read again", "Edit…")) available.text() should include(s">$action</button>")
+        for (action <- List("Scan now", "Pause", "Retry reading", "Edit…"))
+          available.text() should include(s">$action</button>")
         for (absent <- List(">Resume</button>", "Remove", " disabled", "New assets belong"))
           (available.text() should not).include(absent)
 
         externalFolders.pause(archive.persistedId)
         val paused = dialog(archive)
         paused.text() should include(chip(ExternalFolderStatus.Paused))
-        textOf(paused) should include("No scan will run until it is resumed")
+        textOf(paused) should include("Scanning is paused.")
         paused.text() should include(">Resume</button>")
         (paused.text() should not).include(">Pause</button>")
         (paused.text() should include).regex("""disabled[^>]*>Scan now</button>""")
@@ -754,19 +755,18 @@ import altitude.core.util.Util
         val unavailable = dialog(archive)
         unavailable.text() should include(chip(ExternalFolderStatus.Unavailable))
         textOf(unavailable) should include("The path does not exist")
-        textOf(unavailable) should include("Its assets will stay")
 
         val unscanned = externalFolders.add(ExternalFolderSpec("New", directory().toString))
         textOf(dialog(unscanned)) should include("Not scanned yet")
-        (dialog(unscanned).text() should not).include("Read again")
+        (dialog(unscanned).text() should not).include("Retry reading")
 
         val editor = testContext.persistAdmin()
         testApp.service.user.deactivate(editor.persistedId, owner.persistedId)
         val another = cookiesOf(host, editor)
         val orphaned =
           get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${unscanned.persistedId}"), another)
-        textOf(orphaned) should include("The owner was deactivated.")
-        textOf(orphaned) should include("Scans will continue once you resume it, under your ownership.")
+        textOf(orphaned) should include("The owner's account was deactivated.")
+        textOf(orphaned) should include("Resuming scanning will transfer ownership of the files to you.")
     }
   }
 
@@ -821,16 +821,24 @@ import altitude.core.util.Util
 
         val held = dialog("external-folder")
         held.text() should include("""<span class="status-chip on_hold">On hold</span>""")
-        for (words <- List("The files of 4 assets are gone", "That is many at once: the scans ask", "1.png", "4.png"))
-          textOf(held) should include(words)
-        textOf(held) should include(s"Assets that you remove can come back until ${inAWindow()}, if their files do.")
+        for (
+          words <- List(
+            "Original files are missing for 4 assets.",
+            "Altitude requires confirmation before it can remove 3 or more files at once.",
+            "1.png",
+            "4.png")
+        ) textOf(held) should include(words)
+        textOf(held) should include(
+          "If you remove the affected assets now, they can still be recovered if their files become available by " +
+            s"${inAWindow()}.")
         held.text() should include(">Remove assets…</button>")
 
         val confirmation = dialog("remove-gone")
         confirmation.text() should include("""data-app-modal-title="Remove 4 assets"""")
         (confirmation.text() should not).include("autofocus")
         textOf(confirmation) should include(
-          s"Remove 4 assets from the Library? They can come back until ${inAWindow()}, if their files do.")
+          "Remove 4 assets from the Library? These assets can be restored if their original files become available by " +
+            s"${inAWindow()}.")
         confirmation.text() should include(">Remove assets</button>")
         (textOf(confirmation) should not).include("named person")
 
@@ -840,7 +848,7 @@ import altitude.core.util.Util
         (again.statusCode, again.headers("hx-retarget")) shouldBe (200, List("this"))
         again.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
         again.text() should include("""id="externalFolder"""")
-        textOf(again) should include("so nothing was done")
+        textOf(again) should include("No changes were applied.")
         assets.forall(isLive) shouldBe true
 
         scan(archive)
@@ -849,8 +857,9 @@ import altitude.core.util.Util
         (partly.statusCode, partly.headers("hx-retarget")) shouldBe (200, List("this"))
         (messageOf(partly), detailOf(partly)(F.ASSETS_LEFT).bool, detailOf(partly)(F.KEPT).num) shouldBe
           ("2 assets removed from Archive: 1 file stays on hold", true, 1)
-        textOf(partly) should include(s"2 assets were removed. They can come back until ${inAWindow()}, if their files do.")
-        textOf(partly) should include("1 file will stay on hold")
+        textOf(partly) should include(
+          s"2 assets were removed. They can be recovered if their original files become available by ${inAWindow()}.")
+        textOf(partly) should include("1 file remains on hold.")
         textOf(partly) should include(s"3.png ${Const.ExternalFolder.KEPT_UNREAD.format("three.png").capitalize}")
         // Kept out of sight, so that no read by ID finds it
         testApp.service.asset.isRecoverable(assets.head.persistedId) shouldBe true
@@ -860,7 +869,7 @@ import altitude.core.util.Util
         statusOf(archive) shouldBe ExternalFolderStatus.Available
         val over = dialog("remove-gone")
         over.text() should include("""id="externalFolder"""")
-        textOf(over) should include("The hold is over")
+        textOf(over) should include("The hold has ended")
         val ended = remove("what was shown")
         (ended.statusCode, ended.text().contains("""id="externalFolder"""")) shouldBe (200, true)
     }
@@ -910,22 +919,25 @@ import altitude.core.util.Util
           at(path),
           named(externalFolder.persistedId, F.SHOWN -> externalFolders.removalHold(externalFolder.persistedId).get.bound))
 
-        textOf(dialog("external-folder", archive)) should include("The file of 1 asset is gone")
-        textOf(dialog("external-folder", archive)) should include("more than half of the files there were")
+        textOf(dialog("external-folder", archive)) should include("1 original file is missing")
+        textOf(dialog("external-folder", archive)) should include("More than half of the files are affected")
         textOf(dialog("external-folder", archive)) should include(
-          s"An asset that you remove can come back until ${inAWindow()}, if its file does.")
+          "If you remove the affected assets now, they can still be recovered if their files become available by " +
+            s"${inAWindow()}.")
         dialog("external-folder", archive).text() should include(">Remove assets…</button>")
         for ((path, externalFolder) <- List("accept-changes" -> archive, "remove-gone" -> scans)) withClue(s"$path: ") {
           val rest = dialog(path, externalFolder)
           rest.text() should include("""<section class="hold">""")
-          textOf(rest) should include("This part of the hold is over. What is left to decide on is below.")
-          (textOf(rest) should not).include("The hold is over")
+          textOf(rest) should include("Some changes have been resolved. Review the remaining changes below.")
+          (textOf(rest) should not).include("The hold has ended")
         }
         val confirmation = textOf(dialog("remove-gone", archive))
-        confirmation should include(s"Remove 1 asset from the Library? It can come back until ${inAWindow()}, if its file does.")
+        confirmation should include(
+          "Remove 1 asset from the Library? This asset can be restored if its original file becomes available by " +
+            s"${inAWindow()}.")
 
         externalFolders.pause(archive.persistedId)
-        textOf(dialog("external-folder", archive)) should include("You can decide once it is resumed.")
+        textOf(dialog("external-folder", archive)) should include("Resume scanning to decide how to handle these changes.")
         (dialog("external-folder", archive).text() should include).regex("""disabled>Remove assets…</button>""")
         val refused = decide("remove-gone", archive)
         (refused.statusCode, refused.text()) shouldBe (409, E.EXTERNAL_FOLDER_PAUSED)
@@ -935,13 +947,13 @@ import altitude.core.util.Util
         removed.headers.get("hx-retarget") shouldBe None
         (messageOf(removed), detailOf(removed)(F.ASSETS_LEFT).bool) shouldBe ("1 asset removed from Archive", true)
 
-        textOf(dialog("external-folder", scans)) should include("1 file has another picture than its asset was made from")
+        textOf(dialog("external-folder", scans)) should include("1 file now contains a different image from the original")
         dialog("external-folder", scans).text() should include(">Accept changed files…</button>")
         val acceptance = textOf(dialog("accept-changes", scans))
-        acceptance should include("Make 1 asset anew from its file, which has another picture now?")
-        acceptance should include("Its Faces will be found anew")
-        acceptance should include("1 named person is on it")
-        messageOf(decide("accept-changes", scans)) shouldBe "1 changed file of Scans accepted"
+        acceptance should include("Replace the image in 1 asset with the new image from its file?")
+        acceptance should include("Altitude will detect Faces again")
+        acceptance should include("1 named person is currently tagged in this asset")
+        messageOf(decide("accept-changes", scans)) shouldBe "Accepted 1 changed file in Scans"
         eventually(testApp.service.asset.getById(rewritten.persistedId).checksum should not be rewritten.checksum)
         statusOf(scans) shouldBe ExternalFolderStatus.Available
     }
@@ -986,25 +998,25 @@ import altitude.core.util.Util
           textOf(get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")))
 
         words should include(
-          "Of the files that assets were made from, that is more than half, and the scans ask before they remove so much, " +
-            "counted with 1 asset that they removed within the last day.")
+          "More than half of the original asset files are affected, including 1 asset removed in the previous 24 hours. " +
+            "Altitude requires your confirmation before proceeding.")
 
         limit(3)
         words should include(
-          "That is many at once: the scans ask before they remove 3 files or more, counted with 1 file that they removed within " +
-            "the last day.")
+          "Altitude requires confirmation before it can remove 3 or more files at once, including 1 file removed in the " +
+            "previous 24 hours.")
         for (n <- 4 to 5) image(dir, s"$n.png", size = 80 + n)
         for (_ <- 1 to 2) scan(archive)
-        words should include("the scans ask before they remove or replace 3 files or more")
+        words should include("Altitude requires confirmation before it can remove or replace 3 or more files at once")
 
         limit(50)
         Files.copy(away, dir.resolve("3.png"), StandardCopyOption.COPY_ATTRIBUTES)
         image(dir, "2.png", size = 99)
         for (_ <- 1 to 2) scan(archive)
-        words should include("3 files have another picture")
+        words should include("3 files now contain different images")
         words should include(
-          "Of the files that assets were made from, that is more than half, and the scans ask before they replace so much.")
-        (words should not).include("within the last day")
+          "More than half of the original asset files are affected. Altitude requires your confirmation before proceeding.")
+        (words should not).include("in the previous 24 hours")
     }
   }
 
@@ -1083,17 +1095,18 @@ import altitude.core.util.Util
       host =>
         def words: String =
           textOf(get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")))
-        words should include("the scans ask before they remove or replace 3 files or more")
+        words should include("Altitude requires confirmation before it can remove or replace 3 or more files at once")
 
         val shown = externalFolders.removalHold(archive.persistedId).get.bound
         messageOf(send("PUT", route(host, repoId, "accept-changes"), named(archive.persistedId, F.SHOWN -> shown))) shouldBe
-          "2 changed files of Archive accepted"
+          "Accepted 2 changed files in Archive"
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
-        words should include("The file of 1 asset is gone")
+        words should include("1 original file is missing")
         // The scan that follows the decision finds that
         eventually(
-          words should include("The scans would not ask about this one file any more, but what is on hold waits for you."))
-        (words should not).include("It cannot be told")
+          words should include(
+            "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."))
+        (words should not).include("may have been renamed")
     }
     limit(50)
   }
@@ -1127,9 +1140,9 @@ import altitude.core.util.Util
           get(route(host, repoId, s"dialogs/$path?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}"))
         dialog("external-folder").text() should include(">Accept changed files…</button>")
         val acceptance = textOf(dialog("accept-changes"))
-        acceptance should include("Make 1 asset anew from its file")
-        acceptance should include("1 named person is on it now")
-        acceptance should include("1 file is a copy of an existing one, so its asset will stay as it was")
+        acceptance should include("Replace the image in 1 asset with the new image from its file")
+        acceptance should include("1 named person is currently tagged in this asset")
+        acceptance should include("1 file is a duplicate. Its asset will remain unchanged.")
     }
   }
 
@@ -1172,14 +1185,16 @@ import altitude.core.util.Util
         confirmation.text() should include("""data-app-modal-title="Delete Archive"""")
         confirmation.text() should include("""data-app-dialog-return-focus="#addExternalFolderBtn"""")
         (confirmation.text() should not).include("autofocus")
-        textOf(confirmation) should include("Delete Archive? Its 3 assets will leave the Library.")
-        textOf(confirmation) should include("Of them, 1 is in an album, 1 is edited and 1 named person is tagged in them.")
+        textOf(confirmation) should include("Delete Archive? This will remove 3 assets from the Library.")
         textOf(confirmation) should include(
-          s"You can restore it from the External folder history until ${inAWindow()}. After that, they will be purged.")
+          "Of these assets, 1 belongs to an album and 1 has an Edit. 1 named person is tagged in them.")
         textOf(confirmation) should include(
-          "Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder " +
-            "history to end that sooner.")
-        textOf(confirmation) should include(s"The files in ${archive.path} will not be touched")
+          s"You can restore this folder and its assets from the External folder history until ${inAWindow()}. After that, the " +
+            "assets will be permanently deleted.")
+        textOf(confirmation) should include(
+          "If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains " +
+            "recoverable. To end this restriction sooner, select Purge now in the External folder history.")
+        textOf(confirmation) should include(s"The original files at ${archive.path} will remain untouched.")
         textOf(dialog(empty)) should include(
           s"Delete Empty? It has no assets. You can restore it from the External folder history until ${inAWindow()}.")
 
@@ -1307,12 +1322,12 @@ import altitude.core.util.Util
         entriesIn(opened) shouldBe List(pause.persistedId, removal.persistedId)
         Markup.plain(opened) should include("Paused.")
         Markup.plain(opened) should include("by Ada Admin")
-        Markup.plain(opened) should include("Removed the assets of 51 files that were gone.")
+        Markup.plain(opened) should include("Removed 51 assets because their original files were missing.")
         Markup.plain(opened) should include("by a scan")
 
         val firstPage = get(s"$host${moreIn(opened, "data-app-files-url").get}").text()
         filesIn(firstPage) shouldBe 50
-        Markup.plain(firstPage) should include("photo-01.png No asset The scans missed it from")
+        Markup.plain(firstPage) should include("photo-01.png No asset Scans could no longer find this file from")
         (firstPage should not).include("photo-51.png")
         val next = moreIn(firstPage, "data-app-more-files").get
         next should include(s"${F.AFTER_ID}=${files(49).persistedId}")
@@ -1403,7 +1418,7 @@ import altitude.core.util.Util
         }
 
         val files = get(at(s"history/files?${F.ENTRY_ID}=${removal.persistedId}")).text()
-        for (path <- List("1.png", "2.png")) Markup.plain(files) should include(s"$path Can come back until")
+        for (path <- List("1.png", "2.png")) Markup.plain(files) should include(s"$path Recoverable until")
         for (asset <- List(one, two)) files should include(s"&quot;${Api.Field.ASSET_ID}&quot;:&quot;${asset.persistedId}&quot;")
         files should include("""class="purge-all"""")
 
@@ -1411,8 +1426,10 @@ import altitude.core.util.Util
         both.text() should include("""data-app-modal-title="Purge now"""")
         both.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${archive.folderId}"""")
         (both.text() should not).include("autofocus")
-        textOf(both) should include("Purge 2 assets now? They can be restored until")
-        textOf(both) should include("at the latest, if their original files come back.")
+        textOf(both) should include("Permanently delete 2 assets now?")
+        textOf(both) should include(
+          "Each asset can still be recovered if its original file becomes available within its Recovery window. The last " +
+            "Recovery window ends on")
         (textOf(both) should not).include("named person")
         both.text() should include(">Purge now</button>")
         Markup.hiddenFieldsOf(both.text()).filterNot((field, _) => field == F.SHOWN) shouldBe
@@ -1422,9 +1439,9 @@ import altitude.core.util.Util
         (stale.statusCode, stale.headers("hx-retarget")) shouldBe (200, List("this"))
         stale.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
         cameBackThroughRemoval(stale, newer = List(after.persistedId))
-        textOf(stale) should include("so nothing was purged")
+        textOf(stale) should include("Nothing was purged.")
         // By which the page finds the words where the dialog has closed by then
-        "data-app-refusal>[^<]+so nothing was purged".r.findFirstIn(stale.text()) should not be empty
+        "data-app-refusal>[^<]+Nothing was purged".r.findFirstIn(stale.text()) should not be empty
         val filesControl = Const.ExternalHistory.filesId(removal.persistedId)
         stale.text() should include(s"""<summary id="$filesControl" aria-describedby="externalHistoryRefused">""")
         val entryAt = stale.text().indexOf(Const.ExternalHistory.entryElementId(removal.persistedId))
@@ -1434,16 +1451,16 @@ import altitude.core.util.Util
         val oneOnly = confirmation(Some(one.persistedId))
         val purged = purge(oneOnly, shownIn(oneOnly))
         (purged.statusCode, messageOf(purged), detailOf(purged)(F.ASSETS_LEFT).bool) shouldBe
-          (200, "1 asset of Archive purged now", false)
+          (200, "Permanently deleted 1 asset from Archive", false)
         val purgedNow = lastEntryOf(archive, ExternalHistoryKind.PurgedNow)
         cameBackThroughRemoval(purged, newer = List(purgedNow.persistedId, after.persistedId))
-        hasEntry(purged.text(), "Archive", archive.path, "Purged 1 asset now.") shouldBe true
+        hasEntry(purged.text(), "Archive", archive.path, "Manually purged 1 asset.") shouldBe true
         fatesOf(removal)("1.png") shouldBe a[ExternalHistoryFate.PurgedNow]
         fatesOf(removal)("2.png").isRecoverable shouldBe true
 
         val over = confirmation(Some(one.persistedId))
         (over.statusCode, over.text()) shouldBe
-          (409, "These assets came back or were purged meanwhile, so there is nothing to purge")
+          (409, "These assets have already been recovered or permanently deleted.")
     }
   }
 
@@ -1522,8 +1539,13 @@ import altitude.core.util.Util
         entriesIn(get(at(s"history?${queryOf(historyState(archive.persistedId, all = true))}")).text()) shouldBe entriesIn(dialog)
         entriesIn(dialog) should have size 24
         entriesIn(dialog).take(2) shouldBe List(oldDeletion.persistedId, goneDeletion.persistedId)
-        hasEntry(dialog, "Old", old.path, "Deleted, with no assets.", isDeleted = true) shouldBe true
-        hasEntry(dialog, "Gone", gone.path, "Deleted, with its 1 asset.", isDeleted = true) shouldBe true
+        hasEntry(dialog, "Old", old.path, "Deleted the folder. It had no assets.", isDeleted = true) shouldBe true
+        hasEntry(
+          dialog,
+          "Gone",
+          gone.path,
+          "Deleted the folder and removed 1 asset from the Library.",
+          isDeleted = true) shouldBe true
         hasEntry(dialog, "Archive", archive.path, "Resumed.") shouldBe true
         hasEntry(dialog, "Archive", archive.path, "Paused.") shouldBe true
         moreIn(dialog, "data-app-more-entries") shouldBe None
@@ -1736,16 +1758,17 @@ import altitude.core.util.Util
 
         val restored = restore(asked)
         (messageOf(restored), detailOf(restored)(F.ASSETS_LEFT).bool, detailOf(restored)(F.ASSETS_CAME).bool) shouldBe
-          ("Archive restored, with 2 assets: 1 more stays a Recoverable asset", false, true)
+          ("Archive restored, with 2 assets: 1 additional asset remains recoverable", false, true)
         val answer = restored.text()
         datesIn(answer) shouldBe (today.minusDays(1).toString, today.toString)
         Markup.plain(answer) should include(
-          "Archive has been restored, with 2 assets. A scan will catch up with what changed in its directory")
+          "Archive and its 2 assets have been restored. A scan will check for changes made to the directory since it was " +
+            "deleted.")
         Markup.plain(answer) should include(
-          "1 more will stay a Recoverable asset, as another asset has its content now. It will come back once no other asset " +
-            "has its content, within its Recovery window:")
+          "1 additional asset could not be restored because another asset in the Library has identical content. It will be " +
+            "restored automatically if the duplicate is removed before its Recovery window expires.")
         Markup.plain(answer) should include(
-          "1.png It stayed a Recoverable asset, as another asset (opens in a new tab) has its content.")
+          "1.png The asset remains recoverable because another asset (opens in a new tab) has identical content.")
         answer should include(s"""href="/r/$repoId/asset/${upload.persistedId}"""")
         entriesIn(answer) shouldBe List(after.persistedId, deletion.persistedId)
         moreIn(answer, "data-app-more-entries") shouldBe Some(
@@ -1753,7 +1776,7 @@ import altitude.core.util.Util
             s"${URLEncoder.encode(deletedAt.toString, StandardCharsets.UTF_8)}&${F.BEFORE_ID}=${deletion.persistedId}")
 
         val firstPage = restore(confirmation(empty, pruned.persistedId)).text()
-        Markup.plain(firstPage) should include("Empty has been restored, with no assets.")
+        Markup.plain(firstPage) should include("Empty has been restored.")
         entriesIn(firstPage) shouldBe List(after.persistedId, deletion.persistedId, before.persistedId)
         moreIn(firstPage, "data-app-more-entries") shouldBe None
     }
@@ -1823,7 +1846,7 @@ import altitude.core.util.Util
         scopeIn(answer) shouldBe List("All" -> true, "Other only" -> false)
         answer should include(
           s"""data-app-dialog-autofocus-selector="#${Const.ExternalHistory.entryElementId(deletion.persistedId)}"""")
-        Markup.plain(answer) should include("Purged 2 assets now.")
+        Markup.plain(answer) should include("Manually purged 2 assets.")
         Markup.plain(answer) should include("The deleted External folder was purged with them, so it can no longer be restored.")
         (answer should not).include("dialogs/restore")
     }

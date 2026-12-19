@@ -38,10 +38,10 @@
         @if(hold.assets > 0) {
         <p>Remove <strong>@assets</strong> from the Library?</p>
         <p>
-            @if(hold.assets == 1) {It can come back until <strong>@until</strong>, if its file does.} else {They can come back until <strong>@until</strong>, if their files do.}
+            @if(hold.assets == 1) {This asset can be restored if its original file becomes available by <strong>@until</strong>.} else {These assets can be restored if their original files become available by <strong>@until</strong>.}
         </p>
         } else {
-        <p>Forget <strong>@files</strong>? Nothing will leave the Library.</p>
+        <p>Forget <strong>@files</strong>? No assets will be removed from the Library.</p>
         }
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button@if(hold.assets > 0) { error} else { warning}">@if(hold.assets > 0) {Remove assets} else {Forget files}</button>}

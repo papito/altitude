@@ -158,8 +158,8 @@ The page learns which they are in two ways:
   answers in a header, which cannot hold thousands of IDs, so it gives their number alone. One with no cell in the grid
   is therefore unpicked with the others.
 
-The snackbar and the dialogs tell of the External assets in the same words, which differ by op: a move's cannot be moved,
-a recycle's cannot be moved to Trash. They are written twice, in `BatchOp.externalStay` and in `asset-actions.js`, and listed in
+The dialogs, and the snackbar of a move or a recycle of External assets alone, tell of them in the same words, which differ
+by op: a move's cannot be moved, a recycle's cannot be moved to Trash. They are written twice, in `BatchOp.externalStay` and in `asset-actions.js`, and listed in
 [dialog-text.md](dialog-text.md): change all three.
 
 ## Login page

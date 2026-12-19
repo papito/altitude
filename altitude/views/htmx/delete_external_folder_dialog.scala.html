@@ -37,17 +37,14 @@
         @if(work.assets == 0) {
         <p>Delete <strong>@name</strong>? It has no assets. You can restore it from the External folder history until <strong>@day(until)</strong>.</p>
         } else {
+        <p>Delete <strong>@name</strong>? This will remove <strong>@Util.counted(work.assets, "asset")</strong> from the Library.</p>
+        <p>@includes.html.asset_work(work)</p>
         <p>
-            Delete <strong>@name</strong>? Its <strong>@Util.counted(work.assets, "asset")</strong> will leave the Library.
-            @includes.html.asset_work(work)
-        </p>
-        <p>
-            You can restore it from the External folder history until <strong>@day(until)</strong>.
-            @if(work.assets == 1) {After that, the asset will be purged.} else {After that, they will be purged.}
+            @if(work.assets == 1) {You can restore this folder and its asset from the External folder history until <strong>@day(until)</strong>. After that, the asset will be permanently deleted.} else {You can restore this folder and its assets from the External folder history until <strong>@day(until)</strong>. After that, the assets will be permanently deleted.}
         </p>
         }
-        <p>Until then, no Watch folder will delete imported files while its drive is away. Purge it now in the External folder history to end that sooner.</p>
-        <p>The files in <span class="path">@externalFolder.path</span> will not be touched.@if(work.assets > 0) { If you add the directory again instead, its files will be added as new assets.}</p>
+        <p>If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select <strong>Purge now</strong> in the External folder history.</p>
+        <p><strong>The original files at <span class="path">@externalFolder.path</span> will remain untouched.</strong>@if(work.assets > 0) { Adding the directory again instead of restoring it will create new assets.}</p>
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}
 </form>

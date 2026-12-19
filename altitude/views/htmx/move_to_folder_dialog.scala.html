@@ -84,7 +84,7 @@
     <div class="controls">
       <label><input type="radio" name="@Api.Field.TARGET_ID" value="@parentId" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
       <input type="text" name="@Api.Field.Folder.NAME" value="@name" @if(error.isDefined) {class="error"} autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
-      <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+      <button type="button" class="remove" aria-label="Cancel folder creation" title="Cancel folder creation"><i class="fas fa-times" aria-hidden="true"></i></button>
     </div>
     @for(why <- error) {<div class="error">@why</div>}
   </div>
@@ -130,7 +130,7 @@
       hx-json-enc>
   <div class="dialog-body">
     @if(isOfNone) {
-    <p>@Const.UI.NOTHING_TO_MOVE @over.map(counted => BatchOp.externalStay(BatchOp.Move, counted.external))</p>
+    <p>@{ over.map(counted => BatchOp.externalStay(BatchOp.Move, counted.external)).filter(_.nonEmpty).getOrElse(Const.UI.NOTHING_TO_MOVE) }</p>
     } else {
     @over.map(counted => includes.html.batch_assets(
       counted.count,

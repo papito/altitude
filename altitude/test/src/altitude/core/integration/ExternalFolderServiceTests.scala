@@ -1113,7 +1113,8 @@ import altitude.core.util.Util
      *
      * Each of Archive's three folders refuses, in the same words: a move of the assets into it, picked or as a whole search, and
      * into a new folder in it; and an Import into it, an upload's or another. A Watch folder is refused it as its destination on
-     * the destination's field, on an add and on an edit. No row changes.
+     * the destination's field, on an add and on an edit, in words of its own that name it as an import destination. No row
+     * changes.
      *
      * Edge cases:
      *
@@ -1138,7 +1139,7 @@ import altitude.core.util.Util
       refusesExternal(testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id))
       refusesExternal(testApp.service.imports.openUpload(destFolderId = folder.id))
 
-      val intoIt = Map(FieldConst.WatchFolder.DEST_FOLDER_ID -> E.EXTERNAL_FOLDER_READ_ONLY)
+      val intoIt = Map(FieldConst.WatchFolder.DEST_FOLDER_ID -> E.WATCH_DESTINATION_EXTERNAL)
       refused[ValidationException](
         watchFolders.add(WatchFolderSpec("New", directory().toString, folder.id))).errors.toMap shouldBe
         intoIt

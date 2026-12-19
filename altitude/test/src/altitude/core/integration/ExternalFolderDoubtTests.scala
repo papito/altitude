@@ -434,7 +434,7 @@ import altitude.core.util.Sha256
     val (refreshed, kept) = all.partition(asset => now(asset).checksum != asset.checksum)
     (refreshed.size, kept.size) shouldBe (1, 9)
     kept.foreach(asset => workOf(asset.persistedId) shouldBe work(asset.persistedId))
-    stored(archive).scanNote.get should include("9 assets")
+    stored(archive).scanNote.get should include("9 changed files")
 
     val other = directory()
     val second = withImages(other, numbered(1 to 10), size = 60)
@@ -945,7 +945,7 @@ import altitude.core.util.Sha256
       scanAndSettle(archive)
     }
     (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.Available, before)
-    stored(archive).scanNote.get should (include("4 assets").and(include("2020/1.png")))
+    stored(archive).scanNote.get should (include("4 files").and(include("2020/1.png")))
     lines.count(_.message.contains("is not scanned whole")) shouldBe 1
 
     Files.delete(dir.resolve("2020"))

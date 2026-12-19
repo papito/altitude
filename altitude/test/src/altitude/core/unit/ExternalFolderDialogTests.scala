@@ -88,7 +88,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A drive that may be away, and one that is mounted over the files, are named by their directory. Where the files may be more
-     * yet, it says of how many others the scans do not know. Where no rule holds any more it says that the scans would not ask.
+     * yet, it says of how many others the status is unknown. Where no rule holds any more it says that the files no longer meet
+     * the threshold for confirmation.
      *
      * Edge cases:
      *
@@ -96,31 +97,34 @@ import altitude.core.util.Util
      */
     val (one, several) = ((1, 0), (0, 4))
     val words = List[(HoldReason, (Int, Int), String)](
-      (HoldReason.VolumeAway("Card"), one, "What was in Card was on another drive, which was mounted there and may be away."),
-      (
-        HoldReason.VolumeOver("Card"),
-        several,
-        "Another drive is mounted at Card now. What was there before may still be there, hidden below it."),
+      (HoldReason.VolumeAway("Card"), one, "The files in Card were on a different drive that may be disconnected."),
+      (HoldReason.VolumeOver("Card"), several, "Another drive is now mounted at Card."),
       (
         HoldReason.MayBeMany(1),
         one,
-        "1 more file has changed or is gone, and the scans do not know yet what became of it. With it that may be so much at " +
-          "once that they ask before they remove any."),
+        "1 additional file has changed or is missing. Its status is still unknown. Including this file may bring the total to " +
+          "the limit that requires your confirmation."),
       (
         HoldReason.MayBeMany(1200),
         several,
-        "1,200 more files have changed or are gone, and the scans do not know yet what became of them. With them that may be so " +
-          "much at once that they ask before they replace any."),
-      (HoldReason.Undecided, one, "The scans would not ask about this one file any more, but what is on hold waits for you."),
-      (HoldReason.Undecided, several, "The scans would not ask about so few files any more, but what is on hold waits for you."),
-      (HoldReason.Unknown, one, "It waits for your decision."),
-      (HoldReason.Unknown, several, "They wait for your decision.")
+        "1,200 additional files have changed or are missing. Their status is still unknown. Including these files may bring " +
+          "the total to the limit that requires your confirmation."),
+      (
+        HoldReason.Undecided,
+        one,
+        "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."),
+      (
+        HoldReason.Undecided,
+        several,
+        "These files no longer meet the threshold for confirmation, but they remain on hold until you decide."),
+      (HoldReason.Unknown, one, "Your confirmation is required."),
+      (HoldReason.Unknown, several, "Your confirmation is required.")
     )
     for ((reason, (gone, changed), text) <- words) withClue(s"$reason: ") {
       dialog(List(reason), gone, changed) should include(text)
     }
     for (count <- List(one, several))
-      (dialog(List(HoldReason.Unknown), count._1, count._2) should not).include("The scans")
+      (dialog(List(HoldReason.Unknown), count._1, count._2) should not).include("threshold")
   }
 
   test("Where changes are not noticed as they happen the dialog says where, and why") {
@@ -135,18 +139,18 @@ import altitude.core.util.Util
      * Of the first nothing is said. Of each other one that the scan every 10 minutes alone notices what changes, in some of its
      * directories where the rest is watched, and why.
      */
-    (dialog() should not).include("Noticed")
+    (dialog() should not).include("for changes every")
     val words = Map(
       WatchProblem.AtLimit ->
-        "Noticed by the scan every 10 min only, as the system lets the server watch no more directories.",
+        "The system’s directory monitoring limit has been reached. Altitude will check for changes every 10 min.",
       WatchProblem.Slow ->
-        "Noticed by the scan every 10 min only for now, as it takes long to have all the directories watched.",
-      WatchProblem.Other -> "Noticed by the scan every 10 min only, as the directory cannot be watched.",
+        "Altitude is still setting up directory monitoring. Until then, it will check for changes every 10 min.",
+      WatchProblem.Other -> "This directory cannot be monitored continuously. Altitude will check for changes every 10 min.",
       WatchProblem.PartlyAtLimit ->
-        ("Noticed by the scan every 10 min only in some of its directories, as the system lets the server watch no more of " +
-          "them."),
+        ("The system’s directory monitoring limit has been reached. Altitude will check the remaining directories for " +
+          "changes every 10 min."),
       WatchProblem.Partly ->
-        "Noticed by the scan every 10 min only in some of its directories, as those cannot be watched."
+        "Some directories cannot be monitored continuously. Altitude will check them for changes every 10 min."
     )
     words.keySet shouldBe WatchProblem.values.toSet
     for ((problem, text) <- words) withClue(s"$problem: ")(dialog(problem = Some(problem)) should include(text))
@@ -162,8 +166,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Off a hold it counts them as gone but recoverable for as many days as the Recovery window has, in the same words for one
-     * file and several. On a hold it says that they are on hold.
+     * Off a hold it counts them as missing but recoverable for as many days as the Recovery window has, in the same words for
+     * one file and several. On a hold it says that they are on hold.
      *
      * Edge cases:
      *
@@ -172,14 +176,14 @@ import altitude.core.util.Util
      */
     def counted(gone: Int) = ExternalFileCounts(Map(ExternalFileState.Indexed -> 5, ExternalFileState.Gone -> gone))
 
-    dialog(files = counted(1)) should include("1 gone but recoverable for the next 30 days.")
-    dialog(files = counted(3), window = RecoveryWindow(45)) should include("3 gone but recoverable for the next 45 days.")
+    dialog(files = counted(1)) should include("1 missing, recoverable for another 30 days")
+    dialog(files = counted(3), window = RecoveryWindow(45)) should include("3 missing, recoverable for another 45 days")
     for (gone <- List(1, 3)) withClue(s"$gone gone: ") {
       val words = dialog(files = counted(gone))
       (words should not).include("removed")
       (words should not).include("on hold")
     }
-    dialog(List(HoldReason.Unknown), gone = 3, files = counted(3)) should include("3 gone, on hold")
+    dialog(List(HoldReason.Unknown), gone = 3, files = counted(3)) should include("3 missing, on hold")
   }
 
   // -- Its history ---------------------------------------------------------------------------------------------------------------
@@ -242,37 +246,40 @@ import altitude.core.util.Util
      * the entry as for any other.
      */
     val cases = List[(ExternalHistoryEntry, Map[Option[String], Int], List[String])](
-      (entryOf(Kind.Removed), Map(Some("Missed") -> 3), List("Removed the assets of 3 files that were gone.", "by a scan")),
-      (entryOf(Kind.Removed), Map(None -> 1), List("Removed the asset of 1 file that was gone.")),
+      (
+        entryOf(Kind.Removed),
+        Map(Some("Missed") -> 3),
+        List("Removed 3 assets because their original files were missing.", "by a scan")),
+      (entryOf(Kind.Removed), Map(None -> 1), List("Removed 1 asset because its original file was missing.")),
       (
         entryOf(Kind.RemovedGone, Some(ada), why(ExternalHistoryCause.HoldDecided(endedHold = true, provedPath = true))),
         Map(None -> 4, Some("Unread") -> 1),
         List(
-          "Removed the assets of 4 files on hold. 1 file stayed on hold.",
+          "Removed 4 assets that were on hold. 1 file stayed on hold.",
           "by Ada",
-          "It ended the Removal hold, and proved the edited path right.")),
+          "This ended the Removal hold and confirmed the new path.")),
       (
         entryOf(Kind.HoldBegun, reason = ExternalHistoryReason.ofAll(List(HoldReason.AtLimit(2), HoldReason.VolumeAway("Card")))),
         Map.empty,
         List(
-          "Put on a Removal hold.",
-          "As many files were lost at once as the removal limit, or more, counted with 2 files that the scans had removed within " +
-            "the day before. What was in Card was on another drive, which may have been away."
+          "Removal hold started.",
+          "The number of missing files reached or exceeded the removal limit, including 2 files removed in the previous 24 " +
+            "hours. The files in Card were stored on another drive that may have been disconnected."
         )),
-      (entryOf(Kind.HoldEnded), Map.empty, List("The Removal hold ended, as nothing on it was gone any more.")),
+      (entryOf(Kind.HoldEnded), Map.empty, List("The Removal hold ended because all missing files were found.")),
       (
         entryOf(Kind.ChangesAccepted, Some(ada), why(ExternalHistoryCause.HoldDecided(endedHold = true, provedPath = false))),
         Map(None -> 2),
-        List("Accepted 2 changed files, as they are now.", "It ended the Removal hold.")),
+        List("Accepted changes to 2 files.", "This ended the Removal hold.")),
       (
         entryOf(Kind.PathEdited, Some(ada), why(ExternalHistoryCause.MovedFrom("/srv/old"))),
         Map.empty,
-        List("Path edited, to /srv/photos.", "It was at /srv/old before.")),
-      (entryOf(Kind.PathProven), Map.empty, List("The edited path proved right: a scan found every original there.")),
+        List("Path changed to /srv/photos.", "Previously at /srv/old.")),
+      (entryOf(Kind.PathProven), Map.empty, List("A scan confirmed that the new path contains all original files.")),
       (
         entryOf(Kind.Paused, Some(ada), why(ExternalHistoryCause.OwnerDeactivated(bob))),
         Map.empty,
-        List("Paused.", "by Ada", "Its owner, Bob, was deactivated.")),
+        List("Paused.", "by Ada", "The owner’s account (Bob) was deactivated.")),
       (
         entryOf(Kind.Paused, reason = why(ExternalHistoryCause.OwnerDemoted(bob))),
         Map.empty,
@@ -283,30 +290,39 @@ import altitude.core.util.Util
         Map.empty,
         List("Unavailable.", "The path does not exist.")),
       (entryOf(Kind.Available), Map.empty, List("Available again.")),
-      (entryOf(Kind.Deleted, Some(ada), assets = Some(12)), Map.empty, List("Deleted, with its 12 assets.")),
-      (entryOf(Kind.Deleted, Some(ada), assets = Some(0)), Map.empty, List("Deleted, with no assets.")),
+      (
+        entryOf(Kind.Deleted, Some(ada), assets = Some(12)),
+        Map.empty,
+        List("Deleted the folder and removed 12 assets from the Library.")),
+      (entryOf(Kind.Deleted, Some(ada), assets = Some(0)), Map.empty, List("Deleted the folder. It had no assets.")),
       (
         entryOf(Kind.Restored, Some(ada), assets = Some(10)),
         Map(Some("ContentTaken") -> 2),
-        List("Restored, with 10 assets. 2 more stayed Recoverable assets, as other assets had their contents.")),
+        List(
+          "Restored the folder and 10 assets. 2 additional assets remained recoverable because other assets had identical " +
+            "content.")),
       (
         entryOf(Kind.Restored, Some(ada), assets = Some(0)),
         Map(Some("ContentTaken") -> 1),
-        List("Restored, with no assets. 1 more stayed a Recoverable asset, as another asset had its content.")),
+        List(
+          "Restored the folder with no assets. 1 additional asset remained recoverable because another asset had identical " +
+            "content.")),
       (
         entryOf(Kind.PurgedNow, Some(ada), Some(ExternalHistoryReason("Entry", ujson.Obj("entry_id" -> "removal")))),
         Map(None -> 3),
-        List("Purged 3 assets now.", "Those of an earlier entry that could still come back.")),
+        List("Manually purged 3 assets.", "Remaining recoverable assets from an earlier entry.")),
       (
         entryOf(Kind.PurgedNow, Some(ada), Some(ExternalHistoryReason("Deleted"))),
         Map(None -> 1),
-        List("Purged 1 asset now.", "The deleted External folder was purged with them, so it can no longer be restored.")),
+        List("Manually purged 1 asset.", "The deleted External folder was purged with them, so it can no longer be restored.")),
       (
         entryOf(Kind.Returned),
         Map(Some("ByContent") -> 2, Some("ByPicture") -> 1, Some("ContentTaken") -> 1),
-        List("3 files came back, and their assets with them. 1 more file brought no asset back.")),
-      (entryOf(Kind.Returned), Map(Some("ByContent") -> 1), List("1 file came back, and its asset with it.")),
-      (entryOf(Kind.Returned), Map(Some("Several") -> 2), List("2 files brought no asset back.")),
+        List(
+          "Found 3 missing files and recovered their assets. 1 additional file was found, but its asset could not be " +
+            "recovered.")),
+      (entryOf(Kind.Returned), Map(Some("ByContent") -> 1), List("Found 1 missing file and recovered its asset.")),
+      (entryOf(Kind.Returned), Map(Some("Several") -> 2), List("Found 2 missing files. No assets were recovered.")),
       (entryOf(Kind.WindowEnded), Map(None -> 1), List("Purged 1 asset at the end of its Recovery window.", "by the daily purge"))
     )
     cases.map(_._1.kind).toSet shouldBe ExternalHistoryKind.values.toSet
@@ -314,33 +330,27 @@ import altitude.core.util.Util
       withClue(s"${entry.kind}: ")(read(historyOf(entry, files)) should include(text))
 
     val holds = List[(HoldReason, String)](
-      (HoldReason.AtLimit(0), "As many files were lost at once as the removal limit, or more."),
+      (HoldReason.AtLimit(0), "The number of missing files reached or exceeded the removal limit."),
       (
         HoldReason.MostFiles(3),
-        "More than half of all the files were lost at once, counted with 3 files that the scans had removed within the day before."),
+        "More than half of the files went missing, including 3 files removed in the previous 24 hours."),
       (
         HoldReason.MostOriginals(1),
-        "More than half of the files that assets were made from were lost at once, counted with 1 asset that the scans had " +
-          "removed within the day before."),
-      (
-        HoldReason.PathUnproven,
-        "The path was edited, and the directory it leads to did not have all that was there before: it may have been the wrong one."),
-      (
-        HoldReason.VolumeOver("Card"),
-        "Another drive was mounted at Card: what was there before may have been there still, hidden below it."),
-      (
-        HoldReason.InDoubt,
-        "It could not be told whether they were deleted: a file there may have been one of them, or they may have been in a " +
-          "directory that could not be read."),
+        "More than half of the original asset files went missing, including 1 asset removed in the previous 24 hours."),
+      (HoldReason.PathUnproven, "The new directory was missing previously indexed files. The path may have been incorrect."),
+      (HoldReason.VolumeOver("Card"), "Another drive was mounted at Card, possibly hiding the original files."),
+      (HoldReason.InDoubt, "These files may still have been there, under other names or in folders that could not be read."),
       (
         HoldReason.MayBeMany(1),
-        "1 more file had changed or was gone, and the scans did not know yet what became of it: with it, that may have been too " +
-          "many at once."),
+        "1 additional file had changed or was missing. Its status was unknown, and including it could have triggered the " +
+          "confirmation requirement."),
       (
         HoldReason.MayBeMany(1200),
-        "1,200 more files had changed or were gone, and the scans did not know yet what became of them: with them, that may " +
-          "have been too many at once."),
-      (HoldReason.Undecided, "No rule held any more, but what was on hold stayed so until an Admin decided.")
+        "1,200 additional files had changed or were missing. Their status was unknown, and including them could have " +
+          "triggered the confirmation requirement."),
+      (
+        HoldReason.Undecided,
+        "Confirmation was no longer required under the rules, but the changes remained on hold until an Admin decided.")
     )
     for ((reason, text) <- holds) withClue(s"$reason: ") {
       read(historyOf(entryOf(Kind.HoldBegun, reason = why(reason)))) should include(text)
@@ -348,7 +358,7 @@ import altitude.core.util.Util
     (historyOf(entryOf(Kind.HoldBegun, reason = why(HoldReason.Unknown))) should not).include("""class="why"""")
 
     val renamed = entryOf(Kind.RemovedGone, Some(ada), Some(ExternalHistoryReason("RenamedSince", ujson.Obj("old_field" -> 3))))
-    for (text <- List("Removed the asset of 1 file on hold.", "by Ada", "RenamedSince (old_field: 3)"))
+    for (text <- List("Removed 1 asset that was on hold.", "by Ada", "RenamedSince (old_field: 3)"))
       read(historyOf(renamed, Map(None -> 1))) should include(text)
     val unread = ExternalHistoryReason("Vanished", ujson.Obj("since" -> "yesterday"))
     val stripped = ExternalHistoryReason(
@@ -406,31 +416,31 @@ import altitude.core.util.Util
     val fates = List[(String, ExternalHistoryFate, String)](
       ("a.png", Fate.NoAsset, "No asset"),
       ("b.png", Fate.InLibrary, "In the Library"),
-      ("c.png", Fate.CameBack(later), "Came back"),
+      ("c.png", Fate.CameBack(later), "Recovered"),
       ("d.png", Fate.Removed(later), "Removed again"),
-      ("e.png", Fate.PurgedNow(later), "Purged now"),
-      ("f.png", Fate.WindowEnded(later), ", as its Recovery window ended"),
+      ("e.png", Fate.PurgedNow(later), "Manually purged"),
+      ("f.png", Fate.WindowEnded(later), "Automatically purged"),
       ("g.png", Fate.Purged, "Purged"),
-      ("h.png", Fate.Recoverable(day.plusDays(30)), "Can come back until")
-    ) ++ held.zipWithIndex.map((heldBy, n) => (s"held$n.png", Fate.HeldOpen(ended, heldBy), "Can still come back"))
+      ("h.png", Fate.Recoverable(day.plusDays(30)), "Recoverable until")
+    ) ++ held.zipWithIndex.map((heldBy, n) => (s"held$n.png", Fate.HeldOpen(ended, heldBy), "Still recoverable"))
     val markup = filesOf(removal, fates.map((path, fate, _) => (path, why(ExternalHistoryCause.Missed(day)), fate)))
     for ((path, _, words) <- fates) withClue(s"$path: ")(fileIn(markup, path) should include(words))
-    fileIn(markup, "a.png") should include("The scans missed it from")
+    fileIn(markup, "a.png") should include("Scans could no longer find this file from")
     val heldWords = Map[Option[WindowOpen], String](
-      Some(WindowOpen.Paused) -> "but its External folder is paused: a scan after it is resumed will decide.",
-      Some(WindowOpen.Unavailable) -> "but its directory cannot be read: its drive may be away.",
-      Some(WindowOpen.OnHold) -> "but its External folder is on a Removal hold, until you decide on it.",
-      Some(WindowOpen.PathUnproven) -> "but the edited path is not proven yet.",
-      Some(WindowOpen.NotWalkedSince) -> "but no scan has looked since: the next one will decide.",
-      Some(WindowOpen.VolumeAway) -> "but the drive that had its file is away.",
-      Some(WindowOpen.InClosedDirectory) -> "but a directory that may have its file cannot be read.",
-      Some(WindowOpen.ToBeReadAgain) -> "but a file there that may be it is to be read again.",
-      Some(WindowOpen.Unread) -> "but a new file there that may be it is not read yet.",
-      None -> "and nothing holds it any more: the next daily purge will take it."
+      Some(WindowOpen.Paused) -> "Scanning is paused. Altitude will check again when scanning resumes.",
+      Some(WindowOpen.Unavailable) -> "The directory is inaccessible. Its drive may be disconnected.",
+      Some(WindowOpen.OnHold) -> "The External folder is on a Removal hold awaiting your decision.",
+      Some(WindowOpen.PathUnproven) -> "Altitude has not yet verified the new path.",
+      Some(WindowOpen.NotWalkedSince) -> "The next scan will check whether the asset can still be recovered.",
+      Some(WindowOpen.VolumeAway) -> "The drive containing the original file is disconnected.",
+      Some(WindowOpen.InClosedDirectory) -> "Altitude cannot read a directory that may contain the original file.",
+      Some(WindowOpen.ToBeReadAgain) -> "Altitude will retry reading a possible matching file.",
+      Some(WindowOpen.Unread) -> "Altitude has not yet read a new file that may match this asset.",
+      None -> "The asset will be permanently deleted during the next daily purge."
     )
     heldWords.keySet shouldBe held.toSet
     for ((heldBy, n) <- held.zipWithIndex) withClue(s"$heldBy: ") {
-      fileIn(markup, s"held$n.png") should include(s"Its Recovery window ended on")
+      fileIn(markup, s"held$n.png") should include(s"The Recovery window ended on")
       fileIn(markup, s"held$n.png") should include(heldWords(heldBy))
     }
     for ((path, fate, _) <- fates) withClue(s"$path: ") {
@@ -444,50 +454,52 @@ import altitude.core.util.Util
 
     val Why = ExternalReturns.Why
     val reasons = List[(ExternalHistoryEntry, Option[ExternalHistoryReason], String)](
-      (later, Some(ExternalHistoryReason("ByContent")), "Its asset came back with it, by its content."),
-      (later, Some(ExternalHistoryReason("ByPicture")), "Its asset came back with it, by its name and its picture."),
+      (later, Some(ExternalHistoryReason("ByContent")), "Altitude recovered the asset by matching the file’s content."),
+      (later, Some(ExternalHistoryReason("ByPicture")), "Altitude recovered the asset by matching the file’s name and image."),
       (
         later,
         why(Why.Several(List("x", "y"))),
-        "No asset came back with it: 2 Recoverable assets have its content, or its name and its picture, and nothing tells which it is."),
+        "This file matches 2 Recoverable assets by content or by filename and image. Altitude could not determine which asset " +
+          "to recover."),
       (
         later,
         why(Why.ContentTaken("asset", "holder", isNewContent = false)),
-        "Its asset did not come back: another asset (opens in a new tab) has the content it was made from."),
+        "Another asset (opens in a new tab) already had the original file’s content, so Altitude could not recover this asset."),
       (
         later,
         why(Why.ContentTaken("asset", "holder", isNewContent = true)),
-        "Its asset did not come back: another asset (opens in a new tab) has the content that the file has now."),
+        "Another asset (opens in a new tab) already matched the file’s current content, so Altitude could not recover this " +
+          "asset."),
       (
         later,
         why(Why.ImportedMeanwhile("asset", Some("holder"))),
-        "Its asset did not come back: an import of its content came first, the asset it made (opens in a new tab)."),
-      (later, why(Why.ImportedMeanwhile("asset", None)), "Its asset did not come back: an import of its content came first."),
+        "The file’s content had already been imported as another asset (opens in a new tab)."),
+      (later, why(Why.ImportedMeanwhile("asset", None)), "The file’s content had already been imported."),
       (
         later,
         why(Why.NoLongerRecoverable("asset")),
-        "Its asset did not come back: by then it had come back with another file, or was purged."),
+        "The asset had already been recovered from another file or permanently deleted."),
       (
         entryOf(Kind.Restored),
         why(Why.ContentTaken("asset", "holder", isNewContent = false)),
-        "It stayed a Recoverable asset, as another asset (opens in a new tab) has its content."),
+        "The asset remains recoverable because another asset (opens in a new tab) has identical content."),
       (
         entryOf(Kind.RemovedGone),
         why(Losses.Kept.Untold),
-        "Stayed on hold, as it cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or " +
-          "an empty file now."),
+        "The file stayed on hold because Altitude could not verify it. The file or a parent directory may have been unreadable " +
+          "or a symbolic link, or the file may have been empty."),
       (
         entryOf(Kind.RemovedGone),
         why(Losses.Kept.Found("x/b.png")),
-        "Stayed on hold, as its content is in the directory, and its asset cannot go there: x/b.png."),
+        "The file stayed on hold because Altitude found matching content at x/b.png but could not associate it with this asset."),
       (
         entryOf(Kind.RemovedGone),
         why(Losses.Kept.Unread("b.png")),
-        "Stayed on hold, as a file that may be it was not read yet: b.png."),
+        "The file stayed on hold because Altitude had not yet read a possible match at b.png."),
       (
         entryOf(Kind.RemovedGone),
         why(Losses.Kept.Closed("x")),
-        "Stayed on hold, as it may have been moved into a directory that cannot be read: x.")
+        "The file stayed on hold because it may have moved to an unreadable directory at x.")
     )
     for ((entry, reason, words) <- reasons) withClue(s"${entry.kind} ${reason.map(_.code)}: ") {
       fileIn(filesOf(entry, List(("a.png", reason, Fate.InLibrary))), "a.png") should include(words)
@@ -519,7 +531,7 @@ import altitude.core.util.Util
      *
      * The External folder's own history says until when and offers the same Restore and Purge now, without naming the External
      * folder or saying it is deleted: they go by where the deletion stands, not by the scope. A Restore that brought no asset
-     * back says "no assets", as its entry does.
+     * back gives no count in its outcome, while its snackbar says "no assets", as its entry does.
      */
     val now = Util.utcNow.toLocalDateTime
     def deletion(until: LocalDateTime, isPurged: Boolean = false, of: Option[String] = None): String =
@@ -539,7 +551,7 @@ import altitude.core.util.Util
     val deletedTag = """<span class="tag">Deleted</span>"""
     open should include(deletedTag)
     read(open) should include("Archive /srv/photos Deleted")
-    read(open) should include("by Ada Deleted, with its 2 assets.")
+    read(open) should include("by Ada Deleted the folder and removed 2 assets from the Library.")
     val live = RequestContext.repository.withValue(Some(library)) {
       val shown = ExternalHistoryShown(entryOf(Kind.Paused, Some(ada)), ExternalHistoryCounts(Map.empty), deletion = None)
       htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), HistoryState.of(None)).body
@@ -571,8 +583,7 @@ import altitude.core.util.Util
       read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, next = None), inAll, restored = Some(restored)).body)
     }
     val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true)
-    outcomeOf(none) should include(
-      "Archive has been restored, with no assets. It is paused, as it was: no scan will run until it is resumed.")
+    outcomeOf(none) should include("Archive has been restored. Scanning remains paused. Resume scanning to check for changes.")
     none.message shouldBe "Archive restored, with no assets"
 
     val some = Restored(
@@ -581,11 +592,11 @@ import altitude.core.util.Util
       isPaused = false)
     val words = outcomeOf(some)
     words should include(
-      "Archive has been restored, with 1 asset. A scan will catch up with what changed in its directory meanwhile.")
+      "Archive and its 1 asset have been restored. A scan will check for changes made to the directory since it was deleted.")
     words should include(
-      "2 more will stay Recoverable assets, as other assets have their contents now. Each will come back once no other asset has its " +
-        "content, within its Recovery window:")
+      "2 additional assets could not be restored because other assets in the Library have identical content. Each will be " +
+        "restored automatically if the duplicate is removed before its Recovery window expires.")
     words.indexOf("b.png") should be < words.indexOf("x/c.png")
-    some.message shouldBe "Archive restored, with 1 asset: 2 more stay Recoverable assets"
+    some.message shouldBe "Archive restored, with 1 asset: 2 additional assets remain recoverable"
   }
 }

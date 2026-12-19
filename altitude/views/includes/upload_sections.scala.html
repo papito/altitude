@@ -42,7 +42,7 @@
         </div>
         <div class="search-panel destination" x-show="isSorting('@kind')" style="display: none" :inert="isBusy" x-on:change="onDestination($event, '@kind')">
             @includes.html.filter_combobox(s"${kind}UploadDestination", "into", Api.Field.Import.DEST_FOLDER_ID, Urls.withQuery(Urls.Search.folderOptions(), Api.Field.Search.PICKS_DESTINATION -> "true"), "folder", "choose a folder", Nil)(Html(""))
-            <div class="error" role="alert" x-show="lacksDestination('@kind')" style="display: none">Choose the folder to sort into</div>
+            <div class="error" role="alert" x-show="lacksDestination('@kind')" style="display: none">Choose a destination folder</div>
             @mapping
         </div>
         }

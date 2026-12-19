@@ -92,7 +92,7 @@ function reportRestored(count, duplicates) {
     reportWithLeft({
         doneMessage: `${countedAssets(count)} restored`,
         doneCount: count,
-        left: [leftInTrash(duplicates, "not restored")],
+        left: [leftInTrash(duplicates)],
     })
 }
 
@@ -110,39 +110,30 @@ function reportWithLeft({ doneMessage, doneCount, left }) {
 }
 
 /** Wherever assets leave the trash (a restore, a move), those whose content is live again stay there, `count` of them */
-const leftInTrash = (count, notDone) =>
-    count > 0 && `${count} ${notDone}: an asset with the same content exists`
+const leftInTrash = (count) =>
+    count > 0 && `${count} skipped because identical assets already exist`
 
-/**
- * The External assets a move or a recycle, as `op` says, leaves, in the words of its dialog (`BatchOp.externalStay`). `count`
- * is how many they are, or the text of a total that is capped
- */
-const externalStay = (op, count) => {
-    const one = String(count) === "1"
-    if (op === batchOps.recycle) {
-        return one
-            ? "One asset is in an External folder and cannot be moved to Trash"
-            : `${count} assets are in External folders and cannot be moved to Trash`
-    }
-    return one
-        ? "One asset is in an External folder and cannot be moved"
-        : `${count} assets are in External folders and cannot be moved`
-}
-
-/** As `externalStay`, said after what the op did */
+/** The External assets a move or a recycle, as `op` says, leaves, said after what the op did */
 const leftExternal = (op, count) => {
     if (!(count > 0)) {
         return false
     }
-    const words = externalStay(op, count)
-    return words.charAt(0).toLowerCase() + words.slice(1)
+    const verb = op === batchOps.recycle ? "moved to Trash" : "moved"
+    return count === 1
+        ? `one asset is in an External folder and cannot be ${verb}`
+        : `${count} assets are in External folders and cannot be ${verb}`
 }
 
-/** A move or a recycle of External assets alone has nothing to take, which its dialog says in the same words */
+/**
+ * A move or a recycle of External assets alone has nothing to take, which its dialog says in the same words
+ * (`BatchOp.externalStay`). `count` is how many they are, or the text of a total that is capped
+ */
 export function reportOnlyExternal(op, count) {
-    const verb = op === batchOps.move ? "move" : "move to Trash"
+    const verb = op === batchOps.recycle ? "moved to Trash" : "moved"
     showWarningSnackBar(
-        `There is nothing to ${verb}. ${externalStay(op, count)}.`,
+        String(count) === "1"
+            ? `This asset cannot be ${verb} because it belongs to an External folder.`
+            : `These ${count} assets cannot be ${verb} because they belong to External folders.`,
     )
 }
 
@@ -160,7 +151,7 @@ function reportMoved({ name, taken, duplicates, external }) {
         doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
         left: [
-            leftInTrash(duplicates, "not moved"),
+            leftInTrash(duplicates),
             leftExternal(batchOps.move, external),
         ],
     })

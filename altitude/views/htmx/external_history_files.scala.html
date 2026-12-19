@@ -60,14 +60,14 @@
   shown.fate match {
     case ExternalHistoryFate.NoAsset => html"No asset"
     case ExternalHistoryFate.InLibrary => html"In the Library"
-    case ExternalHistoryFate.CameBack(by) => html"Came back ${when(by)}"
+    case ExternalHistoryFate.CameBack(by) => html"Recovered ${when(by)}"
     case ExternalHistoryFate.Removed(by) if removedHere(shown.file) => html"Removed again ${when(by)}"
     case ExternalHistoryFate.Removed(by) => html"Removed ${when(by)}"
-    case ExternalHistoryFate.PurgedNow(by) => html"Purged now ${when(by)}"
-    case ExternalHistoryFate.WindowEnded(by) => html"Purged ${when(by)}, as its Recovery window ended"
+    case ExternalHistoryFate.PurgedNow(by) => html"Manually purged ${when(by)}"
+    case ExternalHistoryFate.WindowEnded(by) => html"Automatically purged ${when(by)}"
     case ExternalHistoryFate.Purged => html"Purged"
-    case ExternalHistoryFate.Recoverable(until) => html"Can come back until ${day(until)}"
-    case ExternalHistoryFate.HeldOpen(_, _) => html"Can still come back"
+    case ExternalHistoryFate.Recoverable(until) => html"Recoverable until ${day(until)}"
+    case ExternalHistoryFate.HeldOpen(_, _) => html"Still recoverable"
   }
 }
 
@@ -84,23 +84,23 @@
 @* What can still bring back a Recoverable asset whose window has ended by the clock (`WindowOpen`), or that nothing does *@
 @heldOpen(ended: LocalDateTime, heldBy: Option[WindowOpen]) = @{
   val why = heldBy match {
-    case Some(WindowOpen.Paused) => "but its External folder is paused: a scan after it is resumed will decide"
-    case Some(WindowOpen.Unavailable) => "but its directory cannot be read: its drive may be away"
-    case Some(WindowOpen.OnHold) => "but its External folder is on a Removal hold, until you decide on it"
-    case Some(WindowOpen.PathUnproven) => "but the edited path is not proven yet"
-    case Some(WindowOpen.NotWalkedSince) => "but no scan has looked since: the next one will decide"
-    case Some(WindowOpen.VolumeAway) => "but the drive that had its file is away"
-    case Some(WindowOpen.InClosedDirectory) => "but a directory that may have its file cannot be read"
-    case Some(WindowOpen.ToBeReadAgain) => "but a file there that may be it is to be read again"
-    case Some(WindowOpen.Unread) => "but a new file there that may be it is not read yet"
-    case None => "and nothing holds it any more: the next daily purge will take it"
+    case Some(WindowOpen.Paused) => "Scanning is paused. Altitude will check again when scanning resumes."
+    case Some(WindowOpen.Unavailable) => "The directory is inaccessible. Its drive may be disconnected."
+    case Some(WindowOpen.OnHold) => "The External folder is on a Removal hold awaiting your decision."
+    case Some(WindowOpen.PathUnproven) => "Altitude has not yet verified the new path."
+    case Some(WindowOpen.NotWalkedSince) => "The next scan will check whether the asset can still be recovered."
+    case Some(WindowOpen.VolumeAway) => "The drive containing the original file is disconnected."
+    case Some(WindowOpen.InClosedDirectory) => "Altitude cannot read a directory that may contain the original file."
+    case Some(WindowOpen.ToBeReadAgain) => "Altitude will retry reading a possible matching file."
+    case Some(WindowOpen.Unread) => "Altitude has not yet read a new file that may match this asset."
+    case None => "The asset will be permanently deleted during the next daily purge."
   }
-  html"Its Recovery window ended on ${day(ended)}, $why."
+  html"The Recovery window ended on ${day(ended)}. $why"
 }
 
 <div class="files" data-app-history-files>
     @if(isFirst && entry.kind != ExternalHistoryKind.Deleted && (page.files.exists(_.fate.isRecoverable) || mayKeep && page.next.isDefined)) {
-    <p class="purge-all">All of its assets that can still come back: @purgeNow(None, "all of its assets that can still come back")</p>
+    <p class="purge-all">All remaining Recoverable assets: @purgeNow(None, "all its recoverable assets")</p>
     }
     @if(isFirst && page.files.isEmpty) {<p class="none">No files</p>}
     <ul data-app-file-list>
@@ -108,7 +108,7 @@
         <li class="@classOf(shown.fate)" tabindex="-1">
             <span class="path">@shown.file.relPath</span>
             <span class="fate">@fateOf(shown)</span>
-            @if(shown.fate.isRecoverable) {@purgeNow(shown.file.assetId, s"the asset of ${shown.file.relPath}")}
+            @if(shown.fate.isRecoverable) {@purgeNow(shown.file.assetId, s"the asset for ${shown.file.relPath}")}
             @shown.fate match {
             case ExternalHistoryFate.HeldOpen(ended, heldBy) => {<small>@heldOpen(ended, heldBy)</small>}
             case _ => {}

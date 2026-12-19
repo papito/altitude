@@ -119,11 +119,11 @@
                 </div>
                 }
 
-                <p class="notice" x-show="isAdmin()" style="display: none">An Admin will hold every Permission in every Library, with no grant.</p>
+                <p class="notice" x-show="isAdmin()" style="display: none">Admins automatically have all Permissions in every Library.</p>
 
                 <div class="matrix" x-show="takesGrants()">
                     @if(ceiling.libraries.isEmpty) {
-                    <p class="notice warning">There is no Library you may give access to.</p>
+                    <p class="notice warning">You cannot grant access to any Libraries.</p>
                     } else {
                     <table class="permission-matrix" x-bind:class="matrixClass()">
                         <thead>
@@ -132,7 +132,7 @@
                                 <th scope="col" class="all">All</th>
                                 @for(permission <- ceiling.columns) {
                                 <th scope="col" class="permission">
-                                    <button type="button" x-on:click="toggleColumn('@permission')" title="Toggle @permission.label in every Library chosen">@permission.label</button>
+                                    <button type="button" x-on:click="toggleColumn('@permission')" title="Toggle @permission.label for all selected Libraries">@permission.label</button>
                                 </th>
                                 }
                             </tr>
@@ -172,7 +172,7 @@
                         </tbody>
                     </table>
                     }
-                    <p class="bound" x-show="atBound()" style="display: none">An account can be given access to at most @altitude.core.service.RepositoryService.MAX_GRANTS_PER_ACCOUNT Libraries.</p>
+                    <p class="bound" x-show="atBound()" style="display: none">Each account can access up to @altitude.core.service.RepositoryService.MAX_GRANTS_PER_ACCOUNT Libraries.</p>
                     @for(message <- errors.get(Api.Field.User.LIBRARY_IDS)) {
                     <div class="error">@message</div>
                     }

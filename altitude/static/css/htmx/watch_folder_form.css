@@ -52,6 +52,15 @@
   margin: 0;
 }
 
+#watchFolderDeletionNotice .notice {
+  display: grid;
+  row-gap: var(--space-5);
+}
+
+#watchFolderDeletionNotice p {
+  margin: 0;
+}
+
 /* The switch's label is in the body's type, not a field label's */
 #watchFolderForm .switch-row {
   display: flex;

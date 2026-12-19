@@ -48,11 +48,10 @@
 
         <p class="notice">
             @if(editing) {
-            If the directory was moved, enter where it is now. The asset metadata will stay.
+            If you moved the directory, enter its new path. Asset metadata will be preserved.
             } else {
-            The directory and its subfolders will be mirrored in read-only mode.
+            Altitude will mirror this directory and its subfolders in read-only mode. Scans will run at startup and every @Util.minutesText(scanInterval).
             }
-            It will be scanned every @Util.minutesText(scanInterval), and at startup.
         </p>
 
         @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes)

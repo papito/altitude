@@ -97,46 +97,44 @@
   val files = shown.files
   val n = files.total.toLong
   def ones(count: Long, one: String, several: String) = if (count == 1) one else several
-  // Of files that may be no asset's: those that were none's have none to remove
-  def assetsOf(count: Long) = ones(count, "asset of 1 file", s"assets of ${Util.count(count)} files")
   shown.entry.kind match {
     case ExternalHistoryKind.Removed =>
-      html"<strong>Removed the ${assetsOf(n)}</strong> that ${ones(n, "was", "were")} gone."
+      html"<strong>Removed ${Util.counted(n, "asset")}</strong> because ${ones(n, "its original file was", "their original files were")} missing."
     case ExternalHistoryKind.RemovedGone =>
       // Those it removed have no reason; those that stayed on the hold have theirs (`Losses.Kept`)
       val removed = files.of(None).toLong
       val stayed = if (n == removed) "" else s" ${Util.counted(n - removed, "file stayed", "files stayed")} on hold."
-      if (removed == 0) html"<strong>Removed nothing</strong> on hold.$stayed"
-      else html"<strong>Removed the ${assetsOf(removed)}</strong> on hold.$stayed"
-    case ExternalHistoryKind.HoldBegun => html"<strong>Put on a Removal hold.</strong>"
-    case ExternalHistoryKind.HoldEnded => html"<strong>The Removal hold ended</strong>, as nothing on it was gone any more."
+      if (removed == 0) html"<strong>No assets were removed.</strong>$stayed"
+      else html"<strong>Removed ${Util.counted(removed, "asset that was", "assets that were")} on hold.</strong>$stayed"
+    case ExternalHistoryKind.HoldBegun => html"<strong>Removal hold started.</strong>"
+    case ExternalHistoryKind.HoldEnded => html"<strong>The Removal hold ended because all missing files were found.</strong>"
     case ExternalHistoryKind.ChangesAccepted =>
-      html"<strong>Accepted ${Util.counted(n, "changed file")}</strong>, as ${ones(n, "it is", "they are")} now."
-    case ExternalHistoryKind.PathEdited => html"<strong>Path edited</strong>, to ${path(shown.entry.path)}."
-    case ExternalHistoryKind.PathProven => html"<strong>The edited path proved right</strong>: a scan found every original there."
+      html"<strong>Accepted changes to ${Util.counted(n, "file")}.</strong>"
+    case ExternalHistoryKind.PathEdited => html"<strong>Path changed to ${path(shown.entry.path)}.</strong>"
+    case ExternalHistoryKind.PathProven => html"<strong>A scan confirmed that the new path contains all original files.</strong>"
     case ExternalHistoryKind.Paused => html"<strong>Paused.</strong>"
     case ExternalHistoryKind.Resumed => html"<strong>Resumed.</strong>"
     case ExternalHistoryKind.Unavailable => html"<strong>Unavailable.</strong>"
     case ExternalHistoryKind.Available => html"<strong>Available again.</strong>"
     case ExternalHistoryKind.Deleted =>
       shown.entry.assets.filter(_ > 0) match {
-        case Some(assets) => html"<strong>Deleted</strong>, with its ${Util.counted(assets, "asset")}."
-        case None => html"<strong>Deleted</strong>, with no assets."
+        case Some(assets) => html"<strong>Deleted the folder and removed ${Util.counted(assets, "asset")} from the Library.</strong>"
+        case None => html"<strong>Deleted the folder.</strong> It had no assets."
       }
     case ExternalHistoryKind.Restored =>
       // Its files are the assets that stayed Recoverable assets
       val back = shown.entry.assets.getOrElse(0).toLong
-      val restored = if (back == 0) html"<strong>Restored</strong>, with no assets." else html"<strong>Restored</strong>, with ${Util.counted(back, "asset")}."
+      val restored = if (back == 0) html"<strong>Restored the folder with no assets.</strong>" else html"<strong>Restored the folder and ${Util.counted(back, "asset")}.</strong>"
       if (n == 0) restored
-      else if (n == 1) html"$restored 1 more stayed a Recoverable asset, as another asset had its content."
-      else html"$restored ${Util.count(n)} more stayed Recoverable assets, as other assets had their contents."
-    case ExternalHistoryKind.PurgedNow => html"<strong>Purged ${Util.counted(n, "asset")} now.</strong>"
+      else if (n == 1) html"$restored 1 additional asset remained recoverable because another asset had identical content."
+      else html"$restored ${Util.count(n)} additional assets remained recoverable because other assets had identical content."
+    case ExternalHistoryKind.PurgedNow => html"<strong>Manually purged ${Util.counted(n, "asset")}.</strong>"
     case ExternalHistoryKind.Returned =>
       // A file of it brought its asset back by one of these, or none, for the reason it has (`ExternalReturns.Why`)
       val back = ExternalReturns.CAME_BACK.toList.map(code => files.of(Some(code)).toLong).sum
-      val none = if (back == n) "" else s" ${Util.counted(n - back, "more file", "more files")} brought no asset back."
-      if (back == 0) html"<strong>${Util.counted(n, "file")} brought no asset back.</strong>"
-      else html"<strong>${Util.counted(back, "file came", "files came")} back</strong>, and ${ones(back, "its asset with it", "their assets with them")}.$none"
+      val none = if (back == n) "" else s" ${Util.counted(n - back, "additional file was found, but its asset", "additional files were found, but their assets")} could not be recovered."
+      if (back == 0) html"<strong>Found ${Util.counted(n, "missing file")}. ${ones(n, "No asset was", "No assets were")} recovered.</strong>"
+      else html"<strong>Found ${Util.counted(back, "missing file")} and recovered ${ones(back, "its asset", "their assets")}.</strong>$none"
     case ExternalHistoryKind.WindowEnded =>
       html"<strong>Purged ${Util.counted(n, "asset")}</strong> at the end of ${ones(n, "its Recovery window", "their Recovery windows")}."
   }

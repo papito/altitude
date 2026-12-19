@@ -200,19 +200,19 @@ object Const:
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
     val PATH_OVERLAPS_DATA = "the path overlaps a directory where the app keeps its own files"
-    val PATH_HOLDS_DATA = "the path holds a directory of the app's own data: %s"
+    val PATH_HOLDS_DATA = "this path contains a directory used by Altitude (%s)"
     // The directories a scan could not read and went past: the one, or how many and the first
-    val DIRECTORY_UNREADABLE = "a directory could not be read, the rest is scanned: %s"
-    val DIRECTORIES_UNREADABLE = "%d directories could not be read, the rest is scanned; the first: %s"
+    val DIRECTORY_UNREADABLE = "Altitude could not read %s. The rest of the scan continued"
+    val DIRECTORIES_UNREADABLE = "Altitude skipped %d unreadable directories. The first was %s"
     // The files a scan skipped for a path too long to remember: the one, or how many and the first, shortened to
     // SHOWN_PATH_LENGTH characters
-    val PATH_TOO_LONG = "a file's path is longer than %d bytes and is skipped, the rest is scanned: %s"
-    val PATHS_TOO_LONG = "%d files' paths are longer than %d bytes and are skipped, the rest is scanned; the first: %s"
+    val PATH_TOO_LONG = "Altitude skipped %2$s because its path exceeds %1$d bytes"
+    val PATHS_TOO_LONG = "Altitude skipped %d files with paths longer than %d bytes. The first affected file was %s"
     val SHOWN_PATH_LENGTH = 100
     // The files a scan skipped for a name that reads as another file's (bytes no text in the JVM's file name encoding): the one,
     // or how many and the first, by its path's bytes percent-encoded
-    val NAME_READS_AS_ANOTHER = "a file's name reads as another file's and is skipped, the rest is scanned: %s"
-    val NAMES_READ_AS_OTHERS = "%d files' names read as other files' and are skipped, the rest is scanned; the first: %s"
+    val NAME_READS_AS_ANOTHER = "Altitude skipped %s because its name conflicts with another file’s name"
+    val NAMES_READ_AS_OTHERS = "Altitude skipped %d files because their names conflict with other file names. The first affected file was %s"
 
     // A scan reads a file only when an earlier scan, at least this long before, saw the same size and modified time. A shorter
     // rest would take a file a slow copy is still writing. Far shorter than the scan interval, so two scheduled scans always span
@@ -255,7 +255,7 @@ object Const:
     val PATH_OVERLAPS_ANOTHER = "the path overlaps another External folder"
     // Why one is unavailable whose directory has nothing in it though it held files that are assets' originals, as the folder a
     // volume is mounted on is while the volume is away
-    val DIRECTORY_EMPTIED = "the directory is empty, though it held files: its volume may not be mounted"
+    val DIRECTORY_EMPTIED = "this directory used to contain files but is now empty. Check that the drive is mounted"
     // A file is taken for gone once two scans at least this many seconds apart, with no gap in the scans between them, have found
     // it so. A program that saves a file may delete it first, and a network mount may list a directory as it was for a while after
     // it changed, so that a file which moved is for that long at neither path. It is as long as a file rests that a Watch folder
@@ -282,20 +282,20 @@ object Const:
     val ENTRY_CLOSED = "it has an entry of its name that cannot be looked into, such as a link"
     val FILE_TOO_NEW = "the file is so new that it may not show it yet"
     // What the note of a scan says of assets whose files changed into something that cannot be read: each is as it was
-    val ORIGINAL_GIVEN_UP = "the file of an asset has changed and cannot be read as an image or a video: %s"
-    val ORIGINALS_GIVEN_UP = "the files of %d assets have changed and cannot be read as images or videos, the first: %s"
+    val ORIGINAL_GIVEN_UP = "the file at %s has changed and can no longer be read as an image or video"
+    val ORIGINALS_GIVEN_UP = "Altitude could no longer read %d changed files as images or videos. The first affected file was %s"
     // The same of assets whose files have become copies of other assets', and of those that a link or an empty file covers
-    val ORIGINAL_COPIED = "the file of an asset is a copy of another asset's now, so the asset stays as it was: %s"
+    val ORIGINAL_COPIED = "the file at %s now duplicates another asset. The existing asset remains unchanged"
     val ORIGINALS_COPIED =
-      "the files of %d assets are copies of other assets' now, so these assets stay as they were, the first: %s"
-    val ORIGINAL_COVERED = "the file of an asset is empty, or behind a symbolic link, and is not read: %s"
-    val ORIGINALS_COVERED = "the files of %d assets are empty, or behind a symbolic link, and are not read, the first: %s"
+      "%d changed files now duplicate other assets. The existing assets remain unchanged. The first affected file was %s"
+    val ORIGINAL_COVERED = "Altitude skipped %s because the file is empty or accessed through a symbolic link"
+    val ORIGINALS_COVERED = "Altitude skipped %d files because they were empty or accessed through symbolic links. The first affected file was %s"
     // Why a file stays on a Removal hold though an Admin has asked for the removal of what it holds
     val KEPT_UNTOLD =
-      "it cannot be told whether it is there: it, or a directory above it, cannot be read, or is a link or an empty file now"
-    val KEPT_UNREAD = "a file that may be it was not read yet: %s"
-    val KEPT_FOUND = "its content is in the directory, and its asset cannot go there: %s"
-    val KEPT_CLOSED = "it may have been moved into a directory that cannot be read: %s"
+      "Altitude could not verify this file. The file or a parent directory may be unreadable or a symbolic link, or the file may be empty."
+    val KEPT_UNREAD = "Altitude has not yet read a possible match at %s."
+    val KEPT_FOUND = "Altitude found matching content at %s but could not associate it with this asset."
+    val KEPT_CLOSED = "This file may have moved to an unreadable directory at %s."
     // Why a file failed whose name the server cannot spell as it is on the disk, so that nothing would find it again by its path
     val UNREADABLE_NAME = "Cannot read the file's name"
 
@@ -355,10 +355,10 @@ object Const:
     object Err:
       val VALUE_REQUIRED = "This field is required"
       val VALUE_CANNOT_BE_EMPTY = "Cannot be empty"
-      val VALUE_TOO_LONG = "Value is longer than %s characters"
-      val VALUE_TOO_SHORT = "Value should be at least %s characters long"
+      val VALUE_TOO_LONG = "Use no more than %s characters"
+      val VALUE_TOO_SHORT = "Use at least %s characters"
       // A name within its length whose name key passes `NameKey.MAX_KEY_BYTES`: NFKC expands compatibility characters
-      val NAME_KEY_TOO_LONG = "Value is too long"
+      val NAME_KEY_TOO_LONG = "Shorten this value"
       val VALUE_NOT_AN_EMAIL = "Enter a valid email address"
       val VALUE_NOT_A_UUID = "This is not a valid UUID"
       val VALIDATION_ERROR = "Validation error"
@@ -372,18 +372,18 @@ object Const:
       // `User.validUsername`; the bounds are Api.Constraints.MIN_/MAX_USERNAME_LENGTH
       val USERNAME_RULE = "Use 3 to 32 letters, digits, dots, underscores or hyphens"
       // More grants than a login token has room for (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`)
-      val TOO_MANY_GRANTS = "An account can be given access to at most %s Libraries"
+      val TOO_MANY_GRANTS = "Each account can access up to %s Libraries"
       // UserService's account rules
       val LIBRARY_REQUIRED = "Choose at least one Library"
       val ACCOUNT_TYPE_REQUIRED = "Choose an account type"
       val EMAIL_TAKEN = "Another account has this email address"
       val USERNAME_TAKEN = "Another account has this username"
       val PASSWORD_LENGTH = "Use %s to %s characters"
-      val WRONG_PASSWORD = "This is not your current password"
+      val WRONG_PASSWORD = "The current password is incorrect"
       // Any refused login: it never says whether the login is unknown, the password wrong or the account deactivated
       val LOGIN_FAILED = "Wrong email, username or password"
       // An Admin's edit of an account changed since the form was opened, by another Admin or a new Library's grant
-      val ACCOUNT_CHANGED = "This account was changed since you opened it. Reopen it to see the change."
+      val ACCOUNT_CHANGED = "This account has changed since you opened it. Reopen it to see the latest changes."
       // A file whose importing account is gone or deactivated by the time the import inserts it
       val IMPORTER_GONE = "The account that imported this file no longer exists"
       val IMPORTER_DEACTIVATED = "The account that imported this file is deactivated"
@@ -402,12 +402,12 @@ object Const:
       val COPY_NOT_IN_LIBRARY = "The copy it matched is not in the Library"
       // A restore or a move out of the Trash whose content an import committed meanwhile; tried again, the asset stays a duplicate
       val CONTENT_IMPORTED_MEANWHILE =
-        "An asset with the same content was imported meanwhile, so nothing was taken out of the Trash: try again"
+        "An identical asset was imported during the operation. Nothing was restored. Please try again."
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "An External folder is read-only and cannot be altered or moved into a managed folder."
       // A move of External assets alone to a folder that was to be made for it
-      val NOTHING_TO_MOVE_BUT_EXTERNAL = "There is nothing to move: an asset of an External folder stays where its file is"
+      val NOTHING_TO_MOVE_BUT_EXTERNAL = "Assets in External folders cannot be moved."
       // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
       val EXTERNAL_FOLDER_PAUSED = "The External folder is paused"
       val EXTERNAL_FOLDER_REMOVED = "The External folder was removed"
@@ -422,36 +422,36 @@ object Const:
       // shows; the External folder it names as deleted is not, as a Restore has brought it back since that deletion, or was purged
       // now already (which refuses its Restore too); what its confirmation counted is not what it would purge now
       val RECOVERABLE_GONE =
-        "The assets came back or were purged meanwhile, so nothing was purged"
+        "These assets have already been recovered or permanently deleted."
       val EXTERNAL_FOLDER_RESTORED = "The External folder was restored after this deletion, so nothing was purged"
-      val EXTERNAL_FOLDER_PURGED = "The External folder was purged already, so there is nothing left to purge or restore"
+      val EXTERNAL_FOLDER_PURGED = "This External folder has already been permanently deleted."
       val PURGE_NOW_CHANGED =
-        "The assets changed since they were counted, so nothing was purged"
+        "The assets have changed since they were counted. Nothing was purged."
       // Why a Restore of a deleted External folder restores nothing: it is in the Library, as a Restore brought it back already;
       // its Recovery window has ended, whether or not the daily job has purged its assets yet
-      val EXTERNAL_FOLDER_NOT_DELETED = "The External folder was restored already, so there is nothing to restore"
+      val EXTERNAL_FOLDER_NOT_DELETED = "This External folder has already been restored."
       val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it can no longer be restored"
       // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
-      val SORT_OUTSIDE_TRIAGE = "Only a search of Triage is moved out of Triage as a whole"
+      val SORT_OUTSIDE_TRIAGE = "To move all matching assets out of Triage, run your search in Triage."
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
       // the assets picked among its results are acted on
-      val WHOLE_SEARCH_DESCRIBED = "The results of a description are not acted on as a whole: pick the assets instead"
+      val WHOLE_SEARCH_DESCRIBED = "Select individual assets to perform this action on Describe search results."
       // A purge of a whole search that would take other assets than its confirmation counted
-      val PURGE_CHANGED = "The assets changed since they were counted, so nothing was deleted: search again, then purge"
+      val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
       val FOLDER_NAME_TAKEN = "its name is taken"
       // Why the path of a directory the app is to scan, a Watch folder's or any other, is refused, shown under its field
-      val SERVER_PATH_INVALID = "This is not a path"
-      val SERVER_PATH_RELATIVE = "Enter an absolute path, one that starts at the root of the file system"
+      val SERVER_PATH_INVALID = "Enter a valid path"
+      val SERVER_PATH_RELATIVE = "Enter an absolute path starting at the root of the file system"
       val SERVER_PATH_TOO_LONG = "This path is longer than %d bytes"
-      val SERVER_PATH_MISSING = "There is no such directory on the server"
+      val SERVER_PATH_MISSING = "This directory does not exist on the server"
       val SERVER_PATH_NOT_DIRECTORY = "This is not a directory"
       val SERVER_PATH_UNREADABLE = "The server cannot read this directory"
-      val SERVER_PATH_OVERLAPS_DATA = "This path overlaps a directory where the app keeps its own files"
+      val SERVER_PATH_OVERLAPS_DATA = "This path overlaps a directory used by Altitude"
       // Follows what such a path overlaps when that is of another Library
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       // A Watch folder's alone, when it deletes imported files
@@ -468,14 +468,16 @@ object Const:
       // and then until its purge is done. Its name, path and Library as above, then what is left of it: within its window, the
       // instant it ends, until which it can be restored, which the form shows as a day, and that Purge now frees the path sooner;
       // once it was purged now or its window has ended, that it is being purged
-      val EXTERNAL_PATH_DELETED_SAME = "This path is the deleted External folder \"%s\"%s"
+      val EXTERNAL_PATH_DELETED_SAME = "This path is reserved for the deleted External folder \"%s\"%s"
       val EXTERNAL_PATH_DELETED_INSIDE = "This path is inside the deleted External folder \"%s\" (%s)%s"
       val EXTERNAL_PATH_DELETED_CONTAINS = "The deleted External folder \"%s\" (%s) is inside this path%s"
       val EXTERNAL_PATH_RESTORABLE =
-        ". It can be restored until %s: purge it now in the External folder history to use this path sooner"
-      val EXTERNAL_PATH_BEING_PURGED = ". It is being purged: try again in a while"
+        ". You can restore the folder until %s. To use this path sooner, select Purge now in the External folder history."
+      val EXTERNAL_PATH_BEING_PURGED = ". The folder is being purged. Try again shortly."
       // Keeping the folder structure with no folder chosen, in the Watch folder dialog and the upload sections
-      val DESTINATION_REQUIRED = "Choose the folder to sort into"
+      val DESTINATION_REQUIRED = "Choose a destination folder"
+      // A Watch folder's destination in an External folder, in place of EXTERNAL_FOLDER_READ_ONLY
+      val WATCH_DESTINATION_EXTERNAL = "External folders are read-only and cannot be used as import destinations."
       val WATCH_FOLDER_PAUSED = "The Watch folder is paused"
       val OWN_ACCOUNT = "You cannot deactivate, delete or demote your own account"
       val INVALID_CONTENT_TYPE = "Invalid content type"
@@ -489,13 +491,13 @@ object Const:
       val TODOS_TIMED_OUT = "Reading the TODO rows took too long"
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
-      val RESERVED_PERSON_NAME = "Unknown N names are reserved"
+      val RESERVED_PERSON_NAME = "Names such as \"Unknown 42\" are reserved."
       // A rename to a name another live Person holds, spelled as that Person's name is stored
       val PERSON_NAME_TAKEN = "%s already exists."
-      val PERSON_NAME_TAKEN_BY_HIDDEN = "%s already exists and is hidden."
+      val PERSON_NAME_TAKEN_BY_HIDDEN = "A hidden person named %s already exists."
       // A rename a unique index refused with no live holder of the name to offer (merged away meanwhile, or another
       // constraint), and a name for a Face's Person that another live Person holds
-      val PERSON_NAME_ALREADY_EXISTS = "Person by that name already exists"
+      val PERSON_NAME_ALREADY_EXISTS = "A person with this name already exists"
       // `Repository.validName`, shared by setup and the New library dialog; the bounds are
       // Api.Constraints.MIN_/MAX_REPOSITORY_NAME_LENGTH
       val LIBRARY_NAME_REQUIRED = "Enter a name for the library"
@@ -556,11 +558,11 @@ object Const:
       // A folder added under a parent in the Trash, from a dialog opened before the delete
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
       // A name refused because another folder beside it holds it
-      val FOLDER_NAME_EXISTS = "Folder already exists at this level"
+      val FOLDER_NAME_EXISTS = "A folder with this name already exists here"
       // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
-      val FOLDER_NAME_TRIAGED = "A Triaged folder already has this name at this level"
+      val FOLDER_NAME_TRIAGED = "A Triaged folder with this name already exists here"
       // A name refused because an External folder has it, which the Move to folder dialog does not list
-      val FOLDER_NAME_EXTERNAL = "An External folder already has this name at this level"
+      val FOLDER_NAME_EXTERNAL = "An External folder with this name already exists here"
       // A name that an earlier field of the same add has
       val FOLDER_NAME_REPEATED = "This name is already in the list"
       val LOCATION_NAME_TRIAGED = "A Triaged Location already has this name"
@@ -614,7 +616,7 @@ object Const:
     // The account dialogs; an edit, a set password and a delete are titled by the account's name
     val ADD_USER_DIALOG_TITLE = "Add User"
     val EDIT_USER_DIALOG_TITLE = "Edit %s"
-    val SET_PASSWORD_DIALOG_TITLE = "Set the password of %s"
+    val SET_PASSWORD_DIALOG_TITLE = "Set password for %s"
     val DELETE_USER_DIALOG_TITLE = "Delete %s"
     val CHANGE_PASSWORD_DIALOG_TITLE = "Change password"
     val ACCOUNT_INFO_DIALOG_TITLE = "Your account"

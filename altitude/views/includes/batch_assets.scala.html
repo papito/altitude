@@ -16,4 +16,4 @@
 @if(exceptIds.nonEmpty) {
 <input type="hidden" name="@{ Api.Field.EXCEPT_IDS }" value="@{ exceptIds.mkString(",") }">
 }
-<p>@if(count == 1) {@one} else {@many}@if(ignored.nonEmpty) { <strong>Ignored</strong>: @ignored.}</p>
+<p>@if(count == 1) {@one} else {@many}@if(ignored.nonEmpty) { @ignored}</p>

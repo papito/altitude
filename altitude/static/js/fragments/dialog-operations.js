@@ -82,7 +82,7 @@ export function trackDialogOperationRequest(event) {
 /** Clear unfinished operations even when a network failure skipped `htmx:after:request`. */
 export function finalizeDialogOperationRequest(event) {
     if (takeOperation(event.detail.ctx)) {
-        showErrorSnackBar("The request did not complete. Please try again.")
+        showErrorSnackBar("The server did not respond. Please try again.")
     }
 }
 

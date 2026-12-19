@@ -506,24 +506,18 @@ const taking = [
 ]
 
 for (const [op, by, start] of taking) {
-    test(`${by} on External assets alone says that there is nothing to ${op}, and asks for nothing`, async () => {
+    test(`${by} on External assets alone says that they stay in their External folders, and asks for nothing`, async () => {
         // The words of the op's dialog for `count` External assets it cannot take
         const stayOf = (count) => {
-            if (op === "move to Trash") {
-                return count === "1"
-                    ? "One asset is in an External folder and cannot be moved to Trash."
-                    : `${count} assets are in External folders and cannot be moved to Trash.`
-            }
+            const verb = op === "move to Trash" ? "moved to Trash" : "moved"
             return count === "1"
-                ? "One asset is in an External folder and cannot be moved."
-                : `${count} assets are in External folders and cannot be moved.`
+                ? `This asset cannot be ${verb} because it belongs to an External folder.`
+                : `These ${count} assets cannot be ${verb} because they belong to External folders.`
         }
         const nothingToTake = (count) => {
             start()
             assert.deepEqual([asked, done], [[], []])
-            assert.deepEqual(said, [
-                ["warning", `There is nothing to ${op}. ${stayOf(count)}`],
-            ])
+            assert.deepEqual(said, [["warning", stayOf(count)]])
             said = []
         }
         const somethingToTake = () => {
@@ -686,7 +680,7 @@ test("The actions on picked assets say what was done, with a number only where t
         reloadLocationCounts: nothing,
     })
     Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
-    const why = "an asset with the same content exists"
+    const skipped = "skipped because identical assets already exist"
 
     for (const [act, given, answered, one, two] of [
         [
@@ -763,19 +757,19 @@ test("The actions on picked assets say what was done, with a number only where t
     assert.deepEqual(said, [
         [
             "warning",
-            "There is nothing to move. 2 assets are in External folders and cannot be moved.",
+            "These 2 assets cannot be moved because they belong to External folders.",
         ],
         [
             "warning",
-            "There is nothing to move to Trash. 2 assets are in External folders and cannot be moved to Trash.",
+            "These 2 assets cannot be moved to Trash because they belong to External folders.",
         ],
         [
             "warning",
-            "There is nothing to move. One asset is in an External folder and cannot be moved.",
+            "This asset cannot be moved because it belongs to an External folder.",
         ],
         [
             "warning",
-            "There is nothing to move to Trash. One asset is in an External folder and cannot be moved to Trash.",
+            "This asset cannot be moved to Trash because it belongs to an External folder.",
         ],
     ])
 
@@ -804,9 +798,9 @@ test("The actions on picked assets say what was done, with a number only where t
         ],
         [
             "warning",
-            `Asset moved to folder "Summer"; 1 not moved: ${why}; ${stays}`,
+            `Asset moved to folder "Summer"; 1 ${skipped}; ${stays}`,
         ],
-        ["warning", `1 not moved: ${why}; ${stays}`],
+        ["warning", `1 ${skipped}; ${stays}`],
     ])
 
     said = []
@@ -821,7 +815,7 @@ test("The actions on picked assets say what was done, with a number only where t
         assetIds: ["A", "B", "C"],
     })
     assert.deepEqual(said, [
-        ["warning", `Asset moved to folder "Summer"; 2 not moved: ${why}`],
+        ["warning", `Asset moved to folder "Summer"; 2 ${skipped}`],
     ])
 })
 

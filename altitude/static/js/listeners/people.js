@@ -43,7 +43,7 @@ export function registerPeopleListeners(app) {
 
         app.dispatch(Const.events.peopleChanged, { personId: mergeSourceId })
 
-        showSuccessSnackBar("Person merged successfully")
+        showSuccessSnackBar("People merged")
 
         // A merge runs no search of its own; only results naming one of the two are stale. The source
         // is gone, so the destination takes its place in the search

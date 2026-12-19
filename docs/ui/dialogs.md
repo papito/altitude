@@ -127,7 +127,7 @@ trigger's anchor name, so a rebuilt trigger of the same ID anchors it again with
 
 Every `modal` fragment in the general modal and the popover dialog has one look, in the MODAL section of `core.css`. Its
 rules name the two hosts' IDs, never `.modal-box`, which Asset detail and Curation share: they, the Edit panel's
-"Changes not saved", the advanced search panel and View settings keep their own. A dialog's own CSS has what is its
+"Unsaved changes", the advanced search panel and View settings keep their own. A dialog's own CSS has what is its
 alone, the text of its body and the rows inside it.
 
 - **The root** holds a `.dialog-body`, then the dialog's **band**, the row of its buttons at the bottom, which

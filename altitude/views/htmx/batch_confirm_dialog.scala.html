@@ -44,8 +44,6 @@
 @* What the sentence sets off, so the eye finds it first: how many assets, and what the target is called *@
 @oneAsset = {<strong>1 asset</strong>}
 @assetsOf = {<strong>@count assets</strong>}
-@oneReference = {<strong>1 asset reference</strong>}
-@referencesOf = {<strong>@count asset references</strong>}
 @nameOf = {<strong>"@named.name"</strong>}
 
 @* Where a move goes *@
@@ -54,8 +52,8 @@
 @* What a purge or a restore says over no asset: `ofSearch` of a search, and of picked assets that none of them is there *@
 @noneInTrash(ofSearch: String) = @{ picked match {
   case None => ofSearch
-  case Some(1) => "The asset is not in the Trash anymore."
-  case _ => "None of the assets is in the Trash anymore."
+  case Some(1) => "This asset is no longer in the Trash."
+  case _ => "None of the selected assets are still in the Trash."
 } }
 
 @* The success detail the dialog declares, which the submit's answer adds its numbers to, and a move's what its folder is called
@@ -90,7 +88,7 @@
       hx-json-enc>
     <div class="dialog-body">
         @if(count == 0) {
-        <p>@none @BatchOp.externalStay(op, external)</p>
+        <p>@if(external > 0) {@BatchOp.externalStay(op, external)} else {@none}</p>
         } else {
         @includes.html.batch_assets(count, one, many, assets, exceptIds, op.leavesExternal, external)
         @if(op == BatchOp.Move) {
@@ -142,24 +140,24 @@
     worded(
       title = Const.UI.REMOVE_FROM_ALBUM_DIALOG_TITLE,
       none = "There is nothing to remove.",
-      one = html"Remove $oneReference from album $nameOf?",
-      many = html"Remove $referencesOf from album $nameOf?",
+      one = html"Remove $oneAsset from the album $nameOf? The asset will remain in the Library.",
+      many = html"Remove $assetsOf from the album $nameOf? The assets will remain in the Library.",
       action = "Remove",
       color = "warning")
   case BatchOp.RemoveFromLocation =>
     worded(
       title = Const.UI.REMOVE_FROM_LOCATION_DIALOG_TITLE,
       none = "There is nothing to remove.",
-      one = html"Remove $oneReference from Location $nameOf?",
-      many = html"Remove $referencesOf from Location $nameOf?",
+      one = html"Remove $oneAsset from Location $nameOf? The asset will remain in the Library.",
+      many = html"Remove $assetsOf from Location $nameOf? The assets will remain in the Library.",
       action = "Remove",
       color = "warning")
   case BatchOp.Sort =>
     worded(
       title = Const.UI.SORT_ASSETS_DIALOG_TITLE,
       none = "There is nothing to move out of Triage.",
-      one = html"Move $oneAsset out of Triage into the main Library?",
-      many = html"Move $assetsOf out of Triage into the main Library?",
+      one = html"Move $oneAsset from Triage to the main Library?",
+      many = html"Move $assetsOf from Triage to the main Library?",
       action = "Move out of Triage",
       color = "primary")
 } }

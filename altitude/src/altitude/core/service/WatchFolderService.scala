@@ -467,7 +467,12 @@ class WatchFolderService(val app: Altitude):
         app.service.folder.lockTree()
         // Not found, for a folder that is not the repository's
         try app.service.folder.requireDestination(folderId): Unit
-        catch case noDestination: IllegalOperationException => refused.errors += F.DEST_FOLDER_ID -> noDestination.msg
+        catch
+          case noDestination: IllegalOperationException =>
+            val why =
+              if noDestination.msg == Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY then Const.Msg.Err.WATCH_DESTINATION_EXTERNAL
+              else noDestination.msg
+            refused.errors += F.DEST_FOLDER_ID -> why
     }
 
     refused.trigger()

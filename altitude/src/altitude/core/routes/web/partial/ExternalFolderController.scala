@@ -42,10 +42,10 @@ object ExternalFolderController:
     FieldConst.ExternalFolder.PATH -> Api.Field.ExternalFolder.PATH)
 
   // What the dialog of an External folder opens with, where it is not the one that was asked for
-  private val HOLD_IS_OVER = "The hold is over: nothing is left to decide on."
-  private val PART_IS_OVER = "This part of the hold is over. What is left to decide on is below."
+  private val HOLD_IS_OVER = "The hold has ended. No further action is needed."
+  private val PART_IS_OVER = "Some changes have been resolved. Review the remaining changes below."
   private val CHANGED_SINCE =
-    "The files changed since you were shown them, so nothing was done. This is how it is now: look again, then decide."
+    "The files have changed since your last visit. No changes were applied. Review the updated list."
 
   // Why a read of the history is refused: a kind it does not know, none at all, or a cursor that is not one
   private val UNKNOWN_KIND = s"Unknown ${Api.Field.ExternalFolder.KIND} value"
@@ -55,7 +55,7 @@ object ExternalFolderController:
   private val CURSOR_AT_NO_TIME = s"${Api.Field.ExternalFolder.BEFORE_AT} must be a time, as 2024-06-01T10:15:30.123456"
 
   // Why Purge now has nothing to confirm: what was asked for came back, or was purged, since the history was read
-  private val NOTHING_TO_PURGE = "These assets came back or were purged meanwhile, so there is nothing to purge"
+  private val NOTHING_TO_PURGE = "These assets have already been recovered or permanently deleted."
 
   /** The fields of the form, and of an edit what it is of: `folderId` is its top folder, whose menu the dialog returns to */
   case class Form(externalFolderId: Option[String] = None, folderId: Option[String] = None, name: String = "", path: String = ""):
@@ -69,7 +69,7 @@ object ExternalFolderController:
   // Why a Restore restores nothing where an import of a content that one of its assets brings back has not committed yet: tried
   // again, that asset stays a Recoverable asset, as the other one has its content
   private val RESTORE_IMPORTED_MEANWHILE =
-    "An asset with the content of one of its assets was imported meanwhile, so nothing was restored: try again"
+    "An identical asset was imported during restoration. Nothing was restored. Please try again."
 
   /**
    * What Purge now is asked of, from an entry of an External folder history: what the entry keeps recoverable, with `assetId`
@@ -141,7 +141,7 @@ object ExternalFolderController:
       val back = s"$name restored, with $assets"
       val taken = outcome.contentTaken.size
       if taken == 0 then back
-      else s"$back: ${Util.counted(taken, "more stays a Recoverable asset", "more stay Recoverable assets")}"
+      else s"$back: ${Util.counted(taken, "additional asset remains recoverable", "additional assets remain recoverable")}"
 
 /**
  * The External folders in the explorer: their form, the dialog of one, and what an Admin asks of it. Each route is an Admin's,
@@ -179,7 +179,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       saving(form) {
         val added = externalFolders.add(form.spec)
         scanAtOnce(added.persistedId)
-        done(s"External folder ${nameOf(added)} added: its files show as they are read")
+        done(s"External folder ${nameOf(added)} added")
       }
     }
 
@@ -252,8 +252,8 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       val id = idIn(unscrubbedJson.get)
       val retried = externalFolders.retryFailed(id)
       scanAtOnce(id)
-      val later = if externalFolders.getById(id).isPaused then " once it is resumed" else ""
-      done(s"${Util.counted(retried, "file")} of ${nameOf(id)} ${if retried == 1 then "is" else "are"} read again$later")
+      val files = s"${Util.counted(retried, "file")} in ${nameOf(id)}"
+      done(if externalFolders.getById(id).isPaused then s"Altitude will retry $files when scanning resumes." else s"Retrying $files")
     }
 
   /** What the removal of the files on a Removal hold takes along; where the hold is over by now, the dialog that says how it is */
@@ -287,7 +287,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
             ujson.Obj("message" -> s"$removed from $name: $kept", F.ASSETS_LEFT -> (outcome.removed > 0), F.KEPT -> outcome.kept)
           )
         else if outcome.removed > 0 then done(s"$assets removed from $name", haveAssetsLeft = true)
-        else done(s"The files of $name that are gone are forgotten")
+        else done(s"Missing files removed from the index for $name")
       }
     }
 
@@ -325,7 +325,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
         val changed = externalFolders.removalHold(id).fold(0)(_.changed)
         externalFolders.acceptChanges(id, shownIn(json))
         scanAtOnce(id)
-        done(s"${Util.counted(changed, "changed file")} of ${nameOf(id)} accepted")
+        done(s"Accepted ${Util.counted(changed, "changed file")} in ${nameOf(id)}")
       }
     }
 
@@ -473,7 +473,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
         // refused here, as Purge now would refuse it
         val name = nameOf(externalFolders.getIncludingDeleted(ask.externalFolderId))
         val purged = Util.counted(externalFolders.purgeNow(ask.target, shown).size, "asset")
-        val message = if ask.isDeleted then s"$name purged now, with $purged" else s"$purged of $name purged now"
+        val message = if ask.isDeleted then s"$name purged now, with $purged" else s"Permanently deleted $purged from $name"
         dialogOutcomeResponse(again(None), ujson.Obj("message" -> message, F.ASSETS_LEFT -> false))
       catch case refused: IllegalOperationException => dialogFormValidationResponse(again(Some(refused.msg)))
     }

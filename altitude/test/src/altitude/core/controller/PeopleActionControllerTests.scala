@@ -3,6 +3,7 @@ package altitude.core.controller
 import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ contain, include, not, should, shouldBe }
+import play.twirl.api.HtmlFormat
 
 import altitude.core.Api
 import altitude.core.App
@@ -530,7 +531,8 @@ import altitude.core.models.Person
 
         response.statusCode shouldBe 200
         response.text() should include("""id="editPersonName"""")
-        response.text() should include(s"""<div id="personNameError" class="error">${Const.Msg.Err.RESERVED_PERSON_NAME}</div>""")
+        val reserved = HtmlFormat.escape(Const.Msg.Err.RESERVED_PERSON_NAME)
+        response.text() should include(s"""<div id="personNameError" class="error">$reserved</div>""")
         response.text() should include("""value="Unknown 42"""")
 
         val persistedBob: Person = testApp.service.person.getById(bob.persistedId)
@@ -598,7 +600,7 @@ import altitude.core.models.Person
         val response = rename(host, repoId, bob, "TESSA")
 
         response.statusCode shouldBe 200
-        response.text() should include("Tessa already exists and is hidden.")
+        response.text() should include("A hidden person named Tessa already exists.")
         response.text() should include("Merge into Tessa…")
     }
   }
@@ -740,7 +742,7 @@ import altitude.core.models.Person
         val reserved = renameInDialog(host, repoId, bob.persistedId, "Unknown 42")
 
         renameDialogRefused(reserved)
-        reserved.text() should include(Const.Msg.Err.RESERVED_PERSON_NAME)
+        reserved.text() should include(HtmlFormat.escape(Const.Msg.Err.RESERVED_PERSON_NAME).body)
         reserved.text() should include("""value="Unknown 42"""")
 
         renameDialogRefused(renameInDialog(host, repoId, bob.persistedId, ""))
@@ -798,7 +800,7 @@ import altitude.core.models.Person
         val takenByHidden = renameInDialog(host, repoId, bob.persistedId, "TESSA")
 
         renameDialogRefused(takenByHidden)
-        takenByHidden.text() should include("Tessa already exists and is hidden.")
+        takenByHidden.text() should include("A hidden person named Tessa already exists.")
         takenByHidden.text() should include("Merge into Tessa…")
 
         testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bob")

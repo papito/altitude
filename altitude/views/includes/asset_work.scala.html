@@ -1,25 +1,36 @@
 @import altitude.core.models.AssetWork
 @import altitude.core.util.Util
 
-@* What people have made of the assets that Delete External folder takes out of the Library, in a sentence of its own, said
+@* What people have made of the assets that Delete External folder takes out of the Library, in a paragraph of its own, said
    before they go: it goes with them, and nothing but their coming back brings it back. Of none of it, it says that. *@
 @(work: AssetWork)
 
 @isOne = @{ work.assets == 1 }
 
-@* Each kind that there is. Of one asset the sentence is about it, so the kinds have no number but that of the people *@
+@joined(parts: List[String]) = @{ if (parts.size < 2) parts.mkString else s"${parts.init.mkString(", ")} and ${parts.last}" }
+
+@* Each kind that there is but the people. Of one asset the sentence is about it, so the kinds have no number *@
 @kinds = @{
-  def said(count: Int, ofOne: String, one: String, several: String): Option[String] =
-    Option.when(count > 0)(if (isOne) ofOne else Util.counted(count, one, several))
-  val people = Util.counted(work.people, "named person is", "named people are")
-  List(
-    said(work.inAlbums, "it is in an album", "is in an album", "are in albums"),
-    said(work.atLocations, "it is at a Location", "is at a Location", "are at Locations"),
-    said(work.edited, "it is edited", "is edited", "are edited"),
-    Option.when(work.people > 0)(s"$people tagged in ${if (isOne) "it" else "them"}")
-  ).flatten
+  if (isOne) {
+    val has = List(Option.when(work.atLocations > 0)("a Location"), Option.when(work.edited > 0)("an Edit")).flatten
+    val parts = List(Option.when(work.inAlbums > 0)("belongs to an album"), Option.when(has.nonEmpty)(s"has ${joined(has)}")).flatten
+    if (parts.isEmpty) "" else s"It ${parts.mkString(" and ")}."
+  } else {
+    def said(count: Int, one: String, several: String) = Option.when(count > 0)(Util.counted(count, one, several))
+    val parts = List(
+      said(work.inAlbums, "belongs to an album", "belong to albums"),
+      said(work.atLocations, "has a Location", "have Locations"),
+      said(work.edited, "has an Edit", "have Edits")
+    ).flatten
+    if (parts.isEmpty) "" else s"Of these assets, ${joined(parts)}."
+  }
 }
 
-@list = @{ if (kinds.size < 2) kinds.mkString else s"${kinds.init.mkString(", ")} and ${kinds.last}" }
+@people = @{
+  if (work.people == 0) ""
+  else if (work.people == 1) s"1 named person is tagged in ${if (isOne) "it" else "them"}."
+  else if (isOne) s"${Util.count(work.people)} named people are tagged in it."
+  else s"A total of ${Util.count(work.people)} named people are tagged."
+}
 
-@if(work.isNone) {@if(isOne) {It is in no album and at no Location, it is not edited, and no named person is tagged in it.} else {None of them is in an album, at a Location or edited, and no named person is tagged in them.}} else {@if(isOne) {@{list.capitalize}.} else {Of them, @list.}}
+@if(work.isNone) {@if(isOne) {This asset has no album memberships, Locations, Edits or tags for named people.} else {These assets have no album memberships, Locations, Edits or tags for named people.}} else {@List(kinds, people).filter(_.nonEmpty).mkString(" ")}

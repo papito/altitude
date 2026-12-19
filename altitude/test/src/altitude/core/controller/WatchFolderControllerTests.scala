@@ -357,7 +357,8 @@ import altitude.core.util.Util
 
         val refused = send("POST", route(host, repoId, "add"), form("At Archive", archive.path))
         refused.headers("hx-retarget") shouldBe List("this")
-        refused.text() should include(s"It can be restored until $day: purge it now in the External folder history")
+        refused.text() should include(
+          s"You can restore the folder until $day. To use this path sooner, select Purge now in the External folder history.")
     }
   }
 
@@ -445,11 +446,13 @@ import altitude.core.util.Util
         dialog should include("""data-app-keeps-structure="false"""")
         dialog should include("""data-app-deletes-imported="false"""")
         (dialog should include).regex("""x-text="saveLabel">Save</button>""")
-        dialog should include("It will be scanned with its subfolders every 10 min, and at startup")
+        dialog should include("Altitude will scan this folder and its subfolders at startup and every 10 min thereafter.")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "90"))
-        get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 1 h 30 min, and at startup")
+        get(at("dialogs/add")).text() should include(
+          "Altitude will scan this folder and its subfolders at startup and every 1 h 30 min thereafter.")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
-        get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 2 h, and at startup")
+        get(at("dialogs/add")).text() should include(
+          "Altitude will scan this folder and its subfolders at startup and every 2 h thereafter.")
         (dialog should not).include("notice error")
 
         val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
@@ -478,7 +481,7 @@ import altitude.core.util.Util
         val intoArchive =
           send("POST", at("add"), form("Phone sync", dir.toString, keepsStructure = true, destFolderId = archive.folderId))
         intoArchive.headers("hx-retarget") shouldBe List("this")
-        intoArchive.text() should include(Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
+        intoArchive.text() should include(Const.Msg.Err.WATCH_DESTINATION_EXTERNAL)
         intoArchive.text() should include(s"""name="${F.DEST_FOLDER_ID}" value="${archive.folderId}"""")
         watchFolders.cards() shouldBe empty
 
@@ -514,7 +517,7 @@ import altitude.core.util.Util
         edit should include("""data-app-deletes-imported="true"""")
         edit should include(s"""name="${F.DEST_FOLDER_ID}" value="${scans.persistedId}"""")
         edit should include(s"""data-option-id="${scans.persistedId}"""")
-        edit should include("<strong>No files are in this folder now.</strong>")
+        edit should include("<strong>This folder is currently empty.</strong>")
         (edit should include).regex("""x-text="saveLabel">Save and delete imported files</button>""")
 
         val body = ujson.Obj.from(form("Renamed", dir.toString).value ++ named(stored.persistedId).value)
@@ -562,14 +565,14 @@ import altitude.core.util.Util
         }
 
         val counted = notice(dir.toString)
-        counted should include("<strong>2 files are in this folder now.</strong>")
-        (counted should include).regex(
-          """Unsupported and failed files will stay, and so will a file\s+that an External folder may have\.""")
-        notice(watchFolder.path, watchFolder.persistedId) should include("<strong>1 file is in this folder now.</strong>")
+        counted should include("<strong>This folder contains 2 files.</strong>")
+        counted should include(
+          "Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.")
+        notice(watchFolder.path, watchFolder.persistedId) should include("<strong>This folder contains 1 file.</strong>")
 
         for (unusable <- List(notice(dir.resolve("missing").toString), notice(watchFolder.path))) {
-          unusable should include("<strong>The files in this folder will be deleted.</strong>")
-          (unusable should not).include("in this folder now")
+          unusable should include("<strong>Altitude will delete files from this folder after importing them.</strong>")
+          (unusable should not).include("This folder contains")
         }
     }
   }
@@ -701,9 +704,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, and says they will pause until
-     * the folder is restored or they get another destination. That of "Archive/2026" names only the one sorting into it, in the
-     * singular.
+     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, joined by "and", and says they
+     * will pause until the folder is restored or they get another destination. That of "Archive/2026" names only the one sorting
+     * into it, in the singular.
      *
      * Edge cases:
      *
@@ -728,19 +731,19 @@ import altitude.core.util.Util
         val ofArchive = confirmation(archive)
         ofArchive should include("""<p class="notice warning" role="alert">""")
         (ofArchive should include).regex(
-          """The Watch folders\s+<strong>Phone sync</strong>,\s+<strong>Scanner</strong>\s+sort their files""")
+          """The Watch folders\s+<strong>Phone sync</strong> and <strong>Scanner</strong>\s+import files into this folder""")
         (ofArchive should include).regex(
-          """They will pause until the folder is restored, or until an Admin gives them another\s+destination""")
+          """Scanning will pause until the folder is restored or an Admin selects a\s+new destination""")
         (ofArchive should not).include("To Triage")
-        (ofArchive should not).include("It will pause")
+        (ofArchive should not).include("imports files")
 
         val ofYear = confirmation(year)
         (ofYear should include).regex(
-          """The Watch folder <strong>Scanner</strong> sorts its files into this folder. It will pause""")
+          """The Watch folder <strong>Scanner</strong> imports files into this folder or its subfolders. Scanning will\s+pause""")
         (ofYear should not).include("Phone sync")
         // One wording or the other, with no template text such as an `else` leaking between them
         for (text <- List(ofArchive, ofYear)) (text should not).include("else")
-        (ofYear should not).include("They will pause")
+        (ofYear should not).include("The Watch folders")
 
         (confirmation(other) should not).include("notice warning")
     }

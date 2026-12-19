@@ -7,7 +7,7 @@ import { showSuccessSnackBar } from "../common/snackbar.js"
  */
 export function registerAccountListeners() {
     document.body.addEventListener(Const.events.passwordChanged, (event) => {
-        showSuccessSnackBar(event.detail?.message ?? "Your password is changed")
+        showSuccessSnackBar(event.detail?.message ?? "Your password has been changed.")
         reconnectSockets()
     })
 }

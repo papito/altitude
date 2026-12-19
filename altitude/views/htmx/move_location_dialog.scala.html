@@ -14,7 +14,7 @@
       hx-target="this" hx-swap="none" hx-json-enc
       hx-put="@Urls.Location.move()">
   <div class="dialog-body">
-    <p>Move Location <strong>"@{location.name}"</strong> into the category?</p>
+    <p>Choose a category for <strong>"@{location.name}"</strong>.</p>
     @includes.html.location_category_select(categories, formJson, fieldErrors, labelled = false)
     <input type="hidden" name="@{Api.Field.ID}" value="@{location.persistedId}">
     @includes.html.triaged_field(offersTriaged)

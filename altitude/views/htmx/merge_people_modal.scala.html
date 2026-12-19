@@ -5,10 +5,10 @@
 
 @(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, returnFocusPencil: Option[(String, String)] = None)
 
-@cover(person: Person, side: String) = {
+@cover(person: Person, role: String) = {
     @person.coverFaceId match {
-    case Some(faceId) => {<img src="@Urls.Content.item(Const.DataStore.FACE, faceId)" alt="@side person face for @{person.name}">}
-    case None => {<span class="no-cover" role="img" aria-label="@side person face for @{person.name}"><i class="fas fa-user" aria-hidden="true"></i></span>}
+    case Some(faceId) => {<img src="@Urls.Content.item(Const.DataStore.FACE, faceId)" alt="@{role} @{person.name}">}
+    case None => {<span class="no-cover" role="img" aria-label="@{role} @{person.name}"><i class="fas fa-user" aria-hidden="true"></i></span>}
     }
 }
 
@@ -32,14 +32,14 @@
         <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">
             <div class="person-to-merge">
                 <div>
-                    @cover(mergeSourcePerson, "Source")
+                    @cover(mergeSourcePerson, "Merge")
                 </div>
                 <div class="person-info">
                     <div>
                         @{mergeSourcePerson.name}
                     </div>
                     <span>
-                        (@{mergeSourcePerson.numOfFaces} instances)
+                        (@{mergeSourcePerson.numOfFaces} faces)
                     </span>
                 </div>
             </div>
@@ -48,14 +48,14 @@
             </div>
             <div class="person-to-merge">
                 <div>
-                    @cover(mergeDestPerson, "Destination")
+                    @cover(mergeDestPerson, "Into")
                 </div>
                 <div class="person-info">
                     <div>
                         @{mergeDestPerson.name}
                     </div>
                     <span>
-                        (@{mergeDestPerson.numOfFaces} instances)
+                        (@{mergeDestPerson.numOfFaces} faces)
                     </span>
                 </div>
             </div>

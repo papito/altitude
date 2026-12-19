@@ -15,11 +15,11 @@
      data-app-success-event="ACCOUNTS_CHANGED_EVENT">
     <div class="dialog-body">
         <p>
-            Delete @account.name (@@@account.username) for good?
+            Permanently delete the account for @account.name (@@@account.username)?
             @if(assets == 0) {
-                They own no assets.
+                This account owns no assets.
             } else {
-                @{ if (assets == 1) "Their 1 asset will move" else s"Their $assets assets will move" } to you, in every Library.
+                @if(assets == 1) {You will become the owner of their asset.} else {You will become the owner of their @assets assets across all Libraries.}
             }
         </p>
     </div>

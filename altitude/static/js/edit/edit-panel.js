@@ -73,7 +73,7 @@ const CONFLICT_MESSAGE =
 const SAVE_FAILED_MESSAGE = "Could not save the Edit"
 const LOAD_FAILED_MESSAGE = "Could not read the Edit"
 // The warning's words: changes held, and a Done not answered yet
-const HELD_MESSAGE = "Save the changes to this photo?"
+const HELD_MESSAGE = "Save your changes to this photo?"
 const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
 // How long a save on its way is waited for before the warning asks about it
