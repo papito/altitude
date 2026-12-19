@@ -578,6 +578,47 @@ import altitude.core.util.Util
     eventually(deletionNow(secondDeletion) shouldBe None)
   }
 
+  test("Each entry says whether its External folder is deleted now, from its deletion on, after its row is gone too") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with one image, paused by an Admin, and another with an entry of its own. An Admin deletes the first,
+     * restores it, deletes it again and purges it now, and the purge queue takes its row.
+     *
+     * Assertions:
+     *
+     * Every entry of the first says that it is deleted, in the Library's history and in its own, while its deletion stands and
+     * once its row is gone; none does while it is restored. The other's entry never says so.
+     */
+    val archive = withImages(directory(), numbered(1 to 1))
+    val id = archive.persistedId
+    externalFolders.pause(id)
+    val other = external(directory(), name = "Other")
+    writtenEntry(entryOf(other.persistedId, Kind.Paused, minutesAgo(0)))
+    def deletedNow(filter: ExternalHistoryFilter): Map[String, Set[Boolean]] =
+      externalFolders
+        .history(filter, before = None)
+        .entries
+        .groupMap(_.entry.externalFolderId)(_.isFolderDeleted)
+        .map((folderId, deleted) => folderId -> deleted.toSet)
+    def inLibrary = deletedNow(ExternalHistoryFilter.all(None))
+
+    inLibrary shouldBe Map(id -> Set(false), other.persistedId -> Set(false))
+    externalFolders.remove(id) shouldBe 1
+    inLibrary shouldBe Map(id -> Set(true), other.persistedId -> Set(false))
+    deletedNow(ExternalHistoryFilter.all(Some(id))) shouldBe Map(id -> Set(true))
+
+    externalFolders.restore(id)
+    settle(archive)
+    inLibrary shouldBe Map(id -> Set(false), other.persistedId -> Set(false))
+
+    externalFolders.remove(id) shouldBe 1
+    confirmedPurge(PurgeNowTarget.Deleted(id)).size shouldBe 1
+    eventually(testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(id)) shouldBe None)
+    inLibrary shouldBe Map(id -> Set(true), other.persistedId -> Set(false))
+  }
+
   test("The history's reads use their indexes, and read no more of the entries or files than they show") {
 
     /**

@@ -101,19 +101,97 @@
 
 #externalHistory .entry {
   display: grid;
-  row-gap: var(--space-2);
-  padding-top: var(--space-4);
+  row-gap: var(--space-3);
+  padding-block: var(--space-5);
+}
+
+#externalHistory .entry + .entry {
   border-top: var(--border-hairline) var(--popover-border-color);
 }
 
-/* In "All", the External folder that an entry is of, as it was then: its name, and its path on the line under it, whether
-   short or long, so every entry reads alike */
+/* The icon of the kind of what changed, in the color of what the change did */
+#externalHistory .glyph {
+  display: inline-block;
+  width: var(--space-6);
+  margin-right: var(--space-2);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+#externalHistory .glyph.error {
+  color: var(--error-color);
+}
+
+#externalHistory .glyph.warning {
+  color: var(--warning-color);
+}
+
+#externalHistory .glyph.success {
+  color: var(--success-color);
+}
+
+#externalHistory .glyph.accent {
+  color: var(--theme-accent);
+}
+
+#externalHistory .glyph.neutral {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory .what strong {
+  font-weight: normal;
+}
+
+/* In "All", the External folder that an entry is of, as it was then, by the dot of its color: its name, its path, whether it is
+   deleted now, then when and who at the line's end, or under them where the line is too short */
 #externalHistory .folder {
-  display: grid;
+  --folder-color: var(--theme-accent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+#externalHistory .folder.hue-1 {
+  --folder-color: var(--info-color);
+}
+
+#externalHistory .folder.hue-2 {
+  --folder-color: var(--theme-magenta);
+}
+
+#externalHistory .dot {
+  align-self: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: 50%;
+  background-color: var(--folder-color);
 }
 
 #externalHistory .folder .name {
   font-weight: var(--font-weight-semibold);
+}
+
+#externalHistory .folder .path {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory .tag {
+  padding: 0 var(--space-3);
+  border: var(--border-hairline) hsl(from var(--error-color) h s l / 0.5);
+  border-radius: var(--chip-border-radius);
+  color: var(--error-color);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+#externalHistory .folder .meta {
+  margin-left: auto;
+}
+
+#externalHistory .path {
+  font-family: var(--font);
 }
 
 /* That no entry matches, and under what changed: when and who, why, until when a deleted External folder can be restored, and the

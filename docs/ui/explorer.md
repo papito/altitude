@@ -168,7 +168,8 @@ which outlives what they do: the place in a long history is not kept. What the s
 - **Its filters stand at the top, and the entries scroll under them**, as the Move to folder dialog's tree does. It
   confirms nothing, so it has no band. The toggle has "All", the whole Library's history, deleted External folders
   included, and "*name* only", the External folder's by its ID, its entries from before a rename or a path edit
-  included; "All" alone names each entry's External folder as it was then. Opened from the root folder, it has no
+  included; "All" alone names each entry's External folder as it was then, by a color of its ID's that every page and
+  dialog gives it, and says whether it is deleted now. Opened from the root folder, it has no
   toggle and keeps "All" (`HistoryState.folder` is none). **Changes** has a chip for each group of kinds, rendered from
   `ExternalHistoryGroup`, so the client holds no copy of the kinds; all are on at first, and the last one on is
   disabled, as a read names one kind or more. **Dates** is the date range field (**The date range field**,

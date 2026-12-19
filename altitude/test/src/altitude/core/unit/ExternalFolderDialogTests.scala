@@ -508,23 +508,25 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Library's entry names the External folder and its path. While its window runs it says until when, offers its Restore
-     * and its Purge now, which ask for the confirmations of the deleted External folder, and lists its files. Once its window has
-     * ended it says so, and offers nothing. Purged now, it says neither. Each Restore's outcome counts the assets that came back,
-     * says whether a scan follows, and lists the files of those that stay, in the order of their paths, and the snackbar says the
-     * same counts.
+     * The Library's entry names the External folder, its path, that it is deleted, when and by whom, then what changed, and the
+     * entry of a live External folder does not say it is deleted. While its window runs the deletion's entry says until when,
+     * offers its Restore and its Purge now, which ask for the confirmations of the deleted External folder, and lists its files.
+     * Once its window has ended it says so, and offers nothing. Purged now, it says neither. Each Restore's outcome counts the
+     * assets that came back, says whether a scan follows, and lists the files of those that stay, in the order of their paths,
+     * and the snackbar says the same counts.
      *
      * Edge cases:
      *
      * The External folder's own history says until when and offers the same Restore and Purge now, without naming the External
-     * folder: they go by where the deletion stands, not by the scope. A Restore that brought no asset back says "no assets", as
-     * its entry does.
+     * folder or saying it is deleted: they go by where the deletion stands, not by the scope. A Restore that brought no asset
+     * back says "no assets", as its entry does.
      */
     val now = Util.utcNow.toLocalDateTime
     def deletion(until: LocalDateTime, isPurged: Boolean = false, of: Option[String] = None): String =
       RequestContext.repository.withValue(Some(library)) {
         val entry = entryOf(Kind.Deleted, Some(ada), assets = Some(2))
-        val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(Map.empty), Some(ExternalDeletion(until, isPurged)))
+        val deletion = Some(ExternalDeletion(until, isPurged))
+        val shown = ExternalHistoryShown(entry, ExternalHistoryCounts(Map.empty), deletion, isFolderDeleted = true)
         htmx.html
           .external_history(
             ExternalHistoryPage(List(shown), next = None),
@@ -534,7 +536,16 @@ import altitude.core.util.Util
     def confirmations(html: String) = """data-app-confirm-url="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
     val open = deletion(now.plusDays(10))
-    read(open) should include("Archive /srv/photos Deleted, with its 2 assets.")
+    val deletedTag = """<span class="tag">Deleted</span>"""
+    open should include(deletedTag)
+    read(open) should include("Archive /srv/photos Deleted")
+    read(open) should include("by Ada Deleted, with its 2 assets.")
+    val live = RequestContext.repository.withValue(Some(library)) {
+      val shown = ExternalHistoryShown(entryOf(Kind.Paused, Some(ada)), ExternalHistoryCounts(Map.empty), deletion = None)
+      htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), HistoryState.of(None)).body
+    }
+    read(live) should include("Archive /srv/photos")
+    (live should not).include(deletedTag)
     read(open) should include("It can be restored until")
     confirmations(open) shouldBe
       List("/htmx/external-folders/r/library/dialogs/restore", "/htmx/external-folders/r/library/dialogs/purge-now")
@@ -542,7 +553,8 @@ import altitude.core.util.Util
 
     val ofFolder = deletion(now.plusDays(10), of = Some("archive"))
     read(ofFolder) should include("It can be restored until")
-    (read(ofFolder) should not).include("/srv/photos Deleted")
+    (read(ofFolder) should not).include("/srv/photos")
+    (ofFolder should not).include(deletedTag)
     confirmations(ofFolder) shouldBe confirmations(open)
 
     val ended = deletion(now.minusDays(1))

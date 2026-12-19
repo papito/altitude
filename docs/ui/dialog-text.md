@@ -1446,17 +1446,25 @@ The list follows, read aloud as "Entries". With nothing to show:
 
 #### An entry
 
-> {folder name} {folder path} *(under "All" only)*
+Under "All":
+
+> {folder name} {folder path} DELETED {time} · by {who} *(DELETED only if the External folder is deleted now; the time and who at the line's end)*
 >
+> **What changed**, as below
+
+Of one External folder:
+
 > **What changed**, as below
 >
 > {time} · by {who}
->
+
+Then, in either:
+
 > Why, as below *(when there is a reason)*
 >
 > {n} files *(or "Its files" when the count is not known yet: opens the list of files)*
 
-`{who}` is the Admin's name as the account was then, "a scan", or "the daily purge".
+`{who}` is the Admin's name as the account was then, "a scan", or "the daily purge". What changed follows an icon of its kind, which a screen reader does not hear.
 
 #### What an entry says changed
 

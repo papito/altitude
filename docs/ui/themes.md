@@ -63,7 +63,7 @@ What each color is for is in **Color tokens**, and the focus ring is in **Keyboa
 | `--theme-neutral-2` | The page, a small button, a pressed toggle segment |
 | `--theme-neutral-3` | Lines and secondary text |
 | `--theme-neutral-4` | Text |
-| `--theme-magenta` | The magenta end of the Tint slider's track, its one use |
+| `--theme-magenta` | The magenta end of the Tint slider's track, and the third color that tells External folders apart in their history |
 
 - The neutrals run from lightest to darkest in the light theme alone. In the dark one `-1` and `-4` hold one value, by
   design.
@@ -96,8 +96,8 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
 `--view-stripe`, `--account-type-color`, `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the
-two dialog hosts, from their main action), `--notice-color` (a notice's glyph and edge, by its kind), `--button-fill`,
-`--chip-fill`, `--edit-slider-track`.
+two dialog hosts, from their main action), `--notice-color` (a notice's glyph and edge, by its kind), `--folder-color`
+(an External folder's in its history), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 
@@ -169,7 +169,8 @@ a size the server sets, and a glyph's.
   view band, and `--letter-spacing-wide` for the rest, small caps above all. Wrapping text takes `--line-height-text`, a
   large headline `--line-height-tight`.
 - `--font-nav`, the monospace one, is for the brand, the nav's entries and quick search field, and what reads as an
-  identifier or a measure: a path, a username, an account type, the Edit panel's number fields, the crop's size.
+  identifier or a measure: a path, a username, an account type, the Edit panel's number fields, the crop's size. The
+  External folder history's paths are in `--font`, as most of them sit in sentences.
 - A glyph's own size and leading stay in its rule: an em size (the media spinner, the merge arrow, the avatar of the
   account info dialog, the icon of the empty state, a Category's badge, the External folder's eye), `line-height: 1` for
   a control that is an icon alone and for the view band, and Font Awesome's weight 900, which selects its solid face.

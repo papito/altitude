@@ -12,9 +12,10 @@
 
 @* The list of the History dialog (htmx/external_history_dialog), an Admin's: a page of the External folder history as `state`
    keeps it, of the External folder that opened the dialog or of the whole Library ("All"), newest first, and alone, as the dialog
-   has its title and its filters above it. Each entry says what changed, when, who did it (an Admin, a scan or the daily purge)
-   and why; in "All" it names its External folder as it was then, as it may have been renamed, had its path edited or been deleted
-   since; and one that lists files has a disclosure that reads them a page at a time (htmx/external_history_files). Where the
+   has its title and its filters above it. Each entry says what changed, after the icon of its kind, when, who did it (an Admin, a
+   scan or the daily purge) and why; in "All" it names its External folder as it was then, as it may have been renamed, had its
+   path edited or been deleted since, with the color of that External folder and whether it is deleted now; and one that lists
+   files has a disclosure that reads them a page at a time (htmx/external_history_files). Where the
    filter keeps no entry it says so. "Show more" asks for the page after this one under the same filter, from its last entry
    (`page.next`), and where none follows there is none. The entry of a deletion that stands says until when the External folder
    can be restored, and offers its Restore and its Purge now while it can, each of which opens its confirmation in the place of
@@ -55,6 +56,31 @@
 @day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
 
 @path(text: String) = {<span class="path">@text</span>}
+
+@* Which of the colors that tell External folders apart in "All" is the External folder's: the same on every page and in every
+   dialog, though two may share one. As many as the `.hue-*` rules of external_history.css *@
+@hueOf(externalFolderId: String) = @{ Math.floorMod(externalFolderId.hashCode, 3) }
+
+@* The icon of a kind, and the color of what the change did: lost or at risk, back or well, or as an Admin set it. A new kind is a
+   case here *@
+@iconOf(kind: ExternalHistoryKind) = @{
+  kind match {
+    case ExternalHistoryKind.Removed | ExternalHistoryKind.RemovedGone => ("minus-circle", "error")
+    case ExternalHistoryKind.HoldBegun => ("exclamation-triangle", "warning")
+    case ExternalHistoryKind.HoldEnded | ExternalHistoryKind.PathProven => ("check-circle", "success")
+    case ExternalHistoryKind.ChangesAccepted => ("check-double", "accent")
+    case ExternalHistoryKind.PathEdited => ("pen", "accent")
+    case ExternalHistoryKind.Paused => ("pause", "neutral")
+    case ExternalHistoryKind.Resumed => ("play", "neutral")
+    case ExternalHistoryKind.Unavailable => ("unlink", "error")
+    case ExternalHistoryKind.Available => ("link", "success")
+    case ExternalHistoryKind.Deleted => ("trash-alt", "error")
+    case ExternalHistoryKind.Restored => ("trash-restore-alt", "success")
+    case ExternalHistoryKind.PurgedNow => ("times-circle", "error")
+    case ExternalHistoryKind.Returned => ("undo-alt", "success")
+    case ExternalHistoryKind.WindowEnded => ("hourglass-end", "error")
+  }
+}
 
 @* Who made the change: the Admin as the account was then, else a scan, or the daily purge that ends Recovery windows *@
 @who(shown: ExternalHistoryShown) = @{
@@ -143,12 +169,24 @@
 
 @describedBy(id: String) = {@if(refused(id).isDefined) { aria-describedby="@refusalId"}}
 
+@meta(shown: ExternalHistoryShown) = {@for(time <- shown.entry.createdAt) {@at(time) · }by @who(shown)}
+
 @entry(shown: ExternalHistoryShown) = {
 @defining(shown.entry.persistedId) { id =>
 <li id="@Const.ExternalHistory.entryElementId(id)" class="entry" tabindex="-1" data-app-history-entry="@id"@if(!shown.listsFiles(now)) {@describedBy(id)}>
-    @if(state.isAll) {<p class="folder"><span class="name">@shown.entry.name</span> <span class="path">@shown.entry.path</span></p>}
-    <p class="what">@what(shown)</p>
-    <p class="meta">@for(time <- shown.entry.createdAt) {@at(time) · }by @who(shown)</p>
+    @if(state.isAll) {
+    <p class="folder hue-@hueOf(shown.entry.externalFolderId)">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="name">@shown.entry.name</span>
+        @path(shown.entry.path)
+        @if(shown.isFolderDeleted) {<span class="tag">Deleted</span>}
+        <span class="meta">@meta(shown)</span>
+    </p>
+    }
+    @defining(iconOf(shown.entry.kind)) { icon =>
+    <p class="what"><i class="glyph fas fa-@icon._1 @icon._2" aria-hidden="true"></i>@what(shown)</p>
+    }
+    @if(!state.isAll) {<p class="meta">@meta(shown)</p>}
     @for(reason <- shown.entry.reason) {@defining(includes.html.external_history_reason(reason, shown.entry.kind)) { words =>
     @if(words.body.trim.nonEmpty) {<p class="why">@words</p>}
     }}

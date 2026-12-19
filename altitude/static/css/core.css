@@ -202,7 +202,7 @@
     --histogram-green: light-dark(#6fbb63, #6fbb63);
     --histogram-blue: light-dark(#5879f7, #5879f7);
     /* The gradient tracks of the Edit panel's sliders: what each end does to the picture, the neutral at the middle
-       where the slider is 0. Tint's magenta end is `--theme-magenta`'s one use */
+       where the slider is 0 */
     --edit-track-exposure: linear-gradient(to right, var(--shadow-color), var(--theme-neutral-3), var(--theme-neutral-1));
     --edit-track-temperature: linear-gradient(to right, var(--info-color), var(--theme-neutral-3), var(--warning-color));
     --edit-track-tint: linear-gradient(to right, var(--success-color), var(--theme-neutral-3), var(--theme-magenta));

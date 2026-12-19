@@ -14,6 +14,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
+import java.util.regex.Pattern
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
@@ -1212,6 +1213,17 @@ import altitude.core.util.Util
     """data-app-history-entry="([^"]+)"""".r.findAllMatchIn(page).map(_.group(1)).toList
   private def filesIn(page: String): Int = """<li class="[a-z]+" tabindex="-1">""".r.findAllMatchIn(page).size
 
+  /**
+   * Whether the page has, in "All", an entry of the External folder of this name and path, deleted now or not, that says what
+   * changed: its folder line, with when and who, then the words
+   */
+  private def hasEntry(page: String, name: String, path: String, what: String, isDeleted: Boolean = false): Boolean = {
+    val deleted = if (isDeleted) " Deleted" else ""
+    s"${Pattern.quote(s"$name $path$deleted")} [^·]+ · by [^·]*?${Pattern.quote(s" $what")}".r
+      .findFirstIn(Markup.plain(page))
+      .isDefined
+  }
+
   /** The URL of the "Show more" of a page, as its script asks it */
   private def moreIn(page: String, attribute: String): Option[String] =
     s"""$attribute="([^"]+)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))
@@ -1425,7 +1437,7 @@ import altitude.core.util.Util
           (200, "1 asset of Archive purged now", false)
         val purgedNow = lastEntryOf(archive, ExternalHistoryKind.PurgedNow)
         cameBackThroughRemoval(purged, newer = List(purgedNow.persistedId, after.persistedId))
-        Markup.plain(purged.text()) should include(s"Archive ${archive.path} Purged 1 asset now.")
+        hasEntry(purged.text(), "Archive", archive.path, "Purged 1 asset now.") shouldBe true
         fatesOf(removal)("1.png") shouldBe a[ExternalHistoryFate.PurgedNow]
         fatesOf(removal)("2.png").isRecoverable shouldBe true
 
@@ -1477,7 +1489,8 @@ import altitude.core.util.Util
      * The History dialog opened from Archive returns the focus to Archive's menu. Opened from the root folder's ⋯ menu, with no
      * External folder, it has no toggle, returns the focus to the root folder's menu, and carries the whole Library's history of
      * every kind on any day, which a read in "All" from Archive's History dialog has too. It shows all 24 entries, fewer than a
-     * page, the last change first, each naming its External folder and its path as they were, and no "Show more". The deletion of
+     * page, the last change first, each naming its External folder and its path as they were, Gone's and Old's as deleted now, then
+     * when and by whom, then what changed, and no "Show more". The deletion of
      * "Gone" says until when it can be restored, with its Restore and its Purge now, which ask for their confirmations of the
      * deleted External folder through the entry of its deletion, with what the dialog shows, which the list carries; the
      * confirmation of its Restore, so asked, returns the focus to the root folder's menu too. The deletion of "Old" says that it
@@ -1509,10 +1522,10 @@ import altitude.core.util.Util
         entriesIn(get(at(s"history?${queryOf(historyState(archive.persistedId, all = true))}")).text()) shouldBe entriesIn(dialog)
         entriesIn(dialog) should have size 24
         entriesIn(dialog).take(2) shouldBe List(oldDeletion.persistedId, goneDeletion.persistedId)
-        Markup.plain(dialog) should include(s"Old ${old.path} Deleted, with no assets.")
-        Markup.plain(dialog) should include(s"Gone ${gone.path} Deleted, with its 1 asset.")
-        Markup.plain(dialog) should include(s"Archive ${archive.path} Resumed.")
-        Markup.plain(dialog) should include(s"Archive ${archive.path} Paused.")
+        hasEntry(dialog, "Old", old.path, "Deleted, with no assets.", isDeleted = true) shouldBe true
+        hasEntry(dialog, "Gone", gone.path, "Deleted, with its 1 asset.", isDeleted = true) shouldBe true
+        hasEntry(dialog, "Archive", archive.path, "Resumed.") shouldBe true
+        hasEntry(dialog, "Archive", archive.path, "Paused.") shouldBe true
         moreIn(dialog, "data-app-more-entries") shouldBe None
 
         def confirmations(entry: ExternalHistoryEntry): List[String] =
@@ -1609,8 +1622,8 @@ import altitude.core.util.Util
 
         val availability = get(at(s"history?$archiveOnly&${F.ALL}=true&${F.KIND}=available&${F.KIND}=unavailable")).text()
         entriesIn(availability) shouldBe List(available.persistedId, unavailable.persistedId)
-        Markup.plain(availability) should include(s"Other ${other.path} Available again.")
-        Markup.plain(availability) should include(s"Archive ${archive.path} Unavailable.")
+        hasEntry(availability, "Other", other.path, "Available again.") shouldBe true
+        hasEntry(availability, "Archive", archive.path, "Unavailable.") shouldBe true
 
         entriesIn(get(at(s"history?$archiveOnly&${F.ALL}=true&${F.KIND}=paused&${F.TO}=${today.minusDays(5)}")).text()) shouldBe
           List(earlier.persistedId)

@@ -314,10 +314,15 @@ case class ExternalDeletion(until: LocalDateTime, isPurged: Boolean):
   def isOpen(now: LocalDateTime): Boolean = !isPurged && until.isAfter(now)
 
 /**
- * An entry as the External folder history shows it: with how many files it lists ([[ExternalHistoryCounts]]), and for the entry
- * of a deletion that stands, the deleted External folder as an Admin may restore it or purge it now (`deletion`)
+ * An entry as the External folder history shows it: with how many files it lists ([[ExternalHistoryCounts]]), for the entry of a
+ * deletion that stands, the deleted External folder as an Admin may restore it or purge it now (`deletion`), and whether its
+ * External folder is deleted now, its row being there still or gone (`isFolderDeleted`)
  */
-case class ExternalHistoryShown(entry: ExternalHistoryEntry, files: ExternalHistoryCounts, deletion: Option[ExternalDeletion]):
+case class ExternalHistoryShown(
+    entry: ExternalHistoryEntry,
+    files: ExternalHistoryCounts,
+    deletion: Option[ExternalDeletion],
+    isFolderDeleted: Boolean = false):
   /**
    * Whether it has files to show at `now`: those it lists, or for the entry of a deletion that stands with its window running,
    * those that the deleted External folder remembers ([[ExternalHistoryFiles]])
