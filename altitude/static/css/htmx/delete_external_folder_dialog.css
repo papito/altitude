@@ -1,9 +1,6 @@
-/* As wide as its text, which a long name in its title wraps to */
-#popoverDialog:has(#deleteExternalFolder) {
-  max-width: min(calc(var(--popover-form-width) + 2 * var(--modal-content-padding)), calc(100vw - 2 * var(--viewport-gap)));
-}
-
+/* A long name in its title wraps to the text's width rather than widening the dialog */
 #popoverDialog:has(#deleteExternalFolder) .modal-title {
+  contain: inline-size;
   overflow-wrap: anywhere;
 }
 

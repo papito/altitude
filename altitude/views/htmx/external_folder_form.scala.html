@@ -59,9 +59,9 @@
 
         @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)(Html(""))
 
-        <p class="help">
+        <div class="help">
             It will be scanned every @Util.minutesText(scanInterval), and at startup.
-        </p>
+        </div>
     </div>
 
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Save</button>}
