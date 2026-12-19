@@ -476,7 +476,9 @@ import altitude.core.util.Util
       otherParent -> E.EXTERNAL_PATH_CONTAINS.format("Archive", shown, "")
     ).foreach {
       (path, expected) =>
-        withClue(s"[$path]: ")(refusal(external(secondPathOf(path), name = "Another")) shouldBe Map(F.PATH -> expected))
+        // Outside `refusal`, whose intercept would turn the cancel off macOS into a failure
+        val second = secondPathOf(path)
+        withClue(s"[$path]: ")(refusal(external(second, name = "Another")) shouldBe Map(F.PATH -> expected))
     }
     edit(archive, "Archive", secondPathOf(shown)).path shouldBe secondPathOf(shown).toString
   }

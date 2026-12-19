@@ -78,6 +78,8 @@ and never by `new Altitude`, which opens the real models.
   `Files.isWritable` after the change, since `withPermissions` cancels a test whose paths can still be read.
 - Make a symbolic link with `IntegrationTestUtil.symbolicLink`. It cancels the test where the system makes none, as
   Windows does without the privilege.
+- Call a helper that cancels (`symbolicLink`, `secondPathOf`, `withPermissions`) before `intercept` or `refusal`, never
+  inside: they catch the cancel and report a failure.
 
 ## Assertions
 
