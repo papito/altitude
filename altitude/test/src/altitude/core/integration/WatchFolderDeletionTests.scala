@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -274,8 +275,8 @@ import altitude.core.util.Sha256
     memory(watchFolder).values.toSet shouldBe Set((State.Final, 0))
   }
 
-  // Flaky on slow runners: a failed listing is reused for five times as long as it took, and the next scan can still go by it
-  ignore("While an External folder cannot be listed, imported files wait, and go or stay once it can be") {
+  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
+  test("While an External folder cannot be listed, imported files wait, and go or stay once it can be", Slow) {
 
     /**
      * Setup:
@@ -406,9 +407,10 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  // Flaky on slow runners: a failed listing is reused for five times as long as it took, and the scan after the volume is back
-  // can still go by it
-  ignore("A directory in an External folder that has none of the files it had may be a volume that is away, however it looks") {
+  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
+  test(
+    "A directory in an External folder that has none of the files it had may be a volume that is away, however it looks",
+    Slow) {
 
     /**
      * Setup:
@@ -629,9 +631,10 @@ import altitude.core.util.Sha256
     }
   }
 
-  // Flaky on slow runners: a failed listing is reused for five times as long as it took, and the next scan can still go by it
-  ignore(
-    "A deleted External folder whose directory cannot be listed holds up deletions as a live one does, until its rows are gone") {
+  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
+  test(
+    "A deleted External folder whose directory cannot be listed holds up deletions as a live one does, until its rows are gone",
+    Slow) {
 
     /**
      * Setup:
@@ -757,8 +760,8 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  // Flaky on slow runners: a failed listing is reused for five times as long as it took, and the next scan can still go by it
-  ignore("A path that shows another volume than the External folder's own tells nothing of the files on that one") {
+  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
+  test("A path that shows another volume than the External folder's own tells nothing of the files on that one", Slow) {
 
     /**
      * Setup:
