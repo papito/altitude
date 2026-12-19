@@ -707,52 +707,39 @@ class LibraryService(val app: Altitude):
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
-   * does ([[removeExternalAssets]]). Answers the assets it recycled, the External ones it left, and the album and Location
-   * memberships it took the first out of, which Curation seals into its Undo.
+   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
-    recycle(assetIds) {
-      recycledIds => Memberships(app.service.album.getMemberships(recycledIds), app.service.location.getMemberships(recycledIds))
-    }
-
-  /** The recycle of [[recycleAssets]]; `membershipsOf` reads what its answer says the assets left, before they leave it */
-  private def recycle(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): RecycleResult =
     txManager.withTransaction {
       val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
       AssetRules.requireRecycle(assetsToRecycle)
       val external = app.service.asset.getExternalIds(assetIds)
       logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable, ${external.size} External")
-      recycleLocked(assetsToRecycle)(membershipsOf).copy(external = external)
+
+      if assetsToRecycle.isEmpty then RecycleResult(Set.empty, None, external)
+      else
+        // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
+        val recycledAt = Util.utcNow
+        val recycledIds = assetsToRecycle.map(_.persistedId).toSet
+        app.service.asset.setRecycled(recycledIds, Some(recycledAt))
+
+        // Only the assets not already in the recycle bin are counted and lose their faces
+        app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
+        leaveEverything(recycledIds)
+        RecycleResult(recycledIds, Some(recycledAt.toLocalDateTime), external)
     }
-
-  /** Recycles live assets whose rows the caller's transaction has locked, whoever may; `membershipsOf` as in [[recycle]] */
-  private def recycleLocked(assets: List[Asset])(membershipsOf: Set[String] => Memberships): RecycleResult =
-    if assets.isEmpty then RecycleResult(Set.empty, Memberships(), None)
-    else
-      // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
-      val recycledAt = Util.utcNow
-      val recycledIds = assets.map(_.persistedId).toSet
-      app.service.asset.setRecycled(recycledIds, Some(recycledAt))
-
-      // Only the assets not already in the recycle bin are counted and lose their faces
-      app.service.stats.transition(before = assets, after = assets.map(_.copy(isRecycled = true)))
-      val memberships = leaveEverything(recycledIds)(membershipsOf)
-      RecycleResult(recycledIds, memberships, Some(recycledAt.toLocalDateTime))
 
   /**
    * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
    * alone: their Faces leave the counts of their people, and the assets every album and Location. Those memberships are kept
-   * aside first (`AssetDao.keepMemberships`) for [[rejoinEverything]] or a Recoverable asset's return to put back, and read for
-   * the caller's answer (`membershipsOf`).
+   * aside first (`AssetDao.keepMemberships`) for [[rejoinEverything]] or a Recoverable asset's return to put back.
    */
-  private def leaveEverything(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): Memberships =
+  private def leaveEverything(assetIds: Set[String]): Unit =
     app.service.person.recycleFacesForAssets(assetIds)
-    val memberships = membershipsOf(assetIds)
     val kept = app.DAO.asset.keepMemberships(assetIds)
     logger.debug(s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving them")
     app.service.album.removeAssetsFromAllAlbums(assetIds)
     app.service.location.removeAssetsFromAllLocations(assetIds)
-    memberships
 
   /**
    * Has assets that the caller has written out of the Trash take back what [[leaveEverything]] took: their Faces the counts of
@@ -765,10 +752,10 @@ class LibraryService(val app: Altitude):
 
   /**
    * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled and how
-   * many it left, and no memberships, as no Undo is sealed for it; they are kept all the same.
+   * many it left
    */
   def recycleMatching(query: SearchQuery, description: Option[String]): BatchCounts =
-    onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).counts
+    onMatching("Recycle", query, description)(recycleAssets).counts
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
@@ -889,7 +876,7 @@ class LibraryService(val app: Altitude):
       if assets.nonEmpty then
         app.DAO.asset.setRemoved(removedIds, at): Unit
         app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(removedIds)(_ => Memberships()): Unit
+        leaveEverything(removedIds)
       app.service.folder.recycleEmptied(externalFolderId)
       // Before `after`, which forgets the files of a scan's removal
       val kept = app.DAO.externalFile.keepPlaces(removedIds)

@@ -20,7 +20,6 @@ import altitude.core.util.Util
  */
 class LocationService(val app: Altitude) extends MembershipService[Location]:
   override protected val dao: LocationDao = app.DAO.location
-  override protected val rowsName: String = "Locations"
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Location.NAME, Api.Constraints.MAX_LOCATION_NAME_LENGTH)

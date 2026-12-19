@@ -157,10 +157,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
         s"${outcome.recycled.size} recycled, ${outcome.sequenceOf.size} out of Sequences ${outcome.sequenceOf.values.toSet}")
     outcome
 
-  /**
-   * A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo, which puts the
-   * frames back in their albums and Locations too
-   */
+  /** A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo */
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
     val outcome = txManager.withTransactionWithin(writeLimit)(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
@@ -170,10 +167,9 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   /**
    * Undoes a [[resolve]] or a [[recycle]] in one transaction, by the Undo it answered: restores the frames it recycled that still
    * carry its recycle's stamp (`recycled_at`; a frame recycled again since, by anyone, is left in the trash), as a restore does,
-   * puts those that leave the trash back in the albums and Locations it took them out of (those still there), and puts each Pick
-   * back in the Sequence it left ([[stampBack]]). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome
-   * did, and one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a
-   * Curate Permission, since it may be written.
+   * and puts each Pick back in the Sequence it left ([[stampBack]]). The Undo is sealed (`UndoSigner`), so a reopen puts back
+   * only what the outcome did, and one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the
+   * trash or not, takes a Curate Permission, since it may be written.
    */
   def reopen(undo: String): RestoreResult =
     val restoration = app.service.undoSigner
@@ -195,11 +191,6 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       val stamped = dao.getRecycledAt(restoration.assetIds)
       val ofThisRecycle = restoration.assetIds.filter(id => restoration.recycledAt.exists(stamped.get(id).contains))
       val result = app.service.library.restoreRecycledAssets(ofThisRecycle)
-      // Only the frames that left the trash are put back; a duplicate stays in the trash, in none
-      def restored(members: Map[String, Set[String]]) =
-        members.view.mapValues(_.intersect(result.restored)).filter(_._2.nonEmpty).toMap
-      app.service.album.restoreMemberships(restored(restoration.memberships.albums)): Unit
-      app.service.location.restoreMemberships(restored(restoration.memberships.locations)): Unit
       (result, stampBack(restoration.sequenceOf, picks))
     }
 
@@ -210,7 +201,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   /** The outcome of a resolve or a recycling, with its Undo sealed for this Library and account */
   private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
-    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.memberships, recycled.recycledAt)
+    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)
     val undo = app.service.undoSigner.seal(
       restoration,
       RequestContext.getRepository.persistedId,

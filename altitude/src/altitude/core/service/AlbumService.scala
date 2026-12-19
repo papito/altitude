@@ -15,7 +15,6 @@ import altitude.core.util.Util
  */
 class AlbumService(val app: Altitude) extends MembershipService[Album]:
   override protected val dao: AlbumDao = app.DAO.album
-  override protected val rowsName: String = "albums"
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Album.NAME, Api.Constraints.MAX_ALBUM_NAME_LENGTH)

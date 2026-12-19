@@ -21,7 +21,6 @@ import altitude.core.models.Asset
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
-import altitude.core.models.Memberships
 import altitude.core.models.Person
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
@@ -1043,7 +1042,7 @@ import altitude.core.service.FaceDetectionService
       () =>
         reopened.set(
           Some(curation.reopen(
-            undoOf(Restoration(ids(List(recycled)), Map(pick.persistedId -> UUID.randomUUID.toString), Memberships())))))
+            undoOf(Restoration(ids(List(recycled)), Map(pick.persistedId -> UUID.randomUUID.toString))))))
     )
 
     reopened.get shouldBe Some(RestoreResult(restored = Set(), duplicates = Set()))
@@ -1137,7 +1136,7 @@ import altitude.core.service.FaceDetectionService
       () => curation.resolve(Set(inTrash), Set(first), None)
     ).foreach(call => an[IllegalOperationException] should be thrownBy call())
 
-    val restoration = Restoration(Set(inTrash), Map(second -> sequenceId), Memberships())
+    val restoration = Restoration(Set(inTrash), Map(second -> sequenceId))
     val signer = testApp.service.undoSigner
     val repositoryId = RequestContext.getRepository.persistedId
     val accountId = RequestContext.account.value.map(_.persistedId).getOrElse("")
@@ -1255,7 +1254,7 @@ import altitude.core.service.FaceDetectionService
     val cleared = curation.resolve(picks, ids(frames.tail), None).sequenceOf
     val purged = ids(frames.tail) + "00000000-0000-0000-0000-000000000000"
 
-    a[NotFoundException] should be thrownBy curation.reopen(undoOf(Restoration(purged, cleared, Memberships())))
+    a[NotFoundException] should be thrownBy curation.reopen(undoOf(Restoration(purged, cleared)))
 
     frames.tail.map(stored(_).isRecycled) shouldBe List(true, true)
     stored(frames.head).sequenceId shouldBe None

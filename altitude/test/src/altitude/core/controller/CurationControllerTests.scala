@@ -10,7 +10,6 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Asset
-import altitude.core.models.Memberships
 import altitude.core.models.Restoration
 
 /** The JSON API of Curation: the queue's count, and a Curation set's outcome and its Undo */
@@ -299,7 +298,7 @@ import altitude.core.models.Restoration
         val List(first, second, recycled) = frames: @unchecked
         testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
-        val restoration = Restoration(Set(recycled.persistedId), Map.empty, Memberships())
+        val restoration = Restoration(Set(recycled.persistedId), Map.empty)
         val sealedHere = sealedUndo(repoId, restoration)("undo").str
         val rewritten = sealedUndo(repoId, restoration.copy(sequenceOf = Map(second.persistedId -> sequenceId)))("undo").str
         val forged = rewritten.takeWhile(_ != '.') + sealedHere.dropWhile(_ != '.')
@@ -425,8 +424,7 @@ import altitude.core.models.Restoration
         testContext.setAssetSequence(List(keep, recycled), sequenceId)
         post(host, repoId, "resolve", outcome(List(keep), List(recycled))).statusCode shouldBe 200
 
-        val restoration =
-          Restoration(Set(recycled.persistedId, UUID.randomUUID().toString), Map(keep.persistedId -> sequenceId), Memberships())
+        val restoration = Restoration(Set(recycled.persistedId, UUID.randomUUID().toString), Map(keep.persistedId -> sequenceId))
         val response = post(host, repoId, "reopen", sealedUndo(repoId, restoration))
         response.statusCode shouldBe 404
         ujson.read(response.text())("error").str should not be empty
@@ -464,7 +462,7 @@ import altitude.core.models.Restoration
     val payload = outcome(foreign.take(1), foreign.drop(1))
     payload("assetIds") = ids(foreign)
     payload("undo") = App.altitude.service.undoSigner.seal(
-      Restoration(Set.empty, Map(foreign.head.persistedId -> sequenceId), Memberships()),
+      Restoration(Set.empty, Map(foreign.head.persistedId -> sequenceId)),
       repoId,
       stranger.persistedId,
       Instant.now.plusSeconds(60))

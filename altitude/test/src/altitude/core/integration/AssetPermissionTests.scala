@@ -37,7 +37,7 @@ import altitude.core.util.SearchQuery
   /** A Curation Undo sealed for the context's account, putting back the frames and each Pick's Sequence, as no outcome answered */
   private def undoOf(assetIds: Set[String], sequenceOf: Map[String, String] = Map.empty): String =
     testApp.service.undoSigner.seal(
-      Restoration(assetIds, sequenceOf, Memberships()),
+      Restoration(assetIds, sequenceOf),
       RequestContext.getRepository.persistedId,
       RequestContext.account.value.map(_.persistedId).getOrElse(""),
       java.time.Instant.now.plusSeconds(60)
