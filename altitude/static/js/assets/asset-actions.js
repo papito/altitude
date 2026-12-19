@@ -67,12 +67,12 @@ const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
 // A move to the root folder has no `name`: the one it is stored under is shown nowhere, and "/" is its row's in the tree
 const moved = (assets, name) =>
     `${assets} moved to ${name ? `folder "${name}"` : "the root folder"}`
-const recycled = (assets) => `${assets} moved to the trash bin`
+const recycled = (assets) => `${assets} moved to the Trash`
 const purged = (assets) => `${assets} permanently deleted`
 const removedFromAlbum = (assets, name) =>
     `${assets} removed from album "${name}"`
 const removedFromLocation = (assets, name) =>
-    `${assets} removed from location "${name}"`
+    `${assets} removed from Location "${name}"`
 
 /** Nothing done is no success: the assets can have gone between the asking and the server's reading them */
 function reportDone(count, message) {
@@ -448,7 +448,7 @@ export function createAssetActions({
             assetsLeftView(withoutLeft(assetIds, external))
         } catch (error) {
             showErrorSnackBar(
-                `Error moving assets to trash: ${getHttpErrorMessage(error)}`,
+                `Error moving assets to the Trash: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -555,12 +555,12 @@ export function createAssetActions({
         const label = name ?? locationName(locationId)
 
         if (added === 0) {
-            showWarningSnackBar(`Already in location "${label}"`)
+            showWarningSnackBar(`Already in Location "${label}"`)
             return
         }
 
         showSuccessSnackBar(
-            `${countedAssets(added)} added to location "${label}"`,
+            `${countedAssets(added)} added to Location "${label}"`,
         )
     }
 
@@ -581,7 +581,7 @@ export function createAssetActions({
             reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
-                `Error adding assets to location: ${getHttpErrorMessage(error)}`,
+                `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -607,7 +607,7 @@ export function createAssetActions({
             reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
-                `Error removing assets from location: ${getHttpErrorMessage(error)}`,
+                `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
             )
         }
     }

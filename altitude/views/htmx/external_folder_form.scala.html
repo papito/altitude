@@ -18,7 +18,7 @@
         <label for="@id">@label</label>
         <input type="text" id="@id" name="@name" value="@value" autocomplete="off" spellcheck="false"@if(errors.contains(name)){ class="error"} @attributes>
         @for(message <- errors.get(name)) {
-        <div class="error" role="alert">@message</div>
+        <div class="error" role="alert">@Html(includes.html.error_words(message).body.trim)</div>
         }
     </div>
 }

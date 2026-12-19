@@ -402,7 +402,7 @@ object Const:
       val COPY_NOT_IN_LIBRARY = "The copy it matched is not in the Library"
       // A restore or a move out of the Trash whose content an import committed meanwhile; tried again, the asset stays a duplicate
       val CONTENT_IMPORTED_MEANWHILE =
-        "An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again"
+        "An asset with the same content was imported meanwhile, so nothing was taken out of the Trash: try again"
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "An External folder is read-only and cannot be altered or moved into a managed folder."
@@ -576,8 +576,7 @@ object Const:
       // The merged Person's name, then the name of the Person merged into
       val MERGED = "%s merged into %s"
 
-  // Dialog titles. The add dialogs have none (their one field's placeholder says what they do), nor does the view-settings
-  // dialog.
+  // Dialog titles
   object UI:
     val RENAME_FOLDER_DIALOG_TITLE = "Rename folder"
     val DELETE_FOLDER_DIALOG_TITLE = "Delete folder"

@@ -705,8 +705,8 @@ test("The actions on picked assets say what was done, with a number only where t
             actions.recycleAssets,
             {},
             (ids) => ({ recycled: ids.length, external: [] }),
-            "Asset moved to the trash bin",
-            "2 assets moved to the trash bin",
+            "Asset moved to the Trash",
+            "2 assets moved to the Trash",
         ],
         [
             actions.sortAssets,
@@ -726,8 +726,8 @@ test("The actions on picked assets say what was done, with a number only where t
             actions.removeAssetsFromLocation,
             { locationId: "lisbon" },
             () => ({}),
-            'Asset removed from location "Lisbon"',
-            'Assets removed from location "Lisbon"',
+            'Asset removed from Location "Lisbon"',
+            'Assets removed from Location "Lisbon"',
         ],
     ]) {
         said = []
@@ -800,7 +800,7 @@ test("The actions on picked assets say what was done, with a number only where t
         ["warning", `2 assets moved to folder "Summer"; ${stays}`],
         [
             "warning",
-            "Asset moved to the trash bin; 2 assets are in External folders and cannot be recycled",
+            "Asset moved to the Trash; 2 assets are in External folders and cannot be recycled",
         ],
         [
             "warning",

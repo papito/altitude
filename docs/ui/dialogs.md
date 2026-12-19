@@ -291,7 +291,8 @@ The FORMS section of `core.css` gives every text-like field one style on every p
 - **A field in error** has the class `error`, and its reason is a `div.error` under it, inside the form. An error with a
   way out puts an `.action-button.small` after the message, as the person name editor's merge offer does. A reason
   that carries an instant, as the server writes one (`Instant.toString`), shows it as a day in the viewer's zone
-  through `includes/error_words`, as the Watch folder form's refusal of a deleted External folder's path does.
+  through `includes/error_words`, as the Watch folder and External folder forms' refusal of a deleted External folder's path
+  does.
 - **Labels** in either dialog host are small caps. A one-field dialog whose title names the field shows no label and
   gives the field an `aria-label`.
 - **Widths**: a field keeps the width its page gives it, but in a popover dialog it fills the form's body, which is

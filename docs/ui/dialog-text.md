@@ -59,11 +59,11 @@ beside it, where they leave any. No other op mentions the Exclusions.
 **Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "Assets", "{n} assets" or "No assets":
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
-- Recycle: "{assets} moved to the trash bin"
+- Recycle: "{assets} moved to the Trash"
 - Restore: "{assets} restored"
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
-- Remove from location: "{assets} removed from location "{name}""
+- Remove from location: "{assets} removed from Location "{name}""
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 
 What an op left follows after "; ", or stands alone where it did nothing:
@@ -72,7 +72,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "recycled" for Recycle
 - With External assets alone, the "There is nothing to move." and "There is nothing to recycle." sentences of the dialogs.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from location: {error}"
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to the Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}"
 
 **Refused, in the snackbar:**
 
@@ -81,7 +81,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - The results of a description are not acted on as a whole: pick the assets instead
 - Only a search of Triage is moved out of Triage as a whole
 - The assets changed since they were counted, so nothing was deleted: search again, then purge
-- An asset with the same content was imported meanwhile, so nothing was taken out of the trash: try again
+- An asset with the same content was imported meanwhile, so nothing was taken out of the Trash: try again
 
 ### Move to folder (a drop on a folder)
 
@@ -390,7 +390,7 @@ No field.
 - Under the Location field: the reason a Location chosen cannot take the assets, or is no longer there.
 - Over the form, for picked assets the page sent none of: "This field is required".
 
-**Snackbar:** "{assets} added to location "{name}"" · "Already in location "{name}"" · "Error adding assets to location: {error}"
+**Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a Location: {error}"
 
 ### Move to category
 
@@ -1021,7 +1021,7 @@ An info notice opens the form:
 > If the directory was moved, enter where it is now. The asset metadata will stay. It will be scanned every {interval}, and at startup.
 
 **Errors:**
-- Under Path on the server: **Path errors**. This form prints `{date}` as the server wrote it, a full instant such as 2027-01-16T10:00:00Z.
+- Under Path on the server: **Path errors**
 - Under Name: **Folder name errors**
 
 **Snackbar after Save:** "External folder {name} added: its files show as they are read" (Add) · "External folder {name} saved" (Edit)

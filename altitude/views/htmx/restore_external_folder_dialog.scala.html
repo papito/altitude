@@ -50,7 +50,7 @@
             @if(shown.isPaused) {It will come back paused, as it was: no scan will run until it is resumed.}
         </p>
         @if(refused.nonEmpty) {
-        <div id="restoreExternalFolderRefused" class="error">@for(why <- refused) {@{why.stripSuffix(".")}. }</div>
+        <div id="restoreExternalFolderRefused" class="error">@for(why <- refused) {@Html(includes.html.error_words(why.stripSuffix(".")).body.trim). }</div>
         }
     </div>
     @includes.html.dialog_actions() {<button id="restoreExternalFolderBtn" type="submit" class="action-button primary"@if(refused.nonEmpty) { aria-describedby="restoreExternalFolderRefused"}>Restore</button>}

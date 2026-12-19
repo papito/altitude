@@ -1018,9 +1018,9 @@ const reports = [
     },
     {
         op: batchOps.recycle,
-        one: "Asset moved to the trash bin",
-        many: "1231 assets moved to the trash bin",
-        none: "No assets moved to the trash bin",
+        one: "Asset moved to the Trash",
+        many: "1231 assets moved to the Trash",
+        none: "No assets moved to the Trash",
     },
     {
         op: batchOps.restore,
@@ -1045,9 +1045,9 @@ const reports = [
     {
         op: batchOps.removeFromLocation,
         name: "Zürich 東京",
-        one: 'Asset removed from location "Zürich 東京"',
-        many: '1231 assets removed from location "Zürich 東京"',
-        none: 'No assets removed from location "Zürich 東京"',
+        one: 'Asset removed from Location "Zürich 東京"',
+        many: '1231 assets removed from Location "Zürich 東京"',
+        none: 'No assets removed from Location "Zürich 東京"',
     },
     {
         op: batchOps.sort,
@@ -1194,7 +1194,7 @@ test("An op's late answer keeps what was selected since on other results, with t
         assert.deepEqual(searches(), [])
         assert.deepEqual(done, [["refreshCounts", undefined]])
         assert.deepEqual(said, [
-            ["success", "1234 assets moved to the trash bin"],
+            ["success", "1234 assets moved to the Trash"],
         ])
     }
 })
@@ -2344,7 +2344,7 @@ for (const { event, count, reloads, added } of [
         count: "reloadLocationCounts",
         // Over a whole search none is named, where an empty list would read no row
         reloads: (assetIds) => ({ assetIds }),
-        added: (what) => `${what} added to location "Lisbon"`,
+        added: (what) => `${what} added to Location "Lisbon"`,
     },
 ]) {
     const openAdd = async () => {
