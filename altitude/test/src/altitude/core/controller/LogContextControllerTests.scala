@@ -22,10 +22,8 @@ import altitude.core.routes.web.SessionController
 
   private val COOKIE = SessionController.AUTH_COOKIE_NAME
 
-  /** `App` on one request thread */
   private def onOneThread[T](f: String => T): T = withServer(App, requestThreads = Some(1))(f)
 
-  /** The lines the request thread logs for one request */
   private def linesOf(request: => requests.Response): Seq[LoggedLine] =
     LoggedLine.during(request).filter(_.onRequestThread)
 

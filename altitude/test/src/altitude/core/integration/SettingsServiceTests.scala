@@ -27,7 +27,6 @@ import altitude.core.models.SettingType
 
   private val seeds: Map[String, String] = TestSettings.seeds
 
-  /** The stored value of every Setting */
   private def storedValues: Map[String, String] =
     testApp.txManager.asReadOnly {
       query("SELECT name, value FROM setting").map(rec => rec("name").toString -> rec("value").toString).toMap
@@ -899,7 +898,6 @@ import altitude.core.models.SettingType
     testApp.settings.atStartup.importParallelism shouldBe 0
     testApp.settings.current.importParallelism shouldBe 3
 
-    // Saved back to the running value, nothing waits for a restart
     testApp.settings.save(Map(Settings.IMPORT_PARALLELISM -> "0"))
     testApp.settings.pendingRestart shouldBe empty
   }

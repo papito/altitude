@@ -1,9 +1,7 @@
 @import altitude.core.util.Util
 @(fileCount: Option[Int])
 
-@* What the Watch folder dialog says while "Delete imported files" is on: the number of files in the directory now, as
-   a scan would find them, what will be deleted and what will stay. None is a path that cannot be a Watch folder's as it
-   stands, whose error the save gives under the path. *@
+@* A missing count means the path is not usable yet. Keep the deletion warning and let Save report the path error. *@
 @count(n: Int) = @{ Util.count(n) }
 
 <div class="notice error" role="alert">

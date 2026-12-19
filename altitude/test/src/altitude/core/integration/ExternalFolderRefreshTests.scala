@@ -75,7 +75,6 @@ import altitude.core.util.Sha256
   private val darker = EditRecipe.Identity.copy(exposure = -1)
   private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
 
-  /** A fixture of `import/` */
   private def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
 
   /** The portrait of one person as a PNG, at a `scale` of its own size */
@@ -171,7 +170,6 @@ import altitude.core.util.Sha256
   private def hasFiles(face: Face): Boolean = Try(testApp.service.fileStore.getDetectedFaceById(face.persistedId)).isSuccess
   private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
 
-  /** The asset as it is stored now */
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
   private def editRow(asset: Asset): Map[String, Any] =

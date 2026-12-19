@@ -20,7 +20,6 @@ case class RecycleResult(
     recycledAt: Option[LocalDateTime],
     external: Set[String] = Set.empty):
 
-  /** The numbers alone, as a Batch op answers them */
   def counts: BatchCounts = BatchCounts(taken = recycled.size, external = external.size)
 
 /**

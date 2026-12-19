@@ -55,7 +55,6 @@ import altitude.core.service.EditRenderService.Outcome
 
   private val BOTH = Set(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
 
-  /** The bytes of the asset's edited image of `kind` on disk */
   private def bytesOf(assetId: String, kind: String): Array[Byte] =
     Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
 

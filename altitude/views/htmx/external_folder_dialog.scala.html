@@ -11,15 +11,8 @@
 @import altitude.core.models.WatchProblem
 @import altitude.core.util.Util
 
-@* The dialog of an External folder, an Admin's: how it is and why, what its last scan found, and what can be done with it. On a
-   Removal hold it says what is on hold and why, in words for somebody who has not deleted anything that they know of, what they
-   can do instead of removing it, and until when what they remove can still come back. Each decision on it opens a confirmation
-   of its own.
-
-   It shows what was so as it opened. An action closes it, and the folder's row in the explorer says what follows. `notice` is
-   what it opens with where it is not what was asked for, and `outcome` what came of a removal that left files on hold. Its
-   External folder history is not in it: History in its band opens the History dialog (htmx/external_history_dialog) on the
-   External folder's side, in this one's place. `scanInterval` is in minutes. *@
+@* The dialog shows a snapshot from opening. After an action, the explorer row shows the current status.
+   A notice explains why the requested dialog could not open. `scanInterval` is in minutes. *@
 @(
   overview: ExternalFolderOverview,
   scanInterval: Int,
@@ -34,20 +27,17 @@
 @named = @{ ujson.write(ujson.Obj(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> externalFolder.persistedId)) }
 @count(n: Int) = @{ Util.count(n) }
 
-@* A stored reason or note as a sentence *@
 @sentence(text: String) = @{ s"${text.capitalize}." }
 
-@* A write that the server words once it is done; its success closes the dialog *@
+@* The server supplies the success message, and the write closes the dialog. *@
 @action(route: Urls.InLibrary, label: String, isDisabled: Boolean = false) = {
 <button type="button" class="action-button" hx-put="@route()" hx-vals='@named' hx-json-enc hx-swap="none"@if(isDisabled) { disabled}>@label</button>
 }
 
-@* An action with a dialog of its own, which takes the place of this one *@
 @opens(route: Urls.InLibrary, label: String, color: String = "", isDisabled: Boolean = false) = {
 <button type="button" class="action-button@if(color.nonEmpty) { @color}" hx-get="@route()" hx-vals='@named' hx-target="#modalContent" hx-swap="innerHTML"@if(isDisabled) { disabled}>@label</button>
 }
 
-@* Its band: what can be done with it, then what opens in its place, none of which this dialog confirms, so it has no Cancel *@
 @band = {
 @action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
 @if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
@@ -56,13 +46,12 @@
 @opens(Urls.ExternalFolder.editDialog, "Edit…")
 }
 
-@* A hold stays while it is paused or its directory is away, and no decision on it is taken then *@
+@* A Removal hold can persist while paused or unavailable, when neither decision can be made. *@
 @canDecide = @{ overview.status == ExternalFolderStatus.OnHold }
 
-@* With no space after it, for what follows in the sentence *@
+@* Trim the time markup so the sentence can supply its own punctuation. *@
 @scannedAt(at: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = true).body.trim) }
 
-@* Until when an asset that is removed now can come back, if its file does: the end of its Recovery window, as a day *@
 @comesBackUntil = @{ Html(includes.html.local_time(Util.instantOf(overview.window.endOf(Util.utcNow.toLocalDateTime)), withTime = false).body.trim) }
 
 @fileList(label: String, paths: List[String], all: Int) = {
@@ -114,8 +103,7 @@
 }
 }
 
-@* Those that are gone and are no asset's (a copy of one, or a file that no scan could read), named only where no asset's
-   file is gone *@
+@* Describe missing files without assets only when no original is missing. *@
 @otherFilesOf(hold: RemovalHold) = @{
   if (hold.otherFiles == 0 || hold.assets > 0) ""
   else s"${Util.counted(hold.otherFiles, "file that was never added to the Library is", "files that were never added to the Library are")} missing."
@@ -154,7 +142,6 @@
 }
 }
 
-@* What came of a removal that left some files on hold, the first of them with why *@
 @outcomeOf(removed: RemovedGone) = {
 <div class="notice warning" role="alert">
     <p>
@@ -172,7 +159,7 @@
 </div>
 }
 
-@* Why a change waits for the next scan. Of one that is watched nothing is said, as a network mount may tell nothing of a change *@
+@* Only report known watcher problems. A network mount can miss changes even with a watcher attached. *@
 @unwatched(problem: WatchProblem) = @{
   val every = s"every ${Util.minutesText(scanInterval)}"
   problem match {
@@ -188,11 +175,9 @@
 
 @counted(n: Int, label: String) = {@if(n > 0) {<li><b>@count(n)</b> @label</li>}}
 
-@* Off a hold, the files that are gone: what their assets that the next scans remove keep, the Recovery window *@
 @goneOffHold = @{ s"missing, recoverable for another ${Util.counted(overview.window.days, "day")}" }
 
-@* Why it is paused, where a scan paused it for its owner: the stored reason in the words of the dialog, which also says that
-   resuming makes it the Admin's *@
+@* Tell the Admin that resuming after an owner-related pause transfers ownership. *@
 @pausedFor(reason: String) = @{ reason match {
   case Const.ScannedDirectory.OWNER_DEACTIVATED => "The owner's account was deactivated."
   case Const.ScannedDirectory.OWNER_DEMOTED => "The owner is no longer an Admin."
@@ -261,10 +246,8 @@
                     @counted(files.inLibrary, "already in the Library")
                     @counted(files.unsupported, "unsupported or unreadable")
                     @counted(files.failed, "failed")
-                    @* Off a hold the next scans decide what becomes of those that are gone: the removal of their assets, a hold, or
-                       nothing as they come back. Some may be no asset's, so no removal is promised: to say more,
-                       `ExternalFileDao.countsOf` would have to count the gone originals apart. What they remove can come back for
-                       the Recovery window, counted from then *@
+                    @* The total includes files without assets, so it cannot predict how many assets the scans will remove.
+                       Count each Recovery window from the eventual removal. *@
                     @counted(files.gone, if (overview.hold.isDefined) "missing, on hold" else goneOffHold)
                 </ul>
             </dd>
@@ -272,7 +255,7 @@
             <dt>Note</dt>
             <dd>@sentence(note)</dd>
             }
-            @* The note names one directory that could not be read, and the first of several: the list is there for several *@
+            @* The scan note already names the first unreadable directory. *@
             @if(overview.unreadable.size > 1) {
             <dt>Unreadable directories</dt>
             <dd>

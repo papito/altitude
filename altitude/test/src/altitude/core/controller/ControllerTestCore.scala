@@ -71,8 +71,8 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /**
-   * Logs the test context's account in. A User or Guest with no grant in the context's first Library is granted it first, every
-   * Permission for a User and none for a Guest; a test that wants fewer grants them before logging in, or uses [[loginAs]].
+   * A User or Guest without a grant gets one on the context Library before login. Set a narrower grant beforehand or use
+   * [[loginAs]].
    */
   def login(): Unit = {
     val account = testContext.user
@@ -213,15 +213,10 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     case _ => "POST"
   }
 
-  /** The account's last active Library, as stored */
   def lastActiveRepoIdOf(user: User): Option[String] =
     testApp.service.user.getById(user.persistedId).lastActiveRepoId
 
-  /**
-   * Whether `f` updates the account's row: while it runs, a trigger notes any update of the row in a table made for the call,
-   * whatever the update sets. `updated_at` would not do, since a write in the millisecond of the one before it leaves the same
-   * stamp. The trigger is SQLite's, the engine of this suite.
-   */
+  /** Use a trigger to detect each account-row update. Two writes within one millisecond can leave the same `updated_at`. */
   def writesAccount(user: User)(f: => Unit): Boolean = {
     assume(testApp.dataSourceType == C.DbEngineName.SQLITE, "The trigger is SQLite's")
     def run(sql: String): Unit = testApp.txManager.withTransaction(testApp.DAO.user.updateByBySql(sql, Nil): Unit)
@@ -296,7 +291,6 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
           if (declaredLength.isEmpty) out.write(ascii("0\r\n\r\n"))
           out.flush()
         } catch {
-          // The server has closed its side, having answered
           case _: IOException => ()
         }
         Try(Await.result(status, 30.seconds)).toOption.flatten

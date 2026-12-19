@@ -256,7 +256,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
           getLongField(rec(FAILED)).get.toInt)
     }.toMap
 
-  // The Import files go with their Import, by the key's cascade
   override def deleteClosedBefore(cutoff: OffsetDateTime): Int =
     val expired = lockInIdOrder(
       s"${FieldConst.REPO_ID} = ? AND ${FieldConst.Import.CLOSED_AT} IS NOT NULL AND ${FieldConst.CREATED_AT} < ?",

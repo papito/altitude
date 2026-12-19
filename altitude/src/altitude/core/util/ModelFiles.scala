@@ -494,7 +494,6 @@ object ModelDownloader:
   private class Watchdog(stream: InputStream, stallTimeout: FiniteDuration):
     @volatile private var lastDelivery = System.nanoTime()
 
-    /** Whether the watchdog closed the stream */
     @volatile var fired = false
 
     private val period = (stallTimeout / 10).toNanos.max(1)

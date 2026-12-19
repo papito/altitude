@@ -16,16 +16,7 @@ import { bindStickyOffsets } from "../search-results/sticky-offsets.js"
 import { bindAssetSelection } from "../search-results/selection.js"
 import { ensureViewSettingsControl } from "../search-results/view-settings-control.js"
 
-/**
- * The search results fragment, re-swapped into `#content` on every search. Each grid behaviour is its
- * own module under `js/search-results/`; this runs them in order. In map layout the fragment holds the
- * map shell instead of `#assets`.
- *
- * The crowded-pin map panel loads the same fragment into `#mapPanelContent`: there it leaves the
- * displayed map, its total with the search that counts, and the viewed scope alone, reports its count to
- * the panel, scrolls in the panel, and gets no box selection (the gesture is bound to the `#content`
- * pane).
- */
+// The crowded-pin panel reuses the fragment but has its own count and scroll pane.
 export function hydrateSearchResultsFragment({ fragmentEl }) {
     const contentElement = document.getElementById("content")
     const assetsElement = fragmentEl.querySelector("#assets")
@@ -41,7 +32,6 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
     if (isInMapPanel(fragmentEl)) {
         setMapPanelCount(total, isTotalCapped)
     } else {
-        // The previous fragment is gone, and with it the map it held, if any
         disposeMapView()
 
         Alpine.store(Const.state.resultsTotal).set(total, isTotalCapped)
@@ -59,7 +49,6 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
         bindStickyOffsets({ fragmentEl })
         bindFilteredTitle({ fragmentEl })
 
-        // Curate All, in Triage's row, shows the number of Sequences in the queue
         if (fragmentEl.dataset.resultsView === Const.views.triage) {
             Alpine.store(Const.state.sequencesToCurate).refresh()
         }
@@ -79,11 +68,7 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
     bindMetadataVisibility({ assetsElement })
 }
 
-/**
- * Highlights the displayed results' scope in the folder tree, album list and Location list. The
- * fragment carries the scope the server resolved, not what the search store now asks for, so a
- * superseded or failed navigation never moves the highlight. Triage and trash results have no scope.
- */
+// Use the fragment so a pending or failed search cannot move the explorer highlight.
 function syncViewedScope(fragmentEl) {
     const {
         resultsRepoId,

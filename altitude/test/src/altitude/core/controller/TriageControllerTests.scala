@@ -22,12 +22,6 @@ import altitude.core.models.Repository
 import altitude.core.service.LibraryService
 import altitude.core.util.TriageSubset
 
-/**
- * Triage's own routes (the Triage summary, the TODO rows on demand, and the submit that sorts everything a Triage search matches,
- * whose confirmation is `BatchControllerTests`'), what Triage's results show around the grid (the summary's host, the Triage-only
- * notice, the button that moves assets out of Triage, and the empty state of narrowed results that find nothing), and the TODO
- * row in each of their cells
- */
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
 
   private def summary(host: String) =
@@ -134,7 +128,6 @@ import altitude.core.util.TriageSubset
     detail("taken").num.toInt
   }
 
-  /** Which of the assets are still in triage */
   private def stillTriaged(assets: Asset*): Set[String] =
     assets.map(_.persistedId).filter(id => (testApp.service.asset.getById(id): Asset).isTriaged).toSet
 

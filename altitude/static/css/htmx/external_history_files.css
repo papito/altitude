@@ -1,6 +1,4 @@
-/* A page of the files of an entry of the External folder history (htmx/external_history_files), in its disclosure, in a box as
-   the dialog's lists of paths are: each file's path, what became of it in the color of that, and its Purge now, with why it is
-   in the entry, and what can still bring its asset back, on lines under them */
+/* Match the path lists in external_folder_dialog.css. */
 #externalHistory .files {
   display: grid;
   row-gap: var(--space-4);
@@ -11,7 +9,6 @@
   background-color: var(--theme-neutral-2);
 }
 
-/* Purge now of all that the entry keeps recoverable, after what it is of */
 #externalHistory .purge-all {
   display: flex;
   flex-wrap: wrap;
@@ -36,7 +33,6 @@
   border-top: var(--border-hairline) var(--panel-border-color);
 }
 
-/* What became of it: back in the Library, or able to come back still, by its color; else purged, removed or no asset's */
 #externalHistory .files .fate {
   color: var(--theme-neutral-3);
   font-size: var(--font-size-small);

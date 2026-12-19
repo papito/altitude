@@ -6,16 +6,11 @@
 
 @(cards: List[WatchFolderCard], isAdmin: Boolean)
 
-@* The Watch folders of the Import page: a card per Watch folder, by name; an Admin's card carries its actions. The page
-   reads the list again by the root's `data-app-view-url` after a direct action (`WATCH_FOLDERS_CHANGED_EVENT`) and
-   whenever the status feed says the Library's Watch folders changed. *@
-
 @count(n: Int) = @{ Util.count(n) }
 @successDetail(message: String) = @{ ujson.write(ujson.Obj("message" -> message)) }
 @idOf(card: WatchFolderCard) = @{ card.watchFolder.persistedId }
 @named(card: WatchFolderCard) = @{ ujson.write(ujson.Obj(Api.Field.WatchFolder.WATCH_FOLDER_ID -> card.watchFolder.persistedId)) }
 
-@* A direct action of a card: a PUT naming the Watch folder; the snackbar says `done` once it succeeds *@
 @action(card: WatchFolderCard, route: Urls.InLibrary, label: String, done: String, attributes: Html = Html("")) = {
 <button type="button"
         hx-put="@route()"
@@ -27,7 +22,6 @@
         @attributes>@label</button>
 }
 
-@* A direct action in the ⋯ menu closes the menu; "Scan now" is disabled for a paused Watch folder *@
 @inMenu = @{ Html("x-on:click=\"handleActionClick\"") }
 @scanButton(card: WatchFolderCard) = @{ Html("class=\"action-button small\"" + (if (card.watchFolder.isPaused) " disabled" else "")) }
 
@@ -42,16 +36,12 @@
     case None => {not scanned yet}
 }}
 
-@* While files are kept for an External folder the card names no live one: every holder of Import reads the cards, and
-   the folder can be another Library's *@
+@* Everyone with Import can read this notice, and the live External folder may belong to another Library. *@
 @deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps imported files while an External folder may have them} else {deletes imported files}}
 
 @day(at: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = false).body.trim) }
 
-@* Of the files that it keeps, the deleted External folders that hold up their deletion. No Library shows them any more, so the
-   way out is said here: until when each can be restored, unless an Admin purges it now, or that only its purge is left. Only an
-   Admin is told which they are and of which Library, as an Admin alone can purge one; anybody else learns only that one does,
-   and until when, as of a live one nothing is said. *@
+@* Name deleted External folders and their Libraries only for Admins, who can find them in history and purge them. *@
 @heldUp(card: WatchFolderCard) = {
 @if(isAdmin) {
     @for(deleted <- card.heldUpBy) {

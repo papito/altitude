@@ -39,7 +39,6 @@ class UserMetadataService(val app: Altitude):
       metadataFieldDao.add(field)
     }
 
-  /** The repository's fields by ID */
   def getAllFields: Map[String, UserMetadataField] =
     txManager.asReadOnly {
       val allFields = metadataFieldDao.query(new Query()).records
@@ -199,7 +198,6 @@ class UserMetadataService(val app: Altitude):
       // FIXME: NotFound
       require(existingMdVal.isDefined)
 
-      // Nothing to do when the new value equals the old one
       if existingMdVal.get.value != newMdVal.value then
         // when checking for existing values, ignore the current ID
         if currentMdVals.filterNot(_.id.contains(valueId)).contains(cleamMdVal) then
@@ -226,7 +224,6 @@ class UserMetadataService(val app: Altitude):
   private def clean(metadata: UserMetadata): UserMetadata =
     val fields = getAllFields
 
-    // Every supplied field ID must be known
     val existingFieldIds = fields.keys.toSet
     val suppliedFieldIds = metadata.data.keys.toSet
 
@@ -248,7 +245,6 @@ class UserMetadataService(val app: Altitude):
           case FieldType.KEYWORD =>
             mdVals
               .map(mdVal => UserMetadataValue(mdVal.id, mdVal.value.trim))
-              // compact runs of whitespace into one
               .map(mdVal => UserMetadataValue(mdVal.id, mdVal.value.replaceAll("[\\s]{2,}", " ")))
               // any lone whitespace character becomes a plain space
               .map(mdVal => UserMetadataValue(mdVal.id, mdVal.value.replaceAll("\\s", " ")))
@@ -343,14 +339,13 @@ class UserMetadataService(val app: Altitude):
               } catch {
                 case _: Throwable => Some(mdVal.value)
               }
-            case FieldType.KEYWORD => None // everything is allowed
-            case FieldType.TEXT => None // everything is allowed
-            case FieldType.BOOL => // only values that we recognize as booleans
+            case FieldType.KEYWORD => None
+            case FieldType.TEXT => None
+            case FieldType.BOOL =>
               if UserMetadataValue.asBoolean(mdVal.value).isDefined then None
               else Some(mdVal.value)
             case FieldType.DATETIME => None // TODO: Add datetime validation if needed
           }
-          // get rid of None's - those are valid values
       }
       .filter(_.isDefined)
       .map(_.get)

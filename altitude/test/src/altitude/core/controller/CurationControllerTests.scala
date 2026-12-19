@@ -33,7 +33,6 @@ import altitude.core.models.Restoration
   private def outcome(keep: List[Asset], recycle: List[Asset]): ujson.Obj =
     ujson.Obj("keepIds" -> ids(keep), "recycleIds" -> ids(recycle))
 
-  /** The body of a reopen: the Undo an outcome answered */
   private def undoOf(answer: ujson.Value): ujson.Obj = ujson.Obj("undo" -> answer("undo").str)
 
   /** An Undo sealed for the logged-in account, as no outcome answered it, by the server's own instance, whose key it holds */

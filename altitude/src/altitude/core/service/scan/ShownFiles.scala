@@ -28,10 +28,8 @@ object ShownFiles:
 
   /** Whether a file is in the directory of an External folder */
   enum Verdict:
-    /** It is in none */
     case NotShown
 
-    /** It may be in this one */
     case Shown(directory: Path)
 
     /** It cannot be told whether it is in this one, for the reason */

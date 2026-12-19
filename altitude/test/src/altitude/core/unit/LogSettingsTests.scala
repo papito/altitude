@@ -63,7 +63,6 @@ import altitude.core.LogSettings
   private def problemsOf(context: LoggerContext): Seq[String] =
     context.getStatusManager.getCopyOfStatusList.asScala.toSeq.filter(_.getLevel >= Status.WARN).map(_.getMessage)
 
-  /** The names of the appenders the root logger writes to */
   private def rootAppendersOf(context: LoggerContext): Seq[String] =
     context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).iteratorForAppenders.asScala.toSeq.map(_.getName)
 

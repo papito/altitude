@@ -6,17 +6,8 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
 @import altitude.core.util.Util
 
-@* The confirmation of Purge now, from an entry of an External folder history (htmx/external_history_files, htmx/external_history):
-   of every Recoverable asset that the entry keeps, of one file's, or of the deleted External folder `name` that the entry of its
-   deletion stands for, with all its Recoverable assets (`ask`). It asks of how many they are, and says until when they can come
-   back, or that their Recovery windows have ended. It opens in the place of the History dialog that asked, and its answer brings
-   that dialog back as it showed the history (`state`), read anew from the newest entry down to the one asked from, which is
-   open. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog, or of the root folder where
-   none did.
-
-   The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
-   more that is a Recoverable asset, refuses the whole. It sends `state` too, a field for each of its parameters. It names no field
-   to focus: initial focus is on the dialog itself, and opening it cannot press Purge. *@
+@* Submit the fingerprint of the assets shown. A change in which assets are Recoverable invalidates the whole
+   confirmation. Leave initial focus on the dialog to prevent accidental submission. *@
 @(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, state: HistoryState, toPurge: ToPurgeNow)
 
 @F = @{ Api.Field.ExternalFolder }

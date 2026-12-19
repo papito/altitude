@@ -324,7 +324,6 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def getSequencesToCurate(owner: Option[String] = None): List[QueuedSequence]
 
-  /** How many Sequences [[getSequencesToCurate]] holds */
   def countSequencesToCurate(owner: Option[String] = None): Int
 
   /**
@@ -354,7 +353,6 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def lockLiveFrames(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): List[Asset]
 
-  /** How many rows changed */
   def clearSequence(assetIds: Set[String]): Int
 
   /** Only assets still in triage; how many rows changed */
@@ -374,7 +372,6 @@ trait AssetDao extends BaseDao[Asset]:
   /** Recycled ones included: what a delete of the account moves */
   def countOwnedBy(accountId: String): Int
 
-  /** For a delete of the account; how many rows changed */
   def reassignOwner(fromAccountId: String, toAccountId: String): Int
 
   /** Rewrites `original_owner` wherever it names the account, whoever owns the asset now; how many rows changed */

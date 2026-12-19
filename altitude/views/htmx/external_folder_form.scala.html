@@ -4,9 +4,7 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.Form
 @import altitude.core.util.Util
 
-@* The form an Admin adds or edits an External folder with. The path comes first, since the name is proposed from its last part
-   until one is typed (`externalFolderForm`). `scanInterval` is in minutes. A refused field comes back as this form with the
-   values submitted and the first such field focused. *@
+@* The name defaults to the last path component until the user types a name. `scanInterval` is in minutes. *@
 @(form: Form, scanInterval: Int, errors: Map[String, String] = Map.empty)
 
 @editing = @{ form.externalFolderId.isDefined }

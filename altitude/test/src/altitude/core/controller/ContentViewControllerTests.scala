@@ -1087,7 +1087,6 @@ import altitude.core.routes.decorators
     }
     asset
 
-  /** The bytes of an asset's stored edited image of `kind` */
   private def editedBytes(assetId: String, kind: String): Array[Byte] =
     java.nio.file.Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
 

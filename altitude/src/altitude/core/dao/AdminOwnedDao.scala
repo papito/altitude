@@ -11,7 +11,6 @@ trait AdminOwnedDao:
    */
   def pauseForOwner(id: String, accountId: String, reason: String): Int
 
-  /** Makes the account the directory's owner; how many rows changed */
   def setOwner(id: String, accountId: String): Int
 
   /** Pauses every directory the account owns, in every Library, for the reason, but those that an Admin paused; how many rows */

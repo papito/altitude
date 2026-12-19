@@ -4,7 +4,6 @@ import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 
 object ImportOrigin:
-  /** What holds the file that an Import file is of */
   enum Source:
     /** Its staged file alone, as an upload delivers it */
     case Staged

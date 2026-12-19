@@ -20,7 +20,6 @@ trait LocationDao extends MembershipDao[Location]:
 
   def getAssetIds(locationId: String): Set[String]
 
-  /** Those of the assets that some Location holds */
   def getAssetsInAnyLocation(assetIds: Set[String]): Set[String]
 
   /** In path order, with category names and without asset counts */

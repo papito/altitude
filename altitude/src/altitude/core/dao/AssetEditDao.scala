@@ -4,7 +4,6 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
 
-/** Assets' Edits, in the context repository */
 trait AssetEditDao extends BaseDao[AssetEdit]:
 
   /** None when the asset was never edited */

@@ -193,7 +193,6 @@ enum ExternalFolderStatus(val jsonValue: String, val label: String):
   /** Its directory cannot be read (`CONTEXT.md`) */
   case Unavailable extends ExternalFolderStatus("unavailable", "Unavailable")
 
-  /** On a Removal hold (`CONTEXT.md`) */
   case OnHold extends ExternalFolderStatus("on_hold", "On hold")
 
 /**

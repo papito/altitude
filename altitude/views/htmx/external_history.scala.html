@@ -10,29 +10,8 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* The list of the History dialog (htmx/external_history_dialog), an Admin's: a page of the External folder history as `state`
-   keeps it, of the External folder that opened the dialog or of the whole Library ("All"), newest first, and alone, as the dialog
-   has its title and its filters above it. Each entry says what changed, after the icon of its kind, when, who did it (an Admin, a
-   scan or the daily purge) and why; in "All" it names its External folder as it was then, as it may have been renamed, had its
-   path edited or been deleted since, with the color of that External folder and whether it is deleted now; and one that lists
-   files has a disclosure that reads them a page at a time (htmx/external_history_files). Where the
-   filter keeps no entry it says so. "Show more" asks for the page after this one under the same filter, from its last entry
-   (`page.next`), and where none follows there is none. The entry of a deletion that stands says until when the External folder
-   can be restored, and offers its Restore and its Purge now while it can, each of which opens its confirmation in the place of
-   the dialog. The list carries `state` as the parameters of a read (`data-app-history-state`), which each confirmation sends, so
-   that its answer brings the dialog back as it was.
-
-   This template is what the dialog shows first, and the answer of a read of the first page, as a filter of the dialog changes,
-   and of "Show more", whose root is the list itself. The dialog's `externalHistory` component
-   (js/alpine/components/external-history.js), whose scope this list is in, reads it by axios, as an htmx request from inside a
-   dialog is a dialog operation, whose success closes it. A first page takes the list's place. Of a later page it adds the
-   entries (`data-app-history-entry`) to those shown (`data-app-history-entries`), as all are older than the last one shown, and
-   takes the next "Show more" (`data-app-more-entries`) from it, so an entry that is open stays so.
-
-   `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an Admin purged from, or whose
-   deleted External folder they restored, as the dialog comes back after either. `refusal` is why what was asked of it was
-   refused, which the entry says over its files, where the focus comes back to, and which the control that has the focus names as
-   its description: at the top of a long history it would be out of sight. *@
+@* Carry the rendered filter state with this list so a confirmation can restore the same view even if a new
+   filter request is pending. *@
 @(
   page: ExternalHistoryPage,
   state: HistoryState,
@@ -43,7 +22,6 @@
 @F = @{ Api.Field.ExternalFolder }
 @now = @{ Util.utcNow.toLocalDateTime }
 
-@* The URL of the page that begins before `before`, as `state` shows the history *@
 @nextUrl(before: ExternalHistoryPage.Before) = @{
   val cursor = List(F.BEFORE_AT -> before.createdAt.toString, F.BEFORE_ID -> before.entryId)
   Urls.withQuery(Urls.ExternalFolder.history(), (state.params ++ cursor)*)
@@ -57,12 +35,10 @@
 
 @path(text: String) = {<span class="path">@text</span>}
 
-@* Which of the colors that tell External folders apart in "All" is the External folder's: the same on every page and in every
-   dialog, though two may share one. As many as the `.hue-*` rules of external_history.css *@
+@* Hash the folder ID for a color stable across pages and dialogs. Keep the modulus in sync with the
+   colors in external_history.css. *@
 @hueOf(externalFolderId: String) = @{ Math.floorMod(externalFolderId.hashCode, 3) }
 
-@* The icon of a kind, and the color of what the change did: lost or at risk, back or well, or as an Admin set it. A new kind is a
-   case here *@
 @iconOf(kind: ExternalHistoryKind) = @{
   kind match {
     case ExternalHistoryKind.Removed | ExternalHistoryKind.RemovedGone => ("minus-circle", "error")
@@ -82,7 +58,7 @@
   }
 }
 
-@* Who made the change: the Admin as the account was then, else a scan, or the daily purge that ends Recovery windows *@
+@* Show the Admin's account snapshot from the time of the change. *@
 @who(shown: ExternalHistoryShown) = @{
   shown.entry.actor match {
     case Some(admin) => admin.name
@@ -91,8 +67,7 @@
   }
 }
 
-@* What changed, with the counts of the files it lists as they are read (`ExternalHistoryCounts`), or of the assets of a deletion
-   and of a Restore, which list none of theirs. A new kind is a case here *@
+@* File counts reflect the current read. Deletions and restores carry asset counts instead. *@
 @what(shown: ExternalHistoryShown) = @{
   val files = shown.files
   val n = files.total.toLong
@@ -140,10 +115,7 @@
   }
 }
 
-@* Of the entry of a deletion that stands: until when a Restore brings the External folder back, with its Restore and its Purge now,
-   or that none does any more, as its window has ended though its purge is not done yet. They are offered whatever the scope, which
-   is in "All" alone in practice: an External folder whose deletion stands is not live, so no ⋯ menu opens its History on its side.
-   One that was purged now says nothing more: the entry of its Purge now, newer, does. *@
+@* The deletion entry omits its recovery controls after Purge now, whose own entry records the outcome. *@
 @deletionOf(shown: ExternalHistoryShown) = {
 @for(deletion <- shown.deletion if !deletion.isPurged) {
 @if(deletion.isOpen(now)) {
@@ -160,7 +132,7 @@
 }
 }
 
-@* Of the opened entry, why what was asked of it was refused, which the control that the focus comes back to names by its ID *@
+@* Attach a refusal to the control that gets focus so it is announced in place. *@
 @refused(id: String) = @{ refusal.filter(_ => opened.contains(id)) }
 
 @refusalId = @{ "externalHistoryRefused" }

@@ -4,10 +4,8 @@
 @import altitude.core.models.HoldInDetail
 @import altitude.core.util.Util
 
-@* The confirmation of what an Admin accepts of a Removal hold (`detail`): the files that have another picture than their assets
-   were made from, which are refreshed from them. What people made of the assets stays but for their Faces, which are found anew, so
-   it says whose are there now. A file that is a copy of another asset's has no asset to make, and its own stays as it was, so the
-   people on that are not counted. As the confirmation of a removal, it sends what it was shown and names no field to focus. *@
+@* Refreshing an asset detects its Faces again, so the dialog counts the named people it has now. Duplicates
+   leave their assets alone and contribute nobody to that count. *@
 @(overview: ExternalFolderOverview, detail: HoldInDetail)
 
 @hold = @{ detail.hold }

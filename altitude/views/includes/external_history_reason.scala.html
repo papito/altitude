@@ -6,13 +6,8 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* Why, in the External folder history, in words: the reason of an entry of the `kind`, or of one of its files, each of the reasons
-   of a change a sentence (`ExternalHistoryReason.all`). A reason is stored as the code of the case its writer decided by, with the
-   case's fields as its parameters (`ExternalHistoryReason.of`), so a case that is renamed or changed later leaves codes behind that
-   no case has: a code that this does not know, or one whose parameters are not as written here, is shown as it was stored, never
-   refused. A reason that says nothing beyond the words of its entry, as a Removal hold's that the code could not tell, is none.
-
-   A new reason of a writer is a case here. *@
+@* Stored reason codes and parameters can outlive their enum cases. Render unknown codes or parameter shapes as
+   stored. Add display text here when a writer introduces a new reason. *@
 @(reason: ExternalHistoryReason, kind: ExternalHistoryKind)
 
 @at(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim) }
@@ -22,12 +17,10 @@
 @* The asset that has the content, in a tab of its own, as leaving the page would close the dialog *@
 @holder(assetId: String, label: String) = {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@label<span class="visually-hidden"> (opens in a new tab)</span></a>}
 
-@* What a rule of a Removal hold counted besides the files that were lost: what the scans removed unasked of late *@
 @counting(removed: Long, noun: String) = @{
   if (removed == 0) "" else s", including ${Util.counted(removed, noun)} removed in the previous 24 hours"
 }
 
-@* A parameter as it was stored: a text as it is, a whole number with no point, anything else as JSON *@
 @stored(value: ujson.Value) = @{
   value match {
     case ujson.Str(text) => text
@@ -36,14 +29,12 @@
   }
 }
 
-@* A reason that the words below do not know, as it was stored: its code, then each parameter by its name *@
 @storedParams(one: ExternalHistoryReason) = @{
   if (one.params.value.isEmpty) "" else one.params.value.map((name, value) => s"$name: ${stored(value)}").mkString(" (", ", ", ")")
 }
 
 @plain(one: ExternalHistoryReason) = {<span class="code">@one.code</span>@storedParams(one)}
 
-@* The words of one reason; none where it says nothing more than its entry *@
 @wordsOf(one: ExternalHistoryReason) = @{
   def shortened(relPath: String) = DirectoryWalk.shortened(relPath)
   // Words that need a parameter, or the reason as stored where it is not there

@@ -19,7 +19,6 @@ object AccountVersions:
     // Minted before its account's tokens were revoked: refused
     case Revoked
 
-  /** What a listener is told of */
   enum Change:
     case Bumped
     case Revoked

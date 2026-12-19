@@ -44,7 +44,6 @@ import altitude.core.models.ImportSource
       .map(chip => chip.group(1) -> chip.group(2).trim)
       .toList
 
-  /** What the Import is titled */
   private def title(anImport: Import): String =
     """>([^<]*)</strong>""".r
       .findFirstMatchIn(includes.html.import_title(anImport).body)

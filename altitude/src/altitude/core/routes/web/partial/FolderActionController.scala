@@ -151,7 +151,6 @@ class FolderActionController(using logger: Logger) extends BaseController:
   def htmxMoveFolder(repoId: String, movedFolderId: String, newParentId: String)(using request: Request): Response[String] =
     logger.trace(s"Moving folder $movedFolderId to $newParentId")
 
-    // A folder cannot be moved under itself
     if movedFolderId == newParentId then return cask.Response("", 400, Seq(("Content-Type", "text/html")))
 
     answering {

@@ -39,7 +39,6 @@ import altitude.core.service.scan.OwnDirectories
 
   private def pathsOf(walked: Walked): List[String] = walked.files.map(_.relPath)
 
-  /** Of the paths, those that the walk vouches are gone */
   private def gone(walked: Walked)(relPaths: String*): List[String] = relPaths.toList.filter(walked.isGone)
 
   private val posixPermissions: Boolean = FileSystems.getDefault.supportedFileAttributeViews.contains("posix")

@@ -90,7 +90,6 @@ import altitude.core.util.Util
     if (isPostgres) s"'$prefix' || lpad(($n)::text, ${36 - prefix.length}, '0')"
     else s"'$prefix' || printf('%0${36 - prefix.length}d', $n)"
 
-  /** So many minutes ago */
   private def minutesAgo(minutes: Int): LocalDateTime = Util.utcNow.minusMinutes(minutes).toLocalDateTime
 
   /** The entries of the External folder as its history reads them, oldest first */
@@ -122,11 +121,9 @@ import altitude.core.util.Util
       }
       .toList
 
-  /** The cursor of the page that begins after the entry */
   private def cursorAfter(entry: ExternalHistoryEntry): ExternalHistoryPage.Before =
     ExternalHistoryPage.Before(entry.createdAt.get, entry.persistedId)
 
-  /** The IDs of the entries of the pages, in their order */
   private def idsIn(pages: List[ExternalHistoryPage]): List[String] = pages.flatMap(_.entries.map(_.entry.persistedId))
 
   // Four days in a row, of which the middle two are the range that the filters of the days read

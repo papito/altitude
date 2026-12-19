@@ -116,7 +116,6 @@ object Urls:
     val editDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/edit")
     val edit: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/edit")
 
-    /** What it is, how its last scan went and what can be done with it */
     val dialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/external-folder")
     val scan: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/scan")
     val pause: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/pause")

@@ -55,7 +55,6 @@ object ExternalWatchers:
   case class Extent(root: Path, key: Option[AnyRef], mounts: Set[String], closed: Set[String])
 
   private enum State:
-    /** Its directories are being registered */
     case Starting
 
     /** So they are, for longer than [[SLOW]] */
@@ -109,7 +108,6 @@ class ExternalWatchers(
 
   /** An External folder that is watched, or was to be, from the first scan that had it so until it is dropped */
   private class Followed(val id: String, repository: Repository):
-    // What the log calls it, as the last scan read it
     @volatile var named: String = id
     private val pace = ScanPace()
     @volatile var watcher: Option[Watcher] = None
@@ -123,7 +121,6 @@ class ExternalWatchers(
     /** A scan that counts for nothing in the pace. Not at once, as FSEvents begins to tell a moment later than it is asked to */
     def lookOnce(): Unit = rounds.between(ScanPace.QUIET)(if isFollowed then look(repository, id))
 
-    /** Asks for a scan, for the reason */
     def changed(why: => String): Unit = pace.heard(now()).foreach {
       delay =>
         logger.debug(s"$named is to be scanned early: $why")
@@ -198,7 +195,6 @@ class ExternalWatchers(
 
     def isOver: Boolean = threads.forall(!_.isAlive)
 
-    /** Waits for its threads to end until then */
     def await(until: Deadline): Unit = threads.foreach(thread => thread.join(until.timeLeft.toMillis.max(1)))
 
     def wasDropped: Boolean = synchronized(isDropped)

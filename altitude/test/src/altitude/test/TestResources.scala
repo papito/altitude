@@ -2,7 +2,6 @@ package altitude.test
 
 import java.nio.file.Path
 
-/** The test resources as files on disk */
 object TestResources {
 
   /**

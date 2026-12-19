@@ -49,7 +49,6 @@ class MetadataExtractionService:
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** The file to extract the metadata of, opened */
   protected def open(path: Path): InputStream = FileInputStream(path.toFile)
 
   /**

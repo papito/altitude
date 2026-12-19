@@ -38,7 +38,6 @@ import altitude.core.models.Repository
         )
     }
 
-  /** The value of the form's input named `name` */
   private def inputValue(html: String, name: String): String = {
     val input = s"""<input\\b[^>]*\\bname="$name"[^>]*>""".r.findFirstIn(html).get
     """\bvalue="([^"]*)"""".r.findFirstMatchIn(input).map(_.group(1)).getOrElse("")
@@ -750,7 +749,6 @@ import altitude.core.models.Repository
           (buttons.map(_._1), buttons.filter(_._2).map(_._1))
         }
 
-        /** The opening tag of the Folder field */
         def folderField(form: String): String =
           """(?s)<div class="field"[^>]*>(?=\s*<label for="searchPanelFolder">)""".r.findFirstIn(form).get
 

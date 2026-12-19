@@ -6,17 +6,7 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.util.Util
 
-@* The confirmation of a Restore of a deleted External folder, from the entry of its deletion (`entryId`), which the History dialog
-   shows in "All" (htmx/external_history_dialog): what comes back with it, as it was when it was deleted (`shown`), and whether it
-   comes back paused. Its answer brings the History dialog back in its place as it showed the
-   history (`state`), read anew from the newest entry down to that deletion. The form sends the entry and `state`, a field for
-   each of its parameters. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog, or of the
-   root folder where none did.
-
-   A refusal comes back as this form with why (`refused`, each a sentence as the server words it) at the end of its body, right
-   over its Restore, which keeps the focus: where another holds the path or the name, the Admin frees it and restores again. One
-   of an External folder purged meanwhile, whose row is gone, comes back as the History dialog instead, which says why, as nothing
-   of it is left to confirm. Elsewhere initial focus is on the dialog itself. *@
+@* Keep focus on Restore after a refusal so the Admin can hear the reason and retry if the conflict is resolved. *@
 @(shown: ToRestore, entryId: String, state: HistoryState, refused: List[String] = Nil)
 
 @F = @{ Api.Field.ExternalFolder }

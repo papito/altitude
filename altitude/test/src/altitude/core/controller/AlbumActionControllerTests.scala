@@ -32,12 +32,12 @@ import altitude.core.models.Folder
     /**
      * Setup:
      *
-     * A logged-in user's repository with one album, "holiday".
+     * A logged-in account and a Library containing the album "holiday".
      *
      * Assertions:
      *
-     * The Albums tab renders the hosts the client fills in (the list, the add controls, the empty state), and the add, rename and
-     * delete dialogs render, the last two naming the album.
+     * The Albums tab provides the list, action and empty-state hosts for the client. The add, rename and delete dialogs render,
+     * and the latter two identify the album.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -183,13 +183,11 @@ import altitude.core.models.Folder
     /**
      * Setup:
      *
-     * A logged-in user's repository with one album, "before". A name of 250 U+FB2C is added and renamed to: 250 characters as
-     * typed, which passes the form's length check, and 750 in NFC.
+     * A Library with an album and a submitted name of 250 U+FB2C characters, which expands to 750 in NFC.
      *
      * Assertions:
      *
-     * Each answer is its dialog's form carrying the too-long error, in place of the submitted one, and "before" is the only
-     * album.
+     * Add and rename both replace the submitted form with the too-long error. The original album remains the only one.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -349,7 +347,6 @@ import altitude.core.models.Folder
           put(ujson.Obj(Api.Field.Album.ALBUM_ID -> foreign.persistedId, Api.Field.ASSET_IDS -> selection)),
           "addToAlbum")
 
-        // The duplicate, blank and refused submissions created nothing
         testApp.service.album.getAll.map(_.name) shouldEqual List("Beach", "Holiday")
     }
   }
@@ -361,7 +358,6 @@ import altitude.core.models.Folder
 
   private def idsOf(assets: Asset*): String = assets.map(_.persistedId).mkString(",")
 
-  /** The submit of the Add to album dialog, in the first repository */
   private def put(host: String, body: ujson.Obj): requests.Response =
     requests.put(
       s"$host/htmx/album/r/${testContext.repositories.head.persistedId}/assets",

@@ -86,7 +86,6 @@ import altitude.core.service.scan.ScanResult
       after
     }
 
-    /** Waits until the scan that was started has ended */
     def scanEnds(externalFolder: ExternalFolder): Unit = eventually {
       service.statuses()(externalFolder.folderId) should not be ExternalFolderStatus.Scanning
       testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false

@@ -642,7 +642,6 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def rendered(form: Form, errors: Map[String, String] = Map.empty): Html =
     htmx.html.external_folder_form(form, scanInterval, errors)
 
-  /** The dialog of the External folder as it is now */
   private def overview(id: String, notice: Option[String] = None, outcome: Option[RemovedGone] = None): Html =
     htmx.html.external_folder_dialog(externalFolders.overview(id), scanInterval, notice, outcome)
 

@@ -40,7 +40,6 @@ import altitude.core.service.scan.Relocation
   private def original(relPath: String, content: String): ExternalFile =
     remembered(relPath, Some(content), Indexed, indexedAt).copy(assetId = Some(s"asset $content"))
 
-  /** An asset's original that is gone */
   private def gone(relPath: String, content: String): ExternalFile = original(relPath, content).copy(goneAt = Some(goneAt))
 
   /** An asset's original that is there with another content, the same picture or another, or with one that was not read yet */

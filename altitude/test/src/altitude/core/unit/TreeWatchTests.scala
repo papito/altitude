@@ -59,7 +59,6 @@ import altitude.core.service.scan.TreeWatch
 
     private def nameOf(path: Path): String = root.relativize(path).iterator.asScala.mkString("/")
 
-    /** The end of the watch, as `run` ended */
     def end: Future[Unit] = ended.future
 
     /** Waits until everything is watched */

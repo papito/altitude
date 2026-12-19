@@ -2,7 +2,6 @@ package altitude.test
 
 import altitude.core.models.Asset
 
-/** What a test reads out of rendered markup */
 object Markup {
 
   /** The text with its entities read, the ampersand's last so that no escaped entity is read as one */

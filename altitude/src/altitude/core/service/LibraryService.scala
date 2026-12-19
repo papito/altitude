@@ -261,7 +261,6 @@ class LibraryService(val app: Altitude):
 
         val discarded = txManager.withTransaction {
           Option.when(app.service.asset.lockUnfinished(assetId)) {
-            // Locks the people of its faces
             app.service.person.moveCoversOff(Set(assetId))
             val faces = app.service.person.getAllAssetFaces(assetId)
             app.service.person.recycleFacesForAssets(Set(assetId))
@@ -328,10 +327,8 @@ class LibraryService(val app: Altitude):
     }
 
   /**
-   * The Triage to-dos of each of the assets that is in Triage (triaged, not recycled, of this Library), in the to-dos' order: the
-   * badges of their TODO rows. One statement over the Triage view, scoped as `triageSummary` is, tests each asset by the filters
-   * the summary counts with, so an asset's badges, the summary's counts and the Triage subsets' results always agree. An asset in
-   * Triage with no to-do has none; any other ID (a sorted asset, a recycled one, another Library's, an unknown one) is absent.
+   * Use the same Triage scope and filters as `triageSummary` so badges agree with summary counts. IDs outside Triage have no
+   * entry.
    */
   def triageTodos(assetIds: Set[String]): Map[String, Seq[TriageSubset]] =
     txManager.asReadOnly {
@@ -703,7 +700,6 @@ class LibraryService(val app: Altitude):
 
     assetsToSort.length
 
-  /** The query of exactly these assets, by ID */
   private def withIds(assets: List[Asset]): Query =
     new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))
 

@@ -1,14 +1,6 @@
 /**
- * The URLs of an asset's content (`ContentViewController`), and whether an original is there. DOM-free, so the tests run it
- * under Node.
- *
- * Edited images carry their revision (`?v=<rev>`, `asset.edit_rev`) as a cache key: each render
- * writes a revision never used before for the asset, so a page never builds a URL whose bytes it
- * has seen change. The original's Preview is at revision 0, as in `Urls.Content.preview`.
- *
- * An External asset keeps its ID as its file is rewritten in its directory, so its original and its
- * original's Preview carry the key of their content (`?c=<key>`, `Asset.contentKey`), which the
- * server gives with the asset. Any other asset has none.
+ * The content URLs mirror `Urls.Content`. Edited images get a new revision on each render to invalidate
+ * cached bytes. External assets also need a content key because replacing their original keeps the asset ID.
  */
 
 function contentUrl(repoId, dataType, assetId, contentKey = null) {
@@ -32,8 +24,8 @@ export function originalUrl(repoId, assetId, contentKey = null) {
 }
 
 /**
- * Whether there is no original at the URL: it is asked for its first byte. What failed to load or to play may be there all the
- * same, in a format the browser does not take, and a server that does not answer says nothing of it
+ * Probe the first byte to distinguish a missing original from a format the browser cannot display.
+ * A server that does not answer leaves the original's availability unknown.
  */
 export async function isOriginalGone(url) {
     try {
@@ -50,10 +42,7 @@ export async function isOriginalGone(url) {
     }
 }
 
-/**
- * Sets the `data-src` the lazy loader reads, and `src` only when the image is loaded rather than
- * released to the placeholder. Answers whether anything changed.
- */
+/** Returns whether the URL changed. Keeps the placeholder if the lazy loader released the image. */
 export function repointImage(imgEl, url) {
     if (imgEl.dataset.src === url) {
         return false

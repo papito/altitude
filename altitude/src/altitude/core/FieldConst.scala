@@ -195,7 +195,6 @@ object FieldConst:
     val ASSET_ID = "asset_id"
     val SIZE_BYTES = "size_bytes"
 
-  // The columns the table of every kind of scanned directory has (`ScannedDirectoryDao`)
   object ScannedDirectory:
     val PATH = "path"
     val IS_PAUSED = "is_paused"

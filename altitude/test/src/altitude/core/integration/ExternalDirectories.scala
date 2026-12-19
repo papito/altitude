@@ -105,7 +105,6 @@ trait ExternalDirectories extends ServerDirectories {
         Cancellable.alreadyCancelled
       },
       watch)
-    // The next round, which the start has put off
     putOff.clear()
     (service, putOff)
   }
@@ -266,7 +265,6 @@ trait ExternalDirectories extends ServerDirectories {
     )
   }
 
-  /** The IDs of the Library's Recoverable assets */
   protected def recoverable: Set[String] = testApp.txManager.asReadOnly {
     query("SELECT id FROM asset WHERE repository_id = ? AND is_recoverable = TRUE", testContext.repository.persistedId)
       .map(_("id").toString)

@@ -12,11 +12,8 @@ import altitude.core.models.User
 import altitude.core.util.Util
 
 /**
- * Whether the directories of one kind can be scanned, as each scan finds it: one that is held back is not walked, and why one is
- * unavailable is stored as its status reason. Either is logged when it changes and not at every scan. `named` is what the log
- * calls a directory of the kind, `owners` are the rules of its owner, and `changed` is called with what is stored of one changed,
- * in the transaction that changes it. So is `flipped`, once each way, as one turns unavailable, with its ID and why, or available
- * again, with none: not as one that stays unavailable has another reason.
+ * Tracks scan availability and logs transitions. Status writes call `changed` in their transaction. A pause triggered by
+ * the owner's eligibility calls it after the pause commits. For status writes, `flipped` runs only when availability changes.
  */
 class Availability(
     app: Altitude,
@@ -27,13 +24,11 @@ class Availability(
     flipped: (String, Option[String]) => Unit = (_, _) => ()):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  // Why each directory was last not scanned, by its ID
+  // Remember the last reason to avoid logging the same blocked scan every round.
   private val notScanned = ConcurrentHashMap[String, String]()
 
   /**
-   * How the scan ends that read `directory` and its `owner` so, when it is not to walk it; none when it is. It is paused; or its
-   * owner can no longer own it, which pauses it; or it is `lost` to its scans for the reason given. A scan that finds the owner
-   * one no longer and yet pauses nothing is not started: the owner may own it again, or it is another's or paused by now.
+   * If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state.
    */
   def heldBack(directory: ScannedDirectory, name: String, owner: User, lost: Option[String] = None): Option[ScanResult] =
     val id = directory.persistedId
@@ -58,11 +53,8 @@ class Availability(
       }
 
   /**
-   * Stores and logs a change in the directory's availability: `problem` is why it is unavailable, or none. Only a problem other
-   * than the one the scan read is written, so a scan that finds it as before writes nothing; then the row decides, as its lock
-   * finds it, not that earlier read: a paused directory keeps its pause's reason, one that an edit has moved since is not marked
-   * for what was found at its old path, and whether it was available before is the row's. The log escapes the problem, which may
-   * name a file as a name on disk spells it (`Util.printable`).
+   * An unchanged status skips the write. Otherwise the locked row supplies the previous status, and the update skips
+   * directories that were paused or moved since the scan read them.
    */
   def store(directory: ScannedDirectory, name: String, problem: Option[String]): Unit =
     val isChanged = directory.statusReason != problem && app.txManager.withTransaction {
@@ -76,9 +68,8 @@ class Availability(
     if isChanged then logChange(directory, name, problem)
 
   /**
-   * The status reason that a scan which walked the directory leaves it with, for the scan to write with the rest of its row
-   * (`ScannedDirectoryDao.scanned`): `locked` is the row as the scan has locked it, so it decides as [[store]] does. A paused
-   * directory keeps its pause's reason; any other is available, or has `problem`. A change is logged once it is committed.
+   * Takes the new reason from the locked row and `problem` so the caller can write it with the rest of the scan state.
+   * Logging waits for the transaction to commit.
    */
   def afterScan(locked: ScannedDirectory, name: String, problem: Option[String]): Option[String] =
     if locked.isPaused then locked.statusReason
@@ -96,5 +87,4 @@ class Availability(
       case Some(reason) => logger.warn(s"$one is unavailable: ${Util.printable(reason, reason.length * 6)}")
       case None => logger.warn(s"$one is available again")
 
-  /** Forgets what was logged of one that is removed */
   def forget(id: String): Unit = notScanned.remove(id): Unit

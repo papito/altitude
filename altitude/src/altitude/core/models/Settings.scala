@@ -7,7 +7,6 @@ import scala.util.Try
 import altitude.core.Const
 import altitude.core.util.ImageMeasurement
 
-/** The sections of the Settings screen */
 enum SettingGroup(val label: String):
   case FaceDetection extends SettingGroup("Face detection")
   case FaceRecognition extends SettingGroup("Face recognition and quality")
@@ -150,7 +149,6 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** The least probability, by SigLIP 2, that a still image matches a description for a Describe search to show it */
   val searchDescribeMinProbability: Double = number(SEARCH_DESCRIBE_MIN_PROBABILITY)
 
-  /** The most assets a Describe search shows */
   val searchDescribeMaxResults: Int = number(SEARCH_DESCRIBE_MAX_RESULTS).toInt
 
   /** Below this fraction of the best match's cosine, a Describe result is a weaker match; 0 means none is */

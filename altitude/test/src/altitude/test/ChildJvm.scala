@@ -22,7 +22,6 @@ object ChildJvm {
    */
   final class Started private[ChildJvm] (val process: Process, log: Path) extends AutoCloseable {
 
-    /** What the JVM has written so far */
     def output: String = new String(Files.readAllBytes(log))
 
     /**

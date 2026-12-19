@@ -1,13 +1,10 @@
 /**
- * The marker of a row in the folder tree whose folder mirrors a directory on the server. Every folder of an External folder has
- * the eye over its folder glyph, slashed while the directory is unavailable (`.external-icon` in `core.css`, the one look of an
- * External folder wherever it has a folder glyph). The top folder's name is followed by what the External folder is doing, written
- * by its stylesheet from an attribute, as " (triage)" is: the dialogs and snackbars read the name element's text. A row ends
- * with the same for a screen reader, which the glyph says nothing to.
+ * Keep the status outside the name element's text because dialogs and snackbars read that text as the name.
+ * The status also needs a text equivalent for screen readers.
  */
 import { Const } from "../constants.js"
 
-// `ExternalFolderStatus` as the tree's JSON names it. One that is available is doing nothing that a row would say
+// Keys mirror the statuses in the folder tree JSON. Available needs no label.
 const WORDS = {
     scanning: "scanning now",
     paused: "paused",
@@ -19,14 +16,13 @@ export const isScanning = (status) => status === "scanning"
 export const isPaused = (status) => status === "paused"
 export const isUnavailable = (status) => status === "unavailable"
 
-/** The classes that mark a folder glyph */
 export function externalIconClasses(status) {
     return isUnavailable(status)
         ? ["external-icon", "unavailable"]
         : ["external-icon"]
 }
 
-/** `status` is the External folder's; `folder` has one of its own where it is the top folder */
+/** Pass the top folder's status for descendants, which carry none of their own. */
 export function markExternalRow({ folder, nodeEl, status }) {
     const [controlsEl] = nodeEl.children
     const cells = [...controlsEl.children]

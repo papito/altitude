@@ -1,6 +1,5 @@
 package altitude.core.service.scan
 
-/** How a scan of a directory ended */
 enum ScanResult:
   /** This many files were handed to the import pipeline */
   case Scanned(offered: Int)

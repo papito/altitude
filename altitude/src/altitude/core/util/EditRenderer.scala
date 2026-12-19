@@ -72,7 +72,6 @@ object EditRenderer:
     private val theta = Math.toRadians(recipe.straighten)
     private val (cos, sin) = (Math.cos(theta), Math.sin(theta))
 
-    /** Whether the warp moves any point: Straighten */
     val moves: Boolean = recipe.straighten != 0
 
     def forward(x: Double, y: Double): (Double, Double) =

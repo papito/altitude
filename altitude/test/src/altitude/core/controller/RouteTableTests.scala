@@ -205,7 +205,6 @@ import altitude.core.util.Sha256
    */
   private val MARK = "Quxtheirs"
 
-  // The part of a path that names its Library
   private val LIBRARY_PATH = "/r/:repoId"
 
   private val GET = "GET"
@@ -236,7 +235,6 @@ import altitude.core.util.Sha256
 
   private def watchFolderBody(fx: Fixtures): Option[ujson.Value] = json(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
 
-  /** The same of the other repository's External folder */
   private def externalFolderOf(fx: Fixtures): Map[String, String] =
     Map(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 

@@ -4,10 +4,7 @@
 @import altitude.core.models.HoldInDetail
 @import altitude.core.util.Util
 
-@* The confirmation of what an Admin removes of a Removal hold (`detail`): the assets whose files are gone, which come back if
-   their files do before their Recovery window ends, counted from now. Where none is an asset's, it only forgets the files. The form sends what it was shown (`bound`), so
-   that nothing else is removed. It names no field to focus: initial focus is on the dialog itself, and opening it cannot press
-   Remove. The answer takes the form's place where there is more to say (`htmx/external_folder_dialog`). *@
+@* The confirmation sends the hold fingerprint so a later scan cannot add files to this removal. *@
 @(overview: ExternalFolderOverview, detail: HoldInDetail)
 
 @hold = @{ detail.hold }

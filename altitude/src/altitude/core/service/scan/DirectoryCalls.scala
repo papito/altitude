@@ -20,28 +20,21 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.util.DaemonThreads
 
 /**
- * Calls that ask something of a directory which may be on a mount whose server is gone. Such a call may never return, and cannot
- * be interrupted (a hard NFS mount). So each is on a thread of this class's own, named `named`, with one call to a directory at a
- * time, and nobody waits for one that has got no further for the `limit`: one that hangs holds one thread for as long as it does,
- * and those who ask its directory for the limit once, not once each time. One that dies, as for want of memory, or has no thread
- * to run on has no answer, and the next who ask its directory ask anew.
- *
- * A file can be asked as a directory is. There are more of those, so whoever asks them looks at [[hanging]] first.
+ * Shares one in-flight call per path. The deadline measures time since the call's last progress, so later callers also
+ * get an immediate timeout for a stalled call. Callers using file paths check [[hanging]] before starting more work.
  */
 class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Option[ThreadFactory] = None):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** A call to a directory, which gets on by beginning, and with each [[getOn]] */
   class Call(directory: Path):
     val began: Deadline = Deadline.now
     @volatile private var gotOn = began
     private val answer = CompletableFuture[Option[Answer]]()
-    // Whether someone has gone on without its answer
     private[DirectoryCalls] val isLate = AtomicBoolean(false)
 
     def getOn(): Unit = gotOn = Deadline.now
 
-    /** What it answered, or none once it has got no further for the limit, or where it ended with no answer */
+    /** Returns None after a stall or a failed call. */
     @tailrec final def result: Option[Answer] =
       try answer.get((gotOn + limit).timeLeft.toNanos.max(0), TimeUnit.NANOSECONDS)
       catch
@@ -73,8 +66,7 @@ class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Opti
   private val pool: ExecutorService = Executors.newCachedThreadPool(threads.getOrElse(DaemonThreads.named(named)))
 
   /**
-   * The call to the directory that is under way, or a new one, which `ask` answers, whatever fails. Ask every directory before
-   * the first is waited for, and one limit is the longest wait for them all.
+   * Start calls for all directories before awaiting results so their stall budgets run concurrently.
    */
   def to(directory: Path)(ask: Call => Answer): Call =
     val call = Call(directory)

@@ -55,7 +55,6 @@ enum ExternalHistoryKind(val dbValue: String):
    */
   case Paused extends ExternalHistoryKind("paused")
 
-  /** An Admin resumed it */
   case Resumed extends ExternalHistoryKind("resumed")
 
   /** A scan found its directory unavailable, as it was not before, for its reason (`ExternalHistoryCause.Problem`) */
@@ -154,13 +153,11 @@ case class ExternalHistoryReason(code: String, params: ujson.Obj = ujson.Obj()):
   // Each reads a parameter as `ExternalHistoryReason.of` writes a field of its kind, by its name in snake case; none where it is
   // missing, null or of another kind, as where the case it was written by has changed since
 
-  /** A text */
   def text(name: String): Option[String] = param(name).flatMap(_.strOpt)
 
-  /** A number */
+  /** The history stores this field as a whole number. */
   def number(name: String): Option[Long] = param(name).flatMap(_.numOpt).filter(_.isWhole).map(_.toLong)
 
-  /** A flag */
   def flag(name: String): Option[Boolean] = param(name).flatMap(_.boolOpt)
 
   /** A time, in UTC */
@@ -174,7 +171,6 @@ case class ExternalHistoryReason(code: String, params: ujson.Obj = ujson.Obj()):
         Option.when(read.size == values.size)(read)
     }
 
-  /** An account as it was */
   def account(name: String): Option[AccountSnapshot] =
     param(name).flatMap(value => scala.util.Try(JsonCodec.read[AccountSnapshot](value)).toOption)
 
@@ -298,7 +294,6 @@ case class ExternalHistoryFile(
  * where a case was renamed since, is counted as stored.
  */
 case class ExternalHistoryCounts(byReason: Map[Option[String], Int] = Map.empty):
-  /** How many files the entry lists */
   def total: Int = byReason.values.sum
 
   /** How many of them have the reason of this code, or none */

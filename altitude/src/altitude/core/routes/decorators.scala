@@ -398,7 +398,6 @@ object decorators:
 
   /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Trash Permission" */
   private def lacking(anyOf: Set[Permission]): String =
-    // The labels in the order of the Permissions
     val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)
     val named = if labels.size == 1 then labels.head else s"${labels.init.mkString(", ")} or ${labels.last}"
     Const.Msg.Err.FORBIDDEN_PERMISSION.format(named)

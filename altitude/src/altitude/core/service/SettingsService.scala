@@ -111,6 +111,5 @@ class SettingsService(app: Altitude):
   private def changedOf(current: Settings, values: Map[String, String]): Map[String, String] =
     values.filter((name, value) => Settings.byName.get(name).forall(!_.valueType.same(current.value(name), value)))
 
-  /** The current set with `values` over it */
   private def merged(current: Settings, values: Map[String, String]): Map[String, String] =
     Settings.all.map(d => d.name -> current.value(d.name)).toMap ++ values

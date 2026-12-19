@@ -1,8 +1,6 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 
-@* What the History dialog shows (`state`), as hidden fields of a confirmation's form that it opens (htmx/purge_now_dialog,
-   htmx/restore_external_folder_dialog): a field for each of its parameters, so that `hx-json-enc` sends a kind as a string where
-   it keeps one, and the kinds as an array where it keeps several, which the route reads back as the dialog showed the history. *@
+@* Use one hidden field per kind so hx-json-enc sends a string for one kind and an array for several. *@
 @(state: HistoryState)
 
 @for((name, value) <- state.params) {<input type="hidden" name="@name" value="@value">

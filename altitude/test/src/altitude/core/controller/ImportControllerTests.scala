@@ -407,7 +407,6 @@ object ImportControllerTests {
   /** The bytes of a random image, as a browser would send a file */
   private def imageBytes(): Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
 
-  /** Opens an upload's Import with the JSON body */
   private def openImport(host: String, repoId: String, body: ujson.Obj = ujson.Obj()): requests.Response =
     requests.post(
       s"$host/import/r/$repoId/imports",
@@ -422,7 +421,6 @@ object ImportControllerTests {
     ujson.read(response.text())(Api.Field.ID).str
   }
 
-  /** Sends a file's bytes to an Import under a relative path */
   private def sendFile(host: String, repoId: String, importId: String, relPath: String, bytes: Array[Byte]): requests.Response =
     requests.post(
       s"$host/import/r/$repoId/imports/$importId/files",
@@ -835,7 +833,6 @@ object ImportControllerTests {
   private def partial(host: String, path: String, params: Map[String, String] = Map.empty): requests.Response =
     requests.get(s"$host/htmx/import/r/$path", params = params, cookies = testContext.cookies, check = false)
 
-  // What opens a file's path in the files partial
   private val PATH = """<span class="path">"""
 
   private def occurrences(text: String, part: String): Int = text.sliding(part.length).count(_ == part)

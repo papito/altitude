@@ -29,7 +29,6 @@ import scala.concurrent.duration.FiniteDuration
 object ServerShutdown:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** How long the requests under way at the stop get to finish */
   val REQUESTS_GRACE: FiniteDuration = 10.seconds
 
   /** The `service-requests-done` phase's timeout: the grace and a margin. Pekko's default of 5 seconds would cut the grace. */

@@ -1,24 +1,16 @@
-/**
- * STRAY PRESSES
- *
- * A dialog opens where the control was that asked for it, so one of its own buttons can come to lie under a press that was made
- * for something else: the second click of a double click, or the next press of somebody who has not seen the dialog yet. Asked of
- * each operation that a dialog submits (`fragments/dialog-operations.js`) and of the Edit panel's warning, so that nothing is
- * deleted by a press nobody has read a word for.
- */
+/** A dialog button can land under the second click of the double click that opened it. */
 import { isTextEditingTarget } from "./text-editing.js"
 
-// Nobody has read what a dialog asks, and pressed, sooner than this
+// Allow time to read a newly opened dialog before a click can confirm it.
 const READING_MS = 500
 
-// The last click of the page. A form's `submit` follows one on its button, and does not tell of it
+// A form submit does not expose the click that caused it.
 let lastClick = null
 document.addEventListener("click", (event) => (lastClick = event), true)
 
 /**
- * Whether the press that `event` is of, a click or the `submit` of a form, was not made for the dialog that is on show since
- * `shownAt` (by `performance.now()`): a later click of a double click, or any press as early as that. Return in a field is
- * neither, as whoever has typed there has seen the dialog. Nor is an event of another kind, which is no press.
+ * `shownAt` is a performance.now() timestamp. Return in a text field can submit immediately because
+ * the user is already interacting with the dialog.
  */
 export function isStrayPress(event, shownAt) {
     const isSubmit = event?.type === "submit"
@@ -34,7 +26,6 @@ export function isStrayPress(event, shownAt) {
     )
 }
 
-/** The last click, where it was on the button. Return in a field presses the button too, by a click of no count */
 function clickOn(buttonEl) {
     return buttonEl?.contains(lastClick?.target) ? lastClick : null
 }

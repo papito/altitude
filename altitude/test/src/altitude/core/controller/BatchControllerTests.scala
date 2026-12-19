@@ -44,12 +44,7 @@ import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
- * A Batch op on everything a search matches but its Exclusions, and a move, a purge and a restore of picked assets, over HTTP:
- * the dialog that confirms each op, and the submits of each but the sort, which is Triage's (`TriageControllerTests`), and the
- * two adds, whose dialogs submit to their own routes (`AlbumActionControllerTests`, `LocationActionControllerTests`). The dialog
- * of a move of picked assets is `FolderActionControllerTests`'. What the dialog a move's folder is chosen in says is
- * `MoveToFolderDialogTests`', what the dialog of the other ops says `BatchConfirmDialogTests`', and what each op does to the
- * assets its service's.
+ * Covers whole-search Batch ops and the picked-asset move, purge and restore over HTTP. The asset API handles sorting a selection.
  */
 @DoNotDiscover class BatchControllerTests extends ControllerTestCore {
   private val fields = Api.Field.Search
@@ -175,10 +170,6 @@ import altitude.core.util.TriageSubset
   private def toNew(name: String, parentId: String): Map[String, String] =
     Map(Api.Field.TARGET_ID -> parentId, Api.Field.Folder.NAME -> name)
 
-  /**
-   * What the success detail of a move to a new folder says: how many assets it took, what the folder is called, its ID and the
-   * names of the folders adopted, that one's or none
-   */
   private def movedToNew(response: requests.Response): (Int, String, String, List[String]) = {
     val detail = detailOf(response)
     detail.keySet shouldBe Set("taken", "duplicates", "external", "name", "newFolder")
@@ -231,7 +222,7 @@ import altitude.core.util.TriageSubset
     val inTrash: List[Asset] = List.fill(3)(recycled(trips))
     testApp.service.album.addAssets(portfolio.persistedId, browsed.map(_.persistedId).toSet)
     testApp.service.location.addAssets(lisbon.persistedId, browsed.map(_.persistedId).toSet)
-    // What no search below matches
+    // Control asset outside every search used by this fixture.
     asset()
     asset(isTriaged = true)
     testApp.service.library.recycleAssets(Set(asset().persistedId))
@@ -2129,7 +2120,6 @@ import altitude.core.util.TriageSubset
         val submitTakesPicked = BatchOp.Move :: dialogTakesPicked
         val malformed = List[ujson.Value]("", " ", ",,", "not-an-id", s"$picked,not-an-id", ujson.Arr(picked), 5, ujson.Null)
         for (op <- submitTakesPicked) withClue(s"$op: ") {
-          // What the op's form has beside picked assets
           val own: List[(String, ujson.Value)] =
             if (op == BatchOp.Move)
               List(

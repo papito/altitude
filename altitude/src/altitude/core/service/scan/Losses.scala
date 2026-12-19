@@ -98,7 +98,6 @@ object Losses:
       mounts = there.filter(_.state != ExternalFileState.Changed).flatMap(_.volume).toSet
     )
 
-  // The file name at the end of the path
   private def nameOf(relPath: String): String = relPath.split(RelPath.SEPARATOR).last
 
   // Whether the asset of another file can go to this one, which was read: not to an unchanged original of its own asset's

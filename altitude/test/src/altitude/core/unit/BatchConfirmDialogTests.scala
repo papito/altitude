@@ -96,7 +96,6 @@ import altitude.core.util.BatchOp
     )
   )
 
-  /** The targets of the ops that name one */
   private val targets: Map[BatchOp.Confirmed, BatchOp.Target] = Map(
     BatchOp.Move -> BatchOp.Target("folder-1", "Summer & Sun"),
     BatchOp.RemoveFromAlbum -> BatchOp.Target("album-1", "Portfolio"),

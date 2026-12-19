@@ -702,7 +702,6 @@ import altitude.core.service.FaceDetectionService
         val response = postSelection(host, repoId, List(measured, unmeasured).map(_.persistedId))
         response.statusCode shouldBe 200
 
-        /** The opening tag of a frame's rail item */
         def railItem(asset: Asset): String =
           s"""<li class="curation-frame"[^>]*data-frame-id="${asset.persistedId}"[^>]*>""".r
             .findFirstIn(response.text())

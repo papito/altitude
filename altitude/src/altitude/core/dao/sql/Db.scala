@@ -40,7 +40,6 @@ object Db:
         logger.warn(s"A read statement ran past its time limit: ${ex.getMessage}")
         throw QueryTimeoutException(ex.getMessage)
 
-  /** One write query */
   def write[R](dialect: Dialect)(f: scalasql.DbApi => R): R = f(api(dialect))
 
   /** The context a typed query renders in when it is spliced into a hand-written statement */

@@ -814,7 +814,6 @@ import altitude.core.models.Folder
     }
   }
 
-  /** The hidden field an add dialog carries its view in */
   private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
 
   /** The JSON a dialog operation's success adds to its declared detail */

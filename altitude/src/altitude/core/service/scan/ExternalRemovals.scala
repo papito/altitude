@@ -346,7 +346,6 @@ class ExternalRemovals(
         val walked = runs.walk(read).fold(reason => throw unavailable(reason), identity)
         val found = memory.remember(read, walked, walkStarted).fold(_ => throw isAnother, identity)
         moves.followKnown(runs.of(read, walked, walkStarted, found, app.service.importPipeline))
-        // What is back ends the hold by itself
         releaseIfOver(read, walked, walkStarted)
 
         var gone = List.empty[ExternalFile]
@@ -397,7 +396,6 @@ class ExternalRemovals(
         RemovedGone(removed, kept.size, keptFiles.take(Const.ExternalFolder.SHOWN_GONE))
     }
 
-  // A decision that settled neither
   private val undecided: HoldDecided = HoldDecided(endedHold = false, provedPath = false)
 
   // Ends the hold and proves the path that an edit led to, as an Admin's decision does either or both, in one write of the row, in

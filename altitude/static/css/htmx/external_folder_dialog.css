@@ -1,12 +1,7 @@
-/* The dialog of an External folder, the two that confirm a decision on its Removal hold (external_folder_removal_dialog,
-   external_folder_acceptance_dialog) and its History dialog (external_history_dialog), which open from it in the same place and
-   so have its width; and so do the confirmations that open from the History dialog: of Purge now (purge_now_dialog) and of a
-   Restore (restore_external_folder_dialog) */
+/* Share a width across the External folder dialogs so a confirmation or History can replace one in place. */
 #modalContent:has(.external-folder) {
   --modal-content-width: var(--watch-folder-form-width);
-  /* A Removal hold has more to say than a low window has room for: it scrolls under the title bar, which stays, in a box that is
-     no taller than the window (move_to_folder_dialog.css). The History dialog scrolls its entries alone, under its filters, which
-     stay too (external_history.css) */
+  /* Keep the title bar visible when a long Removal hold needs to scroll. */
   overflow-y: auto;
 }
 
@@ -14,7 +9,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Its sections, spaced in the dialog's body, over the band where it has one */
 .external-folder > .dialog-body {
   display: grid;
   row-gap: var(--space-6);
@@ -37,7 +31,6 @@
   font-size: var(--font-size-small);
 }
 
-/* The name, then its status beside it */
 .external-folder header {
   display: flex;
   flex-wrap: wrap;
@@ -82,7 +75,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* A list of paths, in a box of its own that scrolls once it is long */
 .external-folder .paths {
   max-height: var(--external-paths-height);
   overflow-y: auto;
@@ -98,7 +90,6 @@
   color: var(--theme-neutral-3);
 }
 
-/* The head of a list of paths, in the small caps of a field's label */
 .external-folder .label {
   margin-bottom: calc(-1 * var(--space-3));
   color: var(--theme-neutral-3);
@@ -108,8 +99,7 @@
   text-transform: uppercase;
 }
 
-/* A row of buttons inside a section, as the Removal hold's and the history's entries'. The row that closes a dialog is its band
-   (core.css), whose rule outweighs this one */
+/* The dialog band uses the more specific .actions rule in core.css. */
 .external-folder .actions {
   display: flex;
   flex-wrap: wrap;

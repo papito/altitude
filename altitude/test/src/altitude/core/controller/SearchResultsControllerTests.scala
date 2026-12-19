@@ -181,7 +181,6 @@ import altitude.core.util.Util
   private def readsDuring(block: => Unit): List[String] =
     LoggedLine.tracedDuring(block).map(_.message).filter(_.startsWith("SELECT SQL")).toList
 
-  /** How many of those read folder paths */
   private def pathReadsDuring(block: => Unit): Int = readsDuring(block).count(_.contains("path_of"))
 
   /** The badge on the thumbnail of a cell, none for one of the Library's own; what is spoken of it is told by its markup too */
@@ -1122,7 +1121,6 @@ import altitude.core.util.Util
 
   private def header(day: String): String = s"""data-group-key="$day""""
 
-  /** The layout whose toggle button is pressed */
   private def pressedLayout(html: String): String =
     "(?s)aria-pressed=\"true\"\\s+data-app-search=\"click\" data-app-search-layout=\"([a-z]+)\"".r
       .findFirstMatchIn(html)
@@ -1140,7 +1138,6 @@ import altitude.core.util.Util
     (html.indexOf(first) < html.indexOf(second)) shouldBe true
   }
 
-  /** The assets of the page's cells, in the order of the grid */
   private def cellIds(html: String): List[String] = "id=\"asset-([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toList
 
   /**
@@ -1497,7 +1494,6 @@ import altitude.core.util.Util
               ordered(htmlSearch(host, repoId, text ++ group).text(), cell(inAlbum), cell(byName))
           }
         effectiveSort(text + (Api.Field.Search.LAYOUT -> "map")) shouldBe "relevance"
-        // A sort the request names wins
         effectiveSort(text + (Api.Field.Search.SORT -> "filename0")) shouldBe "filename0"
         ordered(htmlSearch(host, repoId, text + (Api.Field.Search.SORT -> "filename0")).text(), cell(byName), cell(inAlbum))
         // No text, or text without a usable term, reads newest import first
@@ -2136,7 +2132,6 @@ import altitude.core.util.Util
     }
   }
 
-  /** The "Select all" button's opening */
   private val selectAll = """<button id="selectAll""""
 
   test(
@@ -3074,7 +3069,6 @@ import altitude.core.util.Util
 
   private val menuDisabled = "data-choice-menu-disabled"
 
-  /** The layout toggle's Map segment */
   private val mapSegment = s"""data-app-search-layout="${Const.Search.Layout.MAP}""""
 
   /** The one option of a described search's Sort menu, which is no search trigger */
@@ -3086,7 +3080,6 @@ import altitude.core.util.Util
   private val nothingInLibrary = "Nothing in this Library looks like that."
   private val nothingInTriage = "Nothing in Triage looks like that."
 
-  /** The title of a filtered search, which opens its block */
   private val filteredTitle = "Search results"
 
   /** The control of a filtered search's title that opens the advanced search panel */

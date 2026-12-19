@@ -39,7 +39,6 @@
   background-color: var(--theme-neutral-2);
 }
 
-/* The icon, the name taking the free width, then an Admin's "Scan now" and ⋯ menu */
 .watch-folder-card header {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -61,7 +60,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The server path shows whole, wrapping anywhere rather than being cut */
 .watch-folder-card .path {
   font-family: var(--font-nav);
   font-size: var(--font-size-small);
@@ -100,7 +98,6 @@
   color: var(--error-color);
 }
 
-/* Each deleted External folder that holds up its deletions is a sentence of its own, under the counts */
 .watch-folder-card .held-up p {
   margin: 0;
 }

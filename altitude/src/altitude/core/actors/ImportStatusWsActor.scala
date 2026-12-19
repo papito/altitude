@@ -31,7 +31,6 @@ object ImportStatusWsActor:
     extends AltitudeActorSystem.Command
     with Command
 
-  /** An Import as a commit left it */
   final case class ImportChanged(repositoryId: String, anImport: Import) extends AltitudeActorSystem.Command with Command
 
   final case class WatchFoldersChanged(repositoryId: String) extends AltitudeActorSystem.Command with Command

@@ -7,6 +7,5 @@ package altitude.core.models
  */
 case class MoveResult(destination: Folder, moved: Set[String], fromTrash: RestoreResult, external: Set[String] = Set.empty):
 
-  /** The numbers alone, as a Batch op answers them */
   def counts: BatchCounts =
     BatchCounts(taken = moved.size, duplicates = fromTrash.duplicates.size, external = external.size)

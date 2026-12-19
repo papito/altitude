@@ -61,7 +61,6 @@ object ImportService:
 
   /** Why a file is failed whose folder would have the name of an External folder, before it is read or at its completion */
   val EXTERNAL_IN_THE_WAY: String = Const.Msg.Err.DESTINATION_FOLDER_NAME.format(Const.Msg.Err.FOLDER_NAME_EXTERNAL)
-  // Why a file the page could not send is failed
   private val UPLOAD_FAILED = "Upload failed"
   private val MAX_LOGGED_PATH_LENGTH = 512
 

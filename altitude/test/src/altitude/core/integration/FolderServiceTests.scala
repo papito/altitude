@@ -1104,7 +1104,6 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  /** A tree's recursive asset counts by folder ID */
   private def assetCounts(tree: Folder): Map[String, Int] =
     tree.children.flatMap(assetCounts).toMap + (tree.persistedId -> tree.numOfAssets)
 

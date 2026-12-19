@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets
 class NominatimStub {
   private val server: HttpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
 
-  /** What the stub answers next */
   @volatile var response: (Int, String) = (200, "[]")
 
   /** The last request seen, as its raw query string and its `User-Agent` */

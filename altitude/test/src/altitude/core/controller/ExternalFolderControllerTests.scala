@@ -168,7 +168,7 @@ import altitude.core.util.Util
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
-  /** A scan by the suite's own instance, whose scans nothing follows, with all that its files wait for let pass after it */
+  /** Scan on the suite's instance so a server-side follow-up scan cannot interfere, and wait until the offered files settle. */
   private def scan(externalFolder: ExternalFolder): Unit = {
     Await.result(externalFolders.scan(externalFolder.persistedId), 60.seconds): Unit
     eventually(testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false)
@@ -199,10 +199,6 @@ import altitude.core.util.Util
 
   // -- Who may call each route, and of what ------------------------------------------------------------------------------------
 
-  /**
-   * What a route of the External folders is asked of, as the page names it: the External folder, an entry of the history, the
-   * asset of a file of it, and what the Admin was shown, of a hold or of the assets that Purge now takes
-   */
   private case class Asked(externalFolderId: String, entryId: String, assetId: String, shown: String = "what was shown")
 
   /**
@@ -1102,7 +1098,6 @@ import altitude.core.util.Util
           "Accepted 2 changed files in Archive"
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         words should include("1 original file is missing")
-        // The scan that follows the decision finds that
         eventually(
           words should include(
             "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."))
@@ -1216,7 +1211,6 @@ import altitude.core.util.Util
       .find(_.kind == kind)
       .get
 
-  /** What became of each file of the entry, by its path */
   private def fatesOf(entry: ExternalHistoryEntry): Map[String, ExternalHistoryFate] =
     externalFolders.entryFiles(entry.persistedId).files.map(shown => shown.file.relPath -> shown.fate).toMap
 

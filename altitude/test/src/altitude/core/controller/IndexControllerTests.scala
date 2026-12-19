@@ -578,7 +578,6 @@ import altitude.core.models.Permissions
     }
   }
 
-  /** Where `/` sends the logged-in client */
   private def landing(host: String): Seq[String] =
     requests.get(s"$host/", cookies = testContext.cookies, maxRedirects = 0, check = false).headers("location")
 

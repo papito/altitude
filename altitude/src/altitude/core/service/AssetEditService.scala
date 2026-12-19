@@ -38,7 +38,6 @@ object AssetEditService:
     /** An earlier revision: the asset's edited images are under `rev` now */
     case Moved(rev: Int)
 
-  /** Why the asset cannot be edited, None when it can */
   def whyNotEditable(asset: Asset): Option[String] =
     if !asset.isStillImage then Some(C.Msg.Err.EDIT_NOT_STILL)
     else if asset.isRecycled then Some(C.Msg.Err.EDIT_RECYCLED)

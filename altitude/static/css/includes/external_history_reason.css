@@ -1,11 +1,8 @@
-/* A reason of the External folder history that the page has no words for (includes/external_history_reason): its code, as an
-   identifier reads */
 #externalHistory .code {
   font-family: var(--font-nav);
 }
 
-/* The asset that has a content, in the history and in what came of a Restore: a link in the words' own color, underlined, as the
-   Import history's links to assets are */
+/* Match the Import history's links to assets. */
 :is(#externalHistory, #externalRestored) a {
   color: inherit;
 }

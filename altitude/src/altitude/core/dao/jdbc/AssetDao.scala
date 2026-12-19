@@ -796,7 +796,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
 
-  /** [[among]], of these the External assets alone, or the others alone */
   private def amongThose(assetIds: Set[String], areExternal: Boolean): (String, List[Any]) =
     val (picked, values) = among(assetIds)
     (s"$picked AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS ${if areExternal then "NOT NULL" else "NULL"}", values)
@@ -818,7 +817,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          $triagedFilter"""
     (condition, RequestContext.getRepository.persistedId :: selection._2)
 
-  /** The IDs of the rows [[changeable]] tells, read with no lock */
   private def changeableIds(selection: (String, List[Any]), isRecycled: Boolean): Set[String] =
     val (condition, values) = changeable(selection, Some(isRecycled), triagedOnly = false)
     manyBySqlQuery(s"SELECT ${FieldConst.ID} FROM asset WHERE $condition", values)

@@ -39,22 +39,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/search"
 
   /**
-   * Search results for the whole app. The client sends the complete parameter set on every request, so this route reads only its
-   * own query string, never the browser URL. The bookmarkable URL it pushes back (`HX-Replace-Url`) is a projection of those
-   * parameters that the client never reads back.
-   *
-   * A search with a description ranks the still images its other filters match by likeness. Sorted by similarity it is one ranked
-   * list ending in the weaker matches; under another sort, or grouped, it is two parts, the matches and then the weaker ones,
-   * each sorted and grouped as asked. Either way the page holding the first weaker match has a header before it.
-   *
-   * Pages are continued by the `after` cursor the last cell carries, never by page number. The map layout renders bounds and a
-   * total without fetching rows. A first page's total counts up to `SearchQuery.totalCap`.
-   *
-   * In Triage each cell shows its TODO row, whatever the search: a page reads its assets' Triage to-dos once, after its rows. In
-   * every view it reads its assets' folder paths once too, and, where any is an External one, which of those have an original
-   * that cannot be read.
-   *
-   * Results are HTML only: the detail modal walks the rendered grid, so a JSON request is refused.
+   * Renders search results as HTML because Asset detail navigates the returned grid. The map layout reads bounds and a count
+   * without loading grid rows.
    */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId")

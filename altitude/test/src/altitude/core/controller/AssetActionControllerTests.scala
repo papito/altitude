@@ -24,7 +24,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.util.ImageMeasurement
 
-/** Asset detail over HTTP: the Detail panel, the asset-detail modal, and the Face corrections answering the People section */
+/** Exercises the Detail panel, asset-detail modal and Face corrections over HTTP. */
 @DoNotDiscover class AssetActionControllerTests extends ControllerTestCore {
 
   private def face(person: Person, asset: Asset): Face =
@@ -640,7 +640,6 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  /** An attribute's value as Twirl escapes it, read back */
   private def htmlUnescaped(value: String): String =
     value.replace("&quot;", "\"").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 

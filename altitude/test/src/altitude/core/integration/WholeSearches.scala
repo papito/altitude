@@ -26,7 +26,6 @@ trait WholeSearches { self: IntegrationTestCore =>
   /** The Trash's view, as `SearchRequestParser` reads it */
   protected val TRASH: Map[String, Any] = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false)
 
-  /** The assets among these that are in the Trash */
   protected def inTheTrash(assetIds: Set[String]): Set[String] = assetIds.filter(testApp.service.asset.getById(_).isRecycled)
 
   /**

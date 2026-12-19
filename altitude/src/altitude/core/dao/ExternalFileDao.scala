@@ -32,7 +32,6 @@ object ExternalFileDao:
 
 /** The External folders' memory of the files of their directories, in the context repository */
 trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[ExternalFile]:
-  /** The file that is the asset's original, if any is */
   def ofAsset(assetId: String): Option[ExternalFile]
 
   /** Those of the assets whose originals are there as the assets were made from them, as far as the scans know */
@@ -89,7 +88,6 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    */
   def clockWasSetBack(externalFolderId: String, now: OffsetDateTime): Int
 
-  /** How many files the External folder remembers in each state */
   def countsOf(externalFolderId: String): ExternalFileCounts
 
   /**
@@ -98,7 +96,6 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
    */
   def rereadFailed(externalFolderId: String): Int
 
-  /** The paths of the whole memory of the External folder */
   def pathsOf(externalFolderId: String): Set[String]
 
   /** The files at the paths are gone, as a scan first finds at `at`; one that was gone already keeps the time it has */

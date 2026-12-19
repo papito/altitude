@@ -24,7 +24,6 @@ import altitude.core.service.scan.ScanPace
     val pace = ScanPace()
     pace.costs(cost)
     val scans = mutable.ListBuffer[FiniteDuration]()
-    // When whoever waits is to ask
     var asksAt = Option.empty[FiniteDuration]
     def askUntil(time: Option[FiniteDuration]): Unit =
       while (asksAt.exists(at => time.forall(at <= _))) {

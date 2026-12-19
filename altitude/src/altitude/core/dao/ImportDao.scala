@@ -52,7 +52,7 @@ trait ImportDao extends BaseDao[Import]:
   /** [[lockDeliveredBy]] for the Imports of a Watch folder about to be removed, whose row the caller holds for its delete */
   def lockOfWatchFolder(watchFolderId: String): Unit
 
-  /** Watch folder ID to the imported and failed file counts of its Imports */
+  /** The tuple holds imported and failed counts, in that order. */
   def countsByWatchFolder(): Map[String, (Int, Int)]
 
   /** With their Import files; returns how many Imports */

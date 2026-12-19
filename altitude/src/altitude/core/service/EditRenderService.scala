@@ -73,7 +73,6 @@ object EditRenderService:
      */
     case Unrenderable(editVersion: Int)
 
-  /** What a render made of the Edit, for its write */
   private[service] enum Made:
     /** The edited Preview and the Display image, as WebP bytes */
     case Images(preview: Array[Byte], display: Array[Byte])
@@ -121,7 +120,6 @@ class EditRenderService(app: Altitude):
   // The renders under way, which shutdown waits for
   private val underWay = ConcurrentHashMap.newKeySet[Future[Unit]]()
 
-  // By asset: the render waiting out its delay
   private val scheduled = ConcurrentHashMap[String, Scheduled]()
 
   // The assets being rendered by the queue: one render of an asset at a time, as its images are staged under one name each

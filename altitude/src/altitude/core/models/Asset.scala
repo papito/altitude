@@ -99,7 +99,6 @@ case class Asset(
    */
   def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
 
-  /** An image that is one picture ([[Asset.isStill]]) */
   def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 
   override def toString: String =

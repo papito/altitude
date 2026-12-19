@@ -251,7 +251,6 @@ abstract class ExternalFolderDao(override val config: Config)
     val lostAt = removal.lostSince.fold(at)(_.atOffset(ZoneOffset.UTC))
     addRecord(sql, List(nativeUtcTimestamp(at), nativeUtcTimestamp(lostAt), removal.assets, removal.files, repositoryId, id))
 
-  /** Writes the column where it differs; how many rows changed */
   private def set(id: String, column: String, value: Any): Int =
     val sql = s"""
       UPDATE $tableName

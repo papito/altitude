@@ -105,7 +105,6 @@ import altitude.core.util.Sha256
     override protected val listings: Listings = new Listings(looking = looking)
   }
 
-  /** The file as the walk of its directory finds it */
   private def found(file: Path): Found =
     Found(file.getFileName.toString, file, Files.size(file), Files.getLastModifiedTime(file))
 

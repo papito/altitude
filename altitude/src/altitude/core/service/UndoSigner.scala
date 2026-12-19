@@ -19,7 +19,6 @@ object UndoSigner:
   // Derives this signer's key from the instance's, so a token's signature is never a content URL's, nor the reverse
   private val PURPOSE = "curation-undo"
 
-  // The payload's keys
   private val REPOSITORY_ID = "repositoryId"
   private val ACCOUNT_ID = "accountId"
   private val EXPIRES_AT = "expiresAt"

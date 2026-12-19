@@ -474,7 +474,6 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       logger.trace("SQLite statistics optimized")
     catch case NonFatal(ex) => logger.warn(s"Could not optimize SQLite statistics: ${ex.getMessage}")
 
-  /** Closes the pools and every connection in them */
   def shutdown(): Unit =
     if !isOpen then return
 

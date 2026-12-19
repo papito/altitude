@@ -14,5 +14,4 @@ trait ImportFileDao extends BaseDao[ImportFile]:
   /** 0 for a file no longer pending, or not there */
   def settle(fileId: String, outcome: ImportOutcome, reason: Option[String], assetId: Option[String]): Int
 
-  /** Fails every pending file of the Imports in progress; returns how many */
   def failPending(reason: String): Int

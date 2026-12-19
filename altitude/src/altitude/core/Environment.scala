@@ -43,7 +43,6 @@ object Environment:
     "PRODUCTION" -> Name.PROD
   )
 
-  /** The values that name an environment */
   val ACCEPTED: Seq[String] = SPELLINGS.map(_._1)
 
   /**

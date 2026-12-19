@@ -119,11 +119,9 @@ import altitude.core.util.BatchOp
       .map(row => Row(row.group(2), plain(row.group(1)), plain(row.group(3))))
       .toList
 
-  /** The chosen folder as the dialog states it */
   private def destinationOf(html: String): String =
     """<output id="moveToFolder-destination">(.*?)</output>""".r.findFirstMatchIn(html).map(found => plain(found.group(1))).get
 
-  /** Whether the dialog's action can be pressed */
   private def canMove(html: String): Boolean =
     !"""<button type="submit"[^>]*>""".r.findFirstIn(html).get.contains(" disabled")
 

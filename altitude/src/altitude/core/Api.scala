@@ -39,10 +39,8 @@ object Api:
     val ASSET_IDS = "assetIds"
     // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
     val EXCEPT_IDS = "exceptIds"
-    // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
-    // like, so a target under one of those names would be read as a filter. The success detail of a move's confirmation dialog
-    // names its folder by it too, and so does the Move to folder dialog's form of picked assets. With a new folder, either form
-    // of that dialog names by it the folder the new one is made in
+    // Keep the operation's target separate from search filters such as `FOLDER_ID`. For a move into a new folder, this identifies
+    // the new folder's parent.
     val TARGET_ID = "targetId"
     // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
     val CONFIRMED_DIGEST = "confirmedDigest"
@@ -98,7 +96,6 @@ object Api:
       val USERNAME = "username"
       val EMAIL = "email"
       val PASSWORD = "password"
-      // The password typed again, which must match it
       val PASSWORD2 = "password2"
       val ACCOUNT_TYPE = "accountType"
       val LIBRARY_IDS = "libraryIds"
@@ -138,9 +135,8 @@ object Api:
       // In the asset detail of an External asset whose original cannot be read now, and of no other
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
-    // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
-    // assets it took, how many of those it was to take out of the Trash stayed there as duplicates, and how many External ones
-    // a move or a recycle left where they are
+    // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
+    // in place.
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
@@ -158,18 +154,16 @@ object Api:
       val SEQUENCE_OF = "sequenceOf"
       // The Sequence a set was read as; a selection's resolve has none
       val SEQUENCE_ID = "sequenceId"
-      // The frames a resolve or a recycling recycled
       val RECYCLED = "recycled"
       // An outcome's Undo, sealed: what a reopen puts back
       val UNDO = "undo"
       val COUNT = "count"
 
-    // The Edit's JSON API: a save's body and the state it answers
     object Edit:
       // The edit version a save was built on
       val BASE = "base"
       val RECIPE = "recipe"
-      // The count of the Edit's saves (not its format's `version`), and the one whose edited images are stored
+      // Counts saves independently of the Edit recipe's format version.
       val EDIT_VERSION = "editVersion"
       val RENDERED_VERSION = "renderedVersion"
       // The revision of the edited images, their URLs' cache key
@@ -182,7 +176,6 @@ object Api:
       val UPRIGHT_HEIGHT = "uprightHeight"
       // A 409's current state, beside its error
       val STATE = "state"
-      // Auto-straighten's answer: the Straighten angle that levels the image's lines
       val ANGLE = "angle"
       // The asset detail's Edit, whether the account may edit the asset, and, for a holder of Edit images, why it cannot
       val EDIT = "edit"
@@ -196,8 +189,7 @@ object Api:
       val ASSET_IDS = "assetIds"
       val PATH = "path"
       val NAME = "name"
-      // The further folders the Add folder form names, beside the first under `NAME`: a form with that alone adds one folder, and
-      // no form adds more than there are fields
+      // Additional folder names on the same form as `NAME`. Keep the names in field order.
       val ADDITIONAL_NAMES: List[String] = List("name2", "name3", "name4", "name5")
       val EXISTING_NAME = "existingName"
       val PARENT_ID = "parentId"
@@ -225,13 +217,11 @@ object Api:
       val MERGE_DEST_ID = "mergeDestId"
       val MERGE_SOURCE_PERSON = "mergeSourcePerson"
       val MERGE_DEST_PERSON = "mergeDestPerson"
-      // The Person a Face's Person is merged into
       val DEST_PERSON_ID = "destPersonId"
 
     object Search:
       val PERSON = "person"
       val QUERY_TEXT = "q"
-      // The words of a Describe search
       val DESCRIBE = "describe"
       val RESULTS_PER_PAGE = "rpp"
       val RESULTS = "results"
@@ -284,7 +274,6 @@ object Api:
     object Import:
       val NAME = "name"
       val DEST_FOLDER_ID = "destFolderId"
-      // How many files an upload is about to send to the Import it opens
       val EXPECTED_FILES = "expectedFiles"
       val REL_PATH = "relPath"
       val SIZE_BYTES = "sizeBytes"
@@ -310,9 +299,7 @@ object Api:
       val ASSETS_LEFT = "assetsLeft"
       // There too: assets have come back to the Library, as a Restore brings them, so the page reads them again as well
       val ASSETS_CAME = "assetsCame"
-      // There too: how many files an Admin's removal left on hold
       val KEPT = "kept"
-      // An entry of its history (`ExternalHistoryEntry`)
       val ENTRY_ID = "entryId"
       // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
       // (`PurgeNowTarget.Deleted`)

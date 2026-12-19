@@ -72,7 +72,6 @@ import altitude.core.util.Util
     count("external_folder", "id") :: List("folder", "asset", "external_file").map(count(_, "external_folder_id"))
   }
 
-  /** Waits until nothing of the External folder is left */
   private def isGone(archive: ExternalFolder): Unit = eventually(rowsLeft(archive) shouldBe List(0, 0, 0, 0))
 
   /** The names of the folders at the top level that the explorer lists */
@@ -399,7 +398,6 @@ import altitude.core.util.Util
       val inside = Files.createDirectory(dir.resolve("inside"))
       val (archive, of) = state match {
         case "of another Library" =>
-          // Which the add makes the context's
           val other = addLibrary()
           switchContextRepo(testContext.repository)
           val theirs = asAdmin(other) {

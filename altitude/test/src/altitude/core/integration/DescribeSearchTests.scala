@@ -216,7 +216,6 @@ object DescribeSearchTests {
     })
   }
 
-  /** A page's groups as its assets' IDs, group by group */
   private def groupIds(result: GroupedSearchResult): List[List[String]] = result.groups.map(_.assets.map(_.persistedId))
 
   /** A page read from the DAO with the cutoff and limit given, in a transaction set up for a vector search of that limit */

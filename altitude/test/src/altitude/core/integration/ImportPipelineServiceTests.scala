@@ -832,7 +832,6 @@ import altitude.core.util.Query
     val file = testApp.service.imports.addFile(anImport.persistedId, dataAsset.asset.fileName, dataAsset.asset.sizeBytes)
     (dataAsset.copy(origin = Some(ImportOrigin(file.persistedId))), file)
 
-  /** The Import file as stored now */
   private def storedFile(file: ImportFile): ImportFile =
     testContext.importFiles(file.importId).find(_.id == file.id).get
 
@@ -980,7 +979,6 @@ import altitude.core.util.Query
     (dataAsset.copy(origin = Some(ImportOrigin(file.persistedId, names.init))), file)
   }
 
-  /** The asset an Import file points at, as stored now */
   private def assetOf(file: ImportFile): Asset = testApp.service.asset.getById(storedFile(file).assetId.get)
 
   /** Where an asset is: the names of its folder's path, the top-level folder first */

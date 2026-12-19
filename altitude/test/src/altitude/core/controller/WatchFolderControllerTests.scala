@@ -77,7 +77,6 @@ import altitude.core.util.Util
 
   private def encoded(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
 
-  /** The body of an action that names a Watch folder */
   private def named(id: String): ujson.Obj = ujson.Obj(F.WATCH_FOLDER_ID -> id)
 
   /** The Watch folder dialog's body, as the form posts it: a switch is the text of its hidden input */
@@ -99,7 +98,6 @@ import altitude.core.util.Util
   private def watch(name: String, destination: Option[Folder] = None, deletesImported: Boolean = false): WatchFolder =
     watchFolders.add(WatchFolderSpec(name, directory().toString, destination.flatMap(_.id), deletesImported))
 
-  /** The card of the Watch folder in a rendering of the cards */
   private def cardOf(html: String, watchFolder: WatchFolder): String =
     html.split(s"""data-watch-folder-id="${watchFolder.persistedId}"""")(1).split("</article>")(0)
 

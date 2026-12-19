@@ -340,17 +340,13 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
   private object Acyclic:
     private val onSqlite = getDataSourceType == C.DbEngineName.SQLITE
 
-    /** Added to the anchor's select list */
     val anchorColumn: String = if onSqlite then ", ',' || id || ',' AS visited" else ""
 
     /** Added to the recursive arm's select list, `prior` naming the recursive table in it */
     def armColumn(prior: String): String = if onSqlite then s", $prior.visited || f.id || ','" else ""
 
-    /** Added to the recursive arm's conditions */
     def armCondition(prior: String): String = if onSqlite then s"AND instr($prior.visited, ',' || f.id || ',') = 0" else ""
 
-    /** Follows the recursive table's definition */
     val clause: String = if onSqlite then "" else "CYCLE id SET is_cycle USING visited"
 
-    /** The outer select's condition */
     val kept: String = if onSqlite then "1 = 1" else "NOT is_cycle"

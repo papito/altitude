@@ -56,7 +56,6 @@ import altitude.core.util.Sha256
   private def clip(comment: Option[String] = None, seconds: Double = 1, image: String = "affleck.jpg"): Array[Byte] =
     Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person(image, seconds)), metadata = comment.map("comment" -> _).toMap))
 
-  /** The External folder as the log names it */
   private def named(archive: ExternalFolder): String = s"External folder [${archive.persistedId}] \"${nameOf(archive)}\""
 
   /** What the log says of an asset that came back with the file at the path, by its content */
@@ -369,7 +368,6 @@ import altitude.core.util.Sha256
       library.addAsset(library.fileToAsset("upload.png", testApp.service.staging.stage(bytes))).persistedId
     }
 
-    // A case by its name, arranged as it is run
     def arranging(name: String)(arrange: => Arranged): (String, () => Arranged) = name -> (() => arrange)
 
     val cases = List(

@@ -12,13 +12,8 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* A page of the files of an entry of the External folder history (htmx/external_history), by their paths, each with what became of
-   it since its entry and why the entry has it. A Recoverable asset's says until when it can come back, or what can still bring it
-   back once its Recovery window has ended, beside its Purge now; the first page of an entry that may keep any recoverable has a
-   Purge now of all it keeps. Each Purge now opens its confirmation (htmx/purge_now_dialog) in the place of the dialog.
-
-   The `externalHistory` component reads it into the entry as it opens, and of a later page adds its files and its "Show more" to
-   those of the first: `isFirst` is whether it is the first. *@
+@* The dialog component loads files when the disclosure opens. Only the first page can show the entry-wide
+   Purge now control. *@
 @(page: ExternalHistoryFiles, isFirst: Boolean)
 
 @F = @{ Api.Field.ExternalFolder }
@@ -32,20 +27,20 @@
 
 @when(by: ExternalHistoryEntry) = @{ by.createdAt.fold(Html(""))(time => Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim)) }
 
-@* Purge now of the entry's every Recoverable asset, or of one file's *@
+@* An absent asset ID applies the operation to every Recoverable asset still held by the entry. *@
 @purgeNow(assetId: Option[String], ofWhat: String) = @{
   val one = assetId.map(id => Api.Field.ASSET_ID -> ujson.Str(id)).toList
   val values = ujson.Obj.from(List(F.EXTERNAL_FOLDER_ID -> ujson.Str(entry.externalFolderId), F.ENTRY_ID -> ujson.Str(entry.persistedId)) ++ one)
   includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, values, "Purge now", ofWhat, "error")
 }
 
-@* Of the kinds whose files may name Recoverable assets that it keeps so, as no later entry brought them back or purged them *@
+@* These entry kinds can hold Recoverable assets on later pages, even when none are shown yet. *@
 @mayKeep = @{
   Set(ExternalHistoryKind.Removed, ExternalHistoryKind.RemovedGone, ExternalHistoryKind.Restored, ExternalHistoryKind.Returned)
     .contains(entry.kind)
 }
 
-@* Whether the entry removed the file's asset itself, which a later removal then removed again: one that it brought back too *@
+@* Use “Removed again” for an asset removed here or brought back by this entry before a later removal. *@
 @removedHere(file: ExternalHistoryFile) = @{
   entry.kind match {
     case ExternalHistoryKind.Removed => true
@@ -55,7 +50,6 @@
   }
 }
 
-@* What became of it since its entry (`ExternalHistoryFate`), and the class its color goes by *@
 @fateOf(shown: ExternalHistoryFileShown) = @{
   shown.fate match {
     case ExternalHistoryFate.NoAsset => html"No asset"
@@ -81,7 +75,7 @@
   }
 }
 
-@* What can still bring back a Recoverable asset whose window has ended by the clock (`WindowOpen`), or that nothing does *@
+@* A purge can still be pending after the Recovery window has ended, even with no hold. *@
 @heldOpen(ended: LocalDateTime, heldBy: Option[WindowOpen]) = @{
   val why = heldBy match {
     case Some(WindowOpen.Paused) => "Scanning is paused. Altitude will check again when scanning resumes."

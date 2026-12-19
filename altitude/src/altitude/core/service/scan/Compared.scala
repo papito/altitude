@@ -4,8 +4,7 @@ import altitude.core.models.ScannedFile
 import altitude.core.service.scan.DirectoryWalk.Found
 
 /**
- * The files that a walk found beside what is remembered of the directory, each in path order: the `fresh` ones, of which nothing
- * is; the `changed` ones, of another size or modified time than is remembered; and those that are the `same`, by both
+ * Classifies files by remembered relative path, then by size and modification time. Each group keeps the walk's input order.
  */
 case class Compared[File <: ScannedFile](fresh: List[Found], changed: List[(Found, File)], same: List[(Found, File)])
 

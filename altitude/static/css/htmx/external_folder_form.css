@@ -1,4 +1,4 @@
-/* Widen the general modal for a path */
+/* Match the Watch folder form width so both path fields have the same room. */
 #modalContent:has(#externalFolderForm) {
   --modal-content-width: var(--watch-folder-form-width);
 }
@@ -15,7 +15,7 @@
   gap: var(--space-2);
 }
 
-/* The gaps space a field's parts, in place of their margins */
+/* Let the field's gap control spacing around labels and validation errors. */
 #externalFolderForm :is(label, div.error) {
   margin: 0;
 }
@@ -25,7 +25,6 @@
   box-sizing: border-box;
 }
 
-/* A path reads as one */
 #externalFolderForm #field-externalFolderPath {
   font-family: var(--font-nav);
 }

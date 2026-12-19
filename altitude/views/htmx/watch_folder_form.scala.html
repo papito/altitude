@@ -4,12 +4,8 @@
 @import altitude.core.routes.web.partial.WatchFolderController.Form
 @import altitude.core.util.Util
 
-@* The Watch folder dialog (an Admin's). With "Keep folder structure" off the files land in Triage; on, the directory's
-   tree is mirrored under the destination folder, whose field sits in an element of the advanced search panel's class
-   because its rules are scoped by it, and asks for a destination's options as the upload sections do. With "Delete
-   imported files" on, the red notice names how many files the path holds now, asked again as the path changes.
-   `scanInterval` is in minutes. A refused field comes back as this form with the values submitted; an edit's title names
-   the Watch folder as stored. *@
+@* The destination host takes the advanced search panel's class to reuse its Folder field rules.
+   `scanInterval` is in minutes. *@
 @(form: Form, fileCount: Option[Int], scanInterval: Int, errors: Map[String, String] = Map.empty)
 
 @editing = @{ form.watchFolderId.isDefined }
@@ -26,7 +22,6 @@
     </div>
 }
 
-@* The field focused as it opens: the name, or where the path alone is refused, the path *@
 @firstField = @{ if (errors.contains(F.PATH) && !errors.contains(F.NAME)) "#field-watchFolderPath" else "#field-watchFolderName" }
 
 @pathAttributes = @{ Html("x-ref=\"path\" x-on:change=\"onPathChange()\"") }

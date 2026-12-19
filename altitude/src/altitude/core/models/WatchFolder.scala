@@ -28,7 +28,6 @@ case class WatchFolder(
 /** What an Admin enters to add or edit a Watch folder */
 case class WatchFolderSpec(name: String, path: String, destFolderId: Option[String] = None, deletesImported: Boolean = false)
 
-/** The status chip on a Watch folder's card */
 enum WatchFolderStatus(val label: String, val cssClass: String):
   case Watching extends WatchFolderStatus("Watching", "watching")
   case Paused extends WatchFolderStatus("Paused", "paused")

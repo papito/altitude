@@ -14,27 +14,21 @@ import altitude.core.service.scan.Listings.Answer
 
 object Listings:
   /**
-   * How long a walk may get no further before nobody waits for it: longer than a sleeping disk or server takes to wake up. How
-   * long it takes in all has no limit, since a large directory on a slow share takes its time.
+   * A stalled walk gets time for a sleeping disk or server to wake. A large walk can take longer while making progress.
    */
   val STALL: FiniteDuration = 1.minute
 
-  /**
-   * What became of the walk of a directory that began no earlier than `began`, by the time of day, and was waited for so long:
-   * its files, or why they cannot be told
-   */
+  /** A listing or failure, with the wall-clock request time and elapsed time. */
   case class Answer(listing: Either[String, Listing], began: Instant, took: FiniteDuration)
 
 /**
- * Lists directories of External folders ([[Listing.of]]). Any may hang, so each is walked as [[DirectoryCalls]] does. `looking`
- * is called by a walk with each entry it comes to.
+ * Each visited entry renews the directory's stall deadline and calls `looking`.
  */
 class Listings(stall: FiniteDuration = Listings.STALL, looking: Path => Unit = _ => ()):
   private val calls = DirectoryCalls[Answer]("listings", stall)
 
   /**
-   * The files that each of the directories has now; `remembered` reads what is remembered of one. All are walked at once, each
-   * from its start: one that an earlier walk still hangs in is said not to answer, and that walk's answer is not taken.
+   * Requests listings concurrently. A walk from an earlier request is too old to answer this one, even if it just finished.
    */
   def of(directories: Set[Path])(remembered: Path => Iterable[ExternalFile]): Map[Path, Answer] =
     val (asked, askedAt) = (Deadline.now, Instant.now())

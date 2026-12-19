@@ -112,7 +112,6 @@ object DirectoryWalk:
     /** Whether the directory walked was itself listed to the end. If not, nothing is known of what it holds beyond [[files]] */
     def isListed: Boolean = !unsure.passedOver.contains(TOP)
 
-    /** The note on what the walk went past, if anything */
     def problem: Option[String] = noteOn(unreadable)
 
     /** [[problem]], with each directory that was listed but whose entries could not all be read among the unreadable ones */

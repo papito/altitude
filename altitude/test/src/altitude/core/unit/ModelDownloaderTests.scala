@@ -56,7 +56,6 @@ import altitude.core.util.Sha256
 
   override def afterAll(): Unit = downloaderLoggers.zip(downloaderLevels).foreach((logger, level) => logger.setLevel(level))
 
-  /** One request the server saw */
   private case class Request(path: String, range: Option[String], userAgent: Option[String], upgrade: Option[String])
 
   /**
@@ -180,7 +179,6 @@ import altitude.core.util.Sha256
     servers = server :: servers
     server
 
-  /** The set's directory as `ModelFiles` lays it out */
   private def directory: Path = ModelFiles(root).directory
 
   private def downloader(

@@ -70,7 +70,6 @@ import altitude.core.util.Util
     (opened, paths.toList.map(path => imports.addFile(opened.persistedId, path, sizeBytes = 10)))
   }
 
-  /** The Import as stored now */
   private def stored(anImport: Import): Import = imports.getById(anImport.persistedId)
 
   /** The Import's counters as stored now: pending, imported, duplicate, unsupported, failed */

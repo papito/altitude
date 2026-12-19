@@ -14,11 +14,11 @@ import altitude.core.DataScrubber
     /**
      * Setup:
      *
-     * A scrubber that trims two fields and lowercases one of them, over a JSON object with padded, mixed-case values.
+     * A JSON object with two padded, mixed-case strings.
      *
      * Assertions:
      *
-     * Each field is scrubbed by exactly the rules listed for it: one is only trimmed, the other trimmed and lowercased.
+     * The trim-only field keeps its case, and the other field is trimmed and lowercased.
      */
     val dataScrubber = DataScrubber(
       trim = List("toTrim", "toTrimAndLower"),

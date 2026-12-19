@@ -10,34 +10,6 @@
 @import altitude.core.service.scan.ExternalReturns
 @import altitude.core.util.Util
 
-@* The History dialog, an Admin's, of the External folder history as `state` shows it. An External folder's ⋯ menu or its dialog
-   opens it (`state.folder`) on that External folder's side, of every kind on any day, at its first page. The root folder's ⋯
-   menu opens it with no External folder, as the Library may have none left, in "All" alone.
-
-   Its top stays in place: where an External folder opened it, the toggle of "All", the whole Library's history, deleted
-   External folders included, and "<name> only", the External folder's by its ID, its entries from before a rename or a path
-   edit included; where none did, no toggle, and "All" as a field of the top that nothing changes; the Changes chips, each a
-   group of kinds (`ExternalHistoryGroup`), on where `state` keeps every kind of its group, the last one on disabled, as a read
-   keeps one kind or more; and the Dates, a range of days, empty for any day. Under it the entries scroll
-   (htmx/external_history), with "Show more" at their end, and with what the dialog opens with over them
-   (`data-app-history-scroller`), a stop of Tab of its own, so the keys scroll a list whose entries take no focus. It confirms
-   nothing, so it has no band. Each control applies on change, the Dates as their calendar closes on a range or the field is
-   cleared (`date-range-set`): the `externalHistory` component, on the root, reads the first page anew by what the top holds,
-   and puts it in the list's place, which takes away what the dialog opened with, or where the read fails puts the top back as the
-   list has it: the toggle (`data-app-history-scope`), the chips and the Dates. The top's named fields are the parameters of that
-   read (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
-   `data-app-history-kinds-param`.
-
-   In "All", a deleted External folder within its Recovery window can be restored or purged now, from the entry of its deletion.
-   Each of those, and each Purge now of an entry's assets, opens its confirmation in the place of this dialog, which carries
-   `state`, and whose answer brings the dialog back as it was, read anew from the newest entry that it keeps down to the one acted
-   on (`opened`), which is open and focused, and which says the `notice` of a refusal over its files. A notice of an entry that the
-   history does not show, as it was pruned meanwhile, is said over the first page. After a Restore it opens with what came of it
-   (`restored`), which has the focus: how many assets came back, and of those that stay Recoverable assets, as other assets have
-   their contents now, where their files are and which asset has each content, as the entry of the Restore lists them.
-
-   Elsewhere the focus opens on the dialog itself. Its × and Escape, and each confirmation's Cancel, give the focus back to the ⋯
-   trigger of the External folder that opened it, or of the root folder (`state.menuFolderId`), which outlives what they do. *@
 @(
   page: ExternalHistoryPage,
   state: HistoryState,
@@ -48,7 +20,7 @@
 
 @F = @{ Api.Field.ExternalFolder }
 
-@* Where the focus goes as it opens: what came of a Restore, or the opened entry's files, or the entry where it lists none *@
+@* Focus the Restore outcome when present. A refusal lives by the affected entry so it can be read in place. *@
 @focus = @{
   val now = Util.utcNow.toLocalDateTime
   def ofEntry(id: String) =
@@ -57,11 +29,9 @@
   restored.map(_ => "externalRestored").orElse(opened.map(ofEntry))
 }
 
-@* Whether the notice is said in the opened entry (htmx/external_history), where the focus comes back to *@
+@* Show the notice above the list if its entry was pruned or is outside the returned page. *@
 @isInEntry = @{ opened.exists(page.shows) }
 
-@* Of a Restore: how many came back, and those that stay Recoverable assets as other assets have their contents, by their paths,
-   each with the asset that has its content, in the words of the entry of the Restore *@
 @outcomeOf(back: Restored) = {
 @defining(back.outcome.contentTaken.toList.sortBy((assetId, _) => back.outcome.relPaths.getOrElse(assetId, ""))) { taken =>
 <div id="externalRestored" class="notice" tabindex="-1">
@@ -84,10 +54,8 @@
 }
 }
 
-@* The Changes chips that are on: those whose groups `state` keeps whole *@
 @groupsOn = @{ ExternalHistoryGroup.values.toList.filter(_.isIn(state.filter.kinds)) }
 
-@* A side of the toggle, pressed where `state` shows it, with the value that it puts in the `all` field (`data-app-history-all`) *@
 @scope(label: String, isAll: Boolean) = {<button type="button" aria-pressed="@{state.isAll == isAll}" data-app-history-all="@if(isAll) {true}">@label</button>}
 
 <div id="externalHistoryDialog"

@@ -53,15 +53,8 @@ import altitude.core.util.SortValue
 import altitude.core.util.TriageSubset
 
 /**
- * A search as typed relations, rendered into hand-written statements.
- *
- * Every shape of search (the flat page, each slice and count of a grouped page, the map's aggregates) starts from the same
- * [[matching]] relation, so a count can never disagree with its rows. Every shell is built through [[statement]], which puts the
- * Search text's CTEs at its head, so a shell cannot leave them out. Joined-in filters are semi-joins on `asset.id`, so a search
- * reads `FROM asset` alone, with no `GROUP BY` on the outer query and no duplicate rows.
- *
- * These are pure functions of their arguments; the one thing read from the JVM is its time zone, in which the days of a Date
- * Imported range begin.
+ * All search shapes share [[matching]] and render through [[statement]] so counts and pages use the same filters and CTEs. Date
+ * Imported ranges use the JVM's time zone.
  */
 object SearchQueries:
 
@@ -293,7 +286,6 @@ object SearchQueries:
         limit
       )
 
-    // The slices read the matches themselves or, under the Relevance sort, the scored matches
     def candidates(extra: Option[Position => Expr[Boolean]], limit: SqlStr): SqlStr =
       if sort.isScored then slice(scored, scoredPosition(WithSqlExpr.get(scored)), extra, limit)
       else
@@ -477,7 +469,6 @@ object SearchQueries:
         if inLocatedPart then guardedLimit("located", query.rpp) else SqlStr.raw(s" LIMIT ${query.rpp + 1}")
       )
 
-    // The slices read the matches themselves or, under the Relevance sort, the scored matches
     val located =
       if sort.isScored then
         val relation = scored
@@ -1587,16 +1578,8 @@ object SearchQueries:
     asset.originalCreatedAt.isEmpty
 
   /**
-   * Assets with a Face of an Unknown person: unnamed, and not hidden, merged away (`is_deleted`) or a bad match. The test is
-   * correlated with the asset: it probes the asset's own Faces in the index that leads with the asset and the Library, and their
-   * people by primary key, so it costs what the assets tested number (a page, the TODO rows' assets, triage for the summary). An
-   * uncorrelated `IN` over the Unknown people's Faces would be read whole, every Library's, wherever no planner turns it into a
-   * join: in a select list, as the mask of Triage to-dos is ([[todoMask]]). The person is a test nested in the Face's, not a
-   * join, so SQLite reads the Face first: joined, it read every live person for each asset. In a WHERE clause both engines run
-   * the test as a semi-join, still by the asset, and over a large triage PostgreSQL may hash the Library's Faces and their people
-   * once instead, its cost-based choice for a correlated test, in a select list too. The person is tested by the Library as the
-   * Face is, so that read takes the Library's Unknown people alone, from the index that leads with the Library (`person_03`),
-   * rather than every Library's.
+   * Correlate with the asset so the SELECT-list test can probe its Faces. Keep the Person test nested so SQLite starts with Faces.
+   * PostgreSQL can instead hash the Library's people once using the repository predicate and `person_03`.
    */
   private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*

@@ -15,7 +15,6 @@ case class Folder(
     name: String,
     children: List[Folder] = List(),
     isRecycled: Boolean = false,
-    // Whether it is a Triaged folder (`CONTEXT.md`)
     isTriaged: Boolean = false,
     // The External folder it is in, as its top folder or a mirrored one (`CONTEXT.md`); none for a folder of the Library's own
     externalFolderId: Option[String] = None,

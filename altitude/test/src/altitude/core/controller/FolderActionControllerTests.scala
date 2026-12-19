@@ -744,7 +744,6 @@ import altitude.core.util.BatchOp
     }
   }
 
-  /** The hidden field an add dialog carries its view in */
   private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
 
   /** The names an add of folders answers as adopted, which is all its success detail says */
@@ -783,7 +782,6 @@ import altitude.core.util.BatchOp
       .map(button => button.group(1) -> plain(button.group(2)))
       .toList
 
-    /** The name of the field the dialog opens on */
     val focused: String = {
       val selector = valuesOf(html, "data-app-dialog-autofocus-selector").head
       val tag = s"""<input type="text"[^>]*\\sid="${selector.stripPrefix("#")}"[^>]*>""".r.findFirstIn(html)

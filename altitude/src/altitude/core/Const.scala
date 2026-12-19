@@ -5,7 +5,6 @@ object Const:
   /** CONFIGURATION */
   object Conf:
     val TEST_DIR = "test.dir"
-    // The address the server binds, and whether the session cookie is `Secure`
     val SERVER_HOST = "server.host"
     val SERVER_PORT = "server.port"
     val SERVER_SECURE_COOKIES = "server.secure_cookies"
@@ -15,7 +14,6 @@ object Const:
     val POSTGRES_USER = "db.postgres.user"
     val POSTGRES_PASSWORD = "db.postgres.password"
     val POSTGRES_URL = "db.postgres.url"
-    // The connection pools and what every connection opens with
     val POSTGRES_POOL_SIZE = "db.postgres.pool_size"
     val POSTGRES_OPTIONS = "db.postgres.options"
     val REL_SQLITE_DB_PATH = "db.sqlite.rel_db_path"
@@ -24,7 +22,6 @@ object Const:
     val SQLITE_WRITE_CONNECTION_TIMEOUT = "db.sqlite.write_connection_timeout"
     val DB_POOL_LEAK_DETECTION_THRESHOLD = "db.pool.leak_detection_threshold"
 
-    // Dumps detection debug images into the project debug/ folder. Tunable values are Settings (`models.Settings`), not config.
     val FACE_DEBUG_ENABLED = "face.debug.enabled"
 
     // Caps the `import.parallelism` Setting, for an operator who ships a config but never logs in (`util.ImportParallelism`)
@@ -45,11 +42,8 @@ object Const:
     val MIN_FACES_THRESHOLD = 3
 
   object Sequence:
-    // The most undated frames an undated import is compared with, newest first. Undated frames have no capture time to window
-    // by, so without a cap one import's cost grows with every undated frame in Triage. A candidate is ~6 KB to read (two Scene
-    // embeddings), ~60 MB per import, and two dot products to compare. Fixed, not per core: an import's completion is one stage,
-    // read on one thread inside its transaction, which holds the Library's Sequence lock on PostgreSQL and the one write
-    // connection on SQLite
+    // Undated frames have no capture time to bound the candidate scan. The cap bounds embedding reads while import completion
+    // holds the Sequence lock or SQLite write connection.
     val UNDATED_CANDIDATES = 10000
 
   object Curation:
@@ -65,24 +59,21 @@ object Const:
     val MAX_SET_FRAMES: Int = Math.max(MAX_SELECTION, MAX_SEQUENCE_FRAMES)
     // How long an outcome's Undo can be taken back: Curation holds it while open, and one held past this is refused
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
-    // The longest a Curation write (resolve, recycle, reopen) takes from its start, its waits for the database and its commit
-    // included, before it gives up, saving nothing (`TransactionManager.withTransactionWithin`): under the modal's request timeout
-    // (`Const.http.requestTimeoutMs` in `static/js/constants.js`, 60 s), so the client hears the refusal and never gives up on a
-    // write that then commits
+    // Keep this below the client's `Const.http.requestTimeoutMs` so Curation receives a timeout before the browser abandons the
+    // request.
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
     val DISPLAY_LONG_EDGE = 3840
-    // The Display image's WebP quality, 0 to 100
+    // WebP quality on the encoder's 0–100 scale.
     val DISPLAY_WEBP_QUALITY = 90
     // An Edit's render is queued this long after its last save; each save restarts the wait
     val RENDER_DEBOUNCE_MS = 1500
 
   object AssetView:
     val PREVIEW_BOX_PIXELS = 200
-    // 0 to 100, for the color planes only: libwebp's alpha quality is separate (100 by default), so transparent padding stays
-    // transparent
+    // The encoder's separate alpha quality defaults to 100, preserving transparent padding.
     val PREVIEW_WEBP_QUALITY = 80
 
   object DbEngineName:
@@ -105,7 +96,6 @@ object Const:
     // A Search text group with at most this many hits is answered from them; one with more is matched over the whole library
     val TEXT_PROBE_LIMIT = 5000
 
-    // The asset columns a request may sort by, besides the non-column sorts below
     val SORT_FIELDS: Set[String] = Set(
       FieldConst.Asset.ORIGINAL_CREATED_AT,
       FieldConst.CREATED_AT,
@@ -166,7 +156,6 @@ object Const:
     def filesId(importId: String): String = s"importFiles-$importId"
     def fileListId(importId: String): String = s"importFileList-$importId"
 
-  // The External folder history as it is read (`ExternalFolderService.history`, `entryFiles`)
   object ExternalHistory:
     // The entries of a page of it. A page is read from the last entry of the one before, however many there are, so each costs
     // the entries it shows: as many as an Admin reads through at a time, and few enough to render
@@ -180,7 +169,6 @@ object Const:
     def filesId(entryId: String): String = s"externalHistoryFiles-$entryId"
     def entryElementId(entryId: String): String = s"externalHistoryEntry-$entryId"
 
-  // A directory on the server that the app scans, whichever feature scans it (`service/scan`)
   object ScannedDirectory:
     // The longest path of such a directory and of a file under it, in UTF-8 bytes, that their indexes take on PostgreSQL. A btree
     // row holds at most 2704 bytes: `watch_folder_file_01` spends 8 on the row's header, 40 on the Watch folder's ID (37 and its
@@ -195,7 +183,6 @@ object Const:
     // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
-    // Why one is unavailable
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
@@ -221,7 +208,6 @@ object Const:
     val REST: java.time.Duration = java.time.Duration.ofSeconds(REST_SECONDS)
     // How many times in all a file whose import fails is read before it is parked
     val MAX_ATTEMPTS = 3
-    // Why a file of one that could not be read failed
     val UNREADABLE_FILE = "Cannot read the file"
 
   object WatchFolder:
@@ -231,8 +217,6 @@ object Const:
     // How long a file has been there before a listing of an External folder's directory says whether that has it, so that it may
     // be deleted (`WatchFolderService`)
     val REST_TO_DELETE_SECONDS = 90
-    // The limits of every scanned directory, and the reasons any is paused for its owner or unavailable, which a Watch folder's
-    // card shows as they are
     export ScannedDirectory.*
     // Why a Watch folder alone is paused, as its card shows it
     val DESTINATION_LOST = "destination folder is in the Trash"
@@ -246,15 +230,12 @@ object Const:
     def menuId(watchFolderId: String): String = s"watchFolderMenu-$watchFolderId"
 
   object ExternalFolder:
-    // The limits of every scanned directory, and the reasons any is paused for its owner or unavailable
     export ScannedDirectory.*
     // Why a Watch folder whose directory overlaps an External folder's is unavailable
     val PATH_OVERLAPS = "the path overlaps an External folder"
     // Why an External folder is unavailable whose directory overlaps a Watch folder's, or another External folder's
     val PATH_OVERLAPS_WATCH_FOLDER = "the path overlaps a Watch folder"
     val PATH_OVERLAPS_ANOTHER = "the path overlaps another External folder"
-    // Why one is unavailable whose directory has nothing in it though it held files that are assets' originals, as the folder a
-    // volume is mounted on is while the volume is away
     val DIRECTORY_EMPTIED = "this directory used to contain files but is now empty. Check that the drive is mounted"
     // A file is taken for gone once two scans at least this many seconds apart, with no gap in the scans between them, have found
     // it so. A program that saves a file may delete it first, and a network mount may list a directory as it was for a while after
@@ -266,7 +247,6 @@ object Const:
     val DOUBT_HOURS = 24
     // For how long what the scans removed unasked counts with what is gone, for an Admin to be asked
     val REMOVALS_COUNT_HOURS = 24
-    // How many of the files that are gone an Admin is shown
     val SHOWN_GONE = 20
     // Why it cannot be told which files are in one's directory: the listing of it failed, gets no further, or finds it changed
     // each time; it has no file; or it, or a directory in it, has none of the files it had, as where a volume is mounted that is
@@ -326,7 +306,6 @@ object Const:
   object DataStore:
     val CONTENT = "content"
     val PREVIEW = "preview"
-    // An edited asset's Display image, beside its Preview: a content type and a file store directory
     val DISPLAY = "display"
     val FILE = "file"
     val FILES = "files"
@@ -373,7 +352,6 @@ object Const:
       val USERNAME_RULE = "Use 3 to 32 letters, digits, dots, underscores or hyphens"
       // More grants than a login token has room for (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`)
       val TOO_MANY_GRANTS = "Each account can access up to %s Libraries"
-      // UserService's account rules
       val LIBRARY_REQUIRED = "Choose at least one Library"
       val ACCOUNT_TYPE_REQUIRED = "Choose an account type"
       val EMAIL_TAKEN = "Another account has this email address"
@@ -387,11 +365,10 @@ object Const:
       // A file whose importing account is gone or deactivated by the time the import inserts it
       val IMPORTER_GONE = "The account that imported this file no longer exists"
       val IMPORTER_DEACTIVATED = "The account that imported this file is deactivated"
-      // An uploaded file's relative path the upload routes refuse (`RelPath.segments`)
       val PATH_EMPTY_NAME = "The path has an empty name"
       val PATH_PARENT = "The path holds \"..\""
       val PATH_IGNORED = "\"%s\" is a name imports ignore"
-      // Why an uploaded file whose path holds a NUL, which PostgreSQL cannot store in text, is failed on arrival
+      // PostgreSQL cannot store a NUL in text.
       val PATH_HOLDS_NUL = "The path holds a NUL character, which cannot be stored"
       val EMPTY_FILE = "Empty files are not imported"
       // A file sent to, or a close of, an upload's Import by an account other than its opener, or of an Import that is no upload
@@ -411,7 +388,6 @@ object Const:
       // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
       val EXTERNAL_FOLDER_PAUSED = "The External folder is paused"
       val EXTERNAL_FOLDER_REMOVED = "The External folder was removed"
-      // Why one fails that was read in the directory an edit has led the External folder away from
       val EXTERNAL_FOLDER_MOVED = "The External folder's path was changed"
       // Why an Admin's decision on a Removal hold does nothing: what they were shown is not what there is now, or it cannot be told
       val EXTERNAL_HOLD_CHANGED =
@@ -431,7 +407,6 @@ object Const:
       // its Recovery window has ended, whether or not the daily job has purged its assets yet
       val EXTERNAL_FOLDER_NOT_DELETED = "This External folder has already been restored."
       val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it can no longer be restored"
-      // Why a file of an External folder fails that is not as it was found, or is gone
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
       val SORT_OUTSIDE_TRIAGE = "To move all matching assets out of Triage, run your search in Triage."
@@ -444,7 +419,6 @@ object Const:
       val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
       // That reason for a folder whose name another folder took by the time it is added
       val FOLDER_NAME_TAKEN = "its name is taken"
-      // Why the path of a directory the app is to scan, a Watch folder's or any other, is refused, shown under its field
       val SERVER_PATH_INVALID = "Enter a valid path"
       val SERVER_PATH_RELATIVE = "Enter an absolute path starting at the root of the file system"
       val SERVER_PATH_TOO_LONG = "This path is longer than %d bytes"
@@ -454,7 +428,6 @@ object Const:
       val SERVER_PATH_OVERLAPS_DATA = "This path overlaps a directory used by Altitude"
       // Follows what such a path overlaps when that is of another Library
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
-      // A Watch folder's alone, when it deletes imported files
       val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
       // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's
       val WATCH_PATH_SAME = "This path is the Watch folder \"%s\"%s"
@@ -525,24 +498,20 @@ object Const:
       val FORBIDDEN_ASSETS = "You do not hold the Permission to %s %d of these assets"
       // A Face correction onto the Face's own Person: a move, or a merge of the Face's Person into themselves
       val FACE_ALREADY_THEIRS = "The face is already this person's"
-      // A Face correction naming neither a person nor a name, or both
       val FACE_TARGET_REQUIRED = "Name one person, by ID or by name"
       // A Face correction on a trashed asset, whose Faces the panel shows read-only
       val FACE_OF_RECYCLED_ASSET = "The faces of an asset in the trash cannot be changed"
       // Naming or merging a Face's Person, offered only for an unnamed Person, who was named since the panel was shown
       val FACE_PERSON_NAMED_SINCE = "This person has a name now"
-      // A merge of a Face's Person into a Person with no name, which the panel never offers
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"
       // A cover that is another Person's Face, or a Face on an asset marked for purging, whose Faces are about to go
       val COVER_FACE_NOT_THEIRS = "The face is not this person's"
       val COVER_FACE_PURGING = "The face is on an asset being purged"
       val EDIT_NOT_STILL = "Only a still image can be edited"
       val EDIT_RECYCLED = "An asset in the trash cannot be edited"
-      // The stored original is gone, so its upright size is unknown
       val ORIGINAL_MISSING = "The original file of this asset is missing"
-      // The same of an External asset, whose directory or file may be back later. Everybody is told it, so neither which nor where
+      // The message is visible to all viewers of the asset, so omit directory and file details.
       val ORIGINAL_UNAVAILABLE = "The original of this asset is unavailable"
-      // A save built on an Edit version that has moved on, answered with the current state
       val EDIT_CONFLICT = "This photo was changed elsewhere"
       // A content URL's `v` (an edited image's revision) that is no whole number, or missing for a Display image
       val REVISION_NOT_A_NUMBER = "The revision must be a whole number"
@@ -550,14 +519,11 @@ object Const:
       // A save whose `base` is not a whole number from 0, or with no Edit
       val EDIT_WHOLE_NUMBER = "%s must be a whole number, 0 or more"
       val EDIT_RECIPE_REQUIRED = "recipe must be the Edit"
-      // Auto-straighten with every slot taken, and of an original no image reader decodes
       val AUTO_STRAIGHTEN_BUSY = "Auto-straighten is busy with other photos; try again in a moment"
       val ORIGINAL_UNREADABLE = "The original file of this photo cannot be read"
-      // A folder added under a parent that is not a folder of the repository
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"
       // A folder added under a parent in the Trash, from a dialog opened before the delete
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
-      // A name refused because another folder beside it holds it
       val FOLDER_NAME_EXISTS = "A folder with this name already exists here"
       // A name refused because a Triaged folder, or a Triaged Location of either kind, holds it: Browse may not list the holder
       val FOLDER_NAME_TRIAGED = "A Triaged folder with this name already exists here"

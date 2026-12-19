@@ -17,7 +17,6 @@ trait ExternalFolderDao extends BaseDao[ExternalFolder] with ScannedDirectoryDao
   /** [[find]], or a `NotFoundException` */
   override def getById(id: String): ExternalFolder
 
-  /** What tells that there is no such External folder */
   def notFound(id: String): NotFoundException
 
   /** None for one that was removed, but to delete it */

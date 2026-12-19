@@ -195,7 +195,6 @@ class TestContext(val testApp: Altitude) {
   var users: List[User] = List()
   var repositories: List[Repository] = List()
   var assets: List[Asset] = List()
-  // to maintain login state for controllers
   var cookies: Map[String, HttpCookie] = Map.empty
 
   // An email address holds an "@", or a login with it is looked up as a username
@@ -369,7 +368,6 @@ class TestContext(val testApp: Altitude) {
     completed
   }
 
-  /** [[insertAsset]] into the folder */
   def insertAssetIn(folder: Folder, isTriaged: Boolean = false, repository: Option[Repository] = None): Asset =
     insertAsset(makeAsset(repository = repository, folder = Some(folder), isTriaged = isTriaged))
 

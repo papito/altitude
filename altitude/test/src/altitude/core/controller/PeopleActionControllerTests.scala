@@ -13,7 +13,6 @@ import altitude.core.models.Person
 
 @DoNotDiscover class PeopleActionControllerTests extends ControllerTestCore {
 
-  /** Renames the person through the name editor's route */
   private def rename(host: String, repoId: String, person: Person, name: String): requests.Response =
     renameInline(host, repoId, person.persistedId, ujson.Obj(Api.Field.Person.NAME -> name))
 
@@ -27,7 +26,6 @@ import altitude.core.models.Person
       check = false
     )
 
-  /** The People tab's list for the buckets */
   private def listPeople(
       host: String,
       repoId: String,

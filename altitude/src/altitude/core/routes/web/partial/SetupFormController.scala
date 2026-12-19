@@ -149,7 +149,6 @@ class SetupFormController(using logger: Logger) extends BaseController:
               App.altitude.isInitialized = true
               return alreadyInitialized
 
-        // Log the new Admin in
         val claims = App.altitude.service.user.claimsOf(RequestContext.getAccount.persistedId).get
         val token = App.altitude.service.paseto.createToken(claims)
 
