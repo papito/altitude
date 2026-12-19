@@ -5,6 +5,7 @@ import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.FileSystemException
 import java.nio.file.FileVisitResult
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
@@ -56,6 +57,8 @@ object Listing:
 
   // How many times in a row a directory is listed that changes meanwhile
   private val TRIES = 2
+
+  private val isWindows = System.getProperty("os.name", "").startsWith("Windows")
 
   private def keyOf(file: Found): String = NameKey.of(file.path.getFileName.toString)
 
@@ -188,8 +191,23 @@ object Listing:
       looking(directory)
       FileVisitResult.CONTINUE
 
-    override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult =
+    override def visitFile(file: Path, listed: BasicFileAttributes): FileVisitResult =
       looking(file)
+      // Windows hands the walk what it read along with the names, which a file that went since still has
+      val attributes =
+        if !isWindows then Right(listed)
+        else
+          try Right(Files.readAttributes(file, classOf[BasicFileAttributes], LinkOption.NOFOLLOW_LINKS))
+          catch case failure: IOException => Left(failure)
+      attributes.fold(failed(file, _), found(file, _))
+      FileVisitResult.CONTINUE
+
+    override def visitFileFailed(entry: Path, failure: IOException): FileVisitResult =
+      looking(entry)
+      failed(entry, failure)
+      FileVisitResult.CONTINUE
+
+    private def found(file: Path, attributes: BasicFileAttributes): Unit =
       val relPath = DirectoryWalk.relPathOf(root, file)
       // An empty file may be one that is being written, which another mount shows whole already
       if attributes.isRegularFile && attributes.size > 0 then
@@ -206,14 +224,11 @@ object Listing:
       else
         closed += NameKey.of(nameOf(relPath))
         noFiles += relPath
-      FileVisitResult.CONTINUE
 
-    override def visitFileFailed(entry: Path, failure: IOException): FileVisitResult =
-      looking(entry)
+    private def failed(entry: Path, failure: IOException): Unit =
       if isDenied(failure) then closed += NameKey.of(entry.getFileName.toString)
       else if entry != root && failure.isInstanceOf[NoSuchFileException] then hasMissed = true
       else throw failure
-      FileVisitResult.CONTINUE
 
     override def postVisitDirectory(directory: Path, failure: IOException): FileVisitResult =
       if failure != null then throw failure
