@@ -6,7 +6,7 @@ what happens after either. JS and CSS paths are under `altitude/static/`, templa
 
 The server's half (the routes, the counts, what a submit may hold) is **An operation on a whole search**
 (`docs/library-operations.md`). What every dialog shares is **Modals** (`docs/ui/dialogs.md`), the two forms of the
-Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [DIALOGS.md](../../DIALOGS.md).
+Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [dialog-text.md](dialog-text.md).
 
 ## Do
 

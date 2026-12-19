@@ -150,7 +150,7 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
   no asset's, and many at once go on hold.
 - A confirmation that removes assets says until when they can come back, if anything can bring them back. Delete
   External folder also says what people made of them, or that there is nothing of the kind (`includes/asset_work`). One
-  that keeps the assets says what of that stays and what is lost. The words are in `DIALOGS.md` too, and change there
+  that keeps the assets says what of that stays and what is lost. The words are in `docs/ui/dialog-text.md` too, and change there
   with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
