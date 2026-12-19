@@ -9,6 +9,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+import java.util.concurrent.TimeUnit
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -189,11 +190,14 @@ object DirectoryWalk:
 
   /**
    * What tells that something came into a directory that cannot be listed: when it was last modified, or where the system says so
-   * when its entry last changed, which a rename and other permissions do too; and nothing where neither can be read
+   * when its entry last changed, which a rename and other permissions do too; and nothing where neither can be read. In
+   * nanoseconds, as a file can come in within the millisecond of a scan. Where the file system stamps times by a clock that moves
+   * once every few milliseconds, as older Linux kernels do, one that comes in within that tick is not told.
    */
   private def lookOf(directory: Path): Long =
     def at(attribute: String): Option[Long] =
-      Try(Files.getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS).asInstanceOf[FileTime].toMillis).toOption
+      Try(Files.getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS).asInstanceOf[FileTime].to(TimeUnit.NANOSECONDS))
+        .toOption
     (at("lastModifiedTime").toList ::: at("unix:ctime").toList).maxOption.getOrElse(0L)
 
   // What the JVM reads in the place of bytes of a name that are no text in its encoding

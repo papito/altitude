@@ -2,8 +2,11 @@ package altitude.core.unit
 
 import java.nio.file.Files
 import java.nio.file.FileSystems
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.TimeUnit.NANOSECONDS
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
@@ -217,12 +220,23 @@ import altitude.core.service.scan.OwnDirectories
           Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString(permissions)): Unit
         def close(): Unit = { set(locked, "---------"); set(named, "r--r--r--") }
         def open(): Unit = List(locked, named).foreach(set(_, "rwxr-xr-x"))
+        // A file system stamps times by a clock that may move once every few milliseconds: a change within the same tick as the
+        // directory's last one would leave its look as it was
+        def waitPastTimesOf(directory: Path): Unit = {
+          def nanos(attribute: String) =
+            Files.getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS).asInstanceOf[FileTime].to(NANOSECONDS)
+          val last = nanos("lastModifiedTime").max(nanos("unix:ctime"))
+          val probe = dir.resolve("probe")
+          while ({ Files.write(probe, Array[Byte](1)); Files.getLastModifiedTime(probe).to(NANOSECONDS) <= last }) ()
+          Files.delete(probe)
+        }
         try {
           close()
           assume(!Files.isReadable(locked))
           val closed = walk(dir).closed
           closed.keySet shouldBe Set("locked", "named")
           walk(dir).closed shouldBe closed
+          waitPastTimesOf(locked)
 
           set(locked, "-wx------")
           Files.move(dir.resolve("open/1.png"), locked.resolve("1.png"))
