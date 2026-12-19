@@ -149,8 +149,8 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
   off a hold it says only that the next scans decide, and for how long an asset they remove can come back: some may be
   no asset's, and many at once go on hold.
 - A confirmation that removes assets says until when they can come back, if anything can bring them back. One that
-  keeps the assets says what people made of them that stays and what is lost. The words are in `docs/ui/dialog-text.md` too, and change there
-  with them.
+  keeps the assets says what people made of them that stays and what is lost. The words are in
+  `docs/ui/user-facing-messages.md` too, and change there with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
 **The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's, read in one

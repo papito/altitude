@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop hook: when the words the app shows changed since the last check and docs/ui/dialog-text.md did not, block the
+# Stop hook: when the words the app shows changed since the last check and docs/ui/user-facing-messages.md did not, block the
 # stop once.
 # A fingerprint of each is kept in the git dir, so edits made between turns, by hand or by any agent, count too.
 set -euo pipefail
@@ -36,7 +36,7 @@ text=$(
   } | words
 )
 text_fp=$(printf '%s' "$text" | shasum | cut -c1-40)
-dialogs_fp=$(git diff HEAD -- docs/ui/dialog-text.md | shasum | cut -c1-40)
+dialogs_fp=$(git diff HEAD -- docs/ui/user-facing-messages.md | shasum | cut -c1-40)
 
 prev_text="" prev_dialogs=""
 [ -f "$state" ] && read -r prev_text prev_dialogs <"$state" || true
@@ -49,5 +49,5 @@ printf '%s %s\n' "$text_fp" "$dialogs_fp" >"$state"
 files=$(printf '%s\n' "$text" | cut -d: -f1 | sed 's#^b/##' | sort -u | head -20 | sed 's/^/- /')
 jq -n --arg files "$files" '{
   decision: "block",
-  reason: ("Words the app shows may have changed since the last check, and docs/ui/dialog-text.md did not change with them. Files:\n" + $files + "\n\nRead `git diff HEAD` of these files, edits you did not make included. Where the words of a dialog, its errors or its snackbar changed, bring docs/ui/dialog-text.md in step, following the conventions at its top. Where none did, say so in one line and stop.")
+  reason: ("Words the app shows may have changed since the last check, and docs/ui/user-facing-messages.md did not change with them. Files:\n" + $files + "\n\nRead `git diff HEAD` of these files, edits you did not make included. Where the words of a dialog, its errors or its snackbar changed, bring docs/ui/user-facing-messages.md in step, following the conventions at its top. Where none did, say so in one line and stop.")
 }'

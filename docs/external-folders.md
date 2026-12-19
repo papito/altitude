@@ -125,7 +125,8 @@ metadata values, the Edit. What its file says is not: where it is, whether it is
 - The confirmation of an op over a whole search counts both kinds from one snapshot (`LibraryService.countManaged`), for
   the ops that `BatchOp.leavesExternal` names.
 - The asset API answers the IDs of those it left, since a picked asset need not have a cell in the grid. A Batch op's
-  submit answers their number alone: its header cannot hold thousands of IDs. The dialogs' words are in `docs/ui/dialog-text.md`.
+  submit answers their number alone: its header cannot hold thousands of IDs. The dialogs' words are in
+  `docs/ui/user-facing-messages.md`.
 
 ## The original of an asset
 

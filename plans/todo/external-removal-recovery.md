@@ -364,7 +364,7 @@ file there ──two scans miss it──▶ gone ──rules of Losses──▶ 
 22. **"History"** beside "Add External folder", for an Admin: every External folder's entries, deleted ones included,
     in a dialog of its own. A deleted External folder within its window offers **Restore** and **Purge now**, each
     confirmed, with its refusals at the button.
-23. **Words.** New and changed texts go in `docs/ui/dialog-text.md`.
+23. **Words.** New and changed texts go in `docs/ui/user-facing-messages.md`.
     - The Delete dialog: the assets leave the Library now and are purged after the window unless the folder is
       restored, and while its drive is away it holds up the Watch folders' deletions.
     - The Remove and the hold dialogs: removed assets can come back until a date. "If its file comes back later, it is

@@ -160,7 +160,7 @@ The page learns which they are in two ways:
 
 The dialogs, and the snackbar of a move or a recycle of External assets alone, tell of them in the same words, which differ
 by op: a move's cannot be moved, a recycle's cannot be moved to Trash. They are written twice, in `BatchOp.externalStay` and in `asset-actions.js`, and listed in
-[dialog-text.md](dialog-text.md): change all three.
+[user-facing-messages.md](user-facing-messages.md): change all three.
 
 ## Login page
 

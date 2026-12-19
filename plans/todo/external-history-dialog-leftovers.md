@@ -19,7 +19,7 @@ its own or a check:
     History is now instead (its "which you can add at any path" was not right either: a path that is, holds or is inside
     the deleted External folder's is refused while it can be restored), or says nothing more. `docs/external-recovery.md`
     (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, `docs/guide.draft.md`, the
-    **Delete External folder** section of `docs/ui/dialog-text.md`, and the glossary's **External folder history**
+    **Delete External folder** section of `docs/ui/user-facing-messages.md`, and the glossary's **External folder history**
     (`CONTEXT.md`), which says it is opened from an External folder, follow.
   - Tests: the History dialog opened from the root lists every External folder's entries with no toggle, a test of
     `ExternalFolderControllerTests`; the root's ⋯ lists the item for an Admin and not for anyone else, in
@@ -51,7 +51,7 @@ folder history** in `docs/ui/explorer.md`.
 
 ## What to deliver
 
-Each item fixed in its own change with its words in `docs/ui/dialog-text.md` where it has any, or a line saying why it stays; the
+Each item fixed in its own change with its words in `docs/ui/user-facing-messages.md` where it has any, or a line saying why it stays; the
 browser checks run on an isolated server beside the dev server (the memory notes of this repository say how), in both
 themes, with screenshots in the scratchpad.
 
