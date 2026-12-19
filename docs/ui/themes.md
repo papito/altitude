@@ -96,7 +96,8 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
 `--view-stripe`, `--account-type-color`, `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the
-two dialog hosts, from their main action), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
+two dialog hosts, from their main action), `--notice-color` (a notice's glyph and edge, by its kind), `--button-fill`,
+`--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 

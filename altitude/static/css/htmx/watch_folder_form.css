@@ -90,12 +90,6 @@
   margin-top: 0;
 }
 
-/* What would be deleted, warned before anything is saved */
-#watchFolderForm .notice.deletion {
-  border-left: var(--border-heavy) var(--error-color);
-  background-color: var(--error-background-color);
-}
-
 /* The Remove confirmation's sentence, as wide as a popover form */
 #removeWatchFolder p {
   margin: 0;

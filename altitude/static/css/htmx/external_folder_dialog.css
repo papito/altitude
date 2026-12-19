@@ -52,7 +52,8 @@
 }
 
 .external-folder .notice {
-  padding: var(--space-5) var(--space-6);
+  --notice-padding-block: var(--space-5);
+  --notice-padding-inline: var(--space-6);
 }
 
 .external-folder .hold, .external-folder div.notice {

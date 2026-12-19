@@ -6,7 +6,7 @@
    stands, whose error the save gives under the path. *@
 @count(n: Int) = @{ Util.count(n) }
 
-<p class="notice deletion" role="alert">
+<p class="notice error" role="alert">
     @fileCount match {
     case Some(0) => {<strong>No files are in this folder now.</strong> Once a file arrives and is imported, it will be deleted.}
     case Some(1) => {<strong>1 file is in this folder now.</strong> Once the file is imported, it will be deleted.}

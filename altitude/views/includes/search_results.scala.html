@@ -258,10 +258,7 @@
           @@click="request($event)"></button>
   }
   @if(isNarrowed) {
-  <p id="triageOnlyNotice" class="notice warning triage-only-notice">
-    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-    <span>Only showing Triage results. @showAllResultsLink</span>
-  </p>
+  <p id="triageOnlyNotice" class="notice warning triage-only-notice">Only showing Triage results. @showAllResultsLink</p>
   } else {
   <div id="triageSummary"
        hx-preserve

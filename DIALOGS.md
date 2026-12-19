@@ -1118,21 +1118,25 @@ Source: `altitude/views/htmx/external_folder_form.scala.html`; titles in `altitu
 
 #### Add External folder
 
-**Fields:**
-- **Path on the server**. Under it: "The directory and its subfolders will be mirrored in read-only mode."
-- **Name**. Until something is typed in it, it is filled in from the last part of the path.
+An info notice opens the form:
 
-> It will be scanned every {interval}, and at startup.
+> The directory and its subfolders will be mirrored in read-only mode. It will be scanned every {interval}, and at startup.
+
+**Fields:**
+- **Path on the server**
+- **Name**. Until something is typed in it, it is filled in from the last part of the path.
 
 **Buttons:** Cancel · Save
 
 #### Edit External folder
 
-**Fields:**
-- **Path on the server**. Under it: "If the directory was moved, enter where it is now. The asset metadata will stay."
-- **Name**. It is not filled in from the path.
+An info notice opens the form:
 
-> It will be scanned every {interval}, and at startup.
+> If the directory was moved, enter where it is now. The asset metadata will stay. It will be scanned every {interval}, and at startup.
+
+**Fields:**
+- **Path on the server**
+- **Name**. It is not filled in from the path.
 
 **Buttons:** Cancel · Save
 

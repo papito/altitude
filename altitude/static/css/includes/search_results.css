@@ -94,17 +94,6 @@
   max-width: max-content;
 }
 
-/* The Triage-only notice, laid out as the Triage summary is: its icon in the warning color, its text wrapping beside it */
-.triage-only-notice {
-  display: flex;
-  align-items: baseline;
-  column-gap: var(--space-4);
-}
-
-.triage-only-notice .fa-exclamation-triangle {
-  color: var(--warning-color);
-}
-
 /* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
    and Triage's empty state, "Show triaged items" in Browse's */
 .triage-only-notice a,

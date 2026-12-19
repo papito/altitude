@@ -1639,17 +1639,53 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     }
 }
 
-/* A notice: what a view holds rather than the outcome of an action */
+/* A notice: what a view holds rather than the outcome of an action. Its kind's glyph hangs in the left padding, on the
+   first line, so wrapped lines keep in line with the text: a notice padded otherwise sets the --notice-padding-* that
+   place it */
 .notice {
+    --notice-color: var(--info-color);
+    --notice-padding-block: var(--space-3);
+    --notice-padding-inline: var(--space-5);
+    /* The widest glyph's, the triangle's */
+    --notice-glyph-width: 1.125em;
+    position: relative;
     margin: 0;
-    padding: var(--space-3) var(--space-5);
+    padding: var(--notice-padding-block) var(--notice-padding-inline);
+    padding-left: calc(var(--notice-padding-inline) + var(--notice-glyph-width) + var(--space-4));
     line-height: var(--line-height-text);
     background-color: var(--info-background-color);
+    border: var(--border-hairline) hsl(from var(--notice-color) h s l / 0.6);
     border-radius: var(--radius);
 }
 
+.notice::before {
+    content: "\f05a" / "";
+    position: absolute;
+    top: var(--notice-padding-block);
+    left: var(--notice-padding-inline);
+    width: var(--notice-glyph-width);
+    text-align: center;
+    color: var(--notice-color);
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+}
+
 .notice.warning {
+    --notice-color: var(--warning-color);
     background-color: var(--warning-background-color);
+}
+
+.notice.warning::before {
+    content: "\f071" / "";
+}
+
+.notice.error {
+    --notice-color: var(--error-color);
+    background-color: var(--error-background-color);
+}
+
+.notice.error::before {
+    content: "\f057" / "";
 }
 
 /*             */

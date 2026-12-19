@@ -13,14 +13,13 @@
 @F = @{ Api.Field.ExternalFolder }
 @firstField = @{ if (errors.contains(F.NAME) && !errors.contains(F.PATH)) "#field-externalFolderName" else "#field-externalFolderPath" }
 
-@field(id: String, name: String, label: String, value: String, attributes: Html)(help: Html) = {
+@field(id: String, name: String, label: String, value: String, attributes: Html) = {
     <div class="field">
         <label for="@id">@label</label>
         <input type="text" id="@id" name="@name" value="@value" autocomplete="off" spellcheck="false"@if(errors.contains(name)){ class="error"} @attributes>
         @for(message <- errors.get(name)) {
         <div class="error" role="alert">@message</div>
         }
-        @help
     </div>
 }
 
@@ -47,21 +46,18 @@
         <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@externalFolderId">
         }
 
-        @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes) {
-            <div class="help">
-                @if(editing) {
-                If the directory was moved, enter where it is now. The asset metadata will stay.
-                } else {
-                The directory and its subfolders will be mirrored in read-only mode.
-                }
-            </div>
-        }
-
-        @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)(Html(""))
-
-        <div class="help">
+        <p class="notice">
+            @if(editing) {
+            If the directory was moved, enter where it is now. The asset metadata will stay.
+            } else {
+            The directory and its subfolders will be mirrored in read-only mode.
+            }
             It will be scanned every @Util.minutesText(scanInterval), and at startup.
-        </div>
+        </p>
+
+        @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes)
+
+        @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)
     </div>
 
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Save</button>}

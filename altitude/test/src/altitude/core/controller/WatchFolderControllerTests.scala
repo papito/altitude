@@ -450,7 +450,7 @@ import altitude.core.util.Util
         get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 1 h 30 min, and at startup")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
         get(at("dialogs/add")).text() should include("It will be scanned with its subfolders every 2 h, and at startup")
-        (dialog should not).include("notice deletion")
+        (dialog should not).include("notice error")
 
         val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
         dialog should include(s"""data-options-url="$optionsUrl"""")

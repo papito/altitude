@@ -1,13 +1,3 @@
-.triage-summary {
-  display: flex;
-  align-items: baseline;
-  column-gap: var(--space-4);
-}
-
-.triage-summary .fa-info-circle {
-  color: var(--info-color);
-}
-
 .triage-summary a {
   color: inherit;
   font-weight: var(--font-weight-semibold);

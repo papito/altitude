@@ -266,18 +266,7 @@
 /* The notice of held changes. It and the status swap by `hidden` rather than `x-show`, whose hide waits for a frame that
    the redraw after Cancel holds up */
 #editPanel .edit-held {
-    display: flex;
-    align-items: baseline;
-    column-gap: var(--space-3);
     font-size: var(--font-size-small);
-
-    &[hidden] {
-        display: none;
-    }
-
-    .fa-info-circle {
-        color: var(--info-color);
-    }
 }
 
 #editPanel .panel-keys {
