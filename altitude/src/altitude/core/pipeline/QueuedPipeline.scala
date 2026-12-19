@@ -64,7 +64,7 @@ class QueuedPipeline[In](
   // Set by shutdown, after which a restart ends the stream instead of starting it again
   private val stopping = AtomicBoolean(false)
 
-  // Completes when the last offer has its answer, which starts the next one's turn. A `Source.queue` fails an offer beyond
+  // Completes when the last turn's offers have their answers, which starts the next turn. A `Source.queue` fails an offer beyond
   // `maxConcurrentOffers` instead of making it wait, so the queue is handed one offer at a time.
   private val lastOffer = AtomicReference[Future[Unit]](Future.unit)
 
@@ -101,43 +101,49 @@ class QueuedPipeline[In](
    * Waits, without holding a thread, for its turn behind earlier offers and then for room in the queue. Fails with
    * [[QueueRefusedException]] when the queue drops the element, is closed, or its stream has stopped.
    */
-  def offer(element: In): Future[Unit] =
-    val turnOver = Promise[Unit]()
-    val offered = lastOffer.getAndSet(turnOver.future).flatMap {
-      _ =>
-        try currentQueue.get.offer(element)
-        catch case NonFatal(e) => Future.failed(e)
-    }
-
-    offered.transform {
-      answer =>
-        // Whatever the answer, the next offer's turn has come
-        turnOver.success(())
-        answer match
-          case Success(QueueOfferResult.Enqueued) => Success(())
-          case Success(QueueOfferResult.Failure(cause)) => Failure(refused(element, cause.toString, cause))
-          case Success(result) => Failure(refused(element, result.toString, null))
-          case Failure(cause) => Failure(refused(element, cause.toString, cause))
-    }
+  def offer(element: In): Future[Unit] = inTurn(offerNow(element))
 
   /**
-   * Offers the elements one after another, each once the queue took the one before ([[offer]]), so any number of them queue under
-   * backpressure while the caller goes on. It ends at the first that the queue refuses, as it is closed or down then (the server
-   * stopping): the refusal is logged once, with how many were left unqueued and what becomes of them (`left`), not once for each.
+   * Offers the elements one after another, each once the queue took the one before, so any number of them queue under
+   * backpressure while the caller goes on. They keep one turn, so no offer made after the call comes between them. It ends at the
+   * first that the queue refuses, as it is closed or down then (the server stopping): the refusal is logged once, with how many
+   * were left unqueued and what becomes of them (`left`), not once for each.
    */
   def offerAll(elements: Seq[In], left: String): Unit =
     def next(rest: List[In]): Future[Unit] =
       rest match
         case Nil => Future.unit
         case element :: others =>
-          offer(element).transformWith {
+          offerNow(element).transformWith {
             case Success(_) => next(others)
             case Failure(_) =>
-              // The refusal itself is logged by `offer`
+              // The refusal itself is logged by `offerNow`
               logger.warn(s"${rest.size} of ${elements.size} offered to the $name queue are not queued: $left")
               Future.unit
           }
-    next(elements.toList): Unit
+    inTurn(next(elements.toList)): Unit
+
+  // Makes the offers once those before have their answers, and gives the turn on once its own have theirs, whatever they are
+  private def inTurn[T](offers: => Future[T]): Future[T] =
+    val turnOver = Promise[Unit]()
+    val answered = lastOffer.getAndSet(turnOver.future).flatMap {
+      _ =>
+        try offers
+        catch case NonFatal(e) => Future.failed(e)
+    }
+    answered.onComplete(_ => turnOver.success(()))
+    answered
+
+  private def offerNow(element: In): Future[Unit] =
+    val offered =
+      try currentQueue.get.offer(element)
+      catch case NonFatal(e) => Future.failed(e)
+    offered.transform {
+      case Success(QueueOfferResult.Enqueued) => Success(())
+      case Success(QueueOfferResult.Failure(cause)) => Failure(refused(element, cause.toString, cause))
+      case Success(result) => Failure(refused(element, result.toString, null))
+      case Failure(cause) => Failure(refused(element, cause.toString, cause))
+    }
 
   private def refused(element: In, reason: String, cause: Throwable | Null): QueueRefusedException =
     val refusal = QueueRefusedException(s"The $name queue refused ${describe(element)}: $reason")

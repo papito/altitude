@@ -124,6 +124,24 @@ import altitude.core.util.Query
       shutdownTimeout = () => 30.seconds,
       restartOnFailure = restartOnFailure)(using testApp.actorSystem)
 
+  /** A queue with a buffer of two over a flow that holds every element until the gate opens, and then records it */
+  private def gatedQueue(gate: Promise[Unit], passed: ConcurrentLinkedQueue[String]): QueuedPipeline[String] =
+    val flow = Flow[String].mapAsync(1) {
+      element =>
+        gate.future.map {
+          _ =>
+            passed.add(element)
+            element
+        }(scala.concurrent.ExecutionContext.global)
+    }
+    QueuedPipeline[String](
+      "test",
+      flow,
+      describe = identity,
+      bufferSize = 2,
+      shutdownTimeout = () => 30.seconds,
+      restartOnFailure = false)(using testApp.actorSystem)
+
   /** The pipeline's result for the asset of a file name, imported or dropped */
   private def resultFor(results: Seq[TAssetOrInvalidWithContext], fileName: String): TAssetOrInvalidWithContext =
     results.find(_._1.fold(_.fileName, _.payload.fileName) == fileName).get
@@ -285,21 +303,7 @@ import altitude.core.util.Query
      */
     val gate = Promise[Unit]()
     val passed = ConcurrentLinkedQueue[String]()
-    val flow = Flow[String].mapAsync(1) {
-      element =>
-        gate.future.map {
-          _ =>
-            passed.add(element)
-            element
-        }(scala.concurrent.ExecutionContext.global)
-    }
-    val pipeline = QueuedPipeline[String](
-      "test",
-      flow,
-      describe = identity,
-      bufferSize = 2,
-      shutdownTimeout = () => 30.seconds,
-      restartOnFailure = false)(using testApp.actorSystem)
+    val pipeline = gatedQueue(gate, passed)
 
     val elements = (1 to 100).map(n => s"element $n")
     val offers = elements.map(pipeline.offer)
@@ -317,6 +321,35 @@ import altitude.core.util.Query
 
     pipeline.shutdown()
     intercept[QueueRefusedException](Await.result(pipeline.offer("late"), 10.seconds))
+  }
+
+  test("Elements offered together come out before one offered after them, while the first of them waits for room") {
+
+    /**
+     * Setup:
+     *
+     * A queue with a buffer of two over a flow that holds every element until a gate opens, given more elements than it holds
+     * while the gate is shut. Then three elements offered together, the first of which waits for room, and one offered alone after
+     * that call.
+     *
+     * Assertions:
+     *
+     * Once the gate opens, every element comes out in the order of the calls: the three together before the one after them.
+     */
+    val gate = Promise[Unit]()
+    val passed = ConcurrentLinkedQueue[String]()
+    val pipeline = gatedQueue(gate, passed)
+    val filling = (1 to 10).map(n => s"filling $n")
+    filling.foreach(pipeline.offer)
+
+    val together = List("together 1", "together 2", "together 3")
+    pipeline.offerAll(together, left = "the test fails")
+    val after = pipeline.offer("after")
+
+    gate.success(())
+    Await.result(after, 30.seconds)
+    eventually(passed.asScala.toList shouldBe filling ++ together :+ "after")
+    pipeline.shutdown()
   }
 
   test("A stage does its work on the import dispatcher, in the context of the asset's repository") {
