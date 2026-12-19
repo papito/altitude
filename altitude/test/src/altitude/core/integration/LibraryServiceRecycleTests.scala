@@ -189,6 +189,37 @@ import altitude.core.util.Util
     inTheTrash(all) shouldBe all
   }
 
+  test("A recycle waits for the delete of an album or a Location of its asset, and then keeps the memberships left") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an asset in two albums and at two Locations. One of the albums, or of the Locations, is deleted, and the
+     * recycle of the asset waits for the delete to commit. Then the asset is restored.
+     *
+     * Assertions:
+     *
+     * The recycle goes through, and the restore puts the asset back in the albums and the Locations that are left.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val (albums, locations) = (testApp.service.album, testApp.service.location)
+    for (kind <- List("album", "Location")) withClue(s"$kind: ") {
+      val id = testContext.insertAsset().persistedId
+      val inAlbums = List(1, 2).map(n => albums.addAssetsToNewAlbum(s"$kind album $n", Set(id))._1.persistedId)
+      val atLocations = List(1, 2).map(n => locations.addLocation(s"$kind Location $n", 1, 2).persistedId)
+      atLocations.foreach(locations.addAssets(_, Set(id)))
+      val gone = if (kind == "album") inAlbums.head else atLocations.head
+
+      def delete(): Unit = if (kind == "album") albums.deleteById(gone): Unit else locations.deleteById(gone): Unit
+      contend(delete(), library.recycleAssets(Set(id)).recycled shouldBe Set(id))
+
+      library.restoreRecycledAssets(Set(id)).restored shouldBe Set(id)
+      (albums.getMemberships(Set(id)).keySet ++ locations.getMemberships(Set(id)).keySet) shouldBe
+        (inAlbums ++ atLocations).toSet - gone
+    }
+  }
+
   test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {
 
     /**
