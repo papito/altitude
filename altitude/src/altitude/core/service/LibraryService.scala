@@ -400,10 +400,11 @@ class LibraryService(val app: Altitude):
     }
 
   /**
-   * Restores recycled assets in one transaction. An asset whose content is live again (imported anew since) stays in the Trash
-   * and is reported ([[leavingTheTrash]]); any other failure restores nothing. A live or purge-marked asset is ignored, but a
-   * Recoverable asset is not found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so
-   * another repository's asset is not found rather than refused.
+   * Restores recycled assets in one transaction, back into the albums and Locations they left that are still there
+   * ([[rejoinEverything]]). An asset whose content is live again (imported anew since) stays in the Trash, its memberships still
+   * kept aside, and is reported ([[leavingTheTrash]]); any other failure restores nothing. A live or purge-marked asset is
+   * ignored, but a Recoverable asset is not found, as no read by ID finds one. Restoring takes what recycling would, checked
+   * after the read, so another repository's asset is not found rather than refused.
    */
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
@@ -423,7 +424,7 @@ class LibraryService(val app: Altitude):
         refusingAContentImportedMeanwhile(app.service.asset.setRecycled(restoredIds, None))
         restoreFoldersOf(restored)
         app.service.stats.transition(before = restored, after = restored.map(_.copy(isRecycled = false)))
-        app.service.person.restoreFacesForAssets(restoredIds)
+        rejoinEverything(restoredIds)
 
       RestoreResult(restored = restoredIds, duplicates = duplicates.map(_.persistedId).toSet)
     }
@@ -499,14 +500,15 @@ class LibraryService(val app: Altitude):
    * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only
    * [[sortAssets]] takes an asset out of Triage. A Triaged folder that is given a sorted asset, one out of the Trash included,
    * enters Browse with every folder above it (`FolderService.enterBrowse`); triaged assets alone leave it triaged. An asset moved
-   * out of the Trash is restored, taking what recycling it would; as in [[restoreRecycledAssets]], one whose content is live
-   * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). An External asset
-   * stays in its folder, which mirrors the directory its file is in, and is named as left; only [[placeExternalAssets]] puts one
-   * elsewhere. A destination in the Trash, as a stale folder picker may still offer one, or of an External folder is refused
-   * (`IllegalOperationException`, `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder
-   * delete do, so of two restores or moves of copies of one content the second sees the first's, and a delete of the destination
-   * at the same time is seen done. Answers the destination, read whether or not there is anything to move, the assets it moved,
-   * of the recycled ones which it restored and which stayed, and the External ones it left.
+   * out of the Trash is restored, taking what recycling it would and going back in its albums and Locations still there; as in
+   * [[restoreRecycledAssets]], one whose content is live again stays in the Trash and is reported among the `duplicates`, and the
+   * rest move ([[leavingTheTrash]]). An External asset stays in its folder, which mirrors the directory its file is in, and is
+   * named as left; only [[placeExternalAssets]] puts one elsewhere. A destination in the Trash, as a stale folder picker may
+   * still offer one, or of an External folder is refused (`IllegalOperationException`, `FolderService.requireDestination`). It
+   * takes the tree's turn first, as a restore and a folder delete do, so of two restores or moves of copies of one content the
+   * second sees the first's, and a delete of the destination at the same time is seen done. Answers the destination, read whether
+   * or not there is anything to move, the assets it moved, of the recycled ones which it restored and which stayed, and the
+   * External ones it left.
    *
    * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
    * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
@@ -534,8 +536,7 @@ class LibraryService(val app: Altitude):
         // counts in Triage again, and an asset moved from one folder to another stays sorted
         app.service.stats.transition(before = assetsToMove, after = assetsToMove.map(_.copy(isRecycled = false)))
 
-        // Only the assets coming out of recycle give their faces back; triage and folder moves leave face counts alone
-        if restored.nonEmpty then app.service.person.restoreFacesForAssets(restored.map(_.persistedId).toSet)
+        if restored.nonEmpty then rejoinEverything(restored.map(_.persistedId).toSet)
 
         // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
         if destination.isTriaged && assetsToMove.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
@@ -707,7 +708,7 @@ class LibraryService(val app: Altitude):
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
    * does ([[removeExternalAssets]]). Answers the assets it recycled, the External ones it left, and the album and Location
-   * memberships it took the first out of, which only the Undo of a Curation recycling puts back.
+   * memberships it took the first out of, which Curation seals into its Undo.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
     recycle(assetIds) {
@@ -740,20 +741,31 @@ class LibraryService(val app: Altitude):
 
   /**
    * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
-   * alone: their Faces leave the counts of their people, and the assets every album and Location. These only point at assets, and
-   * a restore does not bring one back there, so what it left is read first (`membershipsOf`), for a Curation Undo to put back, or
-   * kept aside for a Recoverable asset to take back on its return
+   * alone: their Faces leave the counts of their people, and the assets every album and Location. Those memberships are kept
+   * aside first (`AssetDao.keepMemberships`) for [[rejoinEverything]] or a Recoverable asset's return to put back, and read for
+   * the caller's answer (`membershipsOf`).
    */
   private def leaveEverything(assetIds: Set[String])(membershipsOf: Set[String] => Memberships): Memberships =
     app.service.person.recycleFacesForAssets(assetIds)
     val memberships = membershipsOf(assetIds)
+    val kept = app.DAO.asset.keepMemberships(assetIds)
+    logger.debug(s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving them")
     app.service.album.removeAssetsFromAllAlbums(assetIds)
     app.service.location.removeAssetsFromAllLocations(assetIds)
     memberships
 
   /**
+   * Has assets that the caller has written out of the Trash take back what [[leaveEverything]] took: their Faces the counts of
+   * their people, and the assets the albums and Locations kept aside, those still there. The people first (**Lock order**).
+   */
+  private def rejoinEverything(assetIds: Set[String]): Unit =
+    app.service.person.restoreFacesForAssets(assetIds)
+    val returned = app.DAO.asset.returnMemberships(assetIds)
+    logger.debug(s"Put back $returned album and Location memberships of ${assetIds.size} assets out of the Trash")
+
+  /**
    * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled and how
-   * many it left. No Undo puts them back, so the memberships they leave are not read.
+   * many it left, and no memberships, as no Undo is sealed for it; they are kept all the same.
    */
   def recycleMatching(query: SearchQuery, description: Option[String]): BatchCounts =
     onMatching("Recycle", query, description)(recycle(_)(_ => Memberships())).counts
@@ -877,12 +889,7 @@ class LibraryService(val app: Altitude):
       if assets.nonEmpty then
         app.DAO.asset.setRemoved(removedIds, at): Unit
         app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(removedIds) {
-          ids =>
-            val kept = app.DAO.asset.keepMemberships(ids)
-            logger.debug(s"Kept $kept album and Location memberships of ${ids.size} Recoverable assets")
-            Memberships()
-        }: Unit
+        leaveEverything(removedIds)(_ => Memberships()): Unit
       app.service.folder.recycleEmptied(externalFolderId)
       // Before `after`, which forgets the files of a scan's removal
       val kept = app.DAO.externalFile.keepPlaces(removedIds)

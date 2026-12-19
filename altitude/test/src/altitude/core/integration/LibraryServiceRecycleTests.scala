@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import altitude.test.StatementCall
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
@@ -188,46 +187,6 @@ import altitude.core.util.Util
 
     val all = Set(recycled, other, arrived).map(_.persistedId)
     inTheTrash(all) shouldBe all
-  }
-
-  test("A recycle of a whole search takes its assets out of their albums and Locations without reading what they leave") {
-
-    /**
-     * Setup:
-     *
-     * Two assets of Browse, each in one album and one Location: one is recycled by its ID, and then the whole of Browse is, with
-     * the statements of each recycle watched (`StatementCall`).
-     *
-     * Assertions:
-     *
-     * The recycle by ID answers the memberships it removed, which an Undo of a Curation recycling puts back, and reads them from
-     * both tables for it. The whole recycle, whose answer has none, reads neither, and leaves its asset in no album and no
-     * Location.
-     */
-    val List(byId, bySearch) = List.fill(2)(testContext.insertAsset().persistedId): @unchecked
-    val album = testApp.service.album.add("Best").persistedId
-    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
-    testApp.service.album.addAssets(album, Set(byId, bySearch))
-    testApp.service.location.addAssets(location, Set(byId, bySearch))
-
-    def membershipTablesReadBy(recycle: => Any): Set[String] =
-      testApp.txManager.withTransaction {
-        val reads = StatementCall.during(recycle).filter(_.isRun).map(_.sql.trim).filter(_.startsWith("SELECT"))
-        Set("album_asset", "location_asset").filter(table => reads.exists(_.contains(s"FROM $table")))
-      }
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleAssets(Set(byId)).memberships shouldBe
-        Memberships(albums = Map(album -> Set(byId)), locations = Map(location -> Set(byId)))
-    } shouldBe Set("album_asset", "location_asset")
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 1
-    } shouldBe Set.empty
-
-    inTheTrash(Set(bySearch)) shouldBe Set(bySearch)
-    testApp.service.album.getMemberships(Set(bySearch)) shouldBe Map.empty
-    testApp.service.location.getMemberships(Set(bySearch)) shouldBe Map.empty
   }
 
   test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {

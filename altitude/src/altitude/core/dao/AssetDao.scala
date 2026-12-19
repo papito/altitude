@@ -123,17 +123,17 @@ trait AssetDao extends BaseDao[Asset]:
   def getWork(assetIds: Set[String]): AssetWork
 
   /**
-   * Keeps the album and Location memberships of the assets aside (`recoverable_membership`), as they are about to leave them as
-   * Recoverable assets; how many it kept. The memberships themselves stay for the caller to delete.
+   * Keeps the album and Location memberships of the assets aside (`recoverable_membership`), as they are about to leave them for
+   * the Trash or as Recoverable assets; how many it kept. The memberships themselves stay for the caller to delete.
    */
   def keepMemberships(assetIds: Set[String]): Int
 
   /**
-   * Puts Recoverable assets that have come back, whose rows the caller has written out of that state ([[setReturned]],
-   * [[setRestored]]), into the albums and Locations that their removal kept aside ([[keepMemberships]]), and forgets what was
-   * kept; how many memberships it put back. One deleted meanwhile took what was kept of it along. The albums and then the
-   * Locations that are left are share-locked first, each in ID order, so that a delete of one either has committed by then or
-   * waits for the caller. One statement for each table however many the assets are.
+   * Puts assets whose rows the caller has written out of the Trash ([[setRecycled]], [[moveTo]]), or Recoverable assets that have
+   * come back ([[setReturned]], [[setRestored]]), into the albums and Locations kept aside as they left them
+   * ([[keepMemberships]]), and forgets what was kept; how many memberships it put back. One deleted meanwhile took what was kept
+   * of it along. The albums and then the Locations that are left are share-locked first, each in ID order, so that a delete of
+   * one either has committed by then or waits for the caller. One statement for each table however many the assets are.
    */
   def returnMemberships(assetIds: Set[String]): Int
 

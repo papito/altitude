@@ -972,9 +972,8 @@ END;
 -- looked for among, those whose window may end, and the key's check when the External folder is deleted
 CREATE INDEX recoverable_asset_01 ON recoverable_asset (external_folder_id);
 
--- An album or Location membership of a Recoverable asset, as its removal took the asset out: put back if its file comes back, as
--- the Undo of a Curation recycling puts back the memberships it keeps (Memberships). It goes with its album or Location, so a
--- return puts back only those still there
+-- An album or Location membership that an asset left for the Trash or as a Recoverable asset: put back when it leaves the Trash
+-- or comes back. It goes with its album or Location, so only those still there are put back
 CREATE TABLE recoverable_membership (
   repository_id CHAR(36) NOT NULL,
   asset_id CHAR(36) NOT NULL,
@@ -994,7 +993,7 @@ CREATE TRIGGER recoverable_membership_updated_at AFTER UPDATE ON recoverable_mem
   UPDATE recoverable_membership SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- An asset's: what a return puts back, and the cascade from a purged asset
+-- An asset's: what a restore or a return puts back, and the cascade from a purged asset
 CREATE INDEX recoverable_membership_01 ON recoverable_membership (asset_id);
 -- One to an album and an asset, as in album_asset; the cascade from a deleted album
 CREATE UNIQUE INDEX recoverable_membership_02 ON recoverable_membership (album_id, asset_id) WHERE album_id IS NOT NULL;

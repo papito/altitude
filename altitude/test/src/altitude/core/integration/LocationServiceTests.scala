@@ -1327,35 +1327,6 @@ import altitude.core.util.SearchQuery
     inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
-  test("Recycling an asset removes it from every Location and restoring does not add it back") {
-
-    /**
-     * Setup:
-     *
-     * Two Locations: one holds the asset to recycle and a keeper, the other holds only the asset to recycle.
-     *
-     * Assertions:
-     *
-     * Recycling the asset drops it from both Locations, and restoring it from the recycle bin leaves both Locations as they were.
-     */
-    val location1: Location = addLocation("one")
-    val location2: Location = addLocation("two")
-    val asset: Asset = testContext.persistAsset()
-    val keeper: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location1.persistedId, Set(asset.persistedId, keeper.persistedId))
-    testApp.service.location.addAssets(location2.persistedId, Set(asset.persistedId))
-
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.location.getAssetIds(location1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.location.getAssetIds(location2.persistedId) shouldEqual Set()
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    testApp.service.location.getAssetIds(location1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.location.getAssetIds(location2.persistedId) shouldEqual Set()
-  }
-
   test("Deleting a folder removes its assets from Locations") {
 
     /**

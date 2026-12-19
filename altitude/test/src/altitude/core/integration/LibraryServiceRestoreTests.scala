@@ -6,7 +6,6 @@ import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe
 
 import altitude.core.*
 import altitude.core.models.*
-import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
 @DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
@@ -309,6 +308,121 @@ import altitude.core.util.SearchQuery
       inTheTrash(moved.matches) shouldBe Set(leftByMove)
       testApp.service.asset.getIdsInFolders(Set(result.destination.persistedId)) shouldBe moved.matches - leftByMove
     }
+  }
+
+  test("Every way out of the Trash puts an asset back in the albums and Locations it was in, those still there") {
+
+    /**
+     * Setup:
+     *
+     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and two Locations, and a keeper at
+     * the root, in the same albums and Locations, that stays live. The ways, in then out: a recycle by ID, then a Restore by ID; a
+     * recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move out of
+     * the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's folder,
+     * so it leaves the keeper out. While the asset is in the Trash, one album is renamed, and the other album and one Location are
+     * deleted.
+     *
+     * Assertions:
+     *
+     * In the Trash, every album and Location lists and counts the keeper alone. Out of it, the asset is in the renamed album and
+     * the Location left, each listing and counting both assets.
+     *
+     * Edge cases:
+     *
+     * A second recycle and Restore of the asset end the same way: nothing kept of the first is left behind to refuse it. The
+     * deleted album and Location stay deleted.
+     */
+    val library = testApp.service.library
+    val (albums, locations) = (testApp.service.album, testApp.service.location)
+    val root = RequestContext.getRepository.rootFolderId
+    def inFolder(view: Map[String, Any], folder: Folder) = new SearchQuery(params = view, folderIds = Set(folder.persistedId))
+    val recycleById = (asset: Asset, _: Folder) => library.recycleAssets(Set(asset.persistedId))
+
+    val ways: List[(String, (Asset, Folder) => Any, (Asset, Folder) => Any)] = List(
+      ("Restore by ID", recycleById, (asset, _) => library.restoreRecycledAssets(Set(asset.persistedId))),
+      (
+        "Restore of a whole search",
+        (_, folder) => library.recycleMatching(inFolder(BROWSE, folder), None),
+        (_, folder) => library.restoreMatching(inFolder(TRASH, folder), None)),
+      (
+        "Move by ID after a folder delete",
+        (_, folder) => library.deleteFolderById(folder.persistedId),
+        (asset, _) => library.moveAssetsToFolder(Set(asset.persistedId), root)),
+      ("Move of a whole search", recycleById, (_, folder) => library.moveMatching(inFolder(TRASH, folder), None, root))
+    )
+
+    for ((way, intoTrash, outOfTrash) <- ways) withClue(s"$way: ") {
+      val folder = testApp.service.folder.add(way)
+      val asset = testContext.insertAssetIn(folder)
+      val keeper = testContext.insertAsset()
+      val both = Set(asset.persistedId, keeper.persistedId)
+      val renamed = albums.add(s"$way album").persistedId
+      val deletedAlbum = albums.add(s"$way deleted album").persistedId
+      val deletedLocation = locations.addLocation(s"$way deleted Location", 38.72, -9.14).persistedId
+      val left = locations.addLocation(s"$way Location", 38.72, -9.14).persistedId
+      List(renamed, deletedAlbum).foreach(albums.addAssets(_, both))
+      List(deletedLocation, left).foreach(locations.addAssets(_, both))
+      val ours = Set(renamed, deletedAlbum, deletedLocation, left)
+
+      def listedAndCounted: Map[String, (Set[String], Int)] = {
+        val inAlbums = albums.getAll
+          .filter(album => ours(album.persistedId))
+          .map(album => album.persistedId -> (albums.getAssetIds(album.persistedId), album.numOfAssets))
+        val inLocations = locations.getAll
+          .filter(location => ours(location.persistedId))
+          .map(location => location.persistedId -> (locations.getAssetIds(location.persistedId), location.numOfAssets))
+        (inAlbums ++ inLocations).toMap
+      }
+
+      intoTrash(asset, folder)
+      (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe
+        (Set(asset.persistedId), ours.map(_ -> (Set(keeper.persistedId), 1)).toMap)
+
+      albums.rename(renamed, s"$way album renamed")
+      albums.deleteById(deletedAlbum)
+      locations.deleteById(deletedLocation)
+      outOfTrash(asset, folder)
+      val back = Map(renamed -> (both, 2), left -> (both, 2))
+      (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe (Set.empty, back)
+
+      library.recycleAssets(Set(asset.persistedId))
+      library.restoreRecycledAssets(Set(asset.persistedId))
+      listedAndCounted shouldBe back
+    }
+  }
+
+  test("A duplicate left in the Trash by a restore keeps its albums and Locations until it leaves") {
+
+    /**
+     * Setup:
+     *
+     * An asset in an album and a Location, recycled, after which a live copy of its content is added and the asset is restored.
+     * Then the copy is recycled, and the asset is restored again.
+     *
+     * Assertions:
+     *
+     * The first restore leaves the asset in the Trash as a duplicate, and the album and the Location hold nothing. The second
+     * takes it out of the Trash and back into both.
+     */
+    val library = testApp.service.library
+    val asset = testContext.insertAsset()
+    val id = asset.persistedId
+    val album = testApp.service.album.add("Best").persistedId
+    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
+    testApp.service.album.addAssets(album, Set(id))
+    testApp.service.location.addAssets(location, Set(id))
+    def members = (testApp.service.album.getAssetIds(album), testApp.service.location.getAssetIds(location))
+
+    library.recycleAssets(Set(id))
+    val copy = testContext.insertAsset(testContext.makeAsset().copy(checksum = asset.checksum))
+
+    library.restoreRecycledAssets(Set(id)) shouldBe RestoreResult(restored = Set.empty, duplicates = Set(id))
+    members shouldBe (Set.empty, Set.empty)
+
+    library.recycleAssets(Set(copy.persistedId))
+
+    library.restoreRecycledAssets(Set(id)) shouldBe RestoreResult(restored = Set(id), duplicates = Set.empty)
+    members shouldBe (Set(id), Set(id))
   }
 
   /** Two recycled copies of one content in a new folder, with no live copy: either may leave the Trash, not both */

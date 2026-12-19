@@ -2,7 +2,7 @@ package altitude.core.dao
 
 import altitude.core.models.Album
 
-/** Albums and their memberships. `album_asset` has no model of its own and is written only through this DAO. */
+/** Albums and their memberships. `album_asset` has no model; only this DAO and `AssetDao.returnMemberships` write it. */
 trait AlbumDao extends MembershipDao[Album]:
   /** By name, with asset counts */
   def getAll: List[Album]
