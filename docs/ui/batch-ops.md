@@ -98,18 +98,16 @@ Its frame, its band of Cancel and the action, and the action's color are the bas
 
 ### What keeps a dialog true to the page
 
-The server can take its time, and the page goes on meanwhile. `openWhileOnShow` notes what the page shows as the dialog
-is asked for: the results (others each time a search lands, the same search's too), the Selection's form, and the picked
-assets or the Exclusions. Its `isStale` compares that with what the page shows later.
+`openWhileOnShow` snapshots the visible results, the Selection mode and the picked IDs or Exclusions.
+A new fragment invalidates the snapshot even if it renders the same search.
 
-- **As the answer lands**, a change, or a search of the results pane still out, opens nothing. The dialog is asked for
-  again where the press still stands: over the same search, the Selection in the same form and no search out. So another
-  Exclusion, another pick or the same results read anew only delay it, with its fields read afresh. A Selection that was
-  cleared, or other results, drop it.
-- **While it is open**, a change closes it with a warning: the results of a search that a listener ran land, or an
-  action settles that takes an asset away. A press that reaches the closing dialog sends nothing. What it had submitted
-  goes on.
-- A further page of the grid changes nothing that is selected, so it does neither.
+- **Before opening.** Reject a stale response or one that arrives while a main-pane search is pending.
+  If the same search and Selection mode still apply when the pane is settled, ask again using the latest
+  IDs or Exclusions. Drop the opening after a change of search or a cleared Selection.
+- **While open.** Close a dialog with a warning if its snapshot changes. Prevent a closing dialog from
+  starting a submit. A submit already sent runs to completion.
+- **On continuation.** Keep the dialog open when another grid page arrives. Loading cells does not
+  change the Selection.
 
 ### What the dialog says and sends
 

@@ -101,30 +101,23 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 
 ## Nav refresh
 
-`FrontendApp.reloadNav()` loads `/htmx/nav/r/<repoId>?current=<view>` into `nav`, the view read from the search
-parameters store. With it goes `reloadTriage`, the Triage summary and the TODO rows (**Triage summary** and
-**TODO row**, `docs/ui/results.md`), since what changes the nav's counts can change theirs.
+Pass the current view from the search parameters store to `FrontendApp.reloadNav()`. The nav's counts can
+change alongside the Triage summary and TODO rows, so the reload also calls `reloadTriage`.
+[Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover those updates.
 
-**What a reload keeps.** Three elements are `hx-preserve`: the quick search form, with its listeners and the text being
-typed, the Library menu's host and `#searchPanel`. htmx takes each element of the page that the answer names by ID,
-parks it, swaps, and moves it into the place of the answer's. The answer's own is thrown away, so the reload renders the
-host and the panel empty. The move is `Element.moveBefore` where the browser has it, which leaves an open popover open.
-Elsewhere it is `insertBefore`, which closes it.
+**What a reload keeps.** Preserve the quick search form, the Library menu's host and `#searchPanel` by ID.
+htmx moves the live elements into the response's placeholders, keeping listeners and draft input. It uses
+`Element.moveBefore` where available to keep an open popover open. The `insertBefore` fallback closes it.
 
-**The counts.** `refreshCounts` follows Curation and a change to an External folder too. It reloads the nav, the folder,
-album and Location counts and the Sequences to curate, and announces `peopleChanged`. The folder tree is read whichever
-explorer tab is open, since the cells take their folder paths from it (**Folder path row**, `docs/ui/results.md`); the
-albums and the Locations only while their own tab is.
+**The counts.** Use `refreshCounts` after asset mutations, Curation and changes to External folders. The
+folder tree refreshes even while another tab is active, because the grid reads folder paths from it. Album
+and Location counts refresh only while their tabs are active. The same call refreshes the Sequences to curate
+and announces `peopleChanged`. Pass the affected `assetIds` to limit the TODO refresh.
 
-Its `assetIds` say which TODO rows are read again: the table is in **TODO row** (`docs/ui/results.md`).
-
-These reload less, or otherwise:
-
-- An add to an album or a removal from one reloads the album counts alone. One of a Location reloads the Location counts
-  and Triage's, since a triaged asset gains or loses the to-do of having none.
-- A change of folders themselves (an add, a rename, a move, a delete) uses `reloadFolderTree`, which brings fresh
-  counts. A folder's delete recycles what it holds, so its listener reloads the nav as well. A move of assets that made
-  its folder reloads the tree too, beside `refreshCounts`.
+Album membership changes only need album counts. Location membership changes also need Triage's counts.
+Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder also reloads the nav because it
+recycles the folder's assets. For a move that creates a folder, let `folderAdded` handle the tree reload.
+[What follows](batch-ops.md#what-follows) describes the event order.
 
 ### After an action on assets
 

@@ -918,31 +918,19 @@ An Admin opens it from Add Watch folder on the Import page.
 
 A red notice shows under the switch. The first paragraph gives the file count when available.
 
-No files:
+When counted, the notice starts with one of these lines.
 
-> **This folder is currently empty.**
->
+- **This folder is currently empty.**
+- **This folder contains 1 file.**
+- **This folder contains {n} files.**
+
+The rest of the notice is the same for each count.
+
 > Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.
 >
 > Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.
 
-1 file:
-
-> **This folder contains 1 file.**
->
-> Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.
->
-> Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.
-
-Several files:
-
-> **This folder contains {n} files.**
->
-> Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.
->
-> Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.
-
-A path that cannot be a Watch folder's:
+A path that cannot be a Watch folder's shows this instead.
 
 > **Altitude will delete files from this folder after importing them.**
 >

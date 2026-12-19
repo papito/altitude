@@ -73,18 +73,10 @@ starting people. A match-only Face joins its Person mostly in Videos, where too 
 
 ## Where it runs
 
-Faces take two stages of the import, with the measurement between them, the same for both engines (**Import Pipeline**,
-`docs/import.md`):
-
-| Stage | Calls | Assets of a Library at once | Transaction |
-|---|---|---|---|
-| `DetectFacesFlow` | `FaceRecognitionService.detect` | several | none |
-| `MeasureImageFlow` | `AssetService.measureImage`, which gives each Face of a still image its sharpness | several | none |
-| `RecognizeFacesFlow` | `recognizeAndStore` | one, in upload order | one, `withFaceVector` |
-
-The detections, with their crops, ride on the pipeline's element (`AssetWithData.detectedFaces`), so each Face is
-stored by one insert. An animated image is not searched for faces. The refresh of an External asset detects in the same
-stage and stores in its completion (**The Faces of a refreshed asset**).
+The [import stages](import.md#the-stages) measure Face sharpness between detection and recognition so the crop,
+embedding and sharpness can be saved together. Recognition runs in upload order in `withFaceVector`, so a Face
+can join a Person created by the previous asset. A refresh uses detection at the same stage and saves Faces in
+the completion transaction. See [The Faces of a refreshed asset](#the-faces-of-a-refreshed-asset).
 
 ## Detection
 

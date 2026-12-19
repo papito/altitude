@@ -1,11 +1,9 @@
 # Curation modal
 
-**Curation modal**: where a person keeps the best frames of a Curation set and recycles the rest. Read this before
-changing `js/alpine/components/curation*.js`, `js/listeners/curation.js`, `js/common/loupe.js`, `histogram.js` or
-`clipping.js`, the `htmx/curation*` templates or their CSS. What the user sees, with the layout, the key table and the
-moves, is Part 2 of [curation-batch-detection.md](../curation-batch-detection.md); what sorts a set and what an outcome
-writes is **Curation** (`docs/sequences.md`). JS and CSS paths are under `altitude/static/`, templates under
-`altitude/views/`, and a method named without a file is in `js/alpine/components/curation.js`.
+Curation compares frames, keeps Picks and recycles frames the user rejects. This guide covers the
+modal's inputs, asynchronous reads and writes, and its effect on the grid. See the server's
+[Curation rules](../sequences.md#curation) and [research and calibration notes](../curation-batch-detection.md).
+JavaScript paths are relative to `altitude/static/`, and templates to `altitude/views/`.
 
 ## Do
 
@@ -20,8 +18,8 @@ writes is **Curation** (`docs/sequences.md`). JS and CSS paths are under `altitu
   answer is dropped.
 - **Give every request `Const.http.requestTimeoutMs`.** Neither `http/client.js` nor htmx sets a timeout, and a request
   that is never answered would leave Curation busy for good (`loadCurationShell` shows it for `htmx.ajax`).
-- **Believe the answer, not the request.** What was recycled is the answer's `recycled`, which can be less than was
-  asked. `undo` is sealed on the server: hold it and post it back unread.
+- **Update the grid from the answer's `recycled` IDs.** The server can recycle fewer frames than requested. Keep
+  its sealed `undo` value for the Undo request.
 - **Put `data-app-click-once` on a control that writes.** The write replaces what is under the pointer, so a double
   click's later click would land on the next set's Keep all or the next Bundle's Trash. Leave it off every other
   control, where each quick click counts.
@@ -42,14 +40,18 @@ writes is **Curation** (`docs/sequences.md`). JS and CSS paths are under `altitu
 
 ## Ways in
 
-Every way in dispatches `Const.events.curateRequested`, which must reach the body, with its entry: nothing for the
-queue, `{ sequenceId }` for one Sequence, or `{ assetIds }` for a selection. `js/listeners/curation.js` then loads a new
-shell, so each open starts with every row open and no Undo. A new way in shows for a Curate Permission alone, as the
-routes refuse anyone else (**Controls follow Permissions**, `docs/ui/pages.md`).
+Every opener requires Curate own or Curate all. Dispatch `Const.events.curateRequested` on or through
+`document.body`. Each opening loads a new shell with an empty Undo slot and all queue rows open.
 
-The Detail panel's row adds `resumeDetail`, the place where Asset detail comes back on the close. A modified click opens
-its link in a new tab instead, with `?curate=<sequenceId>`. The page script calls `openCurationInLocation` right after
-it starts the first search, since that search drops the parameter from the URL.
+| Opener | Entry | Scope |
+|---|---|---|
+| Triage's Curate sequences button | Empty | The queue. The button appears on unfiltered Triage with a nonzero count |
+| A Sequence header's Curate button | `sequenceId` | The eligible frames in that Sequence, even when the visible search shows only some |
+| Curate Selected | `assetIds` | At least two picked assets in Triage. Select all supplies no IDs. The template supplies the selection limit |
+| The Detail panel's Curation row | `sequenceId`, `resumeDetail` | That Sequence, with a return to Asset detail on close |
+
+A modified click on the Detail panel's link opens a new tab with `?curate=<sequenceId>`. Call
+`openCurationInLocation` once the page starts its first search, since that search replaces the URL.
 
 ## State and fragments
 
@@ -70,7 +72,11 @@ Pick. What keeps the stage at two:
 - A set read again after a recycling or its Undo takes a `view` (pinned, focused, Picks, zoom), kept as far as its
   frames remain. A role whose frame is gone never falls back to the frame the other role holds (`stageOf`).
 
-A recycling's Undo also makes its recycled Picks Picks again (`viewAfterUndo`), or Enter would recycle them.
+Undo restores a recycled Pick's keep state (`viewAfterUndo`). Otherwise a subsequent Resolve could
+recycle it again.
+
+The face strip aligns each Person's row with frames in rail order. Choosing a crop zooms both panes to
+that Person's Face and leaves a frame whole if it has no matching Face.
 
 Two traps for any pane whose image changes:
 
@@ -82,8 +88,14 @@ Two traps for any pane whose image changes:
 
 ## Walking the set
 
-On the queue, the walk goes through the open rows of the Sequence rail and passes over the done ones. Part 2 says what
-makes a row done and has the moves one by one; a change keeps these:
+Resolving or keeping a set marks its queue row done even if Keep all changed nothing. A row also becomes
+done when its request returns no content because too few frames remain. A Sequence bigger than the comparison
+window can still be in the queue after its row is done. **Start again** rereads the queue and offers it again
+with newly imported Sequences. Undo reopens the affected row, reloading the queue if needed to find it.
+
+Leaving an open row remembers its Picks, pinned and focused frames, and zoom for this session. A completed
+row discards that view. A single Sequence or selection has no queue navigation. Keep all with no change
+closes it, while a saved outcome leaves a report with Undo.
 
 - **The latest move wins.** N, P and a click on a row highlight their row at once, before the read answers. Each queue
   read takes a new token and aborts the one before (`nextMoveToken`), and an overtaken read shows and reports nothing.
@@ -96,7 +108,11 @@ makes a row done and has the moves one by one; a change keeps these:
 
 ## Writes and what they leave
 
-A new write needs all of these, as `settle`, `recycleFrames` and `undo` have them:
+Bundle recycling leaves its Picks in place. Recycling a specific stage frame also works on a Pick. Keep the
+footer's album and Location notice in sync with the pending Resolve because recycling removes those memberships
+and Undo is the operation that restores them.
+
+Follow the write lifecycle used by `settle`, `recycleFrames` and `undo`.
 
 1. `exclusively` around it, and `postWrite` for the request.
 2. A return if `isClosed`, before anything else.
@@ -127,6 +143,10 @@ for a write that is still out. `js/listeners/curation.js` outlives the shell and
 | `curationClosed` | At the close, with `recycledIds`, `clearedSequenceIds`, and `searchesAgain` where a write's outcome is unknown | The Selection is reset, or the next one would add to it. Recycled cells and cleared Sequences' Curate buttons leave the grid, or the grid searches again. Asset detail comes back if Curation opened over it |
 | `curationWriteSettled` | By the closed session, once a write that was out at the close settles, saved or not | The grid and the counts are read again: the search the close ran may have come before the commit |
 
+If Curation recycled the asset that opened Asset detail, resume on the next remaining grid cell, then
+the previous one if needed. Wait for a replacement grid before finding the resumed cell. Leave Asset
+detail closed if another modal has taken over or no candidate remains.
+
 The grid searches again where its cells cannot tell the counts (`cellsCannotTell`): on the map, for a recycled frame
 with no cell, and under Curate own alone. A new count that does not follow from the cells joins that test.
 
@@ -134,7 +154,8 @@ with no cell, and under Curate own alone. A new count that does not follow from 
 
 - `handleKey` listens on `document` while Curation is the active host, so the keys work on when the focused control
   leaves with its fragment. A new key goes into its `once` map, which ignores repeats: only the arrows and the Loupe's
-  steps repeat, or a held key would resolve set after set. It joins the key table in Part 2 and `handleKey`'s comment.
+  steps repeat, or a held key would resolve set after set. Update the keyboard hint and `handleKey`'s comment
+  when changing a shortcut.
 - Tell a press by `curationKeyOf`, never by `event.key` or `event.code` alone. It handles the other scripts, AZERTY's
   shifted digits and Swiss boards' "+".
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`

@@ -3,8 +3,8 @@
 How the import measures and embeds a still image, how the frames of one scene become a Sequence, and the server's side
 of Curation. Read it before you change any of these, the Scene models or the Describe model, or a statement that reads
 `sequence_id` or an embedding. The terms are the glossary's ([CONTEXT.md](../CONTEXT.md)).
-[curation-batch-detection.md](curation-batch-detection.md) tells the whole feature as a narrative, with each Bundle's
-tests, the measurements and what was not built. The modal is **Curation modal** (`docs/ui/curation.md`).
+The [calibration notes](curation-batch-detection.md) explain the model thresholds. The browser's side is in
+[Curation modal](ui/curation.md).
 
 ## Do
 
@@ -138,8 +138,13 @@ of two kinds that never share a Sequence:
 | What bounds the read | The gap, ten minutes at most | `Const.Sequence.UNDATED_CANDIDATES` |
 
 - **Any other image is neither kind, and joins no Sequence.** A new `CaptureDateSource` goes into `CameraClockSources`
-  only where the camera's clock wrote it to the second. A date with no time reads as midnight, so all images of one day
-  would be 0 s apart, and an export gives a whole batch one modification time.
+  only where it represents the camera's clock to the second. That includes a time from a filename written by a camera
+  app. A date with no time reads as midnight, so all images of one day would be 0 s apart, and an export gives a whole
+  batch one modification time.
+- **Ownership and dimensions keep unrelated frames apart.** The camera model is shared by everyone using that model.
+  Grouping across owners would also split what each owner could see under Curate own. Embeddings can rate a resized
+  copy highly, so the size check uses stored dimensions. The hash is a fallback when no Scene model embedded both
+  frames, since crops and changes in framing can produce quite different hashes.
 - **Every read of candidates needs a bound**, since an import pays for it inside its completion, at about 6 KB a
   candidate. Read them through `collectBySqlQuery`, which holds the matches alone.
 - Candidates are read in the trash too, as a recycled frame keeps its Sequence.
@@ -178,9 +183,10 @@ A completion, which makes an import's assignment, locks its own asset before the
 A move, a recycle and a restore leave it. So a frame imported while another of its burst is in the trash joins that one,
 and a restore brings the two together. A Pick that left its Sequence stays a candidate too.
 
-The defaults of the `sequence.*` and `curation.*` Settings are starting points, to calibrate on real files. SigLIP 2's
-threshold alone is measured: **Working thresholds (to calibrate on real files)** in
-[curation-batch-detection.md](curation-batch-detection.md).
+Sequence and Curation Settings are Live. The next assignment uses the new Sequence thresholds with the embeddings
+already stored on assets. Existing Sequences keep their assignments until an operation changes membership. The next
+set read uses new Curation thresholds. To see how the SigLIP 2 threshold was chosen, see
+[Working thresholds (to calibrate on real files)](curation-batch-detection.md#working-thresholds-to-calibrate-on-real-files).
 
 ## Curation
 
@@ -198,6 +204,9 @@ its live frames, past the window.
   similar size as measured (`ImageMeasurement.fitScale`), so that frames of two resolutions compare by their framing.
 - Take a Person's best from the other frames, and judge a frame by its best Face of that Person. A Person twice in one
   frame (twins, or two people merged into one) is nothing a Pick can tell apart.
+- Poor faces also catches a Person absent from a frame when that Person appears in more than half the frames of its
+  Sequence in the set. Requiring a strict majority keeps a two-frame Sequence with a different Person in each frame
+  from flagging both frames as incomplete.
 - An absolute limit is for a frame that is bad whatever is beside it. One that every frame is past is a `CurationNotice`
   on the set and no Bundle, as no Pick can fix it.
 - A frame with no metrics is a Contender, and never the one that the rule suggests.

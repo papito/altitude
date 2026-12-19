@@ -61,7 +61,7 @@ messages that say what came of an action. Read it before adding or changing any 
    joins `Const.events`, and the template names its string. Its listener in `js/listeners/` updates the page and shows
    any message. What only the server knows goes through `BaseController.dialogSuccessResponse`, merged over the declared
    detail.
-8. **Show a new look in the style guide** (**Style guide**, `docs/ui/themes.md`).
+8. **Update the existing specimen when a shared primitive changes** (**Style guide**, `docs/ui/themes.md`).
 
 | On the root | Says |
 |---|---|
@@ -72,26 +72,21 @@ messages that say what came of an action. Read it before adding or changing any 
 | `data-app-dialog-kind` | Wiring beyond the form: a branch of `js/fragments/modal.js` |
 | `data-app-dialog-search-again="true"` | It found nothing to act on, so its close runs the search on show again (**Batch op confirmation**, `docs/ui/batch-ops.md`) |
 
-The ways to open one:
+Use the opener that matches where the control is built.
 
-- **From a script-built control**: an action of `buildContextMenuCtrl`, or `buildModalTriggerCtrl` for a button
-  (`js/common/context-menu-markup.js`), then `htmx.process` on what holds it. Both set the anchor.
-- **From a server-rendered control**: `hx-get`, `hx-target="#popoverContent"` and `hx-swap="innerHTML"`, plus an ID,
-  `style="anchor-name: --<id>"` and `data-app-dialog-anchor="<id>"`, without which the popover is placed like a modal.
-  Into the general modal, `hx-target="#modalContent"` is enough.
-- **From a script**: `htmx.ajax` with that target. One that is no GET names a `source` (**HTMX 4 conventions**,
-  `docs/ui/wiring.md`).
-- **With no request**: `data-app-open-dialog="#id"` names a `<template>` in the page that holds a `modal` fragment, as
-  the confirmation of Empty Trash does. It opens in the general modal, or in the popover host where the button
-  has the ID, the anchor name and the `data-app-dialog-anchor` of a server-rendered control, as the style guide's
-  specimen does.
+- **Script-built control.** Use an action of `buildContextMenuCtrl` or a button from `buildModalTriggerCtrl`, then
+  call `htmx.process` on its container. The builders set the anchor.
+- **Twirl control.** Set `hx-get`, an explicit `hx-swap="innerHTML"` and the host's `hx-target`. For
+  `#popoverContent`, give the trigger an ID, `style="anchor-name: --<id>"` and `data-app-dialog-anchor="<id>"`.
+- **Direct script call.** Use `htmx.ajax` with the host as the target. For POST or PUT, name a
+  [source](wiring.md#htmx-4-conventions).
+- **Local template.** Use `data-app-open-dialog="#id"` for a page-owned `<template>` containing the modal
+  fragment, as in Empty Trash. This opener needs the full app wiring used by the main page and the style guide. Supply the same anchor attributes
+  as a Twirl control to open it as a popover.
 
-The Import, Settings and Users pages hydrate `modal` fragments and choice menus alone (`js/nav-page.js`). There
-`data-app-open-dialog` does nothing, and neither does a fragment of another kind inside a dialog.
-
-A dialog opened from inside the general modal replaces the one that held its opener, so it always names a return-focus
-control. Its answer may bring that one back in its place, read anew, as the confirmations of the External folder
-history do (`dialogOutcomeResponse`; **External folders in the explorer**, `docs/ui/explorer.md`).
+A dialog opened from the general modal replaces the opener's dialog. Set an explicit return-focus selector
+for a control that will survive. The server can return the earlier dialog with fresh data, as it does after
+actions in [External folder history](explorer.md#external-folders-in-the-explorer).
 
 ## Modals
 

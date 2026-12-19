@@ -139,7 +139,7 @@ file offered to the import as any new file:
   `docs/concurrency.md`).
 - `NoLongerRecoverable`: it came back with another file of the scan, or was purged meanwhile.
 
-**Known, and left so** (`docs/READINESS.md`):
+The [Data safety backlog](READINESS.md#data-safety) records two limits:
 
 - A file that went to another External folder is a new asset there, and nothing records the Recoverable asset that it
   may be: a scan looks among its own External folder's alone, and no index finds those of a Library by content.

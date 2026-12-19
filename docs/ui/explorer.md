@@ -119,22 +119,16 @@ An External folder is a row at the top level with its directory's folders below 
 (**External folders**, `docs/external-folders.md`). So its rows are neither dragged nor dropped on, and their menus have
 Search here alone, but for an Admin's actions on the top folder.
 
-**The tree follows the scans.** The server tells a page nothing of them: the status feed is the Import page's, and tells
-of Imports. So while a tree lists an External folder, the page reads it again by itself
-(`js/common/external-follower.js`): often while one scans and for a while after an action, which has to outlast the
-scans that follow one (`EXPECTED_FOR_MS`, `ExternalFolderService.LookAgain`), and once a minute otherwise. Such a read
-is a count refresh with `isUnasked`. What that takes, for any read that nobody asked for:
+**The tree follows the scans.** The Import status feed does not report External folder scans. Once the
+folder tree has loaded, `external-follower.js` polls for scan status even on other explorer tabs, so
+grid paths and availability badges can update. Keep `EXPECTED_FOR_MS` long enough to cover the follow-up scans
+scheduled by `ExternalFolderService.LookAgain`. New assets appear on the next search. Only empty results
+may trigger an automatic search after a tree read.
 
-- It is put off while a read is out that somebody's doing asked for: what follows an action goes by the tree that is
-  read after it, so that read is not to be overtaken.
-- It is not sent for a hidden page, which catches up once it is shown.
-- It builds no rows under an open menu or a drag, and keeps the explorer's scroll where it builds them.
-- It fails in silence and is tried again later. Once the session has ended it stops, and does not lead to the login
-  (`isUnasked` in the axios config, **Requests and a refused session** in `docs/ui/wiring.md`): the page keeps its
-  Selection, its scroll and what was typed until somebody does something.
-
-Once the folders tab has been on show the reads go on under another tab, for the cells' paths and eyes. The results do
-not follow them: new assets come with the next search, and only results with nothing in them are searched again.
+Keep polling subordinate to interactive work. Use `isUnasked`, defer the read behind an interactive tree
+request or while the page is hidden, and defer rebuilding rows while a menu or drag is active. Preserve the
+explorer's scroll when rebuilding. Retry ordinary failures silently and stop on 401 so a background read
+leaves the user on the page. [Requests and a refused session](wiring.md#requests-and-a-refused-session).
 
 **What follows an action** is one event, `EXTERNAL_FOLDERS_CHANGED_EVENT` (`js/listeners/external-folders.js`). A new
 action announces it with `message`, with `assetsLeft` where assets left the Library, with `assetsCame` where a Restore
@@ -153,56 +147,28 @@ An Admin decides by the dialogs what leaves the Library for good, so they say on
   `docs/ui/user-facing-messages.md` too, and change there with them.
 - A number with what it counts is `Util.counted` ("1 asset", "1,234 assets"), here as in the routes' messages.
 
-**The External folder history** (`htmx/external_history`, the `externalHistory` component) is an Admin's, read in one
-dialog, the History dialog (`htmx/external_history_dialog`). An External folder opens it: History in its ⋯ menu, after
-"External folder…", in the general modal, and History in the band of its dialog, in that dialog's place. Either opens it
-on that External folder's side, of every kind on any day. The root folder's ⋯ menu opens it too, by an Admin's
-"External folder history" after "Add folder", in the general modal, with no External folder of its own: on the whole
-Library's, so that a deleted External folder is reached where the Library has no other. The item is there whether or
-not the Library has any history, which the tree does not know. Its × and Escape, and each confirmation's Cancel, give
-the focus back to the ⋯ trigger of the folder that opened it (`#folderMenuCtrl-<folderId>`, `HistoryState.menuFolderId`),
-which outlives what they do: the place in a long history is not kept. What the server keeps and decides is in
-[external-recovery.md](../external-recovery.md).
+### The External folder history
 
-- **Its filters stand at the top, and the entries scroll under them**, as the Move to folder dialog's tree does. It
-  confirms nothing, so it has no band. The toggle has "All", the whole Library's history, deleted External folders
-  included, and "*name* only", the External folder's by its ID, its entries from before a rename or a path edit
-  included; "All" alone names each entry's External folder as it was then, by a color of its ID's that every page and
-  dialog gives it, and says whether it is deleted now. Opened from the root folder, it has no
-  toggle and keeps "All" (`HistoryState.folder` is none). **Changes** has a chip for each group of kinds, rendered from
-  `ExternalHistoryGroup`, so the client holds no copy of the kinds; all are on at first, and the last one on is
-  disabled, as a read names one kind or more. **Dates** is the date range field (**The date range field**,
-  `docs/ui/search-panel.md`), empty for any day. The top's named fields and the kinds of the chips that are on are the
-  parameters of a read, those of `HistoryState.params`.
-- **Each filter applies on change**, with nothing to press: a side of the toggle as it is pressed, a chip as it turns,
-  the Dates on `date-range-set`. The first page, read by what the top holds, takes the list's place, which closes an
-  open entry and takes away what the dialog opened with; the entries scroll to their top, and how many are shown is said
-  politely, never how many match. A read still out is aborted for the newest. A failed one is reported as any failed
-  request is (`reportFailure`), one that got no answer too, and leaves the list as it was, with the top put back as the
-  list has it (`data-app-history-state`): the toggle's side, the chips, and the Dates, put in their field as settled
-  already, so that they ask for no read (`date-range-put`).
-- **Its reads go by axios**, never htmx: an htmx request from inside a dialog is a dialog operation, whose success
-  closes the dialog. "Show more" of entries (the next page, from the cursor that its URL carries, under the list's
-  filter), the files of an entry as it opens, and their later pages are added to what is shown, so an entry that is
-  open stays open.
-- **A confirmation opens in the place of the dialog** (Purge now, `htmx/purge_now_dialog`; Restore,
-  `htmx/restore_external_folder_dialog`), with what the dialog shows (`HistoryState`: the External folder that opened it,
-  if any, and the filter that the shown list was read by), which the list carries (`data-app-history-state`) and the
-  confirmation's form has as fields. Its answer is the History dialog under that filter, read anew from the newest entry
-  through the one acted on, which is open and focused, and "Show more" goes on after it. The entry that the action
-  wrote is not shown where the filter leaves its kind out, and an entry pruned meanwhile brings back the first page. A
-  refused Purge now comes back so too, its reason said in that entry (`#externalHistoryRefused`), which the focused
-  control names by `aria-describedby`: at the top of a long history it would be out of sight. So does a Restore or a
-  Purge now of an External folder purged meanwhile from another History dialog, whose row is gone, as nothing of it is
-  left to confirm again; its confirmation asked for then is a 409 for the snackbar. A History dialog that such an
-  External folder opened comes back, and reads, as the root folder's: the whole Library's, with no toggle, its focus
-  going back to the root folder's ⋯ trigger, as the folder's own went with it.
-- **Restore and Purge now of a deleted External folder** are offered on the entry of its deletion, wherever it is shown,
-  while its Recovery window runs. That is in "All": a deleted External folder has no ⋯ menu to open History on its side.
-  A Restore's answer says what came back, and which assets stay Recoverable assets with the asset that holds each
-  content; its event has `assetsCame`.
-- An entry says who acted (an Admin, a scan or the daily purge) and why, each reason in words
-  (`includes/external_history_reason`); a code that it does not know is shown as stored.
+Only an Admin can open the History dialog. The folder's menu and dialog open History scoped to that
+External folder's ID, including entries before a rename or path edit. The root folder's **External folder
+history** opens the whole Library even when there are no External folders left. Return focus to the opener's
+menu trigger, which survives replacement of the dialog. Fall back to the root menu when a deleted folder
+was purged while the dialog was open. [External recovery](../external-recovery.md).
+
+- **Restore failed filter changes from the displayed list.** Keep the scope, Changes chips and Dates above the scrolling entries. Render the
+  chips from `ExternalHistoryGroup` and disable the last selected chip because a read needs at least one
+  kind. The date range applies on `date-range-set`. On failure, restore the controls from the visible
+  `data-app-history-state` with `date-range-put` for Dates, which restores without starting another read.
+- **Use axios for reads inside a dialog.** An htmx success inside the dialog is treated as a submission.
+  Abort an overtaken filter read. A successful filter change replaces the list, resets its scroll and
+  announces how many entries are shown. Pagination and file expansion append content so open entries stay open.
+- **Carry the displayed filter into confirmations.** Restore and Purge now replace History and send back its
+  `HistoryState`. The response returns History from the latest entry through the affected entry, subject to
+  the same filter. Return to the first page if the entry has been pruned. Focus the affected entry and
+  associate an inline refusal with `aria-describedby` so it can be heard and found in a long list.
+- **Recover a deleted folder from its deletion entry.** The actions are offered while its Recovery window
+  runs. If another session already purged the folder, return to History because there is no action left to
+  confirm. Use `assetsCame` on Restore to tell the page that assets have returned.
 
 ## Albums tab
 

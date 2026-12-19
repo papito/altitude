@@ -186,7 +186,8 @@ matches join it by `rowid`. What a description costs on each engine, measured on
 The match threshold ends a Describe search far down a ranking whose tail looks little like the description, so the
 results say where that tail begins. A result is a Weaker match when its cosine is under
 `search.describe.weaker_match_ratio` of the best match's. It is a fraction because each description has a scale of its
-own: a short one scores low throughout (**A description's weaker matches**, `docs/curation-batch-detection.md`).
+own. Short descriptions tend to score lower throughout the ranking.
+See [A description's weaker matches](curation-batch-detection.md#a-descriptions-weaker-matches) for the calibration.
 
 - The line is read off the whole ranking, so it is the same on every page. One page names it, the one whose first row
   under the line follows a row above it. If the best match changes between two pages, the header can come twice or not

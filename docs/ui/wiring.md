@@ -1,11 +1,8 @@
 # Frontend wiring: pages, modules, events and the Selection
 
-What a page includes and starts, which module owns what, how an action gets from a click to the grid, how htmx 4 behaves
-here, and what is selected. Read it before you add a page, a partial, a JS module, an event, a request or a store, or
-change anything that acts on the Selection. Each screen and each kind of dialog has a doc of its own beside this one.
-
-Paths that start with `js/` are under `altitude/static/`, and templates are under `altitude/views/`. The words used here
-(Selection, Exclusion, Batch op, Results title) are in [CONTEXT.md](../../CONTEXT.md).
+Read this before adding a page, partial, module, event, request or store, or changing how an action
+uses the Selection. Paths under `js/` are relative to `altitude/static/`. Domain terms are defined in
+[CONTEXT.md](../../CONTEXT.md).
 
 ## Do
 
@@ -29,8 +26,7 @@ Requests and events:
 - **Follow HTMX 4 conventions on every element that issues a request.** Some htmx 2 markup still parses, and part of it
   is silently ignored.
 - **Send a request by htmx, or through the axios client where the caller must see the answer first**
-  (**Requests and a refused session**). Never call `fetch()` on a route, which would miss the login redirect. The two
-  calls that exist ask for an asset's original.
+  (**Requests and a refused session**). Never call `fetch()` on a route, which would miss the login redirect. Originals requested as media are the exception.
 - **Announce what happened by an event named in `Const.events`**, dispatched on `document.body`, and handle it in its
   domain's module of `js/listeners/`. Nothing is keyed on a request's URL. A template writes the event's string, so
   renaming one changes both.
@@ -79,24 +75,17 @@ Alpine, and then registers its listeners. What that starts is a small app:
 
 ## JS Directory ↔ Template Mapping
 
-Each module's header comment says what it does. Paths are under `js/`.
+Keep `frontend-app.js` as the composition root. Place feature logic with the domain it serves and hydrate
+swapped markup through `js/fragments/index.js`. Preserve the ordering that hydrators depend on. Within the
+results hydrator, bind infinite scroll before calculating the page window so duplicate cells are removed first.
 
-| Where | Owns | Contract |
-|---|---|---|
-| `frontend-app.js` | Composing the main app | Feature logic goes into the modules it wires, never here |
-| `global.js` | The document's keys, listed in its header, and the theme switch, on every page | It also runs where there is no Alpine, grid or dialog, so it reads no store that may be missing. It imports no edit module: the Edit panel registers its part in `common/edit-keys.js` |
-| `fragments/` | Hydrating what a swap inserts, by `data-app-fragment`, and the dialogs' scripts | The order in `index.js` matters. `dialog-operations.js` is the lifecycle of every dialog (**Modals**, `docs/ui/dialogs.md`) |
-| `listeners/` | What follows an event, a module per domain | `htmx-requests.js` and `dialogs.js` are generic, and settle every htmx request between them |
-| `assets/` | What an action on assets does in the page, and its words | **From a gesture to the grid** |
-| `search-results/` | The search, the grid and Asset detail, a behavior per module | `cells.js` is the one way from an asset to its cells |
-| `edit/` | Image editing in Asset detail (**Edit panel**, `docs/ui/detail.md`) | Its math mirrors the server's (`docs/image-edits.md`) |
-| `import/`, `map/` | **Import page** (`docs/ui/pages.md`) and **Map view** (`docs/ui/results.md`) | |
-| `dragdrop/` | The drags and the drop zones | `index.js` binds each only where the account's Permissions allow its drop |
-| `stores/` | The Alpine stores | The Selection's is in `search-results/`, and `modal`'s and `snackbar`'s are in `common/` |
-| `common/` | What several features share | `modal.js` alone opens and closes the four dialog hosts |
-| `models/folder.js` | Which folders of the explorer's tree are open | The Move to folder dialog's tree has `fragments/folders-on-show.js` instead |
-| `alpine/components/` | The components that templates name in `x-data` | What can be tested without Alpine is a module beside its component, as Curation's four are |
-| `theme-boot.js`, `explorer-dock-boot.js` | What is written on `<html>` before the first paint | They can import nothing, so they repeat constants: the storage key (`data-key`), the dock's sides and default shares |
+- `js/global.js` runs on every page, including pages without Alpine. The Edit panel registers its keyboard
+  access through `js/common/edit-keys.js` so that global shortcuts can run without loading the editing modules.
+- Keep logic that can run without Alpine in a plain module alongside its component. The Curation modules
+  use this pattern to test input handling, read-ahead, stage state and write outcomes under Node.
+- The theme and explorer dock boot scripts set attributes before the first paint. They cannot import the
+  shared modules, so keep their storage keys, supported sides and default shares in sync with the modules
+  that change those settings later.
 
 ### Key Files
 
@@ -220,14 +209,13 @@ dialog's success event.
 
 ## Requests and a refused session
 
-**A 401 of any request sends the window to the login**, which comes back to the page (`goToLogin`,
-`js/common/session.js`). `htmx-requests.js` does it first of all, for a silent poll and a dialog's submit too, and the
-axios client (`js/http/client.js`) in its interceptor. Nothing is reported. What the server answers is in
-**Request Lifecycle** (`docs/requests-and-access.md`).
+A 401 redirects to login with a return to the current page. The shared htmx listeners handle it even for
+silent polls and dialog submissions. The axios interceptor does the same for interactive requests.
+[Request Lifecycle](../requests-and-access.md#request-lifecycle).
 
-A request that the page makes with nobody asking sets `isUnasked` in its axios config. Its 401 goes nowhere, so the page
-keeps the Selection, the scroll and what was typed, and its caller asks no more. The folder tree's re-reads do so
-(**External folders in the explorer**, `docs/ui/explorer.md`).
+Pass `isUnasked` in axios for background reads such as folder-tree polling. The caller stops polling on
+401 and leaves the Selection, scroll position and form inputs in place.
+[External folders in the explorer](explorer.md#external-folders-in-the-explorer).
 
 **Use axios for a JSON route**, as the actions on assets do, and for a partial only where:
 
@@ -240,9 +228,9 @@ Such a caller reports its own failure: a JSON refusal (`{"error": …}`) by `get
 `reportFailure` (`js/common/request-failure.js`), which is the rule of the table above. Override `validateStatus`, with
 `allowHttpStatuses`, only on a call that handles the status itself.
 
-**No request has a time limit of its own**, since a purge can take minutes. One that something waits on sets
-`Const.http.requestTimeoutMs`. `htmx.ajax` has no option for it: `loadCurationShell` (`js/listeners/curation.js`) sets
-it on the context at `htmx:config:request`.
+Requests have no default timeout because operations such as purge can take minutes. A caller that needs a
+deadline sets `Const.http.requestTimeoutMs`. With `htmx.ajax`, set the timeout on the request context at
+`htmx:config:request`, as `loadCurationShell` does.
 
 ## HTMX 4 conventions
 

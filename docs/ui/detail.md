@@ -44,20 +44,14 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
 
 ## Detail navigation
 
-`js/search-results/detail-navigator.js` steps and loads. A step runs in this order, and an opening starts at 4:
+A step in `detail-navigator.js` starts with the Edit panel's leave guard and follows adjacent grid cells,
+loading folded and later pages as needed. It clears the Detail panel before reading the asset's JSON and
+starts the new panel read only once that succeeds. This gives one error for a failed step and keeps the URL
+on the last asset successfully read.
 
-1. The Edit panel is asked whether the asset may be left.
-2. The nearest `.cell` among the siblings is picked. Anything else in the grid is passed, a folded page is loaded again
-   (**Infinite scroll + lazy load**, `docs/ui/results.md`), and past the last cell the next page is loaded.
-3. The Detail panel empties (`showAsset` with `load: false`) and the asset's JSON is read. The panel loads nothing yet, so
-   a failed read is one error, and the URL never names an asset that could not be read.
-4. `showMedia` names the asset to both panels and shows it: a still image through **The Edit's stage**, a Video in its
-   player.
-5. With a still image on show the Edit panel is told once more (`afterShown`), as only then is it known whether the canvas
-   could draw it.
-
-The fragment is replaced at each opening and kept across steps, while the toolbar is the page's. So each module binds the
-page's controls once, in `start`, and the fragment's in `attach`.
+The toolbar survives steps and later opens. Bind toolbar controls in `start` and controls inside the swapped
+fragment in `attach`. Opening reads the asset from fragment attributes while stepping reads JSON. Both paths
+use `showMedia`, then tell the Edit panel whether a still image could be drawn.
 
 Asset detail opened from no cell (a map pin, an asset's URL) cannot step. A search that swaps the grid under the open
 detail disconnects its cell: stepping then goes on from the asset's first cell in the new grid (`currentCellEl`), and while

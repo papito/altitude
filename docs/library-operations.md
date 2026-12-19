@@ -23,12 +23,9 @@ Which assets an operation may reach:
 - **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
   operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
   keeps every rule the operation has for assets given by ID.
-- **Show no Recoverable asset, and write none.** It is marked for purging, so a read or a lock that leaves those out
-  leaves it out, and a read by ID does not find it (`AssetDao.getById`, `getByIds`, `FaceDao.getById`): its ID is
-  answered as an unknown one. So a write that reads what it names first refuses it, and one that does not leaves it out
-  in its statement (`AssetDao.setUserMetadata`). The work that does read and write one is under **Who reads and writes
-  one** (`docs/external-recovery.md`). `RecoverableAssetTests` names every read that could show one and every write
-  that could reach one, and `RouteTableTests` probes each route with one.
+- **Exclude Recoverable assets from Library operations.** Treat their IDs as unknown. A statement that writes
+  without reading its target first must exclude them itself. See [Who reads and writes
+  one](external-recovery.md#who-reads-and-writes-one).
 - **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
 - **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
   each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,

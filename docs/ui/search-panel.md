@@ -66,19 +66,16 @@ layout, which the store keeps for the search after it. The store's `layout` may 
 
 ### The search on show
 
-`runSearch` writes the store before it sends the request. A search in flight, one that failed and one that htmx dropped
-(it keeps one request waiting behind the one out, and drops the next) all leave the store ahead of the grid and its
-total. `shownParams()` is the search whose results are on show, as their total counts it.
+A search updates the pending parameters before it sends the request. A pending, failed or dropped
+request can leave those parameters ahead of the visible results. Use `shownParams()` for operations on
+what the total counts.
 
-- The results fragment carries the query of its own request (`data-results-request`), which the hydrator hands to the
-  store as it sets the `resultsTotal` store. The two always speak of the same results. Only a fragment in the page's own
-  pane sets them: not a continuation, a reloaded page or the crowded-pin panel's results.
-- After a change to everything the results hold, such as a confirmed Batch op, call `searchAgain()`. A plain
-  `runSearch()` would ask for the store's later search, which may be one that failed, and the old results would stay.
-- On the map `shownParams()` leaves `bbox` out on purpose: it narrows the crowded-pin panel alone. Put back, it would
-  narrow a Batch op to the panel's area.
-- What ends long after it began keeps the `shownParams()` it started from and asks `shows(search)` at its end.
-  `isSearchOut()` tells whether other results are on their way.
+- The main results hydrator records the query in `data-results-request` together with the total.
+  Continuations, reloaded grid pages and crowded-pin results leave that pair alone.
+- After an operation on the whole visible search, use `searchAgain()` so a newer failed search does
+  not take its place. On the map the visible query omits `bbox`, which belongs to the crowded-pin panel.
+- Asynchronous work that depends on the visible search captures `shownParams()` at the start.
+  Use `shows(search)` and `isSearchOut()` to check whether the result can still be applied.
 
 ### The triage filter
 
@@ -207,8 +204,7 @@ whatever the selectors and the load order. Load the stylesheet of any library th
 The field is `includes/date_range_field`, also the History dialog's Dates. Its range is in its two hidden inputs, whose
 first has a `change` at each pick, the first day of a range included. What acts on a range once it is picked listens
 for `date-range-set` instead, which bubbles from the field as the calendar closes on a range other than the one last
-settled, or as the field is cleared: the History dialog reads its entries anew on it (**The External folder history**,
-`docs/ui/explorer.md`). A `date-range-put` puts a range in it as settled already, with neither event, as the History
+settled, or as the field is cleared: the History dialog reads its entries anew on it ([The External folder history](explorer.md#the-external-folder-history)). A `date-range-put` puts a range in it as settled already, with neither event, as the History
 dialog puts its Dates back after a read of them failed. What is its own, the calendar's theme and anchor above all, is
 scoped by `.date-range` in `css/includes/date_range_field.css`, and so looks alike in either host; its box is drawn by
 the panel's rules, whose selectors name the History dialog's too.

@@ -34,17 +34,13 @@ its parameters in [search-panel.md](search-panel.md), the server's side of Triag
 
 ## The results fragment
 
-A search swaps `includes/search_results` into `#content`. A continuation is no fragment: it brings cells and headers
-alone, which land after an element of `#assets`.
+The main results fragment replaces `#content` and owns a new `#assets` on each search. Bind grid
+behaviors through `js/fragments/search-results.js` and release state tied to the old element on replacement.
+The visible search comes from the fragment's `data-results-*` attributes.
+[The search on show](search-panel.md#the-search-on-show) covers the difference between visible and pending parameters.
 
-- `js/fragments/search-results.js` hydrates the fragment and binds one module of `js/search-results/` per behaviour of
-  the grid. A new behaviour is a module bound there. `#assets` is a new element after each search, so what a module kept
-  for the old one must go with it.
-- A module sees a page that lands later by `htmx:after:settle` on `#assets`, with the inserted nodes in
-  `detail.newContent`.
-- Read what the page shows off the fragment's `data-results-*`, which the server wrote for these results. The
-  `searchParams` store may describe a newer search, still out or failed (**Search parameters**,
-  `docs/ui/search-panel.md`).
+A continuation inserts cells and headers into the current grid without replacing the results fragment.
+Listen on `#assets` for `htmx:after:settle` and use `detail.newContent` for the inserted nodes.
 
 ### Written on both sides
 
@@ -344,24 +340,20 @@ hydrates `#map`.
 
 ## Crowded-pin panel
 
-`openMapPanel({ bbox })` (`js/map/map-panel.js`) runs an ordinary search into `#mapPanelContent`: `bbox` is a parameter
-of the store, and the plain grid layout is asked for in that one request while the store goes on saying map. So infinite
-scroll, the Selection, Asset detail and drags work in the panel unchanged. The map ignores `bbox` and goes on plotting
-the whole search behind it.
+`openMapPanel({ bbox })` runs a plain grid search into `#mapPanelContent` using a transient layout
+override. The map underneath keeps its layout and plots the whole search. The panel's cursor requests
+must use its rendered grid layout. [Infinite scroll + lazy load](#infinite-scroll--lazy-load) covers
+the cursor contract.
 
-- The same hydrator hydrates the panel's fragment and branches on `isInMapPanel`. There it clears the Selection and
-  writes the panel's count. It leaves alone the map on show, the total with the search it counts, and the viewed scope,
-  and binds no box selection, whose gesture is the `#content` pane's. New code in the hydrator decides for the panel
-  too.
-- The fragment's title, toolbar and Triage row are in the panel as well, hidden by `css/htmx/map_view.css`. Every ID in
-  them is then on the page twice, so look such an element up from its own fragment.
-- The server cannot tell the panel's request from a grid's with a map area, so its results are narrowed. That is why its
-  row holds no second Triage summary, whose `hx-preserve` host would take the one on the page. The host of the ⚙ View
-  control (`#viewSettingsActions`) is rendered in the panel all the same, against the rule in **Do**. Do not copy that:
-  as htmx works, the control should leave the toolbar for as long as the panel is open.
-- Assets picked in the panel are acted on by the toolbar and Triage's row behind it. With none picked, the sort button
-  there means the whole search, not the panel's area.
-- The server's `HX-Replace-Url` for the panel says `layout=grid`. `js/listeners/map.js` puts the map back for requests
-  issued from the panel, which is why `runSearch` is given it as `source`. A reload then opens the panel again, off the
-  fragment's `data-results-bbox`.
-- Closing clears `bbox` through `runSearch`, which renders the map anew with no panel.
+- The results hydrator resets the Selection and updates the panel count, leaving the map, main total and
+  viewed scope in place. The grid in the panel supports Selection and stepping in Asset detail. Box
+  selection belongs to the main results pane.
+- Scope DOM lookups to the fragment, since the panel renders hidden copies of the title and toolbar.
+  Keep preserved hosts out of the panel. The Triage summary already follows this rule.
+  `#viewSettingsActions` is still rendered here, so htmx can move the main toolbar's View control into
+  the hidden panel toolbar.
+- The main toolbar acts on picked panel assets. With nothing picked, the Triage sort applies to the
+  whole visible search, since `shownParams()` omits the panel's `bbox`.
+- The server replies with a URL for the grid layout. Pass the panel as the request source so
+  `js/listeners/map.js` restores `layout=map` in the URL. This lets a reload reopen the same panel.
+  Closing runs a search that clears `bbox`.

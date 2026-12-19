@@ -101,14 +101,12 @@ Exactly eight statements reach a Library's table without its Library, and no oth
   `ScannedDirectoryDao.pauseOwnedBy` and `reassignOwner`, and `ExternalHistoryDao.addPausedFor`, which records each
   External folder that the pause takes, for an account write, in its transaction (**Account management**,
   `docs/requests-and-access.md`).
-- `ScannedDirectoryDao.everywhere`, since directories may not overlap across Libraries (**Watch folders**,
-  `docs/watch-folders.md`).
+- `ScannedDirectoryDao.everywhere`, because overlap checks and Watch folder deletion safeguards reach across
+  Libraries. See [Shared by every scanned directory](watch-folders.md#shared-by-every-scanned-directory).
 
-`RouteTableTests` sends every route the IDs of another repository and fails on an answer that differs from an unknown
-ID's. It reads the ID fields of a body from the controllers' sources (**Permissions on routes**,
-`docs/requests-and-access.md`), so in a route:
+`RouteTableTests` discovers ID fields from the controllers' sources. Follow [Permissions on
+routes](requests-and-access.md#permissions-on-routes) when adding a route. When adding helpers under `routes/`:
 
-- Read an ID field by its `Api.Field` name, never by a string literal, which the test cannot see.
 - Give a member of an object under `routes/` a name of its own (`AccountForm.submittedIn`), not a common method's:
   members are followed by name, and every `ujson.read` would reach one called `read`.
 - Spell the field names out in such an object (`BatchOpForm.wholeSearchFilters`) rather than alias them, since aliases

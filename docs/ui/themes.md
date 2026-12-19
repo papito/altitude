@@ -1,23 +1,20 @@
 # Themes, design tokens and the style guide
 
-What the color, border, size and type tokens are for, how the light and the dYark theme work, and what a change to the
+What the color, border, size and type tokens are for, how the light and the dark theme work, and what a change to the
 design must keep in step. Read it before adding a token or changing `css/core.css`, the theme scripts, the style guide
 page or the Design tweaks panel. The rules for every stylesheet are in **Do** of
 [views/AGENTS.md](../../altitude/views/AGENTS.md). Here `js/` and `css/` are under `altitude/static/`, and templates
 under `altitude/views/`.
 
-## Do Not
-- **Create new Style Guide sections**, the developer decides which class of components to document.
-- **Document one-off components**, only document reusable components and their general use. Yes - "Dialog". No - "Add to Folder dialog".
-- **Add unnecessary prose**, focus on the visual aspect of components.
-
 ## Do
 
+- **Use existing style guide sections for shared components.** The developer decides when to add a section.
+  Show reusable components such as dialogs through their specimens and keep the usage notes brief.
 - **Give every theme and semantic color both of its sides**, as a literal `light-dark(light, dark)` pair of hex values,
   which an editor shows as swatches. Check both: text reads at least 4.5:1 on each surface it lies on.
 - **Add no token that renames a color or mixes two** (**A new color**).
-- **Keep the style guide page current in the same change**: a new or changed shared primitive of `core.css` or
-  `tabs.css` has its specimen there (**Style guide**).
+- **Update the style guide in the same change as a shared primitive** in `core.css` or `tabs.css`. See
+  [Style guide](#style-guide).
 - **Measure the TODO badges again** when a change touches `--theme-accent`, `--theme-secondary`, `--theme-neutral-2`,
   the warning, error or info color, or the tints of Triage's stripes. Each badge's name is stepped in lightness to stay
   readable over all of them, as `css/includes/search_results.css` says, and no test notices when it no longer is.

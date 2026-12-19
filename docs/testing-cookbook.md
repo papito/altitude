@@ -81,14 +81,6 @@ and never by `new Altitude`, which opens the real models.
 
 ## Assertions
 
-### Check that an exception is thrown
-
-```scala
-intercept[NotFoundException] {
-  // your code here
-}
-```
-
 ### Check that a collection is sorted
 
 On a failure, ScalaTest prints both lists, so the item out of place shows:
@@ -278,6 +270,17 @@ only what its own operation does:
 val search = new NarrowedSearch()
 search.run(testApp.service.library.recycleMatching) shouldBe 3
 ```
+
+### Scene models in tests
+
+Fixture imports omit Scene embeddings by default, so Sequence matching uses the perceptual hash. Use
+`withSceneModels` when an integration test needs the embeddings produced by a real import, or override
+`usesSceneModels` when a whole suite needs them. The switch opens the models on the test thread so load failures
+reach the test.
+
+Describe tests can enable the real text tower with `withDescribeModel` or `usesDescribeModel`. That tower loads on
+the first description. For database ranking or threshold tests, supply embeddings with known similarities to keep
+the fixture independent of the model.
 
 ### Scene embeddings at a chosen similarity
 
