@@ -1,0 +1,213 @@
+@import java.time.LocalDateTime
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.ExternalHistoryKind
+@import altitude.core.models.ExternalHistoryPage
+@import altitude.core.models.ExternalHistoryShown
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+@import altitude.core.service.scan.ExternalReturns
+@import altitude.core.util.Util
+@import play.twirl.api.StringInterpolation
+
+@* The list of the History dialog (htmx/external_history_dialog), an Admin's: a page of the External folder history as `state`
+   keeps it, of the External folder that opened the dialog or of the whole Library ("All"), newest first, and alone, as the dialog
+   has its title and its filters above it. Each entry says what changed, after the icon of its kind, when, who did it (an Admin, a
+   scan or the daily purge) and why; in "All" it names its External folder as it was then, as it may have been renamed, had its
+   path edited or been deleted since, with the color of that External folder and whether it is deleted now; and one that lists
+   files has a disclosure that reads them a page at a time (htmx/external_history_files). Where the
+   filter keeps no entry it says so. "Show more" asks for the page after this one under the same filter, from its last entry
+   (`page.next`), and where none follows there is none. The entry of a deletion that stands says until when the External folder
+   can be restored, and offers its Restore and its Purge now while it can, each of which opens its confirmation in the place of
+   the dialog. The list carries `state` as the parameters of a read (`data-app-history-state`), which each confirmation sends, so
+   that its answer brings the dialog back as it was.
+
+   This template is what the dialog shows first, and the answer of a read of the first page, as a filter of the dialog changes,
+   and of "Show more", whose root is the list itself. The dialog's `externalHistory` component
+   (js/alpine/components/external-history.js), whose scope this list is in, reads it by axios, as an htmx request from inside a
+   dialog is a dialog operation, whose success closes it. A first page takes the list's place. Of a later page it adds the
+   entries (`data-app-history-entry`) to those shown (`data-app-history-entries`), as all are older than the last one shown, and
+   takes the next "Show more" (`data-app-more-entries`) from it, so an entry that is open stays so.
+
+   `opened` is an entry rendered open, whose files are read as the dialog shows: the one that an Admin purged from, or whose
+   deleted External folder they restored, as the dialog comes back after either. `refusal` is why what was asked of it was
+   refused, which the entry says over its files, where the focus comes back to, and which the control that has the focus names as
+   its description: at the top of a long history it would be out of sight. *@
+@(
+  page: ExternalHistoryPage,
+  state: HistoryState,
+  opened: Option[String] = None,
+  refusal: Option[String] = None
+)
+
+@F = @{ Api.Field.ExternalFolder }
+@now = @{ Util.utcNow.toLocalDateTime }
+
+@* The URL of the page that begins before `before`, as `state` shows the history *@
+@nextUrl(before: ExternalHistoryPage.Before) = @{
+  val cursor = List(F.BEFORE_AT -> before.createdAt.toString, F.BEFORE_ID -> before.entryId)
+  Urls.withQuery(Urls.ExternalFolder.history(), (state.params ++ cursor)*)
+}
+
+@filesUrl(entryId: String) = @{ Urls.withQuery(Urls.ExternalFolder.historyFiles(), F.ENTRY_ID -> entryId) }
+
+@at(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim) }
+
+@day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+@path(text: String) = {<span class="path">@text</span>}
+
+@* Which of the colors that tell External folders apart in "All" is the External folder's: the same on every page and in every
+   dialog, though two may share one. As many as the `.hue-*` rules of external_history.css *@
+@hueOf(externalFolderId: String) = @{ Math.floorMod(externalFolderId.hashCode, 3) }
+
+@* The icon of a kind, and the color of what the change did: lost or at risk, back or well, or as an Admin set it. A new kind is a
+   case here *@
+@iconOf(kind: ExternalHistoryKind) = @{
+  kind match {
+    case ExternalHistoryKind.Removed | ExternalHistoryKind.RemovedGone => ("minus-circle", "error")
+    case ExternalHistoryKind.HoldBegun => ("exclamation-triangle", "warning")
+    case ExternalHistoryKind.HoldEnded | ExternalHistoryKind.PathProven => ("check-circle", "success")
+    case ExternalHistoryKind.ChangesAccepted => ("check-double", "accent")
+    case ExternalHistoryKind.PathEdited => ("pen", "accent")
+    case ExternalHistoryKind.Paused => ("pause", "neutral")
+    case ExternalHistoryKind.Resumed => ("play", "neutral")
+    case ExternalHistoryKind.Unavailable => ("unlink", "error")
+    case ExternalHistoryKind.Available => ("link", "success")
+    case ExternalHistoryKind.Deleted => ("trash-alt", "error")
+    case ExternalHistoryKind.Restored => ("trash-restore-alt", "success")
+    case ExternalHistoryKind.PurgedNow => ("times-circle", "error")
+    case ExternalHistoryKind.Returned => ("undo-alt", "success")
+    case ExternalHistoryKind.WindowEnded => ("hourglass-end", "error")
+  }
+}
+
+@* Who made the change: the Admin as the account was then, else a scan, or the daily purge that ends Recovery windows *@
+@who(shown: ExternalHistoryShown) = @{
+  shown.entry.actor match {
+    case Some(admin) => admin.name
+    case None if shown.entry.kind == ExternalHistoryKind.WindowEnded => "the daily purge"
+    case None => "a scan"
+  }
+}
+
+@* What changed, with the counts of the files it lists as they are read (`ExternalHistoryCounts`), or of the assets of a deletion
+   and of a Restore, which list none of theirs. A new kind is a case here *@
+@what(shown: ExternalHistoryShown) = @{
+  val files = shown.files
+  val n = files.total.toLong
+  def ones(count: Long, one: String, several: String) = if (count == 1) one else several
+  shown.entry.kind match {
+    case ExternalHistoryKind.Removed =>
+      html"<strong>Removed ${Util.counted(n, "asset")}</strong> because ${ones(n, "its original file was", "their original files were")} missing."
+    case ExternalHistoryKind.RemovedGone =>
+      // Those it removed have no reason; those that stayed on the hold have theirs (`Losses.Kept`)
+      val removed = files.of(None).toLong
+      val stayed = if (n == removed) "" else s" ${Util.counted(n - removed, "file stayed", "files stayed")} on hold."
+      if (removed == 0) html"<strong>No assets were removed.</strong>$stayed"
+      else html"<strong>Removed ${Util.counted(removed, "asset that was", "assets that were")} on hold.</strong>$stayed"
+    case ExternalHistoryKind.HoldBegun => html"<strong>Removal hold started.</strong>"
+    case ExternalHistoryKind.HoldEnded => html"<strong>The Removal hold ended because all missing files were found.</strong>"
+    case ExternalHistoryKind.ChangesAccepted =>
+      html"<strong>Accepted changes to ${Util.counted(n, "file")}.</strong>"
+    case ExternalHistoryKind.PathEdited => html"<strong>Path changed to ${path(shown.entry.path)}.</strong>"
+    case ExternalHistoryKind.PathProven => html"<strong>A scan confirmed that the new path contains all original files.</strong>"
+    case ExternalHistoryKind.Paused => html"<strong>Paused.</strong>"
+    case ExternalHistoryKind.Resumed => html"<strong>Resumed.</strong>"
+    case ExternalHistoryKind.Unavailable => html"<strong>Unavailable.</strong>"
+    case ExternalHistoryKind.Available => html"<strong>Available again.</strong>"
+    case ExternalHistoryKind.Deleted =>
+      shown.entry.assets.filter(_ > 0) match {
+        case Some(assets) => html"<strong>Deleted the folder and removed ${Util.counted(assets, "asset")} from the Library.</strong>"
+        case None => html"<strong>Deleted the folder.</strong> It had no assets."
+      }
+    case ExternalHistoryKind.Restored =>
+      // Its files are the assets that stayed Recoverable assets
+      val back = shown.entry.assets.getOrElse(0).toLong
+      val restored = if (back == 0) html"<strong>Restored the folder with no assets.</strong>" else html"<strong>Restored the folder and ${Util.counted(back, "asset")}.</strong>"
+      if (n == 0) restored
+      else if (n == 1) html"$restored 1 additional asset remained recoverable because another asset had identical content."
+      else html"$restored ${Util.count(n)} additional assets remained recoverable because other assets had identical content."
+    case ExternalHistoryKind.PurgedNow => html"<strong>Manually purged ${Util.counted(n, "asset")}.</strong>"
+    case ExternalHistoryKind.Returned =>
+      // A file of it brought its asset back by one of these, or none, for the reason it has (`ExternalReturns.Why`)
+      val back = ExternalReturns.CAME_BACK.toList.map(code => files.of(Some(code)).toLong).sum
+      val none = if (back == n) "" else s" ${Util.counted(n - back, "additional file was found, but its asset", "additional files were found, but their assets")} could not be recovered."
+      if (back == 0) html"<strong>Found ${Util.counted(n, "missing file")}. ${ones(n, "No asset was", "No assets were")} recovered.</strong>"
+      else html"<strong>Found ${Util.counted(back, "missing file")} and recovered ${ones(back, "its asset", "their assets")}.</strong>$none"
+    case ExternalHistoryKind.WindowEnded =>
+      html"<strong>Purged ${Util.counted(n, "asset")}</strong> at the end of ${ones(n, "its Recovery window", "their Recovery windows")}."
+  }
+}
+
+@* Of the entry of a deletion that stands: until when a Restore brings the External folder back, with its Restore and its Purge now,
+   or that none does any more, as its window has ended though its purge is not done yet. They are offered whatever the scope, which
+   is in "All" alone in practice: an External folder whose deletion stands is not live, so no ⋯ menu opens its History on its side.
+   One that was purged now says nothing more: the entry of its Purge now, newer, does. *@
+@deletionOf(shown: ExternalHistoryShown) = {
+@for(deletion <- shown.deletion if !deletion.isPurged) {
+@if(deletion.isOpen(now)) {
+    <p class="deletion">It can be restored until <strong>@day(deletion.until)</strong>.</p>
+    @defining(ujson.Obj(F.EXTERNAL_FOLDER_ID -> shown.entry.externalFolderId, F.ENTRY_ID -> shown.entry.persistedId)) { named =>
+    <div class="actions">
+        @includes.html.external_history_confirm(Urls.ExternalFolder.restoreDialog, named, "Restore", shown.entry.name)
+        @includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, ujson.Obj.from(named.value.toSeq :+ (F.DELETED -> ujson.Str("true"))), "Purge now", shown.entry.name, "error")
+    </div>
+    }
+} else {
+    <p class="deletion">Its Recovery window ended on @day(deletion.until), so it can no longer be restored.</p>
+}
+}
+}
+
+@* Of the opened entry, why what was asked of it was refused, which the control that the focus comes back to names by its ID *@
+@refused(id: String) = @{ refusal.filter(_ => opened.contains(id)) }
+
+@refusalId = @{ "externalHistoryRefused" }
+
+@describedBy(id: String) = {@if(refused(id).isDefined) { aria-describedby="@refusalId"}}
+
+@meta(shown: ExternalHistoryShown) = {@for(time <- shown.entry.createdAt) {@at(time) · }by @who(shown)}
+
+@entry(shown: ExternalHistoryShown) = {
+@defining(shown.entry.persistedId) { id =>
+<li id="@Const.ExternalHistory.entryElementId(id)" class="entry" tabindex="-1" data-app-history-entry="@id"@if(!shown.listsFiles(now)) {@describedBy(id)}>
+    @if(state.isAll) {
+    <p class="folder hue-@hueOf(shown.entry.externalFolderId)">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="name">@shown.entry.name</span>
+        @path(shown.entry.path)
+        @if(shown.isFolderDeleted) {<span class="tag">Deleted</span>}
+        <span class="meta">@meta(shown)</span>
+    </p>
+    }
+    @defining(iconOf(shown.entry.kind)) { icon =>
+    <p class="what"><i class="glyph fas fa-@icon._1 @icon._2" aria-hidden="true"></i>@what(shown)</p>
+    }
+    @if(!state.isAll) {<p class="meta">@meta(shown)</p>}
+    @for(reason <- shown.entry.reason) {@defining(includes.html.external_history_reason(reason, shown.entry.kind)) { words =>
+    @if(words.body.trim.nonEmpty) {<p class="why">@words</p>}
+    }}
+    @deletionOf(shown)
+    @for(words <- refused(id)) {<p id="@refusalId" class="notice warning" data-app-refusal>@words</p>}
+    @if(shown.listsFiles(now)) {
+    <details data-app-files-url="@filesUrl(id)"@if(opened.contains(id)) { open} @@toggle="readFiles($el)">
+        <summary id="@Const.ExternalHistory.filesId(id)"@describedBy(id)>@if(shown.files.total > 0) {@Util.counted(shown.files.total, "file")} else {Its files}</summary>
+        <div data-app-files></div>
+    </details>
+    }
+</li>
+}
+}
+
+<section id="externalHistory" data-app-history-state="@{ Urls.query(state.params*) }">
+    @if(page.entries.isEmpty) {
+    <p class="empty">No entries match.</p>
+    }
+    <ol class="entries" data-app-history-entries>
+        @for(shown <- page.entries) {@entry(shown)}
+    </ol>
+    @for(before <- page.next) {
+    <button type="button" class="action-button small more" data-app-more-entries="@nextUrl(before)" @@click="showMore($el)">Show more</button>
+    }
+</section>

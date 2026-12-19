@@ -163,19 +163,21 @@ abstract class IntegrationTestCore
   def amongManyUnknownIds(ids: Set[String]): Set[String] =
     ids ++ (1 to 70000).map(n => f"unknown-$n%028d")
 
-  /** Replaces the repository's `files` directory with a plain file, so storing any asset of the repository fails */
-  def breakFileStore(repository: Repository): Unit = {
-    val files =
-      java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, Const.DataStore.FILES)
+  /**
+   * Replaces the repository's `files` directory, or another `directory` of its store, with a plain file, so storing any file
+   * there fails
+   */
+  def breakFileStore(repository: Repository, directory: String = Const.DataStore.FILES): Unit = {
+    val files = java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory)
     org.apache.commons.io.FileUtils.deleteDirectory(files.toFile)
     java.nio.file.Files.createDirectories(files.getParent)
     java.nio.file.Files.createFile(files): Unit
   }
 
-  /** Puts the repository's `files` directory back after [[breakFileStore]] */
-  def restoreFileStore(repository: Repository): Unit =
-    java.nio.file.Files.delete(
-      java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, Const.DataStore.FILES))
+  /** Puts the directory of the repository's store back after [[breakFileStore]] */
+  def restoreFileStore(repository: Repository, directory: String = Const.DataStore.FILES): Unit =
+    java.nio.file.Files
+      .delete(java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory))
 
   def switchContextUser(user: User): Unit = {
     testApp.service.user.switchContextToUser(user)
@@ -373,6 +375,65 @@ abstract class IntegrationTestCore
     holderFailure.get.foreach(throw _)
   }
 
+  /**
+   * On PostgreSQL, [[whileHolding]] for work whose transactions run on threads the test cannot name (a scan): runs `first` in a
+   * transaction of its own and holds it open while `work` starts and waits on a lock that `first` holds ([[backendsWaitingOn]]),
+   * then while each of `meanwhile` starts, on a thread of its own in a transaction of its own, and waits on a lock too. Then lets
+   * `first` commit. Returns what `work` came to and what each of `meanwhile` threw. One of `meanwhile` that ends without waiting
+   * fails the test.
+   */
+  def workWhileHolding[T](first: => Unit)(work: => scala.concurrent.Future[T])(
+      meanwhile: (() => Unit)*): (T, List[Option[Throwable]]) = {
+    require(testApp.dataSourceType == Const.DbEngineName.POSTGRES, "Row locks to wait on are PostgreSQL's")
+    val holding = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val holderPid = new AtomicReference[AnyRef]()
+    val (holder, holderFailure) = onAnotherThread {
+      testApp.txManager.withTransaction {
+        first
+        holderPid.set(backendPid())
+        holding.countDown()
+        holdUntil(release)
+      }
+    }
+    val others = scala.collection.mutable.ListBuffer[(Thread, AtomicReference[Option[Throwable]])]()
+
+    try {
+      holding.await(30, TimeUnit.SECONDS) shouldBe true
+      val working = work
+      Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+        backendsWaitingOn(holderPid.get) shouldBe 1
+      }
+      meanwhile.zipWithIndex.foreach {
+        (other, index) =>
+          val backend = new AtomicReference[Option[AnyRef]](None)
+          val started = onAnotherThread {
+            testApp.txManager.withTransaction {
+              backend.set(Some(backendPid()))
+              other()
+            }
+          }
+          others += started
+          Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+            (backend.get.exists(waitsOnLock) || !started._1.isAlive) shouldBe true
+          }
+          if (!backend.get.exists(waitsOnLock)) {
+            started._2.get.foreach(throw _)
+            fail(s"Writer ${index + 1} ended without waiting on a lock")
+          }
+      }
+      release.countDown()
+
+      others.foreach(other => joined(other._1))
+      (scala.concurrent.Await.result(working, 60.seconds), others.map(_._2.get).toList)
+    } finally {
+      release.countDown()
+      others.foreach(_._1.join(THREAD_WAIT_SECONDS * 1000L))
+      holder.join(THREAD_WAIT_SECONDS * 1000L)
+      holderFailure.get.foreach(throw _)
+    }
+  }
+
   /** The context repository's Faces whose Person is merged away: none, as no path leaves a Face on one */
   def facesOfPeopleMergedAway: List[Map[String, AnyRef]] =
     testApp.txManager.asReadOnly {
@@ -457,20 +518,24 @@ abstract class IntegrationTestCore
 
   /**
    * Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`, `UPDATE`) on the row of `table` with the ID until the
-   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, a new row's own not being known beforehand. On PostgreSQL
-   * the refusal can carry a `sqlState` (`40P01`, as a deadlock's victim fails) and hold for the first such statement only
-   * (`once`), so a transaction run again gets through. A run killed before its cleanup leaves the trigger behind in PostgreSQL's
-   * test database, which keeps its schema between runs, so the next call there replaces it.
+   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, a new row's own not being known beforehand. A table whose
+   * rows have no `id` of their own is asked by the column that is their `key`, as `recoverable_asset` by `asset_id`, and so is an
+   * `INSERT` given one, as `external_history` by `external_folder_id`. On PostgreSQL the refusal can carry a `sqlState` (`40P01`,
+   * as a deadlock's victim fails) and hold for the first such statement only (`once`), so a transaction run again gets through. A
+   * run killed before its cleanup leaves the trigger behind in PostgreSQL's test database, which keeps its schema between runs,
+   * so the next call there replaces it.
    */
   protected def refuse(
       event: String,
       table: String,
       rowId: String,
       sqlState: Option[String] = None,
-      once: Boolean = false): () => Unit = {
+      once: Boolean = false,
+      key: String = "id"): () => Unit = {
     val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
     require(isPostgres || (sqlState.isEmpty && !once), "Only PostgreSQL refuses with a SQLState or once")
-    val row = if (event == "INSERT") s"NEW.asset_id = '$rowId'" else s"OLD.id = '$rowId'"
+    val row =
+      if (event != "INSERT") s"OLD.$key = '$rowId'" else s"NEW.${if (key == "id") "asset_id" else key} = '$rowId'"
     val (create, drop) =
       if (isPostgres) {
         val raise = s"RAISE EXCEPTION 'Refused by the test'${sqlState.fold("")(state => s" USING ERRCODE = '$state'")};"

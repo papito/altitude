@@ -81,13 +81,14 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    */
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
 
-  /** The shape the client reads to report duplicates, wherever assets leave the trash */
-  def restoreResponse(result: RestoreResult): Response[String] =
-    jsonResponse(
-      ujson.Obj(
-        Api.Field.Asset.RESTORED -> result.restored.toSeq,
-        Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
-      ))
+  /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
+  def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =
+    val answer = ujson.Obj(
+      Api.Field.Asset.RESTORED -> result.restored.toSeq,
+      Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
+    )
+    answer.value ++= more
+    jsonResponse(answer)
 
   /**
    * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
@@ -123,8 +124,9 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   /**
-   * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
-   * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
+   * The success detail of the dialog that adds a Location or a Category: whether the add adopted a triaged one of the name
+   * instead of adding one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the
+   * one typed. An add of folders says it by `FolderForm.adoptedNames`.
    */
   def addedDetail(adopted: Boolean, name: String): ujson.Obj =
     ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)
@@ -204,16 +206,28 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * non-ASCII character.
    */
   def dialogSuccessResponse(detail: ujson.Obj): Response[String] =
-    cask.Response(
-      "",
-      200,
-      Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
+    cask.Response("", 200, Seq(("Content-Type", "text/html"), successDetail(detail)))
+
+  private def successDetail(detail: ujson.Obj): (String, String) =
+    Api.Field.SUCCESS_DETAIL_HEADER -> ujson.write(detail, escapeUnicode = true)
 
   /**
-   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what only
-   * its op has to say (`more`), as a move does of its folder
+   * For a dialog operation that was carried out and left something to say, which no message has room for: the rendered dialog
+   * replaces the submitting form, as [[dialogFormValidationResponse]]'s does, so it stays open. `detail` announces the success
+   * all the same, as [[dialogSuccessResponse]]'s does.
+   */
+  def dialogOutcomeResponse(payload: String, detail: ujson.Obj): Response[String] =
+    val replacement = dialogFormValidationResponse(payload)
+    replacement.copy(headers = replacement.headers :+ successDetail(detail))
+
+  /**
+   * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what
+   * only its op has to say (`more`), as a move does of its folder
    */
   def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
-    val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
+    val detail = ujson.Obj(
+      Api.Field.Batch.TAKEN -> counts.taken,
+      Api.Field.Batch.DUPLICATES -> counts.duplicates,
+      Api.Field.Batch.EXTERNAL -> counts.external)
     detail.value ++= more
     dialogSuccessResponse(detail)

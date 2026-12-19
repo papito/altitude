@@ -5,50 +5,52 @@
 @(title: String, categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false)
 
 @* The coordinates travel in the hidden inputs, so a validation response re-renders the pin where it was. *@
-<form id="addLocation" class="location-editor" data-app-fragment="modal"
+<form id="addLocation" class="location-editor" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-name"
       data-app-success-event="LOCATION_ADDED_EVENT"
       hx-target="this" hx-swap="none" hx-json-enc
       hx-post="@Urls.Location.add()">
-  <div>
-    <label for="field-@{Api.Field.Location.NAME}">Name</label>
-    <input id="field-@{Api.Field.Location.NAME}" name="@{Api.Field.Location.NAME}" type="text" autocomplete="off"
-           maxlength="@{Api.Constraints.MAX_LOCATION_NAME_LENGTH}"
-           value="@{formJson.obj.get(Api.Field.Location.NAME).flatMap(_.strOpt).getOrElse("")}">
-    @if(fieldErrors.contains(Api.Field.Location.NAME)) {<div class="error">@{fieldErrors(Api.Field.Location.NAME)}</div>}
-    @includes.html.view_field(fromTriage)
-    @includes.html.triaged_field(offersTriaged)
-  </div>
-  <div>
-    @includes.html.location_category_select(categories, formJson, fieldErrors)
-  </div>
-  <div class="location-editor-fields"
-       data-app-fragment="location-editor"
-       data-map-tile-url="@{tileUrl}"
-       data-map-attribution="@{attribution}"
-       data-geocoder-enabled="@{geocoderEnabled}">
-    @if(geocoderEnabled) {
-      <div>
-        <label for="locationGeocode">Search places</label>
-        <div class="geocode-row">
-          <input id="locationGeocode" type="search" autocomplete="off" placeholder="Place name">
-          <button type="button" id="locationGeocodeBtn" class="action-button small">Search</button>
+  <div class="dialog-body">
+    <div>
+      <label for="field-@{Api.Field.Location.NAME}">Name</label>
+      <input id="field-@{Api.Field.Location.NAME}" name="@{Api.Field.Location.NAME}" type="text" autocomplete="off"
+             maxlength="@{Api.Constraints.MAX_LOCATION_NAME_LENGTH}"
+             value="@{formJson.obj.get(Api.Field.Location.NAME).flatMap(_.strOpt).getOrElse("")}">
+      @if(fieldErrors.contains(Api.Field.Location.NAME)) {<div class="error">@{fieldErrors(Api.Field.Location.NAME)}</div>}
+      @includes.html.view_field(fromTriage)
+      @includes.html.triaged_field(offersTriaged)
+    </div>
+    <div>
+      @includes.html.location_category_select(categories, formJson, fieldErrors)
+    </div>
+    <div class="location-editor-fields"
+         data-app-fragment="location-editor"
+         data-map-tile-url="@{tileUrl}"
+         data-map-attribution="@{attribution}"
+         data-geocoder-enabled="@{geocoderEnabled}">
+      @if(geocoderEnabled) {
+        <div>
+          <label for="locationGeocode">Search places</label>
+          <div class="geocode-row">
+            <input id="locationGeocode" type="search" autocomplete="off" placeholder="Place name">
+            <button type="button" id="locationGeocodeBtn" class="action-button small">Search</button>
+          </div>
+          <div id="locationGeocodeResults"></div>
         </div>
-        <div id="locationGeocodeResults"></div>
-      </div>
-    }
-    @* tabindex keeps Alpine's focus trap from fighting Leaflet's own keyboard handling on the container *@
-    <div id="locationEditorMap" tabindex="-1"></div>
-    @* The two coordinates fail together (there is one pin), so the controller reports one of them *@
-    @for(pinError <- fieldErrors.get(Api.Field.Location.LATITUDE).orElse(fieldErrors.get(Api.Field.Location.LONGITUDE))) {
-      <div class="error">@{pinError}</div>
-    }
-    <div id="locationPinReadout" aria-live="polite">No pin yet</div>
-    <input type="hidden" id="field-@{Api.Field.Location.LATITUDE}" name="@{Api.Field.Location.LATITUDE}"
-           value="@{formJson.obj.get(Api.Field.Location.LATITUDE).flatMap(_.strOpt).getOrElse("")}">
-    <input type="hidden" id="field-@{Api.Field.Location.LONGITUDE}" name="@{Api.Field.Location.LONGITUDE}"
-           value="@{formJson.obj.get(Api.Field.Location.LONGITUDE).flatMap(_.strOpt).getOrElse("")}">
+      }
+      @* tabindex keeps Alpine's focus trap from fighting Leaflet's own keyboard handling on the container *@
+      <div id="locationEditorMap" tabindex="-1"></div>
+      @* The two coordinates fail together (there is one pin), so the controller reports one of them *@
+      @for(pinError <- fieldErrors.get(Api.Field.Location.LATITUDE).orElse(fieldErrors.get(Api.Field.Location.LONGITUDE))) {
+        <div class="error">@{pinError}</div>
+      }
+      <div id="locationPinReadout" aria-live="polite">No pin placed</div>
+      <input type="hidden" id="field-@{Api.Field.Location.LATITUDE}" name="@{Api.Field.Location.LATITUDE}"
+             value="@{formJson.obj.get(Api.Field.Location.LATITUDE).flatMap(_.strOpt).getOrElse("")}">
+      <input type="hidden" id="field-@{Api.Field.Location.LONGITUDE}" name="@{Api.Field.Location.LONGITUDE}"
+             value="@{formJson.obj.get(Api.Field.Location.LONGITUDE).flatMap(_.strOpt).getOrElse("")}">
+    </div>
   </div>
-  <button type="submit" class="action-button primary">Add</button>
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Add</button>}
 </form>

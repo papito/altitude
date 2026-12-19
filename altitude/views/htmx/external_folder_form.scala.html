@@ -1,0 +1,63 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.routes.web.partial.ExternalFolderController.Form
+@import altitude.core.util.Util
+
+@* The form an Admin adds or edits an External folder with. The path comes first, since the name is proposed from its last part
+   until one is typed (`externalFolderForm`). `scanInterval` is in minutes. A refused field comes back as this form with the
+   values submitted and the first such field focused. *@
+@(form: Form, scanInterval: Int, errors: Map[String, String] = Map.empty)
+
+@editing = @{ form.externalFolderId.isDefined }
+@F = @{ Api.Field.ExternalFolder }
+@firstField = @{ if (errors.contains(F.NAME) && !errors.contains(F.PATH)) "#field-externalFolderName" else "#field-externalFolderPath" }
+
+@field(id: String, name: String, label: String, value: String, attributes: Html) = {
+    <div class="field">
+        <label for="@id">@label</label>
+        <input type="text" id="@id" name="@name" value="@value" autocomplete="off" spellcheck="false"@if(errors.contains(name)){ class="error"} @attributes>
+        @for(message <- errors.get(name)) {
+        <div class="error" role="alert">@Html(includes.html.error_words(message).body.trim)</div>
+        }
+    </div>
+}
+
+@pathAttributes = @{ Html("x-ref=\"path\" x-on:input=\"proposeName()\"") }
+@nameAttributes = @{ Html("x-ref=\"name\" x-on:input=\"onNameInput()\"") }
+
+<form id="externalFolderForm"
+      action="#"
+      x-data="externalFolderForm"
+      data-app-proposes-name="@{ !editing }"
+      data-app-fragment="modal"
+      data-app-modal-title="@{ if (editing) Const.UI.EDIT_EXTERNAL_FOLDER_DIALOG_TITLE else Const.UI.ADD_EXTERNAL_FOLDER_DIALOG_TITLE }"
+      data-app-dialog-autofocus-selector="@firstField"
+      data-app-dialog-return-focus="@{ form.folderId.fold("#addExternalFolderBtn")(id => s"#folderMenuCtrl-$id") }"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      @if(editing) { hx-put="@Urls.ExternalFolder.edit()" } else { hx-post="@Urls.ExternalFolder.add()" }
+      hx-trigger="submit"
+      hx-json-enc>
+
+    <div class="dialog-body">
+        @for(externalFolderId <- form.externalFolderId) {
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@externalFolderId">
+        }
+
+        <p class="notice">
+            @if(editing) {
+            If you moved the directory, enter its new path. Asset metadata will be preserved.
+            } else {
+            Altitude will mirror this directory and its subfolders in read-only mode. Scans will run at startup and every @Util.minutesText(scanInterval).
+            }
+        </p>
+
+        @field("field-externalFolderPath", F.PATH, "Path on the server", form.path, pathAttributes)
+
+        @field("field-externalFolderName", F.NAME, "Name", form.name, nameAttributes)
+    </div>
+
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Save</button>}
+</form>

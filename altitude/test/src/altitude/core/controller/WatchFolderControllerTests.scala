@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.Markup
 import altitude.test.TestContext
 import java.net.HttpCookie
 import java.net.URLEncoder
@@ -15,6 +16,9 @@ import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
+
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -26,6 +30,7 @@ import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
+import altitude.core.util.Util
 
 /** The Watch folder routes of the Import page, and the folder delete confirmation's warning of the Watch folders it affects */
 @DoNotDiscover class WatchFolderControllerTests extends ControllerTestCore {
@@ -190,6 +195,173 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
+  test("A Watch folder's card says that its path overlaps another directory, and names that one to nobody") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, and a User who holds Import alone in a Library with two Watch folders, each on a symbolic link to an empty
+     * directory. In another Library, which the User cannot open, the External folder "Divorce papers" and the Watch folder "Court
+     * scans". Each link is then made to lead to the directory of one of those, and both Watch folders are scanned.
+     *
+     * Assertions:
+     *
+     * The cards, on the Import page and alone, show the User both Watch folders as unavailable, for a path that overlaps an
+     * External folder and for one that overlaps another Watch folder. Neither the names, nor the directories, nor the other
+     * Library is named, and the stored reasons name them no more than the cards, the Admin's too.
+     *
+     * Edge cases:
+     *
+     * The Admin, who may set the path, is told by the form which External folder it overlaps, and in which Library.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val mine = testContext.repository
+    val theirs = addLibrary(TestContext.nextRepositoryName(), testContext.user)
+    testApp.service.repository.switchContextToRepository(theirs)
+    val papers = addExternalFolder("Divorce papers")
+    val court = watch("Court scans")
+    testApp.service.repository.switchContextToRepository(mine)
+    val links = List("Phone sync", "Scanner").map {
+      name =>
+        val link = Files.createSymbolicLink(directory().resolve("link"), directory())
+        (watchFolders.add(WatchFolderSpec(name, link.toString)), link)
+    }
+    for (((watchFolder, link), target) <- links.zip(List(papers.path, court.path))) {
+      Files.delete(link)
+      Files.createSymbolicLink(link, Path.of(target))
+      Await.result(watchFolders.scan(watchFolder.persistedId), 60.seconds)
+    }
+    val reasons = List(Const.ExternalFolder.PATH_OVERLAPS, Const.WatchFolder.PATH_OVERLAPS)
+    val List(phoneSync, scanner) = links.map(_._1): @unchecked
+
+    withServer(App) {
+      host =>
+        val importer = userCookies(host, mine, Permissions.of(Permission.Import))
+        for (
+          cookies <- List(importer, testContext.cookies); url <- List(s"$host/pipeline/r/$repoId", route(host, repoId, "list"))
+        ) {
+          val shown = get(url, cookies).text()
+          for ((watchFolder, reason) <- List(phoneSync, scanner).zip(reasons)) {
+            val card = cardOf(shown, watchFolder)
+            card should include("""<span class="status-chip unavailable">Unavailable</span>""")
+            card should include(reason)
+            for (named <- List(papers.path, court.path, "Divorce papers", "Court scans", theirs.name))
+              (card should not).include(named)
+          }
+        }
+        List(phoneSync, scanner).map(watchFolder => watchFolders.getById(watchFolder.persistedId).statusReason) shouldBe
+          reasons.map(Some(_))
+
+        val body = ujson.Obj.from(form("Phone sync", phoneSync.path).value ++ named(phoneSync.persistedId).value)
+        val refused = send("PUT", route(host, repoId, "edit"), body)
+        refused.headers("hx-retarget") shouldBe List("this")
+        for (told <- List("Divorce papers", theirs.name)) refused.text() should include(told)
+    }
+  }
+
+  test("A card says that imported files are kept while an External folder cannot say whether it has them, and not which one") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
+     * whose directory is empty, as one whose volume is not mounted.
+     *
+     * Assertions:
+     *
+     * Before its scans the card says that the Watch folder deletes imported files. Once a scan has imported the image, the image
+     * is there still, and the card says that such files are kept for now, why, and neither the name nor the path of the External
+     * folder.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = addExternalFolder("Archive")
+    val phoneSync = watch("Phone sync", deletesImported = true)
+    val file = image(Path.of(phoneSync.path), "a.png")
+    val keeps = "keeps imported files while an External folder may have them"
+
+    withServer(App) {
+      host =>
+        def card: String = cardOf(get(route(host, repoId, "list")).text(), phoneSync)
+        def scan(): Unit = {
+          send("PUT", route(host, repoId, "scan"), named(phoneSync.persistedId)).statusCode shouldBe 204
+          eventually(testContext.isWatchFolderWorking(phoneSync.persistedId, App.altitude.service.watchFolder) shouldBe false)
+          testContext.letWatchedFilesRest()
+        }
+        card should include("""<span class="deletes">deletes imported files</span>""")
+
+        scan()
+        scan()
+
+        val kept = card
+        kept should include("""<span class="imported">1</span> imported""")
+        kept should include(s"""<span class="deletes">$keeps</span>""")
+        (kept should not).include("deletes imported files")
+        for (secret <- List("Archive", archive.path)) (kept should not).include(secret)
+        Files.exists(file) shouldBe true
+    }
+  }
+
+  test("A card names to an Admin alone the deleted External folder that holds up its deletions, and says until when to all") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
+     * whose directory is empty, as one whose volume is not mounted, which the Admin deletes. A User who holds Import alone in the
+     * Library.
+     *
+     * Assertions:
+     *
+     * Once a scan has imported the image, the image is there still. The Admin's card names the deleted External folder that holds
+     * up the deletion of such files, the day its Recovery window ends, until which it can be restored, and Purge now in the
+     * External folder history.
+     *
+     * Edge cases:
+     *
+     * The User's card says that a deleted External folder holds the deletion up until that day, unless an Admin purges it now,
+     * and names neither the External folder nor its path. A Watch folder at the External folder's directory is refused with the
+     * same day, as the page shows a day.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val repository = testContext.repository
+    val archive = addExternalFolder("Archive")
+    testApp.service.externalFolder.remove(archive.persistedId) shouldBe 0
+    val removedAt = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(archive.persistedId)).get.removedAt.get
+    val until = Util.instantOf(removedAt.plusDays(testApp.settings.current.externalFolderRecoveryDays))
+    val day =
+      s"""<time datetime="$until" x-data="localTime" data-app-time-style="date">${Util.utcText(until, withTime = false)}</time>"""
+    val phoneSync = watch("Phone sync", deletesImported = true)
+    val file = image(Path.of(phoneSync.path), "a.png")
+
+    withServer(App) {
+      host =>
+        def card(cookies: Map[String, HttpCookie]): String = cardOf(get(route(host, repoId, "list"), cookies).text(), phoneSync)
+        for (_ <- 1 to 2) {
+          send("PUT", route(host, repoId, "scan"), named(phoneSync.persistedId)).statusCode shouldBe 204
+          eventually(testContext.isWatchFolderWorking(phoneSync.persistedId, App.altitude.service.watchFolder) shouldBe false)
+          testContext.letWatchedFilesRest()
+        }
+        Files.exists(file) shouldBe true
+
+        Markup.plain(card(testContext.cookies)) should include(
+          s"""The deleted External folder "Archive" holds up their deletion until ${Util.utcText(until, withTime = false)}, """ +
+            "unless you purge it now in the External folder history.")
+        card(testContext.cookies) should include(day)
+
+        val importer = card(userCookies(host, repository, Permissions.of(Permission.Import)))
+        Markup.plain(importer) should include(
+          s"A deleted External folder holds up their deletion until ${Util.utcText(until, withTime = false)}, unless an Admin " +
+            "purges it now.")
+        importer should include(day)
+        for (secret <- List("Archive", archive.path)) (importer should not).include(secret)
+
+        val refused = send("POST", route(host, repoId, "add"), form("At Archive", archive.path))
+        refused.headers("hx-retarget") shouldBe List("this")
+        refused.text() should include(
+          s"You can restore the folder until $day. To use this path sooner, select Purge now in the External folder history.")
+    }
+  }
+
   test("Every write of a Watch folder, and each of its dialogs, is an Admin's") {
 
     /**
@@ -239,22 +411,29 @@ import altitude.core.models.WatchFolderSpec
     /**
      * Setup:
      *
-     * An Admin logged in to a Library with the folder "Scans", and an empty directory on the server.
+     * An Admin logged in to a Library with the folder "Scans", which holds nothing, "Drafts" in it and "Inbox" at the top level,
+     * both added in Triage, and the External folder "Archive", and an empty directory on the server.
      *
      * Assertions:
      *
-     * The Add dialog opens with both switches off and states the scan interval as set, in minutes and hours. An add with a
-     * relative path, or keeping the folder structure with no folder chosen, comes back as the form with the error under its field
-     * and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and owned by the
-     * Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An edit that
+     * The Add dialog opens with both switches off and states the scan interval as set, in minutes and hours. Its destination
+     * field names the folder options route asked for a destination, and no form input to send with it. An add with a relative
+     * path, or keeping the folder structure with no folder chosen or with Archive, comes back as the form with the error under
+     * its field and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and owned
+     * by the Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An edit that
      * renames it and turns both switches off is stored with no destination.
      *
      * Edge cases:
      *
-     * An add whose destination is no folder of the Library is a 404.
+     * Asked as the destination field asks it, with the typed text alone added, the options route offers Scans, empty as it is,
+     * and no other, also for text that names Drafts or Inbox. An add whose destination is no folder of the Library is a 404.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val scans = testApp.service.folder.add("Scans")
+    val folders = testApp.service.folder
+    val scans = folders.add("Scans")
+    folders.add("Drafts", scans.id, fromTriage = true)
+    folders.add("Inbox", fromTriage = true)
+    val archive = addExternalFolder("Archive")
     val dir = directory()
 
     withServer(App) {
@@ -267,24 +446,43 @@ import altitude.core.models.WatchFolderSpec
         dialog should include("""data-app-keeps-structure="false"""")
         dialog should include("""data-app-deletes-imported="false"""")
         (dialog should include).regex("""x-text="saveLabel">Save</button>""")
-        dialog should include("Scanned with its subfolders every 10 min, and at startup")
+        dialog should include("Altitude will scan this folder and its subfolders at startup and every 10 min thereafter.")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "90"))
-        get(at("dialogs/add")).text() should include("Scanned with its subfolders every 1 h 30 min, and at startup")
+        get(at("dialogs/add")).text() should include(
+          "Altitude will scan this folder and its subfolders at startup and every 1 h 30 min thereafter.")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
-        get(at("dialogs/add")).text() should include("Scanned with its subfolders every 2 h, and at startup")
-        (dialog should not).include("notice deletion")
+        get(at("dialogs/add")).text() should include(
+          "Altitude will scan this folder and its subfolders at startup and every 2 h thereafter.")
+        (dialog should not).include("notice error")
+
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
+        dialog should include(s"""data-options-url="$optionsUrl"""")
+        (dialog should not).include("data-options-params")
+        def offered(typed: String): List[String] = {
+          val options = get(s"$host$optionsUrl&${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
+          """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
+        }
+        offered("") shouldBe List("Scans")
+        offered("drafts") shouldBe empty
+        offered("inbox") shouldBe empty
 
         val relative = send("POST", at("add"), form("Phone sync", "relative/path"))
         relative.statusCode shouldBe 200
         relative.headers("hx-retarget") shouldBe List("this")
         relative.text() should include("""value="Phone sync"""")
         relative.text() should include("""value="relative/path"""")
-        relative.text() should include(Const.Msg.Err.WATCH_PATH_RELATIVE)
+        relative.text() should include(Const.Msg.Err.SERVER_PATH_RELATIVE)
 
         val noFolder = send("POST", at("add"), form("Phone sync", dir.toString, keepsStructure = true))
         noFolder.headers("hx-retarget") shouldBe List("this")
         noFolder.text() should include(Const.Msg.Err.DESTINATION_REQUIRED)
         noFolder.text() should include("""data-app-keeps-structure="true"""")
+
+        val intoArchive =
+          send("POST", at("add"), form("Phone sync", dir.toString, keepsStructure = true, destFolderId = archive.folderId))
+        intoArchive.headers("hx-retarget") shouldBe List("this")
+        intoArchive.text() should include(Const.Msg.Err.WATCH_DESTINATION_EXTERNAL)
+        intoArchive.text() should include(s"""name="${F.DEST_FOLDER_ID}" value="${archive.folderId}"""")
         watchFolders.cards() shouldBe empty
 
         send(
@@ -319,7 +517,7 @@ import altitude.core.models.WatchFolderSpec
         edit should include("""data-app-deletes-imported="true"""")
         edit should include(s"""name="${F.DEST_FOLDER_ID}" value="${scans.persistedId}"""")
         edit should include(s"""data-option-id="${scans.persistedId}"""")
-        edit should include("<strong>No files are in this folder now.</strong>")
+        edit should include("<strong>This folder is currently empty.</strong>")
         (edit should include).regex("""x-text="saveLabel">Save and delete imported files</button>""")
 
         val body = ujson.Obj.from(form("Renamed", dir.toString).value ++ named(stored.persistedId).value)
@@ -328,42 +526,6 @@ import altitude.core.models.WatchFolderSpec
         edited.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head should include("Watch folder Renamed saved")
         val now = watchFolders.getById(stored.persistedId)
         (now.name, now.destFolderId, now.deletesImported) shouldBe ("Renamed", None, false)
-    }
-  }
-
-  test("The Watch folder dialog's destination folder field is never offered a Triaged folder") {
-
-    /**
-     * Setup:
-     *
-     * An Admin logged in to a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox, added in
-     * Triage, at the top level.
-     *
-     * Assertions:
-     *
-     * The Add dialog's destination field names the folder options route and no form input to send with it. Asked as the field
-     * asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
-     */
-    val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val folders = testApp.service.folder
-    val scans = folders.add("Scans")
-    folders.add("Drafts", scans.id, fromTriage = true)
-    folders.add("Inbox", fromTriage = true)
-
-    withServer(App) {
-      host =>
-        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
-        val dialog = get(route(host, repoId, "dialogs/add")).text()
-        dialog should include(s"""data-options-url="$optionsUrl"""")
-        (dialog should not).include("data-options-params")
-
-        def offered(typed: String): List[String] = {
-          val options = get(s"$host$optionsUrl?${Api.Field.Search.QUERY_TEXT}=${encoded(typed)}").text()
-          """data-option-label="([^"]*)"""".r.findAllMatchIn(options).map(_.group(1)).toList
-        }
-        offered("") shouldBe List("Scans")
-        offered("drafts") shouldBe empty
-        offered("inbox") shouldBe empty
     }
   }
 
@@ -377,8 +539,8 @@ import altitude.core.models.WatchFolderSpec
      *
      * Assertions:
      *
-     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what is deleted. The
-     * Watch folder's own directory, asked for its edit, counts 1.
+     * The notice for the first directory counts 2 files, skipping the hidden and the empty one, and says what will be deleted and
+     * that a file an External folder may have will stay. The Watch folder's own directory, asked for its edit, counts 1.
      *
      * Edge cases:
      *
@@ -403,13 +565,14 @@ import altitude.core.models.WatchFolderSpec
         }
 
         val counted = notice(dir.toString)
-        counted should include("<strong>2 files are in this folder now.</strong>")
-        counted should include("Unsupported and failed files stay.")
-        notice(watchFolder.path, watchFolder.persistedId) should include("<strong>1 file is in this folder now.</strong>")
+        counted should include("<strong>This folder contains 2 files.</strong>")
+        counted should include(
+          "Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.")
+        notice(watchFolder.path, watchFolder.persistedId) should include("<strong>This folder contains 1 file.</strong>")
 
         for (unusable <- List(notice(dir.resolve("missing").toString), notice(watchFolder.path))) {
-          unusable should include("<strong>The files in this folder are deleted.</strong>")
-          (unusable should not).include("in this folder now")
+          unusable should include("<strong>Altitude will delete files from this folder after importing them.</strong>")
+          (unusable should not).include("This folder contains")
         }
     }
   }
@@ -424,8 +587,8 @@ import altitude.core.models.WatchFolderSpec
      * Assertions:
      *
      * Pause pauses it, and Scan now is then a 409 saying so; Resume resumes it. Scan now answers at once, and its scan remembers
-     * the file; a second scan, once the file has rested, imports it. Retry failed answers 204. The Remove dialog says its files
-     * stay; the removal leaves no Watch folder and the image in its directory.
+     * the file; a second scan, once the file has rested, imports it. Retry failed answers 204. The Remove dialog asks whether to
+     * stop scanning its path; the removal leaves no Watch folder and the image in its directory.
      *
      * Edge cases:
      *
@@ -467,7 +630,7 @@ import altitude.core.models.WatchFolderSpec
         val dialog = get(at(s"dialogs/remove?${F.WATCH_FOLDER_ID}=$id")).text()
         dialog should include("""data-app-modal-title="Remove Phone sync"""")
         dialog should include(watchFolder.path)
-        dialog should include("Its files stay on the server")
+        dialog should include(s"Stop scanning <span class=\"path\">${watchFolder.path}</span>?")
 
         val removed = send("DELETE", at(s"watch-folder?${F.WATCH_FOLDER_ID}=$id"))
         removed.statusCode shouldBe 200
@@ -541,9 +704,9 @@ import altitude.core.models.WatchFolderSpec
      *
      * Assertions:
      *
-     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, and says they pause until the
-     * folder is restored or they get another destination. That of "Archive/2026" names only the one sorting into it, in the
-     * singular.
+     * The Delete confirmation of "Archive" names both Watch folders that sort into it or below, joined by "and", and says they
+     * will pause until the folder is restored or they get another destination. That of "Archive/2026" names only the one sorting
+     * into it, in the singular.
      *
      * Edge cases:
      *
@@ -568,18 +731,19 @@ import altitude.core.models.WatchFolderSpec
         val ofArchive = confirmation(archive)
         ofArchive should include("""<p class="notice warning" role="alert">""")
         (ofArchive should include).regex(
-          """The Watch folders\s+<strong>Phone sync</strong>,\s+<strong>Scanner</strong>\s+sort their files""")
+          """The Watch folders\s+<strong>Phone sync</strong> and <strong>Scanner</strong>\s+import files into this folder""")
         (ofArchive should include).regex(
-          """They pause until the folder is restored, or until an Admin gives them another\s+destination""")
+          """Scanning will pause until the folder is restored or an Admin selects a\s+new destination""")
         (ofArchive should not).include("To Triage")
-        (ofArchive should not).include("It pauses")
+        (ofArchive should not).include("imports files")
 
         val ofYear = confirmation(year)
-        (ofYear should include).regex("""The Watch folder <strong>Scanner</strong> sorts its files into this folder. It pauses""")
+        (ofYear should include).regex(
+          """The Watch folder <strong>Scanner</strong> imports files into this folder or its subfolders. Scanning will\s+pause""")
         (ofYear should not).include("Phone sync")
         // One wording or the other, with no template text such as an `else` leaking between them
         for (text <- List(ofArchive, ofYear)) (text should not).include("else")
-        (ofYear should not).include("They pause")
+        (ofYear should not).include("The Watch folders")
 
         (confirmation(other) should not).include("notice warning")
     }

@@ -36,8 +36,8 @@ enum SearchGroupKey:
     case _ => cursorKey == cursor.key && cursorGroupId == cursor.groupId
 
 /**
- * One page row of a grouped search, as the DAO reads it. `secondSortValue` is the stored capture time under the Relevance sort,
- * which orders by it next, and null under any other.
+ * One page row of a grouped search, as the DAO reads it. `secondSortValue` is the stored capture time under a scored sort
+ * (Relevance or similarity), which orders by it next, and null under any other.
  */
 case class GroupedSearchRow(
     asset: Asset,

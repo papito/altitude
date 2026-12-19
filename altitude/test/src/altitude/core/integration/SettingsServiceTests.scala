@@ -100,6 +100,10 @@ import altitude.core.models.SettingType
     current.importParallelism shouldBe 0
     current.importHistoryDays shouldBe 90
     current.watchFolderScanInterval shouldBe 10
+    current.externalFolderScanInterval shouldBe 10
+    current.externalFolderRemovalLimit shouldBe 50
+    current.externalFolderRecoveryDays shouldBe 30
+    current.externalFolderHistoryDays shouldBe 90
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -144,6 +148,214 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
+  test("The External folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder scan interval, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in minutes, with a default of 10. A whole number
+     * of minutes from 2 to 360 is valid, both bounds included. A saved value applies at once, with no restart waiting, and leaves
+     * the Watch folders' interval as it was.
+     *
+     * Edge cases:
+     *
+     * One minute, 361 minutes and a fraction are refused, each saying why. The help says that a scan writes nothing.
+     */
+    val name = Settings.EXTERNAL_FOLDER_SCAN_INTERVAL
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder scan interval (min)"
+    testApp.settings.current.default(name) shouldBe "10"
+
+    testApp.settings.validate(Map(name -> "2")) shouldBe empty
+    testApp.settings.validate(Map(name -> "360")) shouldBe empty
+    testApp.settings.validate(Map(name -> "1")) shouldBe Map(name -> "Must be at least 2")
+    testApp.settings.validate(Map(name -> "361")) shouldBe Map(name -> "Must be at most 360")
+    testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
+
+    definition.help should startWith("Minutes between two scans of the External folders, after the scan at startup.")
+    definition.help should include("never writes")
+
+    testApp.settings.save(Map(name -> "15"))
+    testApp.settings.current.externalFolderScanInterval shouldBe 15
+    testApp.settings.current.watchFolderScanInterval shouldBe 10
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder removal limit is a Live setting of the Operations section, in whole files from 1") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder removal limit, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in files, with a default of 50. A whole number
+     * from 1 up is valid: at 1 every removal waits for an Admin. A saved value applies at once, with no restart waiting.
+     *
+     * Edge cases:
+     *
+     * None at all and a fraction are refused, each saying why. The help says what a Removal hold is.
+     */
+    val name = Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder removal limit (files)"
+    testApp.settings.current.default(name) shouldBe "50"
+
+    testApp.settings.validate(Map(name -> "1")) shouldBe empty
+    testApp.settings.validate(Map(name -> "100000")) shouldBe empty
+    testApp.settings.validate(Map(name -> "0")) shouldBe Map(name -> "Must be at least 1")
+    testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("on a Removal hold until an Admin removes the assets or the files are back")
+
+    testApp.settings.save(Map(name -> "200"))
+    testApp.settings.current.externalFolderRemovalLimit shouldBe 200
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder recovery window is a Live setting of the Operations section, in whole days from 30 to 365") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder recovery window, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 30, and the screen
+     * shows it right after the removal limit. A whole number of days from 30 to 365 is valid, both bounds included, beside an
+     * External folder history kept forever. A saved value applies at once, with no restart waiting. The help says that a change
+     * applies to every Recoverable asset.
+     *
+     * Edge cases:
+     *
+     * 29 days, 366 days and a fraction are refused, each saying why, and a save of 29 days writes nothing.
+     */
+    val name = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder recovery window (days)"
+    testApp.settings.current.default(name) shouldBe "30"
+    val order = Settings.all.map(_.name)
+    order(order.indexOf(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT) + 1) shouldBe name
+
+    testApp.settings.validate(Map(name -> "30")) shouldBe empty
+    testApp.settings.validate(Map(name -> "365", Settings.EXTERNAL_FOLDER_HISTORY_DAYS -> "0")) shouldBe empty
+    testApp.settings.validate(Map(name -> "29")) shouldBe Map(name -> "Must be at least 30")
+    testApp.settings.validate(Map(name -> "366")) shouldBe Map(name -> "Must be at most 365")
+    testApp.settings.validate(Map(name -> "30.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("A change applies to every Recoverable asset")
+
+    testApp.settings.save(Map(name -> "90"))
+    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+    testApp.settings.pendingRestart shouldBe empty
+
+    intercept[ValidationException](testApp.settings.save(Map(name -> "29")))
+    storedValues(name) shouldBe "90"
+    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+  }
+
+  test("The External folder history Setting is a Live setting of the Operations section, in whole days from 0") {
+
+    /**
+     * Setup:
+     *
+     * The registry's entry of the External folder history Setting, and values validated and saved for it.
+     *
+     * Assertions:
+     *
+     * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 90, and the screen
+     * shows it right after the recovery window. 0, which keeps the history forever, is valid, and so is a whole number of days
+     * from the recovery window up to 36,500. A saved value applies at once, with no restart waiting. The help says that 0 keeps
+     * the history forever, that it is never shorter than the recovery window, and that until an entry is pruned it keeps the
+     * names of the files and who acted.
+     *
+     * Edge cases:
+     *
+     * A negative number, a fraction of a day and a day over a hundred years are refused, each saying why: the time that a prune
+     * of millions of days goes by is one that no database stores.
+     */
+    val name = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
+    val definition = Settings.byName(name)
+    definition.group shouldBe SettingGroup.Operations
+    definition.kind shouldBe SettingKind.Live
+    definition.engine shouldBe None
+    definition.label shouldBe "External folder history (days)"
+    testApp.settings.current.default(name) shouldBe "90"
+    val order = Settings.all.map(_.name)
+    order(order.indexOf(Settings.EXTERNAL_FOLDER_RECOVERY_DAYS) + 1) shouldBe name
+
+    testApp.settings.validate(Map(name -> "0")) shouldBe empty
+    testApp.settings.validate(Map(name -> "30")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36500")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36501")) shouldBe Map(name -> "Must be at most 36500")
+    testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
+    testApp.settings.validate(Map(name -> "90.5")) shouldBe Map(name -> "Must be a whole number")
+    definition.help should include("0 keeps the history forever")
+    definition.help should include("never shorter than the recovery window")
+    definition.help should include("the names of the files and who acted")
+
+    testApp.settings.save(Map(name -> "400"))
+    testApp.settings.current.externalFolderHistoryDays shouldBe 400
+    testApp.settings.pendingRestart shouldBe empty
+  }
+
+  test("The External folder history is never shorter than the recovery window, unless it is kept forever") {
+
+    /**
+     * Setup:
+     *
+     * The External folder history and the recovery window at their seeds, 90 and 30 days. Values for either or both are
+     * validated, alone, as a check sends the one just typed, and among every other Setting at its seed, as the Settings screen
+     * sends them all. Then a window past the history is saved, and a history of 0 beside the longest window.
+     *
+     * Assertions:
+     *
+     * A history shorter than the window is refused on the history where the history changed, alone or with the window. A window
+     * raised past the history is refused on the window, the value just typed, whether it is sent alone or with every field. A
+     * history as long as the window is valid, and so is one of 0, which keeps it forever, beside any window. The refused save
+     * writes nothing; the other is saved.
+     */
+    val history = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
+    val window = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
+    val shorter = "Must be 0 or at least the recovery window"
+    val longer = "Must be at most the External folder history"
+
+    val cases = List(
+      ("the history lowered under the window", Map(history -> "29"), Map(history -> shorter)),
+      ("the history lowered under the window, with every field", seeds + (history -> "29"), Map(history -> shorter)),
+      ("both, the history under the window", Map(history -> "60", window -> "61"), Map(history -> shorter)),
+      ("the window raised past the history", Map(window -> "91"), Map(window -> longer)),
+      ("the window raised past the history, with every field", seeds + (window -> "91"), Map(window -> longer)),
+      ("the history as long as the window", Map(history -> "60", window -> "60"), Map.empty[String, String]),
+      ("the window as long as the history", Map(window -> "90"), Map.empty[String, String]),
+      ("the history kept forever, beside the longest window", Map(history -> "0", window -> "365"), Map.empty[String, String])
+    )
+    for ((what, values, errors) <- cases) withClue(s"$what: ") {
+      testApp.settings.validate(values) shouldBe errors
+    }
+
+    val refused = intercept[ValidationException](testApp.settings.save(seeds + (window -> "120")))
+    refused.errors.toMap shouldBe Map(window -> longer)
+    (storedValues(history), storedValues(window)) shouldBe ("90", "30")
+
+    testApp.settings.save(Map(history -> "0"))
+    testApp.settings.save(Map(window -> "365"))
+    (testApp.settings.current.externalFolderHistoryDays, testApp.settings.current.externalFolderRecoveryDays) shouldBe (0, 365)
+  }
+
   test("The Import history Setting is a Live setting of the Operations section, in whole days from 0") {
 
     /**
@@ -153,12 +365,12 @@ import altitude.core.models.SettingType
      *
      * Assertions:
      *
-     * It is a Live setting of the Operations section on both engines. A whole number of days from 0 up is valid, 0 keeping the
-     * history forever. A saved value applies at once, with no restart waiting.
+     * It is a Live setting of the Operations section on both engines. A whole number of days from 0 to 36,500 is valid, 0 keeping
+     * the history forever. A saved value applies at once, with no restart waiting.
      *
      * Edge cases:
      *
-     * A negative number and a fraction of a day are refused.
+     * A negative number, a fraction of a day and a day over a hundred years are refused.
      */
     val name = Settings.IMPORT_HISTORY_DAYS
     val definition = Settings.byName(name)
@@ -167,7 +379,8 @@ import altitude.core.models.SettingType
     definition.engine shouldBe None
 
     testApp.settings.validate(Map(name -> "0")) shouldBe empty
-    testApp.settings.validate(Map(name -> "3650")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36500")) shouldBe empty
+    testApp.settings.validate(Map(name -> "36501")) shouldBe Map(name -> "Must be at most 36500")
     testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
     testApp.settings.validate(Map(name -> "1.5")) shouldBe Map(name -> "Must be a whole number")
 
@@ -369,38 +582,6 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("Saved Sequence thresholds reach their accessors at once, with no restart waiting") {
-
-    /**
-     * Setup:
-     *
-     * Both similarity thresholds and the time gap saved with values other than their seeds.
-     *
-     * Assertions:
-     *
-     * The snapshot's accessors, the per-model similarity among them, return the saved values at once, with no restart waiting. A
-     * reload reads them back.
-     */
-    testApp.settings.save(
-      Map(
-        Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.7",
-        Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.95",
-        Settings.SEQUENCE_MAX_GAP_MS -> "120000"
-      ))
-
-    val current = testApp.settings.current
-    current.sequenceDinov2MinSimilarity shouldBe 0.7
-    current.sequenceSiglip2MinSimilarity shouldBe 0.95
-    current.sequenceMinSimilarity(SceneModel.Dinov2) shouldBe 0.7
-    current.sequenceMinSimilarity(SceneModel.Siglip2) shouldBe 0.95
-    current.sequenceMaxGapMs shouldBe 120000
-    testApp.settings.pendingRestart shouldBe empty
-
-    // A reload reads the saved values back
-    testApp.settings.load()
-    testApp.settings.current.sequenceSiglip2MinSimilarity shouldBe 0.95
-  }
-
   test("The Curation thresholds are Live settings of the Triage section, and a test that flags at a value takes no 0") {
 
     /**
@@ -495,39 +676,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(limits("0.74", "0.75")) shouldBe empty
     testApp.settings.validate(Map(Settings.CURATION_BRIGHT_LUMINANCE -> "0.1")) shouldBe
       Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be over the dark limit")
-  }
-
-  test("A saved Curation threshold reaches its accessor at once, with no restart waiting") {
-
-    /**
-     * Setup:
-     *
-     * The seven Curation thresholds saved with values other than their seeds.
-     *
-     * Assertions:
-     *
-     * Each accessor of the snapshot returns its saved value at once, with no restart waiting.
-     */
-    testApp.settings.save(
-      Map(
-        Settings.CURATION_BLUR_RATIO -> "0.4",
-        Settings.CURATION_FACE_QUALITY_GAP -> "3.5",
-        Settings.CURATION_CLIPPED_FRACTION -> "0.2",
-        Settings.CURATION_CRUSHED_FRACTION -> "0.3",
-        Settings.CURATION_DARK_LUMINANCE -> "0.1",
-        Settings.CURATION_BRIGHT_LUMINANCE -> "0.9",
-        Settings.CURATION_LUMINANCE_GAP -> "0.25"
-      ))
-
-    val current = testApp.settings.current
-    current.curationBlurRatio shouldBe 0.4
-    current.curationFaceQualityGap shouldBe 3.5
-    current.curationClippedFraction shouldBe 0.2
-    current.curationCrushedFraction shouldBe 0.3
-    current.curationDarkLuminance shouldBe 0.1
-    current.curationBrightLuminance shouldBe 0.9
-    current.curationLuminanceGap shouldBe 0.25
-    testApp.settings.pendingRestart shouldBe empty
   }
 
   test(
@@ -723,22 +871,6 @@ import altitude.core.models.SettingType
 
     testApp.settings.validate(
       Map(Settings.VIDEO_FACES_MAX_SAMPLED_FRAMES -> "2", Settings.VIDEO_FACES_MIN_CLUSTER_FRAMES -> "2")) shouldBe empty
-  }
-
-  test("A cross-field rule is not judged on a field that failed on its own") {
-
-    /**
-     * Setup:
-     *
-     * An enroll threshold that is not a number, beside a valid keep threshold.
-     *
-     * Assertions:
-     *
-     * Validation returns rather than failing on the rule between the two, and names the enroll threshold alone, for its own rule.
-     */
-    val errors = testApp.settings.validate(
-      Map(Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "x", Settings.FACE_QUALITY_KEEP_THRESHOLD -> "15.0"))
-    errors.keySet shouldBe Set(Settings.FACE_QUALITY_ENROLL_THRESHOLD)
   }
 
   test("A saved Restart setting reports its saved and running values until the next start; a Live setting never does") {

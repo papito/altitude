@@ -5,145 +5,10 @@ import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.models.Asset
 
 @DoNotDiscover class AssetControllerTests extends ControllerTestCore {
-
-  test("Move assets to folder via PUT endpoint") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with the folder "target-folder" and two imported assets in the root folder.
-     *
-     * Assertions:
-     *
-     * The move endpoint puts both assets in the folder, and neither ends up recycled.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val targetFolder = testApp.service.folder.add("target-folder")
-
-        val asset1 = testContext.persistAsset()
-        val asset2 = testContext.persistAsset()
-
-        val assetIds = Seq(asset1.persistedId, asset2.persistedId)
-
-        val payload = ujson.Obj(
-          Api.Field.FOLDER_ID -> targetFolder.persistedId,
-          Api.Field.ASSET_IDS -> assetIds
-        )
-
-        val response = requests.put(
-          s"$host/api/asset/r/$repoId/move",
-          cookies = testContext.cookies,
-          headers = Map("Content-Type" -> "application/json"),
-          data = ujson.write(payload)
-        )
-
-        response.statusCode.shouldBe(200)
-
-        val movedAsset1: Asset = testApp.service.asset.getById(asset1.persistedId)
-        val movedAsset2: Asset = testApp.service.asset.getById(asset2.persistedId)
-
-        movedAsset1.folderId.shouldBe(targetFolder.persistedId)
-        movedAsset2.folderId.shouldBe(targetFolder.persistedId)
-        movedAsset1.isRecycled.shouldBe(false)
-        movedAsset2.isRecycled.shouldBe(false)
-    }
-  }
-
-  test("Move assets to trash via DELETE endpoint") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with two imported assets.
-     *
-     * Assertions:
-     *
-     * A DELETE on the move endpoint recycles both assets.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val asset1 = testContext.persistAsset()
-        val asset2 = testContext.persistAsset()
-
-        val assetIds = Seq(asset1.persistedId, asset2.persistedId)
-
-        val payload = ujson.Obj(
-          Api.Field.ASSET_IDS -> assetIds
-        )
-
-        val response = requests.delete(
-          s"$host/api/asset/r/$repoId/move",
-          cookies = testContext.cookies,
-          headers = Map("Content-Type" -> "application/json"),
-          data = ujson.write(payload)
-        )
-
-        response.statusCode.shouldBe(200)
-
-        val recycledAsset1: Asset = testApp.service.asset.getById(asset1.persistedId)
-        val recycledAsset2: Asset = testApp.service.asset.getById(asset2.persistedId)
-
-        recycledAsset1.isRecycled.shouldBe(true)
-        recycledAsset2.isRecycled.shouldBe(true)
-    }
-  }
-
-  test("Moving recycled asset to folder should restore it") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with one imported asset, recycled before the request, and the folder "restore-folder".
-     *
-     * Assertions:
-     *
-     * Moving the recycled asset into the folder restores it there.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val asset = testContext.persistAsset()
-        testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-        val recycledAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-        recycledAsset.isRecycled.shouldBe(true)
-
-        val targetFolder = testApp.service.folder.add("restore-folder")
-
-        val payload = ujson.Obj(
-          Api.Field.FOLDER_ID -> targetFolder.persistedId,
-          Api.Field.ASSET_IDS -> Seq(asset.persistedId)
-        )
-
-        val response = requests.put(
-          s"$host/api/asset/r/$repoId/move",
-          cookies = testContext.cookies,
-          headers = Map("Content-Type" -> "application/json"),
-          data = ujson.write(payload)
-        )
-
-        response.statusCode.shouldBe(200)
-
-        val restoredAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-        restoredAsset.folderId.shouldBe(targetFolder.persistedId)
-        restoredAsset.isRecycled.shouldBe(false)
-    }
-  }
 
   test("Restoring assets reports the restored ones and the ones whose content is live again") {
 
@@ -354,49 +219,109 @@ import altitude.core.models.Asset
     (testApp.service.asset.getById(foreign.persistedId): Asset).isRecycled.shouldBe(false)
   }
 
-  test("Assets are not moved into another repository's folder, nor into one that does not exist") {
+  test("Assets are not moved into an External folder: a JSON refusal in its words, and nothing changes") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with an imported asset in its root folder, and a second repository of theirs with the folder
-     * "Eve's folder".
+     * A logged-in user's repository with a sorted asset and one in the Trash, and the External folder "Archive" with the folder
+     * "Scans" in it.
      *
      * Assertions:
      *
-     * Through the first repository, moving the asset into "Eve's folder" or an unknown folder ID answers a JSON 404 without the
-     * folder's name. No row of either repository changes.
+     * Moving the assets into Archive or into Scans answers the JSON 400 of a refused operation, saying that an External folder
+     * cannot be changed here. No row changes.
      */
     val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
     login()
 
     withServer(App) {
       host =>
-        val asset = testContext.insertAsset(testContext.makeAsset(repository = Some(repo)))
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val eves = testApp.service.folder.add("Eve's folder")
-        testApp.service.repository.switchContextToRepository(repo)
-        val ownBefore = testContext.rowsOf(repo)
-        val othersBefore = testContext.rowsOf(otherRepo)
+        val assets = List.fill(2)(testContext.insertAsset().persistedId)
+        testApp.service.library.recycleAssets(Set(assets.last))
+        val external = addExternalFolder("Archive")
+        val scans = testApp.service.folder.ensurePath(external.folderId, Seq("Scans"), external.id)
+        val before = testContext.rowsOf(repo)
 
-        for (folderId <- List(java.util.UUID.randomUUID.toString, eves.persistedId)) withClue(s"[$folderId]: ") {
+        for (folderId <- List(external.folderId, scans.persistedId)) withClue(s"[$folderId]: ") {
           val response = requests.put(
-            s"$host/api/asset/r/$repoId/move",
+            s"$host/api/asset/r/${repo.persistedId}/move",
             cookies = testContext.cookies,
             headers = Map("Content-Type" -> "application/json"),
-            data = ujson.write(ujson.Obj(Api.Field.FOLDER_ID -> folderId, Api.Field.ASSET_IDS -> Seq(asset.persistedId))),
+            data = ujson.write(ujson.Obj(Api.Field.FOLDER_ID -> folderId, Api.Field.ASSET_IDS -> assets)),
             check = false
           )
 
-          response.statusCode shouldBe 404
-          response.headers("content-type") shouldBe Seq("application/json")
-          (response.text() should not).include("Eve")
+          response.statusCode shouldBe 400
+          ujson.read(response.text())(Api.Field.ERROR).str shouldBe Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY
+          testContext.rowsOf(repo) shouldBe before
         }
+    }
+  }
 
-        testContext.rowsOf(repo) shouldBe ownBefore
-        testContext.rowsOf(otherRepo) shouldBe othersBefore
+  test("A move and a recycle of a selection leave its External assets and name them, and answer how many assets they took") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "target-folder", an asset, and two assets of an External folder. All three
+     * are moved into the folder and then recycled, and the two External ones are alone.
+     *
+     * Assertions:
+     *
+     * The move answers one moved, none restored and no duplicate, and the recycle one recycled. Each names the two External
+     * assets it left, by which the page keeps them picked. The asset is in the folder and then in the Trash. Of the External ones
+     * alone each answers none and names the two, and changes no row. The External assets are as they were.
+     *
+     * Edge cases:
+     *
+     * Of the asset of the Library's own alone each names none.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val folder = testApp.service.folder.add("target-folder")
+        val own = testContext.insertAsset()
+        val external = addExternalAssets(addExternalFolder("Archive"), 2)
+        def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+        val before = external.map(stored)
+
+        /** The answer, and apart from the rest of it the External assets it names, which come in any order */
+        def send(method: String, assets: List[Asset], more: (String, ujson.Value)*): (ujson.Value, Set[String]) = {
+          val body = ujson.Obj(Api.Field.ASSET_IDS -> assets.map(_.persistedId))
+          body.value ++= more
+          val response = requests.send(method)(
+            s"$host/api/asset/r/${repo.persistedId}/move",
+            cookies = testContext.cookies,
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(body),
+            check = false
+          )
+          response.statusCode shouldBe 200
+          val answer = ujson.read(response.text()).obj
+          val left = answer.remove("external").get.arr
+          (ujson.Obj.from(answer), left.map(_.str).toSet)
+        }
+        def move(assets: List[Asset]) = send("PUT", assets, Api.Field.FOLDER_ID -> folder.persistedId)
+        def recycle(assets: List[Asset]) = send("DELETE", assets)
+        def moved(count: Int) = ujson.Obj("restored" -> ujson.Arr(), "duplicates" -> ujson.Arr(), "moved" -> count)
+        def recycled(count: Int) = ujson.Obj("recycled" -> count)
+        val left = external.map(_.persistedId).toSet
+
+        val rows = testContext.rowsOf(repo)
+        move(external) shouldBe (moved(0), left)
+        recycle(external) shouldBe (recycled(0), left)
+        testContext.rowsOf(repo) shouldBe rows
+
+        move(own :: external) shouldBe (moved(1), left)
+        stored(own).folderId shouldBe folder.persistedId
+        move(List(own)) shouldBe (moved(1), Set.empty)
+        recycle(own :: external) shouldBe (recycled(1), left)
+        stored(own).isRecycled shouldBe true
+        recycle(List(own)) shouldBe (recycled(0), Set.empty)
+        external.map(stored) shouldBe before
     }
   }
 

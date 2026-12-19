@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { setViewedAlbum } from "../common/album-list.js"
+import { recountIfEmpty } from "../common/folder-tree.js"
 import { setViewedLocation } from "../common/location-list.js"
 import { setViewedFolderScope } from "../common/viewed-folder-scope.js"
 import { isInMapPanel, setMapPanelCount } from "../map/map-panel.js"
@@ -48,11 +49,17 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
             fragmentEl.dataset.resultsRequest,
         )
         syncViewedScope(fragmentEl)
+        if (total > 0) {
+            recountIfEmpty(
+                fragmentEl.dataset.resultsRepoId,
+                fragmentEl.dataset.resultsFolderId,
+            )
+        }
         ensureViewSettingsControl(fragmentEl)
         bindStickyOffsets({ fragmentEl })
         bindFilteredTitle({ fragmentEl })
 
-        // The toolbar's Curate button shows the number of Sequences in the queue
+        // Curate All, in Triage's row, shows the number of Sequences in the queue
         if (fragmentEl.dataset.resultsView === Const.views.triage) {
             Alpine.store(Const.state.sequencesToCurate).refresh()
         }

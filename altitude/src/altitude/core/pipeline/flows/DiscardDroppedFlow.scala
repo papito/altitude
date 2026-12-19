@@ -15,8 +15,8 @@ import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.withContext
 
 /**
- * A dropped asset leaves nothing behind. Its staged file is deleted and whatever its import wrote is undone
- * (`LibraryService.discardImport`), so the same file can be uploaded again at once.
+ * A dropped asset leaves nothing behind. Its staged file, if it has one, is deleted and whatever its import wrote is undone
+ * (`LibraryService.discardImport`), so the same file can be imported again at once.
  */
 object DiscardDroppedFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)

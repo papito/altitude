@@ -1,0 +1,80 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolder
+@import altitude.core.models.ToPurgeNow
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+@import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
+@import altitude.core.util.Util
+
+@* The confirmation of Purge now, from an entry of an External folder history (htmx/external_history_files, htmx/external_history):
+   of every Recoverable asset that the entry keeps, of one file's, or of the deleted External folder `name` that the entry of its
+   deletion stands for, with all its Recoverable assets (`ask`). It asks of how many they are, and says until when they can come
+   back, or that their Recovery windows have ended. It opens in the place of the History dialog that asked, and its answer brings
+   that dialog back as it showed the history (`state`), read anew from the newest entry down to the one asked from, which is
+   open. A close returns the focus to the ⋯ trigger of the External folder that opened the dialog, or of the root folder where
+   none did.
+
+   The form sends what it was shown (`toPurge.bound`), so that nothing but those assets is purged: one that came back since, or one
+   more that is a Recoverable asset, refuses the whole. It sends `state` too, a field for each of its parameters. It names no field
+   to focus: initial focus is on the dialog itself, and opening it cannot press Purge. *@
+@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, state: HistoryState, toPurge: ToPurgeNow)
+
+@F = @{ Api.Field.ExternalFolder }
+@work = @{ toPurge.work }
+@isOne = @{ work.assets == 1 }
+@assets = @{ Util.counted(work.assets, "asset") }
+
+@day(time: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+<form id="purgeNow"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="Purge now"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.purgeNow()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
+        <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
+        @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
+        <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
+        @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
+        @includes.html.external_history_state(state)
+
+        @if(ask.isDeleted) {
+        <p>
+            Purge <strong>@name</strong>@for(at <- externalFolder.removedAt) { (deleted on <strong>@day(at)</strong>)}@if(work.assets == 0) { now? It has no Recoverable assets.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong> now?}
+        </p>
+        } else {
+        <p>
+            Permanently delete <strong>@assets</strong> now?
+            @for(until <- toPurge.until) {
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            @if(isOne) {This asset can still be recovered if its original file becomes available by <strong>@day(until)</strong>.}
+            } else {
+            @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>.}
+            }
+            }
+        </p>
+        @for(until <- toPurge.until if !isOne) {
+        <p>
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            Each asset can still be recovered if its original file becomes available within its Recovery window.
+            The last Recovery window ends on <strong>@day(until)</strong>.
+            } else {
+            Their Recovery windows ended by <strong>@day(until)</strong>.
+            }
+        </p>
+        }
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge now}</button>}
+</form>

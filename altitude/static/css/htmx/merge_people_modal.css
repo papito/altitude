@@ -1,8 +1,7 @@
-#mergePeople {
+/* The two people, centered in the body over the band */
+#mergePeople .dialog-body {
     display: grid;
-    grid-auto-rows: auto;
     place-items: center;
-    row-gap: var(--control-vertical-space);
 }
 
 #mergePeople .people-to-merge {

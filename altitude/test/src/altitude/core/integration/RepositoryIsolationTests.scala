@@ -6,6 +6,9 @@ import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
+
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
@@ -16,9 +19,12 @@ import altitude.core.dao.AssetDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.*
 import altitude.core.service.BaseService
+import altitude.core.service.ExternalFolderService
+import altitude.core.service.scan.ScanResult
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
 import altitude.core.util.SearchQuery
+import altitude.core.util.Util
 
 /** Every read and write of a repository-scoped table stays in the context repository, on both engines */
 @DoNotDiscover class RepositoryIsolationTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
@@ -46,8 +52,9 @@ import altitude.core.util.SearchQuery
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
-   * folder that remembers a file, an imported image with a saved Edit, and a stat of its own. The context is the first repository
-   * again when it returns.
+   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
+   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, and a stat of its own. The
+   * context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -67,6 +74,9 @@ import altitude.core.util.SearchQuery
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
+    val (externalFolder, externalFile) = unscannedExternalFolder("their archive")
+    recoverableAsset(second, externalFolder, album, location, person, face)
+    val entry = historyEntry(externalFolder)
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     // Imported, as an Edit reads the original's orientation
     val edited = testContext.persistAsset(repository = Some(second))
@@ -128,6 +138,23 @@ import altitude.core.util.SearchQuery
         FieldConst.WatchFolderFile.REL_PATH -> "changed",
         Some(FieldConst.WatchFolderFile.ATTEMPTS)
       ),
+      ScopedRow(
+        "external_folder",
+        testApp.DAO.externalFolder,
+        FieldConst.ID -> externalFolder.persistedId,
+        FieldConst.ExternalFolder.PATH -> "changed"),
+      ScopedRow(
+        "external_file",
+        testApp.DAO.externalFile,
+        FieldConst.ID -> externalFile.persistedId,
+        FieldConst.ExternalFile.REL_PATH -> "changed",
+        Some(FieldConst.ExternalFile.ATTEMPTS)
+      ),
+      ScopedRow(
+        "external_history",
+        testApp.DAO.externalHistory,
+        FieldConst.ID -> entry.persistedId,
+        FieldConst.ExternalHistory.NAME -> "changed"),
       ScopedRow("stats", testApp.DAO.stats, FieldConst.Stat.DIMENSION -> isolationDimension, FieldConst.Stat.DIM_VAL -> 7L),
       ScopedRow(
         "asset_edit",
@@ -158,6 +185,109 @@ import altitude.core.util.SearchQuery
         modifiedAt = 1)
       testApp.DAO.watchFolderFile.addAll(Seq(file), java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC))
       (watchFolder, file)
+    }
+
+  /**
+   * An External folder of the context repository that remembers one file, written through the DAOs: its path is on no disk, so
+   * nothing can scan it
+   */
+  private def unscannedExternalFolder(name: String): (ExternalFolder, ExternalFile) =
+    testApp.txManager.withTransaction {
+      val path = s"/nonexistent/external-folder-${UUID.randomUUID}"
+      val externalFolder = testApp.DAO.externalFolder.add(
+        ExternalFolder(folderId = BaseDao.genId, path = path, accountId = testContext.user.persistedId))
+      testApp.service.folder.addExternal(externalFolder, name)
+      val file = ExternalFile(
+        id = Some(BaseDao.genId),
+        externalFolderId = externalFolder.persistedId,
+        relPath = s"$name.jpg",
+        sizeBytes = 1,
+        modifiedAt = 1)
+      testApp.DAO.externalFile.addAll(Seq(file), Util.utcNow)
+      testApp.DAO.externalFolder.setClosedDirectories(
+        externalFolder.persistedId,
+        List(ClosedDirectory(name, look = 1, foundAt = Util.utcNow.toLocalDateTime)))
+      testApp.DAO.externalFolder.addRemoval(
+        externalFolder.persistedId,
+        Removals(assets = 1, files = 1),
+        Util.utcNow,
+        forgottenBy = Util.utcNow.minusDays(1))
+      (externalFolder, file)
+    }
+
+  /**
+   * A Recoverable asset of the External folder, in the context repository, as its removal leaves it: an asset with a Face of the
+   * Person, made the External folder's and removed as recoverable (`AssetDao.setRemoved`), with where its file was, its
+   * membership of the album and of the Location, and the Person's cover moved off that Face to `newCover`, written by
+   * hand-written SQL
+   */
+  private def recoverableAsset(
+      repository: Repository,
+      externalFolder: ExternalFolder,
+      album: Album,
+      location: Location,
+      person: Person,
+      newCover: Face): Asset = {
+    val asset = testContext.insertAsset(testContext.makeAsset(repository = Some(repository)))
+    // Read again, so that the Person counts an asset already and keeps `newCover` as their cover
+    val counted: Person = testApp.service.person.getById(person.persistedId)
+    val face = testContext.addTestFace(counted, asset, TestContext.unitVector(4))
+    val (repositoryId, assetId) = (repository.persistedId, asset.persistedId)
+
+    testApp.txManager.withTransaction {
+      update(
+        "UPDATE asset SET folder_id = ?, external_folder_id = ? WHERE id = ?",
+        externalFolder.folderId,
+        externalFolder.persistedId,
+        assetId)
+      testApp.DAO.asset.setRemoved(Set(assetId), Util.utcNow)
+      update(
+        "INSERT INTO recoverable_asset (repository_id, asset_id, external_folder_id, rel_path, size_bytes) VALUES (?, ?, ?, ?, ?)",
+        repositoryId,
+        assetId,
+        externalFolder.persistedId,
+        asset.fileName,
+        asset.sizeBytes
+      )
+      update(
+        "INSERT INTO recoverable_membership (repository_id, asset_id, album_id) VALUES (?, ?, ?)",
+        repositoryId,
+        assetId,
+        album.persistedId)
+      update(
+        "INSERT INTO recoverable_membership (repository_id, asset_id, location_id) VALUES (?, ?, ?)",
+        repositoryId,
+        assetId,
+        location.persistedId)
+      update(
+        "INSERT INTO recoverable_cover (repository_id, person_id, face_id, given_face_id) VALUES (?, ?, ?, ?)",
+        repositoryId,
+        person.persistedId,
+        face.persistedId,
+        newCover.persistedId
+      )
+    }
+    asset
+  }
+
+  /** An entry of the External folder's history, in the context repository, with a file of it, written through the DAO */
+  private def historyEntry(externalFolder: ExternalFolder): ExternalHistoryEntry =
+    testApp.txManager.withTransaction {
+      val entry = testApp.DAO.externalHistory.add(
+        ExternalHistoryEntry(
+          externalFolderId = externalFolder.persistedId,
+          name = "archive",
+          path = externalFolder.path,
+          kind = ExternalHistoryKind.Removed))
+      testApp.DAO.externalHistory.addFiles(
+        Seq(ExternalHistoryFile(entryId = entry.persistedId, relPath = "gone.jpg", assetId = Some(BaseDao.genId))))
+      entry
+    }
+
+  /** The second repository's External folder, read in it */
+  private def externalFolderOf(repos: TwoRepositories): ExternalFolder =
+    RequestContext.repository.withValue(Some(repos.second)) {
+      testApp.service.externalFolder.getById(idOf(repos, "external_folder"))
     }
 
   /** The ID of the second repository's row of the table */
@@ -390,6 +520,95 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
+  test("Another repository's External folder is neither read, listed, edited, paused, resumed nor scanned") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the second holding an External folder, whose one file is an asset's original that changed, and an Admin.
+     *
+     * Assertions:
+     *
+     * From the first repository, the External folder service's read, edit, pause and resume of the second repository's are
+     * `NotFoundException`, its DAO locks no row of it, and the list is empty. "Scan now" is not found either, and a scan finds no
+     * such External folder. Nor are its overview, what its removal would take and a retry of its failed files. The statements of
+     * a scan and of a refresh, given its ID and its file's path, read nothing of its memory and change no row. Every row of the
+     * second repository is as it was.
+     */
+    val repos = twoRepositories()
+    val id = idOf(repos, "external_folder")
+    val file = RequestContext.repository.withValue(Some(repos.second)) {
+      testApp.txManager.withTransaction {
+        val files = testApp.DAO.externalFile
+        val file = files.memoryOf(id).values.head
+        files.setIndexed(id, file.relPath, file.sizeBytes, file.modifiedAt, "content", idOf(repos, "asset")) shouldBe 1
+        files.changed(id, Seq(file), Util.utcNow)
+        files.setRead(id, file.relPath, file.sizeBytes, file.modifiedAt, "changed", isSamePicture = true) shouldBe 1
+        files.memoryOf(id).values.head
+      }
+    }
+    val before = testContext.rowsOf(repos.second)
+    switchContextUser(testContext.persistAdmin())
+    val externalFolders = testApp.service.externalFolder
+
+    intercept[NotFoundException](externalFolders.getById(id))
+    intercept[NotFoundException](externalFolders.update(id, ExternalFolderSpec("changed", "/nonexistent/changed")))
+    intercept[NotFoundException](externalFolders.pause(id))
+    intercept[NotFoundException](externalFolders.resume(id))
+    intercept[NotFoundException](externalFolders.remove(id))
+    intercept[NotFoundException](externalFolders.retryFailed(id))
+    intercept[NotFoundException](externalFolders.overview(id))
+    intercept[NotFoundException](externalFolders.workOf(id))
+    externalFolders.finishRemovals()
+    testApp.txManager.withTransaction(testApp.DAO.externalFolder.lock(id)) shouldBe None
+    externalFolders.all() shouldBe empty
+    intercept[NotFoundException](externalFolders.scanNow(id))
+    Await.result(externalFolders.scan(id), 10.seconds) shouldBe ScanResult.Blocked(ExternalFolderService.REMOVED)
+
+    testApp.txManager.withTransaction {
+      val files = testApp.DAO.externalFile
+      files.memoryOf(id) shouldBe empty
+      files.hasOriginals(id) shouldBe false
+      files.changed(id, Seq(file.copy(sizeBytes = 2)), Util.utcNow)
+      files.wentAway(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.foundAgain(id, Set(file.relPath), Map(file.relPath -> Some("changed")), Util.utcNow) shouldBe 0
+      files.lookAgain(id) shouldBe 0
+      val (size, modifiedAt) = (file.sizeBytes, file.modifiedAt)
+      files.setRead(id, file.relPath, size, modifiedAt, checksum = "changed", isSamePicture = true) shouldBe 0
+      files.refreshBegins(id, file.relPath, size, modifiedAt, "changed", file.assetId.get, Util.utcNow) shouldBe 0
+      files.setRefreshed(id, file.relPath, size, modifiedAt, "changed", file.assetId.get) shouldBe 0
+      files.refreshFailed(id, file.relPath, size, modifiedAt, attempts = 1) shouldBe 0
+      files.asTheyWere(Set(file.assetId.get)) shouldBe empty
+      files.hold(id, Util.utcNow) shouldBe 0
+      files.relink(Seq(file.copy(assetId = None, state = ExternalFileState.Seen)))
+      files.forget(Set(file.persistedId)) shouldBe 0
+      files.rereadFreed(id) shouldBe 0
+      files.rereadFailed(id) shouldBe 0
+      files.countsOf(id).byState shouldBe empty
+      testApp.DAO.asset.getWork(Set(file.assetId.get)) shouldBe AssetWork(1, 0, 0, 0, 0)
+      files.failed(id, file.relPath, file.sizeBytes, file.modifiedAt, maxAttempts = 1) shouldBe 0
+      files.setState(id, file.relPath, file.sizeBytes, file.modifiedAt, ExternalFileState.Duplicate, checksum = None) shouldBe 0
+      testApp.DAO.externalFolder.scanned(id, Util.utcNow, Some("changed"), Some("changed")) shouldBe 0
+      testApp.DAO.externalFolder.setHeld(id, Some(Util.utcNow)) shouldBe 0
+      testApp.DAO.externalFolder.settled(id, externalFolderOf(repos).path) shouldBe 0
+      files.maybeSeen(id, Set(file.relPath), Util.utcNow) shouldBe 0
+      files.accept(Set(file.persistedId)) shouldBe 0
+      testApp.DAO.externalFolder.closedDirectories(id) shouldBe empty
+      testApp.DAO.externalFolder.setClosedDirectories(id, Nil)
+      testApp.DAO.externalFolder.removalsSince(id, Util.utcNow.minusDays(1)) shouldBe Removals()
+      testApp.DAO.externalFolder.addRemoval(id, Removals(1, 1), Util.utcNow, forgottenBy = Util.utcNow)
+      testApp.DAO.externalFolder.setPathProven(id, externalFolderOf(repos).path) shouldBe 0
+      testApp.DAO.externalFolder.setRemoved(id, Util.utcNow) shouldBe 0
+      testApp.DAO.asset.getIdsOfExternalFolder(id) shouldBe empty
+      testApp.DAO.asset.countOfExternalFolder(id) shouldBe (0, 0)
+      testApp.service.folder.recycleExternal(id)
+      testApp.service.folder.deleteExternal(id)
+      testApp.DAO.folder.recycleEmptied(id) shouldBe 0
+    }
+
+    testContext.rowsOf(repos.second) shouldEqual before
+  }
+
   test("Another repository's album can be neither deleted nor emptied, and its memberships are not read") {
 
     /**
@@ -566,9 +785,9 @@ import altitude.core.util.SearchQuery
     albums.removeMatching(album, browse, None) shouldBe 1
     locations.addMatching(location, browse, None) shouldBe 1
     locations.removeMatching(location, browse, None) shouldBe 1
-    library.recycleMatching(browse, None) shouldBe 1
+    library.recycleMatching(browse, None).taken shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
-    library.recycleMatching(browse, None) shouldBe 1
+    library.recycleMatching(browse, None).taken shouldBe 1
     library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
 
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -646,9 +865,10 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * From the first repository, the folders all the way down and the ancestors of the second repository's folders, its root
-     * included, read as none. Renaming its folder, moving it, and moving its root folder are `NotFoundException`; moving the
-     * first repository's folder into either of them is refused as a move into a folder that does not exist
-     * (`ValidationException`); deleting its folder is `NotFoundException`. Every row of both repositories is as it was.
+     * included, read as none, and so does the path of one, alone or asked for with the first repository's folder, which alone has
+     * its path then. Renaming its folder, moving it, and moving its root folder are `NotFoundException`; moving the first
+     * repository's folder into either of them is refused as a move into a folder that does not exist (`ValidationException`);
+     * deleting its folder is `NotFoundException`. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val theirs = idOf(repos, "folder")
@@ -668,6 +888,7 @@ import altitude.core.util.SearchQuery
     }
     testApp.service.folder.getAncestors(theirChild.persistedId) shouldBe empty
     testApp.service.folder.getPath(theirChild.persistedId) shouldBe empty
+    testApp.service.folder.getPaths(Set(theirChild.persistedId, mine.persistedId)).keySet shouldBe Set(mine.persistedId)
 
     intercept[NotFoundException](testApp.service.folder.rename(theirs, "changed"))
     intercept[NotFoundException](testApp.service.folder.move(theirs, mine.persistedId))
@@ -755,10 +976,40 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
+  test("Another repository's asset is not refreshed, nor its Edit put to be rendered, and it loses no Face") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, the second holding an asset with a Face and one with a rendered Edit.
+     *
+     * Assertions:
+     *
+     * From the first repository, what is read off a file is not written to the second repository's asset, which is not found; its
+     * Faces are not deleted, and its Edit is not put to be rendered. Every row of the second repository is as it was.
+     */
+    val repos = twoRepositories()
+    val (asset, edited) = RequestContext.repository.withValue(Some(repos.second)) {
+      val edited = testApp.service.asset.queryAll(new Query()).records.find(_.editRev > 0).get
+      (testApp.service.asset.getById(idOf(repos, "asset")), edited)
+    }
+    val before = testContext.rowsOf(repos.second)
+
+    testApp.txManager.withTransaction {
+      testApp.DAO.asset.setOfFile(asset.copy(checksum = "changed")) shouldBe 0
+      testApp.DAO.assetEdit.setToRender(edited.persistedId, Some((1, 1))) shouldBe 0
+      testApp.service.person.deleteAssetFaces(asset.persistedId) shouldBe empty
+    }
+    intercept[NotFoundException](testApp.service.asset.setOfFile(asset.copy(checksum = "changed")))
+
+    testContext.rowsOf(repos.second) shouldEqual before
+  }
+
   /** A constraint the database checks, as each engine reports its violation */
   private enum Violation(val sqlState: String, val sqliteMessage: String):
     case ForeignKey extends Violation("23503", "FOREIGN KEY constraint failed")
     case NotNull extends Violation("23502", "NOT NULL constraint failed")
+    case Check extends Violation("23514", "CHECK constraint failed")
 
   /** Runs a hand-written write in a transaction of its own, which the database refuses with a violation of `violation` */
   private def refusedAs(violation: Violation)(sql: String, values: Any*): Unit = {
@@ -772,7 +1023,8 @@ import altitude.core.util.SearchQuery
   /**
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
-   * folder that remembers a file, and a saved Edit of the asset. Its IDs by table.
+   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
+   * an entry of its history with a file ([[historyEntry]]), and a saved Edit of the asset. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -790,6 +1042,9 @@ import altitude.core.util.SearchQuery
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "mine.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
+    val (externalFolder, externalFile) = unscannedExternalFolder("my archive")
+    recoverableAsset(repos.first, externalFolder, album, location, person, face)
+    val entry = historyEntry(externalFolder)
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
@@ -805,7 +1060,10 @@ import altitude.core.util.SearchQuery
       "import" -> opened.persistedId,
       "import_file" -> importFile.persistedId,
       "import_watch_folder" -> watchFolder.persistedId,
-      "watch_folder_file" -> watchFolderFile.persistedId
+      "watch_folder_file" -> watchFolderFile.persistedId,
+      "external_folder" -> externalFolder.persistedId,
+      "external_file" -> externalFile.persistedId,
+      "external_history" -> entry.persistedId
     )
   }
 
@@ -821,9 +1079,13 @@ import altitude.core.util.SearchQuery
      * A hand-written update of a row of the first repository that points one of its references at the second repository's row is
      * refused by a foreign key violation, one per reference: a Face's asset and Person, an album membership's album and asset, a
      * Location membership's Location and asset, a metadata value's asset and field, a Search document's asset, a Location's
-     * category, a folder's parent, an asset's folder, an Import file's Import, an Import's destination folder, a remembered
-     * file's Watch folder, a Watch folder's destination folder, and an Edit's and its step's asset. Every row of both
-     * repositories is as it was.
+     * category, a folder's parent and External folder, an asset's folder and External folder, an Import file's Import, an
+     * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
+     * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
+     * asset, and of a Recoverable asset what it keeps: where its file was by its asset and its External folder, a membership's
+     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A file of the
+     * External folder history, whose rows are written once, is refused as it is written into the second repository's entry. Every
+     * row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -844,7 +1106,7 @@ import altitude.core.util.SearchQuery
     foreignKey("UPDATE location_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE metadata_parameter SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE metadata_parameter SET field_id = ? WHERE repository_id = ?", idOf(repos, "metadata_field"), first)
-    foreignKey("UPDATE search_document SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    foreignKey("UPDATE search_document SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey("UPDATE location SET category_id = ? WHERE id = ?", theirCategory.persistedId, mine("location"))
     foreignKey("UPDATE folder SET parent_id = ? WHERE id = ?", idOf(repos, "folder"), mine("folder"))
     foreignKey("UPDATE asset SET folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("asset"))
@@ -858,7 +1120,42 @@ import altitude.core.util.SearchQuery
       "UPDATE import_watch_folder SET dest_folder_id = ? WHERE id = ?",
       idOf(repos, "folder"),
       mine("import_watch_folder"))
+    foreignKey("UPDATE external_folder SET folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("external_folder"))
+    foreignKey("UPDATE folder SET external_folder_id = ? WHERE id = ?", idOf(repos, "external_folder"), mine("folder"))
+    foreignKey("UPDATE asset SET external_folder_id = ? WHERE id = ?", idOf(repos, "external_folder"), mine("asset"))
+    foreignKey(
+      "UPDATE external_file SET external_folder_id = ? WHERE id = ?",
+      idOf(repos, "external_folder"),
+      mine("external_file"))
+    foreignKey("UPDATE external_file SET asset_id = ? WHERE id = ?", theirAsset, mine("external_file"))
+    for (table <- List("external_closed_directory", "external_removal"))
+      foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
+    foreignKey("UPDATE recoverable_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    foreignKey(
+      "UPDATE recoverable_asset SET external_folder_id = ? WHERE repository_id = ?",
+      idOf(repos, "external_folder"),
+      first)
+    foreignKey("UPDATE recoverable_membership SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    // Each on the row of its own kind: on the other's, the check that a row is of one kind would refuse it first
+    foreignKey(
+      "UPDATE recoverable_membership SET album_id = ? WHERE repository_id = ? AND album_id IS NOT NULL",
+      idOf(repos, "album"),
+      first)
+    foreignKey(
+      "UPDATE recoverable_membership SET location_id = ? WHERE repository_id = ? AND location_id IS NOT NULL",
+      idOf(repos, "location"),
+      first)
+    foreignKey("UPDATE recoverable_cover SET person_id = ? WHERE repository_id = ?", idOf(repos, "person"), first)
+    for (column <- List("face_id", "given_face_id"))
+      foreignKey(s"UPDATE recoverable_cover SET $column = ? WHERE repository_id = ?", idOf(repos, "face"), first)
+    foreignKey(
+      "INSERT INTO external_history_file (id, repository_id, entry_id, rel_path) VALUES (?, ?, ?, ?)",
+      BaseDao.genId,
+      first,
+      idOf(repos, "external_history"),
+      "mine.jpg"
+    )
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -875,20 +1172,77 @@ import altitude.core.util.SearchQuery
      *
      * A hand-written update that clears the repository of the table's rows is refused by a NOT NULL violation, for every scoped
      * table, and every row is as it was.
+     *
+     * Edge cases:
+     *
+     * The tables of the External folder history refuse every update, so a row of each with no repository is refused as it is
+     * written instead.
      */
     val repos = twoRepositories()
-    rowsInFirst(repos)
+    val mine = rowsInFirst(repos)
     val first = repos.first.persistedId
     val before = testContext.rowsOf(repos.first)
+    // Each statement with its values
+    val written: Map[String, (String, List[Any])] = Map(
+      "external_history" -> (
+        "INSERT INTO external_history (id, repository_id, external_folder_id, name, path, kind) VALUES (?, NULL, ?, ?, ?, ?)",
+        List(BaseDao.genId, idOf(repos, "external_folder"), "archive", "/archive", ExternalHistoryKind.Deleted.dbValue)
+      ),
+      "external_history_file" -> (
+        "INSERT INTO external_history_file (id, repository_id, entry_id, rel_path) VALUES (?, NULL, ?, ?)",
+        List(BaseDao.genId, mine("external_history"), "mine.jpg")
+      )
+    )
 
     TestContext.SCOPED_TABLES.foreach {
       table =>
         withClue(s"$table: ") {
-          refusedAs(Violation.NotNull)(s"UPDATE $table SET repository_id = NULL WHERE repository_id = ?", first)
+          val (sql, values) =
+            written.getOrElse(table, (s"UPDATE $table SET repository_id = NULL WHERE repository_id = ?", List(first)))
+          refusedAs(Violation.NotNull)(sql, values*)
         }
     }
 
     testContext.rowsOf(repos.first) shouldEqual before
+  }
+
+  test("The database stores as recoverable only an External asset marked for purging, with the time of its removal") {
+
+    /**
+     * Setup:
+     *
+     * A repository with an External folder, and an asset for each case: one of the Library's own marked for purging, one of the
+     * External folder that is live, one of the External folder marked for purging with no time of its removal, and one of the
+     * External folder marked for purging at a time.
+     *
+     * Assertions:
+     *
+     * A hand-written update that marks the asset recoverable, with what its case sets, is refused by a check violation for the
+     * first three, each of which stays unrecoverable, and stored for the last.
+     */
+    val (externalFolder, _) = unscannedExternalFolder("archive")
+    val removed = List("is_recycled = TRUE", "is_purged = TRUE", "recycled_at = CURRENT_TIMESTAMP")
+    val cases = List(
+      ("a Library asset marked for purging", false, removed, false),
+      ("a live External asset", true, Nil, false),
+      ("an External asset marked for purging with no time of its removal", true, removed.init, false),
+      ("an External asset marked for purging", true, removed, true)
+    )
+
+    for ((name, isExternal, removal, isStored) <- cases) withClue(s"$name: ") {
+      val assetId = testContext.insertAsset().persistedId
+      val external = Option.when(isExternal)("external_folder_id = ?" -> externalFolder.persistedId)
+      val assignments = external.map(_._1).toList ::: removal ::: List("is_recoverable = TRUE")
+      val sql = s"UPDATE asset SET ${assignments.mkString(", ")} WHERE id = ?"
+      val values = external.map(_._2).toList :+ assetId
+
+      if (isStored) testApp.txManager.withTransaction(update(sql, values*))
+      else refusedAs(Violation.Check)(sql, values*)
+      val recoverable = testApp.txManager.asReadOnly {
+        query("SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE", assetId)
+      }
+      recoverable.nonEmpty shouldBe isStored
+    }
   }
 
   test("A triaged asset is stored in no folder, and its model reads an empty folder ID") {

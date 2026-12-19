@@ -42,7 +42,7 @@ Verified against the code on `trunk` (`8a506e5d`):
   (APP2), PNG (`iCCP`), WebP (`ICCP`) and TIFF (tag 34675).
 - `edit-stage.js` `checkOrientation` refuses a bitmap whose size is the server's upright size swapped, on a non-square
   original only.
-- The shaders of `renderer.js` have no automated test (`../../../docs/test-coverage.md`, Image edits).
+- The shaders of `renderer.js` have no automated test.
 
 ## Decisions
 
@@ -148,8 +148,8 @@ Server tasks are red-green-refactor. Subagents edit disjoint files and never run
    tolerance; an untagged photo is unchanged.
 8. Docs: `../../../docs/image-edits.md` (step 0, the descriptor, the Edit's state, the two renderers, the Parity group; the
    paragraph on color management rewritten), `altitude/AGENTS.md` (Image edits: the state's `sourceColor`),
-   `altitude/views/AGENTS.md` (the probe and its refusal, behind the `<img>`), `CONTEXT.md` if the refusal's wording
-   names a term, `docs/test-coverage.md`.
+   `altitude/views/AGENTS.md` (the probe and its refusal, behind the `<img>`), and `CONTEXT.md` if the refusal's wording
+   names a term.
 
 ### D. The orientation check against the Preview
 
@@ -161,7 +161,7 @@ Server tasks are red-green-refactor. Subagents edit disjoint files and never run
 3. Browser check on the second instance: a PNG with an `eXIf` orientation of 3 or 2, whichever this Chrome and the
    server read differently, is refused with the orientation message (if they agree on both, a bitmap turned in the
    console through the stage's check is); an ordinary JPEG with orientation 6 draws.
-4. Docs: `../../../docs/image-edits.md` (Geometry: the client's check), `altitude/views/AGENTS.md`, `docs/test-coverage.md`.
+4. Docs: `../../../docs/image-edits.md` (Geometry: the client's check), `altitude/views/AGENTS.md`.
 
 ### E. The pixel parity check
 
@@ -175,7 +175,7 @@ Server tasks are red-green-refactor. Subagents edit disjoint files and never run
    renderer's own decode and a framebuffer read, so no PNG decoder is needed in Node, and reports per case the largest
    and mean differences and the worst pixel.
 4. Docs: `../../../altitude/AGENTS.md` (build and test commands), `docs/image-edits.md` (Parity: the pixel check and how to
-   write the goldens again), `docs/test-coverage.md` (the renderer's gap narrowed to: not run by `make test`).
+   write the goldens again).
 
 ## Verification
 

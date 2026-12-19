@@ -4,7 +4,8 @@
  * through one adopted stylesheet, kept in local storage so the boot script adopts it again before the first paint.
  * This module passes only what the package cannot infer: the style guide's section order, the spacing and type
  * scales, the two tokens the server sets inline, the explorer size (a share, not a token), the scan and the export
- * file name. `Ctrl+Alt+T` toggles the panel; there is no trigger element.
+ * file name. It passes no `seed`, since every theme and semantic color is a literal pair. `Ctrl+Alt+T` toggles the
+ * panel; there is no trigger element.
  */
 import {
     DEFAULT_WIDTH_SHARE,
@@ -24,7 +25,8 @@ createTokenTweaks({
     stylesheet: "/assets/",
     shortcut: "Ctrl+Alt+T",
     sources: "/style-guide/scan.json",
-    // The style guide's sections, in its order; what none claims goes to the automatic Other
+    // The style guide's sections, in its order, whose patterns repeat those of common/token-kinds.js; what none claims
+    // goes to the automatic Other
     sections: [
         { id: "theme", title: "Theme colors", match: /^--theme-/ },
         {
@@ -58,6 +60,7 @@ createTokenTweaks({
         { id: "panels", title: "Panels" },
     ],
     scale: { steps: /^--space-\d+$/ },
+    // Every step of core.css's type scale, in order
     typeScale: {
         steps: [
             "--font-size-xs",

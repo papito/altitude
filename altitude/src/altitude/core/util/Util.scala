@@ -15,6 +15,8 @@ import org.mindrot.jbcrypt.BCrypt
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import altitude.core.Const
+
 object Util:
 
   /**
@@ -31,6 +33,9 @@ object Util:
 
   /** The instant a model's `LocalDateTime` of an instant column stands for: its UTC wall clock, on both engines */
   def instantOf(utc: LocalDateTime): Instant = utc.toInstant(ZoneOffset.UTC)
+
+  /** The instant as a model holds one, which [[instantOf]] reads back */
+  def utcClockOf(instant: Instant): LocalDateTime = LocalDateTime.ofInstant(instant, ZoneOffset.UTC)
 
   /**
    * A model's instant as the server zone's wall clock: the zone a Date Imported range cuts its days in
@@ -97,6 +102,12 @@ object Util:
 
   /** A count with its thousands grouped, "1,234", in `Locale.ROOT`: the server's locale never changes what a page shows */
   def count(n: Long): String = String.format(Locale.ROOT, "%,d", n)
+
+  /** A count with what it counts, "1 asset", "1,234 assets": the noun with an "s" for any count but one */
+  def counted(n: Long, one: String): String = counted(n, one, s"${one}s")
+
+  /** The same with its own plural, which may go on with the verb: "1 named person is", "3 named people are" */
+  def counted(n: Long, one: String, several: String): String = if n == 1 then s"1 $one" else s"${count(n)} $several"
 
   private val dayAndMonthFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
@@ -172,6 +183,9 @@ object Util:
         else escaped ++= String(Character.toChars(codePoint))
     }
     escaped.take(maxLength).toString
+
+  /** A failure as a log line has it: its message may name a file as the disk does */
+  def printable(failure: Throwable): String = printable(failure.toString, Const.ScannedDirectory.MAX_PATH_BYTES)
 
   def randomStr(size: Int = 10): String = scala.util.Random.alphanumeric.take(size).mkString
 

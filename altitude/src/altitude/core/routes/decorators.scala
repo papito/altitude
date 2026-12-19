@@ -396,7 +396,7 @@ object decorators:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       allowedOnly(req, delegate, "requirePermission", lacking(anyOf))(_ => RequestContext.holds(permissions*))
 
-  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Recycle Permission" */
+  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Trash Permission" */
   private def lacking(anyOf: Set[Permission]): String =
     // The labels in the order of the Permissions
     val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)
@@ -539,7 +539,8 @@ object decorators:
     private def logged(req: cask.Request, delegate: Delegate): Result[Raw] =
       val path = req.exchange.getRequestPath
       if path.startsWith("/static/") || path.startsWith("/assets/") || path.startsWith("/content") then
-        // No START or END line for a file request, and so no request ID; its lines still carry its user
+        // No START or END line for a file request, whose query may hold a signed URL's `sig`, and so no request ID; its lines
+        // still carry its user
         return delegate(req, Map())
 
       val startTime = currentTimeMillis

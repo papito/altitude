@@ -29,7 +29,7 @@ trait UserDao extends BaseDao[User]:
 
   /**
    * The account, share-locked against a delete or a locking write (`FOR KEY SHARE` on PostgreSQL) for the transaction, so it
-   * stays as read while the caller writes rows that reference it: an import's asset, an Edit, a Watch folder
+   * stays as read while the caller writes rows that reference it: an import's asset, an Edit, a Watch folder, an External folder
    */
   def shareLock(id: String): Option[User]
 

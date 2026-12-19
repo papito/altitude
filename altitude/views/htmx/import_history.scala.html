@@ -16,7 +16,8 @@
 @count(n: Int) = @{ Util.count(n) }
 
 @kind(listed: ImportEntry) = {@((listed.anImport.source, listed.anImport.name)) match {
-    case (ImportSource.WatchFolder, _) => {<i class="fas fa-eye" aria-hidden="true"></i><span class="visually-hidden">Watch folder scan</span>}
+    case (ImportSource.WatchFolder, _) => {<i class="fas fa-binoculars" aria-hidden="true"></i><span class="visually-hidden">Watch folder scan</span>}
+    case (ImportSource.ExternalFolder, _) => {<i class="fas fa-eye" aria-hidden="true"></i><span class="visually-hidden">External folder scan</span>}
     case (ImportSource.Upload, Some(_)) => {<i class="fas fa-folder" aria-hidden="true"></i><span class="visually-hidden">Folder upload</span>}
     case (ImportSource.Upload, None) => {<i class="fas fa-file" aria-hidden="true"></i><span class="visually-hidden">File upload</span>}
 }}
@@ -40,7 +41,7 @@
 
 <div id="importHistoryList" data-app-view-url="@historyUrl(shown)">
     @if(history.entries.isEmpty) {
-    <p class="empty">Nothing imported yet. Every upload and every Watch folder scan that finds files appears here.</p>
+    <p class="empty">Nothing imported yet. Every upload appears here, and every scan of a Watch folder or an External folder that finds files.</p>
     }
     @if(history.inProgress.nonEmpty) {
     <h3>In progress</h3>

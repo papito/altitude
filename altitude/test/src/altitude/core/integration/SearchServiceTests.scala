@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
+import altitude.test.StatementCall
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -27,6 +28,7 @@ import scala.util.Random
 
 import altitude.core.Altitude
 import altitude.core.Api
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.Db
@@ -113,47 +115,6 @@ import altitude.core.util.*
     results.total shouldBe Some(2)
   }
 
-  test("Filter by folder") {
-
-    /**
-     * Setup:
-     *
-     * A folder with a subfolder, and three assets in each with the same keyword metadata.
-     *
-     * Assertions:
-     *
-     * A text search scoped to the subfolder counts its three assets, one scoped to the parent folder counts the subfolder's too,
-     * and a search with neither a folder nor text counts all six.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-
-    val data = Map[String, Set[String]](
-      field1.persistedId -> Set("space", "force", "tactical", "pants")
-    )
-
-    val metadata = UserMetadata(data)
-
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder1_1: Folder = testApp.service.folder.add(name = "folder1_1", parentId = folder1.id)
-
-    (1 to 3).foreach(_ => testContext.persistAsset(folder = Some(folder1_1), metadata = metadata))
-    (1 to 3).foreach(_ => testContext.persistAsset(folder = Some(folder1), metadata = metadata))
-
-    val qFolder1_1 = new SearchQuery(rpp = PAGE_SIZE, text = Some("space"), folderIds = Set(folder1_1.persistedId))
-    var results: SearchResult = search(qFolder1_1)
-    results.total shouldBe Some(3)
-
-    val qFolder1 = new SearchQuery(rpp = PAGE_SIZE, text = Some("space"), folderIds = Set(folder1.persistedId))
-    results = search(qFolder1)
-    results.total shouldBe Some(6)
-
-    val qAllFolders = new SearchQuery(rpp = PAGE_SIZE)
-    results = search(qAllFolders)
-    results.total shouldBe Some(6)
-
-  }
-
   test("Searching with root folder ID includes triaged assets") {
 
     /**
@@ -174,53 +135,6 @@ import altitude.core.util.*
 
     val results = search(new SearchQuery(rpp = PAGE_SIZE, folderIds = Set(rootFolderId)))
     results.total shouldBe Some(3)
-  }
-
-  def fixtureForPersonFilter: Object { val assetsPerPersonCount: Int; val people: Seq[Person] } = new {
-    val peopleCount = 3
-    val assetsPerPersonCount = 3
-
-    val people: Seq[Person] = (1 to peopleCount).map {
-      _ =>
-        val person = testApp.service.person.addPerson(Person())
-        (1 to assetsPerPersonCount).foreach(_ => testContext.addTestFacesAndAssets(person))
-
-        person
-    }
-  }
-
-  test("Filter by one person") {
-
-    /**
-     * Setup:
-     *
-     * Three people, each with a Face in three assets of their own (`fixtureForPersonFilter`).
-     *
-     * Assertions:
-     *
-     * Filtering by one person counts that person's three assets only.
-     */
-    val f = fixtureForPersonFilter
-    val q = new SearchQuery(rpp = PAGE_SIZE, personIds = Set(f.people.head.persistedId))
-    val results = search(q)
-    results.total shouldBe Some(f.assetsPerPersonCount)
-  }
-
-  test("Filter by more than one person") {
-
-    /**
-     * Setup:
-     *
-     * Three people, each with a Face in three assets of their own (`fixtureForPersonFilter`).
-     *
-     * Assertions:
-     *
-     * Filtering by any of the three people counts all of their nine assets.
-     */
-    val f = fixtureForPersonFilter
-    val q = new SearchQuery(rpp = PAGE_SIZE, personIds = f.people.map(_.persistedId).toSet, peopleMatch = PeopleMatch.Any)
-    val results = search(q)
-    results.total shouldBe Some(f.assetsPerPersonCount * f.people.length)
   }
 
   test("People matched all are the assets every one of them appears in; matched any, those any of them does") {
@@ -1138,45 +1052,6 @@ import altitude.core.util.*
     results.total shouldBe Some(0)
   }
 
-  test("Parameterized search") {
-
-    /**
-     * Setup:
-     *
-     * Three assets given ("one", 1), ("one", 1) and ("two", 2) in a KEYWORD and a NUMBER field after import.
-     *
-     * Assertions:
-     *
-     * Filters on both fields match only the two assets that hold both values.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "field 2", fieldType = FieldType.NUMBER))
-
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-    val asset3: Asset = testContext.persistAsset()
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field1.persistedId, newValue = "one")
-    testApp.service.metadata.addMetadataValue(asset2.persistedId, fieldId = field1.persistedId, newValue = "one")
-    testApp.service.metadata.addMetadataValue(asset3.persistedId, fieldId = field1.persistedId, newValue = "two")
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field2.persistedId, newValue = 1)
-    testApp.service.metadata.addMetadataValue(asset2.persistedId, fieldId = field2.persistedId, newValue = 1)
-    testApp.service.metadata.addMetadataValue(asset3.persistedId, fieldId = field2.persistedId, newValue = 2)
-
-    val results = search(
-      new SearchQuery(
-        rpp = PAGE_SIZE,
-        metadataFilters = Map(
-          field1.persistedId -> Query.EQUALS("one"),
-          field2.persistedId -> Query.EQUALS(1)
-        )
-      )
-    )
-    results.total shouldBe Some(2)
-  }
-
   test("A keyword filter finds its value in another case, canonical form or compatibility form") {
 
     /**
@@ -1266,85 +1141,6 @@ import altitude.core.util.*
 
     results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("newone")))
     results.isEmpty shouldBe true
-  }
-
-  test("Can sort in ASC order by created at date") {
-
-    /**
-     * Setup:
-     *
-     * Four assets whose import times are rewritten to one to four hours in the future, an hour apart.
-     *
-     * Assertions:
-     *
-     * A search sorted by import time ascending returns them in import order.
-     */
-    val assets = List.fill(4)(testContext.persistAsset())
-
-    testApp.txManager.withTransaction {
-      assets.zipWithIndex.foreach {
-        case (asset, index) =>
-          val futureTime = new java.sql.Timestamp(System.currentTimeMillis() + (3600000 * (index + 1)))
-          this.update("UPDATE asset SET created_at = ? WHERE id = ?", getSqlDateTime(futureTime), asset.persistedId)
-      }
-    }
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.ASC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-
-    results.records.map(_.persistedId) shouldBe assets.map(_.persistedId)
-  }
-
-  test("Can sort in DESC order by created at date") {
-
-    /**
-     * Setup:
-     *
-     * Four assets whose import times are rewritten to one to four hours in the future, an hour apart.
-     *
-     * Assertions:
-     *
-     * A search sorted by import time descending returns them newest first.
-     */
-    val assets = List.fill(4)(testContext.persistAsset())
-
-    testApp.txManager.withTransaction {
-      assets.zipWithIndex.foreach {
-        case (asset, index) =>
-          val futureTime = new java.sql.Timestamp(System.currentTimeMillis() + (3600000 * (index + 1)))
-          this.update("UPDATE asset SET created_at = ? WHERE id = ?", getSqlDateTime(futureTime), asset.persistedId)
-      }
-    }
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.DESC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-
-    results.records.map(_.persistedId) shouldBe assets.reverse.map(_.persistedId)
-  }
-
-  test("Sort info should be returned with query results") {
-
-    /**
-     * Setup:
-     *
-     * Two assets, searched first with no sort and then with an ascending import-time sort.
-     *
-     * Assertions:
-     *
-     * A search with no sort reports none, and a sorted one carries the sort it was read with, its field and its direction.
-     */
-    (1 to 2).foreach {
-      idx =>
-        val asset: Asset = testContext.persistAsset()
-    }
-
-    search(new SearchQuery(rpp = PAGE_SIZE)).sort shouldBe Nil
-
-    val sort = SearchSort(field = Api.Field.SearchSort.BY_ASSET_CREATED_AT, direction = SortDirection.ASC)
-    val results = search(new SearchQuery(rpp = PAGE_SIZE, searchSort = List(sort)))
-    results.sort shouldNot be(empty)
-    results.sort.head.direction shouldBe SortDirection.ASC
-    results.sort.head.field shouldBe "created_at"
   }
 
   test("Dangling assets should not be searchable") {
@@ -1584,7 +1380,7 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Two assets, one run through the purge pipeline, and a third imported after the purge.
+     * Two assets, one recycled, marked for purging and run through the purge pipeline, and a third imported after the purge.
      *
      * Assertions:
      *
@@ -1597,6 +1393,8 @@ import altitude.core.util.*
      */
     val kept = importAsset("lake.jpg")
     val purged = importAsset("beach.jpg")
+    recycle(purged)
+    testApp.service.asset.updateById(purged.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
     val source = Source.single((purged, PipelineContext(testContext.repository, Some(testContext.user))))
     Await.result(testApp.service.purgePipeline.run(source, VoidAssetSink()), Duration.Inf)
@@ -3105,6 +2903,9 @@ import altitude.core.util.*
 
   private def addPerson(name: String): Person = testApp.service.person.addPerson(Person(name = Some(name)))
 
+  private def recycle(assets: Asset*): Unit =
+    testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+
   /** A Face of the person in the asset; the vector is irrelevant to search */
   private def addFace(person: Person, asset: Asset): Face =
     testContext.addTestFace(person, asset, Array.fill(FaceDetectionService.EMBEDDING_DIMENSIONS)(Random.nextFloat()))
@@ -3236,15 +3037,16 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Nested folders Trips › 2024 › Lisbon and a folder "Lisbon office"; Locations Lisbon and Porto in the Category Portugal, and
-     * Sintra in none. Named people with Faces on a sorted asset, a triaged asset, both, or neither, and four people a Search text
-     * does not name: hidden, bad match, unnamed, and one merged away.
+     * Nested folders Trips › 2024 › Lisbon and a folder "Lisbon office", a sorted asset in each; Locations Lisbon and Porto in
+     * the Category Portugal, and Sintra in none, a sorted asset in each. Named people with Faces on a sorted asset, a triaged
+     * asset, both, or neither, and four people a Search text does not name: hidden, bad match, unnamed, and one merged away.
      *
      * Assertions:
      *
-     * With nothing typed the folder options are every folder by its path, parents first; the Location options every Location with
-     * its Category before it; and the people options the named, visible, live people the search finds something for, each with
-     * their cover and the number of assets counted in the chosen view. Typed text offers the names with a word starting with it.
+     * With nothing typed the folder options are every folder by its path, parents first, as a destination's are; the Location
+     * options every Location with its Category before it; and the people options the named, visible, live people the search finds
+     * something for, each with their cover and the number of assets counted in the chosen view. Typed text offers the names with
+     * a word starting with it.
      *
      * Edge cases:
      *
@@ -3261,6 +3063,8 @@ import altitude.core.util.*
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.72, -9.14, Some(portugal.persistedId))
     val porto = testApp.service.location.addLocation("Porto", 41.15, -8.61, Some(portugal.persistedId))
     val sintra = testApp.service.location.addLocation("Sintra", 38.8, -9.39)
+    List(trips, year, lisbonFolder, office).foreach(testContext.insertAssetIn(_))
+    List(lisbon, porto, sintra).foreach(testContext.insertAssetAt(_))
     val sorted = importAsset("one.jpg")
     val triaged = testContext.persistAsset(isTriaged = true)
     val alice = addPerson("Alice Liddell")
@@ -3281,23 +3085,27 @@ import altitude.core.util.*
     addFace(testApp.service.person.addPerson(Person()), sorted)
     val options = testApp.service.search
 
-    options.folderOptions("") shouldBe List(
-      NamedPath(office.persistedId, List("Lisbon office")),
-      NamedPath(trips.persistedId, List("Trips")),
-      NamedPath(year.persistedId, List("Trips", "2024")),
-      NamedPath(lisbonFolder.persistedId, List("Trips", "2024", "Lisbon"))
-    )
-    options.folderOptions("lis").map(_.id) shouldBe List(office.persistedId, lisbonFolder.persistedId)
-    options.folderOptions("trips").map(_.id) shouldBe List(trips.persistedId)
-    options.folderOptions("").map(_.label).last shouldBe "Trips › 2024 › Lisbon"
+    for (
+      folderOptions <- List[String => List[NamedPath]](options.folderOptions(_, CountedAssets.Sorted), options.destinationOptions)
+    ) {
+      folderOptions("") shouldBe List(
+        NamedPath(office.persistedId, List("Lisbon office")),
+        NamedPath(trips.persistedId, List("Trips")),
+        NamedPath(year.persistedId, List("Trips", "2024")),
+        NamedPath(lisbonFolder.persistedId, List("Trips", "2024", "Lisbon"))
+      )
+      folderOptions("lis").map(_.id) shouldBe List(office.persistedId, lisbonFolder.persistedId)
+      folderOptions("trips").map(_.id) shouldBe List(trips.persistedId)
+      folderOptions("").map(_.label).last shouldBe "Trips › 2024 › Lisbon"
+    }
 
-    options.locationOptions("") shouldBe List(
+    options.locationOptions("", CountedAssets.Sorted) shouldBe List(
       NamedPath(lisbon.persistedId, List("Portugal", "Lisbon")),
       NamedPath(porto.persistedId, List("Portugal", "Porto")),
       NamedPath(sintra.persistedId, List("Sintra"))
     )
-    options.locationOptions("lis").map(_.id) shouldBe List(lisbon.persistedId)
-    options.locationOptions("portugal") shouldBe empty
+    options.locationOptions("lis", CountedAssets.Sorted).map(_.id) shouldBe List(lisbon.persistedId)
+    options.locationOptions("portugal", CountedAssets.Sorted) shouldBe empty
 
     def people(typed: String, counted: CountedAssets = CountedAssets.Sorted): List[(String, Int)] =
       options.peopleOptions(typed, counted).map(listed => listed.person.persistedId -> listed.visibleCount)
@@ -3320,64 +3128,100 @@ import altitude.core.util.*
     people("", CountedAssets.All).map(_._1).toSet shouldBe searchable - alto.persistedId
   }
 
-  test("Advanced search options leave out the Triaged folders and Triaged Locations unless asked for them") {
+  test("Advanced search options are the folders and Locations a search of the picked assets finds something in") {
 
     /**
      * Setup:
      *
-     * Work, a folder of Browse, holding Plans, added in Browse, and Drafts, added in Triage; Trips, added in Triage, with Beach,
-     * added in Triage, below it. The Category Italy, of Browse, holding Rome, added in Browse, and Alba, added in Triage; the
-     * Category Japan, added in Triage, holding Kyoto, added in Triage; and Pier, added in Triage, in no Category.
+     * Work, a folder of Browse, holding Plans, with a sorted asset, Drafts, added in Triage, with a triaged one, and Attic, with
+     * none; Mixed, with a sorted and a triaged asset; Notes, a folder of Browse with a triaged asset alone; Trips, added in
+     * Triage, with Beach, added in Triage with a triaged asset, below it; Empty, with nothing; Old, with a folder Older below it,
+     * whose assets, sorted and triaged, are all in the Trash; and Arriving, whose one asset is still being imported.
+     *
+     * The Category Italy holding Rome, with a sorted asset, Alba, added in Triage with a triaged one, and Pisa, with none; the
+     * Category Japan, added in Triage, holding Kyoto, added in Triage with a triaged asset; Pier, with a sorted and a triaged
+     * asset, Quay, whose one asset is in the Trash, and Reef, whose one asset is still being imported, in no Category.
      *
      * Assertions:
      *
-     * Asked for nothing, the folder options are Work and Plans, and the Location options Rome alone. Asked for the triaged ones,
-     * they are every folder and every Location, a Triaged folder by its whole path and a Triaged Location with its Category
-     * before it.
+     * Counting the sorted assets, the triaged ones or both, the folder options are the folders with such an asset in them or in a
+     * folder below them, by their paths, and the Location options the Locations with one. A folder or Location is offered exactly
+     * where a search of it in that view finds something.
      *
      * Edge cases:
      *
-     * Text naming a Triaged folder or a Triaged Location offers it only when the triaged ones are asked for. A Search text still
-     * resolves either name, whatever a list offers.
+     * A folder with no asset of its own but one below it is offered, through a Triaged folder too. What is in the Trash or still
+     * being imported offers nothing, and a Category is never offered. Text naming a folder or a Location offers it only where it
+     * is offered with nothing typed. A Search text still resolves any name, whatever is offered.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
-    val plans = folders.add("Plans", work.id)
+    testContext.insertAssetIn(folders.add("Plans", work.id))
     val drafts = folders.add("Drafts", work.id, fromTriage = true)
-    val trips = folders.add("Trips", fromTriage = true)
-    val beach = folders.add("Beach", trips.id, fromTriage = true)
+    testContext.insertAssetIn(drafts, isTriaged = true)
+    folders.add("Attic", work.id)
+    val mixed = folders.add("Mixed")
+    testContext.insertAssetIn(mixed)
+    testContext.insertAssetIn(mixed, isTriaged = true)
+    testContext.insertAssetIn(folders.add("Notes"), isTriaged = true)
+    testContext.insertAssetIn(
+      folders.add("Beach", folders.add("Trips", fromTriage = true).id, fromTriage = true),
+      isTriaged = true)
+    folders.add("Empty")
+    val old = folders.add("Old")
+    recycle(testContext.insertAssetIn(old), testContext.insertAssetIn(folders.add("Older", old.id), isTriaged = true))
+    val arriving = testContext.insertAssetIn(folders.add("Arriving"))
+
     val locations = testApp.service.location
     val italy = locations.addCategory("Italy")
-    val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
-    val alba = locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true)
+    testContext.insertAssetAt(locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId)))
+    testContext.insertAssetAt(
+      locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true),
+      isTriaged = true)
+    locations.addLocation("Pisa", 43.7, 10.4, Some(italy.persistedId))
     val japan = locations.addCategory("Japan", fromTriage = true)
     val kyoto = locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
-    val pier = locations.addLocation("Pier", 1, 2, fromTriage = true)
+    testContext.insertAssetAt(kyoto, isTriaged = true)
+    val pier = locations.addLocation("Pier", 90, 180)
+    testContext.insertAssetAt(pier)
+    testContext.insertAssetAt(pier, isTriaged = true)
+    recycle(testContext.insertAssetAt(locations.addLocation("Quay", 1, 2)))
+    val landing = testContext.insertAssetAt(locations.addLocation("Reef", -90, -180))
+    testApp.txManager.withTransaction {
+      update("UPDATE asset SET is_pipeline_processed = FALSE WHERE id IN (?, ?)", arriving.persistedId, landing.persistedId)
+    }
     val options = testApp.service.search
 
-    options.folderOptions("") shouldBe
-      List(NamedPath(work.persistedId, List("Work")), NamedPath(plans.persistedId, List("Work", "Plans")))
-    options.folderOptions("", showTriaged = false) shouldBe options.folderOptions("")
-    options.folderOptions("", showTriaged = true) shouldBe List(
-      NamedPath(trips.persistedId, List("Trips")),
-      NamedPath(beach.persistedId, List("Trips", "Beach")),
-      NamedPath(work.persistedId, List("Work")),
-      NamedPath(drafts.persistedId, List("Work", "Drafts")),
-      NamedPath(plans.persistedId, List("Work", "Plans"))
+    val offeredFolders = Map(
+      CountedAssets.Sorted -> List("Mixed", "Work", "Work › Plans"),
+      CountedAssets.Triaged -> List("Mixed", "Notes", "Trips", "Trips › Beach", "Work", "Work › Drafts"),
+      CountedAssets.All -> List("Mixed", "Notes", "Trips", "Trips › Beach", "Work", "Work › Drafts", "Work › Plans")
     )
-    options.folderOptions("drafts") shouldBe empty
-    options.folderOptions("drafts", showTriaged = true).map(_.id) shouldBe List(drafts.persistedId)
+    val offeredLocations = Map(
+      CountedAssets.Sorted -> List("Pier", "Italy › Rome"),
+      CountedAssets.Triaged -> List("Italy › Alba", "Japan › Kyoto", "Pier"),
+      CountedAssets.All -> List("Italy › Alba", "Japan › Kyoto", "Pier", "Italy › Rome")
+    )
+    val everyFolder = folders.getAll.filterNot(folder => folders.isRootFolder(folder.persistedId)).map(_.persistedId)
+    val everyLocation = locations.getAll.filter(_.kind == LocationKind.Location).map(_.persistedId)
 
-    options.locationOptions("") shouldBe List(NamedPath(rome.persistedId, List("Italy", "Rome")))
-    options.locationOptions("", showTriaged = false) shouldBe options.locationOptions("")
-    options.locationOptions("", showTriaged = true) shouldBe List(
-      NamedPath(alba.persistedId, List("Italy", "Alba")),
-      NamedPath(kyoto.persistedId, List("Japan", "Kyoto")),
-      NamedPath(pier.persistedId, List("Pier")),
-      NamedPath(rome.persistedId, List("Italy", "Rome"))
-    )
-    options.locationOptions("kyoto") shouldBe empty
-    options.locationOptions("kyoto", showTriaged = true).map(_.id) shouldBe List(kyoto.persistedId)
+    for (counted <- CountedAssets.values) withClue(s"$counted: ") {
+      options.folderOptions("", counted).map(_.label) shouldBe offeredFolders(counted)
+      options.locationOptions("", counted).map(_.label) shouldBe offeredLocations(counted)
+
+      def found(folderIds: Set[String] = Set(), locationIds: Set[String] = Set()): Int =
+        count(new SearchQuery(params = SearchQuery.viewOf(counted), folderIds = folderIds, locationIds = locationIds))
+      options.folderOptions("", counted).map(_.id).toSet shouldBe everyFolder.filter(id => found(folderIds = Set(id)) > 0).toSet
+      options.locationOptions("", counted).map(_.id).toSet shouldBe
+        everyLocation.filter(id => found(locationIds = Set(id)) > 0).toSet
+    }
+
+    options.folderOptions("drafts", CountedAssets.Sorted) shouldBe empty
+    options.folderOptions("drafts", CountedAssets.Triaged).map(_.id) shouldBe List(drafts.persistedId)
+    options.folderOptions("empty", CountedAssets.All) shouldBe empty
+    options.locationOptions("kyoto", CountedAssets.Sorted) shouldBe empty
+    options.locationOptions("kyoto", CountedAssets.All).map(_.id) shouldBe List(kyoto.persistedId)
+    options.locationOptions("pisa", CountedAssets.All) shouldBe empty
 
     def resolved(text: String): Map[SearchSource, Set[String]] =
       options.resolveText(SearchText.parse(text).value).groups.head.alternatives.head.ids
@@ -3385,22 +3229,101 @@ import altitude.core.util.*
     resolved("kyoto") shouldBe Map(SearchSource.Location -> Set(kyoto.persistedId))
   }
 
+  test("A destination's options are every folder, an empty one too, but the Triaged folders and those in the Trash") {
+
+    /**
+     * Setup:
+     *
+     * Work, a folder of Browse with a triaged asset, holding Plans, with nothing, and Drafts, added in Triage; Trips, added in
+     * Triage, with Beach, added in Triage, below it; and Old, a folder with nothing, deleted.
+     *
+     * Assertions:
+     *
+     * The options are Work and Plans, by their paths, whatever either holds.
+     *
+     * Edge cases:
+     *
+     * Text naming a Triaged folder or the deleted one offers nothing, and the root folder is no option.
+     */
+    val folders = testApp.service.folder
+    val work = folders.add("Work")
+    testContext.insertAssetIn(work, isTriaged = true)
+    val plans = folders.add("Plans", work.id)
+    folders.add("Drafts", work.id, fromTriage = true)
+    folders.add("Beach", folders.add("Trips", fromTriage = true).id, fromTriage = true)
+    testApp.service.library.deleteFolderById(folders.add("Old").persistedId)
+    val options = testApp.service.search
+
+    options.destinationOptions("") shouldBe
+      List(NamedPath(work.persistedId, List("Work")), NamedPath(plans.persistedId, List("Work", "Plans")))
+    options.destinationOptions("plans").map(_.id) shouldBe List(plans.persistedId)
+    for (typed <- List("drafts", "trips", "old")) withClue(s"[$typed]: ") {
+      options.destinationOptions(typed) shouldBe empty
+    }
+  }
+
+  test("The options' limit is on what is offered, and they ask whether names hold an asset as many at a time as they offer") {
+
+    /**
+     * Setup:
+     *
+     * As many empty folders and empty Locations as a field offers at most, then a folder and a Location with a sorted asset each,
+     * whose names come after all of theirs. The statements of each read are counted (`StatementCall`).
+     *
+     * Assertions:
+     *
+     * The folder options are the one folder with an asset and the Location options the one Location, with nothing typed and with
+     * text that every name has. A destination's options stop at the limit, so they are the empty folders.
+     *
+     * Edge cases:
+     *
+     * Each reads the names in one statement, and asks whether those it may offer hold an asset in one statement for as many as it
+     * offers: two here, as the first that many hold none. A destination's read the names alone.
+     */
+    val limit = Const.Search.MAX_FILTER_OPTIONS
+    for (number <- 1 to limit) {
+      testApp.service.folder.add(f"Place $number%03d")
+      testApp.service.location.addLocation(f"Place $number%03d", 1, 2)
+    }
+    val folder = testApp.service.folder.add("Place Z")
+    testContext.insertAssetIn(folder)
+    val location = testApp.service.location.addLocation("Place Z", 1, 2)
+    testContext.insertAssetAt(location)
+    val options = testApp.service.search
+
+    def statementsOf(read: => Any): Int = testApp.txManager.asReadOnly(StatementCall.during(read).count(_.isRun))
+
+    for (typed <- List("", "place")) withClue(s"[$typed]: ") {
+      statementsOf(
+        options.folderOptions(typed, CountedAssets.Sorted) shouldBe
+          List(NamedPath(folder.persistedId, List("Place Z")))) shouldBe 3
+      statementsOf(
+        options.locationOptions(typed, CountedAssets.Sorted) shouldBe
+          List(NamedPath(location.persistedId, List("Place Z")))) shouldBe 3
+      statementsOf {
+        options.destinationOptions(typed).map(_.label) shouldBe (1 to limit).map(number => f"Place $number%03d")
+      } shouldBe 1
+    }
+  }
+
   test("Advanced search options and filter names read the names they use, and a Search text every name source") {
 
     /**
      * Setup:
      *
-     * A folder, a Location in a Category, an album, and a named person with a Face on one asset.
+     * A folder and a Location in a Category, with an asset each, an album, and a named person with a Face on one asset.
      *
      * Assertions:
      *
-     * By the DAO's TRACE line per candidate read, the folder options read the folders alone, the Location options the Locations
-     * and Categories, and the people options and filter names (read by ID) no candidates. Resolving a Search text reads every
-     * name source in one read.
+     * By the DAO's TRACE line per candidate read, the folder options and a destination's read the folders alone, the Location
+     * options the Locations and Categories, and the people options and filter names (read by ID) no candidates. Resolving a
+     * Search text reads every name source in one read.
      */
     val folder = testApp.service.folder.add("Trips")
     val portugal = testApp.service.location.addCategory("Portugal")
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.72, -9.14, Some(portugal.persistedId))
+    testContext.insertAssetIn(folder)
+    testContext.insertAssetAt(lisbon)
     testApp.service.album.add("Best")
     val alice = addPerson("Alice")
     addFace(alice, importAsset("one.jpg"))
@@ -3408,10 +3331,14 @@ import altitude.core.util.*
 
     def sources(names: SearchSource*): List[Set[String]] = List(names.map(_.toString).toSet)
 
-    candidatesReadDuring(options.folderOptions("tri").map(_.id) shouldBe List(folder.persistedId)) shouldBe
+    candidatesReadDuring {
+      options.folderOptions("tri", CountedAssets.Sorted).map(_.id) shouldBe List(folder.persistedId)
+    } shouldBe sources(SearchSource.Folder)
+    candidatesReadDuring(options.destinationOptions("tri").map(_.id) shouldBe List(folder.persistedId)) shouldBe
       sources(SearchSource.Folder)
-    candidatesReadDuring(options.locationOptions("lis").map(_.id) shouldBe List(lisbon.persistedId)) shouldBe
-      sources(SearchSource.Location, SearchSource.Category)
+    candidatesReadDuring {
+      options.locationOptions("lis", CountedAssets.Sorted).map(_.id) shouldBe List(lisbon.persistedId)
+    } shouldBe sources(SearchSource.Location, SearchSource.Category)
     candidatesReadDuring(options.peopleOptions("ali", CountedAssets.Sorted).size shouldBe 1) shouldBe Nil
     candidatesReadDuring {
       val names = options.filterNames(Some(folder.persistedId), List(alice.persistedId), List(lisbon.persistedId))

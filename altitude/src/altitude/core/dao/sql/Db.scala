@@ -24,10 +24,17 @@ object Db:
   /** The SQLSTATE of a statement PostgreSQL cancelled, as it does one that runs past its `statement_timeout` */
   private val QUERY_CANCELED = "57014"
 
-  /** One read query, counted as the raw paths count theirs; a statement cancelled at its time limit is a [[QueryTimeoutException]] */
+  /** One read query, counted as the raw paths count theirs, and [[withinTimeLimit]] as theirs are */
   def read[R](dialect: Dialect)(f: scalasql.DbApi => R): R =
     RequestContext.readQueryCount.value = RequestContext.readQueryCount.value + 1
-    try f(api(dialect))
+    withinTimeLimit(f(api(dialect)))
+
+  /**
+   * Runs a read, typed ([[read]]) or raw (`BaseDao.runQuery`): a statement cancelled at its time limit is a
+   * [[QueryTimeoutException]], and any other failure is thrown as it is
+   */
+  def withinTimeLimit[R](read: => R): R =
+    try read
     catch
       case ex: SQLException if ex.getSQLState == QUERY_CANCELED =>
         logger.warn(s"A read statement ran past its time limit: ${ex.getMessage}")

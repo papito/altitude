@@ -8,7 +8,6 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 
@@ -54,20 +53,10 @@ class PurgePipelineService(app: Altitude):
 
   /**
    * Offers the assets one at a time, each once the queue took the one before, so a recycle bin of any size queues under
-   * backpressure while the caller goes on. An asset the queue refuses stays marked for purging, for the startup job to retry.
+   * backpressure while the caller goes on (`QueuedPipeline.offerAll`). The first that the queue refuses ends it, as the server is
+   * stopping then: that one and the rest stay marked for purging, for the next start to queue.
    */
   def enqueue(assets: Seq[TAssetWithContext]): Unit =
-    given ExecutionContext = system.executionContext
-
-    Source(assets)
-      .mapAsync(1) {
-        asset =>
-          val assetId = asset._1.persistedId
-          queue
-            .offer(asset)
-            .map(_ => logger.trace(s"Asset [$assetId] queued for purging"))
-            .recover { case ex => logger.error(s"Asset [$assetId] not queued for purging", ex) }
-      }
-      .run()
+    queue.offerAll(assets, left = "they stay marked for purging, and the next start queues them")
 
   def shutdown(): Unit = queue.shutdown()

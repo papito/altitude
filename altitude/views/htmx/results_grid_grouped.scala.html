@@ -1,6 +1,8 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.models.NamedPath
 @import altitude.core.models.Permission
+@import altitude.core.models.UnreadableOriginals
 @import altitude.core.util.GroupedSearchResult
 @import altitude.core.util.SearchGroupKey
 @import altitude.core.util.TriageSubset
@@ -19,8 +21,10 @@
    its own (`CurationService.curatableFrameCounts`); None counts every account's.
 
    In Triage, `todos` holds the page's Triage to-dos by asset, read at once for its TODO rows, so each of an asset's cells
-   has the same row; elsewhere it is empty. *@
-@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty)
+   has the same row; elsewhere it is empty. `folderPaths` holds, in every view, the paths of the folders its assets are in, by
+   folder, read at once too; the root has none. `unreadable` says which originals of its External assets cannot be read, read at
+   once as well. *@
+@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals())
 
 @* The position (group, cell) of the page's last cell, found once: a List's size is a walk of the list *@
 @defining(results.groups.lastOption.map(group => (results.groups.size - 1, group.assets.size - 1))) { lastCell =>
@@ -61,7 +65,9 @@
     isContinuousScroll = isContinuousScroll,
     showNoDate = results.sort.field == FieldConst.Asset.ORIGINAL_CREATED_AT,
     nextCursor = results.nextCursor.filter(_ => lastCell.contains((groupIdx, assetIdx))).map(_.encode),
-    todos = todos.getOrElse(asset.persistedId, Nil))
+    todos = todos.getOrElse(asset.persistedId, Nil),
+    folderPath = folderPaths.get(asset.folderId),
+    unreadable = unreadable)
 }
 }
 }

@@ -3,6 +3,7 @@ package altitude.core.util
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.models.CountedAssets
 import altitude.core.models.SceneEmbedding
 
 case class SearchSort(field: String, direction: SortDirection):
@@ -163,7 +164,8 @@ class SearchQuery(
   override def add(_params: (String, Any)*): SearchQuery =
     copyWith(params = params ++ _params)
 
-  // Every copy keeps every other field, so a scoped or filtered copy still describes the same grouped, sorted search
+  // Every copy keeps every other field, so a scoped or filtered copy still describes the same grouped, sorted search. A field
+  // left out here is lost as the scope is resolved, and the search is then wider than what was asked
   private def copyWith(
       params: Map[String, Any] = params,
       metadataFilters: Map[String, Any] = metadataFilters,
@@ -211,3 +213,9 @@ object SearchQuery:
    */
   def repositoryView(withTriaged: Boolean): Map[String, Any] =
     Map(FieldConst.Asset.IS_RECYCLED -> false) ++ Option.unless(withTriaged)(FieldConst.Asset.IS_TRIAGED -> false)
+
+  /** The flags of the view that shows the `counted` assets and no other */
+  def viewOf(counted: CountedAssets): Map[String, Any] = counted match
+    case CountedAssets.Sorted => repositoryView(withTriaged = false)
+    case CountedAssets.Triaged => TRIAGE_VIEW
+    case CountedAssets.All => repositoryView(withTriaged = true)

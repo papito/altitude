@@ -295,8 +295,7 @@ that commits.
     **Libraries** without an owner; **Repository scoping** with the six DAOs that opt out and the three instance-wide
     `AssetDao` statements; `ForbiddenException` in `answering` and `answeringJson`; **Names** with `email_key` and
     `username_key`; the dev user), `altitude/views/AGENTS.md` (**Controls follow Permissions**, **Users page**),
-    `docs/READINESS.md` (Login and sessions, Permissions, User management, the accepted exposure) and
-    `docs/test-coverage.md`.
+    and `docs/READINESS.md` (Login and sessions, Permissions, User management, the accepted exposure).
 
 ## Verification
 

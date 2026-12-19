@@ -20,45 +20,6 @@ import altitude.core.util.Util
 
 @DoNotDiscover class LoginControllerTests extends ControllerTestCore {
 
-  test("Valid login") {
-
-    /**
-     * Setup:
-     *
-     * An initialized instance with a User and a repository the User holds a grant in.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and password redirects, and the session cookie it sets opens the repository's main page,
-     * titled with its name.
-     */
-    testContext.persistRepository()
-    testContext.grant(testContext.user, testContext.repository)
-    testApp.app.isInitialized = true
-
-    withServer(App) {
-      host =>
-        val loginResponse = requests.post(
-          s"$host/login",
-          maxRedirects = 0,
-          check = false,
-          data = Map(
-            "login" -> testContext.user.email,
-            "password" -> TestContext.USER_PASSWORD
-          ))
-
-        loginResponse.statusCode shouldBe 302
-
-        val indexResponse = requests.get(
-          s"$host/r/${testContext.repository.persistedId}",
-          cookies = loginResponse.cookies
-        )
-
-        indexResponse.statusCode shouldBe 200
-        indexResponse.text() should include(s"<title>\u2068${testContext.repository.name}\u2069 · Altitude</title>")
-    }
-  }
-
   test("A login's session cookie is Secure, as the server's config says by default") {
 
     /**
@@ -395,25 +356,6 @@ import altitude.core.util.Util
     }
   }
 
-  test("The login form names its field Email or username") {
-
-    /**
-     * Setup:
-     *
-     * The login page.
-     *
-     * Assertions:
-     *
-     * The login field is labelled "Email or username".
-     */
-    withServer(App) {
-      host =>
-        val page = requests.get(s"$host/login").text()
-        page should include("""<label for="login">Email or username</label>""")
-        page should include("""id="login"""")
-    }
-  }
-
   test("The login page is the app's, and a failed login says so and keeps the login typed, never the password") {
 
     /**
@@ -423,9 +365,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The page links the app's stylesheet, is titled, carries the brand and a "Log in" button, and shows no error. The failed
-     * login answers 401 with the page showing the generic error, the login as typed and the page to come back to, with no trace
-     * of the password.
+     * The page links the app's stylesheet, is titled, carries the brand, a login field labelled "Email or username" and a "Log
+     * in" button, and shows no error. The failed login answers 401 with the page showing the generic error, the login as typed
+     * and the page to come back to, with no trace of the password.
      */
     val user = testContext.persistUser()
 
@@ -436,6 +378,8 @@ import altitude.core.util.Util
         page should include("<title>Log in · Altitude</title>")
         page should include("""<body class="login">""")
         page should include("""<div class="brand">""")
+        page should include("""<label for="login">Email or username</label>""")
+        page should include("""id="login"""")
         page should include("""<button type="submit" class="action-button primary">Log in</button>""")
         (page should not).include(C.Msg.Err.LOGIN_FAILED)
 

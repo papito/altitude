@@ -220,12 +220,6 @@ const click = () =>
         }),
     )
 
-test("The button's click selects everything", () => {
-    click()
-
-    assert.equal(selection().isAll, true)
-})
-
 for (const [what, ask] of [
     ["the key", () => press({ ctrlKey: true })],
     ["the button", click],

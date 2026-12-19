@@ -27,11 +27,19 @@ enum TriageSubset(val apiValue: String, val label: String):
   def bit: Int = 1 << ordinal
 
   /**
-   * The to-do's glyph, its Font Awesome classes to follow `fas` in a `class` attribute: plain on a TODO row's badge, `slashed` on
-   * its Triage subset's Results title and empty state. `includes/todo_glyph` chooses them, a template so the style guide's scan
-   * counts their icons; the line breaks the template writes around them are left out here, so no caller handles them.
+   * The to-do's glyph, its Font Awesome classes to follow `fas` in a `class` attribute: plain on a TODO row's badge
+   * (`includes/todo_row`), `slashed` on its Triage subset's Results title and empty state (`includes/search_results`), for what
+   * the subset's assets lack. Font Awesome 5 Free has no slashed folder or marker, so `slashed` lays its slash glyph over the
+   * plain one (`css/includes/results_title.css`); the other two glyphs show a lack already. Nor has it a person with a question
+   * mark, so the incognito user stands for a person with no name.
    */
-  def glyph(slashed: Boolean = false): String = includes.html.todo_glyph(this, slashed).body.trim
+  def glyph(slashed: Boolean = false): String =
+    val slash = if slashed then " slashed" else ""
+    this match
+      case NoFolder => "fa-folder" + slash
+      case NoLocation => "fa-map-marker-alt" + slash
+      case UnknownPeople => "fa-user-secret"
+      case NoDateTaken => "fa-calendar-times"
 
 object TriageSubset:
   def fromApiValue(value: String): Option[TriageSubset] = TriageSubset.values.find(_.apiValue == value)

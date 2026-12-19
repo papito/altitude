@@ -17,10 +17,10 @@ The first six sections are the core. The last four can wait until you need them.
 | 4 | [Put names to faces](#4-put-names-to-faces) | Altitude finds the faces, you name the people. |
 | 5 | [Browse your Library](#5-browse-your-library) | Folders, albums, People and Locations, on a grid or a map. |
 | 6 | [Find anything](#6-find-anything) | Search by name, or describe what the photo shows. |
-| 7 | [Keep the best shot](#7-keep-the-best-shot) | Compare near-identical photos and recycle the rest. |
+| 7 | [Keep the best shot](#7-keep-the-best-shot) | Compare near-identical photos and move the rest to Trash. |
 | 8 | [Edit without worry](#8-edit-without-worry) | Crop and adjust; the original is never changed. |
 | 9 | [Put photos on the map with Locations](#9-put-photos-on-the-map-with-locations) | Drop a pin, name it, add photos. |
-| 10 | [Nothing is lost by accident](#10-nothing-is-lost-by-accident) | Recycled photos wait in the Trash. |
+| 10 | [Nothing is lost by accident](#10-nothing-is-lost-by-accident) | Photos moved to Trash wait there. |
 
 ## 1. Create your Library
 
@@ -53,6 +53,57 @@ Good to know:
   **Keep folder structure** (folders) and choose the folder they go into.
 - A file you already have is not added twice. The history marks it "already in the Library".
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
+
+### Photos that stay where they are
+
+Photos on a drive of the server, such as a NAS, need not be copied. An Admin can show a whole directory as an **External
+folder**:
+
+1. In Browse, under **Folders**, press **Add External folder**.
+2. Enter the path of the directory on the server. The name is filled in for you; change it if you like. Under Docker the
+   directory must be [mounted into the container](../README-DOCKER.md#external-folders) first, and the path is the one in
+   there.
+3. Press **Save**. The folder fills as Altitude reads the files. An eye on its icon tells it from the others.
+
+Altitude only reads these files. It never changes, moves or deletes one, so you cannot move them or move them to Trash here either. You
+can put them in albums, name the people and edit them as any other photo. If you move a mix of photos, or move it to Trash, the ones from
+the drive stay where they are, and Altitude tells you how many.
+
+Each of these photos has the same eye in its corner, wherever you see it. The eye is crossed out while Altitude cannot get at
+the file.
+
+- New photos in the directory show here within a minute or so. On some network drives it takes a few minutes, since Altitude
+  is not told of changes there and only looks every now and then. To have it look at once, an Admin opens the **⋯** menu of
+  the folder and chooses **Scan now**.
+- Move or rename files within the directory as you like. Altitude follows them.
+- A photo whose file you delete, or move out of the directory, leaves the Library after a while. It can come back for 30 days,
+  or as many as an Admin sets in Settings (**External folder recovery window (days)**): once the file is anywhere in the
+  directory again, renamed or with its tags rewritten but not both, the photo is back with its albums, Locations, people and
+  edits. After that it is gone for good, though not while the drive is away.
+- To move the whole directory to another drive, an Admin first presses **Pause**, under **External folder…** in the **⋯**
+  menu. Once everything is in the new place they enter the new path under **Edit…** and press **Resume**. Otherwise Altitude
+  may take the files that go first for deleted, and their photos leave the Library until the new path is entered.
+- "(unavailable)" after the name means that the directory cannot be read, as when a drive is unplugged. Nothing is lost: plug it
+  in again. Meanwhile you still see the photos, smaller, with a note that the original is unavailable. You cannot edit one
+  then, or play a video. Once the drive is back, open the photo again. An empty directory is "(unavailable)" too while photos
+  that left it can still come back: if you emptied it on purpose, an Admin purges them with **Purge now** in its history
+  (below).
+- "(on hold)" means that many files are gone at once, or that Altitude cannot tell whether they are gone. It removes nothing
+  until an Admin says so. They choose **External folder…** in the **⋯** menu to see which files, and why.
+- **Delete…** in the same menu takes the folder and its photos out of the Library at once, and leaves the files on the drive. It
+  is an Admin's too: for anybody else the menu has only **Search here**. For the same 30 days the folder can come back as it
+  was, photos included: an Admin chooses **External folder history** in the **⋯** menu of the top folder, and presses
+  **Restore** on its deletion. If another External folder has its path by then, or another folder its name, change that
+  one first. As long as it can come back, no Watch folder deletes what it imports while its drive is away; **Purge now**
+  on its deletion ends that, and the folder can no longer come back.
+- **History**, in an External folder's **⋯** menu and under **External folder…**, tells an Admin what became of that folder
+  and its files, and why, or with **All** of every External folder, as **External folder history** in the top folder's
+  **⋯** menu does. **Changes** and **Dates** narrow it to some kinds of change and to some days. With **Purge now** there,
+  photos that could still come back are gone for good at once; their files stay. History goes back 90 days, or as many
+  as **External folder history (days)** in Settings says.
+- Altitude keeps no copy of these files. Back them up yourself, beside Altitude's own data.
+- A **Watch folder** that deletes what it imports must not lead to the same files by another path. The
+  [setup guide](../README-DOCKER.md#a-watch-folder-that-deletes) says what to avoid.
 
 ## 3. Sort new arrivals in Triage
 
@@ -96,8 +147,8 @@ Good to know:
 
 **Browse** is the home view. The explorer has four tabs, and a click on anything in them shows its photos.
 
-- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, and use a folder's
-  **⋯** menu to rename or delete it.
+- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, or **Add multiple** there
+  to make up to five at once, and use a folder's **⋯** menu to add folders inside it, or to rename or delete it.
 - **Albums**: sets you put together. A photo can be in any number of albums without leaving its folder.
 - **People**: everyone Altitude found (section 4).
 - **Locations**: the places you have pinned on the map (section 9).
@@ -106,7 +157,7 @@ Above the photos:
 
 - **Grid** and **Map** switch between a grid of photos and a map of where they are.
 - **Group** arranges the grid by day or by Location. **Sort** sets the order.
-- **⚙ View** chooses which details show under each photo, such as the file name or the date.
+- **⚙ View** chooses which details show under each photo, such as the file name, the folder it is in or the date.
 
 Click a photo to open it at full size. The arrow keys step to the previous and next photo, **M** opens its details,
 and **F** goes fullscreen.
@@ -144,13 +195,13 @@ Good to know:
 ## 7. Keep the best shot
 
 When you take five photos of the same moment, Altitude notices. It calls them a Sequence, and Curation is where you
-keep the good ones and recycle the rest.
+keep the good ones and move the rest to Trash.
 
 1. Open **Triage**. If Altitude found any Sequences, a button reads **Curate all 3 sequences**. Press it.
 2. Two photos show side by side. The list beside them sets apart the frames with a problem: **Poor faces**, **Blurry**,
    **Too dark** or **Too bright**.
 3. Use the arrow keys to move through the frames. Press **1** to keep the left photo or **2** to keep the right one.
-4. Press **Enter**. Altitude keeps your picks, recycles the others and moves to the next Sequence.
+4. Press **Enter**. Altitude keeps your picks, moves the others to Trash and goes on to the next Sequence.
 
 Good to know:
 
@@ -158,7 +209,7 @@ Good to know:
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
 - You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.
-- Recycled frames go to the Trash, so nothing is gone yet (section 10).
+- Frames moved to Trash are not gone yet (section 10).
 
 ## 8. Edit without worry
 
@@ -197,14 +248,14 @@ Good to know:
 
 Removing a photo takes two steps, and only the second is final.
 
-1. Select photos and press **Recycle**. They move to the **Trash**, at the top.
+1. Select photos and press **Move to Trash**. They move to the **Trash**, at the top.
 2. Open the Trash to see them. Select any you want back and press **Restore**.
-3. To delete for good, select photos there and press **Purge**. **Purge recycle bin** empties the whole Trash.
+3. To delete for good, select photos there and press **Purge**. **Empty Trash** empties the whole Trash.
 
 Good to know:
 
 - Purge cannot be undone. Altitude asks before it deletes anything permanently.
-- A recycled photo leaves its albums and Locations, and restoring it does not put it back in them.
+- A photo moved to Trash leaves its albums and Locations, and restoring it does not put it back in them.
 
 ## Selecting photos
 
@@ -215,7 +266,7 @@ Several sections above start with "select some photos". There are three ways:
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid. **Recycle** sends them to the Trash. **Move to…**
+Once photos are selected, the buttons for them appear above the grid. **Move to Trash** sends them to the Trash. **Move to…**
 opens a menu of the places they can go:
 
 - **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders

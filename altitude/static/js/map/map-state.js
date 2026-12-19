@@ -4,11 +4,12 @@ import { Const } from "../constants.js"
 /**
  * What the map view remembers between renders. Each search re-swaps the map, so the last center and
  * zoom are kept per scope: the repository and the parameters that change what is plotted, not the
- * sort, layout, paging or `bbox`. A scope not looked at yet starts from the server's bounds. Views live
- * in `sessionStorage` (a reload keeps them, a new tab does not), the most recent ones up to a bound,
- * and are written only once moves pause or the page is left, since Leaflet reports each frame of a
- * resize as a move. Unusable storage leaves them in memory. The displayed map's live view is held here
- * too, for the Add location dialog's pin editor to open where the user is looking.
+ * sort, layout, paging or `bbox`, nor the triage filter, so its switch keeps the view. A scope not
+ * looked at yet starts from the server's bounds. Views live in `sessionStorage` (a reload keeps them, a
+ * new tab does not), the most recent ones up to a bound, and are written only once moves pause or the
+ * page is left, since Leaflet reports each frame of a resize as a move. Unusable storage leaves them in
+ * memory. The displayed map's live view is held here too, for the Add location dialog's pin editor to
+ * open where the user is looking.
  */
 
 const SCOPE_PARAMS = [

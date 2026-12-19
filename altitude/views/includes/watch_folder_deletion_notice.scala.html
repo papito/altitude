@@ -2,16 +2,21 @@
 @(fileCount: Option[Int])
 
 @* What the Watch folder dialog says while "Delete imported files" is on: the number of files in the directory now, as
-   a scan would find them, and what is deleted. None is a path that cannot be a Watch folder's as it stands, whose error
-   the save gives under the path. *@
+   a scan would find them, what will be deleted and what will stay. None is a path that cannot be a Watch folder's as it
+   stands, whose error the save gives under the path. *@
 @count(n: Int) = @{ Util.count(n) }
 
-<p class="notice deletion" role="alert">
+<div class="notice error" role="alert">
     @fileCount match {
-    case Some(0) => {<strong>No files are in this folder now.</strong> A file that arrives is deleted from the server once it is imported,}
-    case Some(1) => {<strong>1 file is in this folder now.</strong> It is deleted from the server once it is imported,}
-    case Some(n) => {<strong>@count(n) files are in this folder now.</strong> Each is deleted from the server once it is imported,}
-    case None => {<strong>The files in this folder are deleted.</strong> Each is deleted from the server once it is imported,}
+    case Some(0) => {<p><strong>This folder is currently empty.</strong></p>}
+    case Some(1) => {<p><strong>This folder contains 1 file.</strong></p>}
+    case Some(n) => {<p><strong>This folder contains @count(n) files.</strong></p>}
+    case None => {<p><strong>Altitude will delete files from this folder after importing them.</strong></p>}
     }
-    and so is one whose content the Library already has. Unsupported and failed files stay.
-</p>
+    @if(fileCount.isDefined) {
+    <p>Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.</p>
+    } else {
+    <p>It will also delete duplicates of files already in the Library.</p>
+    }
+    <p>Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.</p>
+</div>

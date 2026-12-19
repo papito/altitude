@@ -7,7 +7,6 @@ import play.twirl.api.Html
 
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators
@@ -108,9 +107,7 @@ class BatchController(using logger: Logger) extends BaseController:
   @requirePermission(BatchOp.Recycle.anyOf*)
   @cask.post(Urls.Batch.recycle.path)
   def recycle(repoId: String)(using request: Request): Response[String] =
-    submitted(BatchOp.Recycle) {
-      search => BatchCounts(App.altitude.service.library.recycleMatching(search.query, search.scope.description))
-    }
+    submitted(BatchOp.Recycle)(search => App.altitude.service.library.recycleMatching(search.query, search.scope.description))
 
   @requireLogin()
   @requirePermission(BatchOp.Restore.anyOf*)
@@ -196,7 +193,7 @@ class BatchController(using logger: Logger) extends BaseController:
     if asksForNewFolder(form) then
       // The form answered again states a count, which knows nothing of a description
       search.refuseDescription()
-      movedToNew(form, moveForm(search.counted, _, form)) {
+      movedToNew(form, moveForm(search.counted(BatchOp.Move), _, form)) {
         (name, parentId) => library.moveMatchingToNewFolder(query, description, name, parentId)
       }
     else movedResponse(library.moveMatching(query, description, uuidOf(form, Api.Field.TARGET_ID)))
@@ -223,7 +220,7 @@ class BatchController(using logger: Logger) extends BaseController:
     val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
     val name = Option.unless(isRoot)(Api.Field.Batch.TARGET_NAME -> ujson.Str(folder.name))
     val newFolder = added.map {
-      made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, Api.Field.ADOPTED -> made.adopted)
+      made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, FolderForm.adoptedNames(List(made)))
     }
     batchOpResponse(moved.counts, (name ++ newFolder).toSeq*)
 
@@ -264,12 +261,12 @@ class BatchController(using logger: Logger) extends BaseController:
     // Before the count, so that a refused target counts nothing
     val target = targetOf(op, form, search)
 
-    val over = search.counted
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets")
+    val over = search.counted(op)
+    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left")
     op match
       case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
-        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target)
+        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target, external = over.external)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)
@@ -281,7 +278,7 @@ class BatchController(using logger: Logger) extends BaseController:
    */
   private def moveForm(over: CountedSearch, errors: Map[String, String] = Map.empty, form: ujson.Obj = ujson.Obj()): Html =
     htmx.html.move_to_folder_dialog(
-      App.altitude.service.folder.getTree(showTriaged = over.search.reachesTriaged),
+      App.altitude.service.folder.getDestinationTree(showTriaged = over.search.reachesTriaged),
       fieldErrors = errors,
       formJson = form,
       over = Some(over))
@@ -290,11 +287,12 @@ class BatchController(using logger: Logger) extends BaseController:
   private def moveFormOfPicked(form: ujson.Obj, errors: Map[String, String]): Html =
     val showTriaged = submittedOfferingTriaged(form)
     htmx.html.move_to_folder_dialog(
-      App.altitude.service.folder.getTree(showTriaged),
+      App.altitude.service.folder.getDestinationTree(showTriaged),
       fieldErrors = errors,
       formJson = form,
       offersTriaged = showTriaged,
-      fromTriage = submittedInTriage(form))
+      fromTriage = submittedInTriage(form)
+    )
 
   /**
    * What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing, and for a move
@@ -322,12 +320,11 @@ class BatchController(using logger: Logger) extends BaseController:
     Option.when(form.value.contains(Api.Field.TARGET_ID))(uuidOf(form, Api.Field.TARGET_ID))
 
   /**
-   * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash is refused as the
-   * move refuses it. With none, it is to be chosen in the dialog for that.
+   * The folder the request of a move's dialog names, if it names one, read in the Library; one in the Trash or of an External
+   * folder is refused as the move refuses it. With none, it is to be chosen in the dialog for that.
    */
   private def folderOfMove(form: ujson.Obj): Option[Folder] =
-    val folders = App.altitude.service.folder
-    targetIdIn(form).map(id => folders.requireLive(folders.getById(id), Const.Msg.Err.DESTINATION_IN_TRASH))
+    targetIdIn(form).map(App.altitude.service.folder.requireDestination)
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =

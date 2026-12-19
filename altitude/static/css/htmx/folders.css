@@ -109,10 +109,27 @@
     cursor: pointer;
 }
 
+/* What an External folder is doing, after its name as " (triage)" is: "Archive (paused) (12)". Generated text, so the name
+   element's text stays the name; its alternative is empty, since the row ends with the same for screen readers
+   (`js/common/external-row.js`) */
+#rootFolderList .folder-name[data-external-state]::after {
+    content: " (" attr(data-external-state) ")" / "";
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-small);
+    white-space: nowrap;
+}
+
+/* The two that wait for somebody to do something */
+#rootFolderList .folder-name:is([data-external-state="unavailable"], [data-external-state="on hold"])::after {
+    color: var(--warning-color);
+}
+
 /* Scoped to the shown state, since a display of its own would override the `hidden` attribute */
 #folderActions:not([hidden]) {
-    display: grid;
-    justify-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--control-vertical-space);
     margin-bottom: var(--control-vertical-space);
 }
 
@@ -120,8 +137,13 @@
     margin-left: var(--space-3);
 }
 
-/* The Delete confirmation's warning about Watch folders that sort files into the folder */
-#deleteFolder .notice {
+/* The Delete confirmation's sentence, then its warning about Watch folders that sort files into the folder */
+#deleteFolder p {
     max-width: var(--popover-form-width);
-    margin-bottom: var(--space-5);
+    margin: 0;
+    line-height: var(--line-height-text);
+}
+
+#deleteFolder .notice {
+    margin-top: var(--space-5);
 }

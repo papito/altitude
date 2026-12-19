@@ -42,6 +42,10 @@ smoke-jar:
 vendor-tokentweak:
 	sh scripts/vendor-tokentweak.sh $(TOKENTWEAK)
 
+# Downloads the sample Library images for browser checks into the per-user cache, once, and prints their folder.
+sample-images:
+	@sh scripts/sample-images.sh
+
 lint:
 	npm run lint:fix
 	npm run format

@@ -8,20 +8,17 @@ import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.channels.WritableByteChannel
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.Files
-import java.nio.file.NoSuchFileException
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-import altitude.core.NotFoundException
+import altitude.core.Const
+import altitude.core.util.Util
 
 /**
- * Streams a window of a stored file, so a Video is never read into the heap and a player can seek. Only a single `bytes=a-b`
- * range is honored; anything else the `Range` header carries (several ranges, other units) is ignored, as the standard allows,
- * and the whole file is sent. A missing file is a `NotFoundException` before any response; one removed mid-stream fails the
- * response already sent.
+ * Streams a window of a file, so a Video is never read into the heap and a player can seek. Only a single `bytes=a-b` range is
+ * honored; anything else the `Range` header carries (several ranges, other units) is ignored, as the standard allows, and the
+ * whole file is sent. The file comes open, and its size is the open file's: what is streamed is one file, whatever is at its path
+ * by then. It is closed once the response is written.
  *
  * A player drops the connection whenever it has what it wants (a Video's metadata, an asset the user stepped away from), so a
  * client leaving mid-stream is not an error.
@@ -66,36 +63,46 @@ object RangeStreaming:
     override def isOpen: Boolean = channel.isOpen
     override def close(): Unit = channel.close()
 
-  /** A `geny.Writable` over `length` bytes of a file from `start`, copied channel to channel as it is written */
-  class FileWindow(path: Path, start: Long, length: Long, mime: String) extends geny.Writable:
+  /**
+   * A `geny.Writable` over `length` bytes of an open file from `start`, copied channel to channel as it is written, which closes
+   * the file: so it is written once. `name` is the file's, for the log.
+   */
+  class FileWindow(channel: FileChannel, name: String, start: Long, length: Long, mime: String) extends geny.Writable:
     override def contentLength: Option[Long] = Some(length)
     override def httpContentType: Option[String] = Some(mime)
 
     override def writeBytesTo(out: OutputStream): Unit =
-      val channel = FileChannel.open(path, StandardOpenOption.READ)
       var position = start
       try
         val target = ClientChannel(out)
         var remaining = length
         while remaining > 0 do
           val transferred = channel.transferTo(position, remaining, target)
-          if transferred <= 0 then throw IOException(s"Could not stream $path at $position")
+          if transferred <= 0 then throw IOException(s"Could not stream ${printed(name)} at $position")
           position += transferred
           remaining -= transferred
       catch
         case e: ClientDisconnectedException =>
           logger.debug(
-            s"The client went away while $path was streamed, around byte $position of $start-${start + length - 1}: ${e.getCause}")
+            s"The client went away while ${printed(name)} was streamed, around byte $position of " +
+              s"$start-${start + length - 1}: ${e.getCause}")
       finally channel.close()
 
-  def respond(path: Path, mime: String, fileName: String, rangeHeader: Option[String]): Response.Raw =
-    // The one look at the file before streaming it, so a file removed since it was found is not found either
+  // A file's name may hold a line break
+  private def printed(name: String): String = Util.printable(name, Const.ScannedDirectory.MAX_PATH_BYTES)
+
+  /** The response with the file open at `channel`, or with what the `Range` header asks of it; it closes the file */
+  def respond(channel: FileChannel, mime: String, fileName: String, rangeHeader: Option[String]): Response.Raw =
     val size =
-      try Files.size(path)
-      catch case e: NoSuchFileException => throw NotFoundException(s"Cannot find file $path")
+      try channel.size()
+      catch
+        case unreadable: IOException =>
+          channel.close()
+          throw unreadable
     val disposition = "Content-Disposition" -> contentDisposition(fileName)
 
-    def whole = Response(Response.Data.WritableData(FileWindow(path, 0, size, mime)), 200, Seq(ACCEPT_RANGES, disposition))
+    def window(start: Long, length: Long) = Response.Data.WritableData(FileWindow(channel, fileName, start, length, mime))
+    def whole = Response(window(0, size), 200, Seq(ACCEPT_RANGES, disposition))
 
     rangeHeader.map(_.trim) match
       case Some(SingleRange(first, last)) if first.nonEmpty || last.nonEmpty =>
@@ -105,10 +112,8 @@ object RangeStreaming:
           else (position(first), if last.isEmpty then size - 1 else Math.min(position(last), size - 1))
 
         if from >= size || from > to then
+          channel.close()
           Response(Response.Data.WritableData(""), 416, Seq(ACCEPT_RANGES, "Content-Range" -> s"bytes */$size"))
         else
-          Response(
-            Response.Data.WritableData(FileWindow(path, from, to - from + 1, mime)),
-            206,
-            Seq(ACCEPT_RANGES, "Content-Range" -> s"bytes $from-$to/$size", disposition))
+          Response(window(from, to - from + 1), 206, Seq(ACCEPT_RANGES, "Content-Range" -> s"bytes $from-$to/$size", disposition))
       case _ => whole

@@ -1,488 +1,291 @@
 # Faces: detection and recognition
 
-How a face in an image or a Video becomes a Face of a Person. For the words used here (Face quality, Enrolled face,
-Match-only face, Sampled frame, Frame time) see [CONTEXT.md](../CONTEXT.md); for the surrounding architecture see
-[altitude/AGENTS.md](../altitude/AGENTS.md).
+How a face in an image or a Video becomes a Face of a Person, and how people, their counts and their covers stay right
+afterwards. Read it before you change `FaceDetectionService`, `FaceRecognitionService`, `PersonService` or their DAOs,
+or any path that stores, moves or deletes a Face or its asset. The terms are the glossary's
+([CONTEXT.md](../CONTEXT.md)). The screens are **People tab** (`docs/ui/explorer.md`) and **Detail panel**
+(`docs/ui/detail.md`); test recipes with known vectors are in [testing-cookbook.md](testing-cookbook.md).
 
-Sources: [FaceDetectionService](../altitude/src/altitude/core/service/FaceDetectionService.scala),
-[FaceRecognitionService](../altitude/src/altitude/core/service/FaceRecognitionService.scala),
-[PersonService](../altitude/src/altitude/core/service/PersonService.scala), the engine
-[FaceDao](../altitude/src/altitude/core/dao/postgres/FaceDao.scala)s, the
-[face table](../altitude/resources/migrations/postgres/all.sql) and the `face.*` and `video.faces.*` Settings of the
-registry in [Settings.scala](../altitude/src/altitude/core/models/Settings.scala) (see **Settings** below).
+## Do
 
-## Where it runs
+- **Settle the Person whenever a Face comes, goes or changes hands**, in the same transaction: their count, their
+  cover, and their row when no Face is left (**People**). Go through the methods that do it: `addFace`, `removeFace`,
+  `moveFace`, `merge`, `moveCoversOff`, `deleteAssetFaces`. No job repairs a count later, and a cover whose Face is
+  deleted becomes NULL by its key without another being picked.
+- **Lock the people before their Faces**, all at once and in ID order: `PersonService.lockLive` for people you know,
+  `lockAssetPeople` for those on some assets, after the assets themselves (**Lock order**, `docs/concurrency.md`). Read
+  the Faces and the people again once you hold the locks. Where the set to lock has changed by then, give the locks back
+  and take all of them again (`TransactionManager.undoingIf`).
+- **Keep one Face per Person per Video** on every path that gives a Person a Face (**Videos**). An image may hold two
+  Faces of one Person.
+- **Never let a match-only Face start a Person or be a candidate**, and never derive a tier from `quality` or tier
+  stored Faces again (**Faces**).
+- **Keep one rule for who can be matched**, in every search of near Faces and on both engines: enrolled Faces, in the
+  context's Library, of people neither a bad match nor merged away. Hidden people stay in: hiding changes only what is
+  shown. Filter in the SQL, since a filter after the limit leaves too few candidates: the Suggested people of the Change
+  combobox leave out the Face's own Person there, whose many Faces would take every place.
+- **Detect outside a transaction.** Detection is slow, and a transaction would hold SQLite's one write connection.
+- **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
+  that an earlier photo of the same upload started.
+- **Write a Face's files through `FaceRecognitionService`'s `withFaceFiles`**, which deletes them if the transaction
+  rolls back, however late. Delete those of a deleted Face after the commit (`purgeFaceFiles`). So a stored Face always
+  has its files.
+- **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
+- **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
+  taken before the people's locks (**The name of a Person**).
+- **Read the Settings in the service**, from one snapshot per asset, and pass them to the DAO. No DAO reads a Setting.
 
-Faces are two stages of the import pipeline (`service/ImportPipelineService.scala`), after the asset row exists and is
-indexed, on both engines, their work on the import dispatcher's threads (the `import.parallelism` Setting, a Restart
-setting: 0, the default, means half the cores or what half the machine's memory affords beside the shared net and
-the two Scene models, whichever is fewer, and never fewer than 2, and `import.parallelism.max` in the server config caps it whatever the
-Setting says; see `util/ImportParallelism`):
+## Faces
 
-- `DetectFacesFlow` calls `FaceRecognitionService.detect`, which finds the faces without touching the database: an
-  image's every detection (`extractFaces`), or a Video's clusters (see **Videos**). An animated image (an image with a
-  duration, an animated GIF) is not searched for faces. The stage works on up to that many assets of a
-  repository at once. The detections, a `DetectedFaces` of each Face with its crops, ride on the pipeline element
-  (`AssetWithData.detectedFaces`) through `MeasureImageFlow` to recognition.
-- `RecognizeFacesFlow` calls `recognizeAndStore`, which matches and stores them in a short `withFaceVector`
-  transaction, so the detection never holds SQLite's one write connection. It works on one asset of a repository at a
-  time, in upload order, so a face can join the Person an earlier photo of the same upload started.
+A Face is one detection: its box, its crop, its ArcFace embedding (512 floats, L2-normalized, compared by cosine
+distance) and its quality. It always belongs to a Person, so a detection that is nobody's is not stored.
 
-Between the two, `MeasureImageFlow` reads `AssetWithData.detectedFaces`, gives each detection of a still image its
-Face sharpness (the variance of the Laplacian inside its box at the measurement scale, none for a box too small to say),
-which recognition stores in the Face's one insert, and scores the image on the union of the boxes when they cover enough
-of the frame, so a sharp portrait on a flat background is not dragged down. A Face in a Video has no sharpness. Face
-sharpness is not Face quality: it compares only between Faces of one Person at a similar size. That stage and the score
-are described under **Sequences and Image quality** in [altitude/AGENTS.md](../altitude/AGENTS.md); `StripBinaryDataFlow`
-leaves the detections behind.
+Its Face quality (`face.quality`) is the norm that the raw embedding had before it was normalized, so it costs nothing
+extra. It drops with blur and occlusion, but not with low resolution, and sharp faces differ by identity. So beyond the
+two thresholds below, compare it only between Faces of one Person. It is not the detector's score, nor the Face
+sharpness that curation compares (**Sequences and Image quality**, `docs/sequences.md`).
 
-Whatever a stage throws for one asset drops that asset and the queue goes on; a `DuplicateException` (see **Storage**)
-rolls back that asset's faces and is reported as `SamePersonDetectedTwiceException`. Each Face's files are written as it
-is stored, inside that transaction, and a rollback deletes the files already written (`withFaceFiles`), so a Face in the
-database always has its files and a rolled-back one leaves none.
+Quality decides the tier, at import:
 
-`withFaceVector` (`transactions/TransactionManager.scala`) wraps every read or write that touches the `features`
-column. On SQLite every connection, as it is opened, loads the `sqlite-vector` extension and runs `vector_init('face',
-'features', 'dimension=512,type=FLOAT32,distance=cosine')` when the `face` table exists; one opened before a fresh
-database's schema existed runs it at the start of its first transaction that finds the table
-(`TransactionManager.registerVectorColumns`), so the wrapper sets nothing up per transaction there; on Postgres the
-column is a pgvector `vector` and the wrapper sets the HNSW search parameters for the transaction.
+| Tier | Quality | May start a Person | Candidate for later faces | When it matches nobody |
+|---|---|---|---|---|
+| Enrolled | at least `face.quality.enroll_threshold`, and in a Video seen in enough frames (**Videos**) | yes | yes | starts a Person |
+| Match-only | at least `face.quality.keep_threshold` | no | no | is dropped |
+| None | below that | no | no | is dropped before it is matched |
 
-## Detection
+The tier is stored (`face.is_enrolled`), since a Video's frames cannot be told from the quality. So a changed threshold
+applies to the Faces that come after it, and the stored ones keep their tier.
 
-`FaceDetectionService.extractFaces` takes a decoded BGR `Mat` (the byte-array overload decodes and delegates) and
-returns a `(Face, FaceImages)` per face it keeps.
-
-1. **YuNet** (`face_detection_yunet_2023mar.onnx`, `ModelFile.YuNet` among the model files, OpenCV `FaceDetectorYN`,
-   one instance per thread) finds faces. The image is downscaled to fit the `face.detection.bounding_box_size` Setting (1280 px) first and the boxes and
-   landmarks scaled back; the score is not, so that size decides how small a face in a 12 to 48 MP photo can be found.
-   A detection needs a score of at least `face.yunet.confidence_threshold` (0.85, set on the thread's detector before each
-   detection together with NMS `face.yunet.nms_threshold`, 0.3, OpenCV's default; tighter and one of two cheek-to-cheek
-   faces is suppressed) and a box, clamped to the image, of at least `face.detection.min_face_size` (50 px) each way. An image whose smaller side
-   is under that size is skipped.
-2. **Alignment**: the five YuNet landmarks (eyes, nose, mouth corners) are warped by a similarity transform
-   (`Calib3d.estimateAffinePartial2D`) onto the ArcFace 112×112 reference template (`ARCFACE_REF_LANDMARKS_112`,
-   `alignCropFaceFromDetection`).
-3. **Embedding**: ArcFace w600k_r50 (`w600k_r50.onnx`, `ModelFile.ArcFace` among the model files, OpenCV DNN) turns
-   the aligned crop into 512 floats (`getArcFaceEmbedding`). The threads share one `Net` (`arcFaceNets`, a `util/NetPool`, Winograd off: about
-   370 MB, against about 780 MB with it on). A `Net` is not thread-safe, so an embedding borrows it for its one
-   forward pass, waiting while it is out, and copies the output inside the borrow, because the output shares its
-   memory with the net. The result is an `Embedding`: the L2-normalized vector, which
-   is compared by cosine distance, and the **norm** the raw output had before normalization.
-4. **Quality** is that norm (`Face.quality`). For a net trained with the ArcFace loss the norm tracks how
-   recognizable a face was: it drops with blur and occlusion, and it costs nothing extra. It does not respond to low
-   resolution, and sharp faces differ by identity. On the test portraits sharp faces measure 18.8 to 22.4, the same faces
-   blurred at 5% of their width 15.1 to 19.6, eyes covered 15.9 to 19.5. Blur only counts relative to the face: the
-   112 px alignment hides any blur small against a large face.
-5. **Tier**: `Face.isEnrolled` is `quality >= face.quality.enroll_threshold` (18.0). A detection under
-   `face.quality.keep_threshold` (15.0) is dropped here, after the debug dump, with an INFO log. Both thresholds are read
-   from the snapshot of this `extractFaces` call; changing them never re-tiers Faces already stored.
-6. **Crops** (`FaceImages`): the raw crop as PNG, an 80 px display thumbnail, the aligned 112×112 colour crop and a
-   histogram-equalized grayscale copy of it. The Face's `checksum` is `Sha256.hex` of the raw crop PNG, its SHA-256 as
-   64 lowercase hex characters; the file store writes those same bytes as the Face's `-detected.png`.
-
-With `face.debug.enabled=true` every processed image is written to `debug/` at the project root (cleared at startup):
-`<base>-annotated.jpg` with each box, its landmarks and a `q=<quality> d=<score>` label, and
-`<base>-<n>-q<quality>-aligned.png`, the exact net input, so a quality can be read against the crop that produced it.
-A Video's frames are named by Frame time (`<ms>ms-<file>`). This is the tool for calibrating the two thresholds on
-one's own files.
-
-## Recognition
-
-`FaceRecognitionService.recognizeAndStore(asset, detected)` finds the Person for each of an asset's unsaved Faces and
-stores them (`recognizeFace` decides it for one detection alone, storing nothing, for the tests):
-
-1. `FaceDao.searchClosestFaceMatches(features, matchCount, distanceThreshold)` returns the `face.recognition.match_count`
-   (5) nearest stored Faces within `face.recognition.cosine_distance_threshold` (0.55), in distance order, each as its
-   Person and distance (`FaceMatch`); the service reads both Settings from one snapshot per asset and passes them in, so
-   the DAO holds no Setting. The SQL is hand-written per engine and sees only **enrolled** Faces of people who are **not a
-   bad match** and **not merged away**, in the context repository. Hidden people stay matchable: hiding is a display
-   preference.
-   - **PostgreSQL** (`postgres.FaceDao.CLOSEST_MATCHES_SQL`): the candidates come from `face_03`, a partial HNSW index
-     over the enrolled Faces' vectors at half precision (`features::halfvec(512)`, `WHERE is_enrolled`). The statement
-     asks it for four times `match_count` Faces, ordered by the same cast, then takes their exact `<=>` distances at
-     full precision, applies the threshold and keeps the nearest. `withFaceVector` sets `hnsw.ef_search`
-     (the PostgreSQL-only `face.recognition.hnsw_ef_search` Setting, 100, read when the outermost `withFaceVector` runs) and `hnsw.iterative_scan = relaxed_order` for the transaction, so the
-     index scan goes on until its limit is met by Faces that pass the repository and bad-match filters. The search is
-     approximate; over a handful of Faces it is exhaustive.
-   - **SQLite**: `vector_full_scan` is an exact scan of the `face` table, every repository's rows, filtered
-     afterwards. sqlite-vector's quantized scan reads only the rows present when the table was last quantized, so it
-     would miss a Face saved a moment ago, such as the first of two Faces of one image.
-2. The matches vote by Person (`FaceRecognitionService.assign` and `vote`, pure functions); most votes win and a tie goes
-   to the closest Face. The asset's own enrolled detections given a Person before it vote too, at their exact distance,
-   as the search would find them once stored, so the second face of an image can match the first (`twins.png`: the same
-   person twice in one image is two Faces of one Person). On PostgreSQL that is a small difference from storing first
-   and searching again: an own Face always competes, where the index might have left it out of its approximate pool.
-3. With no match, an **enrolled** Face starts a new Person (`PersonService.addPerson`, named "Unknown N" from the
-   `person_label` sequence, with a sort name padded to ten digits). A **match-only** Face is nobody's, and is dropped,
-   as is a Video's later Face of a Person already given one there.
-
-An asset's Faces are recognized and stored inside one transaction (`recognizeAndStore`, `lockedOwners`). Every
-detection is searched and voted first, and only the stored people the vote gives a Face to are locked, all at once and
-in ID order (`PersonService.lockLive`, through `PersonDao.lockAndGetLive`), before the first Face is stored: the order
-every other transaction that locks people takes, so an import does not deadlock with a recycle, a restore, a
-correction, a merge or a purge, as it would by locking each Person as their Face is stored, in detection order. The
-people who lose a vote are not locked, so a correction or a cover change of theirs does not wait for the import's file
-writes. The locks are taken under a savepoint (`TransactionManager.undoingIf`). A Person no longer live once locked was
-merged away, discarded, deleted or marked a bad match while the search ran: the import gives every lock back (PostgreSQL
-releases the row locks taken after a savepoint rolled back to), searches again the detections that matched them, by when
-a merge has given their Faces to the destination, votes again and locks the whole new set in ID order. No Face is stored
-on a Person who is not live, and no lock is taken out of order. The Faces are then stored one at a time in detection
-order, a Person the vote starts created as their first Face is stored.
+The `face.*` and `video.faces.*` keys are Live Settings; what each does, and what the thresholds were calibrated on, is
+in their help texts (`models/Settings.scala`). Only `face.debug.enabled` is a config key, read at startup. With it on,
+each processed image is written to `debug/` with its boxes, qualities and scores, beside the exact input of the net for
+every face, the dropped ones included. That is the tool for calibrating the two quality thresholds on your own files.
 
 ### Why two tiers
 
-A poor face (blurred, obscured, profile) gets a drifted embedding. It fails to match its owner, and before the tiers it
-started a new Unknown; stored, it then attracted later poor faces. Now a poor face can only join a Person it still
-matches, and is otherwise dropped. Note that with this model quality and matchability are coupled: by the time blur
-takes a face below the enroll threshold, its distance to a sharp photo of the same person is usually past 0.55 as well,
-so the main effect of the tiers is that poor faces do not start Persons; the "match-only face joins its Person" path
-fires mostly through the Video support rule below.
+A poor face (blurred, covered, in profile) has an embedding that has drifted. It fails to match its owner, so it would
+start a new Unknown person, who would then attract later poor faces. As a match-only Face it can only join a Person it
+still matches.
+
+Quality and distance go together with this model: a face that blur takes under the enroll threshold is usually past the
+distance threshold from a sharp photo of the same person too. So what the tiers mainly do is keep poor faces from
+starting people. A match-only Face joins its Person mostly in Videos, where too few frames made it match-only.
+
+## Where it runs
+
+Faces take two stages of the import, with the measurement between them, the same for both engines (**Import Pipeline**,
+`docs/import.md`):
+
+| Stage | Calls | Assets of a Library at once | Transaction |
+|---|---|---|---|
+| `DetectFacesFlow` | `FaceRecognitionService.detect` | several | none |
+| `MeasureImageFlow` | `AssetService.measureImage`, which gives each Face of a still image its sharpness | several | none |
+| `RecognizeFacesFlow` | `recognizeAndStore` | one, in upload order | one, `withFaceVector` |
+
+The detections, with their crops, ride on the pipeline's element (`AssetWithData.detectedFaces`), so each Face is
+stored by one insert. An animated image is not searched for faces. The refresh of an External asset detects in the same
+stage and stores in its completion (**The Faces of a refreshed asset**).
+
+## Detection
+
+`FaceDetectionService.extractFaces` finds the faces with YuNet, warps each by its five landmarks onto the 112 px
+template that ArcFace was trained on, and embeds it with ArcFace.
+
+- Boxes are in the pixels of the upright image: `ImageUtil.matFromBytes` applies the EXIF orientation, and a Video's
+  frames are turned as a player turns them. The Face highlights and the Edit's geometry rely on it, so an image decoded
+  another way must be turned first.
+- YuNet runs on the image shrunk to `face.detection.bounding_box_size`, and its boxes are scaled back.
+  `face.detection.min_face_size` is in the pixels of the original.
+- A YuNet detector holds the state of its call, so each thread has its own. The ArcFace `Net` costs too much memory for
+  that, so the threads share one through a `NetPool`. Borrow it for one forward pass, copy the output inside the borrow
+  (the output is the net's own memory), and never borrow within a borrow: the pool deadlocks.
+- A network added here, or a second ArcFace net, changes what an import costs: update the budget in
+  `util/ImportParallelism`, from which the number of threads follows.
+
+## Recognition
+
+`FaceRecognitionService.recognizeAndStore` handles one asset in one transaction:
+
+1. It searches the candidates of every detection: the `face.recognition.match_count` nearest within
+   `face.recognition.cosine_distance_threshold`.
+2. The candidates vote, detection by detection (`assign`, `vote`): most votes win, and a tie goes to the nearest Face.
+   The asset's own enrolled detections that have an owner by then vote too, so the second face of a person in one image
+   joins the first.
+3. It locks the stored people that the vote gives a Face to, and no others, under a savepoint. One who is no longer live
+   was merged away, discarded or deleted while the search ran. Then it gives the locks back, searches again for the
+   detections that had matched them, votes again, and locks the whole new set.
+4. It stores the Faces in the order of the detections. A Person whom the vote starts is created with their first Face,
+   as "Unknown N".
+
+All the locks come before the first Face because a lock taken as each Face is stored would follow the order of the
+detections, and deadlock with a recycle, a correction, a merge or a purge. Those who lose a vote are not locked, so a
+correction of theirs does not wait for the import's file writes.
+
+`assign`, `vote`, `cluster` and `mergeClusters` are pure functions of the companion object, tested without a database.
+Keep them so.
+
+The search (`FaceDao`) is hand-written for each engine, and each has a trap:
+
+| | PostgreSQL | SQLite |
+|---|---|---|
+| Reads | `face_03`, a partial HNSW index of the enrolled Faces at half precision | `vector_full_scan`, over every Library's Faces, filtered afterwards |
+| Finds | nearly the nearest, so it takes more than it needs and sorts them by their exact distance | exactly the nearest |
+| Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it |
+
+Run either under `withFaceVector`, or `withFaceVectorReadOnly` when nothing is stored (**Vector search wrappers**,
+`docs/database.md`).
 
 ## Videos
 
-`detect` runs detection on every Sampled frame of a Video (`VideoService.sampleTimes`: every
-`video.faces.sample_interval_ms`, at most `video.faces.max_sampled_frames`), tags each Face with its Frame time, and
-holds all detections of the video in memory. Then, with the pure functions of the `FaceRecognitionService` companion:
+`detect` searches every Sampled frame of a Video (**Video**, `docs/import.md`) and makes the detections into Faces:
 
-1. `cluster`: greedy leader clustering in **descending quality**. A detection joins the first cluster whose best
-   member is within the cosine distance threshold, else starts one, so the sharpest detection is the reference.
-2. `mergeClusters`: a cluster whose **centroid** (`meanNormalized` of its members) is within the threshold of an
-   earlier cluster's centroid is absorbed by it. A turning head drifts past a single leader; the centroids of the
-   halves are closer.
-3. Each cluster is one Face: the crop, box, checksum, Frame time and quality of its **best-quality** detection, but the
-   normalized centroid of all members as the vector, which is steadier than any one frame. The stored vector therefore
-   does not derive from the saved crop.
-4. **Support** is the number of distinct Frame times in the cluster. Under `video.faces.min_cluster_frames` (2) the
-   Face is match-only whatever its quality, so a passer-by in one frame cannot start a Person. A clip shorter than the
-   sample interval has one frame, so nobody enrolls from it.
-5. One Face per Person per Video: when two clusters resolve to the same Person (`recognizeAndStore`), the later,
-   lower-quality one is dropped, so a pose change that splits a person in two does not fail the import. The rule holds
-   after import too: a Face correction or a merge that would give a Person a second Face on a Video keeps the better one
-   (see **Merge** under **People** and **Corrections** below).
+1. `cluster`: from the best quality down, a detection joins the first cluster whose best member is within the distance
+   threshold, or starts one. So the sharpest detection is what the others are compared with.
+2. `mergeClusters`: a cluster joins an earlier one when their centroids are within the threshold. A turning head drifts
+   away from a single leader, and the centroids of its halves are closer.
+3. Each cluster is one Face. Its crop, box, Frame time and quality are those of its best detection, but its vector is
+   the centroid of them all, which is steadier. So the stored vector cannot be computed again from the stored crop.
+4. A cluster seen in fewer than `video.faces.min_cluster_frames` frames is match-only, whatever its quality, so a
+   passer-by starts no Person. A clip no longer than the sample interval has one frame, so with the default of 2 nobody
+   in it is enrolled.
+
+**One Face per Person per Video.** A change of pose can split a person into two clusters. An import drops the later one,
+which has the lower quality. After the import the rule holds as well: a move and a merge keep the better of two Faces on
+a Video (that of the Person who receives, on a tie), delete the other with its files, and move a cover that was on it to
+the one that stays.
 
 ## Storage
 
-`face` row: box (`x1`, `y1`, `width`, `height`), `asset_id`, `person_id` (NOT NULL: a Face always belongs to a
-Person), `detection_score`, `features` (the vector, never read back into the model; `FaceRow` omits it), `checksum`
-(the crop's SHA-256 in hex, `CHAR(64)`, `COLLATE "C"` on PostgreSQL as the IDs are), `quality`, `is_enrolled`,
-`frame_time_ms` (NULL for an image). `is_enrolled` is decided at import and stored, so
-changing a threshold later does not re-tier existing Faces, and a Video's support rule is not derivable from quality.
-
-`face_01` makes `(asset_id, repository_id, checksum)` unique: the same crop twice in one asset is a
-`DuplicateException`, while two assets may share a byte-identical frame (a trimmed copy of a video, a re-exported photo).
-On PostgreSQL it includes `person_id`, so the per-asset probes of Search text read an asset's people from the index alone;
-SQLite has no included columns, and a trailing `person_id` would make the crop unique per person rather than per asset, so
-it reads them from `face_04`, `(asset_id, repository_id, person_id)`. `face_02` is `(person_id, detection_score)` for a
-person's faces.
-
-The crops live in the file store (`FileSystemStoreService.addFace`) as
-`faces/<id[0:2]>/<id>-{display,detected,aligned,aligned-gs}.png`.
+- A `Face` read from the database has an empty `features`: the DAO leaves the vector out. `FaceDao.getFeatures` reads
+  it.
+- A crop's checksum is unique within its asset (`face_01`), not within the Library: two assets can hold the same frame
+  byte for byte, as a Video and its trimmed copy do. The same crop twice in one asset fails its import, as a
+  `SamePersonDetectedTwiceException`.
+- The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFace`). A purge alone deletes
+  them before the row (`DeletePersonFilesFlow`): its asset is out of every library operation by then, for good.
+- Read an asset's Faces with `getAllAssetFaces` wherever you settle or delete them. `getAssetFaces` and
+  `getFacesOfAssets` leave out those of hidden and bad-match people.
+- The references of a Face are keys over the Library and the ID, so a Face never joins an asset or a person of another
+  one. A cover's key is over the ID alone, so `setFaceAsCover` checks the rest (**Schema guards**, `docs/database.md`).
 
 ## People
 
-A `person` row carries `name`, `is_named`, `num_of_faces`, `cover_face_id`, `is_hidden`, `is_bad_match`, `is_deleted`.
-`num_of_faces` is, despite its name, the number of assets outside the trash on which the person has a Face, triaged assets
-included: what a search for the person finds with "Show triaged items" on, once none of those assets is still being
-imported. A person seen twice in one image (`twins.png`) has two Faces there and counts that asset once.
-`PersonService.addFace` inserts the Face, sets the cover face when it is the first, and increments `num_of_faces` only when
-the person had no Face on the asset yet (`FaceDao.hasFaceOfPerson`). Recycling an asset takes it from the counts of its
-people and restoring gives it back, whether it is restored or moved out of the trash into a folder, each asset once
-however many Faces of a person it holds (`PersonDao.addFacesOfAssets`, `COUNT(DISTINCT asset_id)`); only the assets a call
-actually recycles or takes out of the trash are counted, and the people are locked first (`PersonService.lockAssetPeople`, which reads them again once locked and, when a merge gave
-one of the Faces away meanwhile, gives the locks back and takes them again over whoever has the Faces now; after
-the assets and in ID order), so a correction holding one of them (see **Corrections**) ends before the count is read: read
-while it held, from a snapshot in which its Face still existed, the count would take the asset from the Person twice.
-`merge` recounts the destination from a search for its assets.
-The faces themselves go with the asset on purge, and their files with them (`LibraryService.deletePurgedAsset`, the
-purge's last step). An unnamed person left with no Face then goes too (`deleteUnnamedPeopleWithoutFaces`); a
-named one keeps their row and name with no Face, still holding the name under `person_01` and offered in the Change
-combobox, so a Face can be given to them again. The asset's row is locked first (`AssetDao.lockPurged`), as a library
-operation locks its assets before their people, since an account write may hold it. The people of the asset's Faces
-are locked before the row is deleted,
-which row-locks the Faces (`PersonService.lockAssetPeople`): people, then their Faces, the order a merge or a correction
-takes them in. A Face an import gives one of them meanwhile either has committed, and they keep it, or waits and then
-finds them gone. Before their rows
-go, each person whose cover is one of them, live or merged away, takes their best Face on another asset not marked for
-purging
-(`PersonService.moveCoversOff`, `FaceDao.getBestCoverCandidate`: the highest detection score, then the ID), or no cover
-when none is left, under the people's locks (`PersonService.lockAssetPeople`). An asset whose covers cannot be moved goes no
-further down the purge (`DeletePersonFilesFlow`): its row, files and Faces stay, purge-pending, for the startup job to
-queue again, so the cover's key (below) never drops a cover without a repick. An import the pipeline drops, or one a crash
-cut off (pruned at startup), is undone (`LibraryService.discardImport`): a cover on one of its faces moves off it as on
-purge, the assets it added to the counts are given back, its faces and their files go, and a person it started, left with
-no face, is deleted. Moving a live asset into a folder, or sorting it out of triage, does not touch the counts.
+A Person is live unless merged away (`is_deleted`) or a bad match (`is_bad_match`, what Discard sets). Both keep their
+row. Who is seen where:
 
-A person with no cover, no Face of theirs being left to be one, shows a placeholder in its place (`.no-cover`, `fa-user`)
-in the People tab, the results title and the merge modal. `person.cover_face_id` references `face (id)` with
-`ON DELETE SET NULL` (`all.sql`, both engines; `person_cover_face` on PostgreSQL, declared after the `face` table), a
-single column, since a composite key's SET NULL would clear the person's `repository_id` too: every path that deletes a
-Face moves a cover off it first, so the key only backs that up, and the cover's repository is checked in code
-(`setFaceAsCover`). `person_04` indexes every cover for it. A Face's own references are keys over the repository and the
-ID (`face (repository_id, asset_id)` and `(repository_id, person_id)`, both cascading), so a Face never joins an asset or
-a person of another repository.
+| Person | Recognition | People tab | Change's list | Search text, people filter | Detail panel | Curation's checks |
+|---|---|---|---|---|---|---|
+| Named, not hidden | matched | Matched | yes | yes | yes | yes |
+| Unnamed, not hidden | matched | Matched or Unmatched, by count | yes | no | yes | yes |
+| Hidden, named or not | matched | Hidden | yes, marked | no | yes, marked | no |
+| Bad match | no | no | no | no | no | no |
+| Merged away | no, and has no Faces | no | no | no | no | no |
 
-The People tab (`PeopleActionController`) lists people by People bucket (`Const.PeopleBucket`; the glossary in
-`CONTEXT.md` has the terms): Matched (a Face on at least `Const.FaceRecognition.MIN_FACES_THRESHOLD`, 3, assets outside
-the trash, or named), Unmatched (fewer and unnamed), Hidden (hidden, whatever its count or name); a discarded person is in
-none. The list
-(`PersonService.getInBuckets`, one query) is the union of the buckets switched on, Matched alone by default; Hide / Show,
-offered to a Matched person (`Person.isMatched`), moves it between buckets.
+The people of `Unknown people`, the Triage to-do, are the unnamed ones who are live and not hidden. A Person who counts
+no asset is not on the People tab, but stays in Change's list. A template that draws a cover draws the `.no-cover`
+placeholder (`fa-user`) for a Person without one.
 
-The number on a person's cell is what opening them from the repository view finds (`PersonService.getListedInBuckets`, a
-`ListedPerson`'s `visibleCount`, read in one snapshot). `GET /htmx/people/r/:repoId/list` takes `triaged` as the repository
-view does (`SearchRequestParser`): only `true` shows triaged items. With them shown the number is `num_of_faces`, and the
-triaged assets are not read. With them hidden it is `num_of_faces` less the person's triaged assets outside the trash
-(`PersonDao.getTriagedAssetCounts`, each asset once, those still being imported among them), and a person left with 0 or
-less is left off the list. A list that comes out empty with someone in the buckets (`ListedPeople.leftOffByTriage`; the
-buckets read only people with a count above zero, so the subtraction is what dropped them) says "Everyone here is only in
-triaged items. Turn on Show triaged items to see them." in place of "No one in the buckets switched on". Only the number follows the switch: the buckets and the order are those of the whole
-`num_of_faces`, so the switch moves no one between buckets, and the Discard link, `Person.isMatched`, the merge modal's
-"instances" and the merge direction read `num_of_faces` as well, since a merge moves every Face.
+### The count of a Person
 
-In Triage the tab asks for `triaged=true` on every load, whatever the switch: it lists every Person of its buckets,
-those found only in triaged assets included. The numbers are rendered and not displayed there, since they read
-confusingly against what Triage holds. Triage finds only triaged assets, so a click on a person's face or name searches
-Triage scoped to them; a person with no Face on a triaged asset outside the trash finds nothing, and the grid says "No
-triaged assets" under `fa-user`, with "Show all results (in new tab)", Browse scoped to them, when they have assets
-there (the glossary's **Empty state**; **The explorer in Triage** and **Results title** in `views/AGENTS.md`).
-The tab manages people there as in Browse: rename by the pencil, merge by drag and drop.
+`person.num_of_faces` is, despite its name, the number of assets outside the Trash on which the Person has a Face, the
+triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFaceOfPerson` before you change it.
 
-A merge reloads the tab and confirms in the snackbar, and runs no search of its own, in Browse and Triage alike: results
-that are neither person's stay as they are, results scoped to the source, who is gone, become the destination's in the
-same view, and results scoped to the destination are read again with the Faces the merge gave it (**Event Flow** in
-`views/AGENTS.md`). A merge from the Detail panel reloads the tab and confirms in the snackbar too, and searches only on
-closing Asset detail, and only when the results are scoped to one of the two people: results scoped to the merged person
-become the destination's then, and results scoped to the destination are read again, while every other result stays as it
-is (**Detail panel** in `views/AGENTS.md`).
+| What happens | The count |
+|---|---|
+| Their first Face on an asset is stored, or given to them | up by one |
+| Their last Face on an asset is removed, or given away | down by one |
+| Assets are recycled, or leave the Trash by a restore or a move | down or up by the assets that really changed sides |
+| An External asset is removed as a Recoverable asset, or comes back, by its file or with its External folder's Restore | down or up, as a recycle and a restore |
+| An import is discarded, or a refresh replaces the Faces | down by one, before the refresh stores the new ones |
+| People are merged | the destination's is counted anew by a search |
+| An asset is purged, or moved or sorted while out of the Trash | unchanged |
 
-The Triage summary above Triage's results counts, among other things, the assets in triage that have an
-**Unknown person** (the glossary's term): a triaged asset outside the trash with a Face of a Person who has no name and is
-neither hidden, merged away nor discarded as a bad match, whatever their bucket, so an Unmatched person or a Matched one.
-A named person on the same asset does not keep it out; an asset whose Faces are all of named, hidden, merged-away or
-discarded people, or that has none, is not counted. The number searches those assets (`subset=unknownPeople`,
-`SearchQueries.unknownPeopleFilter`; the server takes the subset in any view) under the Results title "Unknown people".
-Naming, hiding, discarding and merging a person, a Face correction and every asset mutation announce `peopleChanged`,
-which reloads the summary and the TODO rows, whose Unknown people badges follow the same rule (`js/listeners/triage.js`):
-the rows of the assets a mutation names, or every loaded cell's after a Person or Face change.
+- A recycle and a restore lock the people before they count. Read while a correction holds one of them, the count would
+  take the asset from that Person twice.
+- The search of a merge leaves out the assets still being imported, whose Faces were counted as they were stored. So a
+  merge during an import can leave the count too low until the next one.
+- The number on the People tab is what opening the Person finds (`ListedPerson.visibleCount`, read in one snapshot):
+  the count, less their triaged assets while those are hidden. Whoever has none left is not listed, and a list that this
+  empties says so (`ListedPeople.leftOffByTriage`). Only the number follows the switch: the buckets, the Hide and
+  Discard links and the direction of a merge by drag go by the whole count.
 
-While assets are being imported the number and a search can differ, as a search skips those assets and `num_of_faces` holds
-their Faces. With triaged items shown, the number runs ahead of the search by those assets until they complete. With them
-hidden the subtraction takes them out again, except after a merge: its recount goes through a search, so they are not in
-`num_of_faces`, while the subtraction still includes them. One sorted asset and two still being imported give 1 − 2. No
-negative number is shown: such a person is left off the list until the next recount.
+### Covers and people with no Face
 
-The tab's actions:
+A cover is one of the Person's own Faces, and none is picked on an asset marked for purging. When it goes, they take the
+best of the rest (`FaceDao.getBestCoverCandidate`; `PersonDao.coverMoves` where assets go, for all of their people at
+once), or none.
 
-- **Name**: `updateName` stores the name in NFC (`PersonService.normalizedName`, `NameKey.normalized`) and sets
-  `is_named`; a named person is Matched whatever their count. A person's `name_key` is its name key
-  (`PersonService.nameKey`, which is `NameKey.of`; **Names** in `altitude/AGENTS.md`), and `person_01` keeps that unique
-  over the live people, hidden ones included, so a name is unique regardless of case, in any script, and of Unicode form:
-  "Weiß" and "WEISS", a Greek name with a final sigma and with a plain one ("σοφος" and "σοφοσ"), or a name with a
-  full-width letter and the same name without, are one name. A merged-away or bad-match person holds no name. An unnamed
-  person's is the key of their name `Unknown 42`, `unknown 42`, which the label sequence makes unique, so a name of the
-  form `Unknown N`, in any case and spacing, is reserved and refused with a validation error: no named person's key is
-  ever one of them. The name is held to 2 to 80
-  characters once in NFC, with a name key within `NameKey.MAX_KEY_BYTES` (`PersonService.validName`, which every naming
-  path, a rename and a move of a Face to a Person by name, goes through; **Names** in `altitude/AGENTS.md`). `isReservedName` tests the name's NFKC form, as the key folds it, so the form's
-  compatibility forms are reserved too: a full-width "Ｕnknown 42", or one with circled digits. `updateName` takes the
-  name's lock first (`PersonDao.lockName`), as a move of a Face to a name does, so such a move creating a Person of the name
-  meanwhile waits, then finds the renamed Person holding it instead of failing on `person_01`. A change that keeps the
-  name key, such as one of case alone, is a rename. A name another live person holds is refused, and the form offers to merge into that person
-  (**Event Flow** in `views/AGENTS.md`). There are two forms over one rename (`PeopleActionController.renamePerson`, whose
-  `RenameOutcome` is `Saved` or `Refused`, each route rendering it its own way): the results title's inline name editor
-  (`PUT /htmx/people/r/:repoId/p/:personId/name/edit`, answering the name or the editor again) and the rename dialog a
-  pencil on the person's cell in the People tab opens as a popover, in Browse and in Triage
-  (`GET /htmx/people/r/:repoId/dialogs/rename-person`, `PUT /htmx/people/r/:repoId/p/:personId/rename`, answering an
-  empty success or the dialog's form again). The two dialog routes find the person through
-  `PersonService.getLiveInRepository`, so an unknown person, another repository's, or one merged away or discarded as a
-  bad match, is a 404. Either rename reloads the People tab, since naming an Unmatched person makes them Matched. A person
-  with no name can also be named from the
-  Detail panel, by Change on a Face of theirs with a new name, which calls `updateName` too, and merged there into a named
-  person (**Corrections**). A name another live person holds is never a new name there, since typing it makes that
-  person's option the active one (a merge, or with "This face only" on a move); a holder who took it meanwhile makes the
-  name a 400 with no offer to merge.
-- **Cover face**: the choose-cover modal offers `getPersonFaces` (by detection score, none on an asset marked for
-  purging), and `setFaceAsCover(personId, faceId)` sets one under the person's lock (`lockAndGetLive`) and answers the
-  person read again: a Face of another person, or one on an asset marked for purging, is refused (`ValidationException`,
-  a plain-text 400 saying why), and a person or a Face of another repository, or an unknown one, is not found (a 404),
-  the cover staying as it was.
-- **Hide / show**: display only; the person's faces still match.
-- **Bad match** (`markAsBadMatch`): the person is taken out of listings and their faces out of the match candidates.
-- **Merge** (`merge(dest, source)`): the source's faces move to the destination, the source is soft-deleted, and the
-  destination's count is recounted from the search. Both people's rows are locked first (`lockAndGetLive`, in ID order).
-  The merged name is decided from the two stored rows, not the models passed in: an unnamed destination with a named,
-  live source takes the source's `name`, its name key as `name_key`, and `is_named`; otherwise the destination, named
-  or not, keeps all three. A source no longer live (merged away or a bad match) gives no name; a merge of one is not
-  refused. A destination no longer live is not found (`NotFoundException`), as a stale modal or a second account may still
-  offer it: its Faces would go to someone no list shows and later imports would vote for. The source is soft-deleted first, so `person_01` never sees the name on two live people. One Face per Person
-  per Video holds as at import (**Videos**): on each Video where both had a Face (`FaceDao.getFacesOnSharedVideos`, read
-  before the Faces move), the higher-quality Face stays, the destination's own on a tie as for a move, and the other is
-  deleted as Remove deletes it (`keepOneFacePerVideo`), after the source is soft-deleted, so a cover of either person that
-  pointed at it can move to the survivor, which `person_02` allows. The deleted Faces' files go once the merge commits.
-  A destination with no cover (a named person whose Faces all went) takes the source's cover, as it is once the Videos
-  are settled, or, when the source has none or it is on an asset marked for purging, their best Face
-  (`FaceDao.getBestCoverCandidate`); it is written with the recount, after the source is soft-deleted, so `person_02`
-  never sees one cover on two live people.
-  An image may hold two Faces of one person, so
-  a merge keeps both there, and the recount counts the asset once. The Detail panel's Change merges through it as well,
-  a person with no name into a named one (**Corrections**).
+- A Recoverable asset's Faces hold no cover. The covers move off them once its removal has committed, in a transaction
+  of their own, each move kept, and come back once its return or Restore has committed, where the Person still has the
+  cover they were given, or none (**The covers**, `docs/external-recovery.md`).
+
+- Read the Person before you delete a Face: the delete sets their cover to NULL, and nothing tells any more that it was
+  this one (`removeFace`).
+- `person_02` allows a cover on one Person at a time, and `person_01` a name, merged-away people aside. So the Person who
+  gives a Face is settled, or marked as merged away, before the one who receives takes the cover or the name.
+
+Whether a Person left with no Face keeps their row depends on what took the last one:
+
+| The last Face went by | Named | Unnamed |
+|---|---|---|
+| a purge, or a refresh | stays, for a Face to be given to them again | deleted |
+| a correction, or a discarded import | deleted | deleted |
+
+Faces on assets in the Trash are rows too, a Recoverable asset's among them. So a Person whose other Faces were removed
+stays, counting none, until those assets are purged.
+
+### The name of a Person
+
+How a name is stored, folded and compared is under **Names** (`docs/organizing.md`). What is special here:
+
+- An unnamed Person has a name as well, "Unknown 42", whose key is under the same unique index (`person_01`). So that
+  form is reserved, in any case, spacing and compatibility form, and `validName` refuses it.
+- The name's lock comes first, so that a rename and a move that creates a Person of the same name take turns. The second
+  then finds the first's Person rather than fails on `person_01`.
+- A merged-away or bad-match Person holds no name: another may take it.
+
+### Merging two people
+
+`PersonService.merge(dest, source)` moves every Face to the destination, on assets in the Trash and Recoverable assets
+too, and the destination's ID and Hidden state stay. It decides by the stored rows, not by the models it is given. The destination takes the source's name only if it has none and the
+source is live, and the source's cover only if it has none. A destination that is no longer live is not found, since
+nobody would see the Faces it got. A source that is not live is not refused.
+
+### The Faces of a refreshed asset
+
+An External asset whose file was rewritten keeps its Faces, with every correction, where it is a still image with the
+same picture (**A file that was rewritten**, `docs/external-folders.md`). Otherwise, and for a Video always,
+`FaceRecognitionService.replaceFaces` puts new ones in their place, in the transaction of the refresh:
+
+- The new detections are matched while the former Faces are still there to vote, the enrolled ones among them. So a
+  person who is still in the picture keeps a Face, under the name they were given, and a Face that was given to somebody
+  by hand votes for them.
+- Nothing else of a correction is kept. A Face that a user removed is found again, as by a new import.
+- The people of the former Faces and those of the new ones are locked at once. Where a correction has changed a former
+  Face since, every detection is searched again.
 
 ### Corrections
 
-Asset detail's People section (the glossary's Detail panel) acts on the selected Face: Remove deletes it, Change gives it
-to another Person. For a Face of a Person with no name (`is_named` false, Hidden or not), Change acts on that Person as a
-whole unless its "This face only" switch is on: a new name names them, and a named Person picked merges them into that
-Person, so every asset of theirs follows, not just the one shown (**Name** and **Merge** below). A nameless Person picked
-still gets this Face alone, so two nameless people are never merged from the panel (the People tab's drag and drop does
-it), and a named Person's Face always moves alone, so the panel never renames a named Person or merges them away (the
-results title and the People tab's pencil rename them).
-Each correction is one `PersonService` transaction. Once it commits, the files of the Faces it deleted go: Remove's Face
-always, a move's only on a Video where the target already had a Face (the one of the two that lost), and a merge's only
-on the Videos where the two people both had one; a name deletes no Face. Each follows the count rule above: a Face leaving an asset
-lowers its Person's `num_of_faces` only if they have no other Face on it, and a Face arriving raises the target's only if
-they had none (`FaceDao.hasFaceOfPerson`). A name changes no count, and a merge recounts the destination as every merge
-does.
+The Detail panel's People section corrects the selected Face. Each correction is one `PersonService` transaction:
 
-- **Remove** (`removeFace(faceId)`): the Person is locked (`lockAndGetLive`), the Face re-read, the Person read and the
-  Face's row deleted (the Person is read first, since the cover's key clears a cover on the deleted Face); the cover, if
-  it was this Face, becomes the Person's remaining Face with the highest detection score on an asset not marked for
-  purging (`getBestCoverCandidate`), or none; a Person left with no Face row is deleted (`deletePeopleWithoutFaces`),
-  named or not. Once committed the Face's files go (`purgeFaceFiles`).
-- **Change** (`moveFace(faceId, FaceTarget)`): the target is a live Person by ID (hidden or not; a merged-away or
-  bad-match Person is not found) or a name, which resolves to the live Person holding it in any case or Unicode form
-  (`getLiveByNameKey`) or creates a named Person. Creators of one name take turns under the name's lock
-  (`PersonDao.lockName`, `BaseDao.advisoryLock`: `pg_advisory_xact_lock` on PostgreSQL, nothing on SQLite, whose one
-  write connection serializes the writers), so the loser of a race finds the winner instead of failing on `person_01`.
-  Source and target are then locked in ID order, the Face re-read and its `person_id` changed, the vector going with the
-  row so later imports match it to the new Person. The source is settled first, as Remove settles a Person (count, cover
-  repick, deletion at the last Face), before the target may take the Face as cover, which `person_02` allows one Person
-  at a time; the target counts the asset if they had no Face on it and takes the Face as cover only if they have none (a
-  new Person's cover is the moved Face). On a Video where the target already has a Face, the lower-quality of the two
-  (the target's own on a tie) is deleted as Remove deletes it, and a cover that pointed at it moves to the survivor.
-- **Name** (`nameFacePerson(faceId, personId, name)`): names the Face's Person through `updateName`, as the tab's **Name**
-  does, so the same Person, with their ID, cover and count, carries the name on every asset of theirs. It takes the name's
-  lock first (`lockName`), before the people, as a move to a name does, so a move creating a Person of that name meanwhile
-  waits for it and then finds the named Person holding the name, instead of failing on `person_01`.
-- **Merge** (`mergeFacePerson(faceId, personId, destId)`): merges the Face's Person into the named Person `destId` through
-  `merge(dest, source)`, as the tab's **Merge** does: every Face of theirs becomes the destination's, whose ID, name and
-  Hidden state stay, the source is soft-deleted and one Face per Person per Video holds; the lost Faces' files go once the
-  correction's transaction commits.
+| Correction | Method | Acts on | Deletes the files of |
+|---|---|---|---|
+| Remove | `removeFace` | the Face | that Face |
+| Change, to a Person or a name | `moveFace` | the Face, whose vector goes along, so later imports match the new Person | the worse Face, where both had one on a Video |
+| Change, to a new name for the whole Person | `nameFacePerson` | the nameless Person, through `updateName` | none |
+| Change, to a named Person for the whole Person | `mergeFacePerson` | the nameless Person, through `merge` | the worse Faces, on the Videos both were in |
 
-  Both answer a `FacePersonChange(face, before, after)`: the Face, its Person as they were, with the name they had, and the
-  Person who has the Face now, the same Person named or the destination. `personId` is the Person the client showed with
-  the Face, checked rather than read from the Face: the Face may have been given to someone else since the panel was
-  rendered, and the name must not land on, nor the merge take, whoever has it now. In one transaction (`withTransaction`
-  joins the outer one, so `updateName` runs inside it, and the merge runs `merge`'s body, `mergeLocked`, in it) the Person
-  is locked, with the destination in ID order for a merge (`lockAndGetLive`, each of them live in this repository), the
-  Face is re-read under the lock (`lockedFace`, as Remove and Change re-read it, so it must still be that Person's and on
-  a live asset), and the Person, read again, must still have no name. Beyond that and a merge's named destination they
-  add no rule of their own: a held name is `updateName`'s refusal, and `merge` keeps the destination's name. Each logs on
-  DEBUG.
-- **Last Face**: a Person is deleted only when no Face row of theirs remains. Faces on assets in the trash are rows, so a
-  Person whose every live Face was removed stays, counting zero, until those assets are purged; the purge then deletes them
-  if they have no name, and a named Person stays with no Face (see the purge above).
-- **Locks**: a correction locks the people it touches (`lockAndGetLive`, ID order: the Face's Person and the target or the
-  destination), after the name's lock when it gives a name (a move to a name, a Name: the name, then the people), and
-  reads its asset without a lock, while a
-  recycle or restore locks its assets first (`AssetDao.lockAssets`) and their people after (`lockAssetPeople`): assets, then
-  people, in every transaction that locks both, so none waits on another in a cycle, and a recycle counts an asset's people
-  only once a correction holding one of them has ended. An import locks the people its detections match before its first
-  Face (**Recognition**), and its asset, still being imported, is in no library operation.
-- **Refusals**: a Face of a recycled asset is an `IllegalOperationException` (the section is read-only in the trash); a
-  Face gone, or moved by a request that held the lock first, is a `NotFoundException`; the Face's own Person a
-  `ValidationException`, as is a reserved name. A Name or a Merge refuses as well, changing nothing: a Face no longer
-  `personId`'s, or a Person or destination no longer live or of another repository, is a `NotFoundException`; a Person
-  who has a name by now (`Const.Msg.Err.FACE_PERSON_NAMED_SINCE`, "This person has a name now") is an
-  `IllegalOperationException`, as the section showing them nameless is stale; a destination with no name
-  (`MERGE_INTO_NAMELESS`, "Merge into a person with a name", which the panel never offers) and the Person themselves as
-  the destination (`FACE_ALREADY_THEIRS`, checked before the transaction) are a `ValidationException`; a name another
-  live Person holds is `person_01`'s `DuplicateException`.
+- A Face of a named Person always moves alone, so the panel never renames a named Person or merges them away. Two
+  nameless people are never merged from it either.
+- A correction locks the people, then reads the Face again (`lockedFace`): it must still be that Person's, on an asset
+  outside the Trash. It locks no asset; one that has to must do so before the people.
+- The two that act on the whole Person take the Person that the client showed (`personId`) and check it, rather than
+  read it from the Face. The Face may have been given to somebody else since, whom the name or the merge must not reach.
+- A merge takes Organize, as a merge on the People tab does. The other corrections take Edit metadata.
 
-The routes (`AssetActionController`, under `requireLogin`, each logging the correction on INFO):
-`PUT /htmx/asset/r/:repoId/face/:faceId/person` with a JSON body naming `personId` or `name` (one of the two; the name
-trimmed and held to the name editor's length rules); for a Face's Person as a whole,
-`PUT /htmx/asset/r/:repoId/face/:faceId/person/name` with `{personId, name}` (both required, `personId` a UUID, the name
-trimmed and held to the same rules) and `PUT /htmx/asset/r/:repoId/face/:faceId/person/merge` with
-`{personId, destPersonId}` (both required UUIDs); and `DELETE /htmx/asset/r/:repoId/face/:faceId`. Each answers the
-asset's People section (`htmx/detail_panel_people`: one row per Face with its Person, bad matches left out, Hidden
-marked, by `x1` for an image and by Frame time for a Video, `PersonService.getAssetFacesForDetail`), its root carrying
-the result message (`Const.Msg.FaceCorrection`: `MOVED`, `REMOVED`, and for a name `NAMED`, "%s is now %s", and for a
-merge `MERGED`, "%s merged into %s", both by the name the Person had), when a Person was deleted their ID and the line
-that says so, and after a merge the merged Person's ID (`data-app-merged-person-id`) and the destination's
-(`data-app-merged-into-id`). A refused correction is a plain-text 400 (the body, the target, a reserved name, a
-nameless destination, or a name another live Person holds, whose `DuplicateException` the name route catches and
-answers with `PERSON_NAME_ALREADY_EXISTS`, "Person by that name already exists", offering no merge), a 404 (the Face gone
-or moved, a Person or destination no longer live or of another repository) or a 409 (in the trash, or a Person named
-meanwhile). The client shows a 400's message and changes nothing, and reloads the section on a 404 or 409, so a row
-whose Person was named meanwhile comes back as a named Person's, offering no name or merge. The controls, the Change
-combobox and what the client does with an answer are
-under **Detail panel** in `altitude/views/AGENTS.md`. `PeopleActionController` serves the Change combobox's options,
-`GET /htmx/people/r/:repoId/assignable` (`getAssignable`: the live people who are not a bad match, named first, then in
-natural order of the name by `name_sort` (its `SortKey`, so "Unknown 9" comes before "Unknown 10"), then by ID, Hidden among them and marked, a named Person whose every Face was purged included; `htmx/assignable_people`), with the Suggested group below when asked with
-`faceId`, and a Person's results title on its own, `GET /htmx/people/r/:repoId/p/:personId/title` (`htmx/person_inner`),
-read again after a correction because the title's Hide and Discard links depend on the count.
+**How a correction is refused** tells the client what to do, so choose the exception by it:
 
-- **Suggested people** (`suggestedPeople(faceId)`): the people whose Faces are nearest the Face's own vector, closest first,
-  at most `PersonService.SUGGESTED_PEOPLE` (3), so that most wrong matches take one click. The candidates are what
-  recognition sees, through the same statement with one more filter, so no new Setting: enrolled Faces of people who are
-  neither a bad match nor merged away, within `face.recognition.cosine_distance_threshold`, in the context repository, read inside
-  `withFaceVectorReadOnly`, a read since nothing is stored (`FaceDao.searchNearestFacesOfOthers`, beside `searchClosestFaceMatches`: on PostgreSQL
-  `CLOSEST_OF_OTHERS_SQL`, the HNSW scan carrying on past the excluded Faces, on SQLite the full scan filtered afterwards).
-  Unlike recognition it leaves out the Face's current Person, in the SQL, since a Person with thousands of Faces would
-  otherwise fill every candidate slot; the Face's vector is read from the store (`FaceDao.getFeatures`), since the model
-  never carries it. The nearest `SUGGESTION_CANDIDATES` (20) Faces are reduced to their first three distinct people.
-  Nothing is stored and nothing votes: the suggestion only orders what the user chooses from. Nobody is suggested when no
-  Face is near enough, as for a poor Face, whose vector has drifted; Hidden people are suggested and marked. The route
-  renders the group first (`htmx/assignable_people`: the ARIA listbox group pattern, `role="group"` labelled by its
-  heading, each option marked `data-suggested`) and leaves those people out of the list after it, so each Person is one
-  option; a Face gone or of another repository is a 404.
-
-## Settings
-
-All but `face.debug.enabled` are Live settings: an Admin edits them on the Settings screen (`/settings/r/:repoId`), they
-are stored in the `setting` table, and the next detection or search uses the new value (an import in flight at its next
-stage). Their help text on the screen is the registry's (`models/Settings.scala`); the screen enforces the bounds and the
-cross rules (box size ≥ smallest face, `hnsw_ef_search` ≥ 4 × `match_count`, enroll ≥ keep, `max_sampled_frames` ≥
-`min_cluster_frames`). `face.debug.enabled` stays a `reference.conf` key, read once at startup.
-
-| Key | Default | Meaning |
+| Answer | Means | The client |
 |---|---|---|
-| `face.yunet.confidence_threshold` | 0.85 | Detector score floor; a non-face rarely scores this, a sharp face 0.91 to 0.95 |
-| `face.yunet.nms_threshold` | 0.3 | Detector non-maximum suppression, OpenCV's default |
-| `face.detection.bounding_box_size` | 1280 | Detection runs on the image downscaled to fit this |
-| `face.detection.min_face_size` | 50 | Smallest face box, in original pixels |
-| `face.recognition.cosine_distance_threshold` | 0.55 | Two embeddings closer than this are the same person, in the index and within a Video |
-| `face.recognition.match_count` | 5 | Nearest candidates that vote |
-| `face.recognition.hnsw_ef_search` | 100 | PostgreSQL only: candidates a search of the vector index keeps as it goes; at least four times `match_count` |
-| `face.quality.enroll_threshold` | 18.0 | Quality to start a Person and be a candidate |
-| `face.quality.keep_threshold` | 15.0 | Quality to be stored at all; neither tier re-tiers stored Faces |
-| `face.debug.enabled` | false | Write the debug artifacts above (a config key, not a Setting) |
-| `video.faces.sample_interval_ms` | 1000 | Spacing of Sampled frames |
-| `video.faces.max_sampled_frames` | 120 | Cap on Sampled frames per Video |
-| `video.faces.min_cluster_frames` | 2 | Fewer frames makes a Video's Face match-only |
-
-## Tests
-
-[FaceDetectionTests](../altitude/test/src/altitude/core/integration/FaceDetectionTests.scala) covers detection on the
-`people/` fixtures and the tiers on blurred copies (`TestVideos.frameStill` at `FRAME_BLUR`, `still` at `HEAVY_BLUR`);
-[FaceRecognitionServiceTests](../altitude/test/src/altitude/core/integration/FaceRecognitionServiceTests.scala) covers
-candidate eligibility (a Person merged away's Faces left out), the tie-break and the no-candidate rule on known vectors (`TestContext.addTestFace`,
-`TestContext.unitVector` and `between`), a Face's vector read back and the nearest Faces of other people (the Suggested
-group's search: closest first, the Face's Person, bad matches, match-only Faces, those past the threshold and another
-repository's left out), a merge of the matched Person while an asset's Faces are recognized, the import's lock order
-against a recycle of an asset two of its people share and its locks taken again after a merge (PostgreSQL), the asset's
-own detections in the vote, a stored Face's checksum against the SHA-256 of its
-stored crop, the same crop twice in one asset, and the Video rules on clips synthesized by [TestVideos](../altitude/test/src/altitude/test/TestVideos.scala);
-[FaceClusteringTests](../altitude/test/src/altitude/core/unit/FaceClusteringTests.scala) covers the pure clustering and
-[FaceVoteTests](../altitude/test/src/altitude/core/unit/FaceVoteTests.scala) the pure vote (`assign`, `vote`);
-[FaceCorrectionTests](../altitude/test/src/altitude/core/integration/FaceCorrectionTests.scala) covers Remove and
-Change on both engines, their four races included (`contend`: two moves of one Person's Faces on an asset, a move of a Face
-a concurrent request removed, two moves to one new name, and a recycle of an asset during a removal of a Face on it), the
-Name and Merge of a Face's Person with their refusals and their races (a name or a merge during a move of the Face, a
-move during a merge, two merges of one Person, a move to a name during a Name to it), a merge's one Face per Person per
-Video, and the suggested people of a Face, and
-[AssetActionControllerTests](../altitude/test/src/altitude/core/controller/AssetActionControllerTests.scala) their
-routes, [PeopleActionControllerTests](../altitude/test/src/altitude/core/controller/PeopleActionControllerTests.scala) the
-assignable list with its Suggested group.
-Gaps are listed in [test-coverage.md](test-coverage.md).
+| 400 (`ValidationException`; on a name that another live Person holds, the route's own) | The request is wrong: a malformed body, a reserved name, the Face's own Person, a nameless destination | shows the message and changes nothing |
+| 404 (`NotFoundException`), 409 (`IllegalOperationException`) | The section shown is stale: the Face has gone or moved, a Person is not live, the Person has a name by now, the asset is in the Trash | reads the section again |

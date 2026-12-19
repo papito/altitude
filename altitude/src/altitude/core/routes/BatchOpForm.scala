@@ -51,14 +51,22 @@ object BatchOpForm:
     def refuseDescription(): Unit =
       if scope.description.isDefined then throw IllegalOperationException(Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
 
-    /** The search with how many assets an operation on it takes now: a form answered again may have stated another number */
-    def counted: CountedSearch = CountedSearch(this, App.altitude.service.library.count(query))
+    /** The search with how many assets `op` takes of it now: a form answered again may have stated another number */
+    def counted(op: BatchOp): CountedSearch =
+      val library = App.altitude.service.library
+      if op.leavesExternal then
+        val counts = library.countManaged(query)
+        CountedSearch(this, counts.taken, counts.external)
+      else CountedSearch(this, library.count(query))
 
     /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
     def reachesTriaged: Boolean = !scope.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
 
-  /** A whole search and how many assets it matches without its Exclusions, which the dialog of an operation on it states */
-  case class CountedSearch(search: WholeSearch, count: Int)
+  /**
+   * A whole search and how many assets an operation takes of what it matches without its Exclusions, which the operation's dialog
+   * states, with how many `external` ones the operation leaves where they are, as a move and a recycle do
+   */
+  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0)
 
   /** The views a whole search may name: every view the results have */
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)

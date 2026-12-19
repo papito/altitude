@@ -19,8 +19,8 @@ import altitude.core.pipeline.PipelineUtils.withContext
 
 /**
  * The last working stage: a dropped asset's Import file is settled by its drop cause, once what its import wrote is undone (an
- * imported one was settled in its completion's transaction). A Watch folder's file (an origin with a source) is then reported to
- * its Watch folder, imported or dropped, after the settling transaction has committed.
+ * imported one was settled in its completion's transaction). What the file is of, a Watch folder or an External folder, is then
+ * told what became of it, imported or dropped, after the settling transaction has committed.
  */
 object SettleImportFileFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -29,7 +29,7 @@ object SettleImportFileFlow:
     given ExecutionContext = app.importDispatcher
     Flow[TDataAssetOrInvalidWithContext].mapAsync(1) {
       // Not under the guard, as the discard is not: the drop is reported with its own cause
-      case dropped @ (Right(InvalidAsset(asset, cause, _, Some(origin))), ctx) =>
+      case dropped @ (Right(InvalidAsset(asset, cause, _, Some(origin), _)), ctx) =>
         Future {
           withContext(ctx) {
             debugInfo(s"\tSettling the Import file of dropped asset ${asset.fileName}")
@@ -37,20 +37,25 @@ object SettleImportFileFlow:
             catch
               // The file stays pending, and its Import in progress, until the next startup fails and closes them
               case NonFatal(e) => logger.error(s"Settling the Import file of the dropped ${asset.fileName} failed", e)
-            tellWatchFolder(app, origin, asset, cause)
+            tellSource(app, origin, asset, cause)
           }
           dropped
         }
-      case imported @ (Left(dataAsset), ctx) if dataAsset.origin.exists(_.source.isDefined) =>
+      case imported @ (Left(dataAsset), ctx) if dataAsset.origin.exists(isScanned) =>
         Future {
-          withContext(ctx)(tellWatchFolder(app, dataAsset.origin.get, dataAsset.asset, cause = None))
+          withContext(ctx)(tellSource(app, dataAsset.origin.get, dataAsset.asset, cause = None))
           imported
         }
       case other => Future.successful(other)
     }
 
-  // A failure leaves the Watch folder's memory of the file as it was, so a later scan reads the file again, and deletes nothing
-  private def tellWatchFolder(app: Altitude, origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
-    if origin.source.isDefined then
-      try app.service.watchFolder.settled(origin, asset, cause)
-      catch case NonFatal(e) => logger.error(s"Telling its Watch folder what became of ${asset.fileName} failed", e)
+  private def isScanned(origin: ImportOrigin): Boolean = origin.source != ImportOrigin.Source.Staged
+
+  // A failure leaves what is remembered of the file as it was, so a later scan reads the file again, and deletes nothing
+  private def tellSource(app: Altitude, origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
+    try
+      origin.source match
+        case ImportOrigin.Source.Staged => ()
+        case _: ImportOrigin.Source.Watched => app.service.watchFolder.settled(origin, asset, cause)
+        case _: ImportOrigin.Source.External => app.service.externalFolder.settled(origin, asset, cause)
+    catch case NonFatal(e) => logger.error(s"Recording what became of the scanned file ${asset.fileName} failed", e)

@@ -10,8 +10,8 @@ backend logic (measurement at import, Sequence assignment, the rule, the writes 
 in, the modal, its keys, the walk of the queue, Undo and what the grid does afterwards). The third keeps the research
 notes the feature grew out of, trimmed to what was considered and not built, and ends with what is not there yet. The
 terms are the glossary's (`CONTEXT.md`): Sequence, Image quality, Face sharpness, Curation set, Pick, Pinned frame,
-Bundle, Contender, Too close to call. The binding rules for changing any of it are in `altitude/AGENTS.md`
-(**Sequences and Image quality**) and `altitude/views/AGENTS.md` (**Curation**); this is the narrative.
+Bundle, Contender, Too close to call. The binding rules for changing any of it are in `docs/sequences.md`
+(**Sequences and Image quality**) and `docs/ui/curation.md` (**Curation modal**); this is the narrative.
 
 ## How the pieces fit
 
@@ -195,7 +195,7 @@ writes in one pass in ID order, as they do: an assignment re-reads its matches l
 Sequences when they merge (`lockSequenceFrames`); a resolve locks its set with its Picks' Sequences (`lockLiveFrames`)
 and judges its Picks on those rows; a reopen takes the folder tree's turn and then locks its Picks with the frames it
 restores. So the turn orders the Sequence writers among themselves, and the one ID-ordered pass orders each against the
-library operations (**Lock order** in `altitude/AGENTS.md`).
+library operations (**Lock order** in `docs/concurrency.md`).
 
 ## 3. Curation sets (`CurationService`)
 
@@ -381,7 +381,7 @@ groups by Sequence again. The cursor continues a Sequence group by its ID alone,
   stored with the completion and read back exactly on both engines, and no general read carrying them.
 - `CurationControllerTests`, `CurationActionControllerTests`, `SearchResultsControllerTests`: the routes, the
   fragment's words, the Curate buttons in their templates, and Group by Sequence.
-- The modal itself has no automated test; see **Curation** in `docs/test-coverage.md` for the gaps.
+- The modal itself has no automated test.
 
 ---
 
@@ -417,16 +417,16 @@ clears that Sequence.
 │                  │  │                           │ │                           │    │   8 frames     │
 │ Contenders (2)   │  └───────────────────────────┘ └───────────────────────────┘    │   12 Mar 2026  │
 │                  │    ▁▂▃▅▇▅▃▂▁  R G B + luminance  ▁▁▂▅▇▇▅▂▁  R G B + luminance  │                │
-│  ▣ IMG_0041.jpg  │   IMG_0041.jpg  📌 Pinned  [Keep left 1] [Recycle ⇧1]   IMG_0042.jpg [Pin Space] [Keep right 2] [Recycle ⇧2]
+│  ▣ IMG_0041.jpg  │   IMG_0041.jpg  📌 Pinned  [Keep left 1] [Trash ⇧1]   IMG_0042.jpg [Pin Space] [Keep right 2] [Trash ⇧2]
 │    The only … ✓  │                                                                  │  ▣[cover]      │
 │  ▢ IMG_0042.jpg  ├──────────────────────────────────────────────────────────────────┤   5 frames     │
 │                  │  face strip: one row per Person, one column per frame            │   12 Mar 2026  │
 │ Poor faces (1)   │        ▣      ▢      ▢      ▢                                    │                │
-│  [ⓘ] [Recycle]   │  P1   [👤]   [👤]    –     [👤]                                   │   [cover]      │
+│  [ⓘ] [Trash]   │  P1   [👤]   [👤]    –     [👤]                                   │   [cover]      │
 │  Face quality …  │  P2   [👤]   [👤]   [👤]   [👤]                                   │   3 frames     │
 │                  ├──────────────────────────────────────────────────────────────────┤   No date      │
 │ Blurry (1)       │  2 frames to recycle are in an album or Location: …              │                │
-│  [ⓘ] [Recycle]   │  ← → ↑ ↓ move, R recycle, H Histogram, L Loupe   [Keep IMG_0041.jpg, recycle 3 ⏎]  [Keep all A] [Previous P] [Next N]
+│  [ⓘ] [Trash]   │  ← → ↑ ↓ move, R trash, H Histogram, L Loupe   [Keep IMG_0041.jpg, trash 3 ⏎]  [Keep all A] [Previous P] [Next N]
 └──────────────────┴──────────────────────────────────────────────────────────────────┴────────────────┘
 ```
 
@@ -449,8 +449,8 @@ frames. The Sequence stays in the queue with the rest", "Too close to call", or 
 bright: at least 8% blown highlights, the limit 5%"), then **Contenders**, then each Bundle in the rule's order. Each frame is a Preview that focuses it on
 click, with its file name, its reasons ("Face sharpness 42 against 118, that person's sharpest") and its chips for its
 other problems. A Pinned frame wears a pin mark and a Pick a check mark. A Bundle's header gives its name, its count, an
-info (ⓘ) switch, a **Recycle** button and the first reason ("and 2 more"); it shows the
-check while it holds a Pick, which its Recycle leaves in place. Every Bundle lists its frames. A Bundle's details, its
+info (ⓘ) switch, a **Trash** button and the first reason ("and 2 more"); it shows the
+check while it holds a Pick, which its Trash leaves in place. Every Bundle lists its frames. A Bundle's details, its
 header's reason and its frames' reasons, are hidden until its info switch is pressed, so the rail reads as names and
 chips; the switch is per Bundle kind, holds across sets, and the browser remembers it for the next open. The sole Contender is marked "The only frame
 with no problem"; an unmeasured frame says "Not measured".
@@ -460,7 +460,7 @@ pane when nothing is pinned or the pinned frame is focused. A set opens on the r
 and the second focused: its first two Contenders when it has them, else a sole Contender beside the first bundled frame, or
 the first two bundled frames. Each pane carries a tag in its corner ("Keep" in the success color on a Pick, and the frame's
 problems as chips), the file name, "Pinned" or a **Pin Space** button, and a **Keep** button that reads "Keep left 1",
-"Keep right 2" or "Keep 1" with one frame on the stage, and a **Recycle** button ("Recycle Shift+1", "Recycle Shift+2")
+"Keep right 2" or "Keep 1" with one frame on the stage, and a **Trash** button ("Trash Shift+1", "Trash Shift+2")
 that sends the frame to the trash at once, for a frame that is plainly no keeper. A pane hides its image and shows a spinner from the moment its
 frame changes until the new image loads, so a frame is never shown under another's name. The focused frame's neighbours
 in the rail are preloaded; a held arrow key does not queue originals ahead of the frame on show.
@@ -523,12 +523,12 @@ presses that button; a pointer click hands focus back to the shell so Enter reso
 | → ↓ | Focus the next frame |
 | 1 | Toggle the left frame as a Pick (or the only frame on the stage) |
 | 2 | Toggle the right frame as a Pick; nothing with one frame on the stage |
-| Shift+1 | Recycle the left frame at once (or the only frame on the stage) |
-| Shift+2 | Recycle the right frame at once; nothing with one frame on the stage |
+| Shift+1 | Trash the left frame at once (or the only frame on the stage) |
+| Shift+2 | Trash the right frame at once; nothing with one frame on the stage |
 | Space | Pin the focused frame and move on; nothing on the pinned frame |
 | Enter | Resolve with the Picks; with none, the one frame on the stage; otherwise nothing |
 | A | Keep all |
-| R | Recycle the focused frame's Bundle, leaving any Pick in it; a Contender has none |
+| R | Trash the focused frame's Bundle, leaving any Pick in it; a Contender has none |
 | H | Show or hide the Histogram strips |
 | Q | Show or hide the Sequence rail (the queue alone) |
 | N | Move to the next Sequence of the rail not yet dealt with; nothing with none (the queue alone) |
@@ -540,7 +540,7 @@ presses that button; a pointer click hands focus back to the shell so Enter reso
 
 Actions run one at a time: an action's key or an arrow pressed while a set is being resolved or read does nothing, while
 1, 2, Space, H, Q and the Loupe's keys still act on the set on show. A double click's later clicks are dropped after a first
-click on a write (Recycle, Resolve, Keep all, Undo), since the write has put another control under the pointer; any other
+click on a write (Trash, Resolve, Keep all, Undo), since the write has put another control under the pointer; any other
 control takes every click, so quick clicks on Next move a row each. A write that has been out a second shows a spinner
 beside the title. The server gives a write up 45 s after it starts, its waits for the database included, saving nothing, and the snackbar
 says the library is busy; every request gives up after a minute, and a write with no answer leaves no set on show, as a
@@ -580,7 +580,7 @@ Leaving a set by a move remembers its Picks, pinned and focused frames and zoom,
 as long as Curation stays open; a Resolve, a Keep all or a Sequence ending forgets it.
 
 The latest move wins: N, P and a row click move the highlight at once, and a read that has been overtaken is ignored, so
-the last move is the set that opens. Resolve, Keep all, Recycle, Undo, Try again and Start again stay one at a time: none
+the last move is the set that opens. Resolve, Keep all, Trash, Undo, Try again and Start again stay one at a time: none
 starts while a move is reading, and no move starts during one of them. N and P do not repeat while held. A failed read of a
 move shows the unread state as any failed read does, and the rail, N and P still work there, so a Sequence that will not
 read cannot block the rest.
@@ -597,7 +597,7 @@ Every action is saved as it happens, so closing loses only the undo entry.
 |---|---|
 | Resolve | Posts the Picks and the rest to `resolve`. The Picks are kept, the rest recycled, and the Sequence cleared when the set held all of it. |
 | Keep all | `resolve` with nothing to recycle. On a whole Sequence this dismisses a wrongly grouped burst; on part of one it changes nothing. |
-| Recycle a Bundle | Curation's `recycle`, which recycles as the grid's Recycle does, on the Bundle's frames (a Pick in it stays). The set is read again, keeping the pinned frame, the focused frame, the Picks and the zoom, and the Bundles are recomputed against the frames left. |
+| Recycle a Bundle | Curation's `recycle`, which recycles as the grid's Move to Trash does, on the Bundle's frames (a Pick in it stays). The set is read again, keeping the pinned frame, the focused frame, the Picks and the zoom, and the Bundles are recomputed against the frames left. |
 | Recycle a frame | Curation's `recycle` on a frame of the stage, a Pick or not. The set is read again as after a Bundle's recycling, and the next frame takes the recycled one's place: the frame left on the stage is the pinned frame and the next frame in the rail's order comes in on the right, so two stay on the stage. |
 | Undo | One entry, the last mutation, undone through `reopen` with the Undo its answer held: the frames come back into their albums and Locations, and a Resolve's or Keep all's Picks into their Sequences; a recycled frame comes back on the stage beside the one it was recycled from, a Pick again if it was one. The set is read again by its own ID wherever the walk has gone: its row is open again and the walk goes back to it, or if Start again replaced the rows and it is in none, the rows are read afresh, which list the undone Sequence again. The result is reported as a restore is (a frame imported again since stays in the trash). |
 
@@ -610,7 +610,7 @@ past its outcome, so a set whose outcome was saved cannot be acted on twice.
 Exit and Esc close Curation; a backdrop click does not. The selection is reset on every close, resolved or not: the
 set is done with, and a selection left standing would make the next one additive. The grid beneath keeps its scroll
 position. If the session changed nothing net of its undos, nothing else moves. Otherwise the frames still recycled
-leave the grid as the grid's own Recycle takes them (with the group counts and the total), and the Curate buttons come
+leave the grid as the grid's own Move to Trash takes them (with the group counts and the total), and the Curate buttons come
 off the Sequences cleared; kept frames stay under their old header until the next search, and a later page that
 holds one again, under "No sequence", shows no second cell of it. When a recycled
 frame had no cell (a walk of the queue recycles frames on pages never loaded), the grid searches again instead, since
@@ -697,7 +697,7 @@ The SigLIP 2 embeddings are also searched by text: the Describe search embeds a 
 tower, exported beside the image tower with its token-embedding table and its tokenizer (`DescribeEmbedder`,
 `Siglip2Tokenizer`), and the database ranks the assets by the cosine distance of their embedding from it, through an
 HNSW index over the vectors at half precision on PostgreSQL and sqlite-vector's exact scan on SQLite
-(`altitude/AGENTS.md`, **Describe search**). Its cutoff is measured below (**A description's match probability**).
+(`docs/search.md`, **Describe search**). Its cutoff is measured below (**A description's match probability**).
 
 Still open:
 

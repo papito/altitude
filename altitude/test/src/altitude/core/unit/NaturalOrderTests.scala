@@ -11,7 +11,7 @@ import scala.util.Random
 
 import altitude.core.util.SortKey
 
-/** The natural order (**Natural order** in `altitude/AGENTS.md`), which `SortKey.of` defines */
+/** The natural order (**Natural order** in `docs/organizing.md`), which `SortKey.of` defines */
 @DoNotDiscover class NaturalOrderTests extends funsuite.AnyFunSuite with TestFocus {
 
   /** The sign of two names' comparison in the natural order: by their keys */

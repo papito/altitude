@@ -12,6 +12,7 @@ import scala.concurrent.duration.Duration
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.EditConflictException
+import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
@@ -256,6 +257,11 @@ import altitude.core.util.Util
      *
      * Its upright size is 724 × 640. A save with Exposure alone has the edited size 724 × 640, and one that also turns it a
      * quarter has 640 × 724.
+     *
+     * Edge cases:
+     *
+     * Asset detail is told the upright size with each of the two Edits also where the original is unavailable, and is not read:
+     * the edited size says which way it is turned.
      */
     val asset = imported("images/exif/orientation-6.jpg")
     (asset.width, asset.height) shouldBe (640, 724)
@@ -263,8 +269,11 @@ import altitude.core.util.Util
 
     val state = edits.save(asset.persistedId, 0, brighter, testContext.user)
     (state.width, state.height) shouldBe (Some(724), Some(640))
+    def uprightUnread = edits.editOf(asset, isOriginalUnavailable = true).flatMap(_.upright)
+    uprightUnread shouldBe Some((724, 640))
     val turned = edits.save(asset.persistedId, 1, brighter.copy(rotate = 90), testContext.user)
     (turned.width, turned.height) shouldBe (Some(640), Some(724))
+    uprightUnread shouldBe Some((724, 640))
   }
 
   test("Another Library's asset is not found") {
@@ -371,8 +380,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two imported images, each saved and rendered; one of them recycled and run through the purge pipeline, with temporary files
-     * beside its edited images, as a write cut off by a crash leaves them.
+     * Two imported images, each saved and rendered; one of them recycled, marked for purging and run through the purge pipeline,
+     * with temporary files beside its edited images, as a write cut off by a crash leaves them.
      *
      * Assertions:
      *
@@ -397,6 +406,7 @@ import altitude.core.util.Util
       java.nio.file.Files.write(leftover, Array[Byte](1))
     }
     testApp.service.library.recycleAssets(Set(purged))
+    testApp.service.asset.updateById(purged, Map(FieldConst.Asset.IS_PURGED -> true))
     val toPurge = testApp.service.asset.getById(purged)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))

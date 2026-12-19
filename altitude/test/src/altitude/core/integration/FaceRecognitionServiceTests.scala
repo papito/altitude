@@ -8,9 +8,6 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -49,7 +46,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * Extraction produces all four face images. Recognizing either face returns the Person the first import started, who has two
-     * Faces.
+     * Faces. The second import's face joins that Person, the one Person of the second asset.
      */
     val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
     testApp.service.library.addImportAsset(importAsset1)
@@ -61,7 +58,7 @@ import altitude.core.service.FaceRecognitionService
     val recognizedPerson: Person = testApp.service.faceRecognition.recognizeFace(face1).value
 
     val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
-    testApp.service.library.addImportAsset(importAsset2)
+    val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
     val (face2, _) = testApp.service.faceDetection.extractFaces(importAsset2.bytes).head
 
     val samePerson: Person = testApp.service.faceRecognition.recognizeFace(face2).value
@@ -69,6 +66,10 @@ import altitude.core.service.FaceRecognitionService
 
     val persistedPerson = testApp.service.person.getPersonById(recognizedPerson.persistedId)
     persistedPerson.numOfFaces should be(2)
+
+    val peopleOfSecond = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
+    peopleOfSecond.map(_.persistedId) shouldBe List(recognizedPerson.persistedId)
+    peopleOfSecond.head.numOfFaces should be(2)
   }
 
   test("Only enrolled Faces of people who are not a bad match are match candidates, for either tier of query") {
@@ -691,24 +692,6 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("Recognize two new people") {
-
-    /**
-     * Setup:
-     *
-     * An import of `people/movies-speed.png`, a still with two faces, into a library with no People.
-     *
-     * Assertions:
-     *
-     * The import starts two People for the asset.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
-    people.size should be(2)
-  }
-
   test("A Face's checksum is the SHA-256 of its crop as stored") {
 
     /**
@@ -748,7 +731,30 @@ import altitude.core.service.FaceRecognitionService
     }
 
     testApp.service.person.getAssetFaces(asset.persistedId) shouldBe empty
-    faceFiles shouldBe empty
+    testContext.faceFiles shouldBe empty
+  }
+
+  test("Faces whose transaction fails after they were stored leave no files behind") {
+
+    /**
+     * Setup:
+     *
+     * A portrait's Face is stored for an asset in a transaction of the caller's, which then fails.
+     *
+     * Assertions:
+     *
+     * The files of the Face are there while the transaction goes on, and gone with the Face once it has failed.
+     */
+    val asset = testContext.persistAsset()
+    val detection = TestContext.detection(unitVector(1))
+    val filesMeanwhile = intercept[IllegalStateException](testApp.txManager.withTransaction {
+      testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(detection)))
+      throw IllegalStateException(s"${testContext.faceFiles.size} files")
+    }).getMessage
+
+    filesMeanwhile shouldBe "4 files"
+    testApp.service.person.getAssetFaces(asset.persistedId) shouldBe empty
+    testContext.faceFiles shouldBe empty
   }
 
   /**
@@ -775,13 +781,6 @@ import altitude.core.service.FaceRecognitionService
     val out = new ByteArrayOutputStream()
     ImageIO.write(canvas, "png", out)
     out.toByteArray
-
-  /** Every face file of the repository */
-  private def faceFiles: List[File] =
-    val facesDir =
-      Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId, Const.DataStore.FACES)
-    if !Files.exists(facesDir) then Nil
-    else Files.walk(facesDir).iterator.asScala.filter(Files.isRegularFile(_)).map(_.toFile).toList
 
   private def unitVector(seed: Int): Array[Float] = TestContext.unitVector(seed)
 

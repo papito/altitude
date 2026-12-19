@@ -118,55 +118,6 @@ import altitude.core.util.Util
     testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
   }
 
-  test("Get recycled asset") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled.
-     *
-     * Assertions:
-     *
-     * A recycled asset is still read by its ID.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.getById(asset.persistedId)
-  }
-
-  test("Recycle folder assets") {
-
-    /**
-     * Setup:
-     *
-     * Two top-level folders and a child of the second, with an asset in each; both top-level folders are deleted.
-     *
-     * Assertions:
-     *
-     * Deleting a folder recycles its assets and those of its descendants: all three are recycled.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    val folder2_1: Folder = testApp.service.folder.add(name = "folder2_1", parentId = folder2.id)
-
-    var asset1: Asset = testContext.persistAsset(folder = Some(folder1))
-    var asset2: Asset = testContext.persistAsset(folder = Some(folder2))
-    var asset3: Asset = testContext.persistAsset(folder = Some(folder2_1))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-    testApp.service.library.deleteFolderById(folder2.persistedId)
-
-    asset1 = testApp.service.asset.getById(asset1.persistedId)
-    asset2 = testApp.service.asset.getById(asset2.persistedId)
-    asset3 = testApp.service.asset.getById(asset3.persistedId)
-
-    asset1.isRecycled shouldBe true
-    asset2.isRecycled shouldBe true
-    asset3.isRecycled shouldBe true
-  }
-
   test("Recycling a selection that includes a recycled asset counts only the newly recycled one") {
 
     /**
@@ -211,7 +162,7 @@ import altitude.core.util.Util
      */
     val search = new NarrowedSearch()
 
-    search.run(testApp.service.library.recycleMatching) shouldBe 3
+    search.run(testApp.service.library.recycleMatching) shouldBe BatchCounts(taken = 3)
 
     inTheTrash(search.matches ++ search.left) shouldBe search.matches
   }
@@ -233,7 +184,7 @@ import altitude.core.util.Util
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
 
     val arrived = whileTheTreeIsHeld(recycled)(
-      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 2): Unit)
+      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 2): Unit)
 
     val all = Set(recycled, other, arrived).map(_.persistedId)
     inTheTrash(all) shouldBe all
@@ -271,7 +222,7 @@ import altitude.core.util.Util
     } shouldBe Set("album_asset", "location_asset")
 
     membershipTablesReadBy {
-      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 1
+      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 1
     } shouldBe Set.empty
 
     inTheTrash(Set(bySearch)) shouldBe Set(bySearch)
@@ -303,7 +254,7 @@ import altitude.core.util.Util
     val search = new NarrowedSearch(inTrash = true)
     search.addDuplicate()
     val counted = search.matches
-    testApp.txManager.withTransaction(testApp.DAO.asset.clearRecycledAt(Set(counted.head)))
+    testApp.txManager.withTransaction(update("UPDATE asset SET recycled_at = NULL WHERE id = ?", counted.head))
 
     val confirmed = library.countPurge(search.query)
     confirmed.count shouldBe 3

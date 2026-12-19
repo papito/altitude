@@ -31,16 +31,6 @@ beforeEach(() => {
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
-test("a description is a parameter of the search, serialized after the Search text", () => {
-    const params = seedSearchParams("?describe=woman+in+a+park&q=beach")
-
-    assert.equal(params.describe, "woman in a park")
-    assert.equal(
-        serializeSearchParams(params),
-        "view=repository&q=beach&describe=woman+in+a+park",
-    )
-})
-
 test("a reload keeps the description with the filters beside it", () => {
     const url =
         "view=repository&folderId=trips&personId=ann%2Cbob&locationId=lisbon&peopleMatch=any" +
@@ -438,6 +428,43 @@ test("a search that failed gives way to the one whose results are on show, whole
     const described = showing("view=repository&describe=a+cactus&layout=map")
     described.returnToShown()
     assert.equal(described.layout, "map")
+})
+
+test("the results on show are all of a folder or of the Library in Browse where nothing else narrows them", () => {
+    for (const query of [
+        "view=repository",
+        "view=repository&folderId=trips",
+        // The order, the groups and the page size leave nothing out
+        "view=repository&folderId=trips&sort=filename0&groupBy=dateTaken&groupDirection=asc&rpp=50",
+        "view=repository&triaged=true",
+    ]) {
+        assert.equal(showing(query).showsWholeFolder(), true, query)
+    }
+    for (const query of [
+        "view=triage",
+        "view=triage&folderId=trips",
+        "view=trashbin",
+        "view=repository&layout=map",
+        "view=repository&folderId=trips&q=beach",
+        "view=repository&describe=a+cactus",
+        "view=repository&personId=ann",
+        "view=repository&albumId=best",
+        "view=repository&locationId=lisbon",
+        "view=repository&takenFrom=2024-06-01",
+        "view=repository&importedTo=2024-06-01",
+    ]) {
+        assert.equal(showing(query).showsWholeFolder(), false, query)
+    }
+
+    // It is of what is on show, not of a search that is out, and the tree is read with the triage filter of the page
+    const store = showing("view=repository&folderId=trips")
+    store.merge({ q: "beach" })
+    assert.equal(store.showsWholeFolder(), true)
+    store.merge({ q: null, triaged: true })
+    assert.equal(store.showsWholeFolder(), false)
+
+    // No results yet
+    assert.equal(createSearchParamsStore().showsWholeFolder(), false)
 })
 
 test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {

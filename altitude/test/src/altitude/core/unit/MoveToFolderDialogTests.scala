@@ -67,16 +67,17 @@ import altitude.core.util.BatchOp
       htmx.html.move_to_folder_dialog(root, errors, formOf(submitted), offersTriaged, fromTriage).body
     }
 
-  /** The form over the search `filters` name, which matches `count` assets without the Exclusions */
+  /** The form over the search `filters` name, of which a move takes `count` assets and leaves `external` ones */
   private def overSearch(
       count: Int = 12,
+      external: Int = 0,
       filters: List[(String, String)] = ofBrowse,
       exceptIds: Set[String] = Set.empty,
       submitted: Map[String, String] = Map.empty,
       errors: Map[String, String] = Map.empty): String = {
     val search = BatchOpForm.wholeSearch(formOf(filters.toMap), BatchOp.Move).copy(exceptIds = exceptIds)
     RequestContext.repository.withValue(Some(library)) {
-      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count))).body
+      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count, external))).body
     }
   }
 
@@ -364,7 +365,7 @@ import altitude.core.util.BatchOp
       ) withClue(s"$attribute: ")(valuesOf(field, attribute) shouldBe List(value))
       errorsIn(row) shouldBe List("Taken")
       errorsIn(shown(page)) shouldBe List("Taken")
-      """<button type="button" class="remove" aria-label="Take the new folder away"""".r.findAllIn(row) should have size 1
+      """<button type="button" class="remove" aria-label="Cancel folder creation"""".r.findAllIn(row) should have size 1
     }
   }
 
@@ -503,7 +504,8 @@ import altitude.core.util.BatchOp
     overSearch(count = 0) shouldNot include("<template")
   }
 
-  test("The Move to folder dialog says over a search how many assets move, for one and for several, and nothing of picked ones") {
+  test(
+    "The Move to folder dialog asks over a search how many assets to move, for one and for several, and nothing of picked ones") {
 
     /**
      * Setup:
@@ -512,14 +514,14 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Over a search the dialog says above the tree how many assets of the results move to the folder chosen, the number alone set
-     * off, and its action says how many it moves, in the singular for one. Both forms have the title of a move, the New folder
-     * button over the tree, which submits nothing, and under it the Destination, then Cancel and, after it, an action in the
-     * color of a move.
+     * Over a search the dialog asks above the tree whether to move all of its assets, or the one, the number alone set off. Both
+     * forms have the title of a move, the New folder button over the tree, which submits nothing, and under it the Destination,
+     * then Cancel and, after it, an action in the color of a move that reads "Move" whatever the count.
      *
      * Edge cases:
      *
-     * The form of picked assets states no number, since the page fills in which they are: its action is "Move".
+     * The form of picked assets states no number, since the page fills in which they are. Where the move leaves an External
+     * asset, the question does not call those it takes all of the results, and says nothing of those it leaves.
      */
     def says(page: String): String = {
       page should include("""data-app-modal-title="Move to folder"""")
@@ -530,13 +532,15 @@ import altitude.core.util.BatchOp
     val choice = s"New folder $treeInWords Destination Choose a folder Cancel"
 
     says(ofPicked()) shouldBe s"$choice Move"
-    says(overSearch(count = 1)) shouldBe s"1 asset of these results moves to the folder you choose. $choice Move 1"
-    says(overSearch()) shouldBe s"All 12 assets of these results move to the folder you choose. $choice Move all 12"
+    says(overSearch(count = 1)) shouldBe s"Move 1 asset? $choice Move"
+    says(overSearch()) shouldBe s"Move all 12 assets? $choice Move"
+    for (external <- List(1, 3)) says(overSearch(external = external)) shouldBe s"Move 12 assets? $choice Move"
+    says(overSearch(count = 1, external = 3)) shouldBe s"Move 1 asset? $choice Move"
     strongIn(overSearch(count = 1)) shouldBe List("1 asset")
     strongIn(overSearch()) shouldBe List("12 assets")
   }
 
-  test("The Move to folder dialog says the Exclusions stay as they are, beside a count that is without them") {
+  test("The Move to folder dialog says nothing of the Exclusions, beside a count that is without them") {
 
     /**
      * Setup:
@@ -545,15 +549,12 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * After its sentence the dialog says how many were excluded and that they stay as they are, in the singular for one, whatever
-     * the number of assets. The count it states is the one it is given.
+     * The dialog only asks its question, whatever the number of assets and of Exclusions. The count it states is the one it is
+     * given.
      */
-    val all = "All 12 assets of these results move to the folder you choose."
-
-    plain(overSearch(exceptIds = ids(1))) should startWith(s"$all The 1 you excluded stays as it is. New folder $treeInWords")
-    plain(overSearch(exceptIds = ids(3))) should startWith(s"$all The 3 you excluded stay as they are. New folder $treeInWords")
-    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(
-      s"1 asset of these results moves to the folder you choose. The 3 you excluded stay as they are. New folder $treeInWords")
+    plain(overSearch(exceptIds = ids(1))) should startWith(s"Move all 12 assets? New folder $treeInWords")
+    plain(overSearch(exceptIds = ids(3))) should startWith(s"Move all 12 assets? New folder $treeInWords")
+    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(s"Move 1 asset? New folder $treeInWords")
   }
 
   test("The Move to folder dialog over a search with nothing to move says so, and offers no folder and no action") {
@@ -571,7 +572,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * A dialog that has something to move, one asset or those picked, does not have the page search again.
+     * A dialog that has something to move, one asset or those picked, does not have the page search again. Neither has one of
+     * nothing to move where the results hold External assets, which the move leaves: they are there still, and it says so.
      */
     val refused = Map(Api.Field.TARGET_ID -> "trips", Api.Field.Folder.NAME -> "New")
     val again = overSearch(count = 0, exceptIds = ids(2), submitted = refused, errors = Map(Api.Field.Folder.NAME -> "Taken"))
@@ -582,6 +584,11 @@ import altitude.core.util.BatchOp
       searchesAgain(page) shouldBe true
     }
     List(overSearch(count = 1), ofPicked()).foreach(page => searchesAgain(page) shouldBe false)
+
+    val ofExternal = overSearch(count = 0, external = 3)
+    plain(ofExternal) shouldBe "These 3 assets cannot be moved because they belong to External folders."
+    ofExternal shouldNot include("<button")
+    searchesAgain(ofExternal) shouldBe false
   }
 
   test("Each form of the Move to folder dialog carries what it moves as hidden fields, to the one route of a move") {

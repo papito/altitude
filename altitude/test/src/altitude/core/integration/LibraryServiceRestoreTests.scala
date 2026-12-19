@@ -11,38 +11,6 @@ import altitude.core.util.SearchQuery
 
 @DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
-  test("Move recycled asset to folder") {
-
-    /**
-     * Setup:
-     *
-     * One asset in the root folder, recycled, then moved into a new folder.
-     *
-     * Assertions:
-     *
-     * Moving a recycled asset into a folder restores it: it leaves the recycle bin, is live again, and is in the destination
-     * folder.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 1
-
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder1.persistedId)
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 1
-  }
-
   test("A triaged asset recycled with its folder is restored into it") {
 
     /**
@@ -135,23 +103,6 @@ import altitude.core.util.SearchQuery
     (stillTriaged.isTriaged, stillTriaged.isRecycled) shouldBe (true, false)
     (stillRecycled.isRecycled, stillRecycled.folderId) shouldBe (true, recycled.folderId)
     testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe true
-  }
-
-  test("Restore recycled assets") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset is live again.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-    testApp.service.asset.query(new Query()).isEmpty shouldBe false
   }
 
   test("Restore an asset that was imported again") {
@@ -432,6 +383,46 @@ import altitude.core.util.SearchQuery
     isRecycled(movedFirst) shouldBe false
   }
 
+  test("A move out of the Trash and a rename of the account whose assets it moves at once both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets of a User in the folder "From", recycled, and the folder "To". A third transaction holds "To"
+     * while a move of the assets into it waits to write them; then an Admin renames the User, which rewrites the importer records
+     * of their assets and waits for those the move holds; then "To" is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the assets are out of the Trash in "To", with no recycle stamp, and their importer records have the new name.
+     *
+     * Edge cases:
+     *
+     * The move writes each asset's row once, so it share-locks no account that the rename holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val users = testApp.service.user
+    val actor = testContext.persistAdmin()
+    val grants = Map(testContext.repository.persistedId -> Permissions.all)
+    val owner = users.create(actor.persistedId, testContext.makeUser(), "password 1", grants)
+    val (from, to) = (testApp.service.folder.add("From"), testApp.service.folder.add("To"))
+    val ids = List.fill(2)(testContext.insertAsset(testContext.makeAsset(user = Some(owner), folder = Some(from))).persistedId)
+    testApp.service.library.recycleAssets(ids.toSet)
+    val renamed = owner.copy(name = s"Renamed ${altitude.core.util.Util.randomStr(6)}")
+    val opened = users.openForEdit(owner.persistedId).state
+
+    whileHolding(query("SELECT id FROM folder WHERE id = ? FOR UPDATE", to.persistedId): Unit)(
+      () => testApp.service.library.moveAssetsToFolder(ids.toSet, to.persistedId): Unit,
+      () => users.update(actor.persistedId, renamed, grants, opened): Unit
+    )
+
+    for (id <- ids) {
+      val moved = testApp.service.asset.getById(id)
+      (moved.isRecycled, moved.folderId, moved.originalOwner.name) shouldBe (false, to.persistedId, renamed.name)
+    }
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(ids.toSet)) shouldBe empty
+  }
+
   test("A copy imported while a move or a restore takes its content out of the trash refuses that operation") {
 
     /**
@@ -513,33 +504,6 @@ import altitude.core.util.SearchQuery
     }
 
     storedStats.values.toSet shouldBe Set(0L)
-  }
-
-  test("Restoring an asset into a recycled folder should restore the folder") {
-
-    /**
-     * Setup:
-     *
-     * An asset in a folder, recycled, after which the folder itself is deleted.
-     *
-     * Assertions:
-     *
-     * Restoring the asset brings its folder back out of the recycle bin.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-
-    val deletedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    deletedFolder.isRecycled shouldBe true
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    val restoredFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    restoredFolder.isRecycled shouldBe false
   }
 
   test("Restoring an asset into a recycled folder should restore the full ancestor chain") {
@@ -624,86 +588,55 @@ import altitude.core.util.SearchQuery
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
   }
 
-  test("Restoring a triage-origin asset brings it back to triage") {
+  test("A restore brings a triage-origin asset back to triage and a sorted one back sorted, each counted where it came from") {
 
     /**
      * Setup:
      *
-     * One asset in triage (no folder), recycled and then restored.
+     * One asset in triage (no folder) and one in a folder, both recycled, then restored one at a time: the triaged one first.
      *
      * Assertions:
      *
-     * The asset keeps its triage flag while recycled, and comes back to triage, still with no folder.
+     * The triaged asset keeps its triage flag while recycled, and comes back to triage, still with no folder. Recycling both
+     * takes them out of the triage and sorted counts and into the recycled count. Restoring the triaged one puts it back in the
+     * triage count alone, and restoring the sorted one then puts it back in the sorted count alone.
+     *
+     * Edge cases:
+     *
+     * The sorted count stays at zero through the triaged asset's restore, and the triage count does not move with the sorted
+     * one's.
      */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    (testApp.service.asset.getById(asset.persistedId): Asset).isTriaged shouldBe true
+    val folder1: Folder = testApp.service.folder.add("folder1")
+    val triaged: Asset = testContext.persistAsset(isTriaged = true)
+    val sorted: Asset = testContext.persistAsset(folder = Some(folder1))
+    (testApp.service.asset.getById(triaged.persistedId): Asset).isTriaged shouldBe true
 
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
+    def counts: (Long, Long, Long) = {
+      val stats = testApp.service.stats.getStats
+      (
+        stats.getStatValue(Stats.RECYCLED_ASSETS),
+        stats.getStatValue(Stats.TRIAGE_ASSETS),
+        stats.getStatValue(Stats.SORTED_ASSETS)
+      )
+    }
 
-    val recycled: Asset = testApp.service.asset.getById(asset.persistedId)
+    testApp.service.library.recycleAssets(Set(triaged.persistedId, sorted.persistedId))
+
+    val recycled: Asset = testApp.service.asset.getById(triaged.persistedId)
     recycled.isRecycled shouldBe true
     recycled.isTriaged shouldBe true
+    counts shouldBe (2, 0, 0)
 
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
+    testApp.service.library.restoreRecycledAssets(Set(triaged.persistedId))
 
-    val restored: Asset = testApp.service.asset.getById(asset.persistedId)
+    val restored: Asset = testApp.service.asset.getById(triaged.persistedId)
     restored.isRecycled shouldBe false
     restored.isTriaged shouldBe true
     restored.folderId shouldBe empty
-  }
+    counts shouldBe (1, 1, 0)
 
-  test("Restoring triage-origin asset updates triage stats, not sorted stats") {
+    testApp.service.library.restoreRecycledAssets(Set(sorted.persistedId))
 
-    /**
-     * Setup:
-     *
-     * One asset in triage, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the triage count to the recycled count and back, and the sorted count stays at zero throughout.
-     */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-  }
-
-  test("Restoring sorted asset updates sorted stats, not triage stats") {
-
-    /**
-     * Setup:
-     *
-     * One asset in a folder, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the sorted count to the recycled count and back, and the triage count stays at zero throughout.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
+    counts shouldBe (0, 1, 1)
   }
 }

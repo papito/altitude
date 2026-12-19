@@ -1,5 +1,7 @@
 package altitude.test
 
+import altitude.core.models.Asset
+
 /** What a test reads out of rendered markup */
 object Markup {
 
@@ -10,11 +12,11 @@ object Markup {
     }
 
   /**
-   * What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma, a period or a question
-   * mark
+   * What a reader sees: the markup dropped, the white space collapsed, and none of it left before a comma, a period, a question
+   * mark or a colon
    */
   def plain(html: String): String =
-    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,?])", "$1").trim)
+    unescaped(html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").replaceAll(" ([.,?:])", "$1").trim)
 
   /** The markup without what its templates hold, which a page does not show: a script copies it from there */
   def shown(html: String): String = html.replaceAll("(?s)<template\\b.*?</template>", "")
@@ -70,6 +72,18 @@ object Markup {
     val tags = "<div\\b|</div>".r.findAllMatchIn(fromHere).toList
     val depths = tags.scanLeft(0)((depth, tag) => if (tag.matched == "</div>") depth - 1 else depth + 1).tail
     fromHere.substring(0, tags(depths.indexOf(0)).end)
+
+  /**
+   * The asset's cells in pages of results, in their order, each from its `id` to the next cell's or its page's end. An asset has
+   * a cell under each of its Locations in a grid grouped by Location (`asset-<id>-in-<locationId>`), and one otherwise.
+   */
+  def cellsOf(pages: List[String], asset: Asset): List[String] =
+    for
+      page <- pages
+      start <- s"""<div id="asset-${asset.persistedId}["-]""".r.findAllMatchIn(page).map(_.start).toList
+    yield
+      val next = page.indexOf("""<div id="asset-""", start + 1)
+      page.substring(start, if (next < 0) page.length else next)
 
   /** The events the Batch ops bar of a page announces its ops by, in its order: nothing else a page renders dispatches one */
   def batchEventsIn(html: String): List[String] =

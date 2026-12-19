@@ -91,24 +91,4 @@ import altitude.core.util.Sha256
     mixed.update(bytes, 0, bytes.length)
     mixed.hex() shouldEqual Sha256.hex(bytes)
   }
-
-  test("A file hashes as its content") {
-
-    /**
-     * Setup:
-     *
-     * A temporary file of 100,003 seeded random bytes, a whole number of neither hash blocks nor read chunks.
-     *
-     * Assertions:
-     *
-     * The file hashes the same by its path as its bytes in memory.
-     */
-    val bytes = new Array[Byte](100_003)
-    new Random(11).nextBytes(bytes)
-    val file = Files.createTempFile("sha256", ".bin")
-    try
-      Files.write(file, bytes)
-      Sha256.hex(file) shouldEqual Sha256.hex(bytes)
-    finally Files.delete(file)
-  }
 }

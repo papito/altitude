@@ -3,7 +3,7 @@
   --modal-content-width: 45rem;
 }
 
-#addLocation, #addLocation .location-editor-fields {
+#addLocation .dialog-body, #addLocation .location-editor-fields {
   display: grid;
   row-gap: var(--control-vertical-space);
 }

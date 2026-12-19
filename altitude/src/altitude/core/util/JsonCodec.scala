@@ -7,7 +7,8 @@ import upickle.default._
 /** Project-wide upickle bundle that maps camelCase fields to snake_case keys. Import `JsonCodec.{given, *}`. */
 object JsonCodec extends upickle.AttributeTagged:
 
-  private def camelToSnake(s: String): String =
+  /** A camelCase name as a snake_case key, as every model writes its fields */
+  def camelToSnake(s: String): String =
     "[A-Z]".r.replaceAllIn(s, m => "_" + m.group(0).toLowerCase)
 
   private def snakeToCamel(s: String): String =

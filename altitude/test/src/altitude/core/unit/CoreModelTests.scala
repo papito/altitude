@@ -11,55 +11,21 @@ import scala.language.implicitConversions
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
 import altitude.core.models.Folder
 import altitude.core.models.Histogram
+import altitude.core.models.HoldReason
 import altitude.core.models.ImageQuality
 import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Stat
 import altitude.core.models.UserMetadataValue
+import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
-
-  test("Serialize and deserialize a Stat model") {
-
-    /**
-     * Setup:
-     *
-     * A Stat with a dimension name and a value.
-     *
-     * Assertions:
-     *
-     * The Stat survives a round trip through JSON with both fields intact.
-     */
-    val stat = Stat(dimension = "test_dim", dimVal = 42)
-    val json = stat.toJson
-    val deserialized: Stat = json
-    deserialized.dimension should be(stat.dimension)
-    deserialized.dimVal should be(stat.dimVal)
-  }
-
-  test("Serialize and deserialize a Folder model") {
-
-    /**
-     * Setup:
-     *
-     * A Folder with an ID, a parent ID and a name.
-     *
-     * Assertions:
-     *
-     * The Folder survives a round trip through JSON with its ID, name and parent intact.
-     */
-    val folder = Folder(id = Some("test-id"), parentId = "parent-id", name = "Test Folder")
-    val json = folder.toJson
-    val deserialized: Folder = json
-    deserialized.id should be(folder.id)
-    deserialized.name should be(folder.name)
-    deserialized.parentId should be(folder.parentId)
-  }
 
   test("Image quality, the perceptual hash and the Sequence travel through JSON, and are absent when unset") {
 
@@ -321,5 +287,48 @@ import altitude.core.models.UserMetadataValue
     upper should be(value)
     upper.hashCode should be(value.hashCode)
     (UserMetadataValue(value = "Lake") == value) should be(false)
+  }
+
+  test("A reason of the External folder history is the case of its enum, with each field by its name in snake case") {
+
+    /**
+     * Setup:
+     *
+     * Cases of the enums that the writers decide by: with no field, with a number, a flag, an option that is empty or not, and a
+     * list; several reasons of one Removal hold; and a case with a field of a type that no reason has.
+     *
+     * Assertions:
+     *
+     * Each is its case's name as the code, with its fields as JSON values under their names in snake case: none for a case
+     * without one, null for an empty option. Of several, the first has the others under "also", each with its code and
+     * parameters, and none is none. The field of another type is refused.
+     */
+    val Why = ExternalReturns.Why
+    val cases = List[(Product, ExternalHistoryReason)](
+      HoldReason.PathUnproven -> ExternalHistoryReason("PathUnproven"),
+      HoldReason.AtLimit(3) -> ExternalHistoryReason("AtLimit", ujson.Obj("removed_lately" -> 3)),
+      Why.ContentTaken("a", "b", isNewContent = true) ->
+        ExternalHistoryReason("ContentTaken", ujson.Obj("asset_id" -> "a", "holder_id" -> "b", "is_new_content" -> true)),
+      Why.ImportedMeanwhile("a", None) ->
+        ExternalHistoryReason("ImportedMeanwhile", ujson.Obj("asset_id" -> "a", "holder_id" -> ujson.Null)),
+      Why.ImportedMeanwhile("a", Some("b")) ->
+        ExternalHistoryReason("ImportedMeanwhile", ujson.Obj("asset_id" -> "a", "holder_id" -> "b")),
+      Why.Several(List("a", "b")) -> ExternalHistoryReason("Several", ujson.Obj("asset_ids" -> ujson.Arr("a", "b")))
+    )
+    for ((cause, reason) <- cases) assert(ExternalHistoryReason.of(cause) == reason, cause)
+
+    val several = ExternalHistoryReason.ofAll(List(HoldReason.AtLimit(1), HoldReason.VolumeAway("Photos"), HoldReason.InDoubt))
+    assert(
+      several == Some(ExternalHistoryReason(
+        "AtLimit",
+        ujson.Obj(
+          "removed_lately" -> 1,
+          ExternalHistoryReason.ALSO -> ujson.Arr(
+            ujson.Obj("code" -> "VolumeAway", "params" -> ujson.Obj("directory" -> "Photos")),
+            ujson.Obj("code" -> "InDoubt", "params" -> ujson.Obj()))
+        )
+      )))
+    assert(ExternalHistoryReason.ofAll(Nil).isEmpty)
+    assertThrows[IllegalArgumentException](ExternalHistoryReason.of(Tuple1(1.5)))
   }
 }

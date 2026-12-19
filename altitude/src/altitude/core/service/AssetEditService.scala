@@ -1,9 +1,10 @@
 package altitude.core.service
 
-import java.nio.file.Files
 import java.util.concurrent.Semaphore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+
+import scala.annotation.tailrec
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
@@ -67,15 +68,21 @@ class AssetEditService(val app: Altitude):
 
   /**
    * The Edit for the asset's detail, None if never edited. The asset is re-read with the Edit in one snapshot: a render
-   * committing since `asset` was read would otherwise pair the new rendered version with the old revision.
+   * committing since `asset` was read would otherwise pair the new rendered version with the old revision. With the original
+   * known to be unavailable (`AssetService.isOriginalUnavailable`) it is not looked for, and the Edit says its upright size.
    */
-  def editOf(asset: Asset): Option[EditState] =
+  def editOf(asset: Asset, isOriginalUnavailable: Boolean = false): Option[EditState] =
     val (current, edit) = txManager.asReadOnly((assetDao.getById(asset.persistedId), dao.get(asset.persistedId)))
-    edit.map(edit => stateOf(current, Some(edit), upright = uprightSizeIfKnown(current)))
+    edit.map {
+      edit =>
+        val upright = if isOriginalUnavailable then uprightSizeBy(current, edit) else uprightSizeIfKnown(current)
+        stateOf(current, Some(edit), upright = upright)
+    }
 
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
-   * identity.
+   * identity. Where the original of an External asset is read as another one meanwhile (`LibraryService.completeRefresh`), the
+   * save starts over with the size of that.
    *
    * @throws IllegalOperationException
    *   for an asset that is not a still image, is in the trash, or whose original is missing
@@ -84,26 +91,29 @@ class AssetEditService(val app: Altitude):
    */
   def save(assetId: String, base: Int, recipe: EditRecipe, account: User): EditState =
     // Normalized as a client's is, so the Edit compared, stored and answered is the same one
-    val normalized = EditRecipe.parse(recipe.toJson)
-    val upright = uprightSizeOf(assetId)
+    saveNormalized(assetId, base, EditRecipe.parse(recipe.toJson), account)
 
-    txManager.withTransaction {
+  @tailrec private def saveNormalized(assetId: String, base: Int, normalized: EditRecipe, account: User): EditState =
+    val (read, upright) = uprightSizeOf(assetId)
+
+    val saved = txManager.withTransaction {
       // The saver first, whom the Edit's row references, as an import locks its importer: an account write, which locks the
       // account and then rewrites its assets, waits for this save or is waited for
       app.service.user.lockActor(account.persistedId): Unit
       val (asset, edit) = lockAt(assetId, base, upright)
 
-      if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
+      if asset.checksum != read.checksum then None
+      else if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
         logger.debug(s"Edit of asset [$assetId]: the save is the Edit at version [$base], nothing to save")
-        stateOf(asset, edit, upright = Some(upright))
+        Some(stateOf(asset, edit, upright = Some(upright)))
       else
         val editVersion = base + 1
         val (width, height) = normalized.editedSize(upright._1, upright._2)
         val isEdited = !normalized.isIdentity
         edit match
           case Some(_) => dao.save(assetId, editVersion, normalized, isEdited, width, height, account.persistedId)
-          // No Edit row to lock yet: the asset lock every save takes first holds off a concurrent first save, which then finds
-          // a later version and conflicts
+          // No Edit row to lock yet: the asset lock every save takes before the Edit holds off a concurrent first save, which
+          // then finds a later version and conflicts
           case None =>
             dao.insert(
               AssetEdit(assetId, normalized, editVersion, isEdited = isEdited, width = width, height = height),
@@ -112,7 +122,22 @@ class AssetEditService(val app: Altitude):
           logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
           app.service.editRender.enqueue(assetId)
         }
-        stateOf(asset, dao.get(assetId), upright = Some(upright))
+        Some(stateOf(asset, dao.get(assetId), upright = Some(upright)))
+    }
+    saved match
+      case Some(state) => state
+      case None => saveNormalized(assetId, base, normalized, account)
+
+  /**
+   * Has the asset's Edit, if it has one, be of the original that the asset has now, in the caller's transaction, which holds the
+   * asset's lock: the Edit stays, with the size it gives that original (`upright`, none for one that no Edit can change), and its
+   * edited images are rendered again once the transaction has committed.
+   */
+  private[service] def originalReplaced(assetId: String, upright: Option[(Int, Int)]): Unit =
+    dao.getForUpdate(assetId).foreach {
+      edit =>
+        dao.setToRender(assetId, upright.map((width, height) => edit.recipe.editedSize(width, height))): Unit
+        txManager.afterCommit(app.service.editRender.enqueue(assetId))
     }
 
   /**
@@ -143,13 +168,11 @@ class AssetEditService(val app: Altitude):
   def autoStraighten(assetId: String, recipe: EditRecipe): Option[Double] =
     val asset = app.service.asset.getById(assetId)
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
-    val original = app.service.fileStore.assetFile(assetId)
-    if !Files.isRegularFile(original) then throw IllegalOperationException(C.Msg.Err.ORIGINAL_MISSING)
     if !autoStraightenSlots.tryAcquire() then
       logger.info(s"Auto-straighten of asset [$assetId] refused: every slot is taken")
       throw BusyException(C.Msg.Err.AUTO_STRAIGHTEN_BUSY)
     try
-      val angle = EditRenderer.autoStraightenAngle(original, recipe)
+      val angle = EditRenderer.autoStraightenAngle(app.service.asset.readOriginal(asset)(_.readAllBytes()), recipe)
       logger.debug(s"Edit of asset [$assetId]: auto-straighten answers [$angle]")
       angle
     catch
@@ -162,10 +185,10 @@ class AssetEditService(val app: Altitude):
    * Read before a save's transaction opens, so reading the original's metadata holds no lock (on SQLite, the one write
    * connection). The save checks editability again under its lock.
    */
-  private def uprightSizeOf(assetId: String): (Int, Int) =
+  private def uprightSizeOf(assetId: String): (Asset, (Int, Int)) =
     val asset = app.service.asset.getById(assetId)
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
-    app.service.asset.uprightSize(asset)
+    (asset, app.service.asset.uprightSize(asset))
 
   /** None for no still image or a missing original: a state's answer can do without it */
   private def uprightSizeIfKnown(asset: Asset): Option[(Int, Int)] =
@@ -176,6 +199,10 @@ class AssetEditService(val app: Altitude):
         case ex: IllegalOperationException =>
           logger.debug(s"No upright size for asset [${asset.persistedId}]: ${ex.getMessage}")
           None
+
+  /** The upright size of an original that is not there to be read: the stored one, or that turned, whichever the Edit's own is of */
+  private def uprightSizeBy(asset: Asset, edit: AssetEdit): Option[(Int, Int)] =
+    List((asset.width, asset.height), (asset.height, asset.width)).find(edit.recipe.editedSize(_, _) == (edit.width, edit.height))
 
   /**
    * Reads the asset after the lock so its revision matches the Edit's rendered version. The asset is locked before the Edit, the

@@ -22,12 +22,14 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.QueryTimeoutException
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ContentSigner
 import altitude.core.service.MigrationService
+import altitude.core.service.scan.ScanResult
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
@@ -53,27 +55,6 @@ import altitude.core.util.Sha256
       other.actorSystem.terminate()
       Await.ready(other.actorSystem.whenTerminated, 10.seconds)
     }
-  }
-
-  test("A test instance embeds no description until a test turns the Describe model on") {
-
-    /**
-     * Setup:
-     *
-     * The suite's test instance, whose suite leaves the Describe model off.
-     *
-     * Assertions:
-     *
-     * A description has no embedding, except inside `withDescribeModel`, where it has SigLIP 2's dimensions. The model is off
-     * again afterwards.
-     */
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
-
-    withDescribeModel {
-      testApp.describeEmbedder.embed("a cactus").value.values.length shouldBe SceneModel.Siglip2.dimensions
-    }
-
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
   }
 
   test("An instance's cleanup closes its Describe embedder") {
@@ -102,6 +83,26 @@ import altitude.core.util.Sha256
 
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a man in a suit")
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
+  }
+
+  test("An instance that was cleaned up starts no scan, of a Watch folder or of an External folder") {
+
+    /**
+     * Setup:
+     *
+     * A second instance, cleaned up as a stop cleans it up.
+     *
+     * Assertions:
+     *
+     * A scan of either kind is not started, though its database is closed: no scan feeds an import queue that is closed.
+     */
+    var cleanedUp: Option[Altitude] = None
+    withFreshInstance(other => cleanedUp = Some(other))
+
+    val id = java.util.UUID.randomUUID.toString
+    val other = cleanedUp.value.service
+    Await.result(other.watchFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
+    Await.result(other.externalFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
   }
 
   test("A new instance against a migrated database keeps the schema version and starts with the Settings loaded") {
@@ -308,28 +309,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A database behind the code's version with no script to bring it forward stops the migration, naming the script") {
-
-    /**
-     * Setup:
-     *
-     * The test database at the current schema version, and a migration to the version after it from the schema scripts, which
-     * hold no script for that version.
-     *
-     * Assertions:
-     *
-     * The migration fails naming the missing script and the two versions, and the database keeps its version.
-     */
-    val version = testApp.service.system.readMetadata.version
-    val ahead = MigrationService(testApp, testApp.txManager, version + 1, s"/migrations/${testApp.dataSourceType}")
-
-    val failure = intercept[IllegalStateException](ahead.migrate())
-    failure.getMessage should include(s"/migrations/${testApp.dataSourceType}/${version + 1}.sql")
-    failure.getMessage should include(s"version $version")
-
-    testApp.service.system.readMetadata.version shouldBe version
-  }
-
   test("Every script an upgrade needs is read before the first runs, so a missing one changes nothing") {
 
     /**
@@ -340,8 +319,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration fails naming the missing second script, the database keeps its version, and the first script's table was
-     * never created.
+     * The migration fails naming the missing second script and the version the database is at, the database keeps its version,
+     * and the first script's table was never created.
      */
     val version = testApp.service.system.readMetadata.version
     // The resource holds 3.sql, the script after the current version
@@ -351,6 +330,7 @@ import altitude.core.util.Sha256
 
     val failure = intercept[IllegalStateException](twoAhead.migrate())
     failure.getMessage should include(s"/schema-scripts/one-ahead/${testApp.dataSourceType}/${version + 2}.sql")
+    failure.getMessage should include(s"version $version")
 
     testApp.service.system.readMetadata.version shouldBe version
     tablesInSchema should not contain "migrated_ahead"
@@ -482,7 +462,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that cancellation
+     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that query timeout
      * rather than taking the database for a fresh one and running the whole schema script over it.
      */
     // Only PostgreSQL cancels a read at its time limit; SQLite has no comparable failure to stage
@@ -498,7 +478,7 @@ import altitude.core.util.Sha256
             finally stmt.close()
 
             // Taken for a fresh database, the migration would run all.sql over the existing schema
-            intercept[SQLException](testApp.migrationService.migrate()).getSQLState shouldBe "57014"
+            intercept[QueryTimeoutException](testApp.migrationService.migrate())
           } finally locking.rollback()
       }
     }

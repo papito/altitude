@@ -188,7 +188,7 @@ until **Search**. It needs no Permission. The root folder has no such entry.
    `js/search-results/filtered-title.js`).
 2. **Search here** in the folder menu; script and separator actions in `context-menu-markup.js`.
 3. Docs: `altitude/AGENTS.md`, `altitude/views/AGENTS.md`, `CONTEXT.md` (**Advanced search**, **Filtered search**,
-   **Search filter**), `docs/READINESS.md`, `docs/test-coverage.md`, `static/js/lib/README.md`.
+   **Search filter**), `docs/READINESS.md`, `static/js/lib/README.md`.
 
 ## Verification
 

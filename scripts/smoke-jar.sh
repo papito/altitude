@@ -4,7 +4,8 @@
 # with `java -jar` from another, with a scratch home folder, user cache and temp folder, the models folder named and a free
 # port, as a person would start it: the environment holds no ALTITUDE_ variable but the models folder and the port, and no
 # ORT_DISABLE_TELEMETRY, so the launcher's second JVM is part of what it tests. It runs Setup, imports photos with faces and a
-# video, stops the jar, starts it a second time and stops it again, and checks what the jar promises:
+# video, has a photo come to an External folder's directory, stops the jar, starts it a second time and stops it again, and
+# checks what the jar promises:
 #
 #   - the server listens on localhost alone;
 #   - the launcher started a second JVM with ONNX Runtime's telemetry off, and a stop of the launcher reaches it and drains;
@@ -38,9 +39,10 @@
 #   STOP_TIMEOUT         the seconds a stop may take (120, compose.yaml's stop_grace_period)
 #   KEEP                 set to 1 to leave the scratch folder in place after the run, for a look at a failure
 #
-# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, NativeLibraries, SceneEmbedder and App by their
-# text: a reworded line fails its check here. A line that must not be there is first found in the sources (forbid_own_line in
-# smoke-common.sh, which holds what this script shares with smoke-docker.sh).
+# The checks read the server's log for lines of ServerShutdown, QueuedPipeline, Altitude, NativeLibraries,
+# ExternalWatchers, SceneEmbedder and App by their text: a reworded line fails its check here. A line that must not be
+# there is first found in the sources (forbid_own_line in smoke-common.sh, which holds what this script shares with
+# smoke-docker.sh).
 
 set -euo pipefail
 
@@ -173,6 +175,9 @@ free_port() {
     done
     fail "a free port" "20 ports picked at random between 20000 and 32000 were all taken"
 }
+
+# The log of the run so far
+server_log() { cat "$log"; }
 
 # Whether the launcher is still running
 running() { kill -0 "$pid" 2>/dev/null; }
@@ -391,9 +396,12 @@ run_setup
 say "   the Admin and Library $repo exist"
 
 # ---------------------------------------------------------------------------------------------------------------------
-say "3. an import of photos with faces and a video"
+say "3. an import of photos with faces and a video, and one by a file event"
 
 import_faces_and_video
+
+mkdir "$work/shown"
+import_by_file_event "$(host_path "$(cd "$work/shown" && pwd -P)")" cp "$(find "$other_photos" -type f | sort | head -n 1)" "$work/shown/"
 
 # ---------------------------------------------------------------------------------------------------------------------
 say "4. a stop"
@@ -443,7 +451,8 @@ require_line "$log_1" "Native libraries: " "the start names the natives' folder"
 grep -F 'Native libraries: ' "$log_1" | grep -q -F "$builds" ||
     fail "the start loads the natives from the user cache" "the start's line names another folder: $(grep -F 'Native libraries: ' "$log_1" | head -n 1)"
 unpacked="$(contents "$build_dir")"
-for library in onnxruntime sqlitejdbc vector; do
+# JNA listens to macOS' file events, and nothing calls it elsewhere
+for library in onnxruntime sqlitejdbc vector $([ "$os" != macosx ] || echo jnidispatch); do
     printf '%s\n' "$unpacked" | grep -q -i "$library" || fail "the natives are unpacked" "no $library library in $builds:" "$unpacked"
 done
 if printf '%s\n' "$unpacked" | grep -q -F .part; then

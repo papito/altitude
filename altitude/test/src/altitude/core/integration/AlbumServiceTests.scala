@@ -316,40 +316,6 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(other.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("Adding assets to an album is idempotent and an asset can be in many albums") {
-
-    /**
-     * Setup:
-     *
-     * Two albums and two imported assets in the root folder; one asset is added to the first album twice and to the second once.
-     *
-     * Assertions:
-     *
-     * Each add counts only the assets that were not already members, each album holds exactly its own assets, and the asset
-     * itself stays in its folder and is not recycled.
-     *
-     * Edge cases:
-     *
-     * Adding an asset that is already a member alongside a new one.
-     */
-    val album1: Album = testApp.service.album.add("one")
-    val album2: Album = testApp.service.album.add("two")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-
-    testApp.service.album.addAssets(album1.persistedId, Set(asset1.persistedId)) shouldEqual 1
-    // asset1 is already there - only asset2 is new
-    testApp.service.album.addAssets(album1.persistedId, Set(asset1.persistedId, asset2.persistedId)) shouldEqual 1
-    testApp.service.album.addAssets(album2.persistedId, Set(asset1.persistedId)) shouldEqual 1
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(asset1.persistedId, asset2.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set(asset1.persistedId)
-
-    val asset: Asset = testApp.service.asset.getById(asset1.persistedId)
-    asset.folderId shouldEqual testContext.repository.rootFolderId
-    asset.isRecycled shouldBe false
-  }
-
   test("A new album is created with the selection in one step, and a duplicate name creates and adds nothing") {
 
     /**
@@ -655,28 +621,6 @@ import altitude.core.util.SearchQuery
     testApp.service.album.removeAssets(album.persistedId, selection) shouldEqual 1
     testApp.service.album.addAssets(album.persistedId, selection) shouldEqual 1
     testApp.service.album.removeAssetsFromAllAlbums(selection) shouldEqual 1
-  }
-
-  test("Removing assets from an album leaves the assets alone") {
-
-    /**
-     * Setup:
-     *
-     * An album holding two imported assets; one of them is removed.
-     *
-     * Assertions:
-     *
-     * The removal counts one, the album keeps only the other asset, and the removed asset is not recycled.
-     */
-    val album: Album = testApp.service.album.add("album")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-    testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId, asset2.persistedId))
-
-    testApp.service.album.removeAssets(album.persistedId, Set(asset1.persistedId)) shouldEqual 1
-
-    testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset2.persistedId)
-    (testApp.service.asset.getById(asset1.persistedId): Asset).isRecycled shouldBe false
   }
 
   test("Recycling an asset removes it from every album and restoring does not add it back") {

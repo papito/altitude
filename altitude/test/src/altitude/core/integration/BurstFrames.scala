@@ -29,7 +29,7 @@ trait BurstFrames { self: IntegrationTestCore =>
       model: Option[String] = Some(MODEL),
       fileName: String = "burst.jpg"): Asset = {
     val staged = testApp.service.staging.stage(bytes)
-    val dataAsset = testApp.service.library.stagedFileToAsset(fileName, staged)
+    val dataAsset = testApp.service.library.fileToAsset(fileName, staged)
     val metadata = ExtractedMetadata()
     model.foreach(metadata.addValue("Exif IFD0", "Model", _))
     taken.foreach(metadata.addValue("Exif SubIFD", "Date/Time Original", _))

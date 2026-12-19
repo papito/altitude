@@ -26,7 +26,7 @@ this table whenever a file is replaced. `.prettierignore` excludes this director
 inside `@if(Environment.isDev)` and nothing else does. Both tags are commented out for now, so no page loads them. The boot file is a plain blocking script for the head, not
 `defer`: it reads the storage key from the `data-key` of its own script tag and adopts the stored override
 stylesheet before the first paint, so a page never flashes the untweaked look. The module is imported by the
-adapter `js/design-tweaks.js`, which configures the panel for Altitude (see **Design tweaks** in `views/AGENTS.md`).
+adapter `js/design-tweaks.js`, which configures the panel for Altitude (see **Design tweaks** in `docs/ui/themes.md`).
 
 These two files and the license are the one library with a make target, `make vendor-tokentweak`
 (`scripts/vendor-tokentweak.sh`), because the package is the author's own and changes with the app. It unpacks a
@@ -62,7 +62,7 @@ Flatpickr's stylesheet is the one loaded in a cascade layer: `loadFlatpickr()` a
 `@import url("/static/css/flatpickr.css") layer(flatpickr);`, so every rule of the application's bundle, which is in
 no layer, outranks every rule of the library's, whatever their selectors and whichever loads last. The file itself is
 the release's; `static/css/htmx/search_panel.css` restates its colors, radii and spacing in the theme's tokens (see
-**Advanced search panel** in `views/AGENTS.md`).
+**Advanced search panel** in `docs/ui/search-panel.md`).
 
 The focus plugin is registered with `Alpine.plugin(focus)` by `registerHtmlCommonBindings()` in
 `static/js/stores/html-common.js`, which every page including `views/includes/html_common.scala.html` calls once
@@ -106,5 +106,4 @@ time.
    so the style guide's token audit does not list its color literals as the app's.
 5. Caching needs nothing: files under `/static/` keep their upstream names and are revalidated on every use, so a
    replaced file is picked up on the next load.
-6. Add the library to the list under **Stack** in `views/AGENTS.md`, and a new `vendor-loader.js` export to that
-   file's row there.
+6. Add the library to the list under **Stack** in `altitude/views/AGENTS.md`.

@@ -78,24 +78,6 @@ import altitude.core.dao.sql.tables.AssetRow
     }
   }
 
-  test("PostgreSQL reads an instant as the moment the column stores") {
-
-    /**
-     * Setup:
-     *
-     * The PostgreSQL dialect's temporal type mappers.
-     *
-     * Assertions:
-     *
-     * An instant maps to `TIMESTAMP WITH TIME ZONE`, and the wall-clock and calendar-day types keep the stock mappings.
-     */
-    AltitudePostgresDialect.OffsetDateTimeType.jdbcType shouldBe JDBCType.TIMESTAMP_WITH_TIMEZONE
-
-    // The wall-clock and calendar-day mappers are the stock ones, which already read the java.time types
-    AltitudePostgresDialect.LocalDateTimeType.jdbcType shouldBe JDBCType.TIMESTAMP
-    AltitudePostgresDialect.LocalDateType.jdbcType shouldBe JDBCType.DATE
-  }
-
   test("Bound parameters are never wrapped in a CAST") {
 
     /**

@@ -10,7 +10,7 @@
  * browser's storage; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
  * it, and tells of it by htmx's own events. Run by `make test-js`.
  */
-import { beforeEach, test } from "node:test"
+import { beforeEach, mock, test } from "node:test"
 import assert from "node:assert/strict"
 import {
     keepingStorage,
@@ -18,6 +18,10 @@ import {
     standInForBrowser,
     turn,
 } from "./stand-ins.mjs"
+
+// Whoever submits a dialog here has read it: each look at the clock is a second after the one before (`js/common/stray-press.js`)
+let clock = 0
+mock.method(performance, "now", () => (clock += 1000))
 
 /** The requests the server has not answered, oldest first, each `{ ctx, url, end }` */
 let out = []
@@ -31,10 +35,14 @@ let said = []
 let leftTrash = []
 /** Whether the server finds no asset for an op on everything the results hold */
 let findsNone = false
+/** Whether External assets are what it finds then, which a move and a recycle leave: those are no results to search for again */
+let findsExternal = false
 /** What the server calls the folder, album or Location of an op, none of one that names none */
 let targetName = null
 /** The assets with a cell in the grid, in its order */
 let grid = []
+/** The External assets, of which each cell says that it is one */
+let external = []
 /** The elements of the explorer's folder tree by ID, none while another of its tabs is open */
 let explorer = {}
 /** What fails each request for the folder tree, oldest first */
@@ -75,16 +83,21 @@ function element(more = {}) {
 /** The thumbnail box of the asset, whose cell leaves the grid as it is removed */
 function thumbnailOf(assetId) {
     const remove = () => (grid = grid.filter((id) => id !== assetId))
+    const dataset = external.includes(assetId) ? { isExternal: "true" } : {}
     return element({
         dataset: { assetId },
-        closest: () => element({ remove }),
+        closest: () => element({ remove, dataset }),
     })
 }
 
 const elements = {
     content: element(),
     assets: element(),
-    modalContainer: element(),
+    // Its box takes the focus of a dialog that names no field
+    modalContainer: element({
+        querySelector: (selector) =>
+            selector === "[data-app-dialog-box]" ? element() : null,
+    }),
     modalContent: element(),
     popoverDialog: element(),
     popoverContent: element(),
@@ -285,7 +298,7 @@ function dialogOf({ op, targetId }) {
 /**
  * The form the server answers a request for a dialog with. Of picked assets it has the field for their IDs,
  * which holds those of the request of a purge or a restore that are still in the Trash. Of no asset, picked or matched, it has
- * no field, and says that the results are to be searched for again
+ * no field, and says that the results are to be searched for again, unless they hold External assets
  */
 function dialogFor({ values, url }) {
     const { kind, success } =
@@ -368,7 +381,9 @@ function dialogFor({ values, url }) {
                       }
                     : {},
             ),
-            ...(isOfNone ? { appDialogSearchAgain: "true" } : {}),
+            ...(isOfNone && !findsExternal
+                ? { appDialogSearchAgain: "true" }
+                : {}),
         },
     })
     formEl.closest = (selector) =>
@@ -607,8 +622,10 @@ beforeEach(async () => {
     at("view=repository")
     leftTrash = []
     findsNone = false
+    findsExternal = false
     targetName = null
     grid = []
+    external = []
     explorer = {}
     failTree = []
     treeHas = []
@@ -698,13 +715,6 @@ for (const [what, change] of [
         "a check, or a group's checkbox, ends the all state",
         () => {
             selection().deselect(["A"])
-            selection().select("B")
-        },
-    ],
-    [
-        "a plain box picks others",
-        () => {
-            selection().reset()
             selection().select("B")
         },
     ],
@@ -924,7 +934,7 @@ test("A dialog asked for from anywhere else stays open whatever lands under it",
     assert.deepEqual(said, [])
 })
 
-/** Presses a button that opens a dialog the page holds, as Purge recycle bin does, with no request */
+/** Presses a button that opens a dialog the page holds, as Empty Trash does, with no request */
 function pressPageHeld() {
     const template = new HTMLTemplateElement()
     const formEl = dialogFor({ values: { op: "ofThePage" } })
@@ -996,7 +1006,7 @@ const reports = [
         one: 'Asset moved to folder "Summer"',
         many: '1231 assets moved to folder "Summer"',
         none: 'No assets moved to folder "Summer"',
-        left: "not moved",
+        left: true,
     },
     // The root folder, which the dialog calls that too, has no name in the detail
     {
@@ -1004,20 +1014,20 @@ const reports = [
         one: "Asset moved to the root folder",
         many: "1231 assets moved to the root folder",
         none: "No assets moved to the root folder",
-        left: "not moved",
+        left: true,
     },
     {
         op: batchOps.recycle,
-        one: "Asset moved to the trash bin",
-        many: "1231 assets moved to the trash bin",
-        none: "No assets moved to the trash bin",
+        one: "Asset moved to Trash",
+        many: "1231 assets moved to Trash",
+        none: "No assets moved to Trash",
     },
     {
         op: batchOps.restore,
         one: "Asset restored",
         many: "1231 assets restored",
         none: "No assets restored",
-        left: "not restored",
+        left: true,
     },
     {
         op: batchOps.purge,
@@ -1035,9 +1045,9 @@ const reports = [
     {
         op: batchOps.removeFromLocation,
         name: "Zürich 東京",
-        one: 'Asset removed from location "Zürich 東京"',
-        many: '1231 assets removed from location "Zürich 東京"',
-        none: 'No assets removed from location "Zürich 東京"',
+        one: 'Asset removed from Location "Zürich 東京"',
+        many: '1231 assets removed from Location "Zürich 東京"',
+        none: 'No assets removed from Location "Zürich 東京"',
     },
     {
         op: batchOps.sort,
@@ -1094,11 +1104,11 @@ for (const { op, ask, name, one, many, none, left } of confirmations) {
         await confirm(1, 1)
         await confirm(1231, 12)
         await confirm(0, 12)
-        const why = "an asset with the same content exists"
+        const skipped = "skipped because identical assets already exist"
         assert.deepEqual(said, [
-            ["warning", `${one}; 1 ${left}: ${why}`],
-            ["warning", `${many}; 12 ${left}: ${why}`],
-            ["warning", `12 ${left}: ${why}`],
+            ["warning", `${one}; 1 ${skipped}`],
+            ["warning", `${many}; 12 ${skipped}`],
+            ["warning", `12 ${skipped}`],
         ])
     })
 }
@@ -1184,7 +1194,7 @@ test("An op's late answer keeps what was selected since on other results, with t
         assert.deepEqual(searches(), [])
         assert.deepEqual(done, [["refreshCounts", undefined]])
         assert.deepEqual(said, [
-            ["success", "1234 assets moved to the trash bin"],
+            ["success", "1234 assets moved to Trash"],
         ])
     }
 })
@@ -1663,6 +1673,32 @@ test("The cells of a move of picked assets by its dialog leave the results of a 
     }
 })
 
+test("A move of picked assets by its dialog leaves the External ones picked and in the grid, as their cells say, and follows up the others alone", async () => {
+    external = ["X", "folded"]
+    grid = ["A", "X", "C"]
+    at("view=repository&folderId=winter")
+    for (const id of ["A", "X", "folded"]) selection().select(id)
+    app.dispatch(events.batchMoveToFolderRequested)
+    await answer()
+    choose("root", "trips", "summer")
+    const { header } = toSummer(1)
+    await answer(submit(), { header: { ...header, external: 2 } })
+
+    // The answer says how many it left and not which, so the one with no cell goes with the others
+    assert.deepEqual(selection().toArray(), ["X"])
+    assert.deepEqual(grid, ["X", "C"])
+    assert.deepEqual(said, [
+        [
+            "warning",
+            'Asset moved to folder "Summer"; 2 assets are in External folders and cannot be moved',
+        ],
+    ])
+    assert.deepEqual(
+        done.find(([name]) => name === "reloadNav"),
+        ["reloadNav", { assetIds: ["A", "folded"] }],
+    )
+})
+
 test("A move over a search by its dialog, answered late, keeps what was selected since on other results, with their grid", async () => {
     await openWhole(batchOps.move, {
         event: events.batchMoveToFolderRequested,
@@ -1681,13 +1717,16 @@ test("A move over a search by its dialog, answered late, keeps what was selected
     ])
 })
 
+/** The folders a move to Lisbon is said to have adopted */
+const namesOf = (adopted) => (adopted ? ["Lisbon"] : [])
+
 /** What the server answers a move of `taken` assets to Lisbon, a folder added with it, or a Triaged one `adopted` */
 const toNewLisbon = (adopted = false, taken = 2) => ({
     header: {
         taken,
         duplicates: 0,
         name: "Lisbon",
-        newFolder: { id: "lisbon", adopted },
+        newFolder: { id: "lisbon", adoptedNames: namesOf(adopted) },
     },
 })
 
@@ -1719,7 +1758,7 @@ for (const [form, openMove] of [
             await answer(await submitToNewLisbon(), toNewLisbon(adopted))
 
             assert.deepEqual(announced(), [
-                { parentId: "trips", name: "Lisbon", adopted },
+                { parentId: "trips", adoptedNames: namesOf(adopted) },
             ])
             // So the counts' refresh of the tree stands down for the reload the announcement starts
             assert.ok(done.length > 1)
@@ -1746,7 +1785,7 @@ for (const [form, openMove] of [
                     moved,
                     [
                         "success",
-                        'Triaged folder "Lisbon" already existed and is now in Browse',
+                        '“Lisbon” already existed in Triage and is now available in Browse.',
                     ],
                 ],
             ],
@@ -1764,9 +1803,7 @@ for (const [form, openMove] of [
         selection().select("C")
         await answer(request, toNewLisbon())
 
-        assert.deepEqual(announced(), [
-            { parentId: "trips", name: "Lisbon", adopted: false },
-        ])
+        assert.deepEqual(announced(), [{ parentId: "trips", adoptedNames: [] }])
         assert.deepEqual(selection().toArray(), ["C"])
         assert.deepEqual(searches(), [])
     })
@@ -1922,7 +1959,7 @@ test("A folder announced as added has every branch of the explorer down to it ex
         })
     }
 
-    app.dispatch(events.folderAdded, { parentId: "summer", name: "Lisbon" })
+    app.dispatch(events.folderAdded, { parentId: "summer", adoptedNames: [] })
     await turn()
 
     const isOnShow = (folderId) =>
@@ -1934,8 +1971,7 @@ test("What follows a folder announced as added waits for the latest reload of th
     explorer = { rootFolderList: element() }
     app.dispatch(events.folderAdded, {
         parentId: "trips",
-        name: "Lisbon",
-        adopted: true,
+        adoptedNames: ["Lisbon"],
     })
     app.dispatch(events.folderRenamed)
     const [failFirst, failLatest] = failTree
@@ -1950,9 +1986,39 @@ test("What follows a folder announced as added waits for the latest reload of th
         ["error", "Failed to load folder tree"],
         [
             "success",
-            'Triaged folder "Lisbon" already existed and is now in Browse',
+            '“Lisbon” already existed in Triage and is now available in Browse.',
         ],
     ])
+})
+
+test("The Triaged folders an add adopted are said together, in one message", async () => {
+    for (const [adoptedNames, expected] of [
+        [[], []],
+        [
+            ["Trips"],
+            ['“Trips” already existed in Triage and is now available in Browse.'],
+        ],
+        [
+            ["Trips", "Work"],
+            [
+                '“Trips” and “Work” already existed in Triage and are now available in Browse.',
+            ],
+        ],
+        [
+            ["Trips", "Work", "Salt, pepper"],
+            [
+                '“Trips”, “Work” and “Salt, pepper” already existed in Triage and are now available in Browse.',
+            ],
+        ],
+    ]) {
+        said = []
+        app.dispatch(events.folderAdded, { parentId: "root", adoptedNames })
+        await turn()
+        assert.deepEqual(
+            said,
+            expected.map((message) => ["success", message]),
+        )
+    }
 })
 
 /** The ops confirmed on picked assets, each with its event and what is said of it over two assets, one and none */
@@ -2111,7 +2177,7 @@ for (const { op, event, two, one, none } of onPicked) {
     })
 }
 
-const STAYED = "1 not restored: an asset with the same content exists"
+const STAYED = "1 skipped because identical assets already exist"
 
 test("A restore of picked assets that left some in the Trash unpicks them and searches again, since the answer does not say which stayed", async () => {
     for (const [taken, message] of [
@@ -2208,6 +2274,26 @@ test("Any op over results that hold nothing for it any more searches for them ag
     assert.deepEqual(said, [])
 })
 
+test("Where External assets are all the results hold, the dialog of a move and of a recycle leaves the Selection and the results be", async () => {
+    findsNone = true
+    findsExternal = true
+    for (const { op, event, detail } of asks) {
+        if (op !== batchOps.move && op !== batchOps.recycle) continue
+        at("view=repository")
+        selection().selectAll()
+        selection().toggleExclusion("A")
+        app.dispatch(event, detail)
+        await answer()
+        assert.equal(isOpen(), true, event)
+
+        closeModal()
+        await turn()
+        assert.deepEqual(searches(), [], event)
+        assert.equal(selection().isAll, true)
+        assert.deepEqual(selection().excludedIds(), ["A"])
+    }
+})
+
 test("Where the Exclusions are all the results hold, a dialog of nothing leaves them and the results be", async () => {
     findsNone = true
     for (const [total, searchesAfter] of [
@@ -2258,7 +2344,7 @@ for (const { event, count, reloads, added } of [
         count: "reloadLocationCounts",
         // Over a whole search none is named, where an empty list would read no row
         reloads: (assetIds) => ({ assetIds }),
-        added: (what) => `${what} added to location "Lisbon"`,
+        added: (what) => `${what} added to Location "Lisbon"`,
     },
 ]) {
     const openAdd = async () => {

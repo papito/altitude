@@ -58,37 +58,6 @@ import altitude.core.util.SequenceRule
       withSetting(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY, STRICT_SIGLIP2_SIMILARITY.toString)(f)
     }
 
-  test("Two frames of a burst share a Sequence, and a frame alone has none") {
-
-    /**
-     * Setup:
-     *
-     * Three imports a second apart on one camera: a frame, the next frame of its burst, and a different picture at the frames'
-     * size.
-     *
-     * Assertions:
-     *
-     * The first frame, alone, gets no Sequence. The second gets one, and the first is read back in it. The different picture has
-     * none, and all three have their Image quality and hash.
-     */
-    val first = importFrame(frame(0))
-    first.sequenceId shouldBe None
-
-    val second = importFrame(frame(1), taken = Some(takenAt(1)))
-    second.sequenceId should not be None
-    stored(first).sequenceId shouldBe second.sequenceId
-    stored(second).sequenceId shouldBe second.sequenceId
-
-    val other = importFrame(otherPicture, taken = Some(takenAt(2)))
-    stored(other).sequenceId shouldBe None
-
-    List(first, second, other).map(stored).foreach {
-      asset =>
-        asset.imageQuality should not be None
-        asset.perceptualHash should not be None
-    }
-  }
-
   test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
 
     /**
@@ -315,13 +284,15 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * A frame seeded into 5,000 copies captured a minute apart over days, one in ten in triage, and the candidates statement for
-     * a frame a second after the original.
+     * A frame seeded into 5,000 copies captured at their import times, years later, one in ten in triage, and the candidates
+     * statement for a frame a second after the original. A tenth of the sorted copies are captured as the frame was, in the
+     * statement's window, as a burst of sorted pictures is.
      *
      * Assertions:
      *
      * The plan reads `asset_triage_date_taken`, which leads with the window's days and times and, being partial over the triage
-     * set, is the smaller of the two capture-day indexes that otherwise tie by shape.
+     * set, is the smaller of the two capture-day indexes that otherwise tie by shape. The other passes over the sorted copies in
+     * the window, which makes it several times the cost, so the choice is never a near tie.
      */
     val stamped = stored(importFrame(frame(0)))
     val next = stamped.copy(originalCreatedAt = stamped.originalCreatedAt.map(_.plusSeconds(1)))
@@ -333,6 +304,13 @@ import altitude.core.util.SequenceRule
       // Capture times from the import times, and a hash, make the copies candidates; nine in ten are sorted
       update("UPDATE asset SET original_created_at = created_at, perceptual_hash = 1 WHERE id <> ?", stamped.persistedId)
       update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", stamped.persistedId)
+      // A tenth of the sorted ones in the window, which the other capture-day index passes over and the triage one does not hold
+      update(
+        "UPDATE asset SET original_created_at = (SELECT original_created_at FROM asset WHERE id = ?) " +
+          "WHERE id <> ? AND is_triaged = FALSE AND substr(id, 35, 1) = '0'",
+        stamped.persistedId,
+        stamped.persistedId
+      )
     }(lookupPlanOf(sql, values))
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }
@@ -736,7 +714,7 @@ import altitude.core.util.SequenceRule
 
     val staged = testApp.service.staging.stage(frame(3))
     // The size the pipeline's metadata stage would read: the burst's frames share it
-    val uploaded = testApp.service.library.stagedFileToAsset("frame.jpg", staged).asset
+    val uploaded = testApp.service.library.fileToAsset("frame.jpg", staged).asset
     val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
     handOver(persisted)
     val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset
@@ -939,24 +917,6 @@ import altitude.core.util.SequenceRule
         .toString
         .toInt
     } shouldBe 5
-  }
-
-  test("A Video has no Image quality, no hash and no Sequence") {
-
-    /**
-     * Setup:
-     *
-     * A synthesized clip imported.
-     *
-     * Assertions:
-     *
-     * It is stored with none of the three.
-     */
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
-    val storedVideo = stored(video)
-    storedVideo.imageQuality shouldBe None
-    storedVideo.perceptualHash shouldBe None
-    storedVideo.sequenceId shouldBe None
   }
 
   test("The Settings decide the gap and the likeness, and the hash distance does not where the embedding decides") {

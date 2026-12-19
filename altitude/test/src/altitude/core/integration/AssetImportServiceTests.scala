@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.TestVideos
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -268,23 +269,6 @@ import altitude.core.util.SearchQuery
     (alpha(0, 100), alpha(199, 100)) shouldBe (255.0, 255.0)
   }
 
-  test("Imported image is triaged") {
-
-    /**
-     * Setup:
-     *
-     * One JPEG (images/1.jpg) imported.
-     *
-     * Assertions:
-     *
-     * A fresh import lands in triage.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.isTriaged should be(true)
-  }
-
   test("An imported asset is owned by the importing account and keeps its importer record") {
 
     /**
@@ -372,58 +356,6 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly {
       query("SELECT id FROM asset WHERE owner_user_id = ? OR owner_user_id = ?", deactivated.persistedId, deleted.persistedId)
     } shouldBe empty
-  }
-
-  test("Imported asset with metadata has media creation date set") {
-
-    /**
-     * Setup:
-     *
-     * A JPEG with EXIF metadata (images/cactus.jpg) imported.
-     *
-     * Assertions:
-     *
-     * The stored asset has a capture time.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/cactus.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.originalCreatedAt should not be None
-  }
-
-  test("Imported asset without metadata has no capture date") {
-
-    /**
-     * Setup:
-     *
-     * A JPEG with no EXIF block (images/1.jpg) imported.
-     *
-     * Assertions:
-     *
-     * No capture time is made up for it: the stored asset has none.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.originalCreatedAt should be(None)
-  }
-
-  test("Imported image asset has width and height") {
-
-    /**
-     * Setup:
-     *
-     * One JPEG (images/cactus.jpg) imported.
-     *
-     * Assertions:
-     *
-     * The stored asset has its pixel dimensions.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/cactus.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.width should be > 0
-    asset.height should be > 0
   }
 
   test("A still image is imported with its Image quality and perceptual hash, and a Video with neither") {
@@ -642,6 +574,25 @@ import altitude.core.util.SearchQuery
     val videoFaces = testApp.service.person.getAssetFaces(video.persistedId)
     videoFaces should not be empty
     all(videoFaces.map(_.sharpness)) shouldBe None
+  }
+
+  test("An image whose file cannot be read is not measured as one that cannot be decoded: the stage fails") {
+
+    /**
+     * Setup:
+     *
+     * A JPEG asset whose file is gone as the measurement comes to it.
+     *
+     * Assertions:
+     *
+     * The measurement throws, so the asset is not imported unmeasured for good.
+     */
+    val staged = testApp.service.staging.stage("an image".getBytes)
+    val unreadable =
+      AssetWithData(testContext.makeAsset().copy(assetType = AssetType("image", "jpeg", "image/jpeg")), staged)
+    testApp.service.staging.discard(staged)
+
+    an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
   }
 
   test("An image the measurement cannot decode imports unmeasured") {

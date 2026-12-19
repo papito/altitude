@@ -3,9 +3,10 @@
 
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false)
 
-@* A validation response replaces this form, keeping its values and errors. *@
+@* A validation response replaces this form, keeping its values and errors. The bare x-data serves Cancel's Alpine handler. *@
 <form action="#"
       id="addCategory"
+      x-data
       data-app-fragment="modal"
       data-app-modal-title="Add category"
       data-app-dialog-autofocus-selector="#field@{ Api.Field.Location.NAME }"
@@ -16,7 +17,7 @@
       hx-trigger="submit"
       hx-json-enc>
 
-    <div>
+    <div class="dialog-body">
         <input type="text"
                id="field@{ Api.Field.Location.NAME }"
             @if(fieldErrors.contains(Api.Field.Location.NAME)) {
@@ -34,4 +35,5 @@
         }
         @includes.html.view_field(fromTriage)
     </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Add</button>}
 </form>

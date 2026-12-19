@@ -16,6 +16,8 @@
 @import "includes/import_status.css";
 @import "includes/edit_panel.css";
 @import "includes/histogram.css";
+@import "includes/external_history_reason.css";
+@import "includes/date_range_field.css";
 @import "htmx/folders.css";
 @import "htmx/albums.css";
 @import "htmx/locations.css";
@@ -32,6 +34,7 @@
 @import "htmx/curation.css";
 @import "htmx/curation_set.css";
 @import "htmx/curation_queue.css";
+@import "htmx/add_folder_dialog.css";
 @import "htmx/add_location_dialog.css";
 @import "htmx/add_to_location_dialog.css";
 @import "htmx/add_to_album_dialog.css";
@@ -40,7 +43,6 @@
 @import "htmx/triage_summary.css";
 @import "htmx/batch_confirm_dialog.css";
 @import "htmx/move_to_folder_dialog.css";
-@import "htmx/new_library_dialog.css";
 @import "htmx/own_password_dialog.css";
 @import "htmx/account_info_dialog.css";
 @import "htmx/search_panel.css";
@@ -48,3 +50,8 @@
 @import "htmx/import_files.css";
 @import "htmx/watch_folders.css";
 @import "htmx/watch_folder_form.css";
+@import "htmx/external_folder_form.css";
+@import "htmx/external_folder_dialog.css";
+@import "htmx/delete_external_folder_dialog.css";
+@import "htmx/external_history.css";
+@import "htmx/external_history_files.css";

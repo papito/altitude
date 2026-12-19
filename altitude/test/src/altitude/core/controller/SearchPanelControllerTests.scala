@@ -10,6 +10,8 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.Urls
+import altitude.core.models.AccountType
+import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
 
@@ -73,7 +75,7 @@ import altitude.core.models.Repository
      * Setup:
      *
      * A logged-in user's repository with the folders Archive, Trips with 2023 and 2024 below it and Lisbon below 2024, Work with
-     * "Lisbon office" below it, and the folders "Élodie" and "beachSunset".
+     * "Lisbon office" below it, and the folders "Élodie" and "beachSunset", an asset in each that has no folder below it.
      *
      * Assertions:
      *
@@ -102,6 +104,7 @@ import altitude.core.models.Repository
         val office = folders.add("Lisbon office", parentId = work.id)
         val elodie = folders.add("Élodie")
         val sunset = folders.add("beachSunset")
+        List(archive, year2023, lisbon, office, elodie, sunset).foreach(testContext.insertAssetIn(_))
         def offered(typed: String): List[String] = options(host, repoId, "folders", Some(typed)).map(_.id)
 
         val all = options(host, repoId, "folders")
@@ -281,7 +284,7 @@ import altitude.core.models.Repository
      * Setup:
      *
      * A logged-in user's repository with the Category Portugal holding the Locations Lisbon and Porto, the Category "Lisboa
-     * region" holding Cascais, and the Location Sintra in no Category.
+     * region" holding Cascais, and the Location Sintra in no Category, an asset in each Location.
      *
      * Assertions:
      *
@@ -306,6 +309,7 @@ import altitude.core.models.Repository
         val porto = locations.addLocation("Porto", 41.15, -8.61, Some(portugal.persistedId))
         val cascais = locations.addLocation("Cascais", 38.7, -9.42, Some(region.persistedId))
         val sintra = locations.addLocation("Sintra", 38.8, -9.39)
+        List(lisbon, porto, cascais, sintra).foreach(testContext.insertAssetAt(_))
 
         val all = options(host, repoId, "locations")
         all.map(_.label) shouldBe List("Lisboa region › Cascais", "Portugal › Lisbon", "Portugal › Porto", "Sintra")
@@ -318,26 +322,28 @@ import altitude.core.models.Repository
     }
   }
 
-  test("Folder and Location options hold the triaged ones in Triage or with the triaged items shown, and not otherwise") {
+  test("Folder and Location options are those that hold an asset Search in covers: Library, Triage or All") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with Work, a folder of Browse, holding Drafts, added in Triage; the Category Italy, of
-     * Browse, holding Rome, added in Browse, and Alba, added in Triage; and the Category Japan, added in Triage, holding Kyoto,
-     * added in Triage.
+     * A logged-in User's repository with Work, a folder of Browse, holding Plans, with a sorted asset, and Drafts, added in
+     * Triage, with a triaged one; Notes, a folder of Browse with a triaged asset alone; Old, with an asset in the Trash; and
+     * Empty, with none. The Category Italy holding Rome, with a sorted asset, Alba, added in Triage with a triaged one, and Pisa,
+     * with none; and the Category Japan, added in Triage, holding Kyoto, added in Triage with a triaged asset.
      *
      * Assertions:
      *
-     * With no `view` or `triaged`, the folder options are Work alone and the Location options Rome alone. With `triaged=true`,
-     * and with the Triage view, they are every folder and every Location, each by its path. The panel's Folder and Locations
-     * fields request their options with the form's `view` and `triaged`, as its People field does.
+     * Asked as the panel's fields ask under Library, with no `view` or `triaged` or with `triaged=false`, the options are Work,
+     * for the asset in Plans, and Plans, and Rome. Under Triage, the Triage view, they are Work, for Drafts, Drafts and Notes,
+     * and Alba and Kyoto. Under All, `triaged=true`, they are those of both. Each is labelled by its path. The panel's Folder and
+     * Locations fields request their options with the form's `view` and `triaged`, as its People field does.
      *
      * Edge cases:
      *
-     * `triaged=false`, and a view that is neither (the Trash's), read as none does. A `triaged` that is no boolean is a 400, and
-     * so is `triaged=false` with the Triage view; `triaged=true` with it changes nothing. Typed text naming a triaged one offers
-     * it only where they are offered.
+     * A view that is neither (the Trash's) reads as none does. A `triaged` that is no boolean is a 400, and so is `triaged=false`
+     * with the Triage view; `triaged=true` with it changes nothing. Text naming a folder or a Location offers it only where it is
+     * offered, and an empty one nowhere. A folder and a Location that are no option keep their chips in the panel's form.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -347,13 +353,22 @@ import altitude.core.models.Repository
       host =>
         val folders = testApp.service.folder
         val work = folders.add("Work")
-        folders.add("Drafts", work.id, fromTriage = true)
+        testContext.insertAssetIn(folders.add("Plans", work.id))
+        testContext.insertAssetIn(folders.add("Drafts", work.id, fromTriage = true), isTriaged = true)
+        testContext.insertAssetIn(folders.add("Notes"), isTriaged = true)
+        testApp.service.library.recycleAssets(Set(testContext.insertAssetIn(folders.add("Old")).persistedId))
+        val vacant = folders.add("Empty")
         val locations = testApp.service.location
         val italy = locations.addCategory("Italy")
-        locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
-        locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true)
+        testContext.insertAssetAt(locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId)))
+        testContext
+          .insertAssetAt(locations.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId), fromTriage = true), isTriaged = true)
+        val pisa = locations.addLocation("Pisa", 43.7, 10.4, Some(italy.persistedId))
         val japan = locations.addCategory("Japan", fromTriage = true)
-        locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+        testContext
+          .insertAssetAt(
+            locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true),
+            isTriaged = true)
 
         def offered(kind: String, params: Map[String, String]): List[String] = {
           val response = get(host, repoId, s"options/$kind", params)
@@ -361,35 +376,120 @@ import altitude.core.models.Repository
           carriedIn(response.text()).map(_.label)
         }
         val triage = Map(fields.VIEW -> Const.Search.View.TRIAGE)
-        val hiding = List(
-          Map.empty[String, String],
-          Map("triaged" -> "false"),
-          Map(fields.VIEW -> Const.Search.View.DEFAULT),
-          Map(fields.VIEW -> Const.Search.View.TRASHBIN))
-        val showing = List(Map("triaged" -> "true"), triage, triage + ("triaged" -> "true"))
 
-        for (params <- hiding) withClue(s"$params: ") {
-          offered("folders", params) shouldBe List("Work")
-          offered("locations", params) shouldBe List("Italy › Rome")
-          offered("folders", params + (fields.QUERY_TEXT -> "dra")) shouldBe empty
-          offered("locations", params + (fields.QUERY_TEXT -> "kyo")) shouldBe empty
+        /** A pick of Search in: the requests that say it, what they are offered, and text that names something they are not */
+        case class Pick(
+            requests: List[Map[String, String]],
+            folders: List[String],
+            locations: List[String],
+            otherFolder: String,
+            otherLocation: String)
+
+        val picks = Map(
+          "Library" -> Pick(
+            requests = List(
+              Map.empty,
+              Map("triaged" -> "false"),
+              Map(fields.VIEW -> Const.Search.View.DEFAULT, "triaged" -> "false"),
+              Map(fields.VIEW -> Const.Search.View.TRASHBIN)),
+            folders = List("Work", "Work › Plans"),
+            locations = List("Italy › Rome"),
+            otherFolder = "drafts",
+            otherLocation = "kyoto"
+          ),
+          "Triage" -> Pick(
+            requests = List(triage, triage + ("triaged" -> "true")),
+            folders = List("Notes", "Work", "Work › Drafts"),
+            locations = List("Italy › Alba", "Japan › Kyoto"),
+            otherFolder = "plans",
+            otherLocation = "rome"
+          ),
+          "All" -> Pick(
+            requests = List(Map("triaged" -> "true"), Map(fields.VIEW -> Const.Search.View.DEFAULT, "triaged" -> "true")),
+            folders = List("Notes", "Work", "Work › Drafts", "Work › Plans"),
+            locations = List("Italy › Alba", "Japan › Kyoto", "Italy › Rome"),
+            otherFolder = "empty",
+            otherLocation = "pisa"
+          )
+        )
+        for ((name, pick) <- picks; params <- pick.requests) withClue(s"$name, $params: ") {
+          offered("folders", params) shouldBe pick.folders
+          offered("locations", params) shouldBe pick.locations
+          offered("folders", params + (fields.QUERY_TEXT -> "work")) shouldBe List("Work")
+          for (typed <- List(pick.otherFolder, "old"))
+            offered("folders", params + (fields.QUERY_TEXT -> typed)) shouldBe empty
+          offered("locations", params + (fields.QUERY_TEXT -> pick.otherLocation)) shouldBe empty
         }
-        for (params <- showing) withClue(s"$params: ") {
-          offered("folders", params) shouldBe List("Work", "Work › Drafts")
-          offered("locations", params) shouldBe List("Italy › Alba", "Japan › Kyoto", "Italy › Rome")
-          offered("folders", params + (fields.QUERY_TEXT -> "dra")) shouldBe List("Work › Drafts")
-          offered("locations", params + (fields.QUERY_TEXT -> "kyo")) shouldBe List("Japan › Kyoto")
-        }
+        offered("folders", triage + (fields.QUERY_TEXT -> "dra")) shouldBe List("Work › Drafts")
+        offered("locations", triage + (fields.QUERY_TEXT -> "kyo")) shouldBe List("Japan › Kyoto")
 
         for (kind <- List("folders", "locations")) withClue(s"[$kind]: ") {
           get(host, repoId, s"options/$kind", Map("triaged" -> "maybe")).statusCode shouldBe 400
           get(host, repoId, s"options/$kind", triage + ("triaged" -> "false")).statusCode shouldBe 400
         }
 
-        val panel = get(host, repoId, "panel").text()
+        val chosen = Map(fields.FOLDER_ID -> vacant.persistedId, fields.LOCATION_ID -> pisa.persistedId)
+        val panel = get(host, repoId, "panel", chosen).text()
+        carriedIn(panel).map(_.label) shouldBe List("Empty", "Italy › Pisa")
         for (kind <- List("folders", "people", "locations")) withClue(s"[$kind]: ") {
           panel should include(s"""data-options-url="/htmx/search/r/$repoId/options/$kind" data-options-params="view triaged"""")
         }
+    }
+  }
+
+  test(
+    "A Guest's Folder and Locations fields offer those with a sorted asset, and a destination field the folders to put one in") {
+
+    /**
+     * Setup:
+     *
+     * A Guest logged in to a repository with the folders Work, with a sorted asset, Notes, with a triaged asset alone, and Empty,
+     * and Drafts, added in Triage, with a triaged asset; the External folder Archive holding Summer, with an asset; and the
+     * Locations Rome, with a sorted asset, Alba, with a triaged one, and Pisa, with none.
+     *
+     * Assertions:
+     *
+     * The Guest's panel asks for its options with no parameter of its form and nothing in the routes' URLs, and is offered Work,
+     * Archive, Summer in it and Rome alone. Asked for a destination (`picksDestination=true`) the folder route offers every
+     * folder but the Triaged one and the External folder's two.
+     *
+     * Edge cases:
+     *
+     * `picksDestination=false` reads as none does, and a value that is no boolean is a 400. A destination asked for with triaged
+     * assets is a 403 for the Guest, as any such request is.
+     */
+    val repoId = loginAs(AccountType.Guest, Permissions.none)
+    val folders = testApp.service.folder
+    testContext.insertAssetIn(folders.add("Work"))
+    testContext.insertAssetIn(folders.add("Notes"), isTriaged = true)
+    folders.add("Empty")
+    testContext.insertAssetIn(folders.add("Drafts", fromTriage = true), isTriaged = true)
+    val archive = addExternalFolder("Archive")
+    testContext.insertAssetIn(folders.ensurePath(archive.folderId, Seq("Summer"), archive.id))
+    val locations = testApp.service.location
+    testContext.insertAssetAt(locations.addLocation("Rome", 41.9, 12.5))
+    testContext.insertAssetAt(locations.addLocation("Alba", 44.7, 8.0), isTriaged = true)
+    locations.addLocation("Pisa", 43.7, 10.4)
+
+    withServer(App) {
+      host =>
+        val panel = get(host, repoId, "panel").text()
+        for (kind <- List("folders", "people", "locations"))
+          panel should include(s"""data-options-url="/htmx/search/r/$repoId/options/$kind"""")
+        (panel should not).include("data-options-params")
+
+        options(host, repoId, "folders").map(_.label) shouldBe List("Archive", "Archive › Summer", "Work")
+        options(host, repoId, "folders", Some("notes")) shouldBe empty
+        options(host, repoId, "locations").map(_.label) shouldBe List("Rome")
+
+        def destinations(value: String, params: (String, String)*) =
+          get(host, repoId, "options/folders", Map(fields.PICKS_DESTINATION -> value) ++ params)
+        carriedIn(destinations("true").text()).map(_.label) shouldBe List("Empty", "Notes", "Work")
+        carriedIn(destinations("true", fields.QUERY_TEXT -> "emp").text()).map(_.label) shouldBe List("Empty")
+        carriedIn(destinations("true", fields.QUERY_TEXT -> "summer").text()) shouldBe empty
+        carriedIn(destinations("false").text()).map(_.label) shouldBe List("Archive", "Archive › Summer", "Work")
+        destinations("maybe").statusCode shouldBe 400
+        destinations("true", "triaged" -> "true").statusCode shouldBe 403
     }
   }
 
@@ -398,8 +498,8 @@ import altitude.core.models.Repository
     /**
      * Setup:
      *
-     * A logged-in user's repository with 55 folders, 55 named people, each with a Face on its one asset, and 55 Locations, each
-     * named with its number, 01 to 55.
+     * A logged-in user's repository with 55 folders, with an asset each, 55 named people, each with a Face on one asset, and 55
+     * Locations that all hold that asset, each named with its number, 01 to 55.
      *
      * Assertions:
      *
@@ -418,10 +518,11 @@ import altitude.core.models.Repository
         val numbers = (1 to 55).map(number => f"$number%02d").toList
         val asset = testContext.persistAsset()
         for (number <- numbers) {
-          testApp.service.folder.add(s"Folder $number")
+          testContext.insertAssetIn(testApp.service.folder.add(s"Folder $number"))
           val person = testApp.service.person.addPerson(Person(name = Some(s"Person $number")))
           testContext.addTestFace(person, asset, TestContext.unitVector(1))
-          testApp.service.location.addLocation(s"Location $number", 1, 2)
+          val location = testApp.service.location.addLocation(s"Location $number", 1, 2)
+          testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
         }
 
         for ((kind, name) <- List("folders" -> "Folder", "people" -> "Person", "locations" -> "Location"))
@@ -441,7 +542,7 @@ import altitude.core.models.Repository
      *
      * A logged-in user with two repositories. The first has the folder "Mine", the person "Mine Too" and the Location "Mine
      * Also"; the second a folder, a person and a Location each named "Theirs", and a folder whose name is HTML markup. Each
-     * person has a Face on an asset of their repository.
+     * folder and Location holds an asset, and each person has a Face on one, of their repository.
      *
      * Assertions:
      *
@@ -460,17 +561,17 @@ import altitude.core.models.Repository
           val person = testApp.service.person.addPerson(Person(name = Some(name)))
           testContext.addTestFace(person, testContext.persistAsset(repository = Some(library)), TestContext.unitVector(1))
         }
-        testApp.service.folder.add("Mine")
+        testContext.insertAssetIn(testApp.service.folder.add("Mine"), repository = Some(mine))
         addPersonWithFace("Mine Too", mine)
-        testApp.service.location.addLocation("Mine Also", 1, 2)
+        testContext.insertAssetAt(testApp.service.location.addLocation("Mine Also", 1, 2), repository = Some(mine))
 
         val theirs = addLibrary("Second library", testContext.user)
         testContext.cookies = cookiesOf(host, testContext.user)
         testApp.service.repository.switchContextToRepository(theirs)
-        testApp.service.folder.add("Theirs")
-        testApp.service.folder.add("<b>Theirs & co</b>")
+        for (name <- List("Theirs", "<b>Theirs & co</b>"))
+          testContext.insertAssetIn(testApp.service.folder.add(name), repository = Some(theirs))
         addPersonWithFace("Theirs", theirs)
-        testApp.service.location.addLocation("Theirs", 1, 2)
+        testContext.insertAssetAt(testApp.service.location.addLocation("Theirs", 1, 2), repository = Some(theirs))
         testApp.service.repository.switchContextToRepository(mine)
 
         for (kind <- List("folders", "people", "locations"); typed <- List(None, Some("theirs"), Some("mine")))

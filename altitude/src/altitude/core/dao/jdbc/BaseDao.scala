@@ -50,6 +50,10 @@ import altitude.core.util.SortKey
 object BaseDao:
   final def genId: String = UUID.randomUUID.toString
 
+  /** That the table has no row of the ID, or none in the context repository, which is answered as the same */
+  final def notFound(tableName: String, id: String): NotFoundException =
+    NotFoundException(s"Cannot find record in '$tableName' with ID [$id]")
+
   /** The rows a streaming read kept, and how many it scanned, so a caller reading up to a limit can tell it reached the limit */
   final case class Collected[T](kept: List[T], scanned: Int)
 
@@ -66,7 +70,8 @@ object BaseDao:
   /**
    * Binds `values` to a hand-written statement in order: `setObject`, and for a NULL `setNull` with no type (`Types.NULL`), which
    * the database takes from where the parameter stands. Asking the driver for the statement's parameter types instead, as
-   * commons-dbutils' `QueryRunner` does, costs a describe round trip per statement on PostgreSQL.
+   * commons-dbutils' `QueryRunner` does, costs a describe round trip per statement on PostgreSQL: a short read or write took
+   * about 300 µs with it and 120 to 190 µs without.
    */
   def bind(statement: PreparedStatement, values: Seq[Any]): Unit =
     values.iterator.zipWithIndex.foreach {
@@ -78,7 +83,8 @@ object BaseDao:
    * A failed statement's exception as it is rethrown: the driver's message, SQLState and error code with the statement, and the
    * driver's exception as its cause, never the values bound to it (a password hash, an email address). A failed batch is rethrown
    * from the error that ended it (its next exception), since PostgreSQL's driver writes the batch entry into its own message with
-   * every value inlined.
+   * every value inlined. PostgreSQL's own message can still quote a value: a unique violation's key, the whole row that a NOT
+   * NULL or a CHECK refused, a value of the wrong type.
    */
   def statementFailed(sql: String, e: SQLException): SQLException =
     val driver = e match
@@ -116,6 +122,25 @@ object BaseDao:
         sqlite.getResultCode == SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY
       case Some(postgres) => postgres.getSQLState == /* unique_violation */ "23505"
       case None => e.getSQLState == "23505"
+
+  // SQLite's primary result codes, and the classes of PostgreSQL's SQLStates, of a statement refused for what it says: a value too
+  // long, malformed or of a wrong type, a constraint, a trigger, or a statement the schema has no sense for
+  private val SqliteRefusals = Set(
+    SQLiteErrorCode.SQLITE_ERROR,
+    SQLiteErrorCode.SQLITE_TOOBIG,
+    SQLiteErrorCode.SQLITE_CONSTRAINT,
+    SQLiteErrorCode.SQLITE_MISMATCH).map(_.code)
+  private val PostgresRefusals = Set("21", "22", "23", "42", "P0")
+
+  /**
+   * Whether the database refused the statement for what it says, and so would again. Any other failure is the database's own: it
+   * cannot be reached, is full, stopping or too busy, or ended the statement in favor of another.
+   */
+  def isRefusal(e: SQLException): Boolean =
+    driverException(e) match
+      // The primary code is the low byte of an extended one
+      case Some(sqlite: SQLiteException) => SqliteRefusals.contains(sqlite.getResultCode.code & 0xff)
+      case other => Option(other.getOrElse(e).getSQLState).exists(state => PostgresRefusals.contains(state.take(2)))
 
   /**
    * Whether `e` is a unique violation of `index`. Read from the driver's exception: on PostgreSQL the server's constraint field,
@@ -295,7 +320,10 @@ abstract class BaseDao[Model <: BaseModel]:
 
   private def runUpdate(sql: String, values: Seq[Any]): Int = runStatement(sql, values)(_.executeUpdate(), _.executeUpdate(sql))
 
-  /** Reads the result of `sql` with `read`, fetching `fetchSize` rows at a time when it is positive (the driver's default when 0) */
+  /**
+   * Reads the result of `sql` with `read`, fetching `fetchSize` rows at a time when it is positive (the driver's default when 0).
+   * Cancelled at its time limit, it is a `QueryTimeoutException`, as a typed read is ([[Db.withinTimeLimit]]).
+   */
   private def runQuery[T](sql: String, values: Seq[Any], fetchSize: Int = 0)(read: ResultSet => T): T =
     def reading(statement: Statement)(execute: => ResultSet): T =
       if fetchSize > 0 then statement.setFetchSize(fetchSize)
@@ -303,9 +331,10 @@ abstract class BaseDao[Model <: BaseModel]:
       try read(rs)
       finally rs.close()
 
-    runStatement(sql, values)(
-      statement => reading(statement)(statement.executeQuery()),
-      statement => reading(statement)(statement.executeQuery(sql)))
+    Db.withinTimeLimit(
+      runStatement(sql, values)(
+        statement => reading(statement)(statement.executeQuery()),
+        statement => reading(statement)(statement.executeQuery(sql))))
 
   protected def getDataSourceType: String = config.getString(C.Conf.DB_ENGINE)
 
@@ -339,6 +368,27 @@ abstract class BaseDao[Model <: BaseModel]:
   protected val inIdSet: String
 
   protected def idSet(ids: Set[String]): Any
+
+  /**
+   * A FROM item of rows held in memory, bound as one parameter ([[jsonRowsBind]]): a JSON array of objects, each a row of the
+   * `columns`, those among `json` read as JSON and the others as text. A key that an object lacks, or has as null, is NULL. A
+   * column of a row is read as [[jsonRowColumn]] has it. So an insert of rows from memory is one statement however many they are,
+   * and neither grows with them nor meets the engine's parameter limit, as [[idSet]] binds a set. `jsonb_to_recordset` on
+   * PostgreSQL, `json_each` on SQLite.
+   */
+  protected def jsonRows(alias: String, columns: List[String], json: Set[String]): String
+
+  /** The column of a row of [[jsonRows]] named `alias` */
+  protected def jsonRowColumn(alias: String, column: String): String
+
+  /** The one bind value of [[jsonRows]] */
+  final protected def jsonRowsBind(rows: Iterable[ujson.Obj]): String = ujson.write(ujson.Arr.from(rows))
+
+  /**
+   * A new ID for each row that an `INSERT … SELECT` writes, of the form of `BaseDao.genId`, where the rows come from the database
+   * and the code has none to give them
+   */
+  protected def newId: String
 
   def add(modelIn: Model): Model = throw NotImplementedError("add method must be implemented")
 
@@ -445,8 +495,8 @@ abstract class BaseDao[Model <: BaseModel]:
 
   /**
    * A read whose rows are judged as they are fetched and mostly dropped: `f` sees each row as [[manyBySqlQuery]] would return it,
-   * and only what it keeps stays in memory, however large the result. A failure is rethrown as the other raw statements' are,
-   * naming the statement and not its values.
+   * and only what it keeps stays in memory, however large the result. A failure is rethrown as [[manyBySqlQuery]]'s is, naming
+   * the statement and not its values.
    */
   def collectBySqlQuery[T](sql: String, values: List[Any] = List())(f: Map[String, AnyRef] => Option[T]): BaseDao.Collected[T] =
     val kept = List.newBuilder[T]

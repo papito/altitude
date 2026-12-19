@@ -1,8 +1,10 @@
 /**
  * The Edit panel's warning of changes not saved. It is a native modal `<dialog>` inside Asset detail's fragment, so it
  * stacks over Asset detail rather than replacing it as another dialog host would, and the browser keeps focus in it.
- * Save takes the initial focus as the safe answer; Escape is Keep editing.
+ * Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as the second
+ * click of the double click that asked to leave, discards nothing (`common/stray-press.js`).
  */
+import { isStrayPress } from "../common/stray-press.js"
 import { Const } from "../constants.js"
 
 const DIALOG_ID = "editLeaveDialog"
@@ -16,6 +18,7 @@ export const LeaveChoice = Object.freeze({
 // The open warning's answer, and its promise, which a second ask while it is open shares
 let resolveOpen = null
 let openAnswer = null
+let openedAt = 0
 let bound = false
 
 function dialogEl() {
@@ -32,7 +35,9 @@ function bind() {
         const choice = event.target
             ?.closest?.(`[${Const.attributes.editLeave}]`)
             ?.getAttribute(Const.attributes.editLeave)
-        if (choice) {
+        const isStray =
+            choice === LeaveChoice.discard && isStrayPress(event, openedAt)
+        if (choice && !isStray) {
             finish(choice)
         }
     })
@@ -81,6 +86,7 @@ export function askToLeave({ message }) {
         message
     openAnswer = new Promise((resolve) => (resolveOpen = resolve))
     el.showModal()
+    openedAt = performance.now()
     return openAnswer
 }
 

@@ -36,6 +36,7 @@ import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.EditRenderService
+import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.FolderService
@@ -49,6 +50,7 @@ import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.PurgePipelineService
+import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
 import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
@@ -64,6 +66,7 @@ import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
+import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.DescribeEmbedder
@@ -121,7 +124,7 @@ class Altitude(
    */
   @volatile var isInitialized = false
 
-  /** The schema version this build migrates a database to (**Schema migrations** in the guide) */
+  /** The schema version this build migrates a database to (**Schema migrations** in docs/database.md) */
   final val schemaVersion = 2
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
@@ -291,6 +294,24 @@ class Altitude(
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
+    val externalFolder: dao.ExternalFolderDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFolderDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFolderDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val externalFile: dao.ExternalFileDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFileDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFileDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val externalHistory: dao.ExternalHistoryDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalHistoryDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalHistoryDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
     val setting: dao.SettingDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
@@ -354,14 +375,28 @@ class Altitude(
   final val editRenderDispatcher: ExecutionContextExecutor =
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.edit-render-dispatcher"))
 
+  /**
+   * Where each directory that the app scans really is, as the path rules of every feature that scans ask it: one for them all, so
+   * a directory that never answers is asked once, whoever asks
+   */
+  final val realPaths: RealPaths = RealPaths()
+
   // SQLite planner statistics, refreshed hourly and at cleanup
   private val sqliteOptimizing: Option[Cancellable] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // Also run at startup. It logs a failure rather than throwing: a scheduled task that throws is not run again
-  private val importHistoryPruning: Cancellable =
-    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(() => service.imports.pruneOrLog())(actorSystem.executionContext)
+  // The prunes of the Import history and of the External folder history, then the sweep of spent folders, so no folder's path is
+  // written onto an Import about to go, then the end of the Recovery windows that have ended. All also run at startup, the last
+  // once the first scans have ended. Each logs a failure rather than throwing: a scheduled task that throws is not run again
+  private val dailyPruning: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
+      () => {
+        service.imports.pruneOrLog()
+        service.externalFolder.pruneHistory()
+        service.library.deleteSpentFolders()
+        service.externalFolder.endRecoveryWindows()
+      })(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while
   // this instance runs, on either engine (`NativeLibraries`). None where the start unpacked nothing.
@@ -406,7 +441,9 @@ class Altitude(
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
+    val externalFolder: ExternalFolderService = ExternalFolderService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
+    val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val urlService: UrlService = UrlService()
     val geocoder: GeocoderService = GeocoderService(() => settings.current)
@@ -441,34 +478,44 @@ class Altitude(
     this.isInitialized = service.system.readMetadata.isInitialized
 
   /**
-   * Stops the instance: no more Watch folder scans, then each queue finishes what it accepted, each within the Pipeline shutdown
-   * timeout Setting as it reads now, then the embedders and the database close. In a running server it is a task of the
+   * Stops the instance: no more scans of directories, then each queue finishes what it accepted, each within the Pipeline
+   * shutdown timeout Setting as it reads now, then the embedders and the database close. In a running server it is a task of the
    * coordinated shutdown (`ServerShutdown`), run before the HTTP server stops and the actor system terminates.
    */
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // Before the import queue closes, so no Watch folder scan feeds it
+    // Before the import queue and the refresh queue close, so no scan feeds them. The watches of the External folders'
+    // directories end first of all, so nothing starts another scan
+    service.externalFolder.stop()
     service.watchFolder.stop()
-    // Before the pools close: each queue finishes what it has accepted, up to a limit
+    // Before the pools close: each queue finishes what it has accepted, up to a limit. The refreshes are work of the import
+    // dispatcher too, so the two drain side by side, and a stop takes no longer for the second
+    val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())
     service.importPipeline.shutdown()
+    refreshing.join()
     service.purgePipeline.shutdown()
     // A render cut off, or not yet queued, is queued again at the next startup
     service.editRender.shutdown()
-    // After the import's drain, whose threads run the Scene models. Where the drain ran out they are still embedding: the close
-    // waits for the images under way, and the next is refused, so its file fails instead of being stored with no embedding
+    // After the drain of the imports and the refreshes, whose threads run the Scene models. Where the drain ran out they are
+    // still embedding: the close waits for the images under way, and the next is refused, so its file fails instead of being
+    // stored with no embedding
     sceneEmbedder.close()
     // Waits for a description being embedded; one that arrives later is refused
     describeEmbedder.close()
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    importHistoryPruning.cancel(): Unit
+    dailyPruning.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())
     logger.info("Cleaned up")
     // The actor system is not terminated here: the coordinated shutdown terminates it in its last phase
 
+  /**
+   * Every Library `RepositoryService.getById` has found. The running server drops none, as nothing changes a Library once it is
+   * created: a change that edits or deletes one must drop it here.
+   */
   var repositoriesById: Map[String, Repository] = Map[String, Repository]()
 
   def clearState(): Unit =
@@ -569,11 +616,6 @@ object Altitude:
           s"ALTITUDE_DB_POSTGRES_PASSWORD environment variable, or ${Const.Conf.POSTGRES_PASSWORD} in the config file")
 
   /**
-   * `server.port`, refused when it is no port number (a word, an empty value, a number outside 1 to 65535), naming its variable.
-   * Read as the instance is built, so such a start fails before a database is opened, a model downloaded or the actor system
-   * built, and not when the HTTP server is, last of all.
-   */
-  /**
    * `server.host`, refused when it is empty or blank, naming its variable. To the JDK an empty host is the loopback address
    * (`InetAddress.getByName`), so a container given `ALTITUDE_HOST=""` (a compose substitution that names nothing) would answer
    * its own health check and no request from outside it.
@@ -586,6 +628,11 @@ object Altitude:
           "config file, to the address to listen on (0.0.0.0 for every network interface), or leave it unset for localhost")
     host
 
+  /**
+   * `server.port`, refused when it is no port number (a word, an empty value, a number outside 1 to 65535), naming its variable.
+   * Read as the instance is built, so such a start fails before a database is opened, a model downloaded or the actor system
+   * built, and not when the HTTP server is, last of all.
+   */
   def serverPortOf(config: Config): Int =
     // As text, so a fraction is refused, where `getInt` would drop what follows the point
     val value = config.getString(Const.Conf.SERVER_PORT)

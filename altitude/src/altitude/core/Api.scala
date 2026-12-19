@@ -62,10 +62,16 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
-    // An add dialog's success detail (`BaseController.addedDetail`): whether the add took a Triaged folder or Triaged Location
-    // of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
+    // The search parameter whose ID a search's 404 found nothing by, where the page can search again without it: `folderId`, of
+    // a folder that is no longer in the Library (`SearchResultsController`)
+    val NOT_FOUND_HEADER = "App-Not-Found"
+    // The success detail of the dialog that adds a Location or a Category (`BaseController.addedDetail`): whether the add took a
+    // triaged one of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
     val ADOPTED = "adopted"
     val ADDED_NAME = "name"
+    // What an add of folders says in its success detail (`FolderForm.adoptedNames`), by the Add folder dialog or with a move
+    // (`Batch.NEW_FOLDER`): the Triaged folders it took into Browse instead of adding some of their names, as they are stored
+    val ADOPTED_NAMES = "adoptedNames"
 
     val ID = "id"
     val DATA = "data"
@@ -122,19 +128,28 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
-      // How many assets a sort of a selection took out of Triage
+      // How many assets a move, a recycle and a sort of a selection took, and which External ones the first two left
+      val MOVED = "moved"
+      val RECYCLED = "recycled"
       val SORTED = "sorted"
+      val EXTERNAL = "external"
+      // What the URLs of an External asset's original and unedited Preview carry of its content (`Asset.contentKey`)
+      val CONTENT_KEY = "contentKey"
+      // In the asset detail of an External asset whose original cannot be read now, and of no other
+      val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
     // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
-    // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates
+    // assets it took, how many of those it was to take out of the Trash stayed there as duplicates, and how many External ones
+    // a move or a recycle left where they are
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
+      val EXTERNAL = "external"
       // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
       // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"
-      // The folder a move's submit added to move the assets into, beside those: its `ID` and whether it was `ADOPTED`. A move to
-      // a folder that was there answers none
+      // The folder a move's submit added to move the assets into, beside those: its `ID`, and its name among the
+      // `ADOPTED_NAMES` where it was adopted. A move to a folder that was there answers none
       val NEW_FOLDER = "newFolder"
 
     object Curation:
@@ -181,6 +196,9 @@ object Api:
       val ASSET_IDS = "assetIds"
       val PATH = "path"
       val NAME = "name"
+      // The further folders the Add folder form names, beside the first under `NAME`: a form with that alone adds one folder, and
+      // no form adds more than there are fields
+      val ADDITIONAL_NAMES: List[String] = List("name2", "name3", "name4", "name5")
       val EXISTING_NAME = "existingName"
       val PARENT_ID = "parentId"
       val MOVED_FOLDER_ID = "movedFolderId"
@@ -233,6 +251,8 @@ object Api:
       val LAYOUT = "layout"
       val VIEW = "view"
       val TRIAGED = "triaged"
+      // Of a request for the folder options: the field picks a destination folder, not a folder to search in
+      val PICKS_DESTINATION = "picksDestination"
       val SORT = "sort"
       val IS_CONTINUOUS_SCROLL = "isContinuousScroll"
       val GROUP_BY = "groupBy"
@@ -279,6 +299,40 @@ object Api:
       val KEEPS_STRUCTURE = "keepsStructure"
       val DEST_FOLDER_ID = "destFolderId"
       val DELETES_IMPORTED = "deletesImported"
+
+    object ExternalFolder:
+      val EXTERNAL_FOLDER_ID = "externalFolderId"
+      val NAME = "name"
+      val PATH = "path"
+      // What a Removal hold held as the Admin who decides on it was shown it (`RemovalHold.bound`)
+      val SHOWN = "shown"
+      // In the success detail of a write: assets have left the Library, so the page reads its results and every count again
+      val ASSETS_LEFT = "assetsLeft"
+      // There too: assets have come back to the Library, as a Restore brings them, so the page reads them again as well
+      val ASSETS_CAME = "assetsCame"
+      // There too: how many files an Admin's removal left on hold
+      val KEPT = "kept"
+      // An entry of its history (`ExternalHistoryEntry`)
+      val ENTRY_ID = "entryId"
+      // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
+      // (`PurgeNowTarget.Deleted`)
+      val DELETED = "deleted"
+      // Where a page of an entry's files begins: after the file of this path and ID (`ExternalHistoryFiles.After`)
+      val AFTER_PATH = "afterPath"
+      val AFTER_ID = "afterId"
+      // What the History dialog shows, which its reads and its confirmations carry (`HistoryState`): the External folder that
+      // opened it, none where the root folder's ⋯ menu did, "true" in `all` where it shows the whole Library's history rather than
+      // that External folder's alone, a kind of change by its `ExternalHistoryKind.dbValue`, once for each kind kept, and the
+      // first and the last day of a range, as 2024-06-01
+      val HISTORY_FOLDER_ID = "historyFolderId"
+      val ALL = "all"
+      val KIND = "kind"
+      val FROM = "from"
+      val TO = "to"
+      // Where a page of the history begins: before the entry of this time, as `LocalDateTime` writes it, and ID
+      // (`ExternalHistoryPage.Before`)
+      val BEFORE_AT = "beforeAt"
+      val BEFORE_ID = "beforeId"
 
     // A message of the import status feed, as `hx-ws` reads it: markup, its target and swap, and the Import it is about; or,
     // alone, that the socket is connected

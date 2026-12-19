@@ -1,7 +1,8 @@
 /**
- * A combobox of the advanced search panel (folder, people, Locations), hand-built on the ARIA
- * combobox pattern as `face-combobox.js` is; focus stays in the input throughout. The fields differ
- * only in their markup's data attributes.
+ * A combobox of the advanced search panel (folder, people, Locations) and of a destination folder (the
+ * Import page's uploads, the Watch folder form), hand-built on the ARIA combobox pattern as
+ * `face-combobox.js` is; focus stays in the input throughout. The fields differ only in their markup's
+ * data attributes.
  *
  * The server matches and renders the options; the component only places them, minus the ones
  * already chosen, each with an element ID scoped to its listbox, since several comboboxes on a page

@@ -156,7 +156,7 @@
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
           <span x-text="keepLabel(@frame)"></span> <kbd x-text="keepKey(@frame)"></kbd>
         </button>
-        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Recycle <kbd x-text="recycleKey(@frame)"></kbd></button>
+        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash <kbd x-text="recycleKey(@frame)"></kbd></button>
       </div>
     </figcaption>
   </figure>
@@ -210,7 +210,7 @@
                       aria-label="Details"
                       :aria-pressed="showsDetails('@{bundle.kind}')"
                       x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
-              <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Recycle</button>
+              <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Trash</button>
               <p class="reason" x-show="showsDetails('@{bundle.kind}')">@bundleReason(bundle)</p>
             </header>
             <ul class="frames">
@@ -288,7 +288,7 @@
           @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
              does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> recycle the frame's Bundle, <kbd>H</kbd> Histogram, <kbd>L</kbd> Loupe</small>
+          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> trash the frame's Bundle, <kbd>H</kbd> Histogram, <kbd>L</kbd> Loupe</small>
           @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
             <span class="keep-hint" x-show="keepIds.length === 0">Press 1 or 2 to keep a frame</span>

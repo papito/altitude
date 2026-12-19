@@ -34,8 +34,8 @@ export const Const = {
         // The move that dialog confirmed was carried out. `detail.folderPath` holds the IDs of the folders from the root folder's
         // down to the one chosen, or to the parent of a new one, and what moved is `detail.assetIds` or `detail.search`. The
         // server adds the numbers `batchOpDone` carries, what the folder is called (`detail.name`, none for the root folder) and
-        // of a new one `detail.newFolder`, its `id` and whether it was `adopted`. The page then announces that one too, by
-        // `folderAdded`
+        // of a new one `detail.newFolder`, its `id` and its name in `adoptedNames` where it was adopted. The page then announces
+        // that one too, by `folderAdded`
         assetsMovedToFolder: "ASSETS_MOVED_TO_FOLDER_EVENT",
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
@@ -47,8 +47,8 @@ export const Const = {
         assetTrashed: "ASSET_TRASHED_EVENT",
         trashPurged: "TRASH_PURGED_EVENT",
         folderDeleted: "FOLDER_DELETED_EVENT",
-        // A folder was added in the folder `detail.parentId`, by the explorer's Add folder or with a move. The server says what it
-        // is called (`detail.name`), and whether it is a Triaged folder of that name, adopted instead (`detail.adopted`)
+        // Folders were added in the folder `detail.parentId`, by the explorer's Add folder, or one with a move. The server names
+        // the Triaged folders that were adopted instead (`detail.adoptedNames`, empty for none)
         folderAdded: "FOLDER_ADDED_EVENT",
         albumAdded: "ALBUM_ADDED_EVENT",
         albumRenamed: "ALBUM_RENAMED_EVENT",
@@ -108,17 +108,21 @@ export const Const = {
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,
         // says what
         watchFoldersChanged: "WATCH_FOLDERS_CHANGED_EVENT",
+        // An External folder was added, changed, scanned, deleted or restored, or an Admin decided on its Removal hold.
+        // `detail.message` says what, `detail.assetsLeft` that assets left the Library with it, `detail.assetsCame` that assets
+        // came back with it, and `detail.kept`, where a removal left files on hold, how many
+        externalFoldersChanged: "EXTERNAL_FOLDERS_CHANGED_EVENT",
         // The account changed its own password; the session carries on with the new token
         passwordChanged: "PASSWORD_CHANGED_EVENT",
         // The Dock side changed, by a pick or the viewport's orientation; `detail.side` is the new one
         dockSideChanged: "DOCK_SIDE_CHANGED_EVENT",
-        styleGuideSampleSubmitted: "STYLE_GUIDE_SAMPLE_SUBMITTED_EVENT",
         // `detail.theme` is the theme now shown
         themeChanged: "THEME_CHANGED_EVENT",
         // The batch ops' Curate: opens Curation on the picked assets unless they exceed the button's `data-max-selection`
         batchCurateRequested: "BATCH_CURATE_REQUESTED_EVENT",
         // Opens Curation: the queue with no detail, one Sequence with `detail.sequenceId`, picked assets with
-        // `detail.assetIds`
+        // `detail.assetIds`. The Detail panel's row adds `detail.resumeDetail`, Asset detail's asset and cell, where it
+        // comes back when Curation closes
         curateRequested: "CURATE_REQUESTED_EVENT",
         // Triage's "Move … out of Triage" button: sorts the picked assets, or with none picked asks to confirm the
         // sort of everything the search matches but the Exclusions
@@ -126,7 +130,8 @@ export const Const = {
         // A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) was carried out; `detail.op` names it
         // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
-        // left in the Trash as duplicates (`detail.duplicates`) and, of a move, what its folder is called by then. What the op was
+        // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
+        // (`detail.external`) and, of a move, what its folder is called by then. What the op was
         // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
         // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
         // `assetsAddedToLocation`)
@@ -150,10 +155,16 @@ export const Const = {
         // On a folder tree node or a Location list node of a Triaged folder or a Triaged Location, Categories included:
         // its list's stylesheet colors the row's icon with Triage's accent
         isTriaged: "data-is-triaged",
+        // On the name in the row of an External folder's top folder: what it is doing, in the words its stylesheet writes after
+        // the name ("on hold"); absent while it is available
+        externalState: "data-external-state",
         // On a stage pane's lens: the Loupe's level ("200%"), which its stylesheet shows
         loupeLevel: "data-level",
         isRoot: "data-is-root",
         numOfChildren: "data-num-of-children",
+        // On a folder tree node other than the root's: the assets in the folder and in those below it, as
+        // the tree last counted them
+        numOfAssets: "data-num-of-assets",
         parentFolderId: "data-parent-folder-id",
         folderId: "data-folder-id",
         albumId: "data-album-id",
@@ -161,6 +172,13 @@ export const Const = {
         categoryId: "data-category-id",
         kind: "data-kind",
         assetId: "data-asset-id",
+        // On a grid cell of an External asset, which a Batch op leaves where it is and whose path has the External folder's icon
+        isExternal: "data-is-external",
+        // On such a cell while the asset's own file is gone, which slashes the eye of its path (`search-results/folder-paths.js`)
+        isOriginalGone: "data-is-original-gone",
+        // On such a cell's image: the key of the original's content, which the URL of its Preview carries
+        // (`common/content-urls.js`)
+        contentKey: "data-content-key",
         dataSrc: "data-src",
         personId: "data-person-id",
         faceId: "data-face-id",
@@ -297,6 +315,9 @@ export const Const = {
         view: "data-app-view",
     },
 
+    // Between the names of a path: a folder's under those above it, a Location's under its Category (`NamedPath.SEPARATOR`)
+    pathSeparator: " › ",
+
     context: {
         repoId: "REPO_ID",
         gridMetadataFields: "GRID_METADATA_FIELDS",
@@ -413,6 +434,9 @@ export const Const = {
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
+        // The search parameter whose ID a search's 404 found nothing by, a folder that is no longer in the Library
+        // (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
+        notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
         // count, the TODO rows. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on it
         // for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)

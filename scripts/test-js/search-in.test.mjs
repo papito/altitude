@@ -167,18 +167,6 @@ test("a chip removed from a filtered search keeps its view and its pick, and the
     assert.equal(inTriage.toQueryString(), "view=triage")
 })
 
-test("a later page's URL's triage filter is its search's: a place puts the remembered choice back", () => {
-    remembered.set(KEY, "true")
-    // The tab's first page, which names no filter, so the tab follows the browser's choice
-    memberStore()
-    const store = memberStore("?q=beach&triaged=false")
-    assert.equal(store.triaged, "false")
-
-    store.merge({ folderId: "trips" })
-
-    assert.equal(store.triaged, "true")
-})
-
 test("quick search text searches the view it is typed in, and leaves the Trash for Browse", () => {
     assert.equal(
         applySearchParamChanges(seedMember("?view=triage&personId=ann"), { q: "beach" }).view,

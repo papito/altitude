@@ -523,7 +523,7 @@ export function createSearchParamsStore() {
         },
 
         /**
-         * What a merge or a deletion of a searched Person, or a deletion of a searched Location,
+         * What a merge of a searched Person, or a searched Person, Location or folder that is gone,
          * leaves of the search (`toId` null drops `fromId`). The map area goes, drawn on the search before.
          */
         replaceId(param, fromId, toId) {
@@ -603,6 +603,25 @@ export function createSearchParamsStore() {
         },
 
         /**
+         * Whether the results on show are all that a folder or the whole Library holds in Browse, as the folder tree counts it
+         * (`common/folder-tree.js`): nothing else narrows them, and the tree is read with their triage filter. Of any other, and
+         * of the map's, the tree cannot say whether something is missing.
+         */
+        showsWholeFolder() {
+            const shown = paramsOf(this.shown)
+
+            return (
+                // Before the first results it has none, which its default would hide
+                this.shown.view === Const.views.repository &&
+                shown.layout === Const.search.layout.grid &&
+                shown.triaged === this.triaged &&
+                elsewhere("folderId").every(
+                    (name) => shown[name] === DEFAULTS[name],
+                )
+            )
+        },
+
+        /**
          * Makes the search whose results are on show the store's again, where it holds another: one that
          * failed, once none is in flight. What the two do not differ in stays as the store has it, the area
          * of an open crowded-pin panel among it, since the total behind the panel counts the whole search.
@@ -660,7 +679,8 @@ function isOmitted(name, value) {
 /**
  * A value the server would refuse is no opinion, like an empty one, so a hand-edited URL cannot turn
  * every search into a 400. A description is trimmed, and none when empty or too long. An ID list keeps
- * each ID once, up to the most a search names, since the server refuses the whole list past it.
+ * each ID once, up to the most a search names, since the server refuses the whole list past it. The sort,
+ * the layout, the grouping and the map area are not checked: an unknown one in a URL is still a 400.
  */
 function normalize(name, value) {
     if (value === null || value === undefined || value === "") {

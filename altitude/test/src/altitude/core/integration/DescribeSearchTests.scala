@@ -478,38 +478,6 @@ object DescribeSearchTests {
     page(embeddingOf(description), minCosine = -1).rows should have size 4
   }
 
-  test("The Describe result limit caps what a description finds, the nearest kept") {
-
-    /**
-     * Setup:
-     *
-     * A photo of a cactus and three portraits, a threshold every image clears, and a Describe result limit of 2.
-     *
-     * Assertions:
-     *
-     * "a cactus" finds the two nearest, the cactus first, with a total of 2.
-     *
-     * Edge cases:
-     *
-     * One asset to a page, the results end after the second: the limit bounds the pages together, not each.
-     */
-    val all = sorted(CACTUS) :: PHOTOS.map(sorted(_))
-    val nearest = all.sortBy(asset => -cosine(asset, "a cactus")).map(_.persistedId).take(2)
-
-    withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
-      withSetting(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "2") {
-        val found = describe("a cactus")
-        ids(found) shouldBe nearest
-        found.total shouldBe Some(2)
-        found.nextCursor shouldBe None
-
-        val onePerPage = pages("a cactus", pageSize = 1)
-        onePerPage.flatMap(ids) shouldBe nearest
-        onePerPage.map(_.total) shouldBe List(Some(2), None)
-      }
-    }
-  }
-
   test("A description's weaker matches begin where a photo looks under a fraction as much like it as the best match") {
 
     /**

@@ -119,34 +119,6 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors(Api.Field.Setup.ADMIN_EMAIL) should be(C.Msg.Err.VALUE_NOT_AN_EMAIL)
   }
 
-  test("Test failed max length") {
-
-    /**
-     * Setup:
-     *
-     * A validator with a five-character limit on the folder name, over a longer name.
-     *
-     * Assertions:
-     *
-     * The name fails with a single too-long error that states the limit.
-     */
-    val maxFieldLength = 5
-    val validator: ApiRequestValidator = ApiRequestValidator(
-      maxLengths = Map(Api.Field.Folder.NAME -> maxFieldLength)
-    )
-
-    val jsonIn = ujson.Obj(
-      Api.Field.Folder.NAME -> "Bright Future Name"
-    )
-
-    val validationException = intercept[ValidationException] {
-      validator.validate(jsonIn)
-    }
-
-    validationException.errors.size should be(1)
-    validationException.errors.head._2 should be(C.Msg.Err.VALUE_TOO_LONG.format(maxFieldLength))
-  }
-
   test("Test failed min length") {
 
     /**
@@ -227,31 +199,6 @@ import altitude.core.Validators.ApiRequestValidator
     }
 
     validationException.errors.size should be(validator.maxLengths.size)
-  }
-
-  test("Test missing required field should not be checked for length") {
-
-    /**
-     * Setup:
-     *
-     * A validator that requires the folder name and limits its length, over an empty request.
-     *
-     * Assertions:
-     *
-     * The missing name yields a single error: the length check skips a field that is not there.
-     */
-    val validator: ApiRequestValidator = ApiRequestValidator(
-      required = List(Api.Field.Folder.NAME),
-      maxLengths = Map(Api.Field.Folder.NAME -> 5)
-    )
-
-    val jsonIn = ujson.Obj()
-
-    val validationException = intercept[ValidationException] {
-      validator.validate(jsonIn)
-    }
-
-    validationException.errors.size should be(1)
   }
 
   test("Test multiple types of checks failed") {

@@ -141,7 +141,6 @@ Triage's Curate row and its batch operations stay.
 1. `CONTEXT.md`: **Search in**, **Search text**, **Advanced search**, **Describe search**, **Triage**.
 2. `altitude/AGENTS.md` and `altitude/views/AGENTS.md`: the parser's rules, the panel's routes, the **Advanced search
    panel**, the **Search parameters**, the nav's quick search, the Results title.
-3. `docs/test-coverage.md`.
 
 ## Verification
 

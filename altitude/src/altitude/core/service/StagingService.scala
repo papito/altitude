@@ -1,9 +1,11 @@
 package altitude.core.service
 
 import java.io.InputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.UUID
 import org.apache.commons.io.FileUtils
 import org.slf4j.Logger
@@ -13,6 +15,10 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.StorageException
+
+object StagingService:
+  private val BUFFER_BYTES = 64 * 1024
 
 /**
  * The staging directory, `data/staging`, where a file to import waits until the file store renames it into place or the pipeline
@@ -24,29 +30,43 @@ class StagingService(app: Altitude):
 
   val dir: Path = Path.of(app.dataPath, Const.DataStore.STAGING)
 
-  def stageMove(source: Path): Path =
-    logStaged(source.toString, Files.move(source, freshPath(), StandardCopyOption.REPLACE_EXISTING))
-
   def stageCopy(source: Path): Path =
     logStaged(source.toString, Files.copy(source, freshPath(), StandardCopyOption.REPLACE_EXISTING))
 
   def stage(bytes: Array[Byte]): Path =
     logStaged(s"${bytes.length} bytes", Files.write(freshPath(), bytes))
 
-  /** Writes a stream into staging, to its end; a stream that fails leaves nothing staged */
+  /**
+   * Writes a stream into staging, to its end; a stream that fails leaves nothing staged. A failure to write is a
+   * `StorageException`, which tells it from one to read the stream.
+   */
   def stage(in: InputStream): Path =
-    val staged = freshPath()
+    def writing[T](write: => T): T =
+      try write
+      catch case failure: IOException => throw StorageException(s"Error writing a file into staging: $failure")
+
+    val staged = writing(freshPath())
     try
-      Files.copy(in, staged): Unit
+      val out = writing(Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE))
+      try
+        val buffer = new Array[Byte](StagingService.BUFFER_BYTES)
+        Iterator.continually(in.read(buffer)).takeWhile(_ >= 0).foreach(count => writing(out.write(buffer, 0, count)))
+      finally writing(out.close())
       logStaged("a stream", staged)
     catch
       case NonFatal(failure) =>
         Files.deleteIfExists(staged)
         throw failure
 
+  /**
+   * Whether the path is of a file in staging, which is the app's own to move and to delete. Staged files are in the directory
+   * itself, so a path that leads out of it, or into another one through it, is none.
+   */
+  def holds(path: Path): Boolean = path.toAbsolutePath.normalize.getParent == dir.toAbsolutePath.normalize
+
   /** Deletes a staged file; a path outside staging, such as a file already renamed into the store, is left alone */
   def discard(path: Path): Unit =
-    if path.toAbsolutePath.startsWith(dir.toAbsolutePath) then
+    if holds(path) then
       logger.debug(s"Discarding staged file $path")
       Files.deleteIfExists(path)
 

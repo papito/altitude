@@ -55,7 +55,7 @@ import altitude.core.models.Permissions
         val recycle =
           sendJson("DELETE", s"$host/api/asset/r/$repoId/move", jsonBody(Api.Field.ASSET_IDS -> ujson.Arr(triaged.persistedId)))
         recycle.statusCode shouldBe 403
-        ujson.read(recycle.text())("error").str should include("recycle 1 of these assets")
+        ujson.read(recycle.text())("error").str should include("move to Trash 1 of these assets")
         (testApp.service.asset.getById(triaged.persistedId): Asset).isRecycled shouldBe false
 
         val restore =
@@ -74,7 +74,7 @@ import altitude.core.models.Permissions
           check = false)
         delete.statusCode shouldBe 403
         delete.headers("content-type").head should startWith("text/plain")
-        delete.text() should include("recycle 1 of these assets")
+        delete.text() should include("move to Trash 1 of these assets")
         testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe false
     }
   }
@@ -187,8 +187,8 @@ import altitude.core.models.Permissions
      *
      * Edge cases:
      *
-     * The main page's body lists the Permissions held, for the scripts. The holder of Organize alone gets no control of another
-     * Permission on any page.
+     * The main page's body lists the Permissions held, for the scripts, and says of an Admin alone that they are one. The holder
+     * of Organize alone gets no control of another Permission on any page.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -249,6 +249,8 @@ import altitude.core.models.Permissions
           held(page) should include(marker)
         }
         held("main") should include(s"""data-app-permissions="${Permissions.all.toList.mkString(" ")}"""")
+        (held("main") should not).include("data-app-admin")
+        pages(cookiesOf(host, admin))("main") should include("data-app-admin>")
 
         val none = pages(cookiesOf(host, bare))
         for ((page, markers) <- controls; marker <- markers) withClue(s"[$page] holding none: ") {

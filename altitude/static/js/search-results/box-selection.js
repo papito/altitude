@@ -264,7 +264,8 @@ function createBoxSelection({ assetsElement, contentElement }) {
      * Viselect starts its scroll loop only from a `mousemove` after a frame computed a non-zero speed,
      * and ends it for good at the container's end, so a pointer resting in the edge band would not
      * scroll. When a `move` frame finds the pointer in the band with room to scroll, one replay in the
-     * next frame starts the loop.
+     * next frame starts the loop. Whether the pane can scroll at all Viselect decides as the drag
+     * starts, so a box begun while the first page has no scrollbar never autoscrolls.
      */
     function resumeAutoscrollAtEdge() {
         if (!gesture?.dragging || !gesture.pointer || gesture.replayScheduled) {

@@ -78,6 +78,7 @@ export const OTHER_KIND = { kind: "other", sampleProperties: [] }
 
 // Every color outside these two groups is derived from them
 const THEME_COLOR = /^--theme-/
+// Repeated by the `status` section of `js/design-tweaks.js`
 const STANDALONE_COLOR =
     /^--(?:(?:success|warning|error|info)-.+|shadow-color|histogram-(?:red|green|blue))$/
 // A length that references a spacing step is a role, any other a size

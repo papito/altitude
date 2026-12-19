@@ -1,17 +1,23 @@
-/* The dialog has the general modal's shared look, with the width, the padding, the dimmed page and the line under the title of
-   the Batch op confirmation, whose rules for the sentence over a whole search, for the buttons and for the band behind them name
-   this dialog too (batch_confirm_dialog.css). A row's icon and branch button are the explorer's (folders.css), and the filter
-   box and the line that says nothing matches are the advanced search panel's (search_panel.css) */
+/* The tree of the Move to folder dialog, and its height bound. Its frame, its band and its color are the base of every dialog
+   (core.css), and what it says of its assets is the Batch op confirmation's (batch_confirm_dialog.css). A row's icon and branch
+   button are the explorer's (folders.css), and the filter box and the line that says nothing matches are the advanced search
+   panel's (search_panel.css). The Recent destinations' chips are also the Changes chips of the History dialog
+   (htmx/external_history_dialog), each a checkbox where a Recent destination is a radio */
 
-/* The box is no taller than the window has room for, so the buttons stay in sight: the tree, which scrolls by itself, gives its
-   rows up first, and once it has none left to give the body scrolls between the title bar and the buttons */
-#modalContainer:has(#moveToFolder) {
-    padding-bottom: var(--viewport-gap);
+/* This dialog hangs from the top of the window, where other dialogs are centered, so the filter box stays in place under what is
+   typed while the tree changes its height. Its box is no taller than the window has room for, so the buttons stay in
+   sight: the tree, which scrolls by itself, gives its rows up first, and once it has none left to give the body scrolls
+   between the title bar and the buttons. An External folder's dialogs hang and are bounded so too
+   (external_folder_dialog.css). The host's one row is as tall as the window less its gaps, which the box's height bound
+   needs: the row would otherwise grow with the box */
+#modalContainer:has(#moveToFolder, .external-folder) {
+    grid-template-rows: minmax(0, 1fr);
 }
 
-#modalContainer:has(#moveToFolder) .modal-box {
+#modalContainer:has(#moveToFolder, .external-folder) .modal-box {
     grid-template-rows: var(--modal-toolbar-height) minmax(0, 1fr);
     max-height: 100%;
+    margin-top: 0;
 }
 
 #modalContent:has(#moveToFolder) {
@@ -74,9 +80,10 @@
     padding-inline: var(--space-3);
 }
 
-/* A folder's name, a new one's icon, a Recent destination, or the filter box around its icon and input. None is the small caps
-   label of a field, as a dialog's labels are */
-#moveToFolder :is(.controls label, .recents label, .box) {
+/* A folder's name, a new one's icon, a Recent destination or a Changes chip, or the filter box around its icon and input. None
+   is the small caps label of a field, as a dialog's labels are */
+#moveToFolder :is(.controls label, .recents label, .box),
+#externalHistoryDialog .changes label {
     margin: 0;
     color: inherit;
     font: inherit;
@@ -84,7 +91,8 @@
     text-transform: inherit;
 }
 
-#moveToFolder :is(.controls, .recents) label {
+#moveToFolder :is(.controls, .recents) label,
+#externalHistoryDialog .changes label {
     position: relative;
     display: flex;
     align-items: baseline;
@@ -118,7 +126,8 @@
 
 /* Not drawn, but as large as its label: the focus ring then goes around it, and one the arrow keys reach scrolls into view
    whole */
-#moveToFolder [type="radio"] {
+#moveToFolder [type="radio"],
+#externalHistoryDialog .changes [type="checkbox"] {
     appearance: none;
     position: absolute;
     inset: 0;
@@ -136,16 +145,19 @@
 }
 
 /* Under the pointer: the name, from anywhere in its label, since a press there chooses it, or the chip */
-#moveToFolder :is(.controls label:hover .name, .recents label:hover) {
+#moveToFolder :is(.controls label:hover .name, .recents label:hover),
+#externalHistoryDialog .changes label:hover {
     background: hsl(from var(--theme-neutral-3) h s l / 0.14);
 }
 
-/* What is chosen, under the pointer too */
-#moveToFolder :is(.controls label:has(:checked) .name, .recents label:has(:checked)) {
+/* What is chosen, or a Changes chip that is on, under the pointer too */
+#moveToFolder :is(.controls label:has(:checked) .name, .recents label:has(:checked)),
+#externalHistoryDialog .changes label:has(:checked) {
     background: hsl(from var(--theme-accent) h s l / 0.18);
 }
 
-#moveToFolder :checked ~ .name {
+#moveToFolder :checked ~ .name,
+#externalHistoryDialog .changes :checked ~ .name {
     font-weight: var(--font-weight-semibold);
 }
 
@@ -162,15 +174,18 @@
     line-height: 1;
 }
 
-/* The Recent destinations: chips over the filter box, each the folder's name after the folders above it */
-#moveToFolder .recents {
+/* The Recent destinations: chips over the filter box, each the folder's name after the folders above it. The Changes chips
+   wrap so too */
+#moveToFolder .recents,
+#externalHistoryDialog .changes {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
     contain: inline-size;
 }
 
-#moveToFolder .recents label {
+#moveToFolder .recents label,
+#externalHistoryDialog .changes label {
     min-width: 0;
     column-gap: var(--space-2);
     padding: var(--chip-padding);
@@ -189,7 +204,8 @@
 }
 
 /* Keeps the room the name takes once chosen, in semibold, so that a choice does not widen its chip and wrap the others anew */
-#moveToFolder .recents .name::after {
+#moveToFolder .recents .name::after,
+#externalHistoryDialog .changes .name::after {
     content: attr(data-name) / "";
     display: block;
     height: 0;

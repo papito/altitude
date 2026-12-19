@@ -65,12 +65,6 @@ test("A folder matches by its own name alone, in any case or Unicode form, and a
     assert.deepEqual(marked("album", "Ａlbum 1"), ["Ａlbum"])
 })
 
-test("The folders on show are the matches and those above them, which alone are opened", () => {
-    const { shown, opened } = filterTree("road", [])
-    assert.deepEqual(shown, new Set(["root", "work", "road"]))
-    assert.deepEqual(opened, new Set(["root", "work"]))
-})
-
 test("With no match the root folder alone is on show, and nothing is opened", () => {
     const { matches, shown, opened, whole } = filterTree("zzz", [])
     assert.equal(matches.size, 0)

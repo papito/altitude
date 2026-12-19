@@ -28,8 +28,9 @@ enum BulkyMetadata:
  *
  * The bulky Scene embeddings (`dinov2_embedding`, `siglip2_embedding`) are not in this row, so [[AssetRow.columnList]] leaves
  * them out too; only the hand-written Sequence candidates statements select them. Nor is `recycled_at`, a recycle's stamp, which
- * only the recycle, the restore paths, a Curation reopen and the purge of a whole search name (`AssetDao.setRecycled`,
- * `clearRecycledAt`, `getRecycledAt`, `getLatestRecycle`, `getAssetsToPurge`).
+ * only the recycle, the removal of External assets, the restore paths, a Curation reopen, the purge of a whole search and the
+ * returns and reads of Recoverable assets name (`AssetDao.setRecycled`, `setRemoved`, `setReturned`, `setRestored`, `moveTo`,
+ * `getRecycledAt`, `getLatestRecycle`, `getAssetsToPurge`, `standingOf`; `ExternalFileDao.removedBy`, `removedAt`).
  */
 case class AssetRow[T[_]](
     id: T[String],
@@ -47,11 +48,13 @@ case class AssetRow[T[_]](
     publicMetadata: T[Option[String]],
     extractedMetadata: T[Option[String]],
     folderId: T[Option[String]],
+    externalFolderId: T[Option[String]],
     filename: T[String],
     sizeBytes: T[Long],
     isTriaged: T[Boolean],
     isRecycled: T[Boolean],
     isPurged: T[Boolean],
+    isRecoverable: T[Boolean],
     isPipelineProcessed: T[Boolean],
     originalCreatedAt: T[Option[LocalDateTime]],
     originalCreatedAtSource: T[Option[String]],

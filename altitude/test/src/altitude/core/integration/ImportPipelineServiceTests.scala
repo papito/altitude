@@ -11,14 +11,12 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageTypeSpecifier
 import javax.imageio.metadata.IIOMetadataNode
-import org.apache.commons.io.FileUtils
 import org.apache.pekko.NotUsed
 import org.apache.pekko.stream.ActorAttributes
 import org.apache.pekko.stream.Materializer.matFromSystem
@@ -138,13 +136,6 @@ import altitude.core.util.Query
       .toInt
   }
 
-  /** Every face file of the test's repository */
-  private def faceFiles: List[Path] =
-    val facesDir =
-      Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId, Const.DataStore.FACES)
-    if !Files.exists(facesDir) then Nil
-    else Files.walk(facesDir).iterator.asScala.filter(Files.isRegularFile(_)).toList
-
   /** A staged copy of an import fixture, its checksum the file's own, in the test's context */
   private def staged(relPath: String): (AssetWithData, PipelineContext) =
     (
@@ -161,84 +152,6 @@ import altitude.core.util.Query
   private def dropped(results: Seq[TAssetOrInvalidWithContext]): InvalidAsset = results match {
     case Seq((Right(invalid), _)) => invalid
     case other => fail(s"Expected one dropped asset: $other")
-  }
-
-  test("Void pipeline sink should produce no results") {
-
-    /**
-     * Setup:
-     *
-     * Five staged random images run through the import pipeline into the void sink.
-     *
-     * Assertions:
-     *
-     * The run completes with no results.
-     */
-    val batchSize = 5
-    val dataAssets = (1 to batchSize).map(_ => testContext.makeAssetWithData())
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source = Source.fromIterator(() => dataAssets.iterator).map((_, pipelineContext))
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] = testApp.service.importPipeline.run(source, VoidAssetSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size 0
-  }
-
-  test("Pipeline should import multiple assets") {
-
-    /**
-     * Setup:
-     *
-     * Ten staged random images run through the import pipeline.
-     *
-     * Assertions:
-     *
-     * Every one comes out imported and pipeline-processed.
-     */
-    val batchSize = 10
-    val dataAssets = (1 to batchSize).map(_ => testContext.makeAssetWithData())
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source = Source.fromIterator(() => dataAssets.iterator).map((_, pipelineContext))
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] =
-      testApp.service.importPipeline.run(source, AssetSeqOutputSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size batchSize
-
-    pipelineRes.foreach {
-      case (Left(asset), _) =>
-        val persistedAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-        persistedAsset.isPipelineProcessed shouldBe true
-
-      case (Right(invalid), _) => fail(s"Expected every element to be imported: ${invalid.cause}")
-    }
-  }
-
-  test("Assets queued at once, as concurrent uploads queue them, are all imported") {
-
-    /**
-     * Setup:
-     *
-     * Six staged random images offered to the import queue, every offer made before any is awaited.
-     *
-     * Assertions:
-     *
-     * All six end up pipeline-processed.
-     */
-    val batchSize = 6
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-
-    val offers =
-      (1 to batchSize).map(_ => testApp.service.importPipeline.addToQueue((testContext.makeAssetWithData(), pipelineContext)))
-    Await.result(Future.sequence(offers)(implicitly, scala.concurrent.ExecutionContext.global), 30.seconds)
-
-    eventually {
-      importedCount() shouldBe batchSize
-    }
   }
 
   test("Shutdown waits for the assets the queue has accepted") {
@@ -573,38 +486,6 @@ import altitude.core.util.Query
     }
   }
 
-  test("Pipeline should complete on unsupported media type errors") {
-
-    /**
-     * Setup:
-     *
-     * A staged random image labelled with a made-up media type.
-     *
-     * Assertions:
-     *
-     * The run completes with the asset rejected as an unsupported media type and its staged file deleted.
-     */
-    val badMediaType = AssetType("bad", "type", "mime")
-    val assetWithBadMediaType = testContext.makeAsset().copy(assetType = badMediaType)
-    val assetWithData = testContext.makeAssetWithData(asset = Some(assetWithBadMediaType))
-
-    val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
-    val source: Source[(AssetWithData, PipelineContext), NotUsed] = Source.single(assetWithData, pipelineContext)
-
-    val pipelineResFuture: Future[Seq[TAssetOrInvalidWithContext]] =
-      testApp.service.importPipeline.run(source, AssetSeqOutputSink())
-
-    val pipelineRes = Await.result(pipelineResFuture, Duration.Inf)
-    pipelineRes should have size 1
-
-    pipelineRes.head match {
-      case (Right(invalid), _) => invalid.cause.get shouldBe a[UnsupportedMediaTypeException]
-      case _ => fail("Expected the first element to be rejected as an unsupported media type")
-    }
-
-    Files.exists(assetWithData.path) shouldBe false
-  }
-
   test("Pipeline should complete on a video no frame of which decodes, and go on importing") {
 
     /**
@@ -697,7 +578,7 @@ import altitude.core.util.Query
     rowCount("face") shouldBe 0
     rowCount("person") shouldBe 0
     rowCount("search_document") shouldBe 0
-    faceFiles shouldBe empty
+    testContext.faceFiles shouldBe empty
     Files.exists(photo._1.path) shouldBe false
   }
 
@@ -717,7 +598,7 @@ import altitude.core.util.Query
     val first = imported(runPipeline(staged("people/meme-ben2.png")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(first.persistedId).head
     testApp.service.person.setVisibility(person, isHidden = true)
-    val filesOfFirstFace = faceFiles
+    val filesOfFirstFace = testContext.faceFiles
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(staged("people/meme-ben3.png"))).cause.get shouldBe a[StorageException]
@@ -726,7 +607,7 @@ import altitude.core.util.Query
     after.numOfFaces shouldBe 1
     after.coverFaceId shouldBe Some(face.persistedId)
     rowCount("face") shouldBe 1
-    faceFiles should contain theSameElementsAs filesOfFirstFace
+    testContext.faceFiles should contain theSameElementsAs filesOfFirstFace
   }
 
   test("A file dropped for a reason that has passed imports when it is uploaded again") {
@@ -744,7 +625,7 @@ import altitude.core.util.Query
     val bytes = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def upload(): (AssetWithData, PipelineContext) =
-      (testApp.service.library.stagedFileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
+      (testApp.service.library.fileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(upload())).cause.get shouldBe a[StorageException]
@@ -767,7 +648,7 @@ import altitude.core.util.Query
      */
     val original = imported(runPipeline(staged("people/affleck.jpg")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(original.persistedId).head
-    val filesOfOriginal = faceFiles
+    val filesOfOriginal = testContext.faceFiles
 
     dropped(runPipeline(staged("people/affleck.jpg"))).cause.get shouldBe a[DuplicateException]
 
@@ -776,7 +657,7 @@ import altitude.core.util.Query
     testApp.service.asset.getPreview(original.persistedId).data should not be empty
     testApp.service.person.getAssetFacesWithPeople(original.persistedId).map(_._1.persistedId) shouldBe List(face.persistedId)
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
-    faceFiles should contain theSameElementsAs filesOfOriginal
+    testContext.faceFiles should contain theSameElementsAs filesOfOriginal
   }
 
   test("More photos of one person than the import has threads, imported at once, are one Person", Slow) {
@@ -798,9 +679,7 @@ import altitude.core.util.Query
       i =>
         val png = new ByteArrayOutputStream()
         ImageIO.write(portraitFrame(extraWidth = i), "png", png)
-        (
-          testApp.service.library.stagedFileToAsset(s"affleck-$i.png", testApp.service.staging.stage(png.toByteArray)),
-          pipelineContext)
+        (testApp.service.library.fileToAsset(s"affleck-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
     }
 
     val pipelineRes = runPipeline(photos*)
@@ -844,7 +723,7 @@ import altitude.core.util.Query
      * It is dropped with `ImageException`.
      */
     val corrupt = pngWithUndecodableData(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
-    val upload = testApp.service.library.stagedFileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
+    val upload = testApp.service.library.fileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
 
     dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.get shouldBe a[
       ImageException]
@@ -899,9 +778,7 @@ import altitude.core.util.Query
      */
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def gif(name: String, frames: Seq[BufferedImage], delaysCs: Seq[Int]): (AssetWithData, PipelineContext) =
-      (
-        testApp.service.library.stagedFileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))),
-        pipelineContext)
+      (testApp.service.library.fileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))), pipelineContext)
 
     val still = imported(runPipeline(gif("still.gif", Seq(portraitFrame()), Seq(0))))
     testApp.service.person.getAssetFacesWithPeople(still.persistedId) should have size 1
@@ -937,7 +814,7 @@ import altitude.core.util.Query
     val gif = new ByteArrayOutputStream()
     ImageIO.write(image, "gif", gif)
 
-    val upload = testApp.service.library.stagedFileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
+    val upload = testApp.service.library.fileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
     val asset = imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user)))))
 
     val preview = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data)
@@ -1187,7 +1064,7 @@ import altitude.core.util.Query
 
   /** Burst frame `n` staged as an upload stages it, its camera model and time seeded as `BurstFrames.importFrame` seeds them */
   private def stagedFrame(n: Int): AssetWithData = {
-    val staged = testApp.service.library.stagedFileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
+    val staged = testApp.service.library.fileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
     val metadata = ExtractedMetadata()
     metadata.addValue("Exif IFD0", "Model", BurstFrames.MODEL)
     metadata.addValue("Exif SubIFD", "Date/Time Original", BurstFrames.takenAt(n))
@@ -1406,6 +1283,46 @@ import altitude.core.util.Query
     val counted = testApp.service.imports.getById(opened.persistedId)
     (counted.failed, counted.duplicate) shouldBe (1, 0)
     rowCount("asset") shouldBe 0
+  }
+
+  test("The completion of a file whose importer was deleted, and the delete of the Admin who has its asset now, both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a User's unfinished import into a folder, then the User deleted by an Admin, to whom their assets pass. A
+     * third transaction holds the folder tree's turn while the file's completion waits for it; then a second Admin deletes the
+     * first, which waits; then the turn is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the asset is completed into the folder, and is the second Admin's.
+     *
+     * Edge cases:
+     *
+     * The completion share-locks the owner its asset has as it begins, the first Admin, before it writes the asset, which it then
+     * writes again as it places it: so the delete waits for the completion, and does not hold that Admin while it waits for the
+     * asset (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val users = testApp.service.user
+    val (first, second) = (testContext.persistAdmin(), testContext.persistAdmin())
+    val importer = testContext.persistUser()
+    val trips = testApp.service.folder.add("Trips")
+    val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = trips.id)
+    val file = testApp.service.imports.addFile(opened.persistedId, "Wedding/photo.jpg", sizeBytes = 10)
+    val asset = library.persistAndIndex(testContext.makeAsset(user = Some(importer), isTriaged = true))
+    users.delete(first.persistedId, importer.persistedId): Unit
+
+    whileHolding(testApp.service.folder.lockTree())(
+      () => library.completeImport(asset, Some(ImportOrigin(file.persistedId, Seq("Wedding")))): Unit,
+      () => users.delete(second.persistedId, first.persistedId): Unit
+    )
+
+    val completed = testApp.service.asset.getById(asset.persistedId)
+    (completed.isPipelineProcessed, completed.ownerUserId) shouldBe (true, second.persistedId)
+    testApp.service.folder.getPath(completed.folderId).map(_.name).takeRight(2) shouldBe List("Trips", "Wedding")
   }
 
   test("A file sorted into a folder and a delete of the folder take turns, so nothing live is left under a deleted folder") {

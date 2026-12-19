@@ -119,6 +119,7 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                 count: props.count,
                 assetId: props.assetId,
                 editRev: props.editRev,
+                contentKey: props.contentKey,
                 representedCount: props.count,
             }),
             reduce: (accumulated, props) => {
@@ -126,6 +127,7 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                 if (props.representedCount > accumulated.representedCount) {
                     accumulated.assetId = props.assetId
                     accumulated.editRev = props.editRev
+                    accumulated.contentKey = props.contentKey
                     accumulated.representedCount = props.representedCount
                 }
             },
@@ -146,13 +148,14 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                     count,
                     assetId,
                     editRev,
+                    contentKey,
                     cluster,
                     cluster_id: clusterId,
                 } = feature.properties
                 const point = [lat, nearestCopyOf(lng, centerLng)]
 
                 if (count === 1) {
-                    addAssetPin({ point, assetId, editRev, count })
+                    addAssetPin({ point, assetId, editRev, contentKey, count })
                     return
                 }
 
@@ -160,6 +163,7 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                     point,
                     assetId,
                     editRev,
+                    contentKey,
                     count,
                     onClick: () => {
                         if (cluster) {
@@ -211,12 +215,19 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
 
     /**
      * Without `onClick` the pin is a single asset, whose click opens its detail. An edited asset shows
-     * its edited Preview by `editRev`, as the grid does.
+     * its edited Preview by `editRev`, as the grid does, and an External one its own by its `contentKey`.
      */
-    function addAssetPin({ point, assetId, editRev, count, onClick }) {
+    function addAssetPin({
+        point,
+        assetId,
+        editRev,
+        contentKey,
+        count,
+        onClick,
+    }) {
         const iconEl = document.createElement("div")
         const imgEl = document.createElement("img")
-        imgEl.src = previewUrl(repoId, assetId, editRev)
+        imgEl.src = previewUrl(repoId, assetId, editRev, contentKey)
         imgEl.alt = ""
         imgEl.draggable = false
         iconEl.append(imgEl)
@@ -265,7 +276,7 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         if (location.categoryName) {
             const categoryEl = document.createElement("span")
             categoryEl.className = "category"
-            categoryEl.textContent = `${location.categoryName} › `
+            categoryEl.textContent = location.categoryName + Const.pathSeparator
             pathEl.append(categoryEl)
         }
         pathEl.append(location.name)
@@ -363,6 +374,7 @@ function cellFeature(cell) {
             count: cell.count,
             assetId: cell.assetId,
             editRev: cell.editRev,
+            contentKey: cell.contentKey,
         },
     }
 }

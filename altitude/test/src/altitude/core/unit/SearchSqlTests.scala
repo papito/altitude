@@ -415,23 +415,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("An ID set is bound whole: an array on PostgreSQL, a JSON array on SQLite") {
-
-    /**
-     * Setup:
-     *
-     * A folder filter of two folder IDs.
-     *
-     * Assertions:
-     *
-     * The set is bound as one value on each engine: the set itself on PostgreSQL and its JSON array text on SQLite.
-     */
-    val query = new SearchQuery(folderIds = Set("f1", "f2"))
-
-    bound(PostgresSearchDialect, query) should contain(Set("f1", "f2"))
-    bound(SqliteSearchDialect, query) should contain("""["f1","f2"]""")
-  }
-
   test("Text that was not resolved against the names is refused, not searched by the document alone") {
 
     /**
@@ -480,28 +463,18 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Person and album filters are semi-joins too") {
+  test("An album filter is a semi-join over the album memberships that binds its album IDs as one set") {
 
     /**
      * Setup:
      *
-     * A filter of any of two people rendered on SQLite, and a filter of one album rendered on PostgreSQL.
+     * A filter of one album rendered on PostgreSQL.
      *
      * Assertions:
      *
-     * Each filter is a subquery on the asset ID with its ID set bound as one parameter: the person filter reads the face's own
-     * person ID without joining people, and the album filter reads the album memberships.
+     * The filter reads the album memberships, with its album IDs bound as one parameter.
      */
-    val people =
-      matchingSql(SqliteSearchDialect, new SearchQuery(personIds = Set("p1", "p2"), peopleMatch = PeopleMatch.Any))
     val albums = matchingSql(PostgresSearchDialect, new SearchQuery(albumIds = Set("a1")))
-
-    withClue(people) {
-      people.contains("asset0.id IN (SELECT") shouldBe true
-      people.contains("FROM face face1") shouldBe true
-      people.contains("JOIN person") shouldBe false
-      people.contains("face1.person_id IN (SELECT value FROM json_each(?))") shouldBe true
-    }
 
     withClue(albums) {
       albums.contains("FROM album_asset album_asset1") shouldBe true
@@ -519,7 +492,7 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Matching all is one face subquery per person, AND-ed, each binding a set of one; matching any is one subquery binding both
-     * people as one set. Neither joins people.
+     * people as one set, which it reads the face's own person ID against as each engine binds a set. Neither joins people.
      *
      * Edge cases:
      *
@@ -546,6 +519,9 @@ import altitude.core.util.TriageSubset
       val any = matchingSql(dialect, people(Set("p1", "p2"), PeopleMatch.Any))
       withClue(any) {
         faceSubqueries(any) shouldBe 1
+        any should include(
+          if (dialect == PostgresSearchDialect) "face1.person_id = ANY(?)"
+          else "face1.person_id IN (SELECT value FROM json_each(?))")
         any.contains("JOIN person") shouldBe false
         // repository, pipeline flag and the set
         placeholders(any) shouldBe 3
@@ -1374,7 +1350,7 @@ import altitude.core.util.TriageSubset
         text.contains("WINDOW w AS (PARTITION BY cell_x, cell_y)") shouldBe true
         // The cell's asset is read within the repository
         text.contains(
-          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
+          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev, CASE WHEN asset.external_folder_id IS NOT NULL THEN asset.checksum END FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
         text.contains("NULLS FIRST") shouldBe false
         text.contains("NULLS LAST") shouldBe false
         text.count(_ == '?') shouldBe binds(statement)

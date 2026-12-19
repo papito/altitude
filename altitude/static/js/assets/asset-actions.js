@@ -9,10 +9,12 @@ import {
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { cellsOf } from "../search-results/cells.js"
 import { decrementDateGroupOf } from "../search-results/date-groups.js"
+import { setFolderOf } from "../search-results/folder-paths.js"
 import { keepingCursor } from "../search-results/infinite-scroll.js"
 import { runSearch } from "../search-results/search.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
+const { batchOps } = Const
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
 /**
@@ -52,6 +54,12 @@ function countedAssets(count) {
     return count === 1 ? "Asset" : `${count} assets`
 }
 
+/** `assetIds` without those the server's answer names as left where they were (`leftIds`), which stay picked and in the grid */
+function withoutLeft(assetIds, leftIds) {
+    const left = new Set(leftIds)
+    return assetIds.filter((assetId) => !left.has(assetId))
+}
+
 /** The assets a message speaks of where an action takes every picked one or fails: the server answers no number */
 const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
 
@@ -59,12 +67,12 @@ const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
 // A move to the root folder has no `name`: the one it is stored under is shown nowhere, and "/" is its row's in the tree
 const moved = (assets, name) =>
     `${assets} moved to ${name ? `folder "${name}"` : "the root folder"}`
-const recycled = (assets) => `${assets} moved to the trash bin`
+const recycled = (assets) => `${assets} moved to Trash`
 const purged = (assets) => `${assets} permanently deleted`
 const removedFromAlbum = (assets, name) =>
     `${assets} removed from album "${name}"`
 const removedFromLocation = (assets, name) =>
-    `${assets} removed from location "${name}"`
+    `${assets} removed from Location "${name}"`
 
 /** Nothing done is no success: the assets can have gone between the asking and the server's reading them */
 function reportDone(count, message) {
@@ -81,38 +89,85 @@ export function reportRestore({ restored, duplicates }) {
 }
 
 function reportRestored(count, duplicates) {
-    reportLeftInTrash({
+    reportWithLeft({
         doneMessage: `${countedAssets(count)} restored`,
         doneCount: count,
-        duplicates,
-        notDone: "not restored",
+        left: [leftInTrash(duplicates)],
     })
 }
 
-/**
- * Wherever assets leave the trash (a restore, a move), those whose content is live again stay
- * there, `duplicates` of them: what was done with none, else a warning saying how many stayed, after
- * what was done if anything was
- */
-function reportLeftInTrash({ doneMessage, doneCount, duplicates, notDone }) {
-    if (duplicates === 0) {
-        reportDone(doneCount, doneMessage)
-        return
-    }
+/** What was done, and where any were `left` a warning that says so, after what was done if anything was */
+function reportWithLeft({ doneMessage, doneCount, left }) {
+    const stay = left.filter(Boolean)
 
-    const skippedMessage = `${duplicates} ${notDone}: an asset with the same content exists`
+    if (stay.length === 0) {
+        reportDone(doneCount, doneMessage)
+    } else {
+        showWarningSnackBar(
+            [...(doneCount > 0 ? [doneMessage] : []), ...stay].join("; "),
+        )
+    }
+}
+
+/** Wherever assets leave the trash (a restore, a move), those whose content is live again stay there, `count` of them */
+const leftInTrash = (count) =>
+    count > 0 && `${count} skipped because identical assets already exist`
+
+/** The External assets a move or a recycle, as `op` says, leaves, said after what the op did */
+const leftExternal = (op, count) => {
+    if (!(count > 0)) {
+        return false
+    }
+    const verb = op === batchOps.recycle ? "moved to Trash" : "moved"
+    return count === 1
+        ? `one asset is in an External folder and cannot be ${verb}`
+        : `${count} assets are in External folders and cannot be ${verb}`
+}
+
+/**
+ * A move or a recycle of External assets alone has nothing to take, which its dialog says in the same words
+ * (`BatchOp.externalStay`). `count` is how many they are, or the text of a total that is capped
+ */
+export function reportOnlyExternal(op, count) {
+    const verb = op === batchOps.recycle ? "moved to Trash" : "moved"
     showWarningSnackBar(
-        doneCount > 0 ? `${doneMessage}; ${skippedMessage}` : skippedMessage,
+        String(count) === "1"
+            ? `This asset cannot be ${verb} because it belongs to an External folder.`
+            : `These ${count} assets cannot be ${verb} because they belong to External folders.`,
     )
 }
 
-/** A move of `taken` assets, which its message calls `assets`, into the folder `name`, or with none the root folder */
-function reportMoved({ assets, name, taken, duplicates }) {
-    reportLeftInTrash({
-        doneMessage: moved(assets, name),
+/**
+ * A move of `taken` assets into the folder `name`, or with none the root folder, which left `external` ones in their External
+ * folders. Those are what is picked still
+ */
+function reportMoved({ name, taken, duplicates, external }) {
+    if (taken + duplicates === 0 && external > 0) {
+        reportOnlyExternal(batchOps.move, external)
+        return
+    }
+
+    reportWithLeft({
+        doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
-        duplicates,
-        notDone: "not moved",
+        left: [
+            leftInTrash(duplicates),
+            leftExternal(batchOps.move, external),
+        ],
+    })
+}
+
+/** As `reportMoved` */
+function reportRecycled({ taken, external }) {
+    if (taken === 0 && external > 0) {
+        reportOnlyExternal(batchOps.recycle, external)
+        return
+    }
+
+    reportWithLeft({
+        doneMessage: recycled(countedAssets(taken)),
+        doneCount: taken,
+        left: [leftExternal(batchOps.recycle, external)],
     })
 }
 
@@ -129,13 +184,9 @@ function reportSorted(count) {
     )
 }
 
-const { batchOps } = Const
-
 const batchOpReports = {
-    [batchOps.move]: ({ name, taken, duplicates }) =>
-        reportMoved({ assets: countedAssets(taken), name, taken, duplicates }),
-    [batchOps.recycle]: ({ taken }) =>
-        reportDone(taken, recycled(countedAssets(taken))),
+    [batchOps.move]: reportMoved,
+    [batchOps.recycle]: reportRecycled,
     [batchOps.restore]: ({ taken, duplicates }) =>
         reportRestored(taken, duplicates),
     [batchOps.purge]: ({ taken }) =>
@@ -289,33 +340,35 @@ export function createAssetActions({
 
     /**
      * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
-     * message, the folder kept as a Recent destination, their cells off a grid they have left, the assets no
-     * longer picked, and every count reloaded. `folderPath` holds the IDs of the folders from the root folder's
-     * down to the destination's, fixed as the folder was chosen, but for the ID of one added with the move,
-     * which its answer gives, and the destination's alone where the explorer does not list it. What the grid
-     * shows is read here alone: a move has no time limit, so other results can have landed since.
+     * message, the folder kept as a Recent destination, their cells off a grid they have left, the folder put
+     * on the cells that stay, the assets no longer picked, and every count reloaded. The caller leaves out those
+     * it knows the server left where they were. `folderPath` holds the IDs of the folders from the root folder's
+     * down to the destination's, fixed as the folder was chosen, but for the ID of one added with the move, which
+     * its answer gives, and the destination's alone where the explorer does not list it. What the grid shows is
+     * read here alone: a move has no time limit, so other results can have landed since.
      *
-     * To the dialog the server answers the number it moved, `taken`, which the message says. One recycled
-     * since it was picked stays in the Trash and is not counted. The answer does not name it, so it is
-     * unpicked with the others, and its cell leaves where theirs do. After a drop there is no `taken`:
-     * every one of `assetIds` has moved. `duplicates` counts those left in the Trash beside them.
+     * The message says the number the server answers that it moved, `taken`. One recycled since it was picked
+     * stays in the Trash and is not counted. The answer to the dialog does not name it, so it is unpicked with
+     * the others, and its cell leaves where theirs do. `duplicates` counts those left in the Trash beside them,
+     * and `external` those left in their External folders.
      */
-    function assetsMoved({ assetIds, folderPath, name, taken, duplicates }) {
-        const movedCount = taken ?? assetIds.length
-
-        reportMoved({
-            assets:
-                taken === undefined
-                    ? pickedAssets(assetIds)
-                    : countedAssets(taken),
-            name,
-            taken: movedCount,
-            duplicates,
-        })
-        recordDestination(folderPath.at(-1), movedCount)
+    function assetsMoved({
+        assetIds,
+        folderPath,
+        name,
+        taken,
+        duplicates,
+        external,
+    }) {
+        reportMoved({ name, taken, duplicates, external })
+        recordDestination(folderPath.at(-1), taken)
 
         if (moveLeavesView(folderPath)) {
             removeAssetsFromGrid(assetIds)
+        }
+        // Before the counts reload: the folder tree read for them gives each cell the path of its folder
+        if (taken > 0) {
+            setFolderOf(assetIds, folderPath.at(-1))
         }
         unpickTaken(assetIds)
 
@@ -324,9 +377,10 @@ export function createAssetActions({
     }
 
     /**
-     * A move out of the trash answers as a restore does (`{restored, duplicates}`): an asset whose
-     * content was imported again after it was recycled stays in the trash, so its cell stays too,
-     * and stays selected, to be dealt with next
+     * A move out of the trash answers as a restore does (`{restored, duplicates}`), with how many assets it
+     * moved and the `external` ones beside. An asset whose content was imported again after it was recycled stays
+     * in the trash, and an External one in the folder its file is in. The answer names both, so their cells stay,
+     * and they stay selected, with a cell in the grid or not, to be dealt with next
      */
     async function moveAssets({ folderId, assetIds }) {
         const destFolder = Folder.find(folderId)
@@ -350,13 +404,15 @@ export function createAssetActions({
                 `/api/asset/r/${context.getRepoId()}/move`,
                 payload,
             )
-            const { duplicates } = response.data
+            const { moved: taken, duplicates, external } = response.data
 
             assetsMoved({
-                assetIds: assetIds.filter((id) => !duplicates.includes(id)),
+                assetIds: withoutLeft(assetIds, [...duplicates, ...external]),
                 folderPath,
                 name: destFolderName,
+                taken,
                 duplicates: duplicates.length,
+                external: external.length,
             })
         } catch (error) {
             showErrorSnackBar(
@@ -368,20 +424,22 @@ export function createAssetActions({
         }
     }
 
+    /** An External asset is not recycled: the answer names those it left, which stay as after a move */
     async function recycleAssets({ assetIds }) {
         const payload = { assetIds }
 
         try {
-            await http.delete(`/api/asset/r/${context.getRepoId()}/move`, {
-                data: payload,
-            })
+            const response = await http.delete(
+                `/api/asset/r/${context.getRepoId()}/move`,
+                { data: payload },
+            )
+            const { recycled: taken, external } = response.data
 
-            showSuccessSnackBar(recycled(pickedAssets(assetIds)))
-
-            assetsLeftView(assetIds)
+            reportRecycled({ taken, external: external.length })
+            assetsLeftView(withoutLeft(assetIds, external))
         } catch (error) {
             showErrorSnackBar(
-                `Error moving assets to trash: ${getHttpErrorMessage(error)}`,
+                `Error moving assets to Trash: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -488,12 +546,12 @@ export function createAssetActions({
         const label = name ?? locationName(locationId)
 
         if (added === 0) {
-            showWarningSnackBar(`Already in location "${label}"`)
+            showWarningSnackBar(`Already in Location "${label}"`)
             return
         }
 
         showSuccessSnackBar(
-            `${countedAssets(added)} added to location "${label}"`,
+            `${countedAssets(added)} added to Location "${label}"`,
         )
     }
 
@@ -514,7 +572,7 @@ export function createAssetActions({
             reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
-                `Error adding assets to location: ${getHttpErrorMessage(error)}`,
+                `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -540,7 +598,7 @@ export function createAssetActions({
             reloadLocationCounts({ assetIds })
         } catch (error) {
             showErrorSnackBar(
-                `Error removing assets from location: ${getHttpErrorMessage(error)}`,
+                `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
             )
         }
     }

@@ -92,7 +92,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
       // The name rule applied to the normalized name (`Validators.validName`)
       case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap)
       case ex: DuplicateException =>
-        return responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")))
+        return responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
 
     cask.Response("", 200, Seq(("Content-Type", "text/html")))
 
@@ -128,7 +128,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
         case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, albumId = albumId)
         case ex: DuplicateException =>
           responseWithValidationErrors(
-            Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")),
+            Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")),
             albumId = albumId)
     }
 
@@ -175,7 +175,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
-    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors), Api.Field.TARGET_ID) {
+    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors), Api.Field.TARGET_ID) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
         case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
         case None =>
@@ -216,7 +216,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
     catch
       case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
       case ex: DuplicateException =>
-        responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")))
+        responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
       case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.getMessage))
 
   @requireLogin()

@@ -2,7 +2,8 @@
  * The markup of the ⋯ menus, the Add buttons, the ⚙ View settings control and the choice menus. A
  * menu is a native `popover="auto"` panel coordinated by the `contextMenu` component; the browser
  * owns its visibility, read from `:popover-open` and changed only through the popover API. Every
- * trigger built here carries `anchor-name: --<its id>`, where its dialog is placed.
+ * trigger built here carries `anchor-name: --<its id>`, where its dialog is placed. The server renders the
+ * same menu markup in `views/includes/menu_ctrl.scala.html`: change both together.
  */
 import { ModalHost } from "./modal.js"
 
@@ -14,12 +15,16 @@ export function buildNoMenuCell() {
 }
 
 /**
- * An action requests its dialog into the popover dialog host (`url`, `vals`, and `liveVals`, a
- * function of the values read as the request is made), anchored to the trigger, or runs a script
- * (`run`), which closes the menu by opening a popover of its own;
- * `{ separator: true }` is a rule. `triggerId` and `panelId` must be stable across rebuilds: focus
- * is restored by ID, and the dialogs return focus to the trigger. The cell is the component's root,
- * so the panel is never a DOM child of another entity's panel (see `contextMenu`).
+ * An action requests its dialog (`url`, `vals`, and `liveVals`, a function of the values read as the
+ * request is made) into the popover dialog host, anchored to the trigger, or with
+ * `host: ModalHost.general` into the general one, or it runs a script (`run`), which closes the menu
+ * itself, by opening a popover of its own or with `closeOpenContextMenu`;
+ * `{ separator: true }` is a rule. `isDisabled`, a function, says whether the action is disabled. It is
+ * asked each time the menu opens, so the answer is right however long ago the menu was built, and what
+ * changes it needs no knowledge of menus. An action without one is never disabled. `triggerId` and
+ * `panelId` must be stable across rebuilds: focus is restored by ID, and the dialogs return focus to the
+ * trigger. The cell is the component's root, so the panel is never a DOM child of another entity's panel
+ * (see `contextMenu`).
  */
 export function buildContextMenuCtrl({
     triggerId,
@@ -42,7 +47,17 @@ export function buildContextMenuCtrl({
 
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"
-    actions.forEach(({ label, url, vals, liveVals, run, separator }) => {
+    actions.forEach((action) => {
+        const {
+            label,
+            url,
+            vals,
+            liveVals,
+            host = ModalHost.popover,
+            run,
+            isDisabled,
+            separator,
+        } = action
         if (separator) {
             actionsEl.appendChild(document.createElement("hr"))
             return
@@ -53,11 +68,20 @@ export function buildContextMenuCtrl({
         if (run) {
             actionEl.addEventListener("click", run)
         } else {
-            _requestPopoverDialogOnClick(actionEl, {
+            _requestDialogIntoHostOnClick(actionEl, {
                 url,
                 vals,
                 liveVals,
-                anchorId: triggerId,
+                host,
+                triggerId,
+            })
+        }
+        if (isDisabled) {
+            // Ahead of the component, which focuses an action that is not disabled once the panel shows
+            panelEl.addEventListener("beforetoggle", (event) => {
+                if (event.newState === "open") {
+                    actionEl.disabled = isDisabled()
+                }
             })
         }
         actionEl.textContent = label
@@ -91,23 +115,13 @@ export function buildModalTriggerCtrl({
         iconClass,
         buttonClass,
     })
-    if (host === ModalHost.popover) {
-        _requestPopoverDialogOnClick(btnEl, {
-            url,
-            vals,
-            liveVals,
-            anchorId: triggerId,
-        })
-    } else if (host === ModalHost.general) {
-        _requestDialogOnClick(btnEl, {
-            url,
-            target: "#modalContent",
-            vals,
-            liveVals,
-        })
-    } else {
-        throw new Error(`Unsupported dialog host for ${triggerId}: ${host}`)
-    }
+    _requestDialogIntoHostOnClick(btnEl, {
+        url,
+        vals,
+        liveVals,
+        host,
+        triggerId,
+    })
     return btnEl
 }
 
@@ -342,6 +356,30 @@ function _requestDialogOnClick(el, { url, target, vals = {}, liveVals }) {
                 event.detail.ctx.request.body.set(name, value),
             )
         })
+    }
+}
+
+/** `triggerId` is the control that a popover dialog is placed below */
+function _requestDialogIntoHostOnClick(
+    el,
+    { url, vals, liveVals, host, triggerId },
+) {
+    if (host === ModalHost.popover) {
+        _requestPopoverDialogOnClick(el, {
+            url,
+            vals,
+            liveVals,
+            anchorId: triggerId,
+        })
+    } else if (host === ModalHost.general) {
+        _requestDialogOnClick(el, {
+            url,
+            target: "#modalContent",
+            vals,
+            liveVals,
+        })
+    } else {
+        throw new Error(`Unsupported dialog host for ${triggerId}: ${host}`)
     }
 }
 

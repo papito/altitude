@@ -152,13 +152,52 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count records")
     count
 
-  override def countByFolder(withTriaged: Boolean): Map[String, Int] =
+  override def countExternal(query: SearchQuery): Int =
+    import dialect.*
+
+    if matchesNothing(query) then return 0
+    val statement = SearchQueries.countExternal(searchDialect, query, RequestContext.getRepository.persistedId)
+    val count = Db.read(dialect)(_.runSql[Int](statement)).head
+    logger.trace(s"Counted $count External assets among the matches")
+    count
+
+  override def countByFolder(counted: CountedAssets): Map[String, Int] =
 
     val counts =
-      Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId, withTriaged)))
+      Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId, counted)))
     logger.trace(s"Counted the assets of ${counts.length} folders")
     // The assets in no folder (NULL: triaged ones) are no folder's
     counts.collect { case (Some(folderId), count) => folderId -> count }.toMap
+
+  override def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String] =
+    holding(folders.map((id, reached) => id -> (s"a.${FieldConst.Asset.FOLDER_ID} $inIdSet", List(idSet(reached)))), "asset a")(
+      counted)
+
+  override def locationsHolding(locationIds: Seq[String], counted: CountedAssets): Set[String] =
+    val members = "location_asset la JOIN asset a ON a.id = la.asset_id"
+    holding(locationIds.map(id => id -> ("la.location_id = ?", List(id))), members)(counted)
+
+  /**
+   * Those of the candidates, each an ID with its condition on the rows of `from`, of which the view of the `counted` assets
+   * (`SearchQuery.viewOf`, as a search's `matching` holds an asset to it, `a` naming the asset) has a row. One EXISTS for each,
+   * which stops at its first row, all in one statement; a candidate is told by its place in it.
+   */
+  private def holding(candidates: Seq[(String, (String, List[Any]))], from: String)(counted: CountedAssets): Set[String] =
+    if candidates.isEmpty then return Set.empty
+
+    val view = SearchQuery.viewOf(counted).toList.sortBy(_._1)
+    val inView = (s"a.${FieldConst.REPO_ID} = ?" :: s"a.${FieldConst.Asset.IS_PIPELINE_PROCESSED} = ?" ::
+      view.map((column, _) => s"a.$column = ?")).mkString(" AND ")
+    val viewValues = RequestContext.getRepository.persistedId :: nativeBool(true) ::
+      view.map((_, value) => nativeBool(value.asInstanceOf[Boolean]))
+    val branches = candidates.zipWithIndex.map {
+      case ((_, (condition, values)), place) =>
+        (s"SELECT $place AS place WHERE EXISTS (SELECT 1 FROM $from WHERE $inView AND $condition)", viewValues ::: values)
+    }
+    val held = manyBySqlQuery(branches.map(_._1).mkString(" UNION ALL "), branches.flatMap(_._2).toList)
+      .map(rec => getIntField(rec("place")))
+    logger.trace(s"${held.size} of ${candidates.size} hold one of the $counted assets")
+    held.map(place => candidates(place)._1).toSet
 
   override def cappedCount(query: SearchQuery): Int =
     import dialect.*
@@ -251,7 +290,12 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
 
     if matchesNothing(query) then return Nil
     val statement = SearchQueries.mapCells(searchDialect, query, RequestContext.getRepository.persistedId, bbox, cellDegrees)
-    val cells = Db.read(dialect)(_.runSql[(Int, Double, Double, String, Int)](statement)).map(MapCell.apply).toList
+    val cells = Db
+      .read(dialect)(_.runSql[(Int, Double, Double, String, Int, Option[String])](statement))
+      .map(
+        (count, latitude, longitude, assetId, editRev, checksum) =>
+          MapCell(count, latitude, longitude, assetId, editRev, checksum.map(Asset.contentKeyOf)))
+      .toList
     logger.trace(s"Map cells of $cellDegrees degrees in $bbox: ${cells.length} cells over ${cells.map(_.count).sum} points")
     cells
 
@@ -305,8 +349,11 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
             folder =>
               (folder.repositoryId `=` repositoryId) && (folder.isRecycled `=` false) && (folder.id <> repository.rootFolderId)
           }
-          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged))
-        Db.read(dialect)(_.run(folders)).map((id, name, parentId, isTriaged) => SearchName(id, name, Some(parentId), isTriaged))
+          .map(folder => (folder.id, folder.name, folder.parentId, folder.isTriaged, folder.externalFolderId))
+        Db.read(dialect)(_.run(folders)).map {
+          (id, name, parentId, isTriaged, externalFolderId) =>
+            SearchName(id, name, Some(parentId), isTriaged, isExternal = externalFolderId.isDefined)
+        }
       case SearchSource.Album =>
         val albums = AlbumRow.select.filter(album => album.repositoryId `=` repositoryId).map(album => (album.id, album.name))
         Db.read(dialect)(_.run(albums)).map((id, name) => SearchName(id, name))
@@ -343,7 +390,10 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     if isTotalCounted then Db.read(dialect)(_.runSql[(Row, Int)](statement)).map((row, total) => (row, Some(total)))
     else Db.read(dialect)(_.runSql[Row](statement)).map(row => (row, None))
 
-  /** The words of the file name and every user metadata value, each in all its readings ([[SearchWords.variants]]) */
+  /**
+   * The words of the file name and every user metadata value, each in all its readings ([[SearchWords.variants]]). The body is
+   * one string, so a phrase can also match across the end of one value, or one reading, and the start of the next.
+   */
   protected def writeDocument(asset: Asset): Unit =
     val metadataValues = asset.userMetadata.data.values.flatten.map(_.value)
     val body = (asset.fileName +: metadataValues.toSeq).flatMap(SearchWords.variants).flatten.mkString(" ")

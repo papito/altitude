@@ -40,8 +40,8 @@ object AccountVersions:
 
 /**
  * Per account, in memory: the current version a token carries when minted, and a revoked-below version. A committed change bumps
- * the current version, so older tokens are rebuilt from the database on their next request; a password change also revokes, so
- * older tokens are refused. An account never changed is at version 0, revoked below 0.
+ * the current version, so older tokens are rebuilt from the database on their next request; a password change or a deactivation
+ * also revokes, so older tokens are refused. An account never changed is at version 0, revoked below 0.
  */
 final class AccountVersions:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -62,7 +62,7 @@ final class AccountVersions:
       (_, entry) => Option(entry).fold(AccountVersions.Snapshot(1, 0))(e => e.copy(current = e.current + 1)))
     tell(accountId, AccountVersions.Change.Bumped)
 
-  /** On a password change: the account's tokens are refused, and one minted after this call holds */
+  /** On a password change or a deactivation: the account's tokens are refused, and one minted after this call holds */
   def revoke(accountId: String): Unit =
     entries.compute(
       accountId,

@@ -1,0 +1,117 @@
+/* The dialog of an External folder, the two that confirm a decision on its Removal hold (external_folder_removal_dialog,
+   external_folder_acceptance_dialog) and its History dialog (external_history_dialog), which open from it in the same place and
+   so have its width; and so do the confirmations that open from the History dialog: of Purge now (purge_now_dialog) and of a
+   Restore (restore_external_folder_dialog) */
+#modalContent:has(.external-folder) {
+  --modal-content-width: var(--watch-folder-form-width);
+  /* A Removal hold has more to say than a low window has room for: it scrolls under the title bar, which stays, in a box that is
+     no taller than the window (move_to_folder_dialog.css). The History dialog scrolls its entries alone, under its filters, which
+     stay too (external_history.css) */
+  overflow-y: auto;
+}
+
+.external-folder {
+  overflow-wrap: anywhere;
+}
+
+/* Its sections, spaced in the dialog's body, over the band where it has one */
+.external-folder > .dialog-body {
+  display: grid;
+  row-gap: var(--space-6);
+}
+
+.external-folder :is(p, ul, dl, dd, h3) {
+  margin: 0;
+}
+
+.external-folder :is(p, dd) {
+  line-height: var(--line-height-text);
+}
+
+.external-folder strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.external-folder .path, .external-folder .paths {
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+}
+
+/* The name, then its status beside it */
+.external-folder header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.external-folder h3 {
+  min-width: 0;
+  font-size: var(--font-size-medium);
+  font-weight: var(--font-weight-semibold);
+}
+
+.external-folder .notice {
+  --notice-padding-block: var(--space-5);
+  --notice-padding-inline: var(--space-6);
+}
+
+.external-folder .hold, .external-folder div.notice {
+  display: grid;
+  row-gap: var(--space-5);
+}
+
+.external-folder dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+}
+
+.external-folder dt {
+  color: var(--theme-neutral-3);
+  line-height: var(--line-height-text);
+}
+
+.external-folder ul {
+  padding: 0;
+  list-style: none;
+}
+
+.external-folder .counts b {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* A list of paths, in a box of its own that scrolls once it is long */
+.external-folder .paths {
+  max-height: var(--external-paths-height);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-hairline) var(--panel-border-color);
+  border-radius: var(--radius);
+  background-color: var(--theme-neutral-2);
+  line-height: var(--line-height-text);
+}
+
+.external-folder .paths .more, .external-folder .paths .why {
+  font-family: var(--font);
+  color: var(--theme-neutral-3);
+}
+
+/* The head of a list of paths, in the small caps of a field's label */
+.external-folder .label {
+  margin-bottom: calc(-1 * var(--space-3));
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+/* A row of buttons inside a section, as the Removal hold's and the history's entries'. The row that closes a dialog is its band
+   (core.css), whose rule outweighs this one */
+.external-folder .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

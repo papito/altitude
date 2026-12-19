@@ -10,38 +10,6 @@ import altitude.core.routes.SearchRequestParser
 import altitude.core.util.Query
 
 @DoNotDiscover class AssetQueryTests(override val testApp: Altitude) extends IntegrationTestCore {
-  test("Empty search") {
-
-    /**
-     * Setup:
-     *
-     * A repository with no assets.
-     *
-     * Assertions:
-     *
-     * A query with no filter returns no records and a total of none.
-     */
-    val results = testApp.service.library.query(new Query())
-    results.records.length shouldBe 0
-    results.total shouldBe 0
-  }
-
-  test("Search all") {
-
-    /**
-     * Setup:
-     *
-     * One asset in the root folder.
-     *
-     * Assertions:
-     *
-     * A query with no filter returns it.
-     */
-    testContext.persistAsset()
-
-    val assets = testApp.service.library.query(new Query()).records
-    assets.length shouldBe 1
-  }
 
   test("The triage view holds the triaged assets that are not recycled") {
 

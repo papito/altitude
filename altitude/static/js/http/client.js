@@ -7,11 +7,15 @@ export const http = window.axios.create({
     },
 })
 
-// A 401 sends the window to the login; the caller still sees the failure, made moot by the page leaving
+// A 401 sends the window to the login; the caller still sees the failure, made moot by the page leaving. Not that of a request made
+// with `isUnasked`: nobody did anything, and the page has the Selection, the scroll and what was typed until somebody does
 http.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (isUnauthorized(error?.response?.status)) {
+        if (
+            isUnauthorized(error?.response?.status) &&
+            !error.config?.isUnasked
+        ) {
             goToLogin()
         }
         return Promise.reject(error)

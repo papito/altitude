@@ -28,6 +28,11 @@ export const context = {
         return anyOf.some((permission) => held.includes(permission))
     },
 
+    /** Whether the account is an Admin, as the body's `data-app-admin` says: some actions are theirs whatever they hold */
+    isAdmin: function () {
+        return document.body.hasAttribute("data-app-admin")
+    },
+
     /**
      * Whether the account may recycle what the view shows, as the body's `data-app-recycles` says
      * (`RequestContext.recyclesIn`), so the rule stays the server's alone

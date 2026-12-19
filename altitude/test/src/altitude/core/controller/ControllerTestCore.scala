@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ TestContext, TestFocus }
+import altitude.test.{ IntegrationTestUtil, TestContext, TestFocus }
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -13,6 +13,9 @@ import java.net.HttpCookie
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
 import org.scalatest.matchers.should.Matchers.shouldBe
 import org.slf4j.LoggerFactory
@@ -27,7 +30,17 @@ import scala.util.Using
 
 import altitude.core.{ Altitude, App, RequestContext }
 import altitude.core.Const as C
-import altitude.core.models.{ AccountType, Asset, Permissions, Repository, SceneEmbedding, SceneEmbeddings, User }
+import altitude.core.models.{
+  AccountType,
+  Asset,
+  ExternalFolder,
+  ExternalFolderSpec,
+  Permissions,
+  Repository,
+  SceneEmbedding,
+  SceneEmbeddings,
+  User
+}
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
 import altitude.core.util.Util
@@ -125,6 +138,41 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /**
+   * An External folder of the context Library on a fresh, empty directory of its own, which goes as the tests end. It is the
+   * context account's, or a new Admin's where that is none, since only an Admin may own one.
+   */
+  def addExternalFolder(name: String): ExternalFolder = {
+    val directory = Files.createTempDirectory("altitude-external-folder")
+    directory.toFile.deleteOnExit()
+    // Added past the test context, which answers its one account only while there is one
+    val owner =
+      if (RequestContext.getAccount.accountType == AccountType.Admin) RequestContext.getAccount
+      else testApp.service.user.add(testContext.makeAdminUser(), TestContext.USER_PASSWORD)
+    RequestContext.account.withValue(Some(owner)) {
+      testApp.service.externalFolder.add(ExternalFolderSpec(name, directory.toString))
+    }
+  }
+
+  /** As many assets of the External folder, each of a random image in its directory, which goes as the tests end */
+  def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] =
+    importImages(externalFolder, List.fill(count)(s"${UUID.randomUUID}.png"))
+
+  /** One such asset, of an image in the directory `below` the External folder's, which is made for it, or in its own with none */
+  def addExternalAsset(externalFolder: ExternalFolder, below: String = ""): Asset = {
+    val directory = Files.createDirectories(Path.of(externalFolder.path, below))
+    if (below.nonEmpty) directory.toFile.deleteOnExit()
+    importImages(externalFolder, List(Path.of(below, s"${UUID.randomUUID}.png").toString.replace('\\', '/'))).head
+  }
+
+  private def importImages(externalFolder: ExternalFolder, relPaths: List[String]): List[Asset] = {
+    for (relPath <- relPaths) {
+      val file = Files.write(Path.of(externalFolder.path, relPath), IntegrationTestUtil.generateRandomImagBytesBgr(30))
+      file.toFile.deleteOnExit()
+    }
+    testContext.importExternal(externalFolder, relPaths*).map(_.left.toOption.get)
+  }
+
+  /**
    * How many lines starting with `prefix` the logger of `source` writes at DEBUG while the block runs, the server's requests
    * included: what a test counts a service's calls by. Meanwhile its lines go to the count alone, not on to the console.
    */
@@ -208,10 +256,6 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
 
   /**
-   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
-   * with one, every request runs on the thread the request before it ran on.
-   */
-  /**
    * Posts over a socket of the test's own and answers the status the server sends, if it sends one, read while the body is still
    * going out. A server that refuses a body it has not read answers and closes before the client is done, which an HTTP client
    * reports as a broken connection, not as the answer.
@@ -259,6 +303,10 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
   }
 
+  /**
+   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
+   * with one, every request runs on the thread the request before it ran on.
+   */
   def withServer[T](app: cask.main.Main, requestThreads: Option[Int] = None)(f: String => T): T = {
     val builder = Undertow.builder
       .addHttpListener(8081, "localhost")

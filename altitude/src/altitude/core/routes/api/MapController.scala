@@ -4,6 +4,7 @@ import cask.Request
 import cask.Response
 import org.slf4j.Logger
 
+import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.GeocoderException
@@ -92,7 +93,9 @@ class MapController(using logger: Logger) extends BaseController:
                 "latitude" -> cell.latitude,
                 "longitude" -> cell.longitude,
                 "assetId" -> cell.assetId,
-                "editRev" -> cell.editRev))),
+                "editRev" -> cell.editRev,
+                Api.Field.Asset.CONTENT_KEY -> cell.contentKey.map(ujson.Str(_)).getOrElse(ujson.Null)
+              ))),
         "locations" -> ujson.Arr.from(
           result.locations.map(
             location =>

@@ -1,5 +1,7 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
+import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -354,6 +356,49 @@ import altitude.core.service.EditRenderService.Outcome
       val state = edits.status(assetId)
       (state.renderedVersion, state.rev) shouldBe (Some(1), 2)
     }
+  }
+
+  test("A render queue that refuses the first of the Edits a startup queues offers it no other and logs that once") {
+
+    /**
+     * Setup:
+     *
+     * Three imported images, each saved and rendered, their rendered versions then cleared as a stop before the renders leaves
+     * them, and a render service of its own, shut down as at a stop, queueing what is pending.
+     *
+     * Assertions:
+     *
+     * Of the three, the queue refuses the first, and the rest are not offered: two lines at WARN of this Library's Edits, the
+     * refusal and how many of the three are not queued, naming the Library.
+     */
+    val assetIds = List.fill(3)(testContext.persistAsset().persistedId)
+    assetIds.foreach(edits.save(_, 0, brighter, testContext.user))
+    eventually(assetIds.map(edits.status(_).rev) shouldBe List(1, 1, 1))
+    val pending = assetIds.map(_ => "?").mkString(", ")
+    testApp.txManager.withTransaction(
+      update(s"UPDATE asset_edit SET rendered_version = NULL WHERE asset_id IN ($pending)", assetIds*))
+    val stopped = new EditRenderService(testApp)
+    stopped.shutdown()
+    val repository = testContext.repository.name
+
+    try
+      LoggedLine.capturing {
+        lines =>
+          stopped.requeuePendingRenders()
+          def ofThese = lines().filter(
+            line =>
+              line.level.isGreaterOrEqual(Level.WARN) &&
+                (assetIds.exists(line.message.contains) || line.message.contains(s"Repo: $repository")))
+          eventually(ofThese should not be empty)
+          // Whatever else is logged comes meanwhile, as a closed queue refuses each offer at once
+          Thread.sleep(500)
+          ofThese.map(_.level) shouldBe List(Level.WARN, Level.WARN)
+          ofThese.head.message should include("edit-render queue refused the Edit of asset")
+          ofThese.last.message should include("3 of 3 offered to the edit-render queue are not queued")
+      }
+    finally
+      testApp.txManager.withTransaction(
+        update(s"UPDATE asset_edit SET rendered_version = edit_version WHERE asset_id IN ($pending)", assetIds*))
   }
 
   test("The Display image is the edited size up to a 3840 px long edge, and the edited Preview a letterboxed 200 px square") {

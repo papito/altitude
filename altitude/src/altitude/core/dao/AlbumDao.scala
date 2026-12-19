@@ -16,5 +16,5 @@ trait AlbumDao extends MembershipDao[Album]:
   /** Those of the assets that some album holds */
   def getAssetsInAnyAlbum(assetIds: Set[String]): Set[String]
 
-  /** By name ignoring case, without asset counts */
+  /** By name in natural order (`SortKey`), without asset counts */
   def getAlbumsOfAsset(assetId: String): List[Album]

@@ -6,9 +6,11 @@
 @(location: Location, title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
 @defining(formJson.obj.get(Api.Field.Location.NAME).flatMap(_.strOpt)) { name =>
 
-@* hx-target="this" lets the server's "HX-Retarget: this" on a validation error replace this form in place *@
+@* hx-target="this" lets the server's "HX-Retarget: this" on a validation error replace this form in place. The bare x-data
+   serves Cancel's Alpine handler. *@
 <form action="#"
       id="renameLocation"
+      x-data
       data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-@{ Api.Field.Location.NAME }"
@@ -22,7 +24,7 @@
       hx-trigger="submit"
       hx-json-enc>
 
-  <div>
+  <div class="dialog-body">
     <input type="text"
            id="field-@{ Api.Field.Location.NAME }"
            name="@{ Api.Field.Location.NAME }"
@@ -40,6 +42,7 @@
     }
     <input type="hidden" name="@{ Api.Field.ID }" value="@{ location.persistedId }">
   </div>
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Rename</button>}
 </form>
 
 }

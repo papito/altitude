@@ -59,6 +59,9 @@ object SortDirection:
 /**
  * The parameters of a generic read or write: what the rows match, never their order or a page of them (a search's order and pages
  * are `SearchQuery`'s)
+ *
+ * Never a `None`: it renders `= NULL`, which matches no row, so a read finds nothing and an update or a delete changes nothing,
+ * with no error. In the data of an update the same `None` is right, and writes NULL.
  */
 class Query(val params: Map[String, Any] = Map()):
   // A copy with the params added

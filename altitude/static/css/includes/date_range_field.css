@@ -1,0 +1,196 @@
+/* The date range field (includes/date_range_field), of the advanced search panel and of the History dialog, scoped by
+   `.date-range`: what is its own, the same in either: the anchor that its calendar is placed by, its read-only input, its
+   clear control and the calendar. Its box wears the field style of the panel's boxes (search_panel.css), and its label is
+   its host's */
+
+/* Its box names the anchor of its calendar, scoped to the field, so each calendar finds its own box. The name is the one
+   the advanced search panel gives every field's box, which its listboxes are placed by (search_panel.css) */
+.date-range {
+    anchor-scope: --search-field-box;
+}
+
+.date-range > .box {
+    anchor-name: --search-field-box;
+}
+
+/* The input opens the calendar on a press, and takes no typing */
+.date-range input[readonly] {
+    cursor: pointer;
+}
+
+/* Clears the range, at the box's end while there is one */
+.date-range .box > button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--theme-neutral-3);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.date-range .box > button:hover {
+    color: var(--theme-neutral-4);
+}
+
+/* Flatpickr's calendar in the theme's tokens. flatpickr.css sits in a cascade layer of its own, so every rule here
+   outranks it whatever its selector. A manual top-layer popover from the left edge of its field's box, flipped to end at
+   its right edge or to sit above when there is no room. Flatpickr writes the width of its months (from the month width
+   token) as the content's, hence content-box */
+.date-range .flatpickr-calendar {
+    position: fixed;
+    inset: auto;
+    position-anchor: --search-field-box;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    box-sizing: content-box;
+    margin: var(--space-1) 0;
+    padding: var(--space-4) 0;
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    color: var(--theme-neutral-4);
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-text);
+    overflow: visible;
+}
+
+/* Flatpickr's arrows pointing toward its field */
+.date-range .flatpickr-calendar::before,
+.date-range .flatpickr-calendar::after {
+    display: none;
+}
+
+/* A month's name and year, and the two arrows that turn the months */
+.date-range .flatpickr-months .flatpickr-month {
+    color: inherit;
+    fill: currentColor;
+}
+
+.date-range .flatpickr-current-month {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+}
+
+.date-range .flatpickr-current-month .cur-month {
+    font-weight: inherit;
+}
+
+.date-range .flatpickr-current-month .cur-month:hover,
+.date-range .numInputWrapper:hover,
+.date-range .numInputWrapper span:hover {
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+.date-range .flatpickr-current-month input.cur-year {
+    padding: 0 0 0 var(--space-2);
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+}
+
+/* The year's two steppers */
+.date-range .numInputWrapper span {
+    border-color: var(--popover-border-color);
+}
+
+.date-range .flatpickr-current-month .numInputWrapper span.arrowUp::after {
+    border-bottom-color: var(--theme-neutral-3);
+}
+
+.date-range .flatpickr-current-month .numInputWrapper span.arrowDown::after {
+    border-top-color: var(--theme-neutral-3);
+}
+
+.date-range .flatpickr-months .flatpickr-prev-month,
+.date-range .flatpickr-months .flatpickr-next-month {
+    color: var(--theme-neutral-3);
+    fill: currentColor;
+}
+
+.date-range .flatpickr-months .flatpickr-prev-month:hover,
+.date-range .flatpickr-months .flatpickr-next-month:hover {
+    color: var(--theme-neutral-4);
+}
+
+.date-range .flatpickr-months .flatpickr-prev-month:hover svg,
+.date-range .flatpickr-months .flatpickr-next-month:hover svg {
+    fill: currentColor;
+}
+
+/* Each month carries its own inset, since Flatpickr sizes the calendar from a month's width */
+.date-range .flatpickr-weekdays .flatpickr-weekdaycontainer,
+.date-range .dayContainer {
+    padding: 0 var(--space-4);
+}
+
+.date-range .dayContainer {
+    width: calc(var(--calendar-month-width) + 2 * var(--space-4));
+    min-width: calc(var(--calendar-month-width) + 2 * var(--space-4));
+    max-width: calc(var(--calendar-month-width) + 2 * var(--space-4));
+}
+
+.date-range .dayContainer + .dayContainer {
+    box-shadow: none;
+}
+
+.date-range span.flatpickr-weekday {
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+}
+
+/* A day: a seventh of its month, a tinted pill under the pointer or with focus */
+.date-range .flatpickr-day {
+    max-width: none;
+    height: auto;
+    padding: var(--space-2) 0;
+    border-radius: var(--chip-border-radius);
+    color: var(--theme-neutral-4);
+    line-height: var(--line-height-text);
+}
+
+.date-range .flatpickr-day:hover,
+.date-range .flatpickr-day:focus {
+    border-color: hsl(from var(--theme-neutral-4) h s l / 0);
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+    color: var(--theme-neutral-4);
+}
+
+.date-range .flatpickr-day.today {
+    border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
+}
+
+/* The range: a tinted accent band between its two ends, which are solid accent and rounded outward; a day picked alone
+   is solid accent too */
+.date-range .flatpickr-day.inRange {
+    border-color: hsl(from var(--theme-accent) h s l / 0);
+    border-radius: 0;
+    background: hsl(from var(--theme-accent) h s l / 0.2);
+    box-shadow: none;
+}
+
+.date-range .flatpickr-day.selected,
+.date-range .flatpickr-day.startRange,
+.date-range .flatpickr-day.endRange {
+    border-color: var(--theme-accent);
+    background: var(--theme-accent);
+    box-shadow: none;
+    color: var(--theme-on-accent);
+    font-weight: var(--font-weight-bold);
+}
+
+.date-range .flatpickr-day.startRange {
+    border-radius: var(--chip-border-radius) 0 0 var(--chip-border-radius);
+}
+
+.date-range .flatpickr-day.endRange {
+    border-radius: 0 var(--chip-border-radius) var(--chip-border-radius) 0;
+}
+
+.date-range .flatpickr-day.startRange.endRange {
+    border-radius: var(--chip-border-radius);
+}

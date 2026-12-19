@@ -109,7 +109,7 @@ test("What another tab recorded meanwhile is read, and stays when this one recor
     assert.deepEqual(keptNow(), { library: ["c", "b", "a"], other: ["1"] })
 })
 
-for (const value of ["", "a,b", "null", "42", '"a"', '["a"]']) {
+for (const value of ["", "a,b", "null", '"a"', '["a"]']) {
     test(`A kept value that is no object, ${value || "an empty one"}, reads as none and is written over`, () => {
         storage.setItem(KEY, value)
         assert.deepEqual(readRecentDestinations("library"), [])

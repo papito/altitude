@@ -14,7 +14,7 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { readShownFields, writeShownFields, TRIAGE_TODOS_FIELD } = await import(
     "../../altitude/static/js/search-results/metadata-fields.js"
 )
-const { ALL, NONE, batchesOf, createTodoRefresh } = await import(
+const { ALL, NONE, createTodoRefresh } = await import(
     "../../altitude/static/js/search-results/todo-refresh.js"
 )
 
@@ -69,12 +69,6 @@ test("Writing keeps the TODO row's field out of the list and sets its key only w
     assert.equal(kept.getItem(LIST), '["fileName"]')
     assert.equal(kept.getItem(HIDDEN), null)
     assert.deepEqual(readShownFields(kept), ["fileName", TRIAGE_TODOS_FIELD])
-})
-
-test("Batches keep the order and hold at most the size", () => {
-    assert.deepEqual(batchesOf([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
-    assert.deepEqual(batchesOf([1, 2], 2), [[1, 2]])
-    assert.deepEqual(batchesOf([], 2), [])
 })
 
 // Lets the microtasks and promise callbacks queued so far run

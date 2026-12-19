@@ -1,17 +1,17 @@
 @import altitude.core.routes.BatchOpForm.CountedSearch
 @import play.twirl.api.StringInterpolation
 
-@* What an add's dialog over a whole search says of the assets it adds, with the fields that carry the search. Over none it is
-   one sentence, and the dialog has no field and no action beside it. *@
-@(over: CountedSearch)
+@* What an add's dialog over a whole search asks of the assets it adds, to `target` ("the album", "the Location"), with the
+   fields that carry the search. Over none it is one sentence, and the dialog has no field and no action beside it. *@
+@(over: CountedSearch, target: String)
 
 @if(over.count == 0) {
 <p>There is nothing to add.</p>
 } else {
 @includes.html.batch_assets(
   over.count,
-  one = html"1 asset of these results is added.",
-  many = html"All ${over.count} assets of these results are added.",
+  one = html"Add 1 asset to $target?",
+  many = html"Add all ${over.count} assets to $target?",
   over.search.filters,
   over.search.exceptIds)
 }

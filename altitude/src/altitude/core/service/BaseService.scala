@@ -6,7 +6,6 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import altitude.core.Altitude
-import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.jdbc.BaseDao.newDuplicateExceptionOrRethrow
@@ -20,7 +19,7 @@ object BaseService:
 
   /** A write by ID that changed nothing found nothing, so another repository's ID is answered as an unknown one */
   def requireFound(tableName: String, id: String, count: Int): Int =
-    if count == 0 then throw NotFoundException(s"Cannot find record in '$tableName' with ID [$id]")
+    if count == 0 then throw BaseDao.notFound(tableName, id)
     count
 
 /**

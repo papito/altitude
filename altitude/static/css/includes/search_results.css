@@ -94,18 +94,6 @@
   max-width: max-content;
 }
 
-/* The Triage-only notice, laid out as the Triage summary is: its icon in the warning color, its text wrapping beside it.
-   A class, as the summary's is, so the style guide's specimen takes these rules */
-.triage-only-notice {
-  display: flex;
-  align-items: baseline;
-  column-gap: var(--space-4);
-}
-
-.triage-only-notice .fa-exclamation-triangle {
-  color: var(--warning-color);
-}
-
 /* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
    and Triage's empty state, "Show triaged items" in Browse's */
 .triage-only-notice a,
@@ -162,6 +150,11 @@
 
 #emptyResults .message .fas {
   font-size: 1.4em;
+}
+
+/* The eye of an External folder, as faint as the folder */
+#emptyResults .message .external-icon::after {
+  color: hsl(from var(--info-color) h s l / 0.5);
 }
 
 #emptyResults .message p {
@@ -254,9 +247,11 @@
 }
 
 /* Hidden until a field is shown: the grid carries a `show-<field>` class per visible field, so these rules reach every
-   cell, loaded or not */
+   cell, loaded or not. At the top of its place in the cell, which centers the thumbnail: a strip with fewer rows than its
+   neighbor's, as one with no folder path, starts level with it */
 #assets .cell .metadata {
   display: none;
+  align-self: start;
   background-color: rgb(from var(--theme-secondary) r g b / 40%);
   width: 100%;
   padding-top: var(--space-3);
@@ -282,7 +277,8 @@
 }
 
 /* A selected cell's check and an excluded cell's minus, one disc in one place: ::before is the disc, ::after the sign,
-   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one */
+   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one. The
+   minus has a contrast of 4.9:1 on its disc in the light theme and 9.5:1 in the dark one */
 #assets .cell :is(.selected, .excluded) .checkmark::before,
 #assets .cell :is(.selected, .excluded) .checkmark::after {
   content: '';
@@ -321,10 +317,12 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 11h14v2H5z'/%3E%3C/svg%3E");
 }
 
-/* A field shown opens every cell's strip, but for the TODO row's, which opens only the strips holding a row: an asset with
-   no Triage to-do has none, and its strip would be left empty */
+/* A field shown opens every cell's strip, but for the TODO row's and the folder path's, which open only the strips with such
+   a row to show: an asset with no Triage to-do has none, one in no folder has a `hidden` one, and their strips would be
+   left empty */
 #assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata,
-#assets.show-triageTodos .cell .metadata:has(> .triageTodos) {
+#assets.show-triageTodos .cell .metadata:has(> .triageTodos),
+#assets.show-folderPath .cell .metadata:has(> .folderPath:not([hidden])) {
   display: grid;
 }
 
@@ -335,6 +333,49 @@
 #assets.show-duration .metadata > .duration,
 #assets.show-fileSize .metadata > .fileSize {
   display: block;
+}
+
+/* The folder path row (includes/folder_path_row): the icon where the other rows have a label, then the path. The row of an
+   asset in no folder is `hidden` and stays so */
+#assets.show-folderPath .metadata > .folderPath:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+#assets .folderPath > i {
+  color: var(--theme-neutral-3);
+}
+
+/* The eye reaches past the folder, over the gap: the path starts as far from it as from a plain folder */
+#assets .folderPath > .external-icon {
+  margin-right: var(--space-2);
+}
+
+/* The path as it is seen. `pre` keeps the space before the separator the folder's name opens with, which a flex item would
+   lose. It is neither selected nor copied: the row has the same text for that. Its own baseline keeps the icon in line under
+   a top-level folder too, whose `.ancestors` are empty and have none */
+#assets .folderPath > .path {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: pre;
+  user-select: none;
+}
+
+/* The folders above take the labels' color, as the search panel's options set them back, and shrink to nothing before the
+   folder's own name is cut, which is only once it does not fit the row alone */
+#assets .cell .folderPath .ancestors,
+#assets .cell .folderPath .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+}
+
+#assets .cell .folderPath .name {
+  flex: none;
+  max-width: 100%;
+  color: var(--theme-neutral-4);
 }
 
 /* The TODO row (includes/todo_row), first in a Triage cell's strip: a badge per Triage to-do, with no label, from the
@@ -359,7 +400,8 @@
 }
 
 /* Each Triage to-do's color, scoped to its badges, and the two steps its name takes, in whole points of HSL lightness:
-   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1. They are measured against
+   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1 that
+   covers what the browser's rounding of blended colors moves a ratio (about 0.04). They are measured against
    the fill composited over the strip (--theme-secondary at 40%) on each of Triage's stripes (--theme-accent at 0.14 and
    0.11 over --theme-neutral-2), so a change to any of those colors or the to-do's own is measured again. The steps are
    written here alone */
@@ -505,6 +547,24 @@
   pointer-events: none;
 }
 
+/* The badge of an External asset, in the one corner the other markers leave. Its ground is solid, so the eye reads over a light
+   picture and over a dark one. It takes no pointer: a click there is one on the image */
+#assets .cell .external-badge {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  pointer-events: none;
+}
+
+#assets .cell .external-badge::before {
+  display: grid;
+  place-items: center;
+  width: var(--marker-size);
+  height: var(--marker-size);
+  font-size: var(--font-size-xs);
+  box-shadow: var(--drop-shadow);
+}
+
 #assets .cell .drag-drop .triage-marker,
 #assets .cell .drag-drop .no-date-marker {
   position: absolute;
@@ -540,6 +600,7 @@
 #assets .cell.move-pending .drag-drop.excluded .checkmark,
 #assets .cell .drag-drop.dragging .triage-marker,
 #assets .cell.move-pending .drag-drop .triage-marker,
+#assets .cell .drag-drop.dragging .external-badge,
 #assets .cell .drag-drop.dragging .no-date-marker,
 #assets .cell.move-pending .drag-drop .no-date-marker {
   display: none;

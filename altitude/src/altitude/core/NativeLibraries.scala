@@ -28,19 +28,20 @@ import altitude.core.util.LockFile
 import altitude.core.util.UserCache
 
 /**
- * The native jar's ONNX Runtime, sqlite-jdbc and sqlite-vector libraries, unpacked once for every start of the same build into
- * the per-user cache, `<user cache>/altitude/natives/<build>-<platform>/`, beside the models' default folder whatever
- * `models.dir` says. Left to themselves, ONNX Runtime and sqlite-jdbc copy their libraries into the temp folder at every start,
- * about 30 MB, which a killed run leaves there, and which on Windows, where a loaded library cannot be deleted, even a clean stop
- * leaves; SQLite loads the vector extension from a file alone. javacpp's libraries (OpenCV, FFmpeg, OpenBLAS) are left to
- * javacpp, which keeps a cache of its own in the home folder.
+ * The native jar's ONNX Runtime, sqlite-jdbc, sqlite-vector and, on macOS, JNA libraries, unpacked once for every start of the
+ * same build into the per-user cache, `<user cache>/altitude/natives/<build>-<platform>/`, beside the models' default folder
+ * whatever `models.dir` says. Left to themselves, ONNX Runtime and sqlite-jdbc copy their libraries into the temp folder at every
+ * start, about 30 MB, which a killed run leaves there, and which on Windows, where a loaded library cannot be deleted, even a
+ * clean stop leaves; SQLite loads the vector extension from a file alone; and JNA makes a folder of its own in the home folder.
+ * javacpp's libraries (OpenCV, FFmpeg, OpenBLAS) are left to javacpp, which keeps a cache of its own in the home folder.
  *
  * A start loads each library from the folder through its loader's system property, which [[prepare]] sets before either loader
- * runs: `onnxruntime.native.path`, `org.sqlite.lib.path` with `org.sqlite.lib.name`, and `altitude.native.dir`
- * (`TransactionManager.vectorExtensionPath`). A property that is set already is the caller's and is kept: the Docker image sets
- * all of them, with its libraries in `/app/native`, so its start writes nothing (its root filesystem is read-only, and its home
- * folder may not be writable). Started from a classes folder (Mill's `run`, the tests), or from any jar whose manifest names no
- * build (none but `./mill altitude.platformJar`'s does), it does nothing either.
+ * runs: `onnxruntime.native.path`, `org.sqlite.lib.path` with `org.sqlite.lib.name`, `altitude.native.dir`
+ * (`TransactionManager.vectorExtensionPath`), and where the jar has JNA's library, which a macOS jar alone does,
+ * `jna.boot.library.path` with `jna.nounpack`. A property that is set already is the caller's and is kept: the Docker image sets
+ * those of all its libraries, which are in `/app/native`, so its start writes nothing (its root filesystem is read-only, and its
+ * home folder may not be writable). Started from a classes folder (Mill's `run`, the tests), or from any jar whose manifest names
+ * no build (none but `./mill altitude.platformJar`'s does), it does nothing either.
  *
  * Each start touches its folder, and so does a running instance every [[TOUCH_EVERY]] ([[touchInUse]], which `Altitude`
  * schedules), whatever its engine: SQLite's pools load sqlite-vector from the folder anew with each connection they replace, and
@@ -58,6 +59,8 @@ object NativeLibraries:
   val ONNX_RUNTIME_DIR = "onnxruntime.native.path"
   val SQLITE_JDBC_DIR = "org.sqlite.lib.path"
   val SQLITE_JDBC_NAME = "org.sqlite.lib.name"
+  val JNA_DIR = "jna.boot.library.path"
+  val JNA_NO_UNPACK = "jna.nounpack"
 
   /** How long a folder of another build is left untouched before a start prunes it */
   val UNUSED_FOR: Duration = Duration.ofDays(30)
@@ -77,12 +80,14 @@ object NativeLibraries:
   /**
    * A library in a platform jar: the folder its files are under there (`build.mill`'s `platformNatives`, which puts each where
    * its loader looks on the classpath), and the property that makes its loader load from a folder. sqlite-jdbc's loader is also
-   * given the name of its one file.
+   * given the name of its one file, and JNA's is told to unpack nothing: it would make its folder in the home folder all the
+   * same. JNA's library is in the jar for macOS alone.
    */
   private enum Library(val folder: String, val property: String):
     case OnnxRuntime extends Library("ai/onnxruntime/native/", ONNX_RUNTIME_DIR)
     case SqliteJdbc extends Library("org/sqlite/native/", SQLITE_JDBC_DIR)
     case SqliteVector extends Library("sqlite-vector/", TransactionManager.NATIVE_DIR_PROPERTY)
+    case Jna extends Library("com/sun/jna/darwin-aarch64/", JNA_DIR)
 
   /** The folder this process's start unpacked into, which [[touchInUse]] touches; None where it unpacked nothing */
   @volatile private[core] var inUse: Option[Path] = None
@@ -106,8 +111,8 @@ object NativeLibraries:
   /**
    * Unpacks the libraries of `jar`, a platform jar, into `natives/<build>-<platform>/` and sets each property that `properties`
    * does not have (an empty one counts as unset) to that folder; answers the folder. None, with nothing changed or written and
-   * `natives` never asked for, when every property is set, when there is no jar, or when its manifest names no build or no
-   * platform.
+   * `natives` never asked for, when the property of every library that the jar has is set, when there is no jar, or when its
+   * manifest names no build or no platform.
    *
    * Holding the lock file against every other process and thread, it removes what an unpack cut short left, writes each library
    * whose file is missing or not its length in the jar to a temporary name and moves it to its name, touches the folder at `now`
@@ -117,41 +122,46 @@ object NativeLibraries:
    * Throws `IllegalStateException`, naming the folder and the error, when the libraries cannot be put in place.
    */
   def prepare(jar: Option[Path], natives: => Path, properties: Properties, now: Instant): Option[Path] =
-    val unset = Library.values.filter(library => Option(properties.getProperty(library.property)).forall(_.isEmpty))
-    if unset.isEmpty then
-      logger.debug("Each native library's folder is named by its property: nothing is unpacked")
-      return None
+    def isUnset(property: String) = Option(properties.getProperty(property)).forall(_.isEmpty)
 
     jar.flatMap(platformJarOf).flatMap {
       case (file, build, platform) =>
         Using.resource(file) {
           file =>
             val entries = Library.values.toSeq.map(library => library -> entriesOf(file, library)).toMap
-            // Asked for once, and only here: the user cache may be unknown where nothing is unpacked
-            val root = natives
-            val folder = root.resolve(s"$build-$platform")
-            try
-              Files.createDirectories(root)
-              LockFile.locked(root.resolve(LOCK_FILE), "unpacking the native libraries") {
-                Files.createDirectories(folder)
-                unpack(file, entries.values.flatten.toSeq, folder)
-                Files.setLastModifiedTime(folder, FileTime.from(now))
-                prune(root, folder, now)
-              }
-            catch
-              case e: IOException =>
-                throw IllegalStateException(
-                  s"The native libraries could not be unpacked into $folder: ${e.getClass.getSimpleName}: ${e.getMessage}",
-                  e)
+            val unset = Library.values.filter(library => entries(library).nonEmpty && isUnset(library.property))
+            if unset.isEmpty then
+              logger.debug("Each native library's folder is named by its property: nothing is unpacked")
+              None
+            else
+              // Asked for once, and only here: the user cache may be unknown where nothing is unpacked
+              val root = natives
+              val folder = root.resolve(s"$build-$platform")
+              try
+                Files.createDirectories(root)
+                LockFile.locked(root.resolve(LOCK_FILE), "unpacking the native libraries") {
+                  Files.createDirectories(folder)
+                  unpack(file, entries.values.flatten.toSeq, folder)
+                  Files.setLastModifiedTime(folder, FileTime.from(now))
+                  prune(root, folder, now)
+                }
+              catch
+                case e: IOException =>
+                  throw IllegalStateException(
+                    s"The native libraries could not be unpacked into $folder: ${e.getClass.getSimpleName}: ${e.getMessage}",
+                    e)
 
-            unset.filter(entries(_).nonEmpty).foreach {
-              library =>
-                properties.setProperty(library.property, folder.toString)
-                if library == Library.SqliteJdbc && Option(properties.getProperty(SQLITE_JDBC_NAME)).forall(_.isEmpty) then
-                  properties.setProperty(SQLITE_JDBC_NAME, fileName(entries(library).head))
-            }
-            logger.info(s"Native libraries: $folder")
-            Some(folder)
+              unset.foreach {
+                library =>
+                  properties.setProperty(library.property, folder.toString)
+                  library match
+                    case Library.SqliteJdbc if isUnset(SQLITE_JDBC_NAME) =>
+                      properties.setProperty(SQLITE_JDBC_NAME, fileName(entries(library).head))
+                    case Library.Jna => properties.setProperty(JNA_NO_UNPACK, "true")
+                    case _ =>
+              }
+              logger.info(s"Native libraries: $folder")
+              Some(folder)
         }
     }
 

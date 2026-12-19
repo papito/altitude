@@ -3,9 +3,7 @@ package altitude.core.dao.sql.search
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import scalasql.Sc
 import scalasql.core.Context
 import scalasql.core.Expr
@@ -31,6 +29,7 @@ import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
+import altitude.core.models.CountedAssets
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
 import altitude.core.util.BoundingBox
@@ -104,18 +103,17 @@ object SearchQueries:
       .map(person => (person.id, person.name))
 
   /**
-   * How many assets each folder holds itself: the repository view's matches grouped by folder, the triaged assets among them only
-   * `withTriaged`, so a count is what clicking the folder shows in Browse with "Show triaged items" in that position. It reads
-   * the capture-day index alone, which carries the folder and the triage flag.
+   * How many of the `counted` assets each folder holds itself: the matches of the view that shows them, grouped by folder, so a
+   * count is what a search of the folder finds there, as clicking it does in Browse with "Show triaged items" off (the sorted) or
+   * on (all). It reads one capture-day index alone, which carries the folder.
    */
   def folderCounts(
       engine: SearchDialect,
       repositoryId: String,
-      withTriaged: Boolean): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
+      counted: CountedAssets): Select[(Expr[Option[String]], Expr[Int]), (Option[String], Int)] =
     import engine.dialect.*
 
-    val repositoryView = new SearchQuery(params = SearchQuery.repositoryView(withTriaged))
-    matching(engine, repositoryView, repositoryId).groupBy(_.folderId)(_.size)
+    matching(engine, new SearchQuery(params = SearchQuery.viewOf(counted)), repositoryId).groupBy(_.folderId)(_.size)
 
   /** The exact count of every match, uncapped */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
@@ -125,6 +123,17 @@ object SearchQueries:
       repositoryId,
       Nil,
       sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), None)}) AS m")
+
+  /** The exact count of the matches that are External assets, uncapped */
+  def countExternal(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    val external: AssetRow[Expr] => Expr[Boolean] =
+      asset => Expr[Boolean](implicit ctx => sql"${asset.externalFolderId} IS NOT NULL")
+    statement(
+      engine,
+      query,
+      repositoryId,
+      Nil,
+      sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(external))}) AS m")
 
   /** The count of the matches up to one past the query's cap, which means more than the cap; no more rows are read */
   def cappedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
@@ -155,7 +164,7 @@ object SearchQueries:
    * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
    * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
    * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
-   * one set, whatever their number.
+   * one set, whatever their number, and find the assets: never a pass over triage, so the read costs what was asked for.
    */
   def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
     import engine.dialect.*
@@ -733,6 +742,12 @@ object SearchQueries:
    *
    * Every row also carries where the weaker matches begin, the same on each: `weaker_under`, the cosine line read off the whole
    * ranking, and `weaker_count`, how many ranked rows are under it ([[IS_WEAKER]]).
+   *
+   * Measured once, on the machine of `ImportParallelism`'s figures, for a description alone over random unit vectors, warm, with
+   * the default Settings and 50 to a page: PostgreSQL over 1,000,000 embedded assets answers any page in 205 to 265 ms, about
+   * half of it the index scan, and with a result limit of 10,000 in 1.4 s; SQLite over 100,000 in 167 ms, about 1.7 µs an
+   * embedding whatever the limit. A new description adds about 90 ms of text tower. Not measured: a search with filters, the
+   * count that chooses PostgreSQL's shape, and the pages in two parts.
    */
   def described(engine: SearchDialect, query: SearchQuery, repositoryId: String, ranking: DescribeRanking): SqlStr =
     import engine.dialect.*
@@ -771,7 +786,7 @@ object SearchQueries:
   /**
    * Every point the map plots for a search: a matching asset with a point of its own is plotted there only; one without is
    * plotted at the pin of each Location it is in, so an asset in two Locations is two points. Both branches carry every filter of
-   * the search, so the points can never disagree with the grid.
+   * the search, so the points can never disagree with the grid. [[bboxFilter]] writes the same rule on its own: change both.
    */
   private def plottedPoints(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     import engine.dialect.*
@@ -798,7 +813,7 @@ object SearchQueries:
   /**
    * The map's cells in a viewport: each plotted point in the box floored into a square cell `cellDegrees` a side, then one window
    * pass per cell for the count, the centroid and the representative asset (newest capture time, nulls last on either engine,
-   * then ID)
+   * then ID), so that a cell keeps its thumbnail as the map pans
    */
   def mapCells(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: BoundingBox, cellDegrees: Double): SqlStr =
     import engine.dialect.*
@@ -821,7 +836,8 @@ object SearchQueries:
         WINDOW w AS (PARTITION BY cell_x, cell_y)
       )"""
       ),
-      sql"""SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev
+      sql"""SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev,
+                   CASE WHEN asset.external_folder_id IS NOT NULL THEN asset.checksum END
               FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = $repositoryId
              WHERE cells.rn = 1
           ORDER BY cells.cell_y, cells.cell_x"""
@@ -855,7 +871,10 @@ object SearchQueries:
       """
     )
 
-  /** The box around every plotted point of the search and their count; with nothing plotted the extremes are NULL */
+  /**
+   * The box around every plotted point of the search and their count; with nothing plotted the extremes are NULL. Points on both
+   * sides of the antimeridian make a box around the whole world, not one across it.
+   */
   def mapBounds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -940,7 +959,8 @@ object SearchQueries:
   /**
    * Whether a row of `ranked` is a weaker match: its cosine (1 - distance) is under the line. A line that is not positive is none
    * (a ratio of 0, or a nearest row with no positive cosine), so the nearest row is never weaker. Every comparison with the line
-   * goes through this, so a row is on the same side of it everywhere.
+   * in SQL goes through this, and `jdbc.SearchDao.weakerMatches` repeats it for a page's rows: change the two together, so a row
+   * is on the same side of the line everywhere.
    */
   private val IS_WEAKER: SqlStr =
     SqlStr.raw("((SELECT cosine FROM weaker_line) > 0 AND 1 - distance < (SELECT cosine FROM weaker_line))")
@@ -1460,28 +1480,20 @@ object SearchQueries:
     withinBoth(engine, fromFirst, toLast)
 
   /**
-   * Assets imported on a day of the range, the days being those of `zone`, so a day the clocks change is as long as the zone
-   * makes it. The import time is compared bare, so a range is a seek in `asset_search_created`, and `asset_search_date_taken`
-   * carries it, so a Date Taken page tests the range on its index.
-   *
-   * A range ending on the last day of year 9999 is open at that end: the next day begins in a five-digit year, which SQLite's
-   * text writes with a sign and so orders before every other, and no import is that late.
+   * Assets imported on a day of the range, the days being those of `zone`, between the instants [[DateRange.boundsIn]] gives. The
+   * import time is compared bare, so a range is a seek in `asset_search_created`, and `asset_search_date_taken` carries it, so a
+   * Date Taken page tests the range on its index. A range left with no bound (one that only ends on the last day of year 9999)
+   * holds every asset with an import time.
    */
   private def importedFilter(engine: SearchDialect, asset: AssetRow[Expr], range: DateRange, zone: ZoneId): Expr[Boolean] =
     import engine.dialect.*
 
-    def startOf(day: LocalDate): OffsetDateTime = day.atStartOfDay(zone).toOffsetDateTime
-    val fromFirst = range.from.map(first => Expr[Boolean](implicit ctx => sql"${asset.createdAt} >= ${startOf(first)}"))
-    val beforeNext = range.to
-      .map(last => startOf(last.plusDays(1)))
-      .filter(_.withOffsetSameInstant(ZoneOffset.UTC).getYear <= MAX_STORED_YEAR)
-      .map(next => Expr[Boolean](implicit ctx => sql"${asset.createdAt} < $next"))
+    val (firstBegins, afterLastBegins) = range.boundsIn(zone)
+    val fromFirst = firstBegins.map(first => Expr[Boolean](implicit ctx => sql"${asset.createdAt} >= $first"))
+    val beforeNext = afterLastBegins.map(next => Expr[Boolean](implicit ctx => sql"${asset.createdAt} < $next"))
 
     if fromFirst.isEmpty && beforeNext.isEmpty then Expr[Boolean](implicit ctx => sql"${asset.createdAt} IS NOT NULL")
     else withinBoth(engine, fromFirst, beforeNext)
-
-  // The last year an instant is stored in on both engines in one form: four digits
-  private val MAX_STORED_YEAR = 9999
 
   /** The bounds of a date range AND-ed; a range has at least one end */
   private def withinBoth(engine: SearchDialect, lower: Option[Expr[Boolean]], upper: Option[Expr[Boolean]]): Expr[Boolean] =

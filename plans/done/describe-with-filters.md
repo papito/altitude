@@ -103,7 +103,7 @@ reload keep the description.
 5. Tests: `DescribeSearchTests` (the intersection for each filter and for two together, the cutoff and the limit
    within filters, paging, the two shapes and a cursor across them, the plans), `SearchRequestParserTests`,
    `SearchQueryModelTests`, `SearchResultsControllerTests`, `SearchPanelControllerTests`.
-6. Docs: `altitude/AGENTS.md`, `docs/test-coverage.md`.
+6. Docs: `altitude/AGENTS.md`.
 
 ### B. Panel, results and docs
 
@@ -113,7 +113,7 @@ reload keep the description.
 3. `includes/search_filter_chips` and `includes/search_results`: the Describe chip, the empty-state lines, the
    menus and the toggle; `.action-button:disabled` in `core.css`.
 4. Docs: `CONTEXT.md` (**Describe search**, **Description**, **Search filter**, **Filtered search**,
-   **Advanced search**, **Search text**, **Relevance**), `altitude/views/AGENTS.md`, `docs/test-coverage.md`.
+   **Advanced search**, **Search text**, **Relevance**), `altitude/views/AGENTS.md`.
 
 ## Verification
 
@@ -129,4 +129,4 @@ reload keep the description.
 - The intersection through PostgreSQL's index shape is tested with a folder and with a folder, a Location, a Date
   Imported range and excluded text, as a subset of the exact ranking, not with every filter: the vector index can
   miss a row whose asset was rewritten many times, so a test that holds the index to the exact list fails now and
-  then. `docs/test-coverage.md` records it.
+  then.

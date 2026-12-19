@@ -1,0 +1,128 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.ExternalHistoryGroup
+@import altitude.core.models.ExternalHistoryKind
+@import altitude.core.models.ExternalHistoryPage
+@import altitude.core.models.ExternalHistoryReason
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+@import altitude.core.routes.web.partial.ExternalFolderController.Restored
+@import altitude.core.service.scan.ExternalReturns
+@import altitude.core.util.Util
+
+@* The History dialog, an Admin's, of the External folder history as `state` shows it. An External folder's ⋯ menu or its dialog
+   opens it (`state.folder`) on that External folder's side, of every kind on any day, at its first page. The root folder's ⋯
+   menu opens it with no External folder, as the Library may have none left, in "All" alone.
+
+   Its top stays in place: where an External folder opened it, the toggle of "All", the whole Library's history, deleted
+   External folders included, and "<name> only", the External folder's by its ID, its entries from before a rename or a path
+   edit included; where none did, no toggle, and "All" as a field of the top that nothing changes; the Changes chips, each a
+   group of kinds (`ExternalHistoryGroup`), on where `state` keeps every kind of its group, the last one on disabled, as a read
+   keeps one kind or more; and the Dates, a range of days, empty for any day. Under it the entries scroll
+   (htmx/external_history), with "Show more" at their end, and with what the dialog opens with over them
+   (`data-app-history-scroller`), a stop of Tab of its own, so the keys scroll a list whose entries take no focus. It confirms
+   nothing, so it has no band. Each control applies on change, the Dates as their calendar closes on a range or the field is
+   cleared (`date-range-set`): the `externalHistory` component, on the root, reads the first page anew by what the top holds,
+   and puts it in the list's place, which takes away what the dialog opened with, or where the read fails puts the top back as the
+   list has it: the toggle (`data-app-history-scope`), the chips and the Dates. The top's named fields are the parameters of that
+   read (`data-app-history-url`); a chip that is on adds its group's kinds (`data-app-history-kinds`) under
+   `data-app-history-kinds-param`.
+
+   In "All", a deleted External folder within its Recovery window can be restored or purged now, from the entry of its deletion.
+   Each of those, and each Purge now of an entry's assets, opens its confirmation in the place of this dialog, which carries
+   `state`, and whose answer brings the dialog back as it was, read anew from the newest entry that it keeps down to the one acted
+   on (`opened`), which is open and focused, and which says the `notice` of a refusal over its files. A notice of an entry that the
+   history does not show, as it was pruned meanwhile, is said over the first page. After a Restore it opens with what came of it
+   (`restored`), which has the focus: how many assets came back, and of those that stay Recoverable assets, as other assets have
+   their contents now, where their files are and which asset has each content, as the entry of the Restore lists them.
+
+   Elsewhere the focus opens on the dialog itself. Its × and Escape, and each confirmation's Cancel, give the focus back to the ⋯
+   trigger of the External folder that opened it, or of the root folder (`state.menuFolderId`), which outlives what they do. *@
+@(
+  page: ExternalHistoryPage,
+  state: HistoryState,
+  notice: Option[String] = None,
+  restored: Option[Restored] = None,
+  opened: Option[String] = None
+)
+
+@F = @{ Api.Field.ExternalFolder }
+
+@* Where the focus goes as it opens: what came of a Restore, or the opened entry's files, or the entry where it lists none *@
+@focus = @{
+  val now = Util.utcNow.toLocalDateTime
+  def ofEntry(id: String) =
+    if (page.entries.exists(shown => shown.entry.id.contains(id) && shown.listsFiles(now))) Const.ExternalHistory.filesId(id)
+    else Const.ExternalHistory.entryElementId(id)
+  restored.map(_ => "externalRestored").orElse(opened.map(ofEntry))
+}
+
+@* Whether the notice is said in the opened entry (htmx/external_history), where the focus comes back to *@
+@isInEntry = @{ opened.exists(page.shows) }
+
+@* Of a Restore: how many came back, and those that stay Recoverable assets as other assets have their contents, by their paths,
+   each with the asset that has its content, in the words of the entry of the Restore *@
+@outcomeOf(back: Restored) = {
+@defining(back.outcome.contentTaken.toList.sortBy((assetId, _) => back.outcome.relPaths.getOrElse(assetId, ""))) { taken =>
+<div id="externalRestored" class="notice" tabindex="-1">
+    <p>
+        @if(back.outcome.restored.isEmpty) {<strong>@back.name</strong> has been restored.} else {<strong>@back.name</strong> and its <strong>@back.assets</strong> have been restored.}
+        @if(back.isPaused) {Scanning remains paused. Resume scanning to check for changes.} else {A scan will check for changes made to the directory since it was deleted.}
+    </p>
+    @if(taken.nonEmpty) {
+    <p>
+        @if(taken.size == 1) {1 additional asset could not be restored because another asset in the Library has identical content. It will be restored automatically if the duplicate is removed before its Recovery window expires.} else {@Util.count(taken.size) additional assets could not be restored because other assets in the Library have identical content. Each will be restored automatically if the duplicate is removed before its Recovery window expires.}
+    </p>
+    <ul class="paths" tabindex="0" aria-label="Files whose assets stay Recoverable assets">
+        @for((assetId, holderId) <- taken.take(Const.ExternalFolder.SHOWN_GONE)) {
+        <li>@back.outcome.relPaths.getOrElse(assetId, "") <div class="why">@includes.html.external_history_reason(ExternalHistoryReason.of(ExternalReturns.Why.ContentTaken(assetId, holderId, isNewContent = false)), ExternalHistoryKind.Restored)</div></li>
+        }
+        @if(taken.size > Const.ExternalFolder.SHOWN_GONE) {<li class="more">View @Util.count(taken.size - Const.ExternalFolder.SHOWN_GONE) more in the restoration history entry.</li>}
+    </ul>
+    }
+</div>
+}
+}
+
+@* The Changes chips that are on: those whose groups `state` keeps whole *@
+@groupsOn = @{ ExternalHistoryGroup.values.toList.filter(_.isIn(state.filter.kinds)) }
+
+@* A side of the toggle, pressed where `state` shows it, with the value that it puts in the `all` field (`data-app-history-all`) *@
+@scope(label: String, isAll: Boolean) = {<button type="button" aria-pressed="@{state.isAll == isAll}" data-app-history-all="@if(isAll) {true}">@label</button>}
+
+<div id="externalHistoryDialog"
+     class="external-folder"
+     x-data="externalHistory"
+     data-app-fragment="modal"
+     data-app-modal-title="@Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE"
+     data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
+     @for(selector <- focus) {data-app-dialog-autofocus-selector="#@selector"}>
+    <div class="dialog-body">
+        <div class="filters" data-app-history-filters data-app-history-url="@Urls.ExternalFolder.history()" x-on:date-range-set="applyFilters()">
+            @state.folder match {
+            case Some(folder) => {
+            <input type="hidden" name="@F.HISTORY_FOLDER_ID" value="@folder.externalFolderId">
+            <div class="toggle-group" role="group" aria-label="External folders" data-app-history-scope x-on:click="pickScope($event)">
+                <input type="hidden" name="@F.ALL" value="@if(state.isAll) {true}">
+                @scope("All", isAll = true)
+                @scope(s"${folder.name} only", isAll = false)
+            </div>
+            }
+            case None => {<input type="hidden" name="@F.ALL" value="true">}
+            }
+            <fieldset class="changes" data-app-history-kinds-param="@F.KIND" x-on:change="pickChanges($event)">
+                <legend>Changes</legend>
+                @for(group <- ExternalHistoryGroup.values) {
+                <label><input type="checkbox" data-app-history-kinds="@group.kinds.map(_.dbValue).mkString(" ")"@if(groupsOn.contains(group)) { checked}@if(groupsOn == List(group)) { disabled}><span class="name" data-name="@group.label">@group.label</span></label>
+                }
+            </fieldset>
+            @includes.html.date_range_field("externalHistoryDates", "Dates", F.FROM, F.TO, state.filter.days)
+        </div>
+        <div class="middle" data-app-history-scroller tabindex="0" role="region" aria-label="Entries">
+            @if(!isInEntry) {@for(words <- notice) {<p class="notice warning" role="alert" data-app-refusal>@words</p>}}
+            @for(back <- restored) {@outcomeOf(back)}
+
+            @htmx.html.external_history(page, state, opened, notice.filter(_ => isInEntry))
+        </div>
+    </div>
+</div>

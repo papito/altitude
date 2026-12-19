@@ -1,0 +1,125 @@
+@import java.time.LocalDateTime
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalHistoryEntry
+@import altitude.core.models.ExternalHistoryFate
+@import altitude.core.models.ExternalHistoryFile
+@import altitude.core.models.ExternalHistoryFileShown
+@import altitude.core.models.ExternalHistoryFiles
+@import altitude.core.models.ExternalHistoryKind
+@import altitude.core.models.WindowOpen
+@import altitude.core.service.scan.ExternalReturns
+@import altitude.core.util.Util
+@import play.twirl.api.StringInterpolation
+
+@* A page of the files of an entry of the External folder history (htmx/external_history), by their paths, each with what became of
+   it since its entry and why the entry has it. A Recoverable asset's says until when it can come back, or what can still bring it
+   back once its Recovery window has ended, beside its Purge now; the first page of an entry that may keep any recoverable has a
+   Purge now of all it keeps. Each Purge now opens its confirmation (htmx/purge_now_dialog) in the place of the dialog.
+
+   The `externalHistory` component reads it into the entry as it opens, and of a later page adds its files and its "Show more" to
+   those of the first: `isFirst` is whether it is the first. *@
+@(page: ExternalHistoryFiles, isFirst: Boolean)
+
+@F = @{ Api.Field.ExternalFolder }
+@entry = @{ page.entry }
+
+@moreUrl(after: ExternalHistoryFiles.After) = @{
+  Urls.withQuery(Urls.ExternalFolder.historyFiles(), F.ENTRY_ID -> entry.persistedId, F.AFTER_PATH -> after.relPath, F.AFTER_ID -> after.fileId)
+}
+
+@day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+@when(by: ExternalHistoryEntry) = @{ by.createdAt.fold(Html(""))(time => Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim)) }
+
+@* Purge now of the entry's every Recoverable asset, or of one file's *@
+@purgeNow(assetId: Option[String], ofWhat: String) = @{
+  val one = assetId.map(id => Api.Field.ASSET_ID -> ujson.Str(id)).toList
+  val values = ujson.Obj.from(List(F.EXTERNAL_FOLDER_ID -> ujson.Str(entry.externalFolderId), F.ENTRY_ID -> ujson.Str(entry.persistedId)) ++ one)
+  includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, values, "Purge now", ofWhat, "error")
+}
+
+@* Of the kinds whose files may name Recoverable assets that it keeps so, as no later entry brought them back or purged them *@
+@mayKeep = @{
+  Set(ExternalHistoryKind.Removed, ExternalHistoryKind.RemovedGone, ExternalHistoryKind.Restored, ExternalHistoryKind.Returned)
+    .contains(entry.kind)
+}
+
+@* Whether the entry removed the file's asset itself, which a later removal then removed again: one that it brought back too *@
+@removedHere(file: ExternalHistoryFile) = @{
+  entry.kind match {
+    case ExternalHistoryKind.Removed => true
+    case ExternalHistoryKind.RemovedGone => file.reason.isEmpty
+    case ExternalHistoryKind.Returned => file.reason.exists(reason => ExternalReturns.CAME_BACK.contains(reason.code))
+    case _ => false
+  }
+}
+
+@* What became of it since its entry (`ExternalHistoryFate`), and the class its color goes by *@
+@fateOf(shown: ExternalHistoryFileShown) = @{
+  shown.fate match {
+    case ExternalHistoryFate.NoAsset => html"No asset"
+    case ExternalHistoryFate.InLibrary => html"In the Library"
+    case ExternalHistoryFate.CameBack(by) => html"Recovered ${when(by)}"
+    case ExternalHistoryFate.Removed(by) if removedHere(shown.file) => html"Removed again ${when(by)}"
+    case ExternalHistoryFate.Removed(by) => html"Removed ${when(by)}"
+    case ExternalHistoryFate.PurgedNow(by) => html"Manually purged ${when(by)}"
+    case ExternalHistoryFate.WindowEnded(by) => html"Automatically purged ${when(by)}"
+    case ExternalHistoryFate.Purged => html"Purged"
+    case ExternalHistoryFate.Recoverable(until) => html"Recoverable until ${day(until)}"
+    case ExternalHistoryFate.HeldOpen(_, _) => html"Still recoverable"
+  }
+}
+
+@classOf(fate: ExternalHistoryFate) = @{
+  fate match {
+    case ExternalHistoryFate.NoAsset => "none"
+    case ExternalHistoryFate.InLibrary | ExternalHistoryFate.CameBack(_) => "back"
+    case ExternalHistoryFate.Removed(_) => "removed"
+    case ExternalHistoryFate.Recoverable(_) | ExternalHistoryFate.HeldOpen(_, _) => "recoverable"
+    case _ => "purged"
+  }
+}
+
+@* What can still bring back a Recoverable asset whose window has ended by the clock (`WindowOpen`), or that nothing does *@
+@heldOpen(ended: LocalDateTime, heldBy: Option[WindowOpen]) = @{
+  val why = heldBy match {
+    case Some(WindowOpen.Paused) => "Scanning is paused. Altitude will check again when scanning resumes."
+    case Some(WindowOpen.Unavailable) => "The directory is inaccessible. Its drive may be disconnected."
+    case Some(WindowOpen.OnHold) => "The External folder is on a Removal hold awaiting your decision."
+    case Some(WindowOpen.PathUnproven) => "Altitude has not yet verified the new path."
+    case Some(WindowOpen.NotWalkedSince) => "The next scan will check whether the asset can still be recovered."
+    case Some(WindowOpen.VolumeAway) => "The drive containing the original file is disconnected."
+    case Some(WindowOpen.InClosedDirectory) => "Altitude cannot read a directory that may contain the original file."
+    case Some(WindowOpen.ToBeReadAgain) => "Altitude will retry reading a possible matching file."
+    case Some(WindowOpen.Unread) => "Altitude has not yet read a new file that may match this asset."
+    case None => "The asset will be permanently deleted during the next daily purge."
+  }
+  html"The Recovery window ended on ${day(ended)}. $why"
+}
+
+<div class="files" data-app-history-files>
+    @if(isFirst && entry.kind != ExternalHistoryKind.Deleted && (page.files.exists(_.fate.isRecoverable) || mayKeep && page.next.isDefined)) {
+    <p class="purge-all">All remaining Recoverable assets: @purgeNow(None, "all its recoverable assets")</p>
+    }
+    @if(isFirst && page.files.isEmpty) {<p class="none">No files</p>}
+    <ul data-app-file-list>
+        @for(shown <- page.files) {
+        <li class="@classOf(shown.fate)" tabindex="-1">
+            <span class="path">@shown.file.relPath</span>
+            <span class="fate">@fateOf(shown)</span>
+            @if(shown.fate.isRecoverable) {@purgeNow(shown.file.assetId, s"the asset for ${shown.file.relPath}")}
+            @shown.fate match {
+            case ExternalHistoryFate.HeldOpen(ended, heldBy) => {<small>@heldOpen(ended, heldBy)</small>}
+            case _ => {}
+            }
+            @for(reason <- shown.file.reason) {@defining(includes.html.external_history_reason(reason, entry.kind)) { words =>
+            @if(words.body.trim.nonEmpty) {<small>@words</small>}
+            }}
+        </li>
+        }
+    </ul>
+    @for(after <- page.next) {
+    <button type="button" class="action-button small more" data-app-more-files="@moreUrl(after)" @@click="showMoreFiles($el)">Show more</button>
+    }
+</div>

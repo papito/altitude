@@ -59,7 +59,7 @@ class OwnPasswordController(using logger: Logger) extends BaseController:
           clientIp = BaseController.clientIpOf(request)
         )
         logger.info(s"Account [${account.persistedId}] changed its password")
-        dialogSuccessResponse(ujson.Obj("message" -> "Your password is changed"))
+        dialogSuccessResponse(ujson.Obj("message" -> "Your password has been changed."))
           .copy(cookies = OwnPasswordController.renewedSession(account.persistedId))
       catch
         case ex: ValidationException if ex.errors.nonEmpty =>

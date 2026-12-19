@@ -23,12 +23,55 @@ let said = []
 let answer = {}
 /** The page's elements by ID, none unless a test puts them there */
 let elements = {}
+/** The assets with a cell in the grid, each with whether it is an External one */
+let grid = {}
+
+/** The folder tree: an External folder at the top level, with a folder in it, beside one of the Library's own */
+const tree = {
+    id: "root",
+    numOfAssets: 0,
+    children: [
+        {
+            id: "drive",
+            name: "Drive",
+            externalFolderId: "external",
+            externalFolderStatus: "available",
+            children: [
+                {
+                    id: "harbour",
+                    name: "Harbour",
+                    externalFolderId: "external",
+                    children: [],
+                },
+            ],
+        },
+        { id: "trips", name: "Trips", children: [] },
+    ],
+}
 
 const answering = async () => ({ data: answer })
 
 standInForBrowser({
-    page: { getElementById: (id) => elements[id] ?? null },
-    http: { put: answering, delete: answering },
+    page: {
+        getElementById: (id) => elements[id] ?? null,
+        querySelectorAll(selector) {
+            const [, assetId] = selector.match(/\[data-asset-id="(.+)"]$/) ?? []
+            return assetId in grid
+                ? [
+                      {
+                          dataset: { assetId },
+                          classList: { toggle() {} },
+                          closest: () => ({ dataset: { ...grid[assetId] } }),
+                      },
+                  ]
+                : []
+        },
+    },
+    http: {
+        get: async () => ({ data: tree }),
+        put: answering,
+        delete: answering,
+    },
 })
 globalThis.htmx = {
     ajax(method, url, options) {
@@ -60,6 +103,8 @@ const { registerLocationListeners } =
     await import("../../altitude/static/js/listeners/locations.js")
 const { registerTriageListeners } =
     await import("../../altitude/static/js/listeners/triage.js")
+const { refreshFolderCounts } =
+    await import("../../altitude/static/js/common/folder-tree.js")
 
 globalThis.ctx = context
 
@@ -127,6 +172,7 @@ beforeEach(() => {
     said = []
     answer = {}
     elements = {}
+    grid = {}
     Alpine.store(Const.context.repoId, "library")
     Alpine.store(Const.state.resultsTotal, { count: 1234, isCapped: false })
     Alpine.store(Const.state.currentView, {
@@ -142,20 +188,20 @@ beforeEach(() => {
     show("view=repository")
 })
 
-for (const op of Object.values(batchOps)) {
-    test(`The dialog of ${op} is asked for with the op and the search on show, and nothing that is not set`, () => {
-        show("view=triage&q=harbor+%26+dusk&sort=filename0")
+// requestBatchOpDialog passes the op through as a value, so one op stands for all; each op's own request is checked
+// through its event
+test("The dialog of an op is asked for with the op and the search on show, and nothing that is not set", () => {
+    show("view=triage&q=harbor+%26+dusk&sort=filename0")
 
-        requestBatchOpDialog({ op })
+    requestBatchOpDialog({ op: batchOps.sort })
 
-        assert.deepEqual(dialogAsked(), {
-            op,
-            view: "triage",
-            q: "harbor & dusk",
-            sort: "filename0",
-        })
+    assert.deepEqual(dialogAsked(), {
+        op: batchOps.sort,
+        view: "triage",
+        q: "harbor & dusk",
+        sort: "filename0",
     })
-}
+})
 
 test("The Exclusions go along as one text, and only while there are any", () => {
     selection().selectAll()
@@ -434,6 +480,93 @@ for (const { event, detail, action, asks } of [
     })
 }
 
+const EXTERNAL = { isExternal: "true" }
+
+/** What moves or recycles the Selection: the buttons, and a drop of one of its thumbnails, here X's, on a folder */
+const taking = [
+    [
+        "move to Trash",
+        "The Move to Trash button",
+        () => app.dispatch(events.batchAssetsRecycled),
+    ],
+    [
+        "move",
+        "The Move to button",
+        () => app.dispatch(events.batchMoveToFolderRequested),
+    ],
+    [
+        "move",
+        "A drop",
+        () =>
+            app.dispatch(events.assetMoved, {
+                assetId: "X",
+                folderId: "summer",
+            }),
+    ],
+]
+
+for (const [op, by, start] of taking) {
+    test(`${by} on External assets alone says that they stay in their External folders, and asks for nothing`, async () => {
+        // The words of the op's dialog for `count` External assets it cannot take
+        const stayOf = (count) => {
+            const verb = op === "move to Trash" ? "moved to Trash" : "moved"
+            return count === "1"
+                ? `This asset cannot be ${verb} because it belongs to an External folder.`
+                : `These ${count} assets cannot be ${verb} because they belong to External folders.`
+        }
+        const nothingToTake = (count) => {
+            start()
+            assert.deepEqual([asked, done], [[], []])
+            assert.deepEqual(said, [["warning", stayOf(count)]])
+            said = []
+        }
+        const somethingToTake = () => {
+            start()
+            assert.equal(asked.length + done.length, 1)
+            assert.deepEqual(said, [])
+            asked = []
+            done = []
+        }
+        grid = { X: EXTERNAL, Y: EXTERNAL, A: {} }
+
+        // Picked, by their cells
+        pick("X")
+        nothingToTake("1")
+        pick("Y")
+        nothingToTake("2")
+        assert.deepEqual(selection().toArray(), ["X", "Y"])
+        pick("A")
+        somethingToTake()
+
+        // One with no cell is not known to be one
+        selection().reset()
+        pick("X", "folded")
+        somethingToTake()
+
+        // After Select all, by the folder whose results are on show
+        await refreshFolderCounts("library")
+        for (const folderId of ["drive", "harbour"]) {
+            show(`view=repository&folderId=${folderId}`)
+            selection().selectAll()
+            nothingToTake("1234")
+            assert.equal(selection().isAll, true)
+        }
+        for (const search of ["", "&folderId=trips", "&folderId=root"]) {
+            show(`view=repository${search}`)
+            selection().selectAll()
+            somethingToTake()
+        }
+    })
+}
+
+test("Every other Batch op takes External assets as any", () => {
+    grid = { X: EXTERNAL }
+    pick("X")
+    app.dispatch(events.batchAssetsPurged)
+    assert.deepEqual(dialogAsked(), { op: "purge", assetIds: "X" })
+    assert.deepEqual(said, [])
+})
+
 test("A removal is from the album or the Location of the results on show, whatever was searched for since", () => {
     show("view=repository&albumId=best")
     searchParams().merge({ locationId: "porto" })
@@ -547,22 +680,27 @@ test("The actions on picked assets say what was done, with a number only where t
         reloadLocationCounts: nothing,
     })
     Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
-    const why = "an asset with the same content exists"
+    const skipped = "skipped because identical assets already exist"
 
     for (const [act, given, answered, one, two] of [
         [
             actions.moveAssets,
             { folderId: "Summer" },
-            () => ({ restored: [], duplicates: [] }),
+            (ids) => ({
+                moved: ids.length,
+                restored: [],
+                duplicates: [],
+                external: [],
+            }),
             'Asset moved to folder "Summer"',
-            'Assets moved to folder "Summer"',
+            '2 assets moved to folder "Summer"',
         ],
         [
             actions.recycleAssets,
             {},
-            () => ({}),
-            "Asset moved to the trash bin",
-            "Assets moved to the trash bin",
+            (ids) => ({ recycled: ids.length, external: [] }),
+            "Asset moved to Trash",
+            "2 assets moved to Trash",
         ],
         [
             actions.sortAssets,
@@ -582,8 +720,8 @@ test("The actions on picked assets say what was done, with a number only where t
             actions.removeAssetsFromLocation,
             { locationId: "lisbon" },
             () => ({}),
-            'Asset removed from location "Lisbon"',
-            'Assets removed from location "Lisbon"',
+            'Asset removed from Location "Lisbon"',
+            'Assets removed from Location "Lisbon"',
         ],
     ]) {
         said = []
@@ -604,22 +742,84 @@ test("The actions on picked assets say what was done, with a number only where t
         getAttribute: () => null,
     }
     elements["folder-root"] = root
-    answer = { restored: [], duplicates: [] }
+    answer = { moved: 2, restored: [], duplicates: [], external: [] }
     await actions.moveAssets({ folderId: "root", assetIds: ["A", "B"] })
-    assert.deepEqual(said, [["success", "Assets moved to the root folder"]])
+    assert.deepEqual(said, [["success", "2 assets moved to the root folder"]])
+
+    // Of External assets the server takes none, which is no success
+    said = []
+    for (const external of [["A", "B"], ["A"]]) {
+        answer = { moved: 0, restored: [], duplicates: [], external }
+        await actions.moveAssets({ folderId: "Summer", assetIds: external })
+        answer = { recycled: 0, external }
+        await actions.recycleAssets({ assetIds: external })
+    }
+    assert.deepEqual(said, [
+        [
+            "warning",
+            "These 2 assets cannot be moved because they belong to External folders.",
+        ],
+        [
+            "warning",
+            "These 2 assets cannot be moved to Trash because they belong to External folders.",
+        ],
+        [
+            "warning",
+            "This asset cannot be moved because it belongs to an External folder.",
+        ],
+        [
+            "warning",
+            "This asset cannot be moved to Trash because it belongs to an External folder.",
+        ],
+    ])
+
+    // Beside others they are what stays, and stays picked
+    said = []
+    answer = { moved: 2, restored: [], duplicates: [], external: ["X"] }
+    await actions.moveAssets({
+        folderId: "Summer",
+        assetIds: ["A", "B", "X"],
+    })
+    answer = { recycled: 1, external: ["X", "Y"] }
+    await actions.recycleAssets({ assetIds: ["A", "X", "Y"] })
+    answer = { moved: 1, restored: [], duplicates: ["B"], external: ["X"] }
+    await actions.moveAssets({
+        folderId: "Summer",
+        assetIds: ["A", "B", "X"],
+    })
+    answer = { moved: 0, restored: [], duplicates: ["B"], external: ["X"] }
+    await actions.moveAssets({ folderId: "Summer", assetIds: ["B", "X"] })
+    const stays = "one asset is in an External folder and cannot be moved"
+    assert.deepEqual(said, [
+        ["warning", `2 assets moved to folder "Summer"; ${stays}`],
+        [
+            "warning",
+            "Asset moved to Trash; 2 assets are in External folders and cannot be moved to Trash",
+        ],
+        [
+            "warning",
+            `Asset moved to folder "Summer"; 1 ${skipped}; ${stays}`,
+        ],
+        ["warning", `1 ${skipped}; ${stays}`],
+    ])
 
     said = []
-    answer = { restored: ["A"], duplicates: ["B", "C"] }
+    answer = {
+        moved: 1,
+        restored: ["A"],
+        duplicates: ["B", "C"],
+        external: [],
+    }
     await actions.moveAssets({
         folderId: "Summer",
         assetIds: ["A", "B", "C"],
     })
     assert.deepEqual(said, [
-        ["warning", `Asset moved to folder "Summer"; 2 not moved: ${why}`],
+        ["warning", `Asset moved to folder "Summer"; 2 ${skipped}`],
     ])
 })
 
-test("What follows a move says the number its dialog's answer gives, a warning where nothing moved, and no number after a drop", () => {
+test("What follows a move says the number the server answers, with a warning where nothing moved", () => {
     const { assetsMoved } = createAssetActions({
         context,
         ...noting(
@@ -635,9 +835,10 @@ test("What follows a move says the number its dialog's answer gives, a warning w
         folderPath: ["root", "summer"],
         name: "Summer",
         duplicates: 0,
+        external: 0,
     }
 
-    for (const taken of [3, 1, 0, undefined]) {
+    for (const taken of [3, 1, 0]) {
         assetsMoved({ ...moved, taken })
     }
     // The server names no root folder
@@ -647,18 +848,17 @@ test("What follows a move says the number its dialog's answer gives, a warning w
         ["success", `3 assets moved to folder "${name}"`],
         ["success", `Asset moved to folder "${name}"`],
         ["warning", `No assets moved to folder "${name}"`],
-        ["success", `Assets moved to folder "${name}"`],
         ["success", "2 assets moved to the root folder"],
     ])
 
     // Every count reloads after each, naming all that were picked, as any of them may have changed
     assert.deepEqual(
         done.filter(([action]) => action === "reloadNav"),
-        Array(5).fill(["reloadNav", { assetIds: moved.assetIds }]),
+        Array(4).fill(["reloadNav", { assetIds: moved.assetIds }]),
     )
     for (const action of ["FolderCounts", "AlbumCounts", "LocationCounts"]) {
         const reloads = done.filter(([name]) => name === `reload${action}`)
-        assert.equal(reloads.length, 5)
+        assert.equal(reloads.length, 4)
     }
 })
 

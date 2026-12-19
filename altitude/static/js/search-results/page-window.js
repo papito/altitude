@@ -90,6 +90,7 @@ export function bindPageWindow({ assetsElement, scrollElement }) {
     })
 }
 
+/** The page records of the grid, for a look from the browser's console: no module asks */
 export function pagesOf(assetsElement) {
     return windows.get(assetsElement)?.pages
 }
@@ -109,7 +110,7 @@ export function keepingGridViewport(assetsElement, change) {
     }
 }
 
-/** Folds the pages above the window, as an appended page does */
+/** Folds the pages above the window, as an appended page does. For the browser's console, as `pagesOf` */
 export function foldPagesIfNeeded(assetsElement) {
     const grid = windows.get(assetsElement)
 

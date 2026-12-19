@@ -140,6 +140,8 @@ object CaptureDateResolver:
   private def compactWallClock(m: Regex.Match): Option[String] =
     Some(iso(m.group(1).toInt, m.group(2).toInt, m.group(3).toInt, m.group(4).toInt, m.group(5).toInt, m.group(6).toInt))
 
+  // A name with a date and no time is no shape: it would read as midnight, and as a file name's time counts as the camera's clock
+  // (`SequenceRule.CameraClockSources`), a day's frames would be 0 seconds apart and could become one Sequence
   private val nameShapes: List[NameShape] = List(
     // Compact camera: an optional app prefix, YYYYMMDD, a separator, HHMMSS (IMG_20240704_080910, Screenshot_20240704-080910)
     NameShape(s"""(?i)^(?:(?:IMG|VID|MVIMG|Screenshot|signal|photo)[_ -]?)?$CompactTimestamp$Boundary""".r, compactWallClock),

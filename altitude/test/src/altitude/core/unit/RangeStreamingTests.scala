@@ -4,14 +4,15 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.channels.ClosedChannelException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
-import altitude.core.NotFoundException
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.RangeStreaming.FileWindow
 
@@ -24,6 +25,8 @@ import altitude.core.routes.RangeStreaming.FileWindow
       Files.write(path, bytes)
       test(path)
     finally Files.deleteIfExists(path)
+
+  private def opened(path: Path): FileChannel = FileChannel.open(path, StandardOpenOption.READ)
 
   /** A client that takes `accepted` bytes and then goes away, failing every later write with `failure` */
   private class DepartingClient(accepted: Int, failure: => IOException) extends OutputStream:
@@ -51,7 +54,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     withFile(bytes) {
       path =>
         val out = ByteArrayOutputStream()
-        FileWindow(path, 100, 50, MIME).writeBytesTo(out)
+        FileWindow(opened(path), "a.bin", 100, 50, MIME).writeBytesTo(out)
         out.toByteArray shouldBe bytes.slice(100, 150)
     }
   }
@@ -82,7 +85,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
           failure <- Seq[() => IOException](() => ClosedChannelException(), () => IOException("Broken pipe"))
         do
           val client = DepartingClient(accepted, failure())
-          noException should be thrownBy FileWindow(path, 0, bytes.length, MIME).writeBytesTo(client)
+          noException should be thrownBy FileWindow(opened(path), "a.bin", 0, bytes.length, MIME).writeBytesTo(client)
 
           val received = client.received.toByteArray
           received.length should be <= accepted
@@ -96,21 +99,15 @@ import altitude.core.routes.RangeStreaming.FileWindow
     /**
      * Setup:
      *
-     * A path to a missing file, and a 20-byte window over a 10-byte file.
+     * A 20-byte window over a 10-byte file, as one that was cut short since it was opened has.
      *
      * Assertions:
      *
-     * Each failure to read throws, unlike a client going away.
+     * The failure to read throws, unlike a client going away.
      */
-    val dir = Files.createTempDirectory("range-streaming")
-    try
-      val missing = dir.resolve("missing.bin")
-      a[NoSuchFileException] should be thrownBy FileWindow(missing, 0, 10, MIME).writeBytesTo(ByteArrayOutputStream())
-    finally Files.deleteIfExists(dir)
-
-    // A window past the end of the file has nothing to transfer
     withFile(Array.fill[Byte](10)(1)) {
-      path => an[IOException] should be thrownBy FileWindow(path, 0, 20, MIME).writeBytesTo(ByteArrayOutputStream())
+      path =>
+        an[IOException] should be thrownBy FileWindow(opened(path), "a.bin", 0, 20, MIME).writeBytesTo(ByteArrayOutputStream())
     }
   }
 
@@ -147,19 +144,43 @@ import altitude.core.routes.RangeStreaming.FileWindow
     RangeStreaming.contentDisposition("a\uD83Db") shouldBe disposition("a_b", "a%3Fb")
   }
 
-  test("A file that is not there is not found before any response is made") {
+  test("What is streamed is the file as it was opened, whatever is at its path by then, and is closed after") {
 
     /**
      * Setup:
      *
-     * A path to a missing file.
+     * A 1,000-byte file, opened, and then replaced at its path by a longer one, as a symbolic link to another file might replace
+     * it. A response with the whole of it, one with a range of it and one with a range past its end. Where the file system
+     * replaces no file that is open, as on Windows, the test is cancelled.
      *
      * Assertions:
      *
-     * Responding with it throws NotFoundException, answered as a 404, rather than the file system's own exception.
+     * The size each response states, and the bytes it streams, are those of the file that was opened. The file is closed once the
+     * response is written, and the one past its end, which streams nothing, closes it at once.
      */
-    val dir = Files.createTempDirectory("range-streaming")
-    try a[NotFoundException] should be thrownBy RangeStreaming.respond(dir.resolve("missing.bin"), MIME, "missing.bin", None)
-    finally Files.deleteIfExists(dir)
+    val bytes = Array.tabulate[Byte](1000)(_.toByte)
+
+    for ((range, expected) <- List(None -> bytes, Some("bytes=-10") -> bytes.takeRight(10), Some("bytes=1000-") -> Array[Byte]()))
+      withClue(s"$range: ") {
+        withFile(bytes) {
+          path =>
+            val channel = opened(path)
+            val other = Files.createTempFile("range-streaming-other", ".bin")
+            try Files.move(Files.write(other, Array.fill[Byte](5000)(9)), path, StandardCopyOption.REPLACE_EXISTING)
+            catch
+              case _: IOException =>
+                channel.close()
+                Files.deleteIfExists(other)
+                cancel("This system replaces no open file")
+
+            val response = RangeStreaming.respond(channel, MIME, "a.bin", range)
+            val out = ByteArrayOutputStream()
+            response.data.write(out)
+            out.toByteArray shouldBe expected
+            if expected.nonEmpty then response.data.headers should contain("Content-Length" -> expected.length.toString)
+            else response.headers should contain("Content-Range" -> "bytes */1000")
+            channel.isOpen shouldBe false
+        }
+      }
   }
 }

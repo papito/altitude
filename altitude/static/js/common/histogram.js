@@ -7,9 +7,9 @@
  */
 
 /** The `viewBox` of the `<svg>` */
-export const HISTOGRAM_BOX = Object.freeze({ width: 64, height: 16 })
+const HISTOGRAM_BOX = Object.freeze({ width: 64, height: 16 })
 
-export const HISTOGRAM_TALLEST = 255
+const HISTOGRAM_TALLEST = 255
 
 /** The channels in the order of the server's bytes (`data-histogram`) */
 export const HISTOGRAM_CHANNELS = Object.freeze([

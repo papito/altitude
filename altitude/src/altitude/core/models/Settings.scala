@@ -94,8 +94,8 @@ case class SettingDef(
 
 /**
  * A rule between two numeric Settings: `holds(value of field, value of other)`. Judged only when both pass their own rules, and
- * reported against `field`, or, with an `otherMessage`, against `other` when only `other` was submitted: the value that broke the
- * rule is the one just typed.
+ * reported against `field`, or, with an `otherMessage`, against `other` when only `other` changed: the value that broke the rule
+ * is the one just typed.
  */
 case class CrossRule(
     field: String,
@@ -175,6 +175,24 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** Minutes between two scans of the Watch folders */
   val watchFolderScanInterval: Int = number(WATCH_FOLDER_SCAN_INTERVAL).toInt
 
+  /** Minutes between two scans of the External folders */
+  val externalFolderScanInterval: Int = number(EXTERNAL_FOLDER_SCAN_INTERVAL).toInt
+
+  /** From how many files on that are gone at once an External folder is put on a Removal hold */
+  val externalFolderRemovalLimit: Int = number(EXTERNAL_FOLDER_REMOVAL_LIMIT).toInt
+
+  /**
+   * Days for which an asset removed from an External folder can come back, counted from its removal by the value as it is now, so
+   * a change applies to every Recoverable asset
+   */
+  val externalFolderRecoveryDays: Int = number(EXTERNAL_FOLDER_RECOVERY_DAYS).toInt
+
+  /**
+   * Days for which an entry stays in the External folder history, or longer while an asset of it is a Recoverable asset; 0 keeps
+   * every entry. Never less than [[externalFolderRecoveryDays]] but at 0
+   */
+  val externalFolderHistoryDays: Int = number(EXTERNAL_FOLDER_HISTORY_DAYS).toInt
+
 object Settings:
   val FACE_YUNET_CONFIDENCE_THRESHOLD = "face.yunet.confidence_threshold"
   val FACE_YUNET_NMS_THRESHOLD = "face.yunet.nms_threshold"
@@ -212,9 +230,17 @@ object Settings:
   val IMPORT_PARALLELISM = "import.parallelism"
   val IMPORT_HISTORY_DAYS = "import.history.days"
   val WATCH_FOLDER_SCAN_INTERVAL = "watch_folder.scan_interval"
+  val EXTERNAL_FOLDER_SCAN_INTERVAL = "external_folder.scan_interval"
+  val EXTERNAL_FOLDER_REMOVAL_LIMIT = "external_folder.removal_limit"
+  val EXTERNAL_FOLDER_RECOVERY_DAYS = "external_folder.recovery_days"
+  val EXTERNAL_FOLDER_HISTORY_DAYS = "external_folder.history_days"
 
   import SettingGroup.*
   import SettingType.*
+
+  // A hundred years. The time that a prune goes by is that of so many days ago, and one of millions of days is before the first
+  // that PostgreSQL stores
+  private val MAX_HISTORY_DAYS = 36_500
 
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
@@ -509,7 +535,7 @@ object Settings:
       "Import history (days)",
       "An Import and its Import files leave the Import history once the Import is closed and older than this many days; a " +
         "daily prune deletes them. The assets they imported stay. 0 keeps the history forever.",
-      Integer(0)
+      Integer(0, MAX_HISTORY_DAYS)
     ),
     SettingDef(
       WATCH_FOLDER_SCAN_INTERVAL,
@@ -518,6 +544,49 @@ object Settings:
       "Minutes between two scans of the Watch folders, after the scan at startup. A file is read once it has been seen " +
         "unchanged for at least 5 seconds, so a new file is normally read by the second scan after it appears.",
       Integer(2, 360)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_SCAN_INTERVAL,
+      Operations,
+      "External folder scan interval (min)",
+      "Minutes between two scans of the External folders, after the scan at startup. A scan only reads their directories: it " +
+        "never writes to one.",
+      Integer(2, 360)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_REMOVAL_LIMIT,
+      Operations,
+      "External folder removal limit (files)",
+      "An asset leaves the Library once two scans have found its file gone from an External folder's directory. Where this " +
+        "many files are gone, or more than half of the folder's, none is removed, as a drive may be away or the files be on " +
+        "their way to another one: the folder is on a Removal hold until an Admin removes the assets or the files are back. " +
+        "Counted are the files that are gone now and those of the last 24 hours whose assets the scans have removed, against " +
+        "all that were there before the first of them went.",
+      Integer(1)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_RECOVERY_DAYS,
+      Operations,
+      "External folder recovery window (days)",
+      "An asset that leaves the Library because its file is gone from an External folder's directory, or because the " +
+        "External folder is deleted, can come back for this many days after its removal. Meanwhile it is a Recoverable " +
+        "asset: out of sight, with its albums, Locations, Faces and Edit, which come back with it if its file comes back to " +
+        "the External folder or the External folder is restored. Unless the External folder is deleted, an asset is not " +
+        "purged while its file may still be there unseen, as on a drive that is away. Its Preview, edited images and face " +
+        "images stay in its Library's Storage until it is purged, by the daily purge once the window has ended, or sooner by " +
+        "Purge now in the External folder history. A change applies to every Recoverable asset, also those removed before it.",
+      Integer(30, 365)
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_HISTORY_DAYS,
+      Operations,
+      "External folder history (days)",
+      "The External folder history, which only an Admin sees, tells what became of each External folder and its files, and " +
+        "why: removals, Removal holds, path edits, pauses, deletions, Restores, returns and purges, with the names of the " +
+        "files and who acted. A daily prune deletes an entry once it is older than this many days, but never while an asset " +
+        "of it can still come back. It is never shorter than the recovery window. A change applies to every entry, also those " +
+        "written before it. 0 keeps the history forever.",
+      Integer(0, MAX_HISTORY_DAYS)
     )
   )
 
@@ -542,15 +611,24 @@ object Settings:
       CURATION_BRIGHT_LUMINANCE,
       _ < _,
       "Must be under the bright limit",
-      Some("Must be over the dark limit"))
+      Some("Must be over the dark limit")),
+    // What befell an External folder is told for at least as long as its assets can come back
+    CrossRule(
+      EXTERNAL_FOLDER_HISTORY_DAYS,
+      EXTERNAL_FOLDER_RECOVERY_DAYS,
+      (history, window) => history == 0 || history >= window,
+      "Must be 0 or at least the recovery window",
+      Some("Must be at most the External folder history")
+    )
   )
 
   /**
    * Why each of `values` is invalid, by name. A cross-field rule is judged only when both fields pass their own rules and its
-   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `submitted` are the names
-   * a save or a check was sent, the rest being the values kept; a rule broken by its `other` alone is reported there.
+   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `changed` are the names
+   * whose values a save or a check changes, the rest being the values kept, as the Settings screen sends every field; a rule
+   * broken by a change of its `other` alone is reported there.
    */
-  def validate(values: Map[String, String], engine: String, submitted: Set[String] = Set.empty): Map[String, String] =
+  def validate(values: Map[String, String], engine: String, changed: Set[String] = Set.empty): Map[String, String] =
     val own: Map[String, String] = values.flatMap {
       (name, text) =>
         byName.get(name) match
@@ -565,7 +643,7 @@ object Settings:
             case (Some(field), Some(other)) if !own.contains(rule.field) && !own.contains(rule.other) =>
               val holds =
                 rule.holds(byName(rule.field).valueType.number(field).get, byName(rule.other).valueType.number(other).get)
-              val reportedOnOther = !submitted.contains(rule.field) && submitted.contains(rule.other)
+              val reportedOnOther = !changed.contains(rule.field) && changed.contains(rule.other)
               Option.unless(holds) {
                 rule.otherMessage.filter(_ => reportedOnOther).map(rule.other -> _).getOrElse(rule.field -> rule.message)
               }

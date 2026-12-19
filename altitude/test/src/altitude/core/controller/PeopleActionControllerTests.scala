@@ -3,6 +3,7 @@ package altitude.core.controller
 import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ contain, include, not, should, shouldBe }
+import play.twirl.api.HtmlFormat
 
 import altitude.core.Api
 import altitude.core.App
@@ -454,41 +455,6 @@ import altitude.core.models.Person
     }
   }
 
-  test("Choose person cover face modal renders without a width parameter") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with one Person with one test Face.
-     *
-     * Assertions:
-     *
-     * The choose-cover-face modal, requested with only the person's ID, renders its face selector.
-     *
-     * Edge cases:
-     *
-     * No width parameter is sent.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val person: Person = testApp.service.person.addPerson(Person())
-        testContext.addTestFacesAndAssets(person)
-
-        val response = requests.get(
-          s"$host/htmx/people/r/$repoId/modals/choose-person-cover-face",
-          params = Map("personId" -> person.persistedId),
-          cookies = testContext.cookies,
-          check = false)
-
-        response.statusCode shouldBe 200
-        response.text() should include("""id="faceSelector"""")
-    }
-  }
-
   test("A Person with no cover shows a placeholder on the People list, in the results title and in the merge modal") {
 
     /**
@@ -565,7 +531,8 @@ import altitude.core.models.Person
 
         response.statusCode shouldBe 200
         response.text() should include("""id="editPersonName"""")
-        response.text() should include(s"""<div id="personNameError" class="error">${Const.Msg.Err.RESERVED_PERSON_NAME}</div>""")
+        val reserved = HtmlFormat.escape(Const.Msg.Err.RESERVED_PERSON_NAME)
+        response.text() should include(s"""<div id="personNameError" class="error">$reserved</div>""")
         response.text() should include("""value="Unknown 42"""")
 
         val persistedBob: Person = testApp.service.person.getById(bob.persistedId)
@@ -633,7 +600,7 @@ import altitude.core.models.Person
         val response = rename(host, repoId, bob, "TESSA")
 
         response.statusCode shouldBe 200
-        response.text() should include("Tessa already exists and is hidden.")
+        response.text() should include("A hidden person named Tessa already exists.")
         response.text() should include("Merge into Tessa…")
     }
   }
@@ -775,7 +742,7 @@ import altitude.core.models.Person
         val reserved = renameInDialog(host, repoId, bob.persistedId, "Unknown 42")
 
         renameDialogRefused(reserved)
-        reserved.text() should include(Const.Msg.Err.RESERVED_PERSON_NAME)
+        reserved.text() should include(HtmlFormat.escape(Const.Msg.Err.RESERVED_PERSON_NAME).body)
         reserved.text() should include("""value="Unknown 42"""")
 
         renameDialogRefused(renameInDialog(host, repoId, bob.persistedId, ""))
@@ -833,7 +800,7 @@ import altitude.core.models.Person
         val takenByHidden = renameInDialog(host, repoId, bob.persistedId, "TESSA")
 
         renameDialogRefused(takenByHidden)
-        takenByHidden.text() should include("Tessa already exists and is hidden.")
+        takenByHidden.text() should include("A hidden person named Tessa already exists.")
         takenByHidden.text() should include("Merge into Tessa…")
 
         testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bob")
@@ -1297,7 +1264,12 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The choose-cover modal for Bob offers his Faces on the first and third assets, not the one being purged.
+     * The choose-cover modal for Bob renders its face selector and offers his Faces on the first and third assets, not the one
+     * being purged.
+     *
+     * Edge cases:
+     *
+     * The modal is asked for with the Person's ID alone, no width.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -1314,6 +1286,7 @@ import altitude.core.models.Person
         val modal = peopleRoute(requests.get, host, repoId, "modals/choose-person-cover-face", Map("personId" -> bob.persistedId))
 
         modal.statusCode shouldBe 200
+        modal.text() should include("""id="faceSelector"""")
         modal.text() should include(s"""data-face-id="${faces.head.persistedId}"""")
         modal.text() should include(s"""data-face-id="${faces(2).persistedId}"""")
         (modal.text() should not).include(s"""data-face-id="${purging.persistedId}"""")

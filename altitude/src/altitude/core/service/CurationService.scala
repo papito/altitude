@@ -239,17 +239,20 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   private def requireOutcome(keepIds: Set[String], recycleIds: Set[String]): Unit =
     if keepIds.isEmpty then throw IllegalOperationException("A Curation set needs a Pick")
-    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be recycled")
+    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be moved to Trash")
     requireSetSize(keepIds ++ recycleIds)
 
-  /** No set holds more frames, and each ID binds a parameter of the reads and locks, so a larger body is refused unread */
+  /** No set holds more frames, and the cap keeps a write's work small within its limit, so a larger body is refused unread */
   private def requireSetSize(assetIds: Set[String]): Unit =
     if assetIds.size > C.Curation.MAX_SET_FRAMES then
       throw IllegalOperationException(s"A Curation set holds at most ${C.Curation.MAX_SET_FRAMES} frames")
 
-  /** In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused */
+  /**
+   * In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused. A Recoverable
+   * asset is not found, as by any read by ID.
+   */
   private def requireKnown(assetIds: Set[String]): List[Asset] =
-    val found = dao.queryAll(new Query().add(FieldConst.ID -> Query.IN(assetIds.toSet[Any]))).records
+    val found = dao.getByIds(assetIds)
     val unknown = assetIds -- found.map(_.persistedId)
     if unknown.nonEmpty then
       throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")

@@ -4,7 +4,8 @@
 
 @(location: Location, categories: List[Location], title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
 
-<form id="moveLocation" data-app-fragment="modal"
+@* The title does not name the Location, so the body does. The bare x-data serves Cancel's Alpine handler *@
+<form id="moveLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-categoryId"
       data-app-dialog-return-focus="#locationMenuCtrl-@{location.persistedId}"
@@ -12,8 +13,11 @@
       data-app-success-detail='@{ujson.Obj("id" -> location.persistedId)}'
       hx-target="this" hx-swap="none" hx-json-enc
       hx-put="@Urls.Location.move()">
-  @includes.html.location_category_select(categories, formJson, fieldErrors, labelled = false)
-  <input type="hidden" name="@{Api.Field.ID}" value="@{location.persistedId}">
-  @includes.html.triaged_field(offersTriaged)
-  <button type="submit" class="action-button primary">Move "<strong>@{location.name}</strong>"</button>
+  <div class="dialog-body">
+    <p>Choose a category for <strong>"@{location.name}"</strong>.</p>
+    @includes.html.location_category_select(categories, formJson, fieldErrors, labelled = false)
+    <input type="hidden" name="@{Api.Field.ID}" value="@{location.persistedId}">
+    @includes.html.triaged_field(offersTriaged)
+  </div>
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Move</button>}
 </form>

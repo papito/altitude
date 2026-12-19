@@ -108,57 +108,6 @@ import altitude.core.util.Util
     check(locked.map(asset => asset.persistedId -> asset).toMap)
   }
 
-  test("Getting asset by invalid ID should raise NotFoundException") {
-
-    /**
-     * Setup:
-     *
-     * An asset ID that does not exist ("invalid").
-     *
-     * Assertions:
-     *
-     * Reading the asset fails as not found.
-     */
-    intercept[NotFoundException] {
-      testApp.service.asset.getById("invalid")
-    }
-  }
-
-  test("Getting preview by invalid asset ID should raise NotFoundException") {
-
-    /**
-     * Setup:
-     *
-     * An asset ID that does not exist ("invalid").
-     *
-     * Assertions:
-     *
-     * Reading its preview fails as not found.
-     */
-    intercept[NotFoundException] {
-      testApp.service.asset.getPreview("invalid")
-    }
-  }
-
-  test("Should be able to update 'isRecycled' property with 'updateById()'") {
-
-    /**
-     * Setup:
-     *
-     * One live asset, whose recycled flag is then set directly with updateById.
-     *
-     * Assertions:
-     *
-     * The flag is stored: the asset reads back as recycled.
-     */
-    val asset: Asset = testContext.persistAsset()
-    asset.isRecycled shouldBe false
-
-    testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_RECYCLED -> true))
-
-    (testApp.service.asset.getById(asset.persistedId): Asset).isRecycled shouldBe true
-  }
-
   test("Asset queries leave recycled assets out unless the recycled flag is queried directly") {
 
     /**

@@ -171,7 +171,6 @@ Undo".
 - `docs/faces.md`: the rule, the table, the Setting and why the average face is used.
 - `altitude/views/AGENTS.md`: the panel, under **Results title** and **Event Flow**; the action, under **Snackbar**; and the
   panel's Merge… among the main actions that **Control states** lists for `.action-button.primary`.
-- `docs/test-coverage.md`: what is covered, and the gaps.
 
 ## Tests
 

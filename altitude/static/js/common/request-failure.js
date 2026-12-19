@@ -23,7 +23,8 @@ export function reportRequestFailure(event) {
  * a 403 or 409 is a refusal (`BaseController.answering`), a conflict shown as a warning, and a 503 a
  * read past the time limit (`BaseController.timedOut`, "The search took too long"). Any other
  * failure, a 503 with no text among them (a stopping server's), names the request's path and its
- * status. A 401 is not reported: the window is already on its way to the login.
+ * status, or that no answer came (no `status`: the server stopped, the connection was lost). A
+ * 401 is not reported: the window is already on its way to the login.
  */
 export function reportFailure({ status, contentType, text, path }) {
     if (isUnauthorized(status)) {
@@ -39,6 +40,10 @@ export function reportFailure({ status, contentType, text, path }) {
     } else if (plainText && reason && (status === 403 || status === 503)) {
         showErrorSnackBar(reason)
     } else {
-        showErrorSnackBar(`Error for request to ${path}. HTTP ${status}`)
+        const why =
+            status === undefined
+                ? "No answer from the server"
+                : `HTTP ${status}`
+        showErrorSnackBar(`Error for request to ${path}. ${why}`)
     }
 }

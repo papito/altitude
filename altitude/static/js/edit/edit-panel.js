@@ -73,8 +73,8 @@ const CONFLICT_MESSAGE =
 const SAVE_FAILED_MESSAGE = "Could not save the Edit"
 const LOAD_FAILED_MESSAGE = "Could not read the Edit"
 // The warning's words: changes held, and a Done not answered yet
-const HELD_MESSAGE = "The changes to this photo are not saved yet."
-const SAVE_PENDING_MESSAGE = "The last change to this photo is not saved yet."
+const HELD_MESSAGE = "Save your changes to this photo?"
+const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
 // How long a save on its way is waited for before the warning asks about it
 const SAVE_SETTLE_MS = 1000
@@ -1003,8 +1003,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     /**
-     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the changes held cancelled, or the
-     * warning about them, else the Crop tool closed; answers whether it took the key
+     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the warning about the changes
+     * held, else the Crop tool closed; answers whether it took the key
      */
     function escapeEdit() {
         if (!drawsAsset(subject?.assetId)) {

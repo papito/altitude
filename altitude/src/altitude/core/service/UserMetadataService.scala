@@ -64,7 +64,10 @@ class UserMetadataService(val app: Altitude):
       assetDao.getUserMetadata(assetId)
     }
 
-  /** Replaces all of the asset's metadata */
+  /**
+   * Replaces all of the asset's metadata. It does not index it: the caller reindexes the asset in the same transaction
+   * (`SearchService.reindexAsset`), or a search goes on finding the old values.
+   */
   def setMetadata(assetId: String, metadata: UserMetadata): Unit =
     logger.debug(s"Setting metadata for asset [$assetId]: $metadata")
 
@@ -75,6 +78,7 @@ class UserMetadataService(val app: Altitude):
     }
 
   // OPTIMIZE: this cleans and validates existing values (the ones that have IDs)
+  /** Writes the values of the given fields. As [[setMetadata]], it leaves the indexing to its caller. */
   def updateMetadata(assetId: String, metadata: UserMetadata): Unit =
     logger.debug(s"Updating metadata for asset [$assetId]: $metadata")
 

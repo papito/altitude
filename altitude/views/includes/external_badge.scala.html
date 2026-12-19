@@ -1,0 +1,6 @@
+@* The badge on the thumbnail of an External asset (htmx/result_cell): the eye of its folder's glyph (`.external-icon`), drawn by
+   the stylesheet, as that is. `isUnavailable` is of its own original: its file is gone, or the whole directory cannot be read.
+   The one class says it all, to a screen reader too, since `.away` is rendered either way and hidden without it, so
+   js/search-results/folder-paths.js changes a loaded cell's badge by that class alone. *@
+@(isUnavailable: Boolean)
+<div class="external-badge@if(isUnavailable) { unavailable}"><span class="visually-hidden">External asset<span class="away">, original unavailable</span></span></div>

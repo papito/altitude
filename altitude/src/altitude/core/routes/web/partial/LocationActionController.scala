@@ -227,7 +227,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => WholeSearchAdds.addToLocationForm(search.counted, json, errors),
+      errors => WholeSearchAdds.addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
       target
     ) {
       validate(json, required = List(target), uuid = List(target))
@@ -287,7 +287,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
     try action
     catch
       case ex: ValidationException => invalid(render, ex.errors.toMap)
-      case ex: DuplicateException => invalid(render, Map(fields.NAME -> ex.message.getOrElse("Location name already exists")))
+      case ex: DuplicateException => invalid(render, Map(fields.NAME -> ex.message.getOrElse("A Location or Category with this name already exists")))
       case ex: IllegalOperationException => invalid(render, Map(operationField -> ex.getMessage))
       case ex: NotFoundException => invalid(render, Map(operationField -> ex.getMessage))
 

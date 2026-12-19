@@ -284,7 +284,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
       "Creation Time",
       "Thu, 4 Jul 2024 08:09:10 GMT")
     val staged = testApp.service.staging.stage(data)
-    val imported = testApp.service.library.addAsset(testApp.service.library.stagedFileToAsset("cactus.png", staged))
+    val imported = testApp.service.library.addAsset(testApp.service.library.fileToAsset("cactus.png", staged))
     imported.originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))
     imported.originalCreatedAtSource shouldBe Some(CaptureDateSource.PngCreationTime)
     val reread = testApp.service.asset.getById(imported.persistedId)

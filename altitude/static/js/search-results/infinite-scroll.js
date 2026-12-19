@@ -65,7 +65,8 @@ export function loadNextPage(fromEl) {
         return Promise.resolve()
     }
 
-    // One request per cell, whatever the scroll does afterwards
+    // One request per cell, whatever the scroll does afterwards: a page that fails is not asked for
+    // again, and the snackbar's report of it is all there is to see
     nextPageObserver?.unobserve(lastCellEl)
     delete lastCellEl.dataset.appSearchAfter
 

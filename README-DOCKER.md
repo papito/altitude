@@ -42,7 +42,15 @@ them all, under one `services:` key.
 
 Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again, but a
 newer version is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md).
+[docs/READINESS.md](docs/READINESS.md). A database from before [External folders](#external-folders) is one that this
+version does not open: the log says `Settings missing from the database: external_folder…`. Start anew then, which
+deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
+
+```sh
+docker compose down
+docker volume rm altitude-app_data    # under PostgreSQL altitude-app_postgres as well
+docker compose up -d
+```
 
 ## Sign in from another machine
 
@@ -91,6 +99,15 @@ ALTITUDE_IMPORT_PARALLELISM_MAX=2
 Stop the server (`docker compose stop`) before copying the Data directory, so that the database's files are copied
 whole.
 
+The Data directory holds no original of an [External folder](#external-folders), so **back those directories up on
+their own**. Restored alone, neither half makes up for the other:
+
+- From the Data directory, the Library has these photos with their small Previews, and no original to open or edit.
+- From the photos, Altitude imports them anew. Their albums, names, Locations and edits are gone.
+- A backup of the photos that is older than the Library lacks files, which then look deleted. Restore it to a new path
+  and enter that path under **Edit…** in the folder's dialog: after a change of the path, Altitude asks before it
+  removes anything.
+
 `docker compose down` removes the container and keeps both volumes. `docker compose down -v` deletes them, **your
 Libraries included**. A plain `down` also leaves behind the unnamed volume that was the container's `/tmp`;
 `docker volume prune` removes such leftovers. While the container exists that volume holds the server's temporary
@@ -135,13 +152,154 @@ folder of the host in `compose.override.yaml`:
 services:
   altitude:
     volumes:
-      - /mnt/photos/incoming:/watch/incoming
+      - /mnt/incoming:/watch/incoming
 ```
 
 After `docker compose up -d`, add the Watch folder on the Import page, as an Admin, with the path inside the
 container: `/watch/incoming`. User 1000 must be able to read the folder. A Watch folder that deletes the files it has
-imported must also be able to write to it; any other can be mounted read-only (`/mnt/photos/incoming:/watch/incoming:ro`).
-Mount it outside `/data`: a Watch folder may not overlap the Data directory.
+imported must also be able to write to it; any other can be mounted read-only (`/mnt/incoming:/watch/incoming:ro`).
+Mount it outside `/data`: a Watch folder may not overlap the Data directory. One that deletes must also stay
+[clear of every External folder](#a-watch-folder-that-deletes).
+
+## External folders
+
+An External folder shows a directory of the server in the Library as it is. Altitude only reads the photos there: an
+External folder never changes, moves or deletes one. So mount the directory read-only, in `compose.override.yaml`:
+
+```yaml
+services:
+  altitude:
+    volumes:
+      - /mnt/photos:/external/photos:ro
+```
+
+After `docker compose up -d`, press **Add External folder** in Browse, as an Admin, and enter the path inside the
+container: `/external/photos`. It may overlap neither `/data` nor a Watch folder.
+
+User 1000 must be able to read the files, and to list and enter every directory; what it cannot enter is left out, and
+named in the folder's dialog (**⋯** > **External folder…**). Where only a group of the host may read them, give the
+container that group's number, under `altitude:`:
+
+```yaml
+    group_add:
+      - "1001"
+```
+
+### What takes a photo out of the Library
+
+| What happens | What Altitude does |
+|---|---|
+| A file is deleted, or moved out of the directory | Its photo leaves the Library once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file. If the file comes back within the Recovery window, so does the photo, edits and albums included |
+| 50 files or more are gone, or more than half | Nothing until an Admin decides: the folder is "on hold" |
+| The drive is away, or the directory is empty or cannot be read | Nothing, however long it lasts |
+| A file is moved, renamed or changed within the directory | The photo stays, with its albums and edits |
+| You delete the External folder | Its photos leave the Library at once, and the files stay. Within the Recovery window an Admin can restore it, with its photos |
+
+Photos that left unasked within the last 24 hours count towards the 50. It is the Setting **External folder removal
+limit (files)**: at 1, Altitude asks about every file.
+
+A photo that left can come back for the Recovery window, the Setting **External folder recovery window (days)**: 30
+to 365 days, 30 by default. Meanwhile it is out of sight, its Preview still in the Data directory, and it comes back
+as it was once a scan finds its file in the directory again, renamed or with its tags rewritten, though not both. A
+file moved to another External folder is a new photo there. After the window the photo is purged, but not while its
+file may be there unseen, as on a drive that is away; a deleted External folder's photos go by the date alone. A
+directory emptied on purpose looks like a drive that is away: it stays unavailable until an Admin purges the photos
+that left it (**Purge now**, below).
+
+To restore a deleted External folder, choose **External folder history** in the **⋯** menu of the top folder, as an
+Admin, then **Restore** on the entry of its deletion. It comes back with its photos as they were, and unless it was
+paused a scan catches up with its directory. Restore is refused while another External folder overlaps its path, or
+another folder has its name: edit or delete that one first. Adding the directory again instead makes new photos,
+without albums or edits.
+**Purge now**, on an entry there or in the folder's dialog, purges at once what could still come back, and a deleted
+External folder can then no longer be restored. The history tells what left the Library and why, with the names of the
+files and who acted, and keeps each entry for **External folder history (days)**: 90 by default, never shorter than
+the window, and 0 keeps the history forever.
+
+**Pause an External folder before you move its directory to another disk**, with **Pause** in its dialog. Files that
+go one after another look deleted, and up to 49 photos can leave the Library before Altitude asks, to come back only
+once their files are where it looks again. When all files are in their new place, enter the new path under **Edit…**,
+if it is another one, and press **Resume**. Do the same before you take a disk out of a pool (Unraid, mergerfs), which
+does not tell that one is away.
+
+### A drive that is not always there
+
+A drive that is away when the container starts leaves an empty directory in its place. The External folder is then
+unavailable, and keeps every photo with its Preview. But a container keeps what was mounted as it started, so once the
+drive is back, run `docker compose restart`.
+
+On a Linux host the container can follow the drive instead. In place of the line above, mount the directory **above**
+the drive's mount point, with `rslave`:
+
+```yaml
+      - /mnt:/external:ro,rslave
+```
+
+A drive at `/mnt/photos` is then at `/external/photos`, and the next scan finds it, within 10 minutes or at once with
+**Scan now**. Where Docker says `not a shared or slave mount`, run `sudo mount --make-rshared /` on the host first, at
+each boot. `ro` does not cover a drive that is mounted later. Altitude writes nothing to it all the same; mount it
+read-only on the host to rule that out.
+
+Docker Desktop on a Mac does not follow a drive: macOS will not eject one that a container has mounted, and one that
+was unplugged stays away even after a restart of the container. For photos on such a drive, run Altitude
+[without Docker](README-NATIVE.md#external-folders). Docker Desktop on Windows has not been tried with one.
+
+### A Watch folder that deletes
+
+A Watch folder that deletes what it has imported must not reach the files of an External folder by another path. So do
+not give it:
+
+- a directory inside the External folder's, mounted on its own: `/mnt/photos/incoming:/watch/incoming` beside
+  `/mnt/photos:/external/photos`;
+- the same network share, mounted a second time;
+- a disk of the pool that the External folder is on (Unraid's `/mnt/disk1` beside `/mnt/user`, mergerfs), or a bind
+  mount of its directory.
+
+Altitude refuses a path that it can tell overlaps, and before it deletes a file it lists every External folder and
+keeps what one of them may have. It cannot keep what the External folder's own path does not show: on a share that
+lists an old state or hides files, or on a drive that is away and was never scanned.
+
+So these deletions wait while any External folder cannot be checked, a paused one included, and a deleted one until
+its Recovery window ends: its drive is away, its directory is empty or cannot be read, or a directory in it has lost
+all its files. They wait for **every Watch folder of the server**. Imports go on, and the Watch folder's card says that
+it "keeps imported files while an External folder may have them", and until when a deleted one holds them up. To end
+it, bring the drive back or decide on what is on hold. Deleting the External folder does not end it while it can be
+restored: **Purge now** on the entry of its deletion, in **History**, does.
+
+### Network shares
+
+Mount the share on the host, and its mount point into the container as above. As a Docker volume of type `nfs` or
+`cifs`, a share whose server is away keeps the container from starting. On Linux, add these options in `/etc/fstab`:
+
+| Share | Option | Why |
+|---|---|---|
+| SMB | `nohandlecache` | Otherwise Linux may show a directory as it was many minutes ago |
+| NFS | `noac` | For the same reason, at the cost of speed. Not tried with Altitude yet |
+| NFS | `softerr`, or `soft` | Otherwise whatever asks for a file waits for as long as the server is gone, and that can stop all imports. Not tried either |
+
+- A share may not tell of what other machines change. New photos then come with the next scan, every 10 minutes (the
+  Setting **External folder scan interval (min)**), or with **Scan now**.
+- A file that the share hides from Altitude looks deleted, and its photo leaves the Library: Samba's `veto files` and
+  `hide unreadable` do that. Use an account that may read everything.
+
+### Changes that show late on Linux
+
+Altitude has Linux tell it of changes, with one watch for each directory, and the host limits the watches of each
+user. When there are none left, the folder's dialog says so, and changes wait for the next scan. Raise the limit on
+the host:
+
+```sh
+echo 'fs.inotify.max_user_watches=1048576' | sudo tee /etc/sysctl.d/60-altitude.conf
+sudo sysctl --system
+```
+
+Altitude tries again after an hour, or at once when you pause and resume the External folder.
+
+### A container that does not end
+
+A mount that a program serves (sshfs, rclone, mergerfs) can hang, and Linux may then not end a server that waits for
+it, not even by `docker kill`: its process stays, though Docker may call the container exited. End that program on
+the host (`sudo pkill -KILL sshfs`) or the mount (`sudo umount -f /mnt/photos`), and the server ends too.
 
 ## PostgreSQL
 
@@ -181,6 +339,8 @@ services:
 Every folder the server writes to must then be that user's. A Docker volume is created for user 1000, so mount
 `/data` and `/models` on folders of the host that the user owns, as here. Where `/data` is a network share, give a
 SQLite database a folder of a local disk as `/data/db`, owned by that user too, in place of the `db` volume above.
+
+To read an [External folder](#external-folders), which Altitude never writes to, a group is enough.
 
 ## Stopping
 

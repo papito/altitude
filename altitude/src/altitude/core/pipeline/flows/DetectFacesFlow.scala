@@ -10,12 +10,17 @@ import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.stage
 
-/** Finds the asset's faces, several assets at once: no database is touched until `RecognizeFacesFlow` */
+/**
+ * Finds the asset's faces, several assets at once: no database is touched until `RecognizeFacesFlow`. An asset that is refreshed
+ * and keeps its Faces passes through.
+ */
 object DetectFacesFlow:
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
     stage("Face detection", app.importParallelism) {
       dataAsset =>
-        debugInfo(s"\tDetecting faces ${dataAsset.asset.fileName}")
-        Left(dataAsset.copy(detectedFaces = Some(app.service.faceRecognition.detect(dataAsset))))
+        if dataAsset.refresh.exists(_.keptFaces.isDefined) then Left(dataAsset)
+        else
+          debugInfo(s"\tDetecting faces ${dataAsset.asset.fileName}")
+          Left(dataAsset.copy(detectedFaces = Some(app.service.faceRecognition.detect(dataAsset))))
     }

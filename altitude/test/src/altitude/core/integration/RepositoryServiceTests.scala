@@ -6,7 +6,7 @@ import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
 import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ an, contain, empty, should, shouldBe, shouldEqual, thrownBy }
+import org.scalatest.matchers.should.Matchers.{ an, contain, empty, should, shouldBe, thrownBy }
 
 import altitude.core.Altitude
 import altitude.core.Const as C
@@ -49,24 +49,6 @@ import altitude.core.util.Util
   private def canSee(account: User, library: Repository): Boolean =
     testApp.service.user.claimsOf(account.persistedId).exists(_.permissionsIn(library.persistedId).isDefined)
 
-  test("create repository") {
-
-    /**
-     * Setup:
-     *
-     * A second repository with a random name on the file-system store.
-     *
-     * Assertions:
-     *
-     * The repository reads back with its name and a creation time.
-     */
-    val repo: Repository = addLibrary(Util.randomStr())
-
-    val storedRepo: Repository = testApp.service.repository.getById(repo.persistedId)
-    storedRepo.name shouldEqual repo.name
-    storedRepo.createdAt should not be None
-  }
-
   test("A Library's name is stored trimmed, with its whitespace collapsed and in NFC, beside its name key") {
 
     /**
@@ -77,8 +59,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Library is returned and reads back with the name trimmed, each run of whitespace one space, and the "é" precomposed.
-     * Its stored name key is that name's name key (`NameKey.of`).
+     * The Library is returned and reads back with the name trimmed, each run of whitespace one space, and the "é" precomposed,
+     * and with its creation time. Its stored name key is that name's name key (`NameKey.of`).
      *
      * Edge cases:
      *
@@ -89,7 +71,9 @@ import altitude.core.util.Util
 
     val expected = s"\u00D6land Smith Caf\u00E9 $suffix"
     repo.name shouldBe expected
-    testApp.service.repository.getById(repo.persistedId).name shouldBe expected
+    val stored = testApp.service.repository.getById(repo.persistedId)
+    stored.name shouldBe expected
+    stored.createdAt should not be None
 
     val storedKey = testApp.txManager.asReadOnly {
       query(s"SELECT ${FieldConst.Repository.NAME_KEY} FROM repository WHERE id = ?", repo.persistedId)
@@ -119,7 +103,7 @@ import altitude.core.util.Util
      * A name typed longer than 80 characters that is 80 once its whitespace is collapsed is accepted, and so are the two join
      * controls: an emoji sequence joined by ZERO WIDTH JOINER and a Persian word holding ZERO WIDTH NON-JOINER.
      */
-    val controls = "Remove the control characters"
+    val controls = "Remove any control characters"
     val refused = List(
       "" -> "Enter a name for the library",
       " \t\n " -> "Enter a name for the library",

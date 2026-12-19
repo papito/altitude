@@ -6,6 +6,7 @@ import altitude.core.models.Face
 import altitude.core.models.FaceMatch
 import altitude.core.models.Person
 
+/** A read of a Face by its ID ([[getById]]) does not find one of a Recoverable asset, as the asset's read by ID does not find it */
 trait FaceDao extends BaseDao[Face]:
   def add(face: Face, asset: Asset, person: Person): Face
   def getAssetFaces(assetId: String): List[Face]
@@ -24,8 +25,8 @@ trait FaceDao extends BaseDao[Face]:
   /** Best detection score first, then by ID. A Face on an asset marked for purging is left out: it can no longer be a cover. */
   def getTopFaces(personId: String, limit: Int): List[Face]
 
-  /** The cover a person takes when Faces of theirs go: the first of [[getTopFaces]] on none of `excludedAssetIds` */
-  def getBestCoverCandidate(personId: String, excludedAssetIds: Set[String]): Option[Face]
+  /** The cover a person takes when a Face of theirs goes: the first of [[getTopFaces]]. When assets go, `PersonDao.coverMoves` */
+  def getBestCoverCandidate(personId: String): Option[Face]
 
   /**
    * The enrolled Faces closest first, under the cosine distance `distanceThreshold`, each as its Person and distance; none of a

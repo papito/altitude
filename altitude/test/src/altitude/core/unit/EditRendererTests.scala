@@ -449,7 +449,7 @@ import altitude.core.util.ImageUtil
     val upright = ImageUtil.orient(stored, 6)
     for (recipe <- List(identity, identity.copy(rotate = 90, flipH = true), identity.copy(rotate = 270, flipV = true)))
       withClue(s"[${recipe.rotate} ${recipe.flipH} ${recipe.flipV}]: ") {
-        val fromFile = EditRenderer.render(oriented, recipe, None)
+        val fromFile = EditRenderer.render(Files.readAllBytes(oriented), recipe, None)
         val fromImage = rendered(upright, recipe)
         (fromFile.width, fromFile.height) shouldBe (fromImage.width, fromImage.height)
         val difference = new Mat()
@@ -466,7 +466,7 @@ import altitude.core.util.ImageUtil
       ImageUtil.jpegSize(Files.readAllBytes(oriented)).map(_.swap) shouldBe Some((upright.width, upright.height))
       val decoded = Imgcodecs.imread(file.toString)
       val recipe = identity.copy(exposure = 0.2)
-      val small = EditRenderer.render(file, recipe, Some(300))
+      val small = EditRenderer.render(Files.readAllBytes(file), recipe, Some(300))
       val reference = rendered(decoded, recipe, Some(300))
       (small.width, small.height) shouldBe (300, 200)
       (reference.width, reference.height) shouldBe (300, 200)
@@ -608,11 +608,11 @@ import altitude.core.util.ImageUtil
     try {
       Imgcodecs.imwrite(file.toString, drawing) shouldBe true
       Imgcodecs.imwrite(blank.toString, new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255))) shouldBe true
-      EditRenderer.autoStraightenAngle(file, identity).get should near(2.7, 0.2)
-      EditRenderer.autoStraightenAngle(blank, identity) shouldBe None
+      EditRenderer.autoStraightenAngle(Files.readAllBytes(file), identity).get should near(2.7, 0.2)
+      EditRenderer.autoStraightenAngle(Files.readAllBytes(blank), identity) shouldBe None
       for (portrait <- List("people/affleck.jpg", "people/bullock.jpg")) withClue(portrait) {
         val path = java.nio.file.Paths.get(getClass.getResource(s"/import/$portrait").toURI)
-        EditRenderer.autoStraightenAngle(path, identity) shouldBe None
+        EditRenderer.autoStraightenAngle(Files.readAllBytes(path), identity) shouldBe None
       }
     } finally {
       Files.deleteIfExists(file)

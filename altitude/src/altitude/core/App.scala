@@ -35,6 +35,7 @@ import altitude.core.routes.web.partial.AlbumActionController
 import altitude.core.routes.web.partial.AssetActionController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
+import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
 import altitude.core.routes.web.partial.LibraryActionController
@@ -51,6 +52,7 @@ import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
 import altitude.core.routes.web.partial.ViewSettingsActionController
 import altitude.core.routes.web.partial.WatchFolderController
+import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
   given logger: Logger = LoggerFactory.getLogger(getClass)
@@ -113,11 +115,20 @@ object App extends cask.Main:
     // Before anything is offered to the import queue: what is pending now was cut off when the server last stopped
     instance.service.imports.startup()
     instance.service.library.pruneDanglingAssets()
+    // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps
+    // its External folder history within the Setting
+    instance.service.externalFolder.pruneHistory()
+    // After the interrupted Imports are closed, which keep their destinations until then, and before the requeued purges, which
+    // run in the background: the folders those leave empty go with the next daily run
+    instance.service.library.deleteSpentFolders()
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.library.reconcileStats()
-    // After the interrupted Imports are failed, so no Watch folder scan's Import is taken for one of them
+    // After the interrupted Imports are failed, so no scan's Import is taken for one of them
     instance.service.watchFolder.start()
+    // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have
+    // ended, in the background, it ends the Recovery windows that ended meanwhile
+    instance.service.externalFolder.start(watch = Some(TreeWatch(_))): Unit
 
     instance
 
@@ -265,6 +276,7 @@ object App extends cask.Main:
     new BatchController,
     new CurationActionController,
     new FolderActionController,
+    new ExternalFolderController,
     new PeopleActionController,
     new SearchResultsController,
     new SearchPanelController,

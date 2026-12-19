@@ -511,16 +511,6 @@ for (const modifier of ["Ctrl", "Cmd"]) {
         assert.deepEqual(selection().excludedIds(), ["B"])
     })
 
-    test(`With picked assets a Shift+${modifier} box picks what is under it, as a Shift box does`, () => {
-        selection().select("A")
-
-        box(["A", "B"], "Shift", modifier)
-
-        assert.equal(selection().isAll, false)
-        assert.deepEqual(selection().toArray(), ["A", "B"])
-        assert.equal(selection().excludedCount, 0)
-    })
-
     test(`A ${modifier} box with no Shift is a plain one: it replaces what is selected`, () => {
         selection().selectAll()
 
@@ -530,6 +520,17 @@ for (const modifier of ["Ctrl", "Cmd"]) {
         assert.deepEqual(selection().toArray(), ["B"])
     })
 }
+
+// With picked assets both modifiers pick (commitBox), so one of them is enough; the loop above maps each to its mode
+test("With picked assets a Shift+Ctrl box picks what is under it, as a Shift box does", () => {
+    selection().select("A")
+
+    box(["A", "B"], "Shift", "Ctrl")
+
+    assert.equal(selection().isAll, false)
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.equal(selection().excludedCount, 0)
+})
 
 test("Excluding several assets does nothing while assets are picked: there is nothing to exclude from", () => {
     selection().select("A")
@@ -902,7 +903,11 @@ const ACTIONS = [
         view: "trashbin",
         act: (actions, assetIds) =>
             actions.moveAssets({ folderId: "summer", assetIds }),
-        answer: () => ({ duplicates: [] }),
+        answer: (assetIds, external = []) => ({
+            moved: assetIds.length,
+            duplicates: [],
+            external,
+        }),
         leaves: true,
         destination: "summer",
     },
@@ -911,7 +916,11 @@ const ACTIONS = [
         view: "repository",
         act: (actions, assetIds) =>
             actions.moveAssets({ folderId: "summer", assetIds }),
-        answer: () => ({ duplicates: [] }),
+        answer: (assetIds, external = []) => ({
+            moved: assetIds.length,
+            duplicates: [],
+            external,
+        }),
         leaves: false,
         destination: "summer",
     },
@@ -927,7 +936,10 @@ const ACTIONS = [
         name: "A recycle",
         view: "repository",
         act: (actions, assetIds) => actions.recycleAssets({ assetIds }),
-        answer: () => ({}),
+        answer: (assetIds, external = []) => ({
+            recycled: assetIds.length,
+            external,
+        }),
         leaves: true,
     },
     {
@@ -984,20 +996,21 @@ const ACTIONS = [
     },
 ]
 
-for (const { name, view, act, answer, leaves, destination } of ACTIONS) {
-    const taken = ["A", "B"]
-
-    test(`${name} ${destination ? "makes its folder a" : "makes no"} Recent destination`, async () => {
-        const acting = act(actionsIn(view), taken)
-        assert.deepEqual(readRecentDestinations("library"), [])
-        requests.shift()({ data: answer(taken) })
+// The Recent destination a move makes is tested with `MOVES` and the drops
+for (const { name, view, act, answer } of ACTIONS.filter(
+    ({ destination }) => !destination,
+)) {
+    test(`${name} makes no Recent destination`, async () => {
+        const acting = act(actionsIn(view), ["A", "B"])
+        requests.shift()({ data: answer(["A", "B"]) })
         await acting
 
-        assert.deepEqual(
-            readRecentDestinations("library"),
-            destination ? [destination] : [],
-        )
+        assert.deepEqual(readRecentDestinations("library"), [])
     })
+}
+
+for (const { name, view, act, answer, leaves } of ACTIONS) {
+    const taken = ["A", "B"]
 
     test(`${name} unpicks the assets it took, one on a page folded away included, and nothing picked meanwhile`, async () => {
         const assetIds = [...taken, "folded"]
@@ -1066,7 +1079,9 @@ test("A move out of the Trash leaves picked the duplicates that stay there, and 
             assetIds: picked,
         })
         meanwhile()
-        requests.shift()({ data: { duplicates: ["C"] } })
+        requests.shift()({
+            data: { moved: 2, duplicates: ["C"], external: [] },
+        })
         await moving
     }
 
@@ -1080,6 +1095,42 @@ test("A move out of the Trash leaves picked the duplicates that stay there, and 
     assert.equal(selection().label, "All 1232 selected")
     assert.deepEqual(painted(), ["C selected", "D selected"])
 })
+
+// The answer to the dialog names none, so there the cells say which they are (`batch-op-dialog.test.mjs`)
+for (const { name, view, act, answer } of ACTIONS.filter(
+    ({ name }) => /move|recycle/.test(name) && !/dialog/.test(name),
+)) {
+    test(`${name} leaves picked the External assets its answer names, one on a page folded away included, with their cells, and follows up the others alone`, async () => {
+        // Grouped by Location, X has two cells, and the results are of a folder outside of which the destination is
+        show("A", "X", "B", "X", "Y")
+        explorer = { root: null, summer: "root", winter: "root" }
+        at(`view=${view}&folderId=winter`)
+        const run = async (taken, left) => {
+            const assetIds = [...taken, ...left]
+            selection().reset()
+            assetIds.forEach((id) => selection().select(id))
+            const acting = act(actionsIn(view), assetIds)
+            requests.shift()({ data: answer(taken, left) })
+            await acting
+            assert.deepEqual(selection().toArray(), left)
+        }
+
+        await run(["A", "folded"], ["X", "external and folded"])
+        assert.deepEqual(painted(), ["X selected", "B", "X selected", "Y"])
+        assert.deepEqual(countsReloaded, [["A", "folded"]])
+        assert.equal(Alpine.store(Const.state.resultsTotal).count, 1233)
+
+        // Of External assets alone nothing changes
+        await run([], ["X", "Y", "external and folded"])
+        assert.deepEqual(painted(), [
+            "X selected",
+            "B",
+            "X selected",
+            "Y selected",
+        ])
+        assert.equal(Alpine.store(Const.state.resultsTotal).count, 1233)
+    })
+}
 
 const searchParams = () => Alpine.store(Const.state.searchParams)
 
@@ -1095,9 +1146,9 @@ const MOVES = [
         way: "a drop",
         move: (actions, assetIds) =>
             actions.moveAssets({ folderId: "summer", assetIds }),
-        answer: { duplicates: [] },
-        tookOne: { duplicates: ["A"] },
-        tookNone: { duplicates: ["A", "B"] },
+        answer: { moved: 2, duplicates: [], external: [] },
+        tookOne: { moved: 1, duplicates: ["A"], external: [] },
+        tookNone: { moved: 0, duplicates: ["A"], external: ["B"] },
     },
     {
         way: "its dialog",
@@ -1212,7 +1263,9 @@ test("The folders dropped on are their Library's Recent destinations, the last o
             folderId,
             assetIds: ["A"],
         })
-        requests.shift()(answered ?? { data: { duplicates: [] } })
+        requests.shift()(
+            answered ?? { data: { moved: 1, duplicates: [], external: [] } },
+        )
         await moving
         return readRecentDestinations(repoId ?? "library")
     }
@@ -1250,7 +1303,9 @@ test("A drop on a folder the explorer does not list takes the cells off any othe
             folderId: "summer",
             assetIds: ["A"],
         })
-        requests.shift()({ data: { duplicates: [] } })
+        requests.shift()({
+            data: { moved: 1, duplicates: [], external: [] },
+        })
         await moving
         assert.deepEqual(painted(), expected, query)
     }

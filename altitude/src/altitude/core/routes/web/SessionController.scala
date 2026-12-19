@@ -92,7 +92,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
         )
     }
 
-  /** Invalidates the token and clears the auth cookie */
+  /** Clears the auth cookie alone: the token stays good until it expires or its account's are revoked (`UserService.logout`) */
   @cask.post(Urls.Session.logout.path)
   def doLogout()(using request: Request): cask.Response[String] =
     val cookies = request.exchange.getRequestCookies

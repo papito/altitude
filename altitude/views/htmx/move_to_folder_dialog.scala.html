@@ -5,12 +5,15 @@
 @import altitude.core.util.BatchOp
 @import play.twirl.api.StringInterpolation
 
-@* The dialog a move's folder is chosen in, from the whole tree (`FolderService.getTree`, `root` being the root folder). It has
-   two forms: of picked assets, whose IDs the page writes into the hidden assetIds from the Selection as the dialog opens, or,
-   with `over`, of everything a search matches but its Exclusions. That one is the move's confirmation as well, so it states how
-   many assets move and carries the search instead. Both submit to the same route, the folder as `targetId`, since `folderId` is
-   a filter of the search. The search says by itself whether the Triaged folders are listed and whether a new folder is one, so
-   only the form of picked assets carries the view and the triaged field.
+@* The dialog a move's folder is chosen in, from the tree of the folders that take assets (`FolderService.getDestinationTree`,
+   `root` being the root folder), so no External folder is in it. It has two forms: of picked assets, whose IDs the page writes
+   into the hidden assetIds from the Selection as the dialog opens, or, with `over`, of everything a search matches but its
+   Exclusions. That one is the move's confirmation as well, so it asks how many assets to move and carries the search instead.
+   They are all of the results only where no External asset is among those, which the move leaves where they are: over nothing
+   else to move it says how many.
+   Both submit to the same route, the folder as `targetId`, since `folderId` is a filter of the search. The search says by itself
+   whether the Triaged folders are listed and whether a new folder is one, so only the form of picked assets carries the view and
+   the triaged field.
 
    A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
    from one name on show to the next, and the stylesheet highlights the name by the radio's checked state. Every branch is
@@ -36,8 +39,8 @@
    has (js/fragments/recent-destinations-list.js), each a radio of the tree's own group named by the folder's path.
 
    As in htmx/batch_confirm_dialog, a submit made while one is out is dropped and the buttons are disabled meanwhile, and over
-   nothing to move there is no tree, no filter box and no action, and closing the dialog searches again. The bare x-data serves
-   Cancel's Alpine handler. *@
+   nothing to move there is no tree, no filter box and no action, and closing the dialog searches again, but not where External
+   assets are what the results hold. The bare x-data serves Cancel's Alpine handler. *@
 @(root: Folder, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, fromTriage: Boolean = false, over: Option[CountedSearch] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
@@ -81,7 +84,7 @@
     <div class="controls">
       <label><input type="radio" name="@Api.Field.TARGET_ID" value="@parentId" checked aria-label="New folder"><i class="fas fa-folder folder-icon" aria-hidden="true"></i></label>
       <input type="text" name="@Api.Field.Folder.NAME" value="@name" @if(error.isDefined) {class="error"} autocomplete="off" aria-label="New folder name" placeholder="New folder name" maxlength="@Api.Constraints.MAX_FOLDER_NAME_LENGTH" minlength="@Api.Constraints.MIN_FOLDER_NAME_LENGTH">
-      <button type="button" class="remove" aria-label="Take the new folder away" title="Take the new folder away"><i class="fas fa-times" aria-hidden="true"></i></button>
+      <button type="button" class="remove" aria-label="Cancel folder creation" title="Cancel folder creation"><i class="fas fa-times" aria-hidden="true"></i></button>
     </div>
     @for(why <- error) {<div class="error">@why</div>}
   </div>
@@ -118,7 +121,7 @@
       data-app-dialog-kind="move-to-folder"
       data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"
       @for(selector <- focusSelector) {data-app-dialog-autofocus-selector="@selector"}
-      @if(isOfNone) {data-app-dialog-search-again="true"}
+      @if(isOfNone && over.forall(_.external == 0)) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{BatchOp.Move.submitUrl()}"
@@ -127,12 +130,12 @@
       hx-json-enc>
   <div class="dialog-body">
     @if(isOfNone) {
-    <p>@Const.UI.NOTHING_TO_MOVE</p>
+    <p>@{ over.map(counted => BatchOp.externalStay(BatchOp.Move, counted.external)).filter(_.nonEmpty).getOrElse(Const.UI.NOTHING_TO_MOVE) }</p>
     } else {
     @over.map(counted => includes.html.batch_assets(
       counted.count,
-      one = html"<strong>1 asset</strong> of these results moves to the folder you choose.",
-      many = html"All <strong>${counted.count} assets</strong> of these results move to the folder you choose.",
+      one = html"Move <strong>1 asset</strong>?",
+      many = html"Move ${if (counted.external == 0) "all " else ""}<strong>${counted.count} assets</strong>?",
       counted.search.filters,
       counted.search.exceptIds))
     @if(over.isEmpty) {
@@ -159,9 +162,6 @@
     }
   </div>
   @if(!isOfNone) {
-  <div class="actions">
-    <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-    <button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move@over.map(counted => s" ${BatchOp.allOf(counted.count)}")</button>
-  </div>
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(parentPath.isEmpty || newName.forall(_.isEmpty)) {disabled}>Move</button>}
   }
 </form>

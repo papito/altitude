@@ -107,4 +107,24 @@ import altitude.core.util.Util
     Util.humanReadableItemCount(2) shouldEqual "(2 items)"
     Util.humanReadableItemCount(342) shouldEqual "(342 items)"
   }
+
+  test("A count reads with what it counts, in the singular for one alone, and its thousands grouped") {
+
+    /**
+     * Setup:
+     *
+     * Counts of 0, 1, 2 and 1,234 assets and files, and of named people with the verb that follows them.
+     *
+     * Assertions:
+     *
+     * One reads in the singular and every other count in the plural, zero included: by default the noun with an "s", or the
+     * plural given. The thousands are grouped.
+     */
+    Util.counted(0, "asset") shouldEqual "0 assets"
+    Util.counted(1, "asset") shouldEqual "1 asset"
+    Util.counted(2, "file") shouldEqual "2 files"
+    Util.counted(1234, "asset") shouldEqual "1,234 assets"
+    Util.counted(1, "named person is", "named people are") shouldEqual "1 named person is"
+    Util.counted(3, "named person is", "named people are") shouldEqual "3 named people are"
+  }
 }

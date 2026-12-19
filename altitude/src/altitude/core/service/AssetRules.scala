@@ -22,7 +22,7 @@ object AssetRules:
   def requireCurate(assets: Iterable[Asset]): Unit = require(assets, "curate")(_.mayCurate(_, _))
 
   /** A restore takes what a recycle does; `action` names it */
-  def requireRecycle(assets: Iterable[Asset], action: String = "recycle"): Unit = require(assets, action)(_.mayRecycle(_, _))
+  def requireRecycle(assets: Iterable[Asset], action: String = "move to Trash"): Unit = require(assets, action)(_.mayRecycle(_, _))
 
   /**
    * Whose frames Curation shows the account: everyone's (None) with Curate all, else its own, so a set holds no frame it may not

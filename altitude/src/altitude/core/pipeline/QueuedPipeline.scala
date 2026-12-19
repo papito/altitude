@@ -34,10 +34,10 @@ import scala.util.control.NonFatal
 import altitude.core.QueueRefusedException
 
 /**
- * A pipeline flow run for the life of the app behind a queue (the import, purge and edit-render queues). An offer made while the
- * queue is full waits, offers taking turns in order. [[shutdown]] finishes what the queue holds, [[stop]] drops it. A failed
- * stream stays down unless `restartOnFailure` (development only, `dev.restart_pipeline`) restarts it after a backoff with a new
- * queue.
+ * A pipeline flow run for the life of the app behind a queue (the import, refresh, purge and edit-render queues). An offer made
+ * while the queue is full waits, offers taking turns in order. [[shutdown]] finishes what the queue holds, [[stop]] drops it. A
+ * failed stream stays down unless `restartOnFailure` (development only, `dev.restart_pipeline`) restarts it after a backoff with
+ * a new queue.
  */
 class QueuedPipeline[In](
     name: String,
@@ -121,6 +121,25 @@ class QueuedPipeline[In](
           case Success(result) => Failure(refused(element, result.toString, null))
           case Failure(cause) => Failure(refused(element, cause.toString, cause))
     }
+
+  /**
+   * Offers the elements one after another, each once the queue took the one before ([[offer]]), so any number of them queue under
+   * backpressure while the caller goes on. It ends at the first that the queue refuses, as it is closed or down then (the server
+   * stopping): the refusal is logged once, with how many were left unqueued and what becomes of them (`left`), not once for each.
+   */
+  def offerAll(elements: Seq[In], left: String): Unit =
+    def next(rest: List[In]): Future[Unit] =
+      rest match
+        case Nil => Future.unit
+        case element :: others =>
+          offer(element).transformWith {
+            case Success(_) => next(others)
+            case Failure(_) =>
+              // The refusal itself is logged by `offer`
+              logger.warn(s"${rest.size} of ${elements.size} offered to the $name queue are not queued: $left")
+              Future.unit
+          }
+    next(elements.toList): Unit
 
   private def refused(element: In, reason: String, cause: Throwable | Null): QueueRefusedException =
     val refusal = QueueRefusedException(s"The $name queue refused ${describe(element)}: $reason")

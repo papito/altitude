@@ -65,7 +65,8 @@ class SettingsService(app: Altitude):
 
   /** The errors of `values` over the current set, by name: a Setting not in `values` keeps its current value */
   def validate(values: Map[String, String]): Map[String, String] =
-    Settings.validate(merged(current, trimmed(values)), app.dataSourceType, values.keySet)
+    val submitted = trimmed(values)
+    Settings.validate(merged(current, submitted), app.dataSourceType, changedOf(current, submitted).keySet)
 
   /**
    * Saves `values` over the current set and replaces the snapshot. On any failing field nothing is written, and the
@@ -75,14 +76,14 @@ class SettingsService(app: Altitude):
     val before = current
     val submitted = trimmed(values)
     val merged = this.merged(before, submitted)
+    val changed = changedOf(before, submitted)
 
-    val errors = Settings.validate(merged, app.dataSourceType, submitted.keySet)
+    val errors = Settings.validate(merged, app.dataSourceType, changed.keySet)
     if errors.nonEmpty then
       val ex = ValidationException()
       ex.errors ++= errors
       throw ex
 
-    val changed = submitted.filter((name, value) => !Settings.byName(name).valueType.same(before.value(name), value))
     if changed.nonEmpty then
       txManager.withTransaction {
         settingDao.updateValues(changed)
@@ -104,6 +105,11 @@ class SettingsService(app: Altitude):
 
   // Whitespace around a submitted value is never meant
   private def trimmed(values: Map[String, String]): Map[String, String] = values.map((name, value) => name -> value.trim)
+
+  // Those of `values` that change the current set, as the Settings screen sends every field: what the Admin typed. A name the
+  // registry does not know is one, for the validation to refuse
+  private def changedOf(current: Settings, values: Map[String, String]): Map[String, String] =
+    values.filter((name, value) => Settings.byName.get(name).forall(!_.valueType.same(current.value(name), value)))
 
   /** The current set with `values` over it */
   private def merged(current: Settings, values: Map[String, String]): Map[String, String] =

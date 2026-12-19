@@ -513,7 +513,8 @@ import altitude.core.util.Util
         send("PUT", s"$base/reactivate", ujson.Obj(accountId -> user.persistedId)).statusCode shouldBe 204
         users.loginAndSetUser(user.username, "password 2").isDefined shouldBe true
 
-        get(s"$base/dialogs/delete?$accountId=${user.persistedId}").text() should include("Their 1 asset moves to you")
+        get(s"$base/dialogs/delete?$accountId=${user.persistedId}").text() should include(
+          "You will become the owner of their asset.")
         requests
           .delete(
             s"$base/account",

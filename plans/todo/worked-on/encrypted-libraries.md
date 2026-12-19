@@ -194,8 +194,7 @@ No behaviour changes for a user.
     leases, the token's `sid`, the audit events, the Setting, the content headers), `views/AGENTS.md` (the unlock page, the
     Library menu's lock, the Lock control and dialogs, the New library dialog's Encrypt step, the 423), `CONTEXT.md` (the
     terms in **Decisions**), `docs/READINESS.md` (the Encryption at rest row: what is and is not covered, core dumps off in
-    deployment since an unlocked secret is in memory, the staging directory on an encrypted volume or tmpfs), and
-    `docs/test-coverage.md`.
+    deployment since an unlocked secret is in memory, the staging directory on an encrypted volume or tmpfs).
 
 ## Not covered
 
