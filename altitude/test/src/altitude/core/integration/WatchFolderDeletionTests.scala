@@ -877,6 +877,8 @@ import altitude.core.util.Sha256
      *
      * The image is imported and stays for now. With the directory back, the next scan keeps it for good.
      */
+    // Windows refuses to move a directory that the walk has open
+    assume(!System.getProperty("os.name").startsWith("Windows"))
     for ((isScanned, at) <- List((false, 1), (true, 1), (true, 3))) withClue(s"scanned: $isScanned, at file $at: ") {
       val (dir, shown) = (directory("watched"), directory("shown"))
       for (n <- 1 to 3) image(shown, s"a/$n.png", size = 40 + 4 * n)
