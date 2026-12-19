@@ -1,8 +1,8 @@
 package altitude.core.models
 
 /**
- * A frame of a Curation set as read for the rule. `faces` leaves out hidden and bad-match people; `inAlbumOrLocation` matters
- * because recycling would take the frame out of them. The rule never reads `histogram`, which only the view draws.
+ * A frame of a Curation set as read for the rule. `faces` leaves out hidden and bad-match people. The rule never reads
+ * `inAlbumOrLocation` or `histogram`, which only the view uses.
  */
 case class CurationFrame(asset: Asset, faces: List[Face], inAlbumOrLocation: Boolean, histogram: Option[Histogram] = None):
 

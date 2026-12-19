@@ -109,8 +109,8 @@ closes it, while a saved outcome leaves a report with Undo.
 ## Writes and what they leave
 
 Bundle recycling leaves its Picks in place. Recycling a specific stage frame also works on a Pick. Keep the
-footer's album and Location notice in sync with the pending Resolve because recycling removes those memberships
-and Undo is the operation that restores them.
+footer's album and Location note in sync with the pending Resolve: it counts the frames to trash that are in an
+album or a Location, as such a frame may be one to keep.
 
 Follow the write lifecycle used by `settle`, `recycleFrames` and `undo`.
 
