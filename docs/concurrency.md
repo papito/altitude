@@ -42,6 +42,7 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 | Rows | Their place | Why |
 |---|---|---|
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
+| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
 | Album and Location memberships | after the assets: an add and a removal share-lock those first. Written in asset ID order, several albums in ID order | two adds meet at the rows in one order. A removal and a recycle delete the same rows, each in the order of its own plan, so they must meet at the assets |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports | only an account write takes both, or several of a kind. It writes those in no order, which is safe because account writes take turns at rule 2 |
 | An External folder's files | after its row, before the Imports | a completion links the file, then settles its Import file |

@@ -737,13 +737,14 @@ class LibraryService(val app: Altitude):
   private def leaveEverything(assetIds: Set[String]): Unit =
     app.service.person.recycleFacesForAssets(assetIds)
     val kept = app.DAO.asset.keepMemberships(assetIds)
-    logger.debug(s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving them")
+    logger.debug(
+      s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving for the Trash or as Recoverable assets")
     app.service.album.removeAssetsFromAllAlbums(assetIds)
     app.service.location.removeAssetsFromAllLocations(assetIds)
 
   /**
    * Has assets that the caller has written out of the Trash take back what [[leaveEverything]] took: their Faces the counts of
-   * their people, and the assets the albums and Locations kept aside, those still there. The people first (**Lock order**).
+   * their people, and the albums and Locations kept aside for them, those still there. The people first (**Lock order**).
    */
   private def rejoinEverything(assetIds: Set[String]): Unit =
     app.service.person.restoreFacesForAssets(assetIds)

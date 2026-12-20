@@ -10,6 +10,7 @@ import altitude.test.{
 }
 import java.util.HexFormat
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.{ CountDownLatch, TimeUnit }
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.commons.dbutils.QueryRunner
@@ -297,6 +298,26 @@ abstract class IntegrationTestCore
     }
     withClue("The first still runs: ")(firstThread.isAlive shouldBe false)
     firstFailure.get.foreach(throw _)
+  }
+
+  /** A new asset in two albums and at two Locations; [[delete]] deletes one of the `kind`, "album" or "Location" */
+  final class InAlbumsAndLocations(kind: String) {
+    val id: String = testContext.insertAsset().persistedId
+    private val albums =
+      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id))._1.persistedId)
+    private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
+    locations.foreach(testApp.service.location.addAssets(_, Set(id)))
+    private val gone = if (kind == "album") albums.head else locations.head
+
+    /** The albums and Locations that [[delete]] leaves */
+    val left: Set[String] = (albums ++ locations).toSet - gone
+
+    def delete(): Unit =
+      if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+
+    /** The albums and Locations that hold the asset now */
+    def holding: Set[String] =
+      testApp.service.album.getMemberships(Set(id)).keySet ++ testApp.service.location.getMemberships(Set(id)).keySet
   }
 
   /**

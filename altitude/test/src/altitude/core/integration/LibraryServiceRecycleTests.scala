@@ -203,20 +203,12 @@ import altitude.core.util.Util
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val library = testApp.service.library
-    val (albums, locations) = (testApp.service.album, testApp.service.location)
     for (kind <- List("album", "Location")) withClue(s"$kind: ") {
-      val id = testContext.insertAsset().persistedId
-      val inAlbums = List(1, 2).map(n => albums.addAssetsToNewAlbum(s"$kind album $n", Set(id))._1.persistedId)
-      val atLocations = List(1, 2).map(n => locations.addLocation(s"$kind Location $n", 1, 2).persistedId)
-      atLocations.foreach(locations.addAssets(_, Set(id)))
-      val gone = if (kind == "album") inAlbums.head else atLocations.head
+      val asset = new InAlbumsAndLocations(kind)
+      contend(asset.delete(), library.recycleAssets(Set(asset.id)).recycled shouldBe Set(asset.id))
 
-      def delete(): Unit = if (kind == "album") albums.deleteById(gone): Unit else locations.deleteById(gone): Unit
-      contend(delete(), library.recycleAssets(Set(id)).recycled shouldBe Set(id))
-
-      library.restoreRecycledAssets(Set(id)).restored shouldBe Set(id)
-      (albums.getMemberships(Set(id)).keySet ++ locations.getMemberships(Set(id)).keySet) shouldBe
-        (inAlbums ++ atLocations).toSet - gone
+      library.restoreRecycledAssets(Set(asset.id)).restored shouldBe Set(asset.id)
+      asset.holding shouldBe asset.left
     }
   }
 

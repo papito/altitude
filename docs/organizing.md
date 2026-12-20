@@ -86,10 +86,8 @@ both:
 - A membership only points at an asset. No write of an album, a Location or a membership writes an asset.
 - An add leaves out an asset that is recycled, unknown, another Library's or a member already, and answers how many were
   new. So report what the server answers, never how many were picked.
-- A recycle keeps its assets' memberships aside in `recoverable_membership` (`AssetDao.keepMemberships`), then takes the
-  assets out of every album and Location, in its own transaction. Every write that takes an asset out of the Trash puts
-  it back in those still there (`returnMemberships`): a restore, a move out of the Trash, and Curation's Undo through
-  the restore it runs. Deleting the album or Location, or purging the asset, deletes the kept rows by cascade.
+- A recycle takes its assets out of every album and Location until they leave the Trash (**What an operation leaves**,
+  `docs/library-operations.md`).
 - `numOfAssets` is counted by `getAll` alone. Any other read answers 0, not the number.
 
 ## Triage summary and empty Triage results

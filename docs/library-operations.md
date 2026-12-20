@@ -41,9 +41,9 @@ How an operation writes:
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
   restore's statements grow with its assets.
 - **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, write it inside
-  `refusingAContentImportedMeanwhile`, and give it back its memberships (`rejoinEverything`), as a row left kept can
-  refuse its next recycle (`recoverable_membership_02`). A Library holds one live copy of a content (the index
-  `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer, while the rest go on.
+  `refusingAContentImportedMeanwhile`, and give it back its Faces and memberships (`rejoinEverything`), as a row left
+  kept can refuse its next recycle (`recoverable_membership_02`, `_03`). A Library holds one live copy of a content (the
+  index `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer, while the rest go on.
 - **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
   (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
   marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
