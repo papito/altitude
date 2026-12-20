@@ -68,7 +68,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, memberships |
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore, memberships |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people; for a Kept original, then the Edit that names it, which the key's `SET NULL` writes |
-| Edit: a save | share of the saver and of the asset's owner, in ID order; the asset; stats where it adds a Kept original; the Edit, read unlocked after the asset and locked last. It starts over where the asset's owner is not the one it locked, or the Edit's link changed before its lock |
+| Edit: a save | share of the saver, and of the asset's owner where it made a Kept original's files, in ID order; the asset; stats where it adds a Kept original; the Edit, read unlocked after the asset and locked last. It starts over where the asset's owner is not the one it locked, or the Edit's link changed before its lock |
 | Edit: a render's write | the asset, the Edit |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |

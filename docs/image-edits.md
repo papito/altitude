@@ -88,14 +88,16 @@ counters must not be confused:
   which the client adopts. A save equal to the stored Edit writes nothing.
 - Only a still image outside the trash (`AssetEditService.whyNotEditable`) whose original is there can be edited. A save
   checks the first two again under its locks.
-- A save locks its saver's account and the asset's owner's (a share of each, in ID order), the asset, the stats when it
-  adds a Kept original, and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A first save has no Edit to
-  lock, so the asset's lock is what makes a racing first save wait and then conflict.
+- A save locks its saver's account, and the asset's owner's where it made a Kept original's files (a share of each, in
+  ID order), the asset, the stats when it adds a Kept original, and the Edit, in that order (**Lock order**,
+  `docs/concurrency.md`). A first save has no Edit to lock, so the asset's lock is what makes a racing first save wait
+  and then conflict.
 - A save that leaves the asset edited puts a Kept original of it in the Trash, unless its Edit names one that is not
   marked for purging: one at a time, however many saves follow. An External asset has none, as its original is the
-  user's file. The Kept original's files (the original, as a hard link or a copy, and a copy of the original's Preview)
-  are made before the transaction, as a copy reads the original (**Connections and transactions**,
-  `docs/database.md`).
+  user's file. The Kept original's files (the original, as a hard link or a copy, and a copy of the original's Preview,
+  if it has one) are made before the transaction, as a copy reads the original (**Connections and transactions**,
+  `docs/database.md`). Where the store cannot make them, the save goes through without one, with a WARN, and the next
+  save tries again: nothing writes the original, so the save needs no Kept original to be safe.
 - Restoring a Kept original reverts its asset's Edit to the identity, as the next edit version, and the render then
   drops the edited images (**Restoring a Kept original**, `docs/library-operations.md`). Revert to original leaves the
   Kept original in the Trash.

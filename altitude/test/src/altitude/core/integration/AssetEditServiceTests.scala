@@ -1,9 +1,13 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
 import java.nio.file.Files
-import org.apache.commons.io.FileUtils
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
@@ -14,6 +18,8 @@ import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.Duration
+import scala.jdk.CollectionConverters.*
+import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -24,7 +30,7 @@ import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
-import altitude.core.models.ExternalFolderSpec
+import altitude.core.models.MimedPreviewData
 import altitude.core.models.Permissions
 import altitude.core.models.Stats
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -65,6 +71,53 @@ import altitude.core.util.Util
     kept should have size 1
     testContext.keptOriginalOf(assetId) shouldBe kept.headOption
     kept.head
+  }
+
+  /** The originals and Previews in the context Library's store, edited Previews and their temporary files among them */
+  private def storeFiles: List[Path] = {
+    val library = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId)
+    List(Const.DataStore.FILES, Const.DataStore.PREVIEW).map(library.resolve).filter(Files.isDirectory(_)).flatMap {
+      dir => Using.resource(Files.walk(dir))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList)
+    }
+  }
+
+  /** The IDs that files in the store are named by and no asset of the Library has: files a save left behind */
+  private def strayFiles: Set[String] = {
+    val assets = testApp.txManager.asReadOnly {
+      query("SELECT id FROM asset WHERE repository_id = ?", testContext.repository.persistedId).map(_("id").toString.trim)
+    }
+    // A name is the ID, with a suffix for a Preview and a leading dot for a temporary file
+    storeFiles.map(_.getFileName.toString.stripPrefix(".").take(36)).toSet -- assets
+  }
+
+  /**
+   * Runs `save` on a thread of its own while another transaction holds SQLite's one write connection, and interrupts it once it
+   * has made files and waits for that connection, so its transaction never begins. Answers what `save` threw.
+   */
+  private def interruptedBeforeItsTransaction(save: => Unit): Option[Throwable] = {
+    val holding = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val (holder, holderFailure) = onAnotherThread(testApp.txManager.withTransaction {
+      holding.countDown()
+      holdUntil(release)
+    })
+    val thrown =
+      try {
+        holding.await(30, TimeUnit.SECONDS) shouldBe true
+        val (saver, failure) = onAnotherThread(save)
+        Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+          strayFiles should not be empty
+          saver.getState shouldBe Thread.State.TIMED_WAITING
+        }
+        saver.interrupt()
+        joined(saver)
+        failure.get
+      } finally {
+        release.countDown()
+        joined(holder)
+      }
+    holderFailure.get.foreach(throw _)
+    thrown
   }
 
   test("A first save stores the Edit as version 1, with its edited size and whether it is edited") {
@@ -415,7 +468,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Neither fails. The Edit is stored as version 1, saved by the second Admin, and names the image's one Kept original in the
-     * Trash. The image and its Kept original are the deleting Admin's.
+     * Trash. The image and its Kept original are the deleting Admin's. The files the save made before it found the owner changed
+     * and started over are gone: the store has none that no asset has.
      *
      * Edge cases:
      *
@@ -441,6 +495,41 @@ import altitude.core.util.Util
     storedRow(edited).get("updated_by_account_id") shouldBe saver.persistedId
     val kept = onlyKeptOriginalOf(edited)
     List(edited, kept).map(testApp.service.asset.getById(_).ownerUserId) shouldBe List.fill(2)(deleter.persistedId)
+    strayFiles shouldBe empty
+  }
+
+  test("A save that meets a purge's delete of its Kept original starts over, and keeps the original again") {
+
+    /**
+     * Setup:
+     *
+     * An imported still image saved with Exposure +0.4, which keeps its original in the Trash. A second transaction marks that
+     * Kept original for purging and deletes it as the purge does, which clears the Edit's link to it, and is held open. Meanwhile
+     * the image is saved with Contrast +20 too, built on version 1: the save reads the Kept original as not marked, the delete
+     * being uncommitted, so it makes no other one, and waits on the Edit, which the delete holds. Then the delete commits
+     * (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The save ends at version 2, and the image's Edit names a new Kept original in the Trash, of another ID.
+     *
+     * Edge cases:
+     *
+     * A save that wrote the Edit as it found it locked, without starting over, would leave it naming no Kept original, and the
+     * image would have none until a later save.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val assetId = testContext.persistAsset().persistedId
+    edits.save(assetId, 0, brighter, testContext.user)
+    val purged = onlyKeptOriginalOf(assetId)
+
+    whileHolding {
+      testApp.service.asset.updateById(purged, Map(FieldConst.Asset.IS_PURGED -> true)): Unit
+      testApp.service.library.deletePurgedAsset(purged)
+    }(() => edits.save(assetId, 1, contrasty, testContext.user): Unit)
+
+    edits.get(assetId).editVersion shouldBe 2
+    onlyKeptOriginalOf(assetId) should not be purged
   }
 
   test("Purging an asset removes its Edit and its edited images") {
@@ -520,7 +609,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An imported still image, never edited, saved with Exposure +0.4; then saved again with Contrast +20 too.
+     * An imported still image, never edited, saved with Exposure +0.4; then saved again with Contrast +20 too. And another
+     * imported still image whose Preview was deleted, saved with Exposure +0.4.
      *
      * Assertions:
      *
@@ -530,7 +620,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The second save keeps no other one: the same Kept original stays, named by the Edit.
+     * The second save keeps no other one: the same Kept original stays, named by the Edit. The image with no Preview keeps its
+     * original too, with no Preview, and one WARN names it.
      */
     val store = testApp.service.fileStore
     val asset = testContext.persistAsset()
@@ -554,44 +645,63 @@ import altitude.core.util.Util
 
     edits.save(assetId, 1, contrasty, testContext.user)
     onlyKeptOriginalOf(assetId) shouldBe keptId
+
+    val unpreviewed = testContext.persistAsset().persistedId
+    Files.delete(storeFiles.find(_.getFileName.toString == s"$unpreviewed.${MimedPreviewData.FILE_EXTENSION}").value)
+    val warnings = LoggedLine.during(edits.save(unpreviewed, 0, brighter, testContext.user)).filter(_.level == Level.WARN)
+    val keptWithout = onlyKeptOriginalOf(unpreviewed)
+    Files.readAllBytes(store.assetFile(keptWithout)) shouldBe Files.readAllBytes(store.assetFile(unpreviewed))
+    intercept[NotFoundException](store.getPreviewById(keptWithout))
+    warnings.map(_.message).filter(_.contains(unpreviewed)) should have size 1
   }
 
-  test("A save that changes no pixel, or of an External asset, keeps no original") {
+  test("A save that changes no pixel, or that cannot keep the original, keeps none, nor its files") {
 
     /**
      * Setup:
      *
-     * An imported still image, never edited, saved with the identity and the Crop tool's aspect set to 1:1; and an External asset
-     * of a still image in a temporary directory, never edited, saved with Exposure +0.4.
+     * Imported still images, each never edited and saved once: one with the identity and the Crop tool's aspect set to 1:1;
+     * then, each with Exposure +0.4, one built on version 1, which it has not reached; on SQLite, one whose wait for the write
+     * connection, which another transaction holds, is interrupted once it has made the Kept original's files; and one while the
+     * store's Preview directory is a plain file, so the Kept original's Preview cannot be stored.
      *
      * Assertions:
      *
-     * Each save is stored, as version 1, yet no recycled asset holds the image's content, the stats are as they were, and the
-     * Edit names no Kept original.
+     * The identity and the image the store fails are stored as version 1; the save built on version 1 is a conflict, and the
+     * interrupted one fails. After each, no recycled asset holds the image's content, the stats are as they were, the Edit names
+     * no Kept original, and the store has no file of an ID that no asset has.
+     *
+     * Edge cases:
+     *
+     * Once the store takes Previews again, the next save of the image it failed keeps its original.
      */
     val user = testContext.user
-    val managed = testContext.persistAsset().persistedId
-    switchContextUser(testContext.persistAdmin())
-    val directory = Files.createTempDirectory("altitude-external")
+    def image() = testContext.persistAsset().persistedId
+    val (identity, ahead, interrupted, unstorable) = (image(), image(), image(), image())
 
-    try {
-      Files.write(directory.resolve("photo.png"), IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 60))
-      val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", directory.toString))
-      val external = testContext.importExternal(archive, "photo.png").head
-        .fold(_.persistedId, invalid => fail(s"photo.png was not imported: ${invalid.cause}"))
+    def stored(assetId: String, recipe: EditRecipe): Unit = edits.save(assetId, 0, recipe, user).editVersion shouldBe 1
+    def keepsNone(name: String, assetId: String)(save: => Unit): Unit = withClue(s"$name: ") {
+      val before = storedStats
+      save
+      keptOriginalsOf(assetId) shouldBe Nil
+      storedStats shouldBe before
+      testContext.keptOriginalOf(assetId) shouldBe None
+      strayFiles shouldBe empty
+    }
 
-      for (
-        (name, assetId, recipe) <- List(
-          ("an identity with another aspect", managed, EditRecipe.Identity.copy(aspect = "1:1")),
-          ("an External asset", external, brighter))
-      ) withClue(s"$name: ") {
-        val before = storedStats
-        edits.save(assetId, 0, recipe, user).editVersion shouldBe 1
-        keptOriginalsOf(assetId) shouldBe Nil
-        storedStats shouldBe before
-        testContext.keptOriginalOf(assetId) shouldBe None
-      }
-    } finally FileUtils.deleteDirectory(directory.toFile)
+    keepsNone("an identity with another aspect", identity)(stored(identity, EditRecipe.Identity.copy(aspect = "1:1")))
+    keepsNone("a conflict", ahead)(intercept[EditConflictException](edits.save(ahead, 1, brighter, user)): Unit)
+    if (testApp.dataSourceType == Const.DbEngineName.SQLITE) keepsNone("a transaction that never begins", interrupted) {
+      interruptedBeforeItsTransaction(edits.save(interrupted, 0, brighter, user): Unit).map(_.getClass) shouldBe
+        Some(classOf[InterruptedException])
+    }
+    keepsNone("a store that cannot take a Preview", unstorable) {
+      breakFileStore(testContext.repository, Const.DataStore.PREVIEW)
+      try stored(unstorable, brighter)
+      finally restoreFileStore(testContext.repository, Const.DataStore.PREVIEW)
+    }
+    edits.save(unstorable, 1, contrasty, user)
+    onlyKeptOriginalOf(unstorable): Unit
   }
 
   test("A Kept original that was purged leaves its asset edited, and the next save keeps the original again") {
@@ -600,12 +710,17 @@ import altitude.core.util.Util
      * Setup:
      *
      * An imported still image saved with Exposure +0.4, which keeps its original in the Trash; that Kept original purged, through
-     * to the purge queue's delete of its row. Then the image saved again with Contrast +20 too.
+     * to the purge queue's delete of its row. Then the image saved with Exposure +0.4 again, and then with Contrast +20 too.
      *
      * Assertions:
      *
      * After the purge the image is still edited, its original is still in the store, and its Edit names no Kept original. The
-     * next save keeps a new Kept original, of another ID, which the Edit names.
+     * save with Contrast +20 keeps a new Kept original, of another ID, which the Edit names.
+     *
+     * Edge cases:
+     *
+     * The save of the Edit as it is stored writes nothing and makes no Kept original's files: its log has no line of them, where
+     * the next save's has.
      */
     val assetId = testContext.persistAsset().persistedId
     edits.save(assetId, 0, brighter, testContext.user)
@@ -620,7 +735,13 @@ import altitude.core.util.Util
     Files.exists(testApp.service.fileStore.assetFile(assetId)) shouldBe true
     testContext.keptOriginalOf(assetId) shouldBe None
 
-    edits.save(assetId, 1, contrasty, testContext.user)
+    def keptLines(save: => Any): Seq[String] =
+      LoggedLine.during(save).map(_.message).filter(_.contains(s"Kept the original of asset [$assetId]"))
+    val before = storedRow(assetId)
+    keptLines(edits.save(assetId, 1, brighter, testContext.user)) shouldBe empty
+    storedRow(assetId) shouldBe before
+
+    keptLines(edits.save(assetId, 1, contrasty, testContext.user)) should not be empty
     onlyKeptOriginalOf(assetId) should not be keptId
   }
 }
