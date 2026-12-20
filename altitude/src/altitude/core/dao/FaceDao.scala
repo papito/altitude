@@ -22,7 +22,7 @@ trait FaceDao extends BaseDao[Face]:
   /** Either person's Faces on the Videos where both have one, in no order: a merge keeps one Face per Person per Video */
   def getFacesOnSharedVideos(personId: String, otherPersonId: String): List[Face]
 
-  /** Best detection score first, then by ID. A Face on an asset marked for purging is left out: it can no longer be a cover. */
+  /** Best detection score first, then by ID. A Face on an asset in the Trash is left out: it can be no cover there. */
   def getTopFaces(personId: String, limit: Int): List[Face]
 
   /** The cover a person takes when a Face of theirs goes: the first of [[getTopFaces]]. When assets go, `PersonDao.coverMoves` */

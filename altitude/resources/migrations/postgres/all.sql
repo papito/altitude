@@ -882,10 +882,11 @@ CREATE UNIQUE INDEX recoverable_membership_02 ON recoverable_membership (album_i
 -- One to a Location and an asset, as in location_asset; the cascade from a deleted Location
 CREATE UNIQUE INDEX recoverable_membership_03 ON recoverable_membership (location_id, asset_id) WHERE location_id IS NOT NULL;
 
--- A cover moved off a Face of a Recoverable asset, as a purge moves one (PersonService.moveCoversOff), so that it can come back
--- with the asset: the Person, the cover they had and the one they were given. Every move is kept, as nothing tells a cover a user
--- chose from one picked for them. A return gives the cover back only where the Person still has the one they were given (or
--- none) and the Face is still theirs. It goes with the Person and with either Face, after which it could not come back
+-- A cover moved off a Face of an asset in the Trash or of a Recoverable asset, as a purge moves one (PersonService.moveCoversOff)
+-- so that it can come back with the asset: the Person, the cover they had and the one they were given. Every move is kept, as
+-- nothing tells a cover a user chose from one picked for them. A way out of the Trash or a return gives the cover back only where
+-- the Person still has the one they were given (or none) and the Face is still theirs. It goes with the Person and with either
+-- Face, after which it could not come back
 CREATE TABLE recoverable_cover (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   person_id CHAR(36) COLLATE "C" NOT NULL,
@@ -900,8 +901,8 @@ CREATE TABLE recoverable_cover (
 
 CREATE TRIGGER recoverable_cover_updated_at BEFORE UPDATE ON recoverable_cover FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- One to a Face and a Person: no cover rests on a Face of an asset marked for purging, so one moves off it once while its asset is
--- recoverable, and the return takes the row. What a return gives back, by its asset's Faces, and the cascade from a deleted Face
+-- One to a Face and a Person: no cover rests on a Face of an asset in the Trash, so one moves off it once while its asset is
+-- there, and its way back takes the row. What that gives back, by its asset's Faces, and the cascade from a deleted Face
 CREATE UNIQUE INDEX recoverable_cover_01 ON recoverable_cover (face_id, person_id);
 -- The cascade from a deleted Person
 CREATE INDEX recoverable_cover_02 ON recoverable_cover (person_id);

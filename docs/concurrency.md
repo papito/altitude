@@ -60,8 +60,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
 | Import: the discard (`discardImport`) | the unfinished asset, people |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
-| Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships |
-| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people, share of the albums and Locations of those out of the Trash, memberships. A move to a new folder takes its name before the assets |
+| Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
+| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
 | Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |

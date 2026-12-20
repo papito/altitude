@@ -506,7 +506,7 @@ object Const:
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"
       // A cover that is another Person's Face, or a Face on an asset marked for purging, whose Faces are about to go
       val COVER_FACE_NOT_THEIRS = "The face is not this person's"
-      val COVER_FACE_PURGING = "The face is on an asset being purged"
+      val COVER_FACE_IN_TRASH = "The face is on an asset in the Trash"
       val EDIT_NOT_STILL = "Only a still image can be edited"
       val EDIT_RECYCLED = "An asset in the trash cannot be edited"
       val ORIGINAL_MISSING = "The original file of this asset is missing"

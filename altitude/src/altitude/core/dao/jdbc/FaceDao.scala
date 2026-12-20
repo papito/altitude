@@ -107,8 +107,8 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
 
   override def getBestCoverCandidate(personId: String): Option[Face] = getTopFaces(personId, limit = 1).headOption
 
-  // The person's Faces a cover can be, on no purged asset. `face_02` leads with the person and orders by detection score, so the
-  // read stops at the limit
+  // The person's Faces a cover can be, on no asset in the Trash. `face_02` leads with the person and orders by detection score,
+  // so the read stops at the limit
   override def getTopFaces(personId: String, limit: Int): List[Face] =
     val sql = s"""
         SELECT face.*
@@ -116,7 +116,7 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
          WHERE face.repository_id = ?
            AND face.person_id = ?
            AND asset.id = face.asset_id
-           AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
+           AND asset.${FieldConst.Asset.IS_RECYCLED} = FALSE
          ORDER BY face.detection_score DESC, face.id
          LIMIT ?
       """

@@ -582,6 +582,30 @@ abstract class IntegrationTestCore
     () => testApp.txManager.withTransaction(drop.foreach(update(_)))
   }
 
+  /**
+   * Recycles the assets as a recycle by ID does, their Faces keeping the covers they hold, as where the move of the covers off
+   * them fails
+   */
+  protected def recycledHoldingCovers(assetIds: Set[String]): Unit = {
+    val allowMovingCovers =
+      refuse("UPDATE OF cover_face_id", "person", testContext.repository.persistedId, key = "repository_id")
+    try testApp.service.library.recycleAssets(assetIds): Unit
+    finally allowMovingCovers()
+  }
+
+  /**
+   * The covers of the people that were moved off the Faces of assets in the Trash or of Recoverable assets: the Person, the cover
+   * they had, the one given
+   */
+  protected def coversMovedOf(people: Person*): Set[(String, String, Option[String])] = testApp.txManager.asReadOnly {
+    query(
+      "SELECT person_id, face_id, given_face_id FROM recoverable_cover WHERE repository_id = ?",
+      testContext.repository.persistedId)
+      .map(row => (row("person_id").toString, row("face_id").toString, Option(row("given_face_id")).map(_.toString)))
+      .filter((personId, _, _) => people.exists(_.id.contains(personId)))
+      .toSet
+  }
+
   /** Runs `f` with the Setting saved as `value`, and saves its default back afterwards, so the other suites see the seed */
   def withSetting[T](name: String, value: String)(f: => T): T = {
     testApp.settings.save(Map(name -> value))

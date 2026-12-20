@@ -263,7 +263,7 @@ import altitude.core.util.Util
     top.map(_.persistedId) should be(all.take(3).map(_.persistedId))
   }
 
-  test("A person's top faces leave out the Faces on an asset marked for purging") {
+  test("A person's top faces leave out the Faces on an asset in the Trash, marked for purging or not") {
 
     /**
      * Setup:
@@ -273,8 +273,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The person's top faces are the Faces of 0.8 and 0.7, in that order: the one on the asset marked for purging, which could
-     * not be set as the cover, is not among them, and the one in the trash is.
+     * The person's top faces, which a cover is chosen from, are the Face of 0.7 alone.
      */
     val person: Person = testApp.service.person.addPerson(Person())
     val faces = List(0.9, 0.8, 0.7).zipWithIndex.map {
@@ -288,20 +287,20 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(faces.head.assetId.get, faces(1).assetId.get))
     testApp.service.asset.updateById(faces.head.assetId.get, Map(FieldConst.Asset.IS_PURGED -> true))
 
-    testApp.service.person.getPersonFaces(person.persistedId).map(_.persistedId) shouldBe faces.drop(1).map(_.persistedId)
+    testApp.service.person.getPersonFaces(person.persistedId).map(_.persistedId) shouldBe List(faces(2).persistedId)
   }
 
-  test("A cover is refused for another Person's Face, another repository's Face and a Face on an asset marked for purging") {
+  test("A cover is refused for another Person's Face, another repository's Face and a Face on an asset in the Trash") {
 
     /**
      * Setup:
      *
-     * A Person with Faces on three assets, the first Face their cover, the second's asset recycled and marked for purging; a
-     * second Person with a Face of their own; and a second repository with a Person and a Face.
+     * A Person with Faces on three assets, the first Face their cover, the second's asset recycled; a second Person with a Face
+     * of their own; and a second repository with a Person and a Face.
      *
      * Assertions:
      *
-     * Setting the first Person's cover to the second Person's Face, or to their own Face on the asset marked for purging, is a
+     * Setting the first Person's cover to the second Person's Face, or to their own Face on the asset in the Trash, is a
      * `ValidationException`, and to the other repository's Face a `NotFoundException`. The cover is still the first Face after
      * each. Their Face on the third asset, which is live, becomes their cover, both on the Person the call answers and as stored.
      */
@@ -315,9 +314,7 @@ import altitude.core.util.Util
     val person: Person = testApp.service.person.getById(added.persistedId)
     person.coverFaceId shouldBe Some(faces.head.persistedId)
 
-    val purging = faces(1).assetId.get
-    testApp.service.library.recycleAssets(Set(purging))
-    testApp.service.asset.updateById(purging, Map(FieldConst.Asset.IS_PURGED -> true))
+    testApp.service.library.recycleAssets(Set(faces(1).assetId.get))
 
     val other: Person = testApp.service.person.addPerson(Person())
     val othersFace = testContext.addTestFace(other, testContext.insertAsset(), TestContext.unitVector(4))
@@ -876,24 +873,25 @@ import altitude.core.util.Util
     mergedAway.map(_("cover_face_id").toString.trim) shouldBe List(firstCover, firstCover)
   }
 
-  test("A named Person with no cover takes the cover of a Person merged into them, or their best Face when it is about to go") {
+  test("A named Person with no cover takes the cover of a Person merged into them, or their best Face when it is in the Trash") {
 
     /**
      * Setup:
      *
      * Two named Persons with no Face, so no cover. Two unnamed Persons, each with Faces on three assets of their own: the first
      * at detection scores of 0.5 (their cover), 0.9 and 0.7; the second at 0.9 (their cover), 0.5 and 0.7, the cover's asset
-     * recycled and marked for purging. The first unnamed Person is merged into the first named one, the second into the second.
+     * recycled with its cover left on it, as where moving the cover off fails. The first unnamed Person is merged into the first
+     * named one, the second into the second.
      *
      * Assertions:
      *
      * The first named Person's cover is the merged Person's cover, though a Face of better score came with it. The second named
-     * Person's cover is their best Face on an asset not marked for purging, the one at 0.7. The merge answers each Person with
-     * the cover stored.
+     * Person's cover is their best Face on an asset outside the Trash, the one at 0.7. The merge answers each Person with the
+     * cover stored.
      *
      * Edge cases:
      *
-     * The merged Person's cover is on an asset marked for purging, which a cover never rests on.
+     * The merged Person's cover is on an asset in the Trash, which a cover never rests on.
      */
     def withFaces(scores: List[Double], firstVector: Int): (Person, List[Face]) = {
       val added = testApp.service.person.addPerson(Person())
@@ -916,9 +914,8 @@ import altitude.core.util.Util
     firstSource.coverFaceId shouldBe Some(firstFaces.head.persistedId)
     val (secondSource, secondFaces) = withFaces(List(0.9, 0.5, 0.7), firstVector = 4)
     secondSource.coverFaceId shouldBe Some(secondFaces.head.persistedId)
-    val purging = secondFaces.head.assetId.get
-    testApp.service.library.recycleAssets(Set(purging))
-    testApp.service.asset.updateById(purging, Map(FieldConst.Asset.IS_PURGED -> true))
+    recycledHoldingCovers(Set(secondFaces.head.assetId.get))
+    testApp.service.person.getById(secondSource.persistedId).coverFaceId shouldBe Some(secondFaces.head.persistedId)
 
     testApp.service.person.merge(dest = first, source = firstSource).coverFaceId shouldBe Some(firstFaces.head.persistedId)
     testApp.service.person.getById(first.persistedId).coverFaceId shouldBe Some(firstFaces.head.persistedId)

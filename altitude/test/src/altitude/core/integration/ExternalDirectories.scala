@@ -239,16 +239,6 @@ trait ExternalDirectories extends ServerDirectories {
     }
   }
 
-  /** The covers of the people that were moved off the Faces of Recoverable assets: the Person, the cover they had, the one given */
-  protected def coversMovedOf(people: Person*): Set[(String, String, Option[String])] = testApp.txManager.asReadOnly {
-    query(
-      "SELECT person_id, face_id, given_face_id FROM recoverable_cover WHERE repository_id = ?",
-      testContext.repository.persistedId)
-      .map(row => (row("person_id").toString, row("face_id").toString, Option(row("given_face_id")).map(_.toString)))
-      .filter((personId, _, _) => people.exists(_.id.contains(personId)))
-      .toSet
-  }
-
   /**
    * Which of the Library's Recoverable assets have no row of where their files were, and which rows of where a file was are of an
    * asset that is not recoverable: none of either, as the two are written and deleted together

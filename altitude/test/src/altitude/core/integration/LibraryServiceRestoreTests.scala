@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.StatementCall
+import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe }
 
@@ -334,24 +335,8 @@ import altitude.core.util.SearchQuery
      */
     val library = testApp.service.library
     val (albums, locations) = (testApp.service.album, testApp.service.location)
-    val root = RequestContext.getRepository.rootFolderId
-    def inFolder(view: Map[String, Any], folder: Folder) = new SearchQuery(params = view, folderIds = Set(folder.persistedId))
-    val recycleById = (asset: Asset, _: Folder) => library.recycleAssets(Set(asset.persistedId))
 
-    val ways: List[(String, (Asset, Folder) => Any, (Asset, Folder) => Any)] = List(
-      ("Restore by ID", recycleById, (asset, _) => library.restoreRecycledAssets(Set(asset.persistedId))),
-      (
-        "Restore of a whole search",
-        (_, folder) => library.recycleMatching(inFolder(BROWSE, folder), None),
-        (_, folder) => library.restoreMatching(inFolder(TRASH, folder), None)),
-      (
-        "Move by ID after a folder delete",
-        (_, folder) => library.deleteFolderById(folder.persistedId),
-        (asset, _) => library.moveAssetsToFolder(Set(asset.persistedId), root)),
-      ("Move of a whole search", recycleById, (_, folder) => library.moveMatching(inFolder(TRASH, folder), None, root))
-    )
-
-    for ((way, intoTrash, outOfTrash) <- ways) withClue(s"$way: ") {
+    for ((way, intoTrash, outOfTrash) <- throughTheTrash) withClue(s"$way: ") {
       val folder = testApp.service.folder.add(way)
       val asset = testContext.insertAssetIn(folder)
       val keeper = testContext.insertAsset()
@@ -423,6 +408,112 @@ import altitude.core.util.SearchQuery
 
     library.restoreRecycledAssets(Set(id)) shouldBe RestoreResult(restored = Set(id), duplicates = Set.empty)
     members shouldBe (Set(id), Set(id))
+  }
+
+  /**
+   * Each way into the Trash and then out of it of an asset in a folder of its own, by name: a recycle by ID, then a Restore by
+   * ID; a recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the folder, then a move out of
+   * the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the folder.
+   */
+  private def throughTheTrash: List[(String, (Asset, Folder) => Any, (Asset, Folder) => Any)] = {
+    val library = testApp.service.library
+    val root = RequestContext.getRepository.rootFolderId
+    def inFolder(view: Map[String, Any], folder: Folder) = new SearchQuery(params = view, folderIds = Set(folder.persistedId))
+    val recycleById = (asset: Asset, _: Folder) => library.recycleAssets(Set(asset.persistedId))
+    List(
+      ("Restore by ID", recycleById, (asset, _) => library.restoreRecycledAssets(Set(asset.persistedId))),
+      (
+        "Restore of a whole search",
+        (_, folder) => library.recycleMatching(inFolder(BROWSE, folder), None),
+        (_, folder) => library.restoreMatching(inFolder(TRASH, folder), None)),
+      (
+        "Move by ID after a folder delete",
+        (_, folder) => library.deleteFolderById(folder.persistedId),
+        (asset, _) => library.moveAssetsToFolder(Set(asset.persistedId), root)),
+      ("Move of a whole search", recycleById, (_, folder) => library.moveMatching(inFolder(TRASH, folder), None, root))
+    )
+  }
+
+  test("Every way out of the Trash gives a Person back the cover that the way in moved off, unless it was changed meanwhile") {
+
+    /**
+     * Setup:
+     *
+     * For each way into the Trash and out of it, an asset in a folder of its own with the first Face, and so the cover, of each
+     * of two people, and a keeper at the root with a Face of each, which stays live. The second person has a Face on a third
+     * asset too, which is made their cover while the asset is in the Trash.
+     *
+     * Assertions:
+     *
+     * In the Trash, each person's cover is their Face on the keeper, the best of those left, and each move is kept. Out of it,
+     * the first person's cover is their Face on the asset again, the second keeps the one made theirs meanwhile, and no move is
+     * kept.
+     */
+    val people = testApp.service.person
+    var vectors = 0
+    def faceOf(person: Person, asset: Asset, score: Double): Face = {
+      vectors += 1
+      testContext.addTestFace(people.getById(person.persistedId), asset, TestContext.unitVector(vectors), detectionScore = score)
+    }
+    def coverOf(person: Person): Option[String] = people.getById(person.persistedId).coverFaceId
+
+    for ((way, intoTrash, outOfTrash) <- throughTheTrash) withClue(s"$way: ") {
+      val folder = testApp.service.folder.add(way)
+      val asset = testContext.insertAssetIn(folder)
+      val (keeper, third) = (testContext.insertAsset(), testContext.insertAsset())
+      val List(back, changed) = List.fill(2)(people.addPerson(Person())): @unchecked
+      val covers = List(back, changed).map(faceOf(_, asset, score = 0.9))
+      val onKeeper = List(back, changed).map(faceOf(_, keeper, score = 0.8))
+      val chosen = faceOf(changed, third, score = 0.7)
+      List(back, changed).map(coverOf) shouldBe covers.map(_.id)
+
+      intoTrash(asset, folder)
+      List(back, changed).map(coverOf) shouldBe onKeeper.map(_.id)
+      coversMovedOf(back, changed) shouldBe List(back, changed)
+        .lazyZip(covers)
+        .lazyZip(onKeeper)
+        .map((person, cover, next) => (person.persistedId, cover.persistedId, next.id))
+        .toSet
+
+      people.setFaceAsCover(changed.persistedId, chosen.persistedId)
+      outOfTrash(asset, folder)
+      (coverOf(back), coverOf(changed), coversMovedOf(back, changed)) shouldBe (covers.head.id, chosen.id, Set.empty)
+    }
+  }
+
+  test("A restore and the move of the covers off its asset's Faces take turns, in either order, and the cover ends on the asset") {
+
+    /**
+     * Setup:
+     *
+     * For each order, a Person with a Face on each of two assets, their cover on the first, which is recycled with its cover left
+     * on it, as it is until its recycle's move of the covers runs. Then a restore of the asset and that move run at once, the
+     * second waiting for the first.
+     *
+     * Assertions:
+     *
+     * Either way, once both have committed the Person's cover is their Face on the first asset, and no move is kept.
+     *
+     * Edge cases:
+     *
+     * With the restore first, the move finds the asset out of the Trash and leaves its cover; with the move first, the restore
+     * gives the cover back.
+     */
+    val (people, library) = (testApp.service.person, testApp.service.library)
+    for (restoreFirst <- List(true, false)) withClue(s"Restore first: $restoreFirst: ") {
+      val person = people.addPerson(Person())
+      val asset = testContext.insertAsset()
+      val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
+      testContext.addTestFace(people.getById(person.persistedId), testContext.insertAsset(), TestContext.unitVector(2))
+      recycledHoldingCovers(Set(asset.persistedId))
+      people.getById(person.persistedId).coverFaceId shouldBe cover.id
+
+      def restore(): Unit = library.restoreRecycledAssets(Set(asset.persistedId)): Unit
+      def move(): Unit = people.moveCoversOffInTrash(Set(asset.persistedId)): Unit
+      if (restoreFirst) contend(restore(), move()) else contend(move(), restore())
+
+      (people.getById(person.persistedId).coverFaceId, coversMovedOf(person)) shouldBe (cover.id, Set.empty)
+    }
   }
 
   test(

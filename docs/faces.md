@@ -203,13 +203,18 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 
 ### Covers and people with no Face
 
-A cover is one of the Person's own Faces, and none is picked on an asset marked for purging. When it goes, they take the
-best of the rest (`FaceDao.getBestCoverCandidate`; `PersonDao.coverMoves` where assets go, for all of their people at
-once), or none.
+A cover is one of the Person's own Faces, never on an asset in the Trash, so the People tab shows no asset that is
+there. None is picked there, by hand or for them. When it goes, they take the best of the rest
+(`FaceDao.getBestCoverCandidate`; `PersonDao.coverMoves` where assets go, for all of their people at once), or none.
 
-- A Recoverable asset's Faces hold no cover. The covers move off them once its removal has committed, in a transaction
-  of their own, each move kept, and come back once its return or Restore has committed, where the Person still has the
-  cover they were given, or none (**The covers**, `docs/external-recovery.md`).
+- The covers move off an asset's Faces once its recycle, or a Recoverable asset's removal, has committed, in a
+  transaction of its own, as the recycle or removal wrote these people's counts (**A transaction writes a row once**,
+  `docs/concurrency.md`). Each move is kept in `recoverable_cover`. They come back once the asset's way out of the
+  Trash, return or Restore has committed, again in a transaction of its own, where the Person still has the cover they
+  were given, or none (`LibraryService.rejoinEverything`, **The covers** in `docs/external-recovery.md`). Then each
+  Person with a Face on those assets and no cover takes their best Face, as one whose Faces were all in the Trash has
+  none (`PersonService.restoreCovers`). A failure or a crash between leaves the covers where they were, and the purge
+  queue moves any that it finds.
 
 - Read the Person before you delete a Face: the delete sets their cover to NULL, and nothing tells any more that it was
   this one (`removeFace`).

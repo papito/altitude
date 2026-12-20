@@ -49,7 +49,7 @@ Beside the row, in other tables:
 |---|---|---|
 | `recoverable_asset` | Where its file was: its External folder, path, size and volume, as the memory had them | With the flag, both ways; with the asset |
 | `recoverable_membership` | The albums and Locations that its removal took it out of, and those of each asset in the Trash (`docs/library-operations.md`) | With the asset, or with the album or Location, so a return or a restore puts back those still there |
-| `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none | When it comes back; with the Person or either Face |
+| `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none; and those of each asset in the Trash (`docs/faces.md`) | When it comes back or leaves the Trash; with the Person or either Face |
 
 Its Faces are recycled with it and stay, with their people, and so do its Edit, metadata values and Search document,
 and its Preview, edited images and face images in the store, until the purge queue takes it.
@@ -247,12 +247,13 @@ assets too, so of the two the second finds the first done.
 
 ## The covers
 
-No cover rests on a Face of a Recoverable asset, as it would show a hidden asset on the People tab. Each move off is
-kept: nothing tells a cover that a user chose from one picked for them.
+No cover rests on a Face of a Recoverable asset, as on none in the Trash (**Covers and people with no Face**,
+`docs/faces.md`): it would show a hidden asset on the People tab. Each move off is kept: nothing tells a cover that a
+user chose from one picked for them.
 
 - Off: after the removal commits, in a transaction of its own (**A removal**).
 - Back: after a return or a Restore commits, in a transaction of its own (`PersonService.restoreCovers`), where the
-  Person still has the cover they were given, or none, and the Face is still theirs on an asset not marked for purging.
+  Person still has the cover they were given, or none, and the Face is still theirs on an asset outside the Trash.
   Best effort: a failure or a crash leaves the cover that the move gave.
 - At the end of the window the purge queue moves them off as for any purge, and the kept rows go by cascade.
 

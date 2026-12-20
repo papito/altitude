@@ -1202,17 +1202,17 @@ import altitude.core.models.Person
     }
   }
 
-  test("A cover image that is another Person's Face, or a Face on an asset marked for purging, is a 400, and the cover stays") {
+  test("A cover image that is another Person's Face, or a Face on an asset in the Trash, is a 400, and the cover stays") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with a Person named "Bob" with two Faces, the first his cover and the second on an asset
-     * marked for purging, and a Person named "Ann" with a Face.
+     * A logged-in user's repository with a Person named "Bob" with two Faces, the first his cover and the second on an asset in
+     * the Trash, and a Person named "Ann" with a Face.
      *
      * Assertions:
      *
-     * Setting Bob's cover to Ann's Face, or to his Face being purged, is a plain-text 400 with its own message. His cover stays.
+     * Setting Bob's cover to Ann's Face, or to his Face in the Trash, is a plain-text 400 with its own message. His cover stays.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -1223,17 +1223,16 @@ import altitude.core.models.Person
         val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
         val cover = testContext.addTestFace(bob, testContext.insertAsset(), TestContext.unitVector(1))
         // Read again, so the second Face finds the cover the first set
-        val purging = testContext.addTestFace(
+        val recycled = testContext.addTestFace(
           testApp.service.person.getById(bob.persistedId),
           testContext.insertAsset(),
           TestContext.unitVector(2))
-        testApp.service.library.recycleAssets(Set(purging.assetId.get))
-        testApp.service.asset.updateById(purging.assetId.get, Map(FieldConst.Asset.IS_PURGED -> true))
+        testApp.service.library.recycleAssets(Set(recycled.assetId.get))
         val ann = testApp.service.person.addPerson(Person(name = Some("Ann")))
         val annsFace = testContext.addTestFace(ann, testContext.insertAsset(), TestContext.unitVector(3))
 
         for (
-          (face, message) <- List(annsFace -> Const.Msg.Err.COVER_FACE_NOT_THEIRS, purging -> Const.Msg.Err.COVER_FACE_PURGING)
+          (face, message) <- List(annsFace -> Const.Msg.Err.COVER_FACE_NOT_THEIRS, recycled -> Const.Msg.Err.COVER_FACE_IN_TRASH)
         )
           withClue(s"[$message]: ") {
             val response =
@@ -1252,18 +1251,17 @@ import altitude.core.models.Person
     }
   }
 
-  test("The choose-cover modal offers the Person's Faces, but none on an asset marked for purging") {
+  test("The choose-cover modal offers the Person's Faces, but none on an asset in the Trash") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with a Person named "Bob" with Faces on three assets, the second's asset recycled and marked
-     * for purging.
+     * A logged-in user's repository with a Person named "Bob" with Faces on three assets, the second's asset recycled.
      *
      * Assertions:
      *
-     * The choose-cover modal for Bob renders its face selector and offers his Faces on the first and third assets, not the one
-     * being purged.
+     * The choose-cover modal for Bob renders its face selector and offers his Faces on the first and third assets, not the one in
+     * the Trash.
      *
      * Edge cases:
      *
@@ -1277,9 +1275,8 @@ import altitude.core.models.Person
       host =>
         val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
         val faces = (1 to 3).toList.map(n => testContext.addTestFace(bob, testContext.insertAsset(), TestContext.unitVector(n)))
-        val purging = faces(1)
-        testApp.service.library.recycleAssets(Set(purging.assetId.get))
-        testApp.service.asset.updateById(purging.assetId.get, Map(FieldConst.Asset.IS_PURGED -> true))
+        val recycled = faces(1)
+        testApp.service.library.recycleAssets(Set(recycled.assetId.get))
 
         val modal = peopleRoute(requests.get, host, repoId, "modals/choose-person-cover-face", Map("personId" -> bob.persistedId))
 
@@ -1287,7 +1284,7 @@ import altitude.core.models.Person
         modal.text() should include("""id="faceSelector"""")
         modal.text() should include(s"""data-face-id="${faces.head.persistedId}"""")
         modal.text() should include(s"""data-face-id="${faces(2).persistedId}"""")
-        (modal.text() should not).include(s"""data-face-id="${purging.persistedId}"""")
+        (modal.text() should not).include(s"""data-face-id="${recycled.persistedId}"""")
     }
   }
 }

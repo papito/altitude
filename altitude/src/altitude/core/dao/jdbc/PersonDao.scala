@@ -286,7 +286,7 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
                  AND face.${FieldConst.Face.PERSON_ID} = person.${FieldConst.ID}
                  AND face.${FieldConst.Face.ASSET_ID} NOT IN (SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.ID} $inIdSet)
                  AND asset.${FieldConst.ID} = face.${FieldConst.Face.ASSET_ID}
-                 AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
+                 AND asset.${FieldConst.Asset.IS_RECYCLED} = FALSE
                ORDER BY face.${FieldConst.Face.DETECTION_SCORE} DESC, face.${FieldConst.ID}
                LIMIT 1) AS next_cover
         FROM person
@@ -340,8 +340,13 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     updateByBySql(s"DELETE $ofAsset", values): Unit
     moved
 
+  override def coveredRecoverable(): Set[String] = coveredWhere(s"a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE")
+
+  override def coveredInTrash(): Set[String] =
+    coveredWhere(s"a.${FieldConst.Asset.IS_RECYCLED} = TRUE AND a.${FieldConst.Asset.IS_PURGED} = FALSE")
+
   // Each cover by `person_04`'s column, its Face and asset by their keys: a Library has as many covers as people
-  override def coveredRecoverable(): Set[String] =
+  private def coveredWhere(assetTest: String): Set[String] =
     val sql = s"""
       SELECT DISTINCT f.${FieldConst.Face.ASSET_ID}
         FROM person p
@@ -352,7 +357,7 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
           ON a.${FieldConst.ID} = f.${FieldConst.Face.ASSET_ID}
          AND a.${FieldConst.REPO_ID} = f.${FieldConst.REPO_ID}
        WHERE p.${FieldConst.REPO_ID} = ?
-         AND a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+         AND $assetTest
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.Face.ASSET_ID).toString).toSet
 
