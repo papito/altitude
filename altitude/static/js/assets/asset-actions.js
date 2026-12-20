@@ -150,10 +150,7 @@ function reportMoved({ name, taken, duplicates, external }) {
     reportWithLeft({
         doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
-        left: [
-            leftInTrash(duplicates),
-            leftExternal(batchOps.move, external),
-        ],
+        left: [leftInTrash(duplicates), leftExternal(batchOps.move, external)],
     })
 }
 
@@ -214,13 +211,13 @@ export function createAssetActions({
     reloadLocationCounts,
 }) {
     // After every successful mutation. Album and Location counts too: recycling drops an asset from
-    // its albums and Locations. A sort out of Triage moves an asset from Triage's counts to the
-    // sorted Library's: the nav's, the folders', the People tab's, the Triage summary's and, its
-    // Sequence cleared, the Sequences to curate. A sort, a move or an add to a Location can also
-    // take a Triaged folder or Location into Browse: the folder tree and the Location list then
-    // render in full from the answer their count refresh fetched. `assetIds`, the assets the
-    // mutation touched where it names them, are the TODO rows read again with the summary; with
-    // none given every loaded cell's is, and `NONE` reads none, for a caller that runs a search
+    // its albums and Locations, and a restore puts it back. A sort out of Triage moves an asset from
+    // Triage's counts to the sorted Library's: the nav's, the folders', the People tab's, the Triage
+    // summary's and, its Sequence cleared, the Sequences to curate. A sort, a move or an add to a
+    // Location can also take a Triaged folder or Location into Browse: the folder tree and the
+    // Location list then render in full from the answer their count refresh fetched. `assetIds`, the
+    // assets the mutation touched where it names them, are the TODO rows read again with the summary;
+    // with none given every loaded cell's is, and `NONE` reads none, for a caller that runs a search
     // beside it, which renders every cell anew (`app.reloadTriage`). `peopleChanged` carries them
     // for the same reason
     function refreshCounts({ assetIds } = {}) {

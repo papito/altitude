@@ -4,8 +4,8 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 
 /**
- * Categories, Locations and memberships. `location_asset` has no model and is written only here. Rename and move go through
- * `updateById`.
+ * Categories, Locations and memberships. `location_asset` has no model; only this DAO and `AssetDao.returnMemberships` write it.
+ * Rename and move go through `updateById`.
  */
 trait LocationDao extends MembershipDao[Location]:
   /**

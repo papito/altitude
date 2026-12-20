@@ -623,35 +623,6 @@ import altitude.core.util.SearchQuery
     testApp.service.album.removeAssetsFromAllAlbums(selection) shouldEqual 1
   }
 
-  test("Recycling an asset removes it from every album and restoring does not add it back") {
-
-    /**
-     * Setup:
-     *
-     * Two albums: one holds the asset to recycle and a keeper, the other holds only the asset to recycle.
-     *
-     * Assertions:
-     *
-     * Recycling the asset drops it from both albums, and restoring it from the recycle bin leaves both albums as they were.
-     */
-    val album1: Album = testApp.service.album.add("one")
-    val album2: Album = testApp.service.album.add("two")
-    val asset: Asset = testContext.persistAsset()
-    val keeper: Asset = testContext.persistAsset()
-    testApp.service.album.addAssets(album1.persistedId, Set(asset.persistedId, keeper.persistedId))
-    testApp.service.album.addAssets(album2.persistedId, Set(asset.persistedId))
-
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set()
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set()
-  }
-
   test("Deleting a folder removes its assets from albums") {
 
     /**

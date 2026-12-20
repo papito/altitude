@@ -185,9 +185,12 @@ import altitude.core.util.Query
     testApp.service.fileStore.getAssetById(survivor.persistedId)
   }
 
-  /** Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them */
+  /**
+   * Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them. Their Faces
+   * keep the covers they hold, as where moving them off failed, for the purge to move them.
+   */
   private def markForPurging(assets: Asset*): Unit = {
-    testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+    recycledHoldingCovers(assets.map(_.persistedId).toSet)
     assets.foreach(asset => testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true)))
   }
 

@@ -218,7 +218,8 @@ Removing a photo takes two steps, and only the second is final.
 Good to know:
 
 - Purge cannot be undone. Altitude asks before it deletes anything permanently.
-- A photo moved to Trash leaves its albums and Locations, and restoring it does not put it back in them.
+- A photo in the Trash is out of its albums and Locations. Restoring it, or moving it out of the Trash to a folder,
+  puts it back in those that still exist.
 
 ## Selecting photos
 

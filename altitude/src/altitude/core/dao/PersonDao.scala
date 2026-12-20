@@ -56,12 +56,15 @@ trait PersonDao extends BaseDao[Person]:
   /** Gives each Person the cover of their move, in one batch */
   def moveCovers(moves: List[PersonDao.MovedCover]): Unit
 
-  /** Keeps the covers moved off Faces of Recoverable assets (`recoverable_cover`), for the assets' return to give back */
+  /**
+   * Keeps the covers moved off Faces of assets in the Trash or of Recoverable assets (`recoverable_cover`), for the assets' way
+   * out of the Trash or return to give back
+   */
   def keepMovedCovers(moved: List[PersonDao.MovedCover]): Unit
 
   /**
-   * The covers that were moved off the Faces of the assets as they became Recoverable assets, kept no more ([[keepMovedCovers]]);
-   * one statement to read them and one to forget them, however many the assets are
+   * The covers that were moved off the Faces of the assets as they went to the Trash or became Recoverable assets, kept no more
+   * ([[keepMovedCovers]]); one statement to read them and one to forget them, however many the assets are
    */
   def takeMovedCovers(assetIds: Set[String]): List[PersonDao.MovedCover]
 
@@ -70,3 +73,9 @@ trait PersonDao extends BaseDao[Person]:
    * once it has committed, so a failure or a crash in between leaves them there
    */
   def coveredRecoverable(): Set[String]
+
+  /**
+   * The assets in the Trash, not marked for purging, that a Face which is a Person's cover is on, read without a lock: their
+   * recycle moves the covers off once it has committed, so a failure or a crash in between leaves them there
+   */
+  def coveredInTrash(): Set[String]

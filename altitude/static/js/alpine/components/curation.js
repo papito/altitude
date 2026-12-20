@@ -644,8 +644,8 @@ export function curation() {
                 return ""
             }
             return count === 1
-                ? "1 frame to trash is in an album or Location: the Trash takes it out, and only Undo puts it back"
-                : `${count} frames to trash are in an album or Location: the Trash takes them out, and only Undo puts them back`
+                ? "1 frame to trash is in an album or Location"
+                : `${count} frames to trash are in an album or Location`
         },
 
         fileUrl,
@@ -1864,9 +1864,9 @@ export function curation() {
         },
 
         /**
-         * Recycles as the grid's Recycle does, through Curation's endpoint, whose sealed Undo also puts the
-         * frames back in their albums and Locations, and rereads the set so its Bundles are recomputed. The
-         * set keeps its view, or for `stageFrameId` the view without that frame.
+         * Recycles as the grid's Recycle does, through Curation's endpoint for its sealed Undo, and rereads
+         * the set so its Bundles are recomputed. The set keeps its view, or for `stageFrameId` the view
+         * without that frame.
          */
         recycleFrames(assetIds, stageFrameId = null) {
             return this.exclusively(async () => {

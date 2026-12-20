@@ -655,9 +655,11 @@ Opens from a click on a person's cover in the title over their results, for an a
 
 > Best faces for **{name}**
 
-Under it, up to 24 of the person's faces, each read aloud as "Face option for {name}".
+Under it, up to 24 of the person's faces, none on an asset in the Trash, each read aloud as "Face option for {name}".
 
 **Buttons:** none
+
+**Refused, in the snackbar:** The face is not this person's · The face is on an asset in the Trash *(put there while the dialog was open)*
 
 ### Unsaved changes (the Edit panel)
 

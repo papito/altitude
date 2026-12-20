@@ -33,7 +33,7 @@ The [calibration notes](curation-batch-detection.md) explain the model threshold
   outcome would be refused for.
 - **Run a new Curation write in `withTransactionWithin(writeLimit)`** (**Write timeouts**, `docs/concurrency.md`), so
   that the modal hears how every write ended. Recycle through `LibraryService.recycleAssets`, so that the stats count
-  it, and add all that the write changes to its sealed Undo (**The Undo of an outcome**).
+  it and a restore undoes it, and add to its sealed Undo whatever else the write changes (**The Undo of an outcome**).
 - **Store nothing that `CurationRule` decides.** It runs on every read of a set, so a changed threshold applies from the
   next read.
 - **In tests, assert orderings of metrics and embeddings**, never exact values.
@@ -246,4 +246,5 @@ for the Library and the account, for a day. The client holds it opaque and posts
   carry it. So an Undo replayed after its frames were recycled again, by anyone, undoes nothing of the later recycle.
   For that, whatever puts an asset in the trash or takes it out writes the stamp with `is_recycled` in one statement
   (`setRecycled`, `setRemoved`, `moveTo`).
-- Only a reopen puts frames back in the albums and Locations they left. A restore from the trash does not.
+- A reopen restores as any restore does, so its frames go back in the albums and Locations they left, those still there,
+  and take back the covers that their recycle moved off their Faces.

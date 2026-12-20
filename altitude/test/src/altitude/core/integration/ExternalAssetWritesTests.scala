@@ -122,8 +122,7 @@ import altitude.core.util.SearchQuery
      *
      * The first recycle takes the one asset of the Library's own that is not in the Trash, and names the two External ones as
      * those it left. They keep their albums, their Locations and their Faces, which count for their people as before. The second
-     * recycles nothing: it names the two it left, but no asset it recycled, no membership and no time, and leaves every row as it
-     * was.
+     * recycles nothing: it names the two it left, but no asset it recycled and no time, and leaves every row as it was.
      */
     val List(worked, plain) = externalAssets(2): @unchecked
     workOn(worked)
@@ -139,7 +138,6 @@ import altitude.core.util.SearchQuery
     val result = library.recycleAssets(ids(worked, plain, kept, recycled) + UUID.randomUUID.toString)
     (result.recycled, result.external) shouldBe (ids(kept), ids(worked, plain))
     result.counts shouldBe BatchCounts(taken = 1, external = 2)
-    result.memberships.albums shouldBe Map(album.persistedId -> ids(kept))
     (heldOf(worked), heldOf(plain)) shouldBe (heldBefore, before.last)
     albums.getAssetIds(album.persistedId) shouldBe ids(worked)
     counted shouldBe countedBefore
@@ -147,7 +145,7 @@ import altitude.core.util.SearchQuery
 
     val settled = rows
     val nothing = library.recycleAssets(ids(worked, plain))
-    (nothing.recycled, nothing.memberships.isEmpty, nothing.recycledAt) shouldBe (Set.empty, true, None)
+    (nothing.recycled, nothing.recycledAt) shouldBe (Set.empty, None)
     nothing.external shouldBe ids(worked, plain)
     rows shouldBe settled
   }

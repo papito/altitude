@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import altitude.test.StatementCall
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
@@ -190,44 +189,27 @@ import altitude.core.util.Util
     inTheTrash(all) shouldBe all
   }
 
-  test("A recycle of a whole search takes its assets out of their albums and Locations without reading what they leave") {
+  test("A recycle waits for the delete of an album or a Location of its asset, and then keeps the memberships left") {
 
     /**
      * Setup:
      *
-     * Two assets of Browse, each in one album and one Location: one is recycled by its ID, and then the whole of Browse is, with
-     * the statements of each recycle watched (`StatementCall`).
+     * On PostgreSQL, an asset in two albums and at two Locations. One of the albums, or of the Locations, is deleted, and the
+     * recycle of the asset waits for the delete to commit. Then the asset is restored.
      *
      * Assertions:
      *
-     * The recycle by ID answers the memberships it removed, which an Undo of a Curation recycling puts back, and reads them from
-     * both tables for it. The whole recycle, whose answer has none, reads neither, and leaves its asset in no album and no
-     * Location.
+     * The recycle goes through, and the restore puts the asset back in the albums and the Locations that are left.
      */
-    val List(byId, bySearch) = List.fill(2)(testContext.insertAsset().persistedId): @unchecked
-    val album = testApp.service.album.add("Best").persistedId
-    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
-    testApp.service.album.addAssets(album, Set(byId, bySearch))
-    testApp.service.location.addAssets(location, Set(byId, bySearch))
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    for (kind <- List("album", "Location")) withClue(s"$kind: ") {
+      val asset = new InAlbumsAndLocations(kind)
+      contend(asset.delete(), library.recycleAssets(Set(asset.id)).recycled shouldBe Set(asset.id))
 
-    def membershipTablesReadBy(recycle: => Any): Set[String] =
-      testApp.txManager.withTransaction {
-        val reads = StatementCall.during(recycle).filter(_.isRun).map(_.sql.trim).filter(_.startsWith("SELECT"))
-        Set("album_asset", "location_asset").filter(table => reads.exists(_.contains(s"FROM $table")))
-      }
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleAssets(Set(byId)).memberships shouldBe
-        Memberships(albums = Map(album -> Set(byId)), locations = Map(location -> Set(byId)))
-    } shouldBe Set("album_asset", "location_asset")
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 1
-    } shouldBe Set.empty
-
-    inTheTrash(Set(bySearch)) shouldBe Set(bySearch)
-    testApp.service.album.getMemberships(Set(bySearch)) shouldBe Map.empty
-    testApp.service.location.getMemberships(Set(bySearch)) shouldBe Map.empty
+      library.restoreRecycledAssets(Set(asset.id)).restored shouldBe Set(asset.id)
+      asset.holding shouldBe asset.left
+    }
   }
 
   test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {

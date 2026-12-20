@@ -3,7 +3,10 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `recoverable_membership` table: the album and Location memberships of Recoverable assets, one of either kind a row */
+/**
+ * The `recoverable_membership` table: the album and Location memberships that assets left for the Trash or as Recoverable assets,
+ * one of either kind a row
+ */
 case class RecoverableMembershipRow[T[_]](
     repositoryId: T[String],
     assetId: T[String],

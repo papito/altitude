@@ -10,7 +10,6 @@ import scala.util.Try
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
-import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.ValidationException
@@ -129,24 +128,23 @@ import altitude.core.service.PersonService.FaceTarget
     hasFiles(higher.persistedId) shouldBe true
   }
 
-  test("Removing the cover Face repicks no Face on an asset marked for purging") {
+  test("Removing the cover Face repicks no Face on an asset in the Trash") {
 
     /**
      * Setup:
      *
-     * A Person with a cover Face scored 0.5, one scored 0.9 on an asset marked for purging, and one scored 0.3.
+     * A Person with a cover Face scored 0.5, one scored 0.9 on an asset in the Trash, and one scored 0.3.
      *
      * Assertions:
      *
      * Removing the cover makes the 0.3 Face the cover.
      */
     val p = person()
-    val purging = testContext.insertAsset()
+    val recycled = testContext.insertAsset()
     val cover = face(p, testContext.insertAsset(), detectionScore = 0.5)
-    face(p, purging, detectionScore = 0.9)
+    face(p, recycled, detectionScore = 0.9)
     val left = face(p, testContext.insertAsset(), detectionScore = 0.3)
-    testApp.service.library.recycleAssets(Set(purging.persistedId))
-    testApp.service.asset.updateById(purging.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
     testApp.service.person.removeFace(cover.persistedId)
 
@@ -182,16 +180,18 @@ import altitude.core.service.PersonService.FaceTarget
     hasFiles(unnamedFace.persistedId) shouldBe false
   }
 
-  test("A Face on a trashed asset keeps its person when their last live Face is removed") {
+  test("A Face on a trashed asset keeps its person when their last live Face is removed, and is their cover once restored") {
 
     /**
      * Setup:
      *
-     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled.
+     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled. The live Face is removed,
+     * and then the second asset is restored.
      *
      * Assertions:
      *
-     * Removing the live Face lowers the count to zero but keeps the Person, whose Face in the trash becomes the cover.
+     * Removing the live Face lowers the count to zero but keeps the Person, with no cover, as none rests on a Face in the Trash.
+     * Once the second asset is restored, the Person counts it and their Face on it is their cover.
      */
     val p = person()
     val live = face(p, testContext.persistAsset(), withFiles = true)
@@ -204,9 +204,12 @@ import altitude.core.service.PersonService.FaceTarget
 
     removal.personDeleted shouldBe false
     val kept = getPerson(p.persistedId)
-    kept.numOfFaces shouldBe 0
-    kept.coverFaceId shouldBe Some(inTrash.persistedId)
+    (kept.numOfFaces, kept.coverFaceId) shouldBe (0, None)
     hasFiles(live.persistedId) shouldBe false
+
+    testApp.service.library.restoreRecycledAssets(Set(trashed.persistedId))
+    val restored = getPerson(p.persistedId)
+    (restored.numOfFaces, restored.coverFaceId) shouldBe (1, inTrash.id)
   }
 
   test("A Face of a recycled asset is neither removed nor moved") {

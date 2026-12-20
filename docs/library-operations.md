@@ -40,9 +40,11 @@ How an operation writes:
 - **Write sets, never asset by asset.** A search can match a whole Library, and as long as the statements run the
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
   restore's statements grow with its assets.
-- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, and write it inside
-  `refusingAContentImportedMeanwhile`. A Library holds one live copy of a content (the index `asset_01`), so a duplicate
-  of a live asset stays in the Trash and is named in the answer, while the rest go on.
+- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, write it inside
+  `refusingAContentImportedMeanwhile`, and give it back its Faces, memberships and covers (`rejoinEverything`), as a
+  membership left kept can refuse its next recycle (`recoverable_membership_02`, `_03`). A Library holds one live copy
+  of a content (the index `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer,
+  while the rest go on.
 - **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
   (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
   marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
@@ -70,8 +72,12 @@ assets that a move or a recycle leaves (**What a user does with its assets**, `d
 duplicates that a restore or a move does. What each operation does to a Sequence is in **Assignment**
 (`docs/sequences.md`).
 
-A recycle takes the assets out of their albums and Locations, and a restore does not put them back there. Only the Undo
-of Curation does (**Curation**, `docs/sequences.md`).
+A recycle takes the assets out of their albums and Locations but keeps the memberships aside (`recoverable_membership`),
+and once it has committed moves the covers off their Faces, each move kept (`recoverable_cover`, **Covers and people with
+no Face**, `docs/faces.md`). Every way out of the Trash puts the memberships back in those still there, and the covers
+where nobody changed them: a restore, a move out of the Trash, and Curation's Undo through the restore it runs
+(**Outcomes**, `docs/sequences.md`). A duplicate held back in the Trash keeps both until it leaves. A purge's delete of
+the asset takes them, as an album's or a Location's delete takes its own.
 
 **Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
 Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.
@@ -79,11 +85,11 @@ An asset recycled from Triage stays triaged in the Trash, and is sorted only onc
 that then hold a sorted asset enter Browse with it (**Entering Browse**, `docs/organizing.md`).
 
 **The purge queue.** An asset marked for purging (`is_purged`) is **purge-pending**: in no library operation, no stat
-and no results, while its row, files and Faces are still there. So a new read of the Trash, or of the Faces a Person's
-cover is picked from, leaves it out by that flag. The queue (`PurgePipelineService`) then goes in this order:
+and no results, while its row, files and Faces are still there. So a new read of the Trash leaves it out by that flag.
+The queue (`PurgePipelineService`) then goes in this order:
 
-1. The covers move off the asset's Faces. Were the row to go first, the key would empty the cover, and nothing would
-   pick another.
+1. The covers move off the asset's Faces, those that a failure left there after its recycle. Were the row to go first,
+   the key would empty the cover, and nothing would pick another.
 2. The files of the Faces go, then those of the asset, its edited images too.
 3. The row goes, with the Faces, the Edit and the unnamed people left with no Face.
 

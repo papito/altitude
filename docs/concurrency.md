@@ -42,6 +42,7 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 | Rows | Their place | Why |
 |---|---|---|
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
+| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
 | Album and Location memberships | after the assets: an add and a removal share-lock those first. Written in asset ID order, several albums in ID order | two adds meet at the rows in one order. A removal and a recycle delete the same rows, each in the order of its own plan, so they must meet at the assets |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports | only an account write takes both, or several of a kind. It writes those in no order, which is safe because account writes take turns at rule 2 |
 | An External folder's files | after its row, before the Imports | a completion links the file, then settles its Import file |
@@ -59,14 +60,14 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
 | Import: the discard (`discardImport`) | the unfinished asset, people |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
-| Recycle, purge | assets, stats; a recycle then people and memberships |
-| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people. A move to a new folder takes its name before the assets |
+| Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
+| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
 | Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
-| Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, memberships |
-| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore, memberships |
+| Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, share of the albums and Locations of the frames it recycles, memberships |
+| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |

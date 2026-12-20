@@ -10,6 +10,7 @@ import altitude.test.{
 }
 import java.util.HexFormat
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.{ CountDownLatch, TimeUnit }
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.commons.dbutils.QueryRunner
@@ -299,6 +300,26 @@ abstract class IntegrationTestCore
     firstFailure.get.foreach(throw _)
   }
 
+  /** A new asset in two albums and at two Locations; [[delete]] deletes one of the `kind`, "album" or "Location" */
+  final class InAlbumsAndLocations(kind: String) {
+    val id: String = testContext.insertAsset().persistedId
+    private val albums =
+      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id))._1.persistedId)
+    private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
+    locations.foreach(testApp.service.location.addAssets(_, Set(id)))
+    private val gone = if (kind == "album") albums.head else locations.head
+
+    /** The albums and Locations that [[delete]] leaves */
+    val left: Set[String] = (albums ++ locations).toSet - gone
+
+    def delete(): Unit =
+      if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+
+    /** The albums and Locations that hold the asset now */
+    def holding: Set[String] =
+      testApp.service.album.getMemberships(Set(id)).keySet ++ testApp.service.location.getMemberships(Set(id)).keySet
+  }
+
   /**
    * A writer of [[whileHolding]] that must end before the holder lets go, waiting on no lock: one whose fix lets it through,
    * where without the fix it would wait. Any other writer must wait.
@@ -559,6 +580,30 @@ abstract class IntegrationTestCore
 
     testApp.txManager.withTransaction(create.foreach(update(_)))
     () => testApp.txManager.withTransaction(drop.foreach(update(_)))
+  }
+
+  /**
+   * Recycles the assets as a recycle by ID does, their Faces keeping the covers they hold, as where the move of the covers off
+   * them fails
+   */
+  protected def recycledHoldingCovers(assetIds: Set[String]): Unit = {
+    val allowMovingCovers =
+      refuse("UPDATE OF cover_face_id", "person", testContext.repository.persistedId, key = "repository_id")
+    try testApp.service.library.recycleAssets(assetIds): Unit
+    finally allowMovingCovers()
+  }
+
+  /**
+   * The covers of the people that were moved off the Faces of assets in the Trash or of Recoverable assets: the Person, the cover
+   * they had, the one given
+   */
+  protected def coversMovedOf(people: Person*): Set[(String, String, Option[String])] = testApp.txManager.asReadOnly {
+    query(
+      "SELECT person_id, face_id, given_face_id FROM recoverable_cover WHERE repository_id = ?",
+      testContext.repository.persistedId)
+      .map(row => (row("person_id").toString, row("face_id").toString, Option(row("given_face_id")).map(_.toString)))
+      .filter((personId, _, _) => people.exists(_.id.contains(personId)))
+      .toSet
   }
 
   /** Runs `f` with the Setting saved as `value`, and saves its default back afterwards, so the other suites see the seed */

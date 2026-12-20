@@ -80,7 +80,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
     }
 
-  /** The Faces a cover can be chosen from, best first, leaving out those on an asset marked for purging */
+  /** The Faces a cover can be chosen from, best first, leaving out those on an asset in the Trash */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(Urls.Person.chooseCoverModal.path)
@@ -96,7 +96,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
         ))
     }
 
-  /** A Face of another Person, or on an asset marked for purging, is a plain-text 400 */
+  /** A Face of another Person, or on an asset in the Trash, is a plain-text 400 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Person.cover.path)
