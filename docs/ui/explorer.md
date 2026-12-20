@@ -212,7 +212,8 @@ the People buckets it asks for. The **Main pane**, **Split view** and the **Dupl
   patches every one. A change that can move a Person between buckets announces `peopleChanged` instead, and the panes
   load again (**Event Flow**, `docs/ui/wiring.md`).
 - The rename pencil is an anchor and so needs an ID, which carries the pane. The list's request, the dialog and its form
-  hand on `pane` for that, also where a refusal or the merge dialog takes the form's place.
+  hand on `pane` for that, also where a refusal or the merge dialog takes the form's place. The same dialog opened from
+  a Person's results title has no pane, and the focus returns to its opener.
 - A component listens for the app's events on `document.body`, where they are dispatched, from `init()` to `destroy()`:
   a listener on its own root never hears them. It looks its elements up from `this.$root`, since in a `@click` handler
   `$el` is the button.

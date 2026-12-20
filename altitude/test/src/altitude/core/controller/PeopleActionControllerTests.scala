@@ -511,8 +511,8 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * With no `pane`, as the results title asks, it names no control to return focus to and its form sends no pane. A `pane`
-     * that is no pane is a 400.
+     * With no `pane`, as the results title asks, it names no control to return focus to and its form sends no pane. A `pane` that
+     * is no pane is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -642,8 +642,8 @@ import altitude.core.models.Person
      * Assertions:
      *
      * Renaming Bob "tessa" through the dialog's route swaps the dialog's form back with the typed name, the error naming Tessa as
-     * stored, and a button that asks to merge Bob into Tessa, the direction kept, with no pane when the form sends none.
-     * With Tessa hidden, the error says so and the merge is still offered. Bob keeps his name.
+     * stored, and a button that asks to merge Bob into Tessa, the direction kept, with no pane when the form sends none. With
+     * Tessa hidden, the error says so and the merge is still offered. Bob keeps his name.
      *
      * Edge cases:
      *

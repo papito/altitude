@@ -178,12 +178,12 @@ import altitude.core.models.Permissions
      *
      * The User holding every Permission gets every gated control: the nav's Import, the Move to menu with its Folder, Location
      * and Album, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
-     * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
-     * and a read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no
-     * other Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate
-     * Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a
-     * taken name offers the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the
-     * flagged User only.
+     * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks, and a
+     * read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no other
+     * Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate Permission
+     * alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a taken name
+     * offers the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the flagged User
+     * only.
      *
      * Edge cases:
      *

@@ -606,7 +606,7 @@ Opens from Delete in a Location's or a category's ⋯ menu.
 
 ### Rename person
 
-Opens from the pencil beside a person in the People tab.
+Opens from the pencil beside a person in the People tab, or from the person's name in the title over their results.
 
 **Title:** Rename person
 
