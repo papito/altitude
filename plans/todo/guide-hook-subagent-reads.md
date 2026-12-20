@@ -69,4 +69,4 @@ The hook change, its tests and its rewritten header comment, in one change.
 
 ## Out of scope
 
-Which guides are required and the routing table of the root `AGENTS.md`; the `check-dialogs.sh` Stop hook.
+Which guides are required and the routing table of the root `AGENTS.md`; the `check-messages.sh` Stop hook.
