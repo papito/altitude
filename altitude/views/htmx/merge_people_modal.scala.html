@@ -66,7 +66,7 @@
         <fieldset class="merged-name">
             <legend>@{Const.UI.MERGE_KEEP_NAME}</legend>
             @for(person <- List(mergeSourcePerson, mergeDestPerson)) {
-            <label><input type="radio" name="@{Api.Field.Person.KEEP_NAME_OF}" value="@{person.persistedId}"@if(person == mergeDestPerson) { checked}>@{person.name}</label>
+            <label><input type="radio" name="@{Api.Field.Person.KEEP_NAME_OF}" value="@{person.persistedId}"@if(person.persistedId == mergeDestPerson.persistedId) { checked}>@{person.name}</label>
             }
         </fieldset>
         }

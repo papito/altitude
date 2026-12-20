@@ -1024,12 +1024,7 @@ import altitude.core.models.Person
         testContext.addTestFacesAndAssets(smaller)
 
         def modal(params: Map[String, String]): String = {
-          val response = requests.get(
-            s"$host/htmx/people/r/$repoId/modals/merge",
-            params = Map("mergeSourceId" -> larger.persistedId, "mergeDestId" -> smaller.persistedId) ++ params,
-            cookies = testContext.cookies,
-            check = false
-          )
+          val response = mergeModal(host, repoId, larger, smaller, params)
           response.statusCode shouldBe 200
           response.text()
         }
@@ -1072,12 +1067,7 @@ import altitude.core.models.Person
         val unknown = person(None, faces = 2)
 
         def modal(source: Person, dest: Person, params: Map[String, String] = Map.empty): String = {
-          val response = requests.get(
-            s"$host/htmx/people/r/$repoId/modals/merge",
-            params = Map("mergeSourceId" -> source.persistedId, "mergeDestId" -> dest.persistedId) ++ params,
-            cookies = testContext.cookies,
-            check = false
-          )
+          val response = mergeModal(host, repoId, source, dest, params)
           response.statusCode shouldBe 200
           response.text()
         }
@@ -1120,13 +1110,7 @@ import altitude.core.models.Person
         val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
 
         def modal(params: Map[String, String]): requests.Response =
-          requests.get(
-            s"$host/htmx/people/r/$repoId/modals/merge",
-            params =
-              Map("mergeSourceId" -> bob.persistedId, "mergeDestId" -> tessa.persistedId, "keepDirection" -> "true") ++ params,
-            cookies = testContext.cookies,
-            check = false
-          )
+          mergeModal(host, repoId, bob, tessa, Map("keepDirection" -> "true") ++ params)
 
         val fromPencil = modal(Map("pane" -> "duplicate"))
         fromPencil.statusCode shouldBe 200
@@ -1189,11 +1173,12 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * A merge of Bob into Tessa whose `keepNameOf` is Bob's ID answers 204, and Tessa's row is named "Bob".
+     * A merge of Bob into Tessa whose `keepNameOf` is Bob's ID answers 204, and Tessa's row is named "Bob". A merge of Sam into
+     * that Person whose `keepNameOf` is the destination's own ID answers 204 and keeps "Bob".
      *
      * Edge cases:
      *
-     * A `keepNameOf` of Sam, who is neither person, is a 400, and both people stay as they were.
+     * A `keepNameOf` of Sam, who is neither person, or one that is no text, is a 400, and both people stay as they were.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -1208,24 +1193,44 @@ import altitude.core.models.Person
             person
         }
 
-        def merge(source: Person, keepNameOf: Person): requests.Response =
+        def merge(source: Person, keepNameOf: ujson.Value): requests.Response =
           requests.put(
             s"$host/htmx/people/r/$repoId/src/${source.persistedId}/dest/${tessa.persistedId}",
             headers = Map("Content-Type" -> "application/json"),
-            data = ujson.write(ujson.Obj(Api.Field.Person.KEEP_NAME_OF -> keepNameOf.persistedId)),
+            data = ujson.write(ujson.Obj(Api.Field.Person.KEEP_NAME_OF -> keepNameOf)),
             cookies = testContext.cookies,
             autoDecompress = false,
             check = false
           )
 
-        merge(source = bob, keepNameOf = sam).statusCode shouldBe 400
-        testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Tessa")
-        testApp.service.person.getById(bob.persistedId).numOfFaces shouldBe 1
+        List[ujson.Value](sam.persistedId, ujson.Num(1)).foreach {
+          keepNameOf =>
+            merge(source = bob, keepNameOf = keepNameOf).statusCode shouldBe 400
+            testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Tessa")
+            testApp.service.person.getById(bob.persistedId).numOfFaces shouldBe 1
+        }
 
-        merge(source = bob, keepNameOf = bob).statusCode shouldBe 204
+        merge(source = bob, keepNameOf = bob.persistedId).statusCode shouldBe 204
+        testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Bob")
+
+        merge(source = sam, keepNameOf = tessa.persistedId).statusCode shouldBe 204
         testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Bob")
     }
   }
+
+  /** The Merge people modal asked to merge `source` into `dest` */
+  private def mergeModal(
+      host: String,
+      repoId: String,
+      source: Person,
+      dest: Person,
+      params: Map[String, String] = Map.empty): requests.Response =
+    requests.get(
+      s"$host/htmx/people/r/$repoId/modals/merge",
+      params = Map("mergeSourceId" -> source.persistedId, "mergeDestId" -> dest.persistedId) ++ params,
+      cookies = testContext.cookies,
+      check = false
+    )
 
   /** A request of a People route through the repository, with no body */
   private def peopleRoute(

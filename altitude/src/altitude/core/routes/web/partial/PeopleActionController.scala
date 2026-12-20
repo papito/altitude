@@ -272,11 +272,11 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     answering {
       val srcPerson: Person = App.altitude.service.person.getById(srcPersonId)
       val destPerson: Person = App.altitude.service.person.getById(destPersonId)
-      val keepNameOf = unscrubbedJson.get.obj.get(Api.Field.Person.KEEP_NAME_OF).flatMap(_.strOpt)
-      if keepNameOf.exists(id => id != srcPersonId && id != destPersonId) then
+      val keepNameOf = unscrubbedJson.get.obj.get(Api.Field.Person.KEEP_NAME_OF).map(_.strOpt)
+      if keepNameOf.exists(!_.exists(Set(srcPersonId, destPersonId))) then
         throw ValidationException(C.Msg.Err.KEEP_NAME_OF_NEITHER)
-      val takeSourceName = keepNameOf.contains(srcPersonId)
-      logger.debug(s"MERGING: {${srcPerson.name} into ${destPerson.name}, keeping the source's name: $takeSourceName")
+      val takeSourceName = keepNameOf.flatten.contains(srcPersonId)
+      logger.debug(s"Merging person [$srcPersonId] into [$destPersonId], keeping the source's name: $takeSourceName")
 
       App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
 

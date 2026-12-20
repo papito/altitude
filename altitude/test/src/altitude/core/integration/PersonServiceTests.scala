@@ -1059,8 +1059,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and an unnamed Person; "Zoe", and "Eve",
-     * merged away into "Ann".
+     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and a Person with no name; "Zoe", and
+     * "Eve", merged away into "Ann".
      *
      * Assertions:
      *
@@ -1070,7 +1070,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The flag with an unnamed source leaves Sam's name. The flag with Eve, merged away, as the source leaves Zoe's name.
+     * The flag with a source with no name leaves Sam's name. The flag with Eve, merged away, as the source leaves Zoe's name.
      */
     def named(name: String): Person =
       val person = testApp.service.person.addPerson(Person(name = Some(name)))
@@ -1090,9 +1090,9 @@ import altitude.core.util.Util
     testApp.service.person.addPerson(Person(name = Some("Tessa"))).name shouldBe Some("Tessa")
 
     val sam = named("Sam")
-    val unnamed = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(unnamed)
-    testApp.service.person.merge(dest = sam, source = unnamed, takeSourceName = true).name shouldBe Some("Sam")
+    val noName = testApp.service.person.addPerson(Person())
+    testContext.addTestFacesAndAssets(noName)
+    testApp.service.person.merge(dest = sam, source = noName, takeSourceName = true).name shouldBe Some("Sam")
 
     val ann = named("Ann")
     val eve = named("Eve")
