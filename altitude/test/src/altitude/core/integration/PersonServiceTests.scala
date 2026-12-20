@@ -1054,6 +1054,53 @@ import altitude.core.util.Util
     testApp.service.person.getById(london.persistedId).isNamed shouldBe true
   }
 
+  test("A merge of two named people keeps the destination's name, or the source's when asked") {
+
+    /**
+     * Setup:
+     *
+     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and a Person with no name; "Zoe", and
+     * "Eve", merged away into "Ann".
+     *
+     * Assertions:
+     *
+     * Phoenix merged into London without the flag leaves London's name. Bob merged into Tessa with `takeSourceName` names Tessa's
+     * row "Bob", with its name key and flag, in the returned model and on the row; Tessa's old name is free, so a new Person can
+     * take it.
+     *
+     * Edge cases:
+     *
+     * The flag with a source with no name leaves Sam's name. The flag with Eve, merged away, as the source leaves Zoe's name.
+     */
+    def named(name: String): Person =
+      val person = testApp.service.person.addPerson(Person(name = Some(name)))
+      testContext.addTestFacesAndAssets(person)
+      person
+
+    val london = named("London")
+    testApp.service.person.merge(dest = london, source = named("Phoenix")).name shouldBe Some("London")
+
+    val tessa = named("Tessa")
+    val returned = testApp.service.person.merge(dest = tessa, source = named("Bob"), takeSourceName = true)
+    returned.name shouldBe Some("Bob")
+    returned.isNamed shouldBe true
+    val row = personRow(tessa.persistedId)
+    row("name") shouldBe "Bob"
+    row("name_key") shouldBe "bob"
+    testApp.service.person.addPerson(Person(name = Some("Tessa"))).name shouldBe Some("Tessa")
+
+    val sam = named("Sam")
+    val noName = testApp.service.person.addPerson(Person())
+    testContext.addTestFacesAndAssets(noName)
+    testApp.service.person.merge(dest = sam, source = noName, takeSourceName = true).name shouldBe Some("Sam")
+
+    val ann = named("Ann")
+    val eve = named("Eve")
+    testApp.service.person.merge(dest = ann, source = eve)
+    val zoe = named("Zoe")
+    testApp.service.person.merge(dest = zoe, source = eve, takeSourceName = true).name shouldBe Some("Zoe")
+  }
+
   test("A merge decides the merged name from the stored people, not from the models passed in") {
 
     /**

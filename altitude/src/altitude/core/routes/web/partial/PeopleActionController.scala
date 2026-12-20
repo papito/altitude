@@ -227,6 +227,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
           title = C.UI.MERGE_PEOPLE_DIALOG_TITLE,
           mergeSourcePerson = sourcePerson,
           mergeDestPerson = destPerson,
+          // The rename dialog's offer needs no choice: the name typed is the holder's
+          chooseName = !keepDirection && sourcePerson.isNamed && destPerson.isNamed,
           returnFocusPencil = pane.map(_ -> requestedSourcePerson.persistedId)
         ))
     }
@@ -238,9 +240,13 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     answering {
       val srcPerson: Person = App.altitude.service.person.getById(srcPersonId)
       val destPerson: Person = App.altitude.service.person.getById(destPersonId)
-      logger.debug(s"MERGING: {${srcPerson.name} into ${destPerson.name}")
+      val keepNameOf = unscrubbedJson.get.obj.get(Api.Field.Person.KEEP_NAME_OF).map(_.strOpt)
+      if keepNameOf.exists(!_.exists(Set(srcPersonId, destPersonId))) then
+        throw ValidationException(C.Msg.Err.KEEP_NAME_OF_NEITHER)
+      val takeSourceName = keepNameOf.flatten.contains(srcPersonId)
+      logger.debug(s"Merging person [$srcPersonId] into [$destPersonId], keeping the source's name: $takeSourceName")
 
-      App.altitude.service.person.merge(dest = destPerson, source = srcPerson)
+      App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
 
       noContentResponse
     }

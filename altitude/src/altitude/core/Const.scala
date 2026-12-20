@@ -508,6 +508,7 @@ object Const:
       // Naming or merging a Face's Person, offered only for an unnamed Person, who was named since the panel was shown
       val FACE_PERSON_NAMED_SINCE = "This person has a name now"
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"
+      val KEEP_NAME_OF_NEITHER = "Keep the name of one of the two people"
       // A cover that is another Person's Face, or a Face on an asset marked for purging, whose Faces are about to go
       val COVER_FACE_NOT_THEIRS = "The face is not this person's"
       val COVER_FACE_IN_TRASH = "The face is on an asset in the Trash"
@@ -568,6 +569,11 @@ object Const:
     val MERGE_PEOPLE_DIALOG_TITLE = "Merge people"
     // Offered by the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
+    // The Merge people modal: the legend of the choice between two names and its info notice, and the warning notice of the
+    // name a destination with none takes
+    val MERGE_KEEP_NAME = "Keep the name"
+    val MERGE_CHOOSE_NAME = "Both people have a name. Choose the one to keep."
+    val MERGE_TAKES_NAME = "The merged person will be named %s."
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
     // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
     // Move's is also the dialog its folder is chosen in, of picked assets too; the adds' are their own dialogs above

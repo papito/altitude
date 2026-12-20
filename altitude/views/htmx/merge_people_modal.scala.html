@@ -3,7 +3,7 @@
 @import altitude.core.Api
 @import altitude.core.Urls
 
-@(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, returnFocusPencil: Option[(String, String)] = None)
+@(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, chooseName: Boolean = false, returnFocusPencil: Option[(String, String)] = None)
 
 @cover(person: Person, role: String) = {
     @person.coverFaceId match {
@@ -12,9 +12,11 @@
     }
 }
 
-@* The Merge people modal. `returnFocusPencil` (pane, Person ID) names the People tab rename pencil whose dialog offered
-   this merge, since that dialog is gone once this modal shows; a completed merge removes the source's pencil, and focus then
-   goes nowhere. Without one, focus returns to the control that asked for the modal. *@
+@* The Merge people modal. `chooseName` offers the two names, the destination's checked, over an info notice that asks
+   for the choice; a destination with no name takes the source's, which a warning notice says. `returnFocusPencil` (pane,
+   Person ID) names the People tab rename pencil whose dialog offered this merge, since that dialog is gone once this modal
+   shows; a completed merge removes the source's pencil, and focus then goes nowhere. Without one, focus returns to the
+   control that asked for the modal. *@
 <form action="#"
       id="mergePeople"
       x-data
@@ -27,7 +29,8 @@
       data-app-success-detail='{"@{Api.Field.Person.MERGE_SOURCE_ID}":"@{ mergeSourcePerson.persistedId }","@{Api.Field.Person.MERGE_DEST_ID}":"@{ mergeDestPerson.persistedId }"}'
       hx-put="@Urls.Person.merge(mergeSourcePerson.persistedId, mergeDestPerson.persistedId)"
       hx-trigger="submit"
-      hx-swap="none">
+      hx-swap="none"
+      hx-json-enc>
     <div class="dialog-body">
         <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">
             <div class="person-to-merge">
@@ -60,6 +63,18 @@
                 </div>
             </div>
         </div>
+        @if(chooseName) {
+        <fieldset class="merged-name">
+            <legend>@{Const.UI.MERGE_KEEP_NAME}</legend>
+            @for(person <- List(mergeSourcePerson, mergeDestPerson)) {
+            <label><input type="radio" name="@{Api.Field.Person.KEEP_NAME_OF}" value="@{person.persistedId}"@if(person.persistedId == mergeDestPerson.persistedId) { checked}>@{person.name}</label>
+            }
+        </fieldset>
+        <p class="notice">@{Const.UI.MERGE_CHOOSE_NAME}</p>
+        }
+        @if(!mergeDestPerson.isNamed && mergeSourcePerson.isNamed) {
+        <p class="notice warning">@{Const.UI.MERGE_TAKES_NAME.format(mergeSourcePerson.name.get)}</p>
+        }
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Merge</button>}
 </form>

@@ -244,9 +244,11 @@ How a name is stored, folded and compared is under **Names** (`docs/organizing.m
 ### Merging two people
 
 `PersonService.merge(dest, source)` moves every Face to the destination, on assets in the Trash and Recoverable assets
-too, and the destination's ID and Hidden state stay. It decides by the stored rows, not by the models it is given. The destination takes the source's name only if it has none and the
-source is live, and the source's cover only if it has none. A destination that is no longer live is not found, since
-nobody would see the Faces it got. A source that is not live is not refused.
+too, and the destination's ID and Hidden state stay. It decides by the stored rows, not by the models it is given. The
+destination takes the source's name if the source is named and live, and either the destination has none or the caller
+asks for it, as the Merge people modal does when the user keeps the source's name; it takes the source's cover only if
+it has none. A destination that is no longer live is not found, since nobody would see the Faces it got. A source that
+is not live is not refused.
 
 ### The Faces of a refreshed asset
 
