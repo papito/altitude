@@ -124,7 +124,7 @@ where the search names one of the two people (**Event Flow**, `docs/ui/wiring.md
 ### The quick search field
 
 `#searchForm` is in the nav of every page, and `js/search-results/search-input.js` binds it on the main page alone. On
-the Import, Settings and Users pages the form's own GET opens Browse, so it must keep working with no script. The field
+the Import, Users and settings pages the form's own GET opens Browse, so it must keep working with no script. The field
 holds no state of its own. Its text is a place, so a search from it drops the panel's filters, a description included.
 
 ### A new parameter on the client

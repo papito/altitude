@@ -111,7 +111,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 | `static/js/` | ES modules by concern: `fragments/`, `listeners/`, `search-results/`, `assets/`, `edit/`, `map/`, `dragdrop/`, `stores/`, `common/`, `alpine/components/` |
 | `static/css/` | `core.css` (tokens and shared components), then a file for each template |
 
-`index.scala.html` is the main app. The Import, Settings and Users pages carry the nav outside it, each with a page module
+`index.scala.html` is the main app. The Import, Users and settings pages carry the nav outside it, each with a page module
 that calls `startNavPage()`. The login and the setup have no nav. A page's state is in the Alpine stores, and the search
 parameters store is the one source of what is searched (**Alpine.js Stores** in `docs/ui/wiring.md`, **Search parameters**
 in `docs/ui/search-panel.md`).

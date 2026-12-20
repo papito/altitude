@@ -127,7 +127,7 @@ can need one (`ModelFiles.ensure`).
 
 ## Settings
 
-A **Setting** is a row of the `setting` table, which an Admin edits on the Settings screen. The companion of
+A **Setting** is a row of the `setting` table, which an Admin edits on the Defaults page. The companion of
 `models/Settings.scala` is the registry. `SettingsService` (`Altitude.settings`) holds the values as one immutable
 snapshot, replaced whole by a load or a save.
 

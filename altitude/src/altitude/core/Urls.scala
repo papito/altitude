@@ -54,7 +54,8 @@ object Urls:
     val asset: OfItem = OfItem("/r/:repoId/asset/:assetId")
     val imports: InLibrary = InLibrary("/pipeline/r/:repoId")
     val users: InLibrary = InLibrary("/users/r/:repoId")
-    val settings: InLibrary = InLibrary("/settings/r/:repoId")
+    val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
+    val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
     /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */

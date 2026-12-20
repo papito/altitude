@@ -360,6 +360,15 @@ body {
     outline: none;
 }
 
+/* A key, in a list of keys or after the label of the button it presses */
+kbd {
+    padding: 0 var(--space-2);
+    border: var(--border-hairline) currentColor;
+    border-radius: var(--radius-small);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+}
+
 .action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
@@ -506,13 +515,17 @@ nav .menu[aria-current="page"] {
     font-weight: var(--font-weight-bold);
 }
 
-/* The Browse cell holds two targets, the Browse link and the Library menu's trigger. The cell's padding is theirs, so each
-   reaches the cell's top and bottom edge and glows on its own hover */
+/* A cell that holds a choice menu: the Browse cell, with two targets, the Browse link and the Library menu's trigger, and
+   Settings, whose trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's top and
+   bottom edge and glows on its own hover */
 nav .menu:has(> [data-choice-menu]) {
     align-self: stretch;
-    min-width: var(--nav-browse-min-width);
     padding: 0;
     gap: 0;
+}
+
+nav .menu.repository {
+    min-width: var(--nav-browse-min-width);
 }
 
 nav .menu:has(> [data-choice-menu]) > a {
@@ -532,7 +545,7 @@ nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
     min-width: 0;
 }
 
-/* The current Library after a dot, cut with an ellipsis, and the caret */
+/* The current choice after a dot, cut with an ellipsis, and the caret: the Library, or the settings page shown */
 nav .nav-menu-trigger {
     display: flex;
     flex: 0 1 auto;
@@ -548,7 +561,7 @@ nav .nav-menu-trigger {
     cursor: pointer;
 }
 
-/* The name is the user's, so it keeps its case */
+/* A name, the user's Library's or a page's, keeps its case */
 nav .nav-menu-trigger .choice {
     max-width: var(--library-name-max-width);
     overflow: hidden;
@@ -723,11 +736,11 @@ nav .search > form .filters span:empty {
     display: none;
 }
 
-/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's, with the dev-only Style
-   Guide entry), rounded up to a rem. Below the first, the brand shows its chevron alone, at its content width, its name
-   hidden as `.visually-hidden` hides it, so the link keeps it; the account cell shows its icon alone, whose trigger's
-   name and title keep the username */
-@media (width < 98rem) {
+/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's on User Preferences, whose
+   Settings entry names the page, with the dev-only Style Guide entry), rounded up to a rem. Below the first, the brand
+   shows its chevron alone, at its content width, its name hidden as `.visually-hidden` hides it, so the link keeps it;
+   the account cell shows its icon alone, whose trigger's name and title keep the username */
+@media (width < 112rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -749,7 +762,7 @@ nav .search > form .filters span:empty {
 
 /* Below the second, an entry shows its icon and its count alone. The label stays in the entry's name, hidden as
    `.visually-hidden` hides it, and the entry's title shows it on hover */
-@media (width < 82rem) {
+@media (width < 97rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;

@@ -191,8 +191,9 @@ stored).
 
 **Choice menu**:
 A control that picks one of several values from a popover list, such as the
-results grid's Group and Sort, or the nav's Library menu, opened by the current
-Library's name beside Browse; its trigger shows the current choice.
+results grid's Group and Sort, the nav's Library menu, opened by the current
+Library's name beside Browse, or its Settings menu of the settings pages; its
+trigger shows the current choice.
 _Avoid_: Dropdown, Select (a select is a form's field).
 
 **Pin**:
@@ -502,9 +503,19 @@ Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
 **Setting**:
-A system-wide tunable value with a default, changed by an Admin on the Settings
-screen. It is either a Live setting or a Restart setting.
+A system-wide tunable value with a default, changed by an Admin on the Defaults
+page. It is either a Live setting or a Restart setting.
 _Avoid_: Config, Option, Preference, Parameter, Tunable.
+
+**Defaults**:
+The settings page of the Settings, an Admin's alone, the first of the nav's
+Settings menu.
+_Avoid_: Default Configuration, Settings page.
+
+**User Preferences**:
+The settings page that every account has of its own. It lists the keyboard
+shortcuts.
+_Avoid_: Profile, Account settings.
 
 **Live setting**:
 A Setting whose new value is used from the next operation that reads it, with

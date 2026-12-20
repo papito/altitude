@@ -285,9 +285,13 @@ object Const:
     val TRIAGE: String = Search.View.TRIAGE
     val TRASH: String = Search.View.TRASHBIN
     val IMPORT = "import"
-    val SETTINGS = "settings"
+    val DEFAULTS = "defaults"
+    val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
+
+    /** The settings pages, which the nav's Settings menu lists */
+    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, PREFERENCES)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format

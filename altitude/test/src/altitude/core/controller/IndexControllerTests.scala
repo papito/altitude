@@ -269,12 +269,12 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A logged-in Admin's repository (an Admin, so the Settings page answers).
+     * A logged-in Admin's repository (an Admin, so the Defaults page answers).
      *
      * Assertions:
      *
-     * The main page marks Browse or the view its URL asks for, the import and settings pages their own entries, and a nav reload
-     * the entry passed as `current`, or none.
+     * The main page marks Browse or the view its URL asks for, the import page its own entry, both settings pages the Settings
+     * entry, and a nav reload the entry passed as `current`, or none.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -296,7 +296,8 @@ import altitude.core.models.Permissions
         current(get(s"r/$repoId")) shouldBe Some("repository")
         current(get(s"r/$repoId", Map("view" -> "triage"))) shouldBe Some("triage")
         current(get(s"pipeline/r/$repoId")) shouldBe Some("import")
-        current(get(s"settings/r/$repoId")) shouldBe Some("settings")
+        current(get(s"settings/defaults/r/$repoId")) shouldBe Some("settings")
+        current(get(s"settings/preferences/r/$repoId")) shouldBe Some("settings")
         current(get(s"htmx/nav/r/$repoId", Map("current" -> "trashbin"))) shouldBe Some("trashbin")
         current(get(s"htmx/nav/r/$repoId")) shouldBe None
     }
@@ -307,11 +308,11 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A logged-in Admin (so the Settings page answers) with the Library "Smith & Sons".
+     * A logged-in Admin (so the Defaults page answers) with the Library "Smith & Sons".
      *
      * Assertions:
      *
-     * The main page's title is the Library's name in any view, and the import and Settings pages put their own name first. The
+     * The main page's title is the Library's name in any view, and the import and settings pages put their own name first. The
      * Library's name is a first-strong isolate (U+2068 … U+2069), so a right-to-left name neither sets the title's direction nor
      * reorders the text beside it.
      *
@@ -336,7 +337,8 @@ import altitude.core.models.Permissions
         title(s"r/$repoId") shouldBe s"$name · Altitude"
         title(s"r/$repoId", Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)) shouldBe s"$name · Altitude"
         title(s"pipeline/r/$repoId") shouldBe s"Import · $name · Altitude"
-        title(s"settings/r/$repoId") shouldBe s"Settings · $name · Altitude"
+        title(s"settings/defaults/r/$repoId") shouldBe s"Defaults · $name · Altitude"
+        title(s"settings/preferences/r/$repoId") shouldBe s"User Preferences · $name · Altitude"
     }
   }
 
@@ -501,7 +503,7 @@ import altitude.core.models.Permissions
         val mainPage = get(s"r/$repoId")
         mainPage should include("""<div class="menu repository" aria-current="page">""")
 
-        for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/r/$repoId"))) {
+        for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/defaults/r/$repoId"))) {
           val browseLink =
             s"""<div class="menu repository"[^>]*>\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>Browse</span></a>""".r
           browseLink.findFirstIn(page).isDefined shouldBe true
@@ -557,7 +559,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * A nav reload's Browse cell holds the Browse link, then the Library menu's host, `hx-preserve` and empty, since htmx keeps
-     * the page's built host and drops the reload's.
+     * the page's built host and drops the reload's. The Settings menu's host comes whole, as nothing keeps it.
      */
     val admin = testContext.persistAdmin()
     val repoId = addLibrary("Library A", admin).persistedId
@@ -572,7 +574,8 @@ import altitude.core.models.Permissions
         val emptyHost =
           s"""<div class="menu repository">\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>Browse</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
         emptyHost.findFirstIn(nav).isDefined shouldBe true
-        nav.contains("data-choice-menu") shouldBe false
+        nav.contains("""data-choice-menu="Library"""") shouldBe false
+        nav should include("""<div id="settingsMenuHost" data-choice-menu="Settings"""")
         nav.contains("Library A") shouldBe false
         nav.contains(Const.UI.NEW_LIBRARY_OPTION) shouldBe false
     }
@@ -672,11 +675,12 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A logged-in Admin (so the Settings page answers) with Libraries A and B, an image in A.
+     * A logged-in Admin (so the Defaults page answers) with Libraries A and B, an image in A.
      *
      * Assertions:
      *
-     * With B recorded, A's main page, Triage view, image page, Import and Settings each record A, and a reload writes nothing.
+     * With B recorded, A's main page, Triage view, image page, Import and both settings pages each record A, and a reload writes
+     * nothing.
      *
      * Edge cases:
      *
@@ -699,7 +703,8 @@ import altitude.core.models.Permissions
             s"r/$aId?view=triage",
             s"r/$aId/asset/${asset.persistedId}",
             s"pipeline/r/$aId",
-            s"settings/r/$aId")
+            s"settings/defaults/r/$aId",
+            s"settings/preferences/r/$aId")
         ) {
           assertPageRecords(host, admin, path, a, b)
         }

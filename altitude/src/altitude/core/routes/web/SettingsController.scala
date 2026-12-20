@@ -11,15 +11,20 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.partial.SettingsFormController
 
+/** The settings pages: Defaults, the Settings of the whole server, and User Preferences, every account's own */
 class SettingsController(using logger: Logger) extends BaseController:
 
   @requireLogin()
   @requireAdmin()
   @rememberRepository()
-  @cask.get(Urls.Page.settings.path)
-  def page(repoId: String): Response[String] =
-    val stats = App.altitude.service.stats.getStats
-    val payload = "<!doctype html>" + html.settings(stats = stats, form = SettingsFormController.form())
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+  @cask.get(Urls.Page.defaults.path)
+  def defaults(repoId: String): Response[String] =
+    htmlResponse(html.settings(stats = App.altitude.service.stats.getStats, form = SettingsFormController.form()))
+
+  @requireLogin()
+  @rememberRepository()
+  @cask.get(Urls.Page.preferences.path)
+  def preferences(repoId: String): Response[String] =
+    htmlResponse(html.preferences(App.altitude.service.stats.getStats))
 
   initialize()

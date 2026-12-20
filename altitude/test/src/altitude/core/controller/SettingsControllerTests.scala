@@ -9,10 +9,11 @@ import altitude.core.models.AccountType
 import altitude.core.models.Permissions
 import altitude.core.models.Settings
 
-/** The Settings screen: an Admin's page and save, refused to everyone else. */
+/** The settings pages: Defaults, an Admin's page and save, refused to everyone else; User Preferences, every account's own. */
 @DoNotDiscover class SettingsControllerTests extends ControllerTestCore {
 
-  private def pageUrl(host: String, repoId: String) = s"$host/settings/r/$repoId"
+  private def pageUrl(host: String, repoId: String) = s"$host/settings/defaults/r/$repoId"
+  private def preferencesUrl(host: String, repoId: String) = s"$host/settings/preferences/r/$repoId"
   private def saveUrl(host: String, repoId: String) = s"$host/htmx/settings/r/$repoId"
 
   private def save(host: String, repoId: String, values: ujson.Obj): requests.Response =
@@ -29,10 +30,14 @@ import altitude.core.models.Settings
     testApp.settings.current.value(name)
   }
 
+  /** A regex for the nav's link to a settings page, marked as the page shown when `checked` */
+  private def menuLink(path: String, checked: Boolean): String =
+    s"""<a href="$path"${if (checked) " aria-checked=\"true\"" else ""}>"""
+
   /** A regex for the `name` input carrying `value`, whatever attributes sit around and between them */
   private def field(name: String, value: String): String = s"""<input[^>]*name="${name.replace(".", "\\.")}"[^>]*value="$value""""
 
-  test("An Admin opens the Settings page") {
+  test("An Admin opens the Defaults page") {
 
     /**
      * Setup:
@@ -41,7 +46,8 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * The page answers 200 with the form, a Setting's label and its name as a field, and the nav carries the Settings link.
+     * The page answers 200 with the form, a Setting's label and its name as a field. The nav's Settings menu links to both
+     * settings pages and marks Defaults as the page shown.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -53,7 +59,8 @@ import altitude.core.models.Settings
         response.text() should include("""id="settingsForm"""")
         response.text() should include("Detector confidence threshold")
         response.text() should include(s"""name="${Settings.FACE_YUNET_CONFIDENCE_THRESHOLD}"""")
-        response.text() should include(s"""href="/settings/r/$repoId"""")
+        (response.text() should include).regex(menuLink(s"/settings/defaults/r/$repoId", checked = true))
+        (response.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
     }
   }
 
@@ -66,8 +73,8 @@ import altitude.core.models.Settings
      *
      * Assertions:
      *
-     * The page answers 403 as plain text to a browser and as JSON to a JSON request, and the save is refused too. Neither sees
-     * the Settings link in the nav.
+     * The page answers 403 as plain text to a browser and as JSON to a JSON request, and the save is refused too. The nav's
+     * Settings menu links to User Preferences alone.
      */
     for (accountType <- List(AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -95,7 +102,35 @@ import altitude.core.models.Settings
 
           val mainPage = requests.get(s"$host/r/$repoId", cookies = testContext.cookies, check = false)
           mainPage.statusCode shouldBe 200
-          (mainPage.text() should not).include(s"""href="/settings/r/$repoId"""")
+          (mainPage.text() should not).include(s"""href="/settings/defaults/r/$repoId"""")
+          (mainPage.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
+      }
+    }
+  }
+
+  test("Every account opens its User Preferences page, with the keyboard shortcuts") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, then a User, then a Guest, each logged in to a repository.
+     *
+     * Assertions:
+     *
+     * The page answers 200 with its Keyboard shortcuts tab and the shortcuts table, and the nav's Settings menu marks User
+     * Preferences as the page shown.
+     */
+    for (accountType <- List(AccountType.Admin, AccountType.User, AccountType.Guest)) {
+      testContext = new TestContext(testApp)
+      val repoId = loginAs(accountType, if (accountType == AccountType.Admin) Permissions.all else Permissions.none)
+
+      withServer(App) {
+        host =>
+          val page = requests.get(preferencesUrl(host, repoId), cookies = testContext.cookies, check = false)
+          page.statusCode shouldBe 200
+          page.text() should include("Keyboard shortcuts")
+          page.text() should include("<kbd>Ctrl/Cmd</kbd>+<kbd>A</kbd>")
+          (page.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = true))
       }
     }
   }

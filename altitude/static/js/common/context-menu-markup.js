@@ -183,7 +183,9 @@ export function buildDialogTriggerCtrl({
  *
  * A compact host shows only the checked option's `.glyph`; its pick is applied on the client by
  * whoever takes it. A choice-only host sits beside a label the page shows, so it shows the choice
- * and caret alone. Both name the menu and the choice in `aria-label` and `title`.
+ * and caret alone. Both name the menu and the choice in `aria-label` and `title`. A nav-entry host is
+ * a whole entry of the nav: its icon, the menu's name as the entry's `.label`, the choice only where
+ * one is checked, and the caret.
  */
 export function buildChoiceMenuCtrl(hostEl) {
     const hostId = hostEl.id
@@ -230,17 +232,24 @@ export function buildChoiceMenuCtrl(hostEl) {
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
         btnEl.append(_buildChoice(checkedEl), _buildCaret())
+    } else if ("choiceMenuNavEntry" in hostEl.dataset) {
+        // The title names the entry where a narrow window hides its label, as every entry's does
+        btnEl.title = name
+        btnEl.append(_buildIcon(hostEl), _buildName(name, "label"))
+        if (checkedEl) {
+            btnEl.append(_buildChoice(checkedEl))
+        }
+        btnEl.append(_buildCaret())
     } else {
-        const iconEl = document.createElement("i")
-        iconEl.className = hostEl.dataset.choiceMenuIcon
-        iconEl.setAttribute("aria-hidden", "true")
-        const nameEl = document.createElement("span")
-        nameEl.className = "choice-name"
-        nameEl.textContent = name
         if (checkedEl?.title) {
             btnEl.title = checkedEl.title
         }
-        btnEl.append(iconEl, nameEl, _buildChoice(checkedEl), _buildCaret())
+        btnEl.append(
+            _buildIcon(hostEl),
+            _buildName(name, "choice-name"),
+            _buildChoice(checkedEl),
+            _buildCaret(),
+        )
     }
 
     const panelEl = _buildPanel({ panelId })
@@ -270,6 +279,20 @@ export function buildChoiceMenuCtrl(hostEl) {
     rootEl.append(btnEl, panelEl)
     hostEl.replaceChildren(rootEl)
     return rootEl
+}
+
+function _buildIcon(hostEl) {
+    const iconEl = document.createElement("i")
+    iconEl.className = hostEl.dataset.choiceMenuIcon
+    iconEl.setAttribute("aria-hidden", "true")
+    return iconEl
+}
+
+function _buildName(name, className) {
+    const nameEl = document.createElement("span")
+    nameEl.className = className
+    nameEl.textContent = name
+    return nameEl
 }
 
 function _buildChoice(checkedEl) {
