@@ -643,6 +643,14 @@ Opens when one person is dropped on another in the People tab, or from "Merge in
 
 The faces are read aloud as "Merge {name}" and "Into {name}".
 
+When both are named and the modal was opened by a drop, a choice follows, the destination's name checked:
+
+> KEEP THE NAME · ( ) {source name} · (•) {destination name}
+
+When only the source is named:
+
+> {destination name} takes the name {source name}.
+
 **Buttons:** Cancel · Merge
 
 **Snackbar:** "People merged"

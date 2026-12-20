@@ -1039,6 +1039,61 @@ import altitude.core.models.Person
     }
   }
 
+  test("The merge modal lets a drop of two named people pick the name, and says the name a nameless person takes") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with "Bob", who has one test Face, "Tessa", who has two, and "Sam", with one, and an Unknown
+     * person with two.
+     *
+     * Assertions:
+     *
+     * The modal for Bob and Tessa offers a `keepNameOf` choice of each one's ID, Tessa's, the destination's, checked. The modal
+     * for Sam and the Unknown person offers no choice and says that the Unknown person takes the name Sam.
+     *
+     * Edge cases:
+     *
+     * With `keepDirection`, as the rename dialog's offer asks, the modal for Bob and Tessa offers no choice.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        def person(name: Option[String], faces: Int): Person =
+          val added: Person = testApp.service.person.addPerson(Person(name = name))
+          testContext.addTestFacesAndAssets(added, assetCount = faces)
+          testApp.service.person.getById(added.persistedId)
+        val bob = person(Some("Bob"), faces = 1)
+        val tessa = person(Some("Tessa"), faces = 2)
+        val sam = person(Some("Sam"), faces = 1)
+        val unknown = person(None, faces = 2)
+
+        def modal(source: Person, dest: Person, params: Map[String, String] = Map.empty): String = {
+          val response = requests.get(
+            s"$host/htmx/people/r/$repoId/modals/merge",
+            params = Map("mergeSourceId" -> source.persistedId, "mergeDestId" -> dest.persistedId) ++ params,
+            cookies = testContext.cookies,
+            check = false
+          )
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        val named = modal(bob, tessa)
+        named should include(s"""name="${Api.Field.Person.KEEP_NAME_OF}" value="${bob.persistedId}">""")
+        named should include(s"""name="${Api.Field.Person.KEEP_NAME_OF}" value="${tessa.persistedId}" checked>""")
+
+        (modal(bob, tessa, Map("keepDirection" -> "true")) should not).include(Api.Field.Person.KEEP_NAME_OF)
+
+        val nameless = modal(unknown, sam)
+        (nameless should not).include(Api.Field.Person.KEEP_NAME_OF)
+        nameless should include(Const.UI.MERGE_TAKES_NAME.format(unknown.name.get, "Sam"))
+    }
+  }
+
   test("The merge modal returns focus to the rename pencil of the pane it is asked with") {
 
     /**

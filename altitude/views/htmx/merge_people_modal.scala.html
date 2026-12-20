@@ -3,7 +3,7 @@
 @import altitude.core.Api
 @import altitude.core.Urls
 
-@(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, returnFocusPencil: Option[(String, String)] = None)
+@(title: String, mergeSourcePerson: Person, mergeDestPerson: Person, chooseName: Boolean = false, returnFocusPencil: Option[(String, String)] = None)
 
 @cover(person: Person, role: String) = {
     @person.coverFaceId match {
@@ -12,9 +12,10 @@
     }
 }
 
-@* The Merge people modal. `returnFocusPencil` (pane, Person ID) names the People tab rename pencil whose dialog offered
-   this merge, since that dialog is gone once this modal shows; a completed merge removes the source's pencil, and focus then
-   goes nowhere. Without one, focus returns to the control that asked for the modal. *@
+@* The Merge people modal. `chooseName` offers the two names, the destination's checked; a destination with no name takes
+   the source's, which the body says. `returnFocusPencil` (pane, Person ID) names the People tab rename pencil whose dialog
+   offered this merge, since that dialog is gone once this modal shows; a completed merge removes the source's pencil, and focus
+   then goes nowhere. Without one, focus returns to the control that asked for the modal. *@
 <form action="#"
       id="mergePeople"
       x-data
@@ -61,6 +62,17 @@
                 </div>
             </div>
         </div>
+        @if(chooseName) {
+        <fieldset class="merged-name">
+            <legend>@{Const.UI.MERGE_KEEP_NAME}</legend>
+            @for(person <- List(mergeSourcePerson, mergeDestPerson)) {
+            <label><input type="radio" name="@{Api.Field.Person.KEEP_NAME_OF}" value="@{person.persistedId}"@if(person == mergeDestPerson) { checked}>@{person.name}</label>
+            }
+        </fieldset>
+        }
+        @if(!mergeDestPerson.isNamed && mergeSourcePerson.isNamed) {
+        <p>@{Const.UI.MERGE_TAKES_NAME.format(mergeDestPerson.name.get, mergeSourcePerson.name.get)}</p>
+        }
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Merge</button>}
 </form>

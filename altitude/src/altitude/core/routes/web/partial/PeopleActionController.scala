@@ -259,6 +259,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
           title = C.UI.MERGE_PEOPLE_DIALOG_TITLE,
           mergeSourcePerson = sourcePerson,
           mergeDestPerson = destPerson,
+          // The rename dialog's offer needs no choice: the name typed is the holder's
+          chooseName = !keepDirection && sourcePerson.isNamed && destPerson.isNamed,
           returnFocusPencil = pane.map(_ -> requestedSourcePerson.persistedId)
         ))
     }

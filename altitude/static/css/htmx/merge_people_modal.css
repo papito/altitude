@@ -1,7 +1,9 @@
-/* The two people, centered in the body over the band */
+/* The two people, centered in the body over the band. Every row fills the one column, as wide as the widest, so the name
+   choice lines up under the people */
 #mergePeople .dialog-body {
     display: grid;
-    place-items: center;
+    justify-content: center;
+    text-align: center;
 }
 
 #mergePeople .people-to-merge {
@@ -32,4 +34,44 @@
 #mergePeople .no-cover {
     width: var(--face-box);
     height: var(--face-box);
+}
+
+#mergePeople .dialog-body p {
+    margin: var(--space-6) 0 0;
+}
+
+/* The choice of the name to keep: each name under its person, the legend over both, as a dialog's field label */
+#mergePeople .merged-name {
+    display: grid;
+    grid-template-columns: 1fr var(--merge-arrow-column) 1fr;
+    place-items: center;
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    border: 0;
+}
+
+#mergePeople .merged-name legend {
+    margin: 0 auto var(--space-2);
+    padding: 0;
+    color: hsl(from currentColor h s l / 0.6);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--letter-spacing-wide);
+    text-transform: uppercase;
+}
+
+#mergePeople .merged-name label {
+    display: flex;
+    align-items: center;
+    column-gap: var(--space-2);
+    margin: 0;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    text-transform: none;
+}
+
+#mergePeople .merged-name label:last-of-type {
+    grid-column: 3;
 }
