@@ -2,14 +2,13 @@
  * Document-level keys and the nav's theme switch, on every page. The switch's click is delegated, so a
  * nav reload needs no rebinding and a page without Alpine has the switch too.
  *
- * Escape closes one thing per press, wherever focus is, and is consumed, so a background inline edit
- * survives and the browser's own Escape for popovers and menus never runs a second time. The order: in
- * fullscreen the key is the browser's; an open People combobox listbox; an open context menu (focus
- * back on its trigger); the advanced search panel; in Asset detail, the Edit panel's unsaved-changes
- * warning, then the Edit panel's own Escape, then the selected People row; the active modal or popover
- * dialog; the map's crowded-pin panel. With none open, Escape is broadcast for inline edits to cancel.
- * An open select picker keeps its Escape, and the filter comboboxes and the date fields' calendars consume theirs
- * before it gets here.
+ * Escape closes one thing per press, wherever focus is, and is consumed, so the browser's own Escape
+ * for popovers and menus never runs a second time. The order: in fullscreen the key is the browser's;
+ * an open People combobox listbox; an open context menu (focus back on its trigger); the advanced
+ * search panel; in Asset detail, the Edit panel's unsaved-changes warning, then the Edit panel's own
+ * Escape, then the selected People row; the active modal or popover dialog; the map's crowded-pin
+ * panel. An open select picker keeps its Escape, and the filter comboboxes and the date fields'
+ * calendars consume theirs before it gets here.
  *
  * Ctrl/Cmd+A is Select all, as the button beside the results' total, and clears the Exclusions when
  * there are any; with everything selected already, and while held, it does nothing more. It is the
@@ -87,12 +86,7 @@ document.addEventListener("keydown", (event) => {
             closeMapPanel()
         ) {
             event.preventDefault()
-            return
         }
-
-        document.body.dispatchEvent(
-            new CustomEvent(Const.events.escapeKeyPressed, { bubbles: true }),
-        )
         return
     }
 

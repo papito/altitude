@@ -192,8 +192,6 @@ The comments of `Const.events` say what each event means and carries. These have
   `keepDirection: true`, so that the holder's ID survives. Without the flag, as after a drop, the Person with fewer
   Faces is the source. The offer's button is Alpine's, so whoever includes `person_name_taken` gives it an `x-data`
   scope.
-- The inline name editor answers a saved name and a refused one alike, as a 200 with no header, so its listener has to
-  parse the answer. It is the only one: a new form answers a refusal with `HX-Retarget`.
 
 ### From a gesture to the grid
 

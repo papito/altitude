@@ -154,8 +154,7 @@ or a change of the one it skipped goes unseen (`openWhileOnShow`, `js/assets/bat
 
 ### What Escape closes
 
-One press closes one thing, the topmost, in the order that the header of `js/global.js` has. With nothing to close, the
-key is broadcast as `Const.events.escapeKeyPressed`, for an inline edit to cancel.
+One press closes one thing, the topmost, in the order that the header of `js/global.js` has.
 
 A component that closes something of its own inside a dialog or panel handles the key itself, with `preventDefault` and
 `stopPropagation`, as `js/alpine/components/filter-combobox.js` and `date-range.js` do. Otherwise the press also closes
@@ -286,7 +285,7 @@ The FORMS section of `core.css` gives every text-like field one style on every p
 `htmx/setup_form.css`'s alone, and the nav. It has no specificity (`:where()`), so a page's own rule wins.
 
 - **A field in error** has the class `error`, and its reason is a `div.error` under it, inside the form. An error with a
-  way out puts an `.action-button.small` after the message, as the person name editor's merge offer does. A reason
+  way out puts an `.action-button.small` after the message, as Rename person's merge offer does. A reason
   that carries an instant, as the server writes one (`Instant.toString`), shows it as a day in the viewer's zone
   through `includes/error_words`, as the Watch folder and External folder forms' refusal of a deleted External folder's path
   does.

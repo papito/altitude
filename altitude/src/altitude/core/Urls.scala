@@ -181,8 +181,6 @@ object Urls:
     val chooseCoverModal: InLibrary = InLibrary("/htmx/people/r/:repoId/modals/choose-person-cover-face")
     val renameDialog: InLibrary = InLibrary("/htmx/people/r/:repoId/dialogs/rename-person")
     val rename: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/rename")
-    val name: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/name")
-    val editName: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/name/edit")
     val cover: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/cover-image")
     val hide: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/hide")
     val show: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/show")

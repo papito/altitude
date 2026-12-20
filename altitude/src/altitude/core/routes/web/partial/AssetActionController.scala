@@ -28,7 +28,7 @@ import altitude.core.util.JsonCodec.++
 class AssetActionController(using logger: Logger) extends BaseController:
   private val prefix = "htmx/asset"
 
-  // A Person name in a Face correction is trimmed and held to the name editor's length rules
+  // A Person name in a Face correction is trimmed and held to the rename dialog's length rules
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Person.NAME))
   private val nameMaxLength = Map(Api.Field.Person.NAME -> Api.Constraints.MAX_NAME_LENGTH)
   private val nameMinLength = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)

@@ -566,7 +566,7 @@ object Const:
     val NEW_ALBUM_OPTION = "New album…"
     val RENAME_PERSON_DIALOG_TITLE = "Rename person"
     val MERGE_PEOPLE_DIALOG_TITLE = "Merge people"
-    // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
+    // Offered by the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
     // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.

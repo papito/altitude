@@ -78,7 +78,6 @@ export const Const = {
         facePersonPicked: "FACE_PERSON_PICKED_EVENT",
         // The Change combobox's X: the row of `detail.faceId` reverts, with nothing selected
         faceChangeCancelled: "FACE_CHANGE_CANCELLED_EVENT",
-        escapeKeyPressed: "ESCAPE_KEY_PRESSED_EVENT",
         showNext: "SHOW_NEXT_EVENT",
         showPrevious: "SHOW_PREVIOUS_EVENT",
         togglePlayback: "TOGGLE_PLAYBACK_EVENT",

@@ -108,38 +108,16 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       htmlResponse(htmx.html.person_inner(person = updatedPerson))
     }
 
-  @requireLogin()
-  @requirePermission(Permission.EditMetadata)
-  @cask.get(Urls.Person.editName.path)
-  def showEditPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
-    answering {
-      val person: Person = App.altitude.service.person.getById(personId)
-      htmlResponse(htmx.html.edit_person_name(person = person))
-    }
-
-  /** The inline name editor's save, for the Person in the path (an ID in the body is ignored); a merged-away Person is a 404 */
-  @requireLogin()
-  @requirePermission(Permission.EditMetadata)
-  @cask.put(Urls.Person.editName.path)
-  def editPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
-    answering {
-      val payload = renamePerson(App.altitude.service.person.getLiveInRepository(personId)) match
-        case RenameOutcome.Saved(person) => htmx.html.view_person_name(person = person)
-        case RenameOutcome.Refused(person, form, errors, holder) =>
-          htmx.html.edit_person_name(fieldErrors = errors, formJson = form, person = person, conflictingPerson = holder)
-      cask.Response("<!doctype html>" + payload, 200, Seq(("Content-Type", "text/html")))
-    }
-
   /**
-   * The People tab's rename dialog. `pane` names the pencil that focus returns to on close. A Person merged away or discarded as
-   * a bad match is a 404.
+   * The rename dialog. `pane`, from a People tab pencil, names the pencil that focus returns to on close. A Person merged away or
+   * discarded as a bad match is a 404.
    */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(Urls.Person.renameDialog.path)
-  def showRenamePersonDialog(repoId: String, personId: String, pane: String = Const.PeoplePane.MAIN)(using
+  def showRenamePersonDialog(repoId: String, personId: String, pane: Option[String] = None)(using
       request: Request): Response[String] =
-    if !Const.PeoplePane.ALL.contains(pane) then return unknownPane(pane)
+    if pane.exists(!Const.PeoplePane.ALL.contains(_)) then return unknownPane(pane.get)
 
     answering {
       val person: Person = App.altitude.service.person.getLiveInRepository(personId)
@@ -153,16 +131,16 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   @cask.put(Urls.Person.rename.path)
   def renamePersonInDialog(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
-      renamePerson(App.altitude.service.person.getLiveInRepository(personId)) match
-        case RenameOutcome.Saved(_) => cask.Response("", 200, Seq(("Content-Type", "text/html")))
-        case RenameOutcome.Refused(person, form, errors, holder) =>
+      val person = App.altitude.service.person.getLiveInRepository(personId)
+      renamePerson(person) match
+        case None => cask.Response("", 200, Seq(("Content-Type", "text/html")))
+        case Some(RenameRefusal(form, errors, holder)) =>
           logger.debug(s"Rename dialog refused a name for person [${person.persistedId}]")
           // The form sends its pane back so the replacement form names the same pencil
           val pane = form.obj
             .get(Api.Field.Person.PANE)
             .flatMap(_.strOpt)
             .filter(Const.PeoplePane.ALL.contains)
-            .getOrElse(Const.PeoplePane.MAIN)
           dialogFormValidationResponse(
             "<!doctype html>" + htmx.html.rename_person_dialog(
               person,
@@ -173,10 +151,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
               conflictingPerson = holder))
     }
 
-  /** `Saved` covers an unchanged name too; `holder` is the live Person who holds the name, whom the form offers to merge into */
-  private enum RenameOutcome:
-    case Saved(person: Person)
-    case Refused(person: Person, form: ujson.Obj, errors: Map[String, String], holder: Option[Person])
+  /** `holder` is the live Person who holds the name, whom the form offers to merge into */
+  private case class RenameRefusal(form: ujson.Obj, errors: Map[String, String], holder: Option[Person])
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Person.NAME))
 
@@ -186,12 +162,12 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     minLengths = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)
   )
 
-  /** The one rename behind the inline name editor and the rename dialog, which each render the outcome their own way */
-  private def renamePerson(person: Person)(using request: Request): RenameOutcome =
+  /** None once saved, also for an unchanged name */
+  private def renamePerson(person: Person)(using request: Request): Option[RenameRefusal] =
     val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
-    def refused(errors: Map[String, String], holder: Option[Person] = None): RenameOutcome =
-      RenameOutcome.Refused(person, jsonIn, errors, holder)
+    def refused(errors: Map[String, String], holder: Option[Person] = None): Option[RenameRefusal] =
+      Some(RenameRefusal(jsonIn, errors, holder))
 
     try nameValidator.validate(jsonIn)
     catch
@@ -203,7 +179,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     // Only the exact stored name is no change: a name that differs in case alone is a rename, and saves
     if PersonService.normalizedName(newName) == person.name.get then
       logger.debug("Name has not changed")
-      return RenameOutcome.Saved(person)
+      return None
 
     try App.altitude.service.person.updateName(person, newName = newName)
     catch
@@ -218,15 +194,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       case ex: ValidationException =>
         return refused(Map(Api.Field.Person.NAME -> ex.message))
 
-    RenameOutcome.Saved(App.altitude.service.person.getById(person.persistedId))
-
-  @requireLogin()
-  @cask.get(Urls.Person.name.path)
-  def viewPersonName(repoId: String, personId: String)(using request: Request): Response[String] =
-    answering {
-      val person: Person = App.altitude.service.person.getById(personId)
-      htmlResponse(htmx.html.view_person_name(person = person))
-    }
+    None
 
   /**
    * `pane` comes only from the rename dialog's offer to merge: the modal takes that dialog's place, so focus returns to the

@@ -1,9 +1,25 @@
+@import altitude.core.RequestContext
+@import altitude.core.Urls
+@import altitude.core.models.Permission
 @import altitude.core.models.Person
 
 @(person: Person)
 
-@* #personName hosts the inline name editor: htmx/edit_person_name swaps in there, and Escape restores
-   htmx/view_person_name. *@
+@* The name's ID stays the same when the title reloads after a rename, so focus and the rename dialog's anchor find it again.
+   A bad match has no rename: its dialog is a 404. *@
 @includes.html.results_title_inner("fa-user", person = Some(person)) {
-    <span id="personName">@htmx.html.view_person_name(person)</span>
+    @if(RequestContext.holds(Permission.EditMetadata) && !person.isBadMatch) {
+    <button type="button"
+            id="personName"
+            style="anchor-name: --personName"
+            aria-label="Rename @{person.name}"
+            hx-get="@Urls.Person.renameDialog()"
+            hx-target="#popoverContent"
+            hx-swap="innerHTML"
+            hx-trigger="click"
+            hx-vals='{"personId": "@{person.persistedId}"}'
+            data-app-dialog-anchor="personName">@{person.name}<i class="fas fa-edit" aria-hidden="true"></i></button>
+    } else {
+    <span id="personName">@{person.name}</span>
+    }
 }
