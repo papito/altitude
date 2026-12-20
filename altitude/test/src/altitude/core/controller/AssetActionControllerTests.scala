@@ -137,8 +137,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * Removing Alice's Face answers Bob's row alone and the removed message; removing or moving it again answers 404. Removing
-     * Bob's Face reports him deleted and leaves no rows.
+     * Removing Alice's Face answers Bob's row alone and the removed message; removing or moving it again answers 404 with the
+     * face-gone error. Removing Bob's Face reports him deleted and leaves no rows.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -160,8 +160,14 @@ import altitude.core.util.ImageMeasurement
         response.text() should include(s"""data-app-result-message="${Const.Msg.FaceCorrection.REMOVED.format("Alice")}"""")
         (response.text() should not).include("data-app-deleted-person-id")
 
-        remove(host, repoId, alices.persistedId).statusCode shouldBe 404
-        changePerson(host, repoId, alices.persistedId, ujson.Obj(Api.Field.PERSON_ID -> bob.persistedId)).statusCode shouldBe 404
+        List(
+          remove(host, repoId, alices.persistedId),
+          changePerson(host, repoId, alices.persistedId, ujson.Obj(Api.Field.PERSON_ID -> bob.persistedId))
+        ).foreach {
+          gone =>
+            gone.statusCode shouldBe 404
+            gone.text() shouldBe Const.Msg.Err.FACE_GONE
+        }
 
         val last = remove(host, repoId, bobs.persistedId)
         last.statusCode shouldBe 200
@@ -401,8 +407,8 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * No destination, a non-UUID one, a nameless one or the Face's own Person answers 400. An unknown destination or Eve answers
-     * 404 with the destination-gone error, a Person who is not the Face's 404, and the recycled Face 409. The Person stays live
-     * and keeps their Face.
+     * 404 with the destination-gone error, a Person who is not the Face's 404 with the face-gone error, and the recycled Face
+     * 409. The Person stays live and keeps their Face.
      *
      * Edge cases:
      *
@@ -442,7 +448,9 @@ import altitude.core.util.ImageMeasurement
           val destGone = merge(f.persistedId, unknown.persistedId, destId)
           destGone.statusCode shouldBe 404
           destGone.text() shouldBe Const.Msg.Err.MERGE_DEST_GONE
-        merge(f.persistedId, otherUnknown.persistedId, andrei.persistedId).statusCode shouldBe 404
+        val notTheirs = merge(f.persistedId, otherUnknown.persistedId, andrei.persistedId)
+        notTheirs.statusCode shouldBe 404
+        notTheirs.text() shouldBe Const.Msg.Err.FACE_GONE
         merge(inTrash.persistedId, unknown.persistedId, andrei.persistedId).statusCode shouldBe 409
 
         testApp.service.person.getLiveInRepository(unknown.persistedId).persistedId shouldBe unknown.persistedId

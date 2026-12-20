@@ -508,9 +508,10 @@ object Const:
       // Naming or merging a Face's Person, offered only for an unnamed Person, who was named since the panel was shown
       val FACE_PERSON_NAMED_SINCE = "This person has a name now"
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"
-      // A Face correction whose Person, or destination, was merged away or removed since the panel was shown
+      // A Face correction whose Face, Person or destination moved or went since the panel was shown
       val PERSON_GONE = "This person was merged or removed meanwhile"
       val MERGE_DEST_GONE = "The person to merge into was merged or removed meanwhile"
+      val FACE_GONE = "This face was moved or removed meanwhile"
       val KEEP_NAME_OF_NEITHER = "Keep the name of one of the two people"
       // A cover that is another Person's Face, or a Face on an asset marked for purging, whose Faces are about to go
       val COVER_FACE_NOT_THEIRS = "The face is not this person's"

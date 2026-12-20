@@ -567,7 +567,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def removeFace(faceId: String): FaceRemoval =
     val removal = txManager.withTransaction {
       // Read unlocked, to learn whom to lock
-      val personId = faceDao.getById(faceId).personId.get
+      val personId = faceToCorrect(faceId).personId.get
       dao.lockAndGetLive(Set(personId)): Unit
       val (face, _) = lockedFace(faceId, personId)
       // Read before the delete, which sets a cover on this Face to NULL: settling must see it was the cover
@@ -591,7 +591,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    */
   def moveFace(faceId: String, target: FaceTarget): FaceMove =
     val (move, loser) = txManager.withTransaction {
-      val sourceId = faceDao.getById(faceId).personId.get
+      val sourceId = faceToCorrect(faceId).personId.get
       val targetId = target match
         case FaceTarget.ExistingPerson(personId) => personId
         case FaceTarget.Named(name) => personIdForName(name)
@@ -699,11 +699,21 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /** The Face re-read under its Person's lock, with its asset: not found if gone or given away, refused if in the trash */
   private def lockedFace(faceId: String, personId: String): (Face, Asset) =
-    val face = faceDao.getById(faceId)
-    if !face.personId.contains(personId) then throw NotFoundException(s"Face [$faceId] of person [$personId] not found")
+    val face = faceToCorrect(faceId)
+    if !face.personId.contains(personId) then
+      logger.debug(s"Face [$faceId] is no longer person [$personId]'s")
+      throw NotFoundException(C.Msg.Err.FACE_GONE)
     val asset: Asset = app.service.asset.getById(face.assetId.get)
     if asset.isRecycled then throw IllegalOperationException(C.Msg.Err.FACE_OF_RECYCLED_ASSET)
     (face, asset)
+
+  /** The Face a correction names; one removed since the panel was shown is not found, in the user's words */
+  private def faceToCorrect(faceId: String): Face =
+    try faceDao.getById(faceId)
+    catch
+      case _: NotFoundException =>
+        logger.debug(s"Face [$faceId] to correct is gone")
+        throw NotFoundException(C.Msg.Err.FACE_GONE)
 
   /**
    * The live Person holding the name, or a new Person with it. The name's lock makes concurrent creators of one name take turns,
