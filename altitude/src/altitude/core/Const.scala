@@ -569,9 +569,11 @@ object Const:
     val MERGE_PEOPLE_DIALOG_TITLE = "Merge people"
     // Offered by the name editor and the rename dialog: merge the renamed Person into the one holding the name
     val MERGE_INTO_PERSON = "Merge into %s…"
-    // The Merge people modal: the legend of the choice between two names, and what a destination with no name takes
+    // The Merge people modal: the legend of the choice between two names and its info notice, and the warning notice of the
+    // name a destination with none takes
     val MERGE_KEEP_NAME = "Keep the name"
-    val MERGE_TAKES_NAME = "%s takes the name %s."
+    val MERGE_CHOOSE_NAME = "Both people have a name. Choose the one to keep."
+    val MERGE_TAKES_NAME = "The merged person will be named %s."
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
     // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
     // Move's is also the dialog its folder is chosen in, of picked assets too; the adds' are their own dialogs above

@@ -36,8 +36,10 @@
     height: var(--face-box);
 }
 
-#mergePeople .dialog-body p {
+/* Left-aligned out of the centered body, so a wrapped line keeps in line with the glyph */
+#mergePeople .notice {
     margin: var(--space-6) 0 0;
+    text-align: left;
 }
 
 /* The choice of the name to keep: each name under its person, the legend over both, as a dialog's field label */

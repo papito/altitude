@@ -1044,12 +1044,13 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The modal for Bob and Tessa offers a `keepNameOf` choice of each one's ID, Tessa's, the destination's, checked. The modal
-     * for Sam and the Unknown person offers no choice and says that the Unknown person takes the name Sam.
+     * The modal for Bob and Tessa offers a `keepNameOf` choice of each one's ID, Tessa's, the destination's, checked, and an info
+     * notice under it that asks for the choice. The modal for Sam and the Unknown person offers no choice and says in a warning
+     * notice that the merged person will be named Sam.
      *
      * Edge cases:
      *
-     * With `keepDirection`, as the rename dialog's offer asks, the modal for Bob and Tessa offers no choice.
+     * With `keepDirection`, as the rename dialog's offer asks, the modal for Bob and Tessa offers no choice and no notice.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -1075,12 +1076,15 @@ import altitude.core.models.Person
         val named = modal(bob, tessa)
         named should include(s"""name="${Api.Field.Person.KEEP_NAME_OF}" value="${bob.persistedId}">""")
         named should include(s"""name="${Api.Field.Person.KEEP_NAME_OF}" value="${tessa.persistedId}" checked>""")
+        named should include(s"""<p class="notice">${Const.UI.MERGE_CHOOSE_NAME}</p>""")
 
-        (modal(bob, tessa, Map("keepDirection" -> "true")) should not).include(Api.Field.Person.KEEP_NAME_OF)
+        val kept = modal(bob, tessa, Map("keepDirection" -> "true"))
+        (kept should not).include(Api.Field.Person.KEEP_NAME_OF)
+        (kept should not).include("notice")
 
         val nameless = modal(unknown, sam)
         (nameless should not).include(Api.Field.Person.KEEP_NAME_OF)
-        nameless should include(Const.UI.MERGE_TAKES_NAME.format(unknown.name.get, "Sam"))
+        nameless should include(s"""<p class="notice warning">${Const.UI.MERGE_TAKES_NAME.format("Sam")}</p>""")
     }
   }
 
