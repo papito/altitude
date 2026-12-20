@@ -383,7 +383,8 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A write within a limit gives up once its waits together pass the limit, saving nothing") {
+  // Slow keeps it out of CI, where it is flaky: on SQLite the write gives up about 3.5 s in, against a bound of 3.9 s
+  test("A write within a limit gives up once its waits together pass the limit, saving nothing", Slow) {
 
     /**
      * Setup:

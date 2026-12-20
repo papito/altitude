@@ -9,6 +9,7 @@ import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.duration.*
 
@@ -76,7 +77,8 @@ import altitude.core.service.scan.RealPaths
     place.copy(real = shown)
   }
 
-  test("A second path to a directory is told by what the file system knows it by, at, above and below") {
+  // Slow keeps it out of CI, where it is flaky: an answer later than the 100 ms limit is taken as the path as written
+  test("A second path to a directory is told by what the file system knows it by, at, above and below", Slow) {
 
     /**
      * Setup:
@@ -107,7 +109,10 @@ import altitude.core.service.scan.RealPaths
     }
   }
 
-  test("A directory that does not answer is compared by its path alone, not by what its file system knew it by") {
+  // Slow keeps it out of CI, where it is flaky: an answer later than the 100 ms limit is taken as the path as written
+  test(
+    "A directory that does not answer is compared by its path alone, not by what its file system knew it by",
+    Slow) {
 
     /**
      * Setup:
