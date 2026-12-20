@@ -7,8 +7,8 @@
 
 @* `pane` is the People tab pencil's: focus returns to the pencil by its ID, so the copy the list renders after the rename takes
    it, and the form sends `pane` back so an error's form names the same pencil; the Merge people modal that may take this
-   dialog's place gets it too. Opened from the results title, with no pane, focus returns to the opener. The bare x-data is the
-   scope that the name-taken row's Alpine button and Cancel need: the popover host has none.
+   dialog's place gets it too. The bare x-data is the scope that the name-taken row's Alpine button and Cancel need: the popover
+   host has none.
    hx-target="this" lets the server's "HX-Retarget: this" on a validation error replace this form in place *@
 <form action="#"
       id="renamePerson"

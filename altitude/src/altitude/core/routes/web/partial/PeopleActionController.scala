@@ -109,8 +109,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     }
 
   /**
-   * The rename dialog. The People tab's pencil names its `pane`, the pencil that focus returns to on close; the results title
-   * names none, so focus returns to the name that opened it. A Person merged away or discarded as a bad match is a 404.
+   * The rename dialog. `pane`, from a People tab pencil, names the pencil that focus returns to on close. A Person merged away or
+   * discarded as a bad match is a 404.
    */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
@@ -131,9 +131,10 @@ class PeopleActionController(using logger: Logger) extends BaseController:
   @cask.put(Urls.Person.rename.path)
   def renamePersonInDialog(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
-      renamePerson(App.altitude.service.person.getLiveInRepository(personId)) match
-        case RenameOutcome.Saved => cask.Response("", 200, Seq(("Content-Type", "text/html")))
-        case RenameOutcome.Refused(person, form, errors, holder) =>
+      val person = App.altitude.service.person.getLiveInRepository(personId)
+      renamePerson(person) match
+        case None => cask.Response("", 200, Seq(("Content-Type", "text/html")))
+        case Some(RenameRefusal(form, errors, holder)) =>
           logger.debug(s"Rename dialog refused a name for person [${person.persistedId}]")
           // The form sends its pane back so the replacement form names the same pencil
           val pane = form.obj
@@ -150,10 +151,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
               conflictingPerson = holder))
     }
 
-  /** `Saved` covers an unchanged name too; `holder` is the live Person who holds the name, whom the form offers to merge into */
-  private enum RenameOutcome:
-    case Saved
-    case Refused(person: Person, form: ujson.Obj, errors: Map[String, String], holder: Option[Person])
+  /** `holder` is the live Person who holds the name, whom the form offers to merge into */
+  private case class RenameRefusal(form: ujson.Obj, errors: Map[String, String], holder: Option[Person])
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Person.NAME))
 
@@ -163,11 +162,12 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     minLengths = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)
   )
 
-  private def renamePerson(person: Person)(using request: Request): RenameOutcome =
+  /** None once saved, also for an unchanged name */
+  private def renamePerson(person: Person)(using request: Request): Option[RenameRefusal] =
     val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
-    def refused(errors: Map[String, String], holder: Option[Person] = None): RenameOutcome =
-      RenameOutcome.Refused(person, jsonIn, errors, holder)
+    def refused(errors: Map[String, String], holder: Option[Person] = None): Option[RenameRefusal] =
+      Some(RenameRefusal(jsonIn, errors, holder))
 
     try nameValidator.validate(jsonIn)
     catch
@@ -179,7 +179,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     // Only the exact stored name is no change: a name that differs in case alone is a rename, and saves
     if PersonService.normalizedName(newName) == person.name.get then
       logger.debug("Name has not changed")
-      return RenameOutcome.Saved
+      return None
 
     try App.altitude.service.person.updateName(person, newName = newName)
     catch
@@ -194,7 +194,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       case ex: ValidationException =>
         return refused(Map(Api.Field.Person.NAME -> ex.message))
 
-    RenameOutcome.Saved
+    None
 
   /**
    * `pane` comes only from the rename dialog's offer to merge: the modal takes that dialog's place, so focus returns to the

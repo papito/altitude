@@ -5,10 +5,10 @@
 
 @(person: Person)
 
-@* For a holder of Edit metadata, the name opens the rename dialog anchored to it; for anyone else it is plain text. Its ID
-   stays the same when the title reloads after a rename, so focus and the anchor find it again. *@
+@* The name's ID stays the same when the title reloads after a rename, so focus and the rename dialog's anchor find it again.
+   A bad match has no rename: its dialog is a 404. *@
 @includes.html.results_title_inner("fa-user", person = Some(person)) {
-    @if(RequestContext.holds(Permission.EditMetadata)) {
+    @if(RequestContext.holds(Permission.EditMetadata) && !person.isBadMatch) {
     <button type="button"
             id="personName"
             style="anchor-name: --personName"

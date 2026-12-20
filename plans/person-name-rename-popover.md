@@ -98,7 +98,9 @@ Controller suite (`make test-controllers`), no more than the existing tests chan
 - "Saving a new name in the rename dialog returns an empty success": edge case, a body carrying another Person's ID still
   renames the Person of the path.
 - "A person's results title is served on its own…": the title holds the control that asks for the rename dialog of that
-  Person in the popover host, with no pane.
+  Person in the popover host, with no pane; a bad match's title shows the name as plain text, since its dialog is a 404.
+- `scripts/test-js/modal-focus.test.mjs`: a dialog a script opens over a popover dialog with the focus in it gives the
+  focus back to the popover's opener.
 - `PermissionControllerTests` "Each page offers…": the person page's marker is the rename dialog's trigger; the rename to
   a taken name goes through the dialog's route.
 

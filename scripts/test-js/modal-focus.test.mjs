@@ -1,8 +1,9 @@
 /**
  * Where the focus goes as a dialog closes (`js/common/modal.js`): back to the control that opened it, also where the page has
  * built that control again meanwhile, as a read of the folder tree that nobody asked for builds its rows again under a dialog
- * opened from one. The dialog, which names no field, opens with the focus on its box. The module is the page's own, with
- * Alpine's own store, on stand-ins for the general modal's host, its box and the controls. Run by `make test-js`.
+ * opened from one; and for a dialog that took a popover dialog's place, to that one's opener. The dialog, which names no
+ * field, opens with the focus on its box. The module is the page's own, with Alpine's own store, on stand-ins for the
+ * dialog hosts, the general modal's box and the controls. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -38,9 +39,13 @@ globalThis.getComputedStyle = () => ({ display: "block" })
 const js = "../../altitude/static/js/"
 const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
 const { Const } = await import(`${js}constants.js`)
-const { ModalHost, closeModal, createModalStore, openModal } = await import(
-    `${js}common/modal.js`
-)
+const {
+    ModalHost,
+    closeModal,
+    createModalStore,
+    openModal,
+    trackModalOpenRequest,
+} = await import(`${js}common/modal.js`)
 
 Alpine.store(Const.state.modal, createModalStore())
 
@@ -109,4 +114,53 @@ test("A control with no ID that has left the page is given nothing, and the cont
     focused = null
     await close()
     assert.equal(focused, null)
+})
+
+test("A dialog a script opens over a popover dialog with the focus in it gives the focus back to the popover's opener", async () => {
+    const opener = control("personName")
+    const field = control("field-name")
+    let popoverOpen = false
+    elements = {
+        ...elements,
+        [opener.id]: opener,
+        popoverContent: {
+            querySelector: (selector) =>
+                selector === `#${field.id}` ? field : null,
+            children: [],
+        },
+        popoverDialog: {
+            contains: (el) => el === field,
+            matches: () => popoverOpen,
+            showPopover: () => (popoverOpen = true),
+            hidePopover: () => (popoverOpen = false),
+            style: {},
+            setAttribute() {},
+            removeAttribute() {},
+            getAnimations: () => [],
+        },
+    }
+    const requestInto = (targetId) =>
+        trackModalOpenRequest({
+            detail: {
+                ctx: {
+                    target: { id: targetId },
+                    sourceElement: { closest: () => null, dataset: {} },
+                },
+            },
+        })
+
+    focused = opener
+    requestInto("popoverContent")
+    openModal({ host: ModalHost.popover, focusSelector: `#${field.id}` })
+    assert.equal(focused, field)
+
+    // `htmx.ajax` issues the request from its target, outside the popover
+    requestInto("modalContent")
+    openModal({ host: ModalHost.general, title: "Merge people" })
+    await Alpine.nextTick()
+    await turn()
+    field.isConnected = false
+
+    await close()
+    assert.equal(focused, opener)
 })

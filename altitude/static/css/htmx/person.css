@@ -19,7 +19,7 @@
     border-radius: 50%;
 }
 
-/* The name's rename button keeps the title's look; its pencil shows while the title is hovered or the name has keyboard focus */
+/* The rename button keeps the title's look */
 button#personName {
     padding: 0;
     border: 0;

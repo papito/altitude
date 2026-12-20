@@ -199,6 +199,10 @@ import altitude.core.models.Person
      * The title route answers with the person's results title, naming Bob with no subtitle and no face count. Bob's name is the
      * control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so is the
      * other repository's Eve, whose name the answer does not carry.
+     *
+     * Edge cases:
+     *
+     * Carl, discarded as a bad match, has a title whose name is plain text, since his rename dialog would be a 404.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -224,6 +228,14 @@ import altitude.core.models.Person
         response.text() should include("Bob")
         (response.text() should not).include("faces")
         (response.text() should not).include("""class="subtitle"""")
+
+        val carl = testApp.service.person.addPerson(Person(name = Some("Carl")))
+        testApp.service.person.markAsBadMatch(carl)
+        val discarded =
+          requests.get(s"$host/htmx/people/r/$repoId/p/${carl.persistedId}/title", cookies = testContext.cookies, check = false)
+        discarded.statusCode shouldBe 200
+        discarded.text() should include("""<span id="personName">Carl</span>""")
+        (discarded.text() should not).include("dialogs/rename-person")
 
         requests
           .get(s"$host/htmx/people/r/$repoId/p/${java.util.UUID.randomUUID}/title", cookies = testContext.cookies, check = false)
