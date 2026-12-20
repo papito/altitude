@@ -15,6 +15,7 @@ case class AssetEditRow[T[_]](
     width: T[Int],
     height: T[Int],
     updatedByAccountId: T[Option[String]],
+    keptOriginalId: T[Option[String]],
     createdAt: T[Option[OffsetDateTime]],
     updatedAt: T[Option[OffsetDateTime]])
 

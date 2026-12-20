@@ -134,6 +134,7 @@ object FieldConst:
     val WIDTH = "width"
     val HEIGHT = "height"
     val UPDATED_BY_ACCOUNT_ID = "updated_by_account_id"
+    val KEPT_ORIGINAL_ID = "kept_original_id"
 
   object PublicMetadata:
     val DEVICE_MODEL = "device_model"

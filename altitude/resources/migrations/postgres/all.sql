@@ -392,6 +392,9 @@ CREATE TABLE asset_edit (
   width INT NOT NULL,
   height INT NOT NULL,
   updated_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
+  -- A single column: a composite key's SET NULL would clear repository_id too, so the code checks that the Kept original is
+  -- the Library's.
+  kept_original_id CHAR(36) COLLATE "C" REFERENCES asset (id) ON DELETE SET NULL,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
 
@@ -401,6 +404,8 @@ CREATE TRIGGER asset_edit_updated_at BEFORE UPDATE ON asset_edit FOR EACH ROW EX
 CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS DISTINCT FROM edit_version;
 -- The Edits an account saved last, for the key's delete action when the account is deleted
 CREATE INDEX asset_edit_02 ON asset_edit (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
+-- The Edit a Kept original belongs to, one at most, and the key's delete action when the Kept original is purged
+CREATE UNIQUE INDEX asset_edit_03 ON asset_edit (kept_original_id) WHERE kept_original_id IS NOT NULL;
 
 CREATE SEQUENCE person_label;
 

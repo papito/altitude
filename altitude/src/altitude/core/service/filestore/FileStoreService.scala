@@ -24,6 +24,13 @@ trait FileStoreService:
   def getAssetById(id: String): MimedAssetData
   def purgeAssetById(id: String): Unit
 
+  /**
+   * Gives the new ID `keptId` the files of the asset's Kept original: its original, as a hard link where the file system makes
+   * one and else as a copy, and a copy of the original's Preview. A failure may leave the original's file under `keptId`, which
+   * [[purgeAssetById]] deletes.
+   */
+  def keepOriginal(assetId: String, keptId: String): Unit
+
   def addPreview(preview: MimedPreviewData): Unit
 
   /**

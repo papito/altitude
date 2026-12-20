@@ -59,6 +59,23 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
 
   override def assetFile(assetId: String): Path = Path.of(filePath(assetId))
 
+  override def keepOriginal(assetId: String, keptId: String): Unit =
+    val original = assetFile(assetId)
+    val kept = assetFile(keptId)
+    val keptPreview = Path.of(previewFilePath(keptId))
+    try
+      Files.createDirectories(kept.getParent)
+      try
+        Files.createLink(kept, original)
+        logger.debug(s"Kept the original of asset [$assetId] as asset [$keptId] by a hard link")
+      catch
+        case refused @ (_: UnsupportedOperationException | _: IOException) =>
+          Files.copy(original, kept)
+          logger.debug(s"Kept the original of asset [$assetId] as asset [$keptId] by a copy, a hard link refused: $refused")
+      Files.createDirectories(keptPreview.getParent)
+      Files.copy(Path.of(previewFilePath(assetId)), keptPreview)
+    catch case ex: IOException => throw StorageException(s"Error keeping the original of asset [$assetId] as [$keptId]: $ex")
+
   override def addFace(face: Face, faceImages: FaceImages): Unit =
     logger.trace(s"Creating face [${face.persistedId}] on file system")
 

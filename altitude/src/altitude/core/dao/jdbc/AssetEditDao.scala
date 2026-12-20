@@ -31,6 +31,7 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       width = row.width,
       height = row.height,
       updatedByAccountId = row.updatedByAccountId,
+      keptOriginalId = row.keptOriginalId,
       createdAt = row.createdAt.map(toLocalDateTime),
       updatedAt = row.updatedAt.map(toLocalDateTime)
     )
@@ -46,6 +47,7 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       width = getIntField(rec(F.WIDTH)),
       height = getIntField(rec(F.HEIGHT)),
       updatedByAccountId = Option(rec(F.UPDATED_BY_ACCOUNT_ID)).map(_.toString),
+      keptOriginalId = Option(rec(F.KEPT_ORIGINAL_ID)).map(_.toString),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT)),
       updatedAt = getDateTimeField(rec.get(FieldConst.UPDATED_AT))
     )

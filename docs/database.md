@@ -165,13 +165,14 @@ table `UNIQUE (id, repository_id)`, and each reference is a foreign key over `(r
 reference is not checked: an asset in no folder has a NULL `folder_id`, which `AssetDao` maps to and from the model's
 `""`.
 
-Four references are single-column keys, because they are `ON DELETE SET NULL` and a composite key's would clear
+Five references are single-column keys, because they are `ON DELETE SET NULL` and a composite key's would clear
 `repository_id` too. Each has an index for its delete action, and the code checks its repository instead:
 
 - `person.cover_face_id`: `PersonService.setFaceAsCover`. A path that deletes a cover Face picks another cover, before
   the delete or in its transaction.
 - `import_file.asset_id`, `import.watch_folder_id` and `import.external_folder_id`: `ImportService.settle`, `open` and
   `openExternal`.
+- `asset_edit.kept_original_id`: `AssetEditService.save`, which links only the Kept original it adds to the Library.
 
 `external_folder.folder_id` is checked at the commit (`DEFERRABLE INITIALLY DEFERRED`), since an External folder and its
 top folder refer to each other. `recoverable_asset.external_folder_id` has no delete action: a deleted External folder's

@@ -375,6 +375,9 @@ CREATE TABLE asset_edit (
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
   updated_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
+  -- A single column: a composite key's SET NULL would clear repository_id too, so the code checks that the Kept original is
+  -- the Library's.
+  kept_original_id CHAR(36) REFERENCES asset (id) ON DELETE SET NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
@@ -389,6 +392,8 @@ END;
 CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS NOT edit_version;
 -- The Edits an account saved last, for the key's delete action when the account is deleted
 CREATE INDEX asset_edit_02 ON asset_edit (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
+-- The Edit a Kept original belongs to, one at most, and the key's delete action when the Kept original is purged
+CREATE UNIQUE INDEX asset_edit_03 ON asset_edit (kept_original_id) WHERE kept_original_id IS NOT NULL;
 
 CREATE TABLE person_label (
   id INTEGER PRIMARY KEY AUTOINCREMENT
