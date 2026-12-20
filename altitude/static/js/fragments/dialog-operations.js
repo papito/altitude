@@ -3,9 +3,10 @@
  * while its dialog is still in the DOM, and settled at `htmx:after:request` even when the dialog has
  * since closed or been replaced: the success event always fires, its declared detail merged with the
  * server's `App-Success-Detail` header, but only the still active initiating dialog is closed or has
- * its form replaced by the response, which a refusal does and a success that has more to say. While
- * it is out the fragment is `aria-busy`, which shows the general modal's spinner after a second
- * (`core.css`).
+ * its form replaced by the response, which a refusal does and a success that has more to say. A failed
+ * submit is reported, unless the fragment's `data-app-failure-event` names an event to dispatch with
+ * `{ failure, close }`, whose `close` acts only while the dialog is still active. While an operation is
+ * out its fragment is `aria-busy`, which shows the general modal's spinner after a second (`core.css`).
  */
 import { Const } from "../constants.js"
 import {
@@ -14,7 +15,10 @@ import {
     getResponseText,
     isRequestSuccessful,
 } from "../common/htmx-events.js"
-import { reportRequestFailure } from "../common/request-failure.js"
+import {
+    reportRequestFailure,
+    requestFailureOf,
+} from "../common/request-failure.js"
 import { isStrayPress } from "../common/stray-press.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { parseFragmentDetail, readSuccessEvent } from "./helpers.js"
@@ -73,6 +77,7 @@ export function trackDialogOperationRequest(event) {
         dialog,
         fragmentEl,
         successEvent: readSuccessEvent(fragmentEl, ctx.sourceElement),
+        failureEvent: fragmentEl.dataset.appFailureEvent,
     })
     fragmentEl.setAttribute("aria-busy", "true")
 
@@ -115,7 +120,18 @@ export function settleDialogOperation(event, { dispatch }) {
 
     if (!isRequestSuccessful(event)) {
         // Error bodies are never swapped (htmx `noSwap` config), so feedback comes from here
-        reportRequestFailure(event)
+        if (operation.failureEvent) {
+            dispatch(operation.failureEvent, {
+                failure: requestFailureOf(event),
+                close: () => {
+                    if (operation.dialog.isActive()) {
+                        operation.dialog.close()
+                    }
+                },
+            })
+        } else {
+            reportRequestFailure(event)
+        }
         return true
     }
 

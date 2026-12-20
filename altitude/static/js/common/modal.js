@@ -530,7 +530,8 @@ function openerOf(sourceEl) {
 /**
  * `htmx:after:request` hook. Cancels the swap of a superseded open, and of one whose request was made with
  * an `isStale` that now answers true, telling its `onStale` (options of `htmx.ajax`, which it copies onto the
- * request's context); reports failed ones. Returns whether the event was a modal open request.
+ * request's context); hands a failed one's context to `onFailure`. Returns whether the event was a modal open
+ * request.
  */
 export function settleModalOpenRequest(event, { onFailure }) {
     const host = getModalOpenRequestHost(event)

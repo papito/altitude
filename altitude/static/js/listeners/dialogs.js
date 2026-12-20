@@ -8,7 +8,10 @@ import {
     settleModalOpenRequest,
     trackModalOpenRequest,
 } from "../common/modal.js"
-import { reportRequestFailure } from "../common/request-failure.js"
+import {
+    reportRequestFailure,
+    requestFailureOf,
+} from "../common/request-failure.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import {
     finalizeDialogOperationRequest,
@@ -55,8 +58,13 @@ export function registerDialogListeners(app) {
 
     document.addEventListener("htmx:after:request", (event) => {
         const handledAsOpen = settleModalOpenRequest(event, {
-            // A refusal the server words (a 403 for a Permission not held) shows as its text
-            onFailure: () => {
+            // An `onFailure` option of `htmx.ajax` replaces the shared report, which shows a refusal the server
+            // words (a 403 for a Permission not held)
+            onFailure: (ctx) => {
+                if (ctx.onFailure) {
+                    ctx.onFailure(requestFailureOf(event))
+                    return
+                }
                 reportRequestFailure(event)
                 // Asset detail's URL exists on the main page alone
                 app.detailUrl?.openFailed()

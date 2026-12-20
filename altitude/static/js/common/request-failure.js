@@ -8,19 +8,25 @@ import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar, showWarningSnackBar } from "./snackbar.js"
 
 export function reportRequestFailure(event) {
-    reportFailure({
+    reportFailure(requestFailureOf(event))
+}
+
+/** A failed htmx request, as `reportFailure` takes it */
+export function requestFailureOf(event) {
+    return {
         status: getResponseStatus(event),
         contentType: getResponseHeader(event, "Content-Type"),
         text: getResponseText(event),
         path: getRequestPath(event),
-    })
+    }
 }
 
 /**
  * Plain-text refusals and timeouts carry a message written for the user. The clients handle login
- * redirects on 401, so a snackbar is unnecessary.
+ * redirects on 401, so a snackbar is unnecessary. Any other failure shows its path and status, or a
+ * caller's `fallback`, which leaves them to the console.
  */
-export function reportFailure({ status, contentType, text, path }) {
+export function reportFailure({ status, contentType, text, path }, fallback) {
     if (isUnauthorized(status)) {
         return
     }
@@ -38,6 +44,10 @@ export function reportFailure({ status, contentType, text, path }) {
             status === undefined
                 ? "No answer from the server"
                 : `HTTP ${status}`
-        showErrorSnackBar(`Error for request to ${path}. ${why}`)
+        const detail = `Error for request to ${path}. ${why}`
+        if (fallback) {
+            console.error(detail)
+        }
+        showErrorSnackBar(fallback || detail)
     }
 }
