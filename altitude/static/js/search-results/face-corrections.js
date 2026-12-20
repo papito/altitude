@@ -5,15 +5,15 @@
  *
  * Remove cannot be undone, so two clicks on the same Face are its only guard; a selection change
  * disarms it. A name or merge carries the Person the panel showed with the Face, which the server
- * checks, since the Face may have moved since. A 404 or 409 means the section is stale (the Face
- * moved, the asset recycled, the Person named meanwhile). One request at a time per Face.
+ * checks, since the Face may have moved since. A 400 or 403 is refused: the server's reason is shown
+ * and nothing changes. A 404 or 409 means the section is stale (the Face moved, the asset recycled,
+ * the Person named meanwhile). One request at a time per Face.
  */
 import { Const } from "../constants.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { allowHttpStatuses, getHttpErrorMessage, http } from "../http/client.js"
 
-// A refused correction's statuses, each answered with a plain-text message
-const REFUSED = 400
+const REFUSED = [400, 403]
 const STALE = [404, 409]
 
 export function createFaceCorrections({
@@ -113,7 +113,7 @@ export function createFaceCorrections({
     function remove(faceId) {
         return send(faceId, () =>
             http.delete(`/htmx/asset/r/${context.getRepoId()}/face/${faceId}`, {
-                validateStatus: allowHttpStatuses(REFUSED, ...STALE),
+                validateStatus: allowHttpStatuses(...REFUSED, ...STALE),
             }),
         )
     }
@@ -143,7 +143,7 @@ export function createFaceCorrections({
         return http.put(
             `/htmx/asset/r/${context.getRepoId()}/face/${faceId}/person${subPath}`,
             body,
-            { validateStatus: allowHttpStatuses(REFUSED, ...STALE) },
+            { validateStatus: allowHttpStatuses(...REFUSED, ...STALE) },
         )
     }
 
@@ -161,8 +161,9 @@ export function createFaceCorrections({
         try {
             const response = await request()
 
-            if (response.status === REFUSED) {
-                showErrorSnackBar(response.data)
+            if (REFUSED.includes(response.status)) {
+                // The Permission gate answers axios in JSON
+                showErrorSnackBar(response.data?.error ?? response.data)
                 return
             }
 

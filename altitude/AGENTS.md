@@ -14,6 +14,8 @@ These apply to every change, server or frontend.
   - What every change must follow: this guide, or [views/AGENTS.md](views/AGENTS.md) for the frontend.
   - A domain term: the glossary, [CONTEXT.md](../CONTEXT.md). A security, data safety or operational readiness item
     that a change closes or opens: [docs/READINESS.md](../docs/READINESS.md).
+  - The words of a message a user reads (a dialog, a snackbar, a notice, an empty state):
+    [docs/ui/user-facing-messages.md](../docs/ui/user-facing-messages.md). Other docs say what happens and refer there.
   - Nowhere: lists of tests or callers that a search finds, how a change was verified, what the code did before.
 - **Guides stay small**, because a long one reaches an agent cut short. The root guide, which only routes, stays under
   5 KB, this one and `views/AGENTS.md` under 20 KB, a topic doc under 40 KB. Rewrite the paragraph that is there rather

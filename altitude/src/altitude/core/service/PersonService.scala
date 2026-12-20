@@ -155,10 +155,10 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    * Moves the source's Faces to the destination, soft-deletes the source and recounts the destination. Every Face moves, those of
    * assets in the Trash and of Recoverable assets too, which then come back with the destination: left to the source, they would
    * come back with a Person nobody sees. Both people are locked and re-read, as the models passed in may be stale. The
-   * destination takes the name of a named source that is still live when it has none, or when `takeSourceName` asks for it. The
-   * source is soft-deleted before the destination takes its name or cover, so `person_01` and `person_02` never see either on two
-   * live people. On a Video where both had a Face, only the better one stays ([[keepOneFacePerVideo]]). A destination with no
-   * cover takes the source's, or their best Face.
+   * destination takes the name of a named source when it has none, or when `takeSourceName` asks for it. The source is
+   * soft-deleted before the destination takes its name or cover, so `person_01` and `person_02` never see either on two live
+   * people. On a Video where both had a Face, only the better one stays ([[keepOneFacePerVideo]]). A destination with no cover
+   * takes the source's, or their best Face.
    */
   def merge(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
     if source == dest then throw IllegalArgumentException("Cannot merge a person with itself. That's perverse!")
@@ -170,12 +170,13 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     merged
 
   /**
-   * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. A destination no
-   * longer live (merged away, a bad match) is not found, as a stale view may still offer it: its Faces would be nobody's to see.
+   * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. Either person no longer
+   * live (merged away, a bad match) is not found, as a stale view may still offer them.
    */
   private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): (Person, List[Face]) =
-    val liveIds: Set[String] = dao.lockAndGetLive(Set(dest.persistedId, source.persistedId))
-    if !liveIds.contains(dest.persistedId) then throw NotFoundException(s"Person [${dest.persistedId}] is not live")
+    val ids = Set(dest.persistedId, source.persistedId)
+    val notLive = ids -- dao.lockAndGetLive(ids)
+    if notLive.nonEmpty then throw NotFoundException(s"People [${notLive.mkString(",")}] are not live")
     val persistedDest: Person = dao.getById(dest.persistedId)
     val persistedSource: Person = dao.getById(source.persistedId)
 
@@ -201,10 +202,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     // After the soft delete: the destination may take the source's cover, which `person_02` allows one live person at a time
     val lostFaces = keepOneFacePerVideo(sharedVideoFaces, persistedDest, persistedSource)
 
-    // A source no longer live holds no name: another live person may hold it by now
     val takenName: Option[String] =
-      if (!persistedDest.isNamed || takeSourceName) && persistedSource.isNamed && liveIds.contains(persistedSource.persistedId)
-      then persistedSource.name
+      if (!persistedDest.isNamed || takeSourceName) && persistedSource.isNamed then persistedSource.name
       else None
 
     val recountQuery = new SearchQuery(
@@ -568,7 +567,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def removeFace(faceId: String): FaceRemoval =
     val removal = txManager.withTransaction {
       // Read unlocked, to learn whom to lock
-      val personId = faceDao.getById(faceId).personId.get
+      val personId = faceToCorrect(faceId).personId.get
       dao.lockAndGetLive(Set(personId)): Unit
       val (face, _) = lockedFace(faceId, personId)
       // Read before the delete, which sets a cover on this Face to NULL: settling must see it was the cover
@@ -592,7 +591,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    */
   def moveFace(faceId: String, target: FaceTarget): FaceMove =
     val (move, loser) = txManager.withTransaction {
-      val sourceId = faceDao.getById(faceId).personId.get
+      val sourceId = faceToCorrect(faceId).personId.get
       val targetId = target match
         case FaceTarget.ExistingPerson(personId) => personId
         case FaceTarget.Named(name) => personIdForName(name)
@@ -680,13 +679,16 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     change
 
   /**
-   * Locks the Person and `others`, all of whom must be live, and re-reads the Face under the lock. A Person named since is an
-   * `IllegalOperationException`, as the client's view is stale.
+   * Locks the Person and `others`, all of whom must be live, and re-reads the Face under the lock. One not live is a
+   * `NotFoundException` worded for the user, and a Person named since an `IllegalOperationException`, as the client's view is
+   * stale.
    */
   private def lockedNamelessFacePerson(faceId: String, personId: String, others: Set[String]): (Face, Person) =
     val ids = others + personId
     val notLive = ids -- dao.lockAndGetLive(ids)
-    if notLive.nonEmpty then throw NotFoundException(s"People [${notLive.mkString(",")}] are not live")
+    if notLive.nonEmpty then
+      logger.debug(s"Correction of face [$faceId] refused: people [${notLive.mkString(",")}] are not live")
+      throw NotFoundException(if notLive.contains(personId) then C.Msg.Err.PERSON_GONE else C.Msg.Err.MERGE_DEST_GONE)
 
     val (face, _) = lockedFace(faceId, personId)
     val person = dao.getById(personId)
@@ -697,11 +699,21 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /** The Face re-read under its Person's lock, with its asset: not found if gone or given away, refused if in the trash */
   private def lockedFace(faceId: String, personId: String): (Face, Asset) =
-    val face = faceDao.getById(faceId)
-    if !face.personId.contains(personId) then throw NotFoundException(s"Face [$faceId] of person [$personId] not found")
+    val face = faceToCorrect(faceId)
+    if !face.personId.contains(personId) then
+      logger.debug(s"Face [$faceId] is no longer person [$personId]'s")
+      throw NotFoundException(C.Msg.Err.FACE_GONE)
     val asset: Asset = app.service.asset.getById(face.assetId.get)
     if asset.isRecycled then throw IllegalOperationException(C.Msg.Err.FACE_OF_RECYCLED_ASSET)
     (face, asset)
+
+  /** The Face a correction names; one removed since the panel was shown is not found, in the user's words */
+  private def faceToCorrect(faceId: String): Face =
+    try faceDao.getById(faceId)
+    catch
+      case _: NotFoundException =>
+        logger.debug(s"Face [$faceId] to correct is gone")
+        throw NotFoundException(C.Msg.Err.FACE_GONE)
 
   /**
    * The live Person holding the name, or a new Person with it. The name's lock makes concurrent creators of one name take turns,

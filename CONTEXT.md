@@ -704,12 +704,10 @@ _Avoid_: Banner, Filter warning.
 
 **Empty state**:
 What the grid shows when results find nothing, faint, under the icon of what
-the results title names, or of the view when nothing is named: "No triaged
-assets here" for narrowed Triage results, with the Triage-only notice's link
-when that search in Browse finds something; "No assets here" in Browse, with
-"Show triaged items" when they are hidden and would be found; "Trash is
-empty", or "No assets in the Trash here" when narrowed, in the Trash. The whole of
-Triage shows its Triage summary instead.
+the results title names, or of the view when nothing is named, a line for
+the view and, when the same search finds something with the triaged items in,
+a link to them. The whole of Triage shows its Triage summary instead. The words
+are under **Results** in `docs/ui/user-facing-messages.md`.
 _Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
 **Sequence**:

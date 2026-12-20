@@ -68,6 +68,8 @@ export const Const = {
         batchAddToLocationRequested: "BATCH_ADD_TO_LOCATION_REQUESTED_EVENT",
         assetsAddedToLocation: "ASSETS_ADDED_TO_LOCATION_EVENT",
         personMerged: "PERSON_MERGED_EVENT",
+        // The Merge people modal's merge failed: `detail.failure`, as `reportFailure` takes it, and `detail.close()`
+        personMergeFailed: "PERSON_MERGE_FAILED_EVENT",
         confirmPersonMerge: "CONFIRM_PERSON_MERGE_EVENT",
         personNameEdited: "PERSON_NAME_EDITED_EVENT",
         personMarkedAsBadMatch: "PERSON_MARKED_AS_BAD_MATCH_EVENT",

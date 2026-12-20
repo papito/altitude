@@ -115,27 +115,40 @@ test("Return in a field is somebody's who has seen the dialog, whatever was clic
 
 /**
  * Submits a dialog's form and settles it with an answer: `retarget` puts the answer in the form's place, and `detail` is its
- * success detail. `isOpenStill` says whether the dialog is there by then
+ * success detail. `isOpenStill` says whether the dialog is there by then. A refusal has its `status` and plain `text`, and
+ * `failureEvent` is the event the dialog declares for it
  */
-function settle({ retarget, detail, isOpenStill = true }) {
+function settle({
+    retarget,
+    detail,
+    isOpenStill = true,
+    status = 200,
+    text = "",
+    failureEvent,
+}) {
     const formEl = new StandInElement()
     Object.assign(formEl, { removeAttribute() {}, closest: () => formEl })
     formEl.dataset.appFragment = "modal"
     formEl.dataset.appSuccessEvent = "DONE_EVENT"
+    if (failureEvent) {
+        formEl.dataset.appFailureEvent = failureEvent
+    }
     const ctx = { sourceElement: formEl }
     const told = []
     let isSwapped = true
 
     trackDialogOperationRequest({ detail: { ctx }, preventDefault() {} })
     Object.assign(ctx, {
+        request: { action: "/merge" },
         response: {
-            status: 200,
-            headers: new Headers(
-                detail && { "App-Success-Detail": JSON.stringify(detail) },
-            ),
+            status,
+            headers: new Headers({
+                "Content-Type": "text/plain",
+                ...(detail && { "App-Success-Detail": JSON.stringify(detail) }),
+            }),
         },
         hx: { retarget },
-        text: "",
+        text,
     })
     isActive = isOpenStill
     settleDialogOperation(
@@ -214,4 +227,37 @@ test("With the dialog closed by then a refusal is told in its own words, whether
     } finally {
         delete globalThis.DOMParser
     }
+})
+
+test("A refusal of a dialog that declares a failure event is announced with the failure, and not reported", () => {
+    const reported = []
+    Alpine.store(Const.state.snackbar, {
+        add: (type, message) => reported.push([type, message]),
+    })
+    const { told, closed: closedBySettle } = settle({
+        status: 404,
+        text: "Person not found",
+        failureEvent: "FAILED_EVENT",
+    })
+    const [[name, { failure, close }]] = told
+    assert.deepEqual(
+        [name, failure, closedBySettle, reported],
+        [
+            "FAILED_EVENT",
+            {
+                status: 404,
+                contentType: "text/plain",
+                text: "Person not found",
+                path: "/merge",
+            },
+            0,
+            [],
+        ],
+    )
+
+    close()
+    assert.equal(closed, 1)
+    isActive = false
+    close()
+    assert.equal(closed, 1)
 })

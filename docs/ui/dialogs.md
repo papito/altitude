@@ -29,7 +29,8 @@ messages that say what came of an action. Read it before adding or changing any 
 - **Never style a menu panel through what holds it.** A descendant rule with an ID outranks
   `.context-menu:popover-open`, so its `display` leaves a closed panel on the screen. Go from child to child, as
   `includes/batch_ops.css` does.
-- **Report an outcome with the functions of `js/common/snackbar.js`**, in raw text: no markup, no escaping.
+- **Report an outcome with the functions of `js/common/snackbar.js`**, in raw text: no markup, no escaping. Its words go
+  in [user-facing-messages.md](user-facing-messages.md).
 - Never use `hx-confirm`. A confirmation is a dialog.
 - **Word a confirmation as a question**, what follows from it in the future tense, and give its action a label with no
   count. A change to a dialog's words changes [user-facing-messages.md](user-facing-messages.md) with them.
@@ -69,6 +70,7 @@ messages that say what came of an action. Read it before adding or changing any 
 | `data-app-dialog-select-on-focus="true"` | Its text is selected too, as in Rename |
 | `data-app-dialog-return-focus` | The control focused on close; without it, the opener |
 | `data-app-success-event`, `data-app-success-detail` and its `-target-attr-*` | What a success announces (**Event Flow**, `docs/ui/wiring.md`) |
+| `data-app-failure-event` | The event a refused submit (400 or above) dispatches in place of the snackbar. A submit with no answer still goes to the snackbar (**What a dialog submits**) |
 | `data-app-dialog-kind` | Wiring beyond the form: a branch of `js/fragments/modal.js` |
 | `data-app-dialog-search-again="true"` | It found nothing to act on, so its close runs the search on show again (**Batch op confirmation**, `docs/ui/batch-ops.md`) |
 
@@ -150,7 +152,8 @@ alone, the text of its body and the rows inside it.
 The options of `htmx.ajax` take `isStale`, which answers whether what the dialog was asked for has changed since. It is
 asked as the answer lands, which then opens nothing and calls `onStale`, and for as long as the dialog is open, which
 then closes with a warning. The second is an Alpine effect: `isStale` must read every store it decides by on every call,
-or a change of the one it skipped goes unseen (`openWhileOnShow`, `js/assets/batch-op.js`).
+or a change of the one it skipped goes unseen (`openWhileOnShow`, `js/assets/batch-op.js`). An `onFailure` option takes
+a refused open's failure in place of the snackbar.
 
 ### What Escape closes
 
@@ -171,7 +174,9 @@ author has to allow for:
   that kept some files. The event is dispatched, and the answer takes the form's place in the open dialog. With the
   dialog closed by then only the event is left, so its detail has to say the main thing.
 - Any other refusal, or a request that never completed, goes to the snackbar. The dialog stays open and can be sent
-  again.
+  again. Where the fragment declares `data-app-failure-event`, a refusal (400 or above) goes to that event instead,
+  whose listener reports it: its detail has the `failure` and a `close` that closes the dialog only if it is still the
+  active one. A request that never completed still goes to the snackbar.
 - The dialog modules run under Node in `make test-js`, so what they import may touch, as it loads, only the browser
   globals of `scripts/test-js/stand-ins.mjs`.
 

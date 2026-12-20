@@ -36,7 +36,7 @@ Good to know:
 
 - New photos land in Triage unless you say otherwise. To skip it, switch **To Triage** to **Skip Triage** (files) or
   **Keep folder structure** (folders) and choose the folder they go into.
-- A file you already have is not added twice. The history marks it "already in the Library".
+- A file you already have is not added twice. The history marks it as already in the Library.
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
 
 ### Photos that stay where they are

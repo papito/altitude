@@ -1,6 +1,8 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
-import { showSuccessSnackBar } from "../common/snackbar.js"
+import { closeModal } from "../common/modal.js"
+import { reportFailure } from "../common/request-failure.js"
+import { showSuccessSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { searchAgainForPersonChip } from "../search-results/filtered-title.js"
 import { reloadPersonTitle } from "../search-results/person-title.js"
 import { runSearch } from "../search-results/search.js"
@@ -27,8 +29,15 @@ export function registerPeopleListeners(app) {
                 swap: "innerHTML",
                 target: "#modalContent",
                 values: { ...event.detail },
+                // Closes the dialog that offered the merge, such as Rename's
+                onFailure: (failure) =>
+                    settleMergeFailure(app, failure, closeModal),
             },
         )
+    })
+
+    document.body.addEventListener(Const.events.personMergeFailed, (event) => {
+        settleMergeFailure(app, event.detail.failure, event.detail.close)
     })
 
     document.body.addEventListener(Const.events.personMerged, (event) => {
@@ -81,6 +90,23 @@ export function registerPeopleListeners(app) {
             })
         },
     )
+}
+
+/**
+ * Every stale merge, at the modal's open or its submit, is a 404 whose text is internal. Either person
+ * may be the one gone, so every pane reloads.
+ */
+function settleMergeFailure(app, failure, close) {
+    if (failure.status === 404) {
+        showWarningSnackBar(
+            "One of these people is no longer available to merge",
+        )
+        app.dispatch(Const.events.peopleChanged)
+        close?.()
+        return
+    }
+
+    reportFailure(failure, "The merge failed")
 }
 
 function personCellElements(personId, selector) {

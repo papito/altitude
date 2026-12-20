@@ -212,8 +212,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
     if pane.exists(!Const.PeoplePane.ALL.contains(_)) then return unknownPane(pane.get)
 
     answering {
-      val requestedSourcePerson: Person = App.altitude.service.person.getById(mergeSourceId)
-      val requestedDestPerson: Person = App.altitude.service.person.getById(mergeDestId)
+      val requestedSourcePerson: Person = App.altitude.service.person.getLiveInRepository(mergeSourceId)
+      val requestedDestPerson: Person = App.altitude.service.person.getLiveInRepository(mergeDestId)
 
       // A drop merges the person with fewer faces into the other, whichever was dropped on which; the name editor's offer keeps
       // its direction (`keepDirection`), so the person already holding the name stays, and keeps its ID
@@ -246,7 +246,8 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       val takeSourceName = keepNameOf.flatten.contains(srcPersonId)
       logger.debug(s"Merging person [$srcPersonId] into [$destPersonId], keeping the source's name: $takeSourceName")
 
-      App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
+      val merged = App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
+      logger.info(s"Merged person [$srcPersonId] [${srcPerson.name.get}] into [$destPersonId] [${merged.name.get}]")
 
       noContentResponse
     }

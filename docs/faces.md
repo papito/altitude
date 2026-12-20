@@ -245,10 +245,10 @@ How a name is stored, folded and compared is under **Names** (`docs/organizing.m
 
 `PersonService.merge(dest, source)` moves every Face to the destination, on assets in the Trash and Recoverable assets
 too, and the destination's ID and Hidden state stay. It decides by the stored rows, not by the models it is given. The
-destination takes the source's name if the source is named and live, and either the destination has none or the caller
-asks for it, as the Merge people modal does when the user keeps the source's name; it takes the source's cover only if
-it has none. A destination that is no longer live is not found, since nobody would see the Faces it got. A source that
-is not live is not refused.
+destination takes the source's name if the source is named, and either the destination has none or the caller asks
+for it, as the Merge people modal does when the user keeps the source's name; it takes the source's cover only if it
+has none. Either person no longer live is not found, and nothing changes: a stale view may still offer them, and a
+merge of a source already gone would move nothing yet answer as a success.
 
 ### The Faces of a refreshed asset
 
@@ -287,4 +287,5 @@ The Detail panel's People section corrects the selected Face. Each correction is
 | Answer | Means | The client |
 |---|---|---|
 | 400 (`ValidationException`; on a name that another live Person holds, the route's own) | The request is wrong: a malformed body, a reserved name, the Face's own Person, a nameless destination | shows the message and changes nothing |
-| 404 (`NotFoundException`), 409 (`IllegalOperationException`) | The section shown is stale: the Face has gone or moved, a Person is not live, the Person has a name by now, the asset is in the Trash | reads the section again |
+| 403 (the Permission gate) | The account lacks the Permission that the correction takes | shows the message and changes nothing |
+| 404 (`NotFoundException`), 409 (`IllegalOperationException`) | The section shown is stale: the Face has gone or moved, a Person was merged away or discarded meanwhile, the Person has a name by now, the asset is in the Trash | shows the message and reads the section again |
