@@ -155,14 +155,15 @@ but for the dialogs' (**HTMX 4 conventions**).
 knows comes in the `App-Success-Detail` header of a dialog's answer, and is merged over that detail.
 
 **The outcome of an htmx request** is settled in `js/listeners/htmx-requests.js`. A request that opens or submits a
-dialog is left to `js/listeners/dialogs.js`, so that a failure is reported once, by the same rule:
+dialog is left to `js/listeners/dialogs.js`, so that a failure is reported once, by the same rule, unless the dialog
+reports its own (**What a dialog submits**, **A dialog that goes stale**, `docs/ui/dialogs.md`):
 
 | Answer | What happens |
 |---|---|
 | 401 | The window goes to the login (**Requests and a refused session**) |
 | A plain-text 409 | Its text, as a warning |
 | A plain-text 403, or 503 (a read past its time limit) | Its text, as an error |
-| Any other 400 or above | The request's path and status, as an error. The text of a 400 or a 404 is not shown |
+| Any other 400 or above | The request's path and status, as an error. A caller of `reportFailure` may pass a message to show instead, which leaves the path and status to the console. The text of a 400 or a 404 is not shown |
 | A 404 of a search, with `App-Not-Found` | No failure: the header names the parameter, a folder no longer in the Library. The page says so in the server's words, searches on without the folder and reads the tree again (`js/search-results/not-found.js`) |
 | A 200 with `HX-Retarget: this` | A refused form, swapped in with its errors. No success event, unless a dialog's answer has `App-Success-Detail` too: it was carried out, and has more to say |
 | Any other success | The declared event. A source with `role="tab"` is marked selected |

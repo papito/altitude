@@ -658,6 +658,11 @@ When only the source is named, a warning notice follows the people:
 
 **Snackbar:** "People merged"
 
+**Where one of the two people is gone, in the snackbar as it opens or on Merge:** "One of the two people was merged or
+removed meanwhile", a warning. The People tab reloads and the dialog closes.
+
+**Errors, in the snackbar:** "Could not merge the people"
+
 ### Change cover image
 
 Opens from a click on a person's cover in the title over their results, for an account that holds Organize.
