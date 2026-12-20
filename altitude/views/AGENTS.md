@@ -12,7 +12,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 - If localhost:8080 is unreachable or the repo is not initialized (setup form shown), prompt the developer to run
   `make db` and `make watch`. A Library with no assets is filled with the sample images (next point).
 - A Library that a check needs filled, on a scratch instance or the dev server, gets the sample images: import the
-  folder that `make sample-images` prints, 50 photos of vintage cars from the public `altitude-doc-images` repository,
+  folder that `make sample-images` prints, the `images` folder of the public `altitude-doc-images` repository,
   downloaded once into the per-user cache. The files under `altitude/test/resources/import/` are the Scala tests'
   fixtures: import them only for what the photos lack, faces and People (`people/`), GPS and orientation
   (`images/exif/`).
