@@ -245,8 +245,13 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val (todos, folderPaths, unreadable) =
-        try (todosOf(view, results.assets), folderPathsOf(results.assets), unreadableOf(results.assets))
+      val (todos, folderPaths, unreadable, keptOriginals) =
+        try
+          (
+            todosOf(view, results.assets),
+            folderPathsOf(results.assets),
+            unreadableOf(results.assets),
+            keptOriginalsOf(view, results.assets))
         catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
@@ -266,7 +271,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             curatable = curatable,
             todos = todos,
             folderPaths = folderPaths,
-            unreadable = unreadable))
+            unreadable = unreadable,
+            keptOriginals = keptOriginals))
 
       return htmlResponse(
         includes.html.search_results(
@@ -279,7 +285,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             curatable = curatable,
             todos = todos,
             folderPaths = folderPaths,
-            unreadable = unreadable),
+            unreadable = unreadable,
+            keptOriginals = keptOriginals),
           person = person,
           folderPath = folderPath,
           folderStatus = folderStatus,
@@ -313,8 +320,13 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val (todos, folderPaths, unreadable) =
-      try (todosOf(view, results.records), folderPathsOf(results.records), unreadableOf(results.records))
+    val (todos, folderPaths, unreadable, keptOriginals) =
+      try
+        (
+          todosOf(view, results.records),
+          folderPathsOf(results.records),
+          unreadableOf(results.records),
+          keptOriginalsOf(view, results.records))
       catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
@@ -327,7 +339,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           isContinuousScroll = true,
           todos = todos,
           folderPaths = folderPaths,
-          unreadable = unreadable))
+          unreadable = unreadable,
+          keptOriginals = keptOriginals))
 
     htmlResponse(
       includes.html.search_results(
@@ -341,7 +354,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           results = results,
           todos = todos,
           folderPaths = folderPaths,
-          unreadable = unreadable),
+          unreadable = unreadable,
+          keptOriginals = keptOriginals),
         person = person,
         folderPath = folderPath,
         folderStatus = folderStatus,
@@ -433,6 +447,11 @@ class SearchResultsController(using logger: Logger) extends BaseController:
 
   /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
   private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)
+
+  /** Which of a page's assets are Kept originals, for their cells' marker: in one read in the Trash, and none elsewhere */
+  private def keptOriginalsOf(view: String, assets: List[Asset]): Set[String] =
+    if view != Const.Search.View.TRASHBIN || assets.isEmpty then Set.empty
+    else App.altitude.service.assetEdit.keptOriginals(assets.map(_.persistedId).toSet)
 
   /**
    * Whether the search finds anything in Browse with the triaged assets shown, which Triage's "Show all results (in new tab)"

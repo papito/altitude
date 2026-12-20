@@ -112,8 +112,8 @@ A new fragment invalidates the snapshot even if it renders the same search.
 ### What the dialog says and sends
 
 - The number is exact, and without the Exclusions and the External assets that stay. A move and a recycle count those
-  beside it as what they ignore (`BatchOp.ignored`); no other op names its Exclusions. The action names the op alone,
-  with no number.
+  beside it as what they ignore (`BatchOp.ignored`); no other op names its Exclusions. A restore says how many of its
+  assets are Kept originals. The action names the op alone, with no number.
 - An op with a target is never rendered without its name. That of the root folder is "the root folder": no page shows
   the name it is stored under.
 - A new op is a case of the template's one match on `BatchOp`, with its title, its words, its action and the action's

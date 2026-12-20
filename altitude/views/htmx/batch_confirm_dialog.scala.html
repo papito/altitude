@@ -13,7 +13,7 @@
    removal's album or Location is one of the filters. `picked` is how many assets were picked, none over a search: more than
    `count` where some are no longer in the Trash; over none, it tells whether the one picked or all of them left. `external` is
    how many External assets a move or a recycle leaves where they are, which `count` is without and the dialog says beside it,
-   over none to take too.
+   over none to take too. `keptOriginals` is how many of a restore's assets are Kept originals.
 
    Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
    dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js). Not where the op leaves External assets: those
@@ -32,7 +32,8 @@
   exceptIds: Set[String],
   target: Option[BatchOp.Target] = None,
   picked: Option[Int] = None,
-  external: Int = 0
+  external: Int = 0,
+  keptOriginals: Int = 0
 )
 
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
@@ -54,6 +55,14 @@
   case None => ofSearch
   case Some(1) => "This asset is no longer in the Trash."
   case _ => "None of the selected assets are still in the Trash."
+} }
+
+@* What a restore says after its question where Kept originals are among its assets *@
+@editsLost = @{ (count, keptOriginals) match {
+  case (_, 0) => html""
+  case (1, _) => html" This is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
+  case (_, 1) => html" 1 of them is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
+  case (_, k) => html" $k of them are originals of edited assets. Restoring an original replaces its edited version, and the edits are lost."
 } }
 
 @* The success detail the dialog declares, which the submit's answer adds its numbers to, and a move's what its folder is called
@@ -124,8 +133,8 @@
     worded(
       title = Const.UI.RESTORE_ASSETS_DIALOG_TITLE,
       none = noneInTrash("There is nothing to restore."),
-      one = html"Restore $oneAsset?",
-      many = html"Restore $assetsOf?",
+      one = html"Restore $oneAsset?$editsLost",
+      many = html"Restore $assetsOf?$editsLost",
       action = "Restore",
       color = "primary")
   case BatchOp.Purge =>

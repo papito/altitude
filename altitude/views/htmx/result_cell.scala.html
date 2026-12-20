@@ -16,8 +16,8 @@
    image has the key of its content, by which js/edit/render-status.js names its unedited Preview. Its thumbnail has the badge of
    one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
    the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
-   directory available again. *@
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, unreadable: UnreadableOriginals = UnreadableOriginals())
+   directory available again. A Kept original (`isKeptOriginal`) has the "original" marker in place of the triage marker. *@
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, unreadable: UnreadableOriginals = UnreadableOriginals(), isKeptOriginal: Boolean = false)
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
@@ -37,7 +37,9 @@
 
         <div class="checkmark"></div>
 
-        @if(asset.isTriaged) {
+        @if(isKeptOriginal) {
+          <div class="kept-original-marker">original</div>
+        } else if (asset.isTriaged) {
           <div class="triage-marker">triage</div>
         }
         @if(showNoDate && asset.originalCreatedAt.isEmpty) {

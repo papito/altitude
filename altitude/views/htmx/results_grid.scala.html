@@ -9,8 +9,8 @@
    folded, and its count follows the cells that leave the grid. In Triage, `todos` holds the page's Triage to-dos by asset,
    read at once for its TODO rows; elsewhere it is empty. `folderPaths` holds, in every view, the paths of the folders its
    assets are in, by folder, read at once too; the root has none. `unreadable` says which originals of its External assets
-   cannot be read, read at once as well. *@
-@(isContinuousScroll: Boolean = false, results: SearchResult, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals())
+   cannot be read, read at once as well. In the Trash, `keptOriginals` holds its Kept originals; elsewhere it is empty. *@
+@(isContinuousScroll: Boolean = false, results: SearchResult, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), keptOriginals: Set[String] = Set.empty)
 
 @* The records are a list, so each cell's asset comes with its index, and the last index is counted once *@
 @defining(results.records.length - 1) { lastIdx =>
@@ -25,6 +25,7 @@
     nextCursor = results.nextCursor.filter(_ => idx == lastIdx).map(_.encode),
     todos = todos.getOrElse(asset.persistedId, Nil),
     folderPath = folderPaths.get(asset.folderId),
-    unreadable = unreadable)
+    unreadable = unreadable,
+    isKeptOriginal = keptOriginals(asset.persistedId))
 }
 }

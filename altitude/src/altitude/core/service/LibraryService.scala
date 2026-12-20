@@ -330,6 +330,10 @@ class LibraryService(val app: Altitude):
       BatchCounts(taken = app.service.search.count(scoped) - external, external = external)
     }
 
+  /** How many of the Trash assets a search matches are Kept originals, read from one snapshot, scoped like `count` */
+  def countKeptOriginals(query: SearchQuery): Int =
+    txManager.asReadOnly(app.service.assetEdit.keptOriginals(idsInTrashMatching(query)).size)
+
   /**
    * The exact counts of the Triage view and each of its Triage subsets, scoped like `count` and read in one statement, so each is
    * what `count` gives for the Triage view under that subset
@@ -867,6 +871,10 @@ class LibraryService(val app: Altitude):
    */
   def idsInTrash(assetIds: Set[String]): Set[String] = app.service.asset.getIdsInTrash(assetIds)
 
+  /** As [[idsInTrash]], of the assets a search matches, scoped like `count` */
+  private def idsInTrashMatching(query: SearchQuery): Set[String] =
+    idsInTrash(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+
   /**
    * Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed.
    * Answers how many it marked.
@@ -893,7 +901,7 @@ class LibraryService(val app: Altitude):
    */
   def countPurge(query: SearchQuery): PurgeCount =
     txManager.asReadOnly {
-      val assetIds = idsInTrash(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+      val assetIds = idsInTrashMatching(query)
       // A Trash with no stamped asset is held to a time before any recycle
       val latestRecycle = app.service.asset.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
       PurgeCount(assetIds.size, PurgeBound(Sha256.ofSet(assetIds), latestRecycle))

@@ -80,6 +80,10 @@ class AssetEditService(val app: Altitude):
         stateOf(current, Some(edit), upright = upright)
     }
 
+  /** Those of the assets that are Kept originals, in one statement */
+  def keptOriginals(assetIds: Set[String]): Set[String] =
+    txManager.asReadOnly(dao.editedAssetsOf(assetIds).keySet)
+
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
    * identity. A save that leaves a managed image edited puts a Kept original of it in the Trash, unless its Edit has one that is

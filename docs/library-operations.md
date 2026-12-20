@@ -134,7 +134,7 @@ rolls back whole. What follows from it:
 | Step | What it carries | What it rests on |
 |---|---|---|
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
-| The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
+| The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge`; for a restore `countKeptOriginals` too |
 | The submit | Those fields | The op's twin, which resolves the search again |
 | The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds | What was done, which can differ from the dialog's number |
 

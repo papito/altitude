@@ -226,20 +226,24 @@ class BatchController(using logger: Logger) extends BaseController:
 
   /**
    * The dialog of a purge or a restore of picked assets. It is of those in the Trash now: it states how many they are and hands
-   * their IDs alone to the submit, and a purge's says how many of the picked ones are no longer there. One restored since it was
-   * picked can be back in the Trash by the submit, and handed on it would be purged beyond the number confirmed. An ID of another
-   * Library is left out as an ID of no asset is, so it tells nothing. The page knows which assets it asked for, and unpicks them
-   * all.
+   * their IDs alone to the submit, and a purge's says how many of the picked ones are no longer there; a restore's says how many
+   * of those in the Trash are Kept originals. One restored since it was picked can be back in the Trash by the submit, and handed
+   * on it would be purged beyond the number confirmed. An ID of another Library is left out as an ID of no asset is, so it tells
+   * nothing. The page knows which assets it asked for, and unpicks them all.
    */
   private def overPicked(op: BatchOp.Confirmed, assetIds: Set[String]): Html =
     val inTrash = App.altitude.service.library.idsInTrash(assetIds)
-    logger.debug(s"Dialog of ${op.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash")
+    val keptOriginals = if op == BatchOp.Restore then App.altitude.service.assetEdit.keptOriginals(inTrash).size else 0
+    logger.debug(
+      s"Dialog of ${op.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash, " +
+        s"$keptOriginals Kept originals")
     htmx.html.batch_confirm_dialog(
       op,
       count = inTrash.size,
       assets = Seq(Api.Field.ASSET_IDS -> inTrash.mkString(",")),
       exceptIds = Set.empty,
-      picked = Some(assetIds.size))
+      picked = Some(assetIds.size),
+      keptOriginals = keptOriginals)
 
   /**
    * The dialog of a purge of the whole search of the Trash the form names. Besides the search it hands on what holds the submit
@@ -262,11 +266,21 @@ class BatchController(using logger: Logger) extends BaseController:
     val target = targetOf(op, form, search)
 
     val over = search.counted(op)
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left")
+    val keptOriginals = if op == BatchOp.Restore then App.altitude.service.library.countKeptOriginals(search.query) else 0
+    logger.debug(
+      s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left, " +
+        s"$keptOriginals Kept originals")
     op match
       case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
-        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target, external = over.external)
+        htmx.html.batch_confirm_dialog(
+          op,
+          over.count,
+          search.filters,
+          search.exceptIds,
+          target,
+          external = over.external,
+          keptOriginals = keptOriginals)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)

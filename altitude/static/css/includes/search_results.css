@@ -566,6 +566,7 @@
 }
 
 #assets .cell .drag-drop .triage-marker,
+#assets .cell .drag-drop .kept-original-marker,
 #assets .cell .drag-drop .no-date-marker {
   position: absolute;
   bottom: var(--space-4);
@@ -578,7 +579,8 @@
   letter-spacing: var(--letter-spacing-wide);
 }
 
-#assets .cell .drag-drop .triage-marker {
+#assets .cell .drag-drop .triage-marker,
+#assets .cell .drag-drop .kept-original-marker {
   right: var(--space-4);
   background-color: var(--success-background-color);
 }
@@ -600,6 +602,8 @@
 #assets .cell.move-pending .drag-drop.excluded .checkmark,
 #assets .cell .drag-drop.dragging .triage-marker,
 #assets .cell.move-pending .drag-drop .triage-marker,
+#assets .cell .drag-drop.dragging .kept-original-marker,
+#assets .cell.move-pending .drag-drop .kept-original-marker,
 #assets .cell .drag-drop.dragging .external-badge,
 #assets .cell .drag-drop.dragging .no-date-marker,
 #assets .cell.move-pending .drag-drop .no-date-marker {

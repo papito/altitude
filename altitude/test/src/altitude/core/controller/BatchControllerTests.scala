@@ -2079,6 +2079,57 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("The Restore dialog says how many of the assets are Kept originals and that their edits are lost") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Edited" holding two still images, each saved with an Edit, which keeps its
+     * original in the Trash, and one recycled asset. A restore's dialog is asked for over picked assets, and over the search of
+     * the Trash in that folder with one Kept original excluded.
+     *
+     * Assertions:
+     *
+     * After its question, the dialog of a Kept original alone says that it is the original of an edited asset, whose edits the
+     * restore loses. Over a Kept original and the recycled asset, picked or as the search, it says that 1 of them is; over both
+     * Kept originals and the recycled asset, that 2 of them are.
+     *
+     * Edge cases:
+     *
+     * Over the recycled asset alone it says nothing of Kept originals, and neither does a purge's dialog of a Kept original.
+     */
+    testContext.persistRepository()
+    login()
+    val folder = testApp.service.folder.add("Edited")
+    val List(kept, otherKept) = List
+      .fill(2)(testContext.persistAsset(folder = Some(folder)).persistedId)
+      .map(testContext.editKeepingOriginal(_)): @unchecked
+    val other = recycled(folder).persistedId
+    val ofOne = "This is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
+    val oneOfThem =
+      "1 of them is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
+    val twoOfThem =
+      "2 of them are originals of edited assets. Restoring an original replaces its edited version, and the edits are lost."
+    val searchOfTwo = ofTrash + (fields.FOLDER_ID -> folder.persistedId) + (Api.Field.EXCEPT_IDS -> otherKept)
+
+    withServer(App) {
+      host =>
+        val says = List(
+          (BatchOp.Restore, picking(kept), s"Restore 1 asset? $ofOne Cancel Restore"),
+          (BatchOp.Restore, picking(kept, other), s"Restore 2 assets? $oneOfThem Cancel Restore"),
+          (BatchOp.Restore, searchOfTwo, s"Restore 2 assets? $oneOfThem Cancel Restore"),
+          (BatchOp.Restore, picking(kept, otherKept, other), s"Restore 3 assets? $twoOfThem Cancel Restore"),
+          (BatchOp.Restore, picking(other), "Restore 1 asset? Cancel Restore"),
+          (BatchOp.Purge, picking(kept), "Delete 1 asset permanently? Cancel Delete")
+        )
+        for ((op, request, text) <- says) withClue(s"$op over $request: ") {
+          val response = dialogOf(host, op.apiValue, request)
+          response.statusCode shouldBe 200
+          plain(response.text()) shouldBe text
+        }
+    }
+  }
+
   test("A move, a purge or a restore with picked assets is never read as one of a search, and no other op takes them here") {
 
     /**

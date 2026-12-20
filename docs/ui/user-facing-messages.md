@@ -49,8 +49,8 @@ Dialogs below name these sets in bold.
 
 It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
-The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
-beside it, where they leave any. No other op mentions the Exclusions.
+The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash, what they leave
+beside it, and for Restore, the Kept originals among its assets, where there are any. No other op mentions the Exclusions.
 
 - **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
   For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
@@ -164,6 +164,16 @@ Opens in the Trash from Restore, after Select all or for picked assets.
 #### Several assets
 
 > Restore **{n} assets**?
+
+#### 1 asset, a Kept original
+
+> Restore **1 asset**? This is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost.
+
+#### Several assets, some Kept originals
+
+> Restore **{n} assets**? {x} of them are originals of edited assets. Restoring an original replaces its edited version, and the edits are lost.
+
+For one of them: "1 of them is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
 
 #### Nothing to restore, after Select all
 
