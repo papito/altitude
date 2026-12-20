@@ -262,7 +262,7 @@ lists an old state or hides files, or on a drive that is away and was never scan
 So these deletions wait while any External folder cannot be checked, a paused one included, and a deleted one until
 its Recovery window ends: its drive is away, its directory is empty or cannot be read, or a directory in it has lost
 all its files. They wait for **every Watch folder of the server**. Imports go on, and the Watch folder's card says that
-it "keeps imported files while an External folder may have them", and until when a deleted one holds them up. To end
+it is keeping imported files, and until when a deleted one holds them up. To end
 it, bring the drive back or decide on what is on hold. Deleting the External folder does not end it while it can be
 restored: **Purge now** on the entry of its deletion, in **History**, does.
 

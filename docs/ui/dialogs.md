@@ -29,7 +29,8 @@ messages that say what came of an action. Read it before adding or changing any 
 - **Never style a menu panel through what holds it.** A descendant rule with an ID outranks
   `.context-menu:popover-open`, so its `display` leaves a closed panel on the screen. Go from child to child, as
   `includes/batch_ops.css` does.
-- **Report an outcome with the functions of `js/common/snackbar.js`**, in raw text: no markup, no escaping.
+- **Report an outcome with the functions of `js/common/snackbar.js`**, in raw text: no markup, no escaping. Its words go
+  in [user-facing-messages.md](user-facing-messages.md).
 - Never use `hx-confirm`. A confirmation is a dialog.
 - **Word a confirmation as a question**, what follows from it in the future tense, and give its action a label with no
   count. A change to a dialog's words changes [user-facing-messages.md](user-facing-messages.md) with them.

@@ -1,7 +1,12 @@
-# Dialogs
+# User-facing messages
 
-The full text of every dialog in the app, as it reads today, with each permutation spelled out. A change to a dialog's words
-changes this file too.
+The full text of every dialog in the app, and of every message outside one (snackbars, notices, inline errors, status
+lines, empty states), as it reads today, with each permutation spelled out. Parts 1 to 4 are the dialogs; part 5 on, the
+rest. A change to the words of any of them changes this file too, and other docs refer here rather than repeat them.
+
+- A message only a caller of the API can get, never the app's own pages, is left out. So are labels, placeholders and
+  button names, except where they report a state.
+- A message whose text is internal (an ID in brackets, a class name) is listed as it reads.
 
 - `{…}` is filled in at runtime: `{name}`, `{n}`, `{x}` and `{y}` for names and counts, `{path}` for a path on the server,
   `{date}` for a day in the viewer's date format, `{interval}` for a scan interval such as "5 min", "1 h" or "1 h 30 min".
@@ -42,6 +47,18 @@ Dialogs below name these sets in bold.
      For example: This path is reserved for the deleted External folder "Old drive". You can restore the folder until Jan 16. To use this path sooner, select Purge now in the External folder history.
   - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name, or its path where the path is shown. For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
 - **Any dialog**, in the snackbar: "The server did not respond. Please try again." where no answer came, and "The request was rejected" where a refusal comes after its dialog closed.
+- **Request failures**, in the snackbar, for any request of the app with no message of its own: "Error for request to {path}. HTTP {status}" · "Error for request to {path}. No answer from the server". Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
+- **`{error}`**, in a message that ends with it: the server's reason, or "HTTP {status}", or the browser's own words, such as "Network Error".
+- **Permission refusals**, where a page was open before the account lost what it needs, or a URL was typed. In the snackbar, or as the whole page for a page opened by its URL. Inside an `{error}` the "Forbidden: " is left out.
+  - Forbidden: needs the {permission} Permission, where `{permission}` is Import · Organize · Edit metadata · Edit images · Purge · Curate own or Curate all · Curate own, Curate all or Trash
+  - Forbidden: Admin only
+  - Forbidden: not for a Guest
+  - Forbidden: needs the Create Users or Create Guests Permission in a Library
+  - Forbidden: creating a Library needs the Create Libraries flag
+  - Forbidden: the account is deactivated
+  - Forbidden: an account can be given only the Libraries and Permissions its creator may pass on
+  - Forbidden: You do not hold the Permission to {move to Trash / restore / curate} {n} of these assets
+- **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Cannot find record in '{table}' with ID [{id}]", where `{table}` is album, location or folder; for assets, "Cannot find {n} of the assets in the repository, [{id}] among them".
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -1613,4 +1630,358 @@ Why, on a file:
 - After a filter changes: "No entries match", "1 entry" or "{n} entries".
 - After Show more: "1 more entry shown" / "{n} more entries shown", and for files "1 more file shown" / "{n} more files shown".
 
-**Snackbar, when a read fails:** "Error for request to {path}. HTTP {status}" · "Error for request to {path}. No answer from the server"
+**Snackbar, when a read fails:** the **Request failures**
+
+## 5. Results, search and the explorer
+
+### Results
+
+**Empty results**, over the grid:
+- Browse: "No assets here"
+- Triage: "No triaged assets here"
+- The Trash: "Trash is empty", or "No assets in the Trash here" where the results are narrowed
+
+Under it, where the same search finds something with the triaged items in, a link: "Show triaged items" in Browse, "Show
+all results (in new tab)" in Triage.
+
+**Describe search with no results**, under the results title:
+- Where another filter has a chip: "Nothing within these filters looks like that."
+- In Triage: "Nothing in Triage looks like that."
+- Otherwise: "Nothing in this Library looks like that."
+
+**Triage, results narrowed**, a warning notice under the toolbar: "Only showing Triage results. Show all results (in new
+tab)"
+
+**Triage summary**, a notice over the whole of Triage:
+- With no items: "There are no items in triage."
+- Otherwise "There is 1 item in triage." or "There are {n} items in triage.", then one sentence per to-do:
+  - No folder: "All are in a folder." · "1 has no folder." · "{n} have no folder."
+  - No Location: "All have a Location." · "1 has no Location." · "{n} have no Locations."
+  - Unknown people: "None have unknown people." · "1 has unknown people." · "{n} have unknown people."
+  - No Date Taken: "All have a Date Taken." · "1 has no Date Taken." · "{n} have no Date Taken."
+
+  Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
+  unknown people, with no Date Taken).
+
+**A person's results**, beside the name in the title, for an account that holds Organize: "Discarded" where the person is
+a bad match.
+
+**Snackbars:**
+- "This folder is no longer in the Library", a warning, where the folder searched was deleted for good. The search runs
+  again without it.
+- "The search took too long", where a read of the results or the map passes the time limit.
+- "Reading the TODO rows took too long", where Triage's TODO rows pass it.
+- "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
+
+**Screen readers** are told, after Select all: "All {total} selected" or "All {total} but {x} selected", `{total}` being
+"{n}+" where the count is capped.
+
+### Advanced search panel
+
+**In a People or Locations field:** "No matches" where nothing matches what was typed, "Nothing to choose" where there is
+nothing to pick, and, once the field holds 10 chips, "At most 10 people in one search" or "At most 10 Locations in one
+search". Screen readers are told "1 option" or "{n} options" as the list changes, and "{label} added" or "{label} removed"
+for a chip.
+
+**Snackbars:** "Could not load the search panel" · "Could not load the calendar" · "Could not load the options"
+
+### Explorer: folders, albums and Locations
+
+**A tab, for an account without Organize**, a warning notice at its top: "You cannot create {folders / albums / Locations}
+as you do not have the Permission to organize this Library"
+
+**A folder dropped on another folder:**
+- "Folder "{name}" moved into "{parent}""
+- Refused, a warning: "Cannot move a folder into its own descendant" · "Cannot move a folder into a folder in the Trash" ·
+  "Cannot move a folder in the Trash"
+- Errors: "Error moving folder "{name}". Status: {status}" · "Error moving folder "{name}": {error}"
+
+**Rename folder, on a folder deleted while the dialog was open**, a warning: "Cannot rename a folder in the Trash"
+
+**Snackbars, when a read fails:** "Failed to load folder tree" · "Failed to refresh folder counts" · "Failed to load
+albums" · "Failed to refresh album counts" · "Failed to load locations" · "Failed to refresh location counts". A count
+refresh the app starts on its own fails without one.
+
+**Screen readers** are told, on an External folder's row: ", External folder", then ", scanning now", ", paused", ",
+unavailable" or ", on hold" where it is.
+
+### People tab
+
+**Empty pane:**
+- "Everyone here is only in triaged items. Turn on Show triaged items to see them."
+- "No one in the buckets switched on"
+
+### Map
+
+**Count, in the map panel:** "{n} item here" or "{n} items here", `{n}` being "{n}+" where the count is capped.
+
+**Snackbar:** "Could not load the map: {error}"
+
+## 6. Asset detail
+
+### Asset detail
+
+**An External asset whose original is away**, a warning notice on the stage: "The original is unavailable. This is the
+Library's own copy, which can be smaller."
+
+**An asset's page opened by its URL** for an asset that is gone, or one in Triage or the Trash for a Guest: the whole page
+reads "Asset not found".
+
+**Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
+video"
+
+### Detail panel
+
+**People:** "No one in this image" or "No one in this video" where nobody was found.
+
+**Details:** "No date" under Date Taken where the asset has none.
+
+**Snackbar:** "Could not load the asset's details"
+
+### Face corrections
+
+Changes made from a face's row in the Detail panel's People section.
+
+**The Change list:**
+- "No one matches" where nobody matches what was typed.
+- For a nameless person, each option says what a pick does: "· merge {name} ({n} assets)" or "· this face". "1 asset"
+  where it is one.
+- The new name option: "Name {name} '{new name}' ({n} assets)" where the pick names the whole person, "Create '{new
+  name}'" where it moves this face alone.
+- A merge's first pick turns its option into the question, which screen readers are told too: "Merge {name} into
+  {other}? Pick again"
+
+**Remove:** "Remove (click twice)", then "Remove (last click)".
+
+**Snackbar, on success:**
+- "Moved to {name}"
+- "Removed {name}"
+- "{old name} is now {new name}"
+- "{name} merged into {other}"
+
+Where the face was its person's last, ". {name} had no other faces and was removed" follows.
+
+**Refused, in the snackbar; nothing changes:**
+- The face is already this person's
+- A person with this name already exists
+- The **Name errors** of Rename person, for a typed name: Use at least 2 characters · Use no more than 80 characters ·
+  Remove any control characters · Shorten this value · Names such as "Unknown 42" are reserved.
+- The **Permission refusals**, without "Forbidden: "
+
+**Stale, in the snackbar; the section reloads:**
+- This face was moved or removed meanwhile
+- This person was merged or removed meanwhile
+- The person to merge into was merged or removed meanwhile
+- This person has a name now
+- The faces of an asset in the trash cannot be changed
+- Person [{id}] is not live *(where the person picked was merged away or discarded since the list loaded)*
+
+**Errors, in the snackbar:** "Could not change the face" · "Could not load the people"
+
+### Edit panel
+
+**Why an asset cannot be edited**, in the panel, in the Edit toggle's tooltip, and as a warning on E:
+- Only a still image can be edited
+- An asset in the trash cannot be edited
+- The original of this asset is unavailable
+- This browser cannot draw an Edit: it has no WebGL2
+- The browser could not decode this image
+- This browser turns this photo otherwise than the server, so it cannot draw its Edit
+
+**Status:**
+- While changes are held: "Not saved · Enter or Done saves, Esc cancels", and on the stage "1 edit pending" or "{n} edits
+  pending"
+- The save: "Saving…" · "Saved · the original is untouched" · "Could not save" · "Changed elsewhere · showing its latest
+  Edit"
+
+**Snackbars:**
+- "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
+- "No straight lines to level the image by", a warning.
+- "Auto-straighten is busy with other photos; try again in a moment", a warning.
+- Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
+  asset is missing" · "The original file of this photo cannot be read"
+
+## 7. Curation
+
+**Opening it on a selection too large**, a warning snackbar: "Curation compares at most {n} images at a time"
+
+**Header and end screen:** "No sequences left" · "1 sequence left" · "{n} sequences left"
+
+**A set:**
+- "Fewer than two images are left to compare"
+- "Showing the first {n} of {total} frames. The Sequence stays in the queue with the rest."
+- "Too close to call"
+- "Press 1 or 2 to keep a frame", while no frame is kept
+- On a frame: "Not measured" · "The only frame with no problem"
+- A warning where every frame is in one Bundle: "Every frame is {Bundle}: {readings}", or "Every frame is {Bundle} by one
+  of: {readings}" where no one reading holds for all. `{Bundle}` is Poor faces · Blurry · Too dark · Too bright.
+  `{readings}`, joined by "; ": "at least {v} crushed shadows, the limit {l}" · "at least {v} blown highlights, the limit
+  {l}" · "luminance at most {v}, under {l}" · "luminance at least {v}, over {l}".
+- A frame's reasons, the Bundle showing the first, then ", and {n} more":
+  - Face quality {v} against {b}, that person's best
+  - No face of a person found in {x} of {n} frames
+  - Face sharpness {v} against {b}, that person's sharpest
+  - Sharpness {v} against {b}, the Sequence's sharpest
+  - {v} crushed shadows, the limit {l}
+  - {v} blown highlights, the limit {l}
+  - Luminance {v}, under {l}
+  - Luminance {v}, over {l}
+  - Luminance {v} against {b}, the Sequence's nearest the target
+
+**Footer:** "1 frame to trash is in an album or Location" · "{n} frames to trash are in an album or Location"
+
+**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}"
+
+**Where a set cannot be read:** "This set could not be read", with Try again.
+
+**At the end of the queue:** "All done"
+
+**Errors, in the snackbar:** "Error in Curation: {error}" · "Error reading the sequences to curate: {error}". Among the
+`{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "This Undo is no longer valid" · "A Pick is
+no live asset of the repository"
+
+## 8. Import
+
+### Uploads
+
+The File upload and Folder upload sections of the Import page.
+
+**Under the section:**
+- "Choose a destination folder", an error, where Skip Triage or Keep folder structure is on and no folder is chosen.
+- "Keep this page open until the upload ends.", while it runs.
+- Progress: "Reading…" · "Cancelling…" · "{x} of {1 file / n files} · {sent} of {total} {unit}", then " · {f} failed"
+  where files failed. `{unit}` is B, KB, MB, GB or TB.
+- "Nothing to import there", a warning, where nothing picked can be imported.
+- "The upload was cancelled.", a warning, where it was cancelled while the files were read.
+- At the end: "Sent {1 file / n files}." or "Sent {x} of {1 file / n files}.", then any of " {f} failed.", " The upload
+  was cancelled.", " The upload was stopped.". A warning where not every file was sent.
+
+**Errors, in the snackbar:**
+- "Could not start the upload: {error}". Among the `{error}`s: "The destination folder is in the Trash" · "An External
+  folder is read-only and cannot be altered or moved into a managed folder." · "Use no more than 255 characters" · "The
+  library is busy: nothing was saved. Try again in a moment"
+- "The upload was stopped: {error}". Among the `{error}`s: "Import [{id}] is complete and takes no more files" · "The
+  library is busy: nothing was saved. Try again in a moment"
+- "The Import could not be closed: it stays in progress until the server restarts"
+
+### Import history
+
+**With no Imports:** "Nothing imported yet. Every upload appears here, and every scan of a Watch folder or an External
+folder that finds files."
+
+**An Import:**
+- "{who} · {time} · into {destination}", `{who}` being "Watch folder", the account's name or "Deleted account", and
+  `{destination}` a folder's path or "Triage". " · interrupted by a restart" follows where a restart cut it short.
+- An upload of files with no name of its own is titled "1 file" or "{n} files".
+- Its counts, each where it is not 0: "{n} imported" · "{n} already in the Library" · "{n} unsupported" · "{n} failed",
+  and "{n} remaining" while it runs.
+- Under its list: "Showing {n} of {total} Imports"
+
+**Its files**, once expanded:
+- "No files" where none fits the filter, and "Showing {n} of {total} files" where more follow.
+- Each file's outcome: imported (opens in a new tab) · pending · already in the Library · unsupported · failed
+- A file already in the Library says where: "Already in the Library: {where}", `{where}` being "Triage", "Top level" or
+  the folder's path, or "The copy it matched is not in the Library".
+- A failed or unsupported file says why:
+  - Duplicate asset
+  - Unsupported media type
+  - Cannot decode image
+  - Cannot decode video
+  - Storage error
+  - Import queue unavailable
+  - Interrupted by a restart
+  - Upload failed
+  - Cannot read the file
+  - Cannot read the file's name
+  - The path holds a NUL character, which cannot be stored
+  - The destination folder is in the Trash
+  - A folder of the path cannot be created: {why}, `{why}` being "An External folder with this name already exists
+    here", "its name is taken", "Use no more than 250 characters" or "Shorten this value"
+  - The account that imported this file no longer exists
+  - The account that imported this file is deactivated
+  - The External folder is paused
+  - The External folder was removed
+  - The External folder's path was changed
+  - The file changed or was removed while it was read
+  - Unknown error
+  - The name of the error's class, such as "SamePersonDetectedTwiceException", for any other cause
+
+**Where the status feed gives up reconnecting**, a warning notice: "The import status stopped. Reload the page to
+reconnect."
+
+### Watch folders
+
+The Watch folder cards of the Import page.
+
+**With no Watch folders:** "No Watch folders. Add one to import everything that arrives in a folder on the server." to an
+Admin, "No Watch folders. An Admin can add one." to others.
+
+**A card:**
+- "into {path}" or "into Triage", then "scanning now", "scanned {time}" or "not scanned yet".
+- "{n} imported", then ", {n} failed" where files failed.
+- " · deletes imported files" where it does, and " · keeps imported files while an External folder may have them" while
+  it keeps them.
+- The status: "Watching", "Paused" or "Unavailable", then why, as written here: lower case, with no full stop.
+  - Paused: its owner was deactivated · its owner is no longer an Admin · destination folder is in the Trash · nothing,
+    where an Admin paused it
+  - Unavailable: the path does not exist · the path is not a directory · the path is not readable · the path overlaps a
+    directory where the app keeps its own files · this path contains a directory used by Altitude ({path}) · the path is
+    not writable, so imported files cannot be deleted · the path overlaps another Watch folder · the path overlaps an
+    External folder
+  - Unavailable after a scan that left a problem: the Notes of the **External folder** dialog, joined by "; ", with no
+    full stop.
+
+**Where a deleted External folder holds up the deletion of imported files**, under the card. To an Admin, one paragraph
+per External folder:
+- The deleted External folder "{name}" holds up their deletion until {date}, unless you purge it now in the External
+  folder history.
+- Where it is of another Library: The deleted External folder "{name}" of the Library "{library}" holds up their deletion
+  until {date}, unless you purge it now in that Library's External folder history.
+- Where it is being purged, the end reads: holds up their deletion until its purge is done.
+
+To others:
+- A deleted External folder holds up their deletion until {date}, unless an Admin purges it now.
+- Deleted External folders hold up their deletion until {date}, unless an Admin purges them now.
+- Where they are being purged: … until its purge is done. · … until their purges are done.
+
+**Snackbars:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "The failed files of {name} are read again by its
+next scan". On Scan now from a card shown before a change, a warning: "The Watch folder is paused" · "The destination
+folder is in the Trash".
+
+## 9. Sign-in, accounts and settings
+
+### Login
+
+**Under the form, on a refused login:** "Wrong email, username or password"
+
+### Opening a Library
+
+The whole page reads, where a page is opened:
+- With no Library the account sees: "There is no library to open"
+- For a Library that does not exist or that the account cannot see: "Library not found"
+
+### Users page
+
+**A card:** "Status: Active" or "Status: Deactivated". Under New Libraries: "All" for an Admin, "Off" where the flag is
+off, then "On" for a Guest, "On · Access only" for a User with no Permission, "On · {permissions}" for a User with some.
+
+**An empty tab:** "No Admins" · "No Users" · "No Guests"
+
+**Snackbars:** "{name} deactivated" · "{name} reactivated"
+
+### Settings
+
+**Snackbar:** "Settings saved"
+
+**Under a setting:**
+- Saved but not yet running: "Saved {saved}, running {running} until the server restarts"
+- Import parallelism, what runs: "Running {n} threads: {why}" ("1 thread" where it is one), `{why}` being "the Setting",
+  "capped by import.parallelism.max", or "automatic, half of {n} cores or {x} GB of {y} GB", then ", never fewer than 2"
+  where the floor applies.
+- Errors, after Save:
+  - Must be a number · Must be a plain decimal, with no exponent · Must be a whole number
+  - Must be at least {min} · Must be above {min} · Must be at most {max} · Must be below {max}
+  - Must contain {z}, {x} and {y} · Must be an http or https URL
+  - Must be at least the smallest face · Must be at least four times the match count · Must be at least the keep
+    threshold · Must be at least the minimum cluster frames · Must be under the bright limit · Must be over the dark limit
+    · Must be 0 or at least the recovery window · Must be at most the External folder history
