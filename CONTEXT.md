@@ -555,9 +555,10 @@ through the Edits made while the Edit panel is open on the asset, and are forgot
 when the panel closes, Asset detail closes or steps to another asset, or a save
 finds the Edit changed elsewhere or fails. Revert to original
 is a change to an Edit that changes nothing, which Undo takes back while the
-panel stays open. The original file is never written. An asset is edited when its
-Edit changes a pixel. It is not the Edit button beside a Filtered search's
-chips, which opens the Advanced search.
+panel stays open. The original file is never written. A save that leaves an
+asset edited also puts a Kept original of it in the Trash, unless one is there
+already. An asset is edited when its Edit changes a pixel. It is not the Edit
+button beside a Filtered search's chips, which opens the Advanced search.
 _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 
 **Effects**:
@@ -590,6 +591,14 @@ Guests included: while `\` is held, or from a press of the Show original toggle
 until it is pressed again, Asset detail steps to another asset, or the Edit
 panel opens or makes a change. Face highlights and the size shown are then the
 original's.
+
+**Kept original**:
+The copy of an edited still image's original that waits in the Trash, put
+there by a save of an Edit that changes a pixel, unless one is there already.
+Restoring it puts the original back in place of the edited image, and that
+Edit is lost; purging it leaves the image and its Edit as they are. An
+External asset has none.
+_Avoid_: Backup, Snapshot, Original copy, Edit copy.
 
 **View settings**:
 Which details the grid shows under each asset, chosen per browser tab in the
