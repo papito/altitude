@@ -607,6 +607,12 @@ class SearchService(val app: Altitude):
       searchDao.countExternal(query)
     }
 
+  /** How many of the search's matches in the Trash are Kept originals that a restore reverts their Edits by, exactly */
+  def countKeptOriginals(query: SearchQuery): Int =
+    txManager.asReadOnly {
+      searchDao.countKeptOriginals(query)
+    }
+
   /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
   def triageSummary(query: SearchQuery): TriageSummary =
     val started = System.currentTimeMillis

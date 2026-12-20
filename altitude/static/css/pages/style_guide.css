@@ -212,6 +212,13 @@ body.sg-specimen {
   align-items: start;
 }
 
+/* A result cell's thumbnail, of the size the grid gives one, for the markers laid over it */
+.sg-thumbnail {
+  width: var(--preview-box);
+  height: var(--preview-box);
+  border: var(--border-hairline) var(--theme-neutral-3);
+}
+
 /* The drag count badge positions itself absolutely over the dragged thumbnail */
 .sg-badge-host {
   position: relative;

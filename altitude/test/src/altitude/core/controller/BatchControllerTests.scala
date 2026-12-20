@@ -130,13 +130,15 @@ import altitude.core.util.TriageSubset
   }
 
   /**
-   * The numbers of [[countsOf]], and what a move's success detail says its folder is called, if it does. No External asset is
-   * among those of the op, so the detail says that it left none ([[takenAndLeft]])
+   * The numbers of [[countsOf]], and what a move's success detail says its folder is called, if it does. No External asset and
+   * no Kept original is among those of the op, so the detail says that it left none ([[takenAndLeft]]), and a restore's of
+   * picked assets that it took no edited asset out of the Trash besides
    */
   private def movedOf(response: requests.Response): (Int, Int, Option[String]) = {
     val detail = detailOf(response)
-    detail.keySet - "name" shouldBe Set("taken", "duplicates", "external")
+    detail.keySet -- Set("name", Api.Field.Batch.EDITED_TAKEN) shouldBe Set("taken", "duplicates", "external")
     detail("external").num shouldBe 0
+    detail.get(Api.Field.Batch.EDITED_TAKEN).foreach(_.num shouldBe 0)
     (detail("taken").num.toInt, detail("duplicates").num.toInt, detail.get("name").map(_.str))
   }
 
@@ -2084,9 +2086,9 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Edited" holding two still images, each saved with an Edit, which keeps its
-     * original in the Trash, and one recycled asset. A restore's dialog is asked for over picked assets, and over the search of
-     * the Trash in that folder with one Kept original excluded.
+     * A logged-in user's repository with the folder "Edited" holding three still images, each saved with an Edit, which keeps
+     * its original in the Trash, the third then recycled and marked for purging, and one recycled asset. A restore's dialog is
+     * asked for over picked assets, and over the search of the Trash in that folder with one Kept original excluded.
      *
      * Assertions:
      *
@@ -2096,30 +2098,34 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * Over the recycled asset alone it says nothing of Kept originals, and neither does a purge's dialog of a Kept original.
+     * Over the recycled asset alone it says nothing of Kept originals, and neither does a purge's dialog of a Kept original. Nor
+     * does it count the Kept original of the image marked for purging, picked or matched by the search: restored, that one
+     * reverts nothing.
      */
     testContext.persistRepository()
     login()
     val folder = testApp.service.folder.add("Edited")
-    val List(kept, otherKept) = List
-      .fill(2)(testContext.persistAsset(folder = Some(folder)).persistedId)
-      .map(testContext.editKeepingOriginal(_)): @unchecked
+    val images = List.fill(3)(testContext.persistAsset(folder = Some(folder)).persistedId)
+    val List(kept, otherKept, purgingKept) = images.map(testContext.editKeepingOriginal(_)): @unchecked
+    testApp.service.library.recycleAssets(Set(images.last))
+    testApp.service.asset.updateById(images.last, Map(FieldConst.Asset.IS_PURGED -> true))
     val other = recycled(folder).persistedId
     val ofOne = "This is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
     val oneOfThem =
       "1 of them is the original of an edited asset. Restoring it replaces the edited version, and the edits are lost."
     val twoOfThem =
       "2 of them are originals of edited assets. Restoring an original replaces its edited version, and the edits are lost."
-    val searchOfTwo = ofTrash + (fields.FOLDER_ID -> folder.persistedId) + (Api.Field.EXCEPT_IDS -> otherKept)
+    val searchOfThree = ofTrash + (fields.FOLDER_ID -> folder.persistedId) + (Api.Field.EXCEPT_IDS -> otherKept)
 
     withServer(App) {
       host =>
         val says = List(
           (BatchOp.Restore, picking(kept), s"Restore 1 asset? $ofOne Cancel Restore"),
           (BatchOp.Restore, picking(kept, other), s"Restore 2 assets? $oneOfThem Cancel Restore"),
-          (BatchOp.Restore, searchOfTwo, s"Restore 2 assets? $oneOfThem Cancel Restore"),
+          (BatchOp.Restore, searchOfThree, s"Restore 3 assets? $oneOfThem Cancel Restore"),
           (BatchOp.Restore, picking(kept, otherKept, other), s"Restore 3 assets? $twoOfThem Cancel Restore"),
           (BatchOp.Restore, picking(other), "Restore 1 asset? Cancel Restore"),
+          (BatchOp.Restore, picking(purgingKept), "Restore 1 asset? Cancel Restore"),
           (BatchOp.Purge, picking(kept), "Delete 1 asset permanently? Cancel Delete")
         )
         for ((op, request, text) <- says) withClue(s"$op over $request: ") {
@@ -2127,6 +2133,36 @@ import altitude.core.util.TriageSubset
           response.statusCode shouldBe 200
           plain(response.text()) shouldBe text
         }
+    }
+  }
+
+  test("Submitting a restore of a picked Kept original says how many edited assets it took out of the Trash with it") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two still images, each saved with an Edit, which keeps its original in the Trash, the
+     * first then recycled. The Kept original of each is restored as a picked asset, by its dialog's fields.
+     *
+     * Assertions:
+     *
+     * Each submit's success detail says that it took 1 asset and left no duplicate. That of the recycled image's Kept original
+     * says that it took 1 edited asset out of the Trash besides, and the image is live; that of the live image's says 0.
+     */
+    testContext.persistRepository()
+    login()
+    val images = List.fill(2)(testContext.persistAsset().persistedId)
+    val List(recycledKept, liveKept) = images.map(testContext.editKeepingOriginal(_)): @unchecked
+    testApp.service.library.recycleAssets(Set(images.head))
+
+    withServer(App) {
+      host =>
+        for ((kept, editedTaken) <- List(recycledKept -> 1, liveKept -> 0)) withClue(s"[$kept]: ") {
+          val fields = hiddenFieldsOf(dialogOf(host, BatchOp.Restore.apiValue, picking(kept)).text()).toMap
+          val detail = detailOf(submit(host, BatchOp.Restore, fields))
+          List("taken", "duplicates", Api.Field.Batch.EDITED_TAKEN).map(detail(_).num.toInt) shouldBe List(1, 0, editedTaken)
+        }
+        testApp.service.asset.getById(images.head).isRecycled shouldBe false
     }
   }
 

@@ -44,6 +44,9 @@ trait SearchDao:
   /** How many of the matches [[count]] counts are External assets */
   def countExternal(query: SearchQuery): Int
 
+  /** How many of the matches in the Trash are Kept originals whose edited assets are not marked for purging */
+  def countKeptOriginals(query: SearchQuery): Int
+
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int
 

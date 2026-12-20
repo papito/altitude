@@ -143,8 +143,8 @@ picked `assetIds` or the `search`.
 
 | Event | The dialog declares besides | The server adds |
 |---|---|---|
-| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId` | `taken`, `duplicates`, `external`; for a move `name` |
-| `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | The same four, and `newFolder` for one the move made |
+| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId` | `taken`, `duplicates`, `external`; for a move `name`; for a restore of picked assets `editedTaken`, how many edited assets it took out of the Trash with their Kept originals |
+| `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | A move's four, and `newFolder` for one the move made |
 | `assetsAddedToAlbum` | `albumId`, `name` | Both again, of a new album too, with `added` and `created` |
 | `assetsAddedToLocation` | `locationId`, `name` | `added` |
 
@@ -237,7 +237,7 @@ picked assets. None taken, or any left behind, is a warning.
 |---|---|---|
 | Picked assets that left the view (`assetsLeftView`) | Those are unpicked, and what was picked since stays | Their cells leave, with no search |
 | Picked assets moved, by a drop or the dialog (`assetsMoved`) | The same, and the External ones stay picked | Their cells leave the results of a folder that is not on the `folderPath`, and stay in any other |
-| Picked assets, by a restore that left some in the Trash | Those are unpicked | The search runs again: the answer does not say which stayed |
+| Picked assets, by a restore that left some in the Trash, or took edited assets out of it with their Kept originals | Those are unpicked | The search runs again: the answer does not say which stayed, nor which left |
 | A whole search (`wholeResultsTaken`) | Goes at once | The search runs again (`searchAgain`) |
 
 - **The Selection goes before the new results land.** Until then it would say that everything is selected, over the old

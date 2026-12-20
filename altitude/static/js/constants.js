@@ -131,7 +131,8 @@ export const Const = {
         // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
         // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
-        // (`detail.external`) and, of a move, what its folder is called by then. What the op was
+        // (`detail.external`), of a restore of picked assets how many edited assets it took out of the Trash with their Kept
+        // originals besides (`detail.editedTaken`), and of a move what its folder is called by then. What the op was
         // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
         // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
         // `assetsAddedToLocation`)

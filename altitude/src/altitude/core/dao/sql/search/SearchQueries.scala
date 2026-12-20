@@ -20,6 +20,7 @@ import altitude.core.dao.sql.Columns
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.DynamicFilter
 import altitude.core.dao.sql.tables.AlbumAssetRow
+import altitude.core.dao.sql.tables.AssetEditRow
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
 import altitude.core.dao.sql.tables.FaceRow
@@ -127,6 +128,28 @@ object SearchQueries:
       repositoryId,
       Nil,
       sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(external))}) AS m")
+
+  /**
+   * The exact count of the matches in the Trash, purge-pending ones left out, by which a restore reverts an Edit: the Kept
+   * originals of [[AssetEditRow.revertingLinks]]
+   */
+  def countKeptOriginals(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    import engine.dialect.*
+
+    val linked = SqlStr.raw(
+      s"SELECT e.${FieldConst.AssetEdit.KEPT_ORIGINAL_ID} FROM ${AssetEditRow.revertingLinks} WHERE e.${FieldConst.REPO_ID} = ")
+    val kept: AssetRow[Expr] => Expr[Boolean] =
+      asset =>
+        Expr[Boolean] {
+          implicit ctx =>
+            sql"${asset.isRecycled} = TRUE AND ${asset.isPurged} = FALSE AND ${asset.id} IN ($linked$repositoryId)"
+        }
+    statement(
+      engine,
+      query,
+      repositoryId,
+      Nil,
+      sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(kept))}) AS m")
 
   /** The count of the matches up to one past the query's cap, which means more than the cap; no more rows are read */
   def cappedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =

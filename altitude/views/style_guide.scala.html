@@ -338,7 +338,8 @@
           <p>A scope the results are narrowed to, such as the map area, follows the total as a pill-shaped chip; the
              whole chip is the button that clears it. A count follows its row's name, dimmed. A Location's pin on a map is the
              <code>.location-pin</code> glyph, drawn as a Leaflet div icon. The drag and drop states are set by the
-             drag and drop modules, never by hand.</p>
+             drag and drop modules, never by hand. A result cell marks a triaged asset "triage", but in the Triage view, and
+             in the Trash a Kept original "original" in its place, in the same look.</p>
           <div class="sg-row">
             <button type="button" class="filter-chip" title="Showing the map area only">Map area &times;</button>
             <span>.filter-chip</span>
@@ -362,6 +363,18 @@
             <span>.external-icon</span>
             <i class="fas fa-folder external-icon unavailable" aria-hidden="true"></i>
             <span>.external-icon.unavailable</span>
+          </div>
+          @* Result cells as includes/search_results renders them, with no thumbnail, inside the ID their rules are scoped by.
+             Inert, so the drag of `#assets .drag-drop` never takes them *@
+          <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px" inert>
+            <div class="cell">
+              <div class="drag-drop sg-thumbnail"><div class="triage-marker">triage</div></div>
+              <span>.triage-marker</span>
+            </div>
+            <div class="cell">
+              <div class="drag-drop sg-thumbnail"><div class="kept-original-marker">original</div></div>
+              <span>.kept-original-marker</span>
+            </div>
           </div>
           @* The folder tree and the Location list as js/common/folder-tree.js and location-list.js render them, inside the
              IDs their rules are scoped by, with no IDs of their own, no drag-drop or dropzone class and no search trigger, so

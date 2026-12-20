@@ -116,11 +116,13 @@ class BatchController(using logger: Logger) extends BaseController:
     answering {
       val form = unscrubbedJson.get
       val library = App.altitude.service.library
-      batchOpResponse(pickedIn(form, BatchOp.Restore) match
-        case Some(assetIds) => library.restoreRecycledAssets(assetIds).counts
+      pickedIn(form, BatchOp.Restore) match
+        case Some(assetIds) =>
+          val result = library.restoreRecycledAssets(assetIds)
+          batchOpResponse(result.counts, Api.Field.Batch.EDITED_TAKEN -> ujson.Num(result.editedTaken.size))
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.Restore)
-          library.restoreMatching(search.query, search.scope.description))
+          batchOpResponse(library.restoreMatching(search.query, search.scope.description))
     }
 
   @requireLogin()

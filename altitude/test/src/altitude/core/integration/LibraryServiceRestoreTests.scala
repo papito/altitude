@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
 import altitude.test.StatementCall
 import altitude.test.TestContext
 import java.nio.file.Files
@@ -731,21 +732,23 @@ import altitude.core.util.SearchQuery
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("A restore of a Kept original whose image is in the Trash, purged, or in the Trash with its content imported again") {
+  test("A restore of a Kept original whose image is in the Trash, purged, in the Trash as a duplicate, or reverted") {
 
     /**
      * Setup:
      *
      * For each case, a still image imported into a folder and saved with Exposure +0.4, which keeps its original in the Trash,
      * and then recycled: left in the Trash; purged, through to the purge queue's delete of its row, which links its Kept original
-     * to no Edit; or left in the Trash while its content is imported again as a live asset. Its Kept original is then restored.
+     * to no Edit; left in the Trash while its content is imported again as a live asset; or reverted to its original (Revert to
+     * original) before it is recycled. Its Kept original is then restored.
      *
      * Assertions:
      *
-     * In the Trash: the Kept original is counted restored and is purged, and the image comes out of the Trash with it, live in
-     * its folder, its Edit the identity as edit version 2, not edited and naming no Kept original. Purged: the Kept original is
-     * counted restored, a plain live asset in the folder. Imported again: nothing is restored, the Kept original is named among
-     * the duplicates, and both stay in the Trash, the image still edited and naming it.
+     * In the Trash: the Kept original is counted restored and is purged, and the image comes out of the Trash with it, named
+     * apart, live in its folder, its Edit the identity as edit version 2, not edited and naming no Kept original, and queued to
+     * render. Purged: the Kept original is counted restored, a plain live asset in the folder. Imported again: nothing is
+     * restored, the Kept original is named among the duplicates, and both stay in the Trash, the image still edited and naming
+     * it. Reverted: as in the Trash, but the Edit stays at edit version 2 and no render is queued, as it changes no pixel.
      */
     val library = testApp.service.library
     val folder = testApp.service.folder.add("Edited")
@@ -755,46 +758,62 @@ import altitude.core.util.SearchQuery
       (asset.isRecycled, asset.folderId) shouldBe (false, folder.persistedId)
     }
 
-    val cases: List[(String, (Asset, AssetWithData) => Unit, (String, String, RestoreResult) => Unit)] = List(
-      (
-        "in the Trash",
-        (_, _) => (),
-        (image, kept, result) => {
-          result shouldBe RestoreResult(restored = Set(kept), duplicates = Set.empty)
-          purgedOrGone should contain(standingOf(kept))
-          isLiveInFolder(image)
-          editOf(image) shouldBe reverted
-        }),
+    def recycle(image: Asset): Unit = library.recycleAssets(Set(image.persistedId)): Unit
+
+    def outOfTheTrash(image: String, kept: String, answer: (RestoreResult, Boolean), rendered: Boolean): Unit = {
+      answer shouldBe (RestoreResult(restored = Set(kept), duplicates = Set.empty, editedTaken = Set(image)), rendered)
+      purgedOrGone should contain(standingOf(kept))
+      isLiveInFolder(image)
+      editOf(image) shouldBe reverted
+    }
+
+    // Each case's last step is the recycle, or follows it; the answer is the restore's, with whether it queued the image's render
+    val cases: List[(String, (Asset, AssetWithData) => Unit, (String, String, (RestoreResult, Boolean)) => Unit)] = List(
+      ("in the Trash", (image, _) => recycle(image), outOfTheTrash(_, _, _, rendered = true)),
       (
         "purged",
         (image, _) => {
+          recycle(image)
           library.purgeSelectedAssets(Set(image.persistedId)) shouldBe 1
           eventually(standingOf(image.persistedId) shouldBe None)
         },
-        (_, kept, result) => {
-          result shouldBe RestoreResult(restored = Set(kept), duplicates = Set.empty)
+        (_, kept, answer) => {
+          answer shouldBe (RestoreResult(restored = Set(kept), duplicates = Set.empty), false)
           standingOf(kept) shouldBe Some(AssetDao.Standing.Live)
           isLiveInFolder(kept)
         }),
       (
         "imported again",
-        (_, again) => library.addAsset(again): Unit,
-        (image, kept, result) => {
-          result shouldBe RestoreResult(restored = Set.empty, duplicates = Set(kept))
+        (image, again) => {
+          recycle(image)
+          library.addAsset(again): Unit
+        },
+        (image, kept, answer) => {
+          answer shouldBe (RestoreResult(restored = Set.empty, duplicates = Set(kept)), false)
           inTheTrash(Set(image, kept)) shouldBe Set(image, kept)
           (testApp.service.assetEdit.get(image).edited, testContext.keptOriginalOf(image)) shouldBe (true, Some(kept))
-        })
+        }),
+      (
+        "reverted",
+        (image, _) => {
+          testApp.service.assetEdit.save(image.persistedId, 1, EditRecipe.Identity, testContext.user): Unit
+          recycle(image)
+        },
+        outOfTheTrash(_, _, _, rendered = false))
     )
 
-    for ((name, recycled, check) <- cases) withClue(s"$name: ") {
+    for ((name, prepared, check) <- cases) withClue(s"$name: ") {
       val data = testContext.makeAssetWithData(asset = Some(testContext.makeAsset(folder = Some(folder))))
       // The pipeline consumes a staged file, so an import of the content again needs its own copy
       val again = data.copy(path = testApp.service.staging.stageCopy(data.path))
       val image = library.addAsset(data)
       val kept = testContext.editKeepingOriginal(image.persistedId)
-      library.recycleAssets(Set(image.persistedId))
-      recycled(image, again)
-      check(image.persistedId, kept, library.restoreRecycledAssets(Set(kept)))
+      prepared(image, again)
+      val queued = s"Render of the Edit of asset [${image.persistedId}] queued"
+      val answer = LoggedLine.capturing {
+        lines => (library.restoreRecycledAssets(Set(kept)), lines().exists(_.message.startsWith(queued)))
+      }
+      check(image.persistedId, kept, answer)
     }
   }
 
@@ -811,20 +830,34 @@ import altitude.core.util.SearchQuery
      *
      * Both restores run the same number of statements, and each counts its Kept originals restored. Each image's Edit is the
      * identity as edit version 2, not edited and naming no Kept original, and each Kept original is purged.
+     *
+     * Edge cases:
+     *
+     * Of each restore's statements, one reads assets locked in ID order: the Kept originals with their images, in one pass. The
+     * Restore dialog's count over the search of the Trash (`countKeptOriginals`) is 4 before the restores, and 0 after them.
      */
     def editedImages(count: Int): Map[String, String] =
       List.fill(count)(testContext.persistAsset().persistedId).map(image => image -> testContext.editKeepingOriginal(image)).toMap
 
-    def statementsOfRestoring(kept: Set[String]): Int =
+    val lockingAssets = """(?s).*\bFROM asset\s+WHERE.*\bORDER BY id\b.*""".r
+
+    /** How many statements the restore runs, and how many of them lock assets */
+    def statementsOfRestoring(kept: Set[String]): (Int, Int) =
       testApp.txManager.withTransaction {
         val restored = RestoreResult(restored = kept, duplicates = Set.empty)
-        StatementCall.during(testApp.service.library.restoreRecycledAssets(kept) shouldBe restored).count(_.isRun)
+        val run = StatementCall.during(testApp.service.library.restoreRecycledAssets(kept) shouldBe restored).filter(_.isRun)
+        (run.size, run.count(call => lockingAssets.matches(call.sql)))
       }
 
     val few = editedImages(1)
     val many = editedImages(3)
+    val trash = new SearchQuery(params = TRASH)
+    testApp.service.library.countKeptOriginals(trash) shouldBe 4
 
-    statementsOfRestoring(many.values.toSet) shouldBe statementsOfRestoring(few.values.toSet)
+    val (statements, locks) = statementsOfRestoring(many.values.toSet)
+    statementsOfRestoring(few.values.toSet) shouldBe (statements, locks)
+    locks shouldBe 1
+    testApp.service.library.countKeptOriginals(trash) shouldBe 0
 
     for ((image, kept) <- few ++ many) withClue(s"[$image]: ") {
       editOf(image) shouldBe reverted
@@ -843,8 +876,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Both end: the restore counts the Kept original restored, the image is out of the Trash with its Edit reverted, and the Kept
-     * original is purged.
+     * Both end: the restore counts the Kept original restored, the image is out of the Trash, named apart, with its Edit
+     * reverted, and the Kept original is purged.
      *
      * Edge cases:
      *
@@ -863,7 +896,7 @@ import altitude.core.util.SearchQuery
       () => library.purgeRecycleBin()
     )
 
-    restored.get shouldBe Some(RestoreResult(restored = Set(kept), duplicates = Set.empty))
+    restored.get shouldBe Some(RestoreResult(restored = Set(kept), duplicates = Set.empty, editedTaken = Set(image)))
     testApp.service.asset.getById(image).isRecycled shouldBe false
     editOf(image) shouldBe reverted
     eventually(standingOf(kept) shouldBe None)

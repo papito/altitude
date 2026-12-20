@@ -15,7 +15,10 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
   /** The Edits of the assets, locked as [[getForUpdate]] locks one, in one statement and in asset ID order */
   def getForUpdate(assetIds: Set[String]): List[AssetEdit]
 
-  /** For each of these that an Edit names as its Kept original, the asset of that Edit; one statement, nothing locked */
+  /**
+   * For each of these that an Edit names as its Kept original, the asset of that Edit, unless that is marked for purging: a
+   * restore of such a Kept original reverts nothing. One statement, nothing locked.
+   */
   def editedAssetsOf(keptOriginalIds: Set[String]): Map[String, String]
 
   /**

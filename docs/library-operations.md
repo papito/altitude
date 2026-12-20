@@ -43,10 +43,10 @@ How an operation writes:
 - **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, and write it inside
   `refusingAContentImportedMeanwhile`. A Library holds one live copy of a content (the index `asset_01`), so a duplicate
   of a live asset stays in the Trash and is named in the answer, while the rest go on.
-- **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
-  (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
-  marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
-  operation handed to it.
+- **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one,
+  through `afterCommit` as `purgeMarked` does: in the operation handed to `onMatching` too, it waits for that one's
+  commit. The last step deletes only a row that it finds marked, and on PostgreSQL a marking not yet committed is not
+  found.
 - **Never delete a folder for good at a user's request**, and have `FolderDao.getSpent` ask about a new table that
   refers to a folder (**Spent folders**). `FolderServiceTests` fails on a reference it does not know.
 
@@ -78,7 +78,10 @@ of Curation does (**Curation**, `docs/sequences.md`).
 (`AssetEditService.restoreOriginals`), so the asset that albums, Locations and Faces name stays, and marks the Kept
 original for purging. An edited asset in the Trash leaves it in the same restore; where it stays as a duplicate, its
 Kept original stays too, named among the duplicates. Where the edited asset is marked for purging or gone, the Kept
-original restores as any asset. The answer counts the Kept originals, not the edited assets they take out. A move
+original restores as any asset, and neither the grid's marker nor the Restore dialog's count takes it for a Kept
+original: the three read the links by `AssetEditRow.revertingLinks`. The answer counts the Kept originals, and names
+apart the edited assets they took out unasked (`RestoreResult.editedTaken`); a restore of picked assets answers how
+many, and the page then searches again. A move
 leaves a Kept original in the Trash, named among the duplicates, while its edited asset is not marked for purging:
 moved, it would be live, and an edited asset in the Trash could then never leave it (`asset_01`).
 

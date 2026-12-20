@@ -81,9 +81,9 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
     if keptOriginalIds.isEmpty then return Map.empty
 
     val sql = s"""
-      SELECT ${F.KEPT_ORIGINAL_ID}, ${F.ASSET_ID}
-        FROM $tableName
-       WHERE ${FieldConst.REPO_ID} = ? AND ${F.KEPT_ORIGINAL_ID} $inIdSet
+      SELECT e.${F.KEPT_ORIGINAL_ID}, e.${F.ASSET_ID}
+        FROM ${AssetEditRow.revertingLinks}
+       WHERE e.${FieldConst.REPO_ID} = ? AND e.${F.KEPT_ORIGINAL_ID} $inIdSet
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(keptOriginalIds))).map {
       rec => rec(F.KEPT_ORIGINAL_ID).toString -> rec(F.ASSET_ID).toString

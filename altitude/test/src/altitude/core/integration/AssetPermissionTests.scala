@@ -140,7 +140,9 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Holding Edit images too, the same restore takes both.
+     * Holding Edit images too, the same restore takes both. A Kept original whose image is in the Trash while that image's
+     * content is live again reverts nothing: holding Trash alone, its restore leaves both there and names it among the
+     * duplicates.
      */
     val image = testContext.persistAsset()
     val kept = testContext.editKeepingOriginal(image.persistedId, account = me)
@@ -155,6 +157,14 @@ import altitude.core.util.SearchQuery
 
     as(Permission.Recycle, Permission.EditImages)(testApp.service.library.restoreRecycledAssets(restoring)).restored shouldBe
       restoring
+
+    val held = testContext.persistAsset()
+    val heldKept = testContext.editKeepingOriginal(held.persistedId, account = me)
+    testApp.service.library.recycleAssets(ids(held))
+    testContext.insertAsset(testContext.makeAsset(user = Some(me)).copy(checksum = held.checksum))
+    as(Permission.Recycle)(testApp.service.library.restoreRecycledAssets(Set(heldKept))) shouldBe
+      RestoreResult(restored = Set.empty, duplicates = Set(heldKept))
+    recycledIds should contain allOf (held.persistedId, heldKept)
   }
 
   test("One asset the account may not recycle or restore refuses the operation on the whole search, writing nothing") {

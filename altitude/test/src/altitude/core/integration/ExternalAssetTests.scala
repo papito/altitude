@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestVideos
 import java.nio.channels.Channels
 import java.nio.channels.FileChannel
@@ -276,10 +277,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Its Edit is saved with no Kept original: the Edit names none, and the stats are as they were. Its edited images are
-     * rendered from the file and stored in the Library's store, and auto-straighten reads the file. The asset is then removed, as
-     * one is whose file is gone, and kept as a Recoverable asset: its Preview and its edited images stay in the store. The
-     * directory is as it was all along, the photo in it.
+     * Its Edit is saved with no Kept original, and none is tried: the Edit names none, no line says that the store cannot make
+     * one's files, and the stats are as they were. Its edited images are rendered from the file and stored in the Library's
+     * store, and auto-straighten reads the file. The asset is then removed, as one is whose file is gone, and kept as a
+     * Recoverable asset: its Preview and its edited images stay in the store. The directory is as it was all along, the photo in
+     * it.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path, dir.resolve("me.jpg"))
@@ -291,7 +293,8 @@ import altitude.core.util.Util
     val kinds = List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
 
     val stats = storedStats
-    edits.save(photo.persistedId, 0, brighter, admin).width should not be empty
+    val saving = LoggedLine.during(edits.save(photo.persistedId, 0, brighter, admin).width should not be empty)
+    saving.map(_.message).filter(_.contains("as the store cannot make its files")) shouldBe empty
     (testContext.keptOriginalOf(photo.persistedId), storedStats) shouldBe (None, stats)
     testApp.service.editRender.render(photo.persistedId) should matchPattern { case _: Outcome.Rendered => }
     kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe true)

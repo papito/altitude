@@ -131,9 +131,7 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
   (**Write timeouts**, `docs/concurrency.md`). Nothing that writes the file may run on a read connection, a
   `PRAGMA optimize` included.
 - So a copy of an original, as a Kept original's files can be, is stored before the transaction, as an original is
-  read outside any (`docs/image-edits.md`). Where storing it fails, the service deletes it itself; else the transaction
-  registers its delete with `afterRollback` first, and deletes it after a commit that did not use it
-  (`AssetEditService.save`).
+  read outside any (`docs/image-edits.md`).
 - A read that PostgreSQL cancels at the `db.postgres.read_statement_timeout` Setting is a `QueryTimeoutException`, which
   a route answers with a 503 that says so. `BaseController.answering` does that. A route outside it, or under
   `answeringJson`, that runs a search or a count catches it itself, as `MapController` does. A cancelled write stays an

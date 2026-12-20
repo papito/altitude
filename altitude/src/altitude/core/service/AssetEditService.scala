@@ -80,7 +80,7 @@ class AssetEditService(val app: Altitude):
         stateOf(current, Some(edit), upright = upright)
     }
 
-  /** Those of the assets that are Kept originals, in one statement */
+  /** Those of the assets that are Kept originals whose edited assets are not marked for purging, in one statement */
   def keptOriginals(assetIds: Set[String]): Set[String] =
     txManager.asReadOnly(dao.editedAssetsOf(assetIds).keySet)
 

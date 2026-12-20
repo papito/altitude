@@ -161,6 +161,15 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count External assets among the matches")
     count
 
+  override def countKeptOriginals(query: SearchQuery): Int =
+    import dialect.*
+
+    if matchesNothing(query) then return 0
+    val statement = SearchQueries.countKeptOriginals(searchDialect, query, RequestContext.getRepository.persistedId)
+    val count = Db.read(dialect)(_.runSql[Int](statement)).head
+    logger.trace(s"Counted $count Kept originals among the matches")
+    count
+
   override def countByFolder(counted: CountedAssets): Map[String, Int] =
 
     val counts =

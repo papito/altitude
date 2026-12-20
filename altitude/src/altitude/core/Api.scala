@@ -147,6 +147,8 @@ object Api:
       // The folder a move's submit added to move the assets into, beside those: its `ID`, and its name among the
       // `ADOPTED_NAMES` where it was adopted. A move to a folder that was there answers none
       val NEW_FOLDER = "newFolder"
+      // How many edited assets a restore of picked assets took out of the Trash with their Kept originals, beyond `TAKEN`
+      val EDITED_TAKEN = "editedTaken"
 
     object Curation:
       val KEEP_IDS = "keepIds"
