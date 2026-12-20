@@ -1,7 +1,17 @@
-/* The bundle applies on every page, so these rules are scoped to the body's class, at zero specificity */
+/* Both settings pages, Defaults and User Preferences. The bundle applies on every page, so these rules are scoped to the
+   body's class, at zero specificity */
 :where(body.settings) main {
   width: 100%;
   max-width: var(--settings-page-max-width);
   margin: 0 auto;
   padding: var(--space-8) var(--space-6);
+}
+
+/* A group's heading: of the Defaults form's Settings, and of User Preferences' shortcuts */
+:where(body.settings) main h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
 }

@@ -20,7 +20,7 @@ Paths such as `js/context.js` are under `altitude/static/`, and templates such a
   so test the Permission; the account type and `context.isAdmin()` are for what is an Admin's alone.
 - **Put a rule that also depends on the view into a method of `RequestContext`**, beside `recyclesIn`, `restores` and
   `selectsAllIn`, and give a script its answer as an attribute (`data-app-recycles`), not the rule.
-- **On the Import, Settings and Users pages `context.holds` is always false**, as is `context.recyclesHere`: only
+- **On the Import, Users and settings pages `context.holds` is always false**, as is `context.recyclesHere`: only
   `index.scala.html` puts `data-app-permissions` and the like on its body. Let the template decide there.
 - **Leave out a control that the account may not use; do not disable it.** The one exception is a folder's Delete
   without Trash, which is disabled while the folder is not empty, as the count changes under a menu that stays.
@@ -35,6 +35,7 @@ What each account sees. The check itself is in the template or the script that m
 
 | The account | Sees |
 |---|---|
+| Any account | The nav's Settings menu, with User Preferences |
 | Is a member (no Guest) | The nav's Triage and Trash, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
@@ -45,7 +46,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
-| Is an Admin | All of it, and alone: Settings, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
+| Is an Admin | All of it, and alone: Defaults in the Settings menu, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
 
 Four of these are easy to get wrong:
 
@@ -71,9 +72,10 @@ Four of these are easy to get wrong:
   cards skips its turn, or waits, while a menu, `#searchPanel` or `#popoverDialog` is open. A swap removes the menu, or
   the trigger that the dialog is anchored to. The Import page's nav poll and `js/import/watch-folders.js` are the
   patterns.
-- **Pass `current` with every nav reload.** The server alone marks the current entry, by a `Const.NavEntry` key.
-- **Measure the nav's two breakpoints again when an entry is added** (`core.css`), with an Admin's nav and the dev-only
-  Style Guide entry. Give the entry's text a `.label`, apart from its `.count`, and the entry a `title`: a narrow window
+- **Pass `current` with every nav reload.** The server alone marks the current entry, and the current page's link in
+  the Settings menu, by a `Const.NavEntry` key.
+- **Measure the nav's two breakpoints again when an entry is added or widened**, on the nav that the comment of
+  `core.css` names. Give the entry's text a `.label`, apart from its `.count`, and the entry a `title`: a narrow window
   hides the label.
 - **Aim a rule at the nav's own cell** (`nav .search > form`, `nav > div`), never at `nav form` or `nav div`: the cells
   hold the advanced search panel and menu panels, which have forms and boxes of their own.
@@ -95,6 +97,10 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 - **The Library menu** (`includes/library_menu`) is a choice menu whose options are links (**Context menus**,
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
+- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults for an Admin alone,
+  then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole
+  entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`,
+  and the swap's hydration builds it.
 - **The account cell** (`includes/account_menu`) opens the account info dialog, and that one the Change password dialog
   in its place. A change of password revokes every session of the account, answers with a new cookie for this one, and
   closes the page's sockets for good. `js/listeners/account.js` then connects them again.
@@ -165,6 +171,10 @@ Login and Setup have no snackbar and no listener for failed requests, as they in
 there has to come back in the page, or nobody sees it.
 
 ## Settings screen
+
+The settings pages share `body.settings`, which lays out `main`. Defaults (`settings.scala.html`) is the Settings form;
+User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts, whose tables the template writes as rows of
+text with each key in backticks.
 
 The form (`htmx/settings_form`) is the page's own and its save's answer, and swaps itself. So nothing is bound to a
 field: Reset is one click listener on the body (`js/settings-page.js`). What a save checks and writes is in **Settings**

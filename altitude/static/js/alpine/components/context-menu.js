@@ -1,7 +1,7 @@
 /**
  * Alpine coordination for every menu: the ⋯ menus of the folders, albums, Locations, accounts and
  * Watch folders, the Batch ops' Move to menu, the View settings popover and the choice menus (Group,
- * Sort, Dock side, the nav's Library menu).
+ * Sort, Dock side, the nav's Library and Settings menus).
  *
  * The component root is the small menu cell holding the trigger and its `popover="auto"` panel, so a
  * child folder's menu is never a DOM descendant of its ancestor's panel: the browser treats the menus

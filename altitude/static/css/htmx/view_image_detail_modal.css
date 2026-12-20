@@ -502,14 +502,6 @@
     font-size: var(--font-size-xs);
 }
 
-#editBar kbd {
-    padding: 0 var(--space-2);
-    border: var(--border-hairline) currentColor;
-    border-radius: var(--radius-small);
-    font-family: inherit;
-    font-size: var(--font-size-xs);
-}
-
 /* Done keeps the accent fill, which the small button's own fill would replace */
 #editBar .action-button.primary {
     --button-fill: var(--theme-accent);

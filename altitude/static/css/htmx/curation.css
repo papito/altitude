@@ -61,14 +61,6 @@
   color: var(--success-color);
 }
 
-#curation kbd {
-  padding: 0 var(--space-2);
-  border: var(--border-hairline) currentColor;
-  border-radius: var(--radius-small);
-  font-family: inherit;
-  font-size: var(--font-size-xs);
-}
-
 #curationMain {
   display: grid;
   grid-template-rows: minmax(0, 1fr);

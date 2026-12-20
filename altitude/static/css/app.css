@@ -6,6 +6,7 @@
 @import "pages/style_guide.css";
 @import "pages/users.css";
 @import "pages/settings.css";
+@import "pages/preferences.css";
 @import "pages/login.css";
 @import "includes/batch_ops.css";
 @import "includes/search_results.css";

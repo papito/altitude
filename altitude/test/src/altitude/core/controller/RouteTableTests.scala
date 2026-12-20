@@ -340,7 +340,8 @@ import altitude.core.util.Sha256
     },
     probed(GET, "/r/:repoId/asset/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
     none(GET, "/pipeline/r/:repoId").needs(Permission.Import),
-    none(GET, "/settings/r/:repoId").forAdmins,
+    none(GET, "/settings/defaults/r/:repoId").forAdmins,
+    none(GET, "/settings/preferences/r/:repoId"),
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
     }.needs(Permission.Import).ignoring(Api.Field.ID -> "the ID of the Import it opened, written into its answer"),

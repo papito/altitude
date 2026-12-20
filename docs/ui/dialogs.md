@@ -44,7 +44,7 @@ messages that say what came of an action. Read it before adding or changing any 
    does. The root is the `<form>` where there are fields. It holds a `.dialog-body`, then the band, written by
    `includes/dialog_actions` and never by hand (**The dialog base**).
 3. **Add `x-data` to the root if anything in it uses Alpine**, as the band's Cancel does: the popover host is in no
-   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Settings and Users pages
+   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Users and settings pages
    it is registered in the page's script, before `startNavPage()`.
 4. **Open it** from a control, in one of the ways below.
 5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. Return submits a form through its submit
@@ -277,6 +277,8 @@ A choice menu picks one of several values. The server renders a `data-choice-men
   `js/common/dock.js` does for the two Dock side menus.
 - A compact one shows the option's `.glyph` alone. Give the glyph `width` and `height` attributes: an SVG that no style
   reaches is drawn 300 by 150.
+- A nav-entry one is a whole entry of the nav, as Settings is: its icon, the menu's name as the entry's `.label`, which
+  a narrow window hides, the choice only where one is checked, and the caret.
 
 ## Forms
 

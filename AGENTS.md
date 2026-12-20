@@ -39,7 +39,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | The explorer: folder tree, albums, Locations, People tabs | [docs/ui/explorer.md](docs/ui/explorer.md) |
 | Asset detail, its Detail panel and Edit panel | [docs/ui/detail.md](docs/ui/detail.md) |
 | The Curation modal | [docs/ui/curation.md](docs/ui/curation.md) |
-| The nav, what a Permission shows, the Import, Settings, Users, login and setup pages | [docs/ui/pages.md](docs/ui/pages.md) |
+| The nav, what a Permission shows, the Import, settings, Users, login and setup pages | [docs/ui/pages.md](docs/ui/pages.md) |
 | The look of any component: a color, a size, the themes, the style guide | [docs/ui/themes.md](docs/ui/themes.md) |
 
 ## Reference
