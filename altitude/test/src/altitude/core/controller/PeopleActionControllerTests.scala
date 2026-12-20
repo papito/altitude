@@ -13,19 +13,6 @@ import altitude.core.models.Person
 
 @DoNotDiscover class PeopleActionControllerTests extends ControllerTestCore {
 
-  private def rename(host: String, repoId: String, person: Person, name: String): requests.Response =
-    renameInline(host, repoId, person.persistedId, ujson.Obj(Api.Field.Person.NAME -> name))
-
-  /** Sends `body` to the name editor's route of the Person with this ID, who is named by the path alone */
-  private def renameInline(host: String, repoId: String, personId: String, body: ujson.Obj): requests.Response =
-    requests.put(
-      s"$host/htmx/people/r/$repoId/p/$personId/name/edit",
-      headers = Map("Content-Type" -> "application/json"),
-      data = ujson.write(body),
-      cookies = testContext.cookies,
-      check = false
-    )
-
   private def listPeople(
       host: String,
       repoId: String,
@@ -209,8 +196,9 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The title route answers with the person's results title, naming Bob with no subtitle and no face count. An unknown person
-     * is a 404, and so is the other repository's Eve, whose name the answer does not carry.
+     * The title route answers with the person's results title, naming Bob with no subtitle and no face count. Bob's name is the
+     * control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so is the
+     * other repository's Eve, whose name the answer does not carry.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -229,7 +217,10 @@ import altitude.core.models.Person
           requests.get(s"$host/htmx/people/r/$repoId/p/${bob.persistedId}/title", cookies = testContext.cookies, check = false)
 
         response.statusCode shouldBe 200
-        response.text() should include("""id="personName"""")
+        val nameCtrl = """(?s)<button[^>]*id="personName"[^>]*>""".r.findFirstIn(response.text()).get
+        nameCtrl should include(s"""hx-get="/htmx/people/r/$repoId/dialogs/rename-person"""")
+        nameCtrl should include("""hx-target="#popoverContent"""")
+        nameCtrl should include(s"""hx-vals='{"personId": "${bob.persistedId}"}'""")
         response.text() should include("Bob")
         (response.text() should not).include("faces")
         (response.text() should not).include("""class="subtitle"""")
@@ -505,133 +496,6 @@ import altitude.core.models.Person
     }
   }
 
-  test("Renaming a person as an unnamed person is named shows the error under the field") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with a Person named "Bob".
-     *
-     * Assertions:
-     *
-     * Renaming him "Unknown 42" answers the name editor with the reserved-name error under the field and the typed name kept. Bob
-     * keeps his name.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-
-        val response = rename(host, repoId, bob, "Unknown 42")
-
-        response.statusCode shouldBe 200
-        response.text() should include("""id="editPersonName"""")
-        val reserved = HtmlFormat.escape(Const.Msg.Err.RESERVED_PERSON_NAME)
-        response.text() should include(s"""<div id="personNameError" class="error">$reserved</div>""")
-        response.text() should include("""value="Unknown 42"""")
-
-        val persistedBob: Person = testApp.service.person.getById(bob.persistedId)
-        persistedBob.name shouldBe Some("Bob")
-    }
-  }
-
-  test("Renaming a person to a name another person holds offers to merge into that person") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with Persons named "Tessa" and "Bob".
-     *
-     * Assertions:
-     *
-     * Renaming Bob "tessa" answers the name editor with the error naming Tessa as stored, and a button that asks to merge Bob
-     * into Tessa, the direction kept. Bob keeps his name.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
-        val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-
-        val response = rename(host, repoId, bob, "tessa")
-
-        response.statusCode shouldBe 200
-        val text = response.text()
-        text should include("""id="editPersonName"""")
-        text should include("Tessa already exists.")
-        text should include("Merge into Tessa…")
-        text should include(
-          s"$$dispatch(window.Const.events.confirmPersonMerge, " +
-            s"{ mergeSourceId: '${bob.persistedId}', mergeDestId: '${tessa.persistedId}', keepDirection: true })")
-
-        testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bob")
-    }
-  }
-
-  test("Renaming a person to a name a hidden person holds says the holder is hidden") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with a hidden Person named "Tessa" and a Person named "Bob".
-     *
-     * Assertions:
-     *
-     * Renaming Bob "TESSA" answers the editor with the error saying Tessa exists and is hidden, and the merge button.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
-        testApp.service.person.setVisibility(tessa, isHidden = true)
-        val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-
-        val response = rename(host, repoId, bob, "TESSA")
-
-        response.statusCode shouldBe 200
-        response.text() should include("A hidden person named Tessa already exists.")
-        response.text() should include("Merge into Tessa…")
-    }
-  }
-
-  test("Renaming a person to its own name in another case saves the new name") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with a Person named "Tessa".
-     *
-     * Assertions:
-     *
-     * Renaming her "TESSA" answers the name view, not the editor, and stores "TESSA".
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
-
-        val response = rename(host, repoId, tessa, "TESSA")
-
-        response.statusCode shouldBe 200
-        (response.text() should not).include("""id="editPersonName"""")
-        response.text() should include("TESSA")
-
-        testApp.service.person.getById(tessa.persistedId).name shouldBe Some("TESSA")
-    }
-  }
-
   test("The rename dialog renders for a Person with the current name") {
 
     /**
@@ -647,7 +511,8 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * No `pane` means the Main pane. A `pane` that is no pane is a 400.
+     * With no `pane`, as the results title asks, it names no control to return focus to and its form sends no pane. A `pane`
+     * that is no pane is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -670,7 +535,8 @@ import altitude.core.models.Person
         text should include(s"""hx-put="/htmx/people/r/$repoId/p/${bob.persistedId}/rename"""")
         text should include("""data-app-success-event="PERSON_NAME_EDITED_EVENT"""")
         text should include(s"""data-app-success-detail='{"personId":"${bob.persistedId}"}'""")
-        text should include(s"""data-app-dialog-return-focus="#personRenameCtrl-main-${bob.persistedId}"""")
+        (text should not).include("data-app-dialog-return-focus")
+        (text should not).include("""name="pane"""")
 
         val duplicate = renameDialog(host, repoId, bob.persistedId, Map("pane" -> "duplicate"))
         duplicate.statusCode shouldBe 200
@@ -695,7 +561,8 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * A name sent with spaces around it, " Bobby ", is saved trimmed.
+     * A name sent with spaces around it, " Bobby ", is saved trimmed. A body that also carries Ann's ID still renames Bob, the
+     * Person of the path, and leaves Ann as she was.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -704,12 +571,24 @@ import altitude.core.models.Person
     withServer(App) {
       host =>
         val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
+        val ann: Person = testApp.service.person.addPerson(Person(name = Some("Ann")))
 
         renameDialogSaved(renameInDialog(host, repoId, bob.persistedId, "Robert"))
         testApp.service.person.getById(bob.persistedId).name shouldBe Some("Robert")
 
         renameDialogSaved(renameInDialog(host, repoId, bob.persistedId, " Bobby "))
         testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bobby")
+
+        val withAnotherId = requests.put(
+          s"$host/htmx/people/r/$repoId/p/${bob.persistedId}/rename",
+          headers = Map("Content-Type" -> "application/json"),
+          data = ujson.write(ujson.Obj(Api.Field.Person.NAME -> "Rob", Api.Field.ID -> ann.persistedId)),
+          cookies = testContext.cookies,
+          check = false
+        )
+        renameDialogSaved(withAnotherId)
+        testApp.service.person.getById(bob.persistedId).name shouldBe Some("Rob")
+        testApp.service.person.getById(ann.persistedId).name shouldBe Some("Ann")
     }
   }
 
@@ -763,7 +642,7 @@ import altitude.core.models.Person
      * Assertions:
      *
      * Renaming Bob "tessa" through the dialog's route swaps the dialog's form back with the typed name, the error naming Tessa as
-     * stored, and a button that asks to merge Bob into Tessa, the direction kept, from the Main pane when the form sends none.
+     * stored, and a button that asks to merge Bob into Tessa, the direction kept, with no pane when the form sends none.
      * With Tessa hidden, the error says so and the merge is still offered. Bob keeps his name.
      *
      * Edge cases:
@@ -787,7 +666,7 @@ import altitude.core.models.Person
         taken.text() should include("Merge into Tessa…")
         taken.text() should include(
           s"$$dispatch(window.Const.events.confirmPersonMerge, " +
-            s"{ mergeSourceId: '${bob.persistedId}', mergeDestId: '${tessa.persistedId}', keepDirection: true, pane: 'main' })")
+            s"{ mergeSourceId: '${bob.persistedId}', mergeDestId: '${tessa.persistedId}', keepDirection: true })")
 
         val takenFromDuplicate = renameInDialog(host, repoId, bob.persistedId, "tessa", pane = Some("duplicate"))
         renameDialogRefused(takenFromDuplicate)
@@ -875,63 +754,6 @@ import altitude.core.models.Person
     }
   }
 
-  test("The name editor renames the Person its path names, and is a 404 for an unknown Person and for another repository's") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with Persons named "Bob" and "Ann", and a second repository of theirs with a Person named
-     * "Eve".
-     *
-     * Assertions:
-     *
-     * A body holding only the name, sent to Bob's name editor route, answers the name view and stores the name. The rename is a
-     * 404 for an unknown Person ID and for Eve's, without her name, and Eve keeps it.
-     *
-     * Edge cases:
-     *
-     * A body that also carries Ann's ID still renames Bob, the Person of the path, and leaves Ann as she was.
-     */
-    val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-        val ann: Person = testApp.service.person.addPerson(Person(name = Some("Ann")))
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val eve = testApp.service.person.addPerson(Person(name = Some("Eve")))
-        testApp.service.repository.switchContextToRepository(repo)
-
-        val byPath = renameInline(host, repoId, bob.persistedId, ujson.Obj(Api.Field.Person.NAME -> "Robert"))
-        byPath.statusCode shouldBe 200
-        (byPath.text() should not).include("""id="editPersonName"""")
-        byPath.text() should include("Robert")
-        testApp.service.person.getById(bob.persistedId).name shouldBe Some("Robert")
-
-        val withAnotherId = renameInline(
-          host,
-          repoId,
-          bob.persistedId,
-          ujson.Obj(Api.Field.Person.NAME -> "Bobby", Api.Field.ID -> ann.persistedId))
-        withAnotherId.statusCode shouldBe 200
-        testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bobby")
-        testApp.service.person.getById(ann.persistedId).name shouldBe Some("Ann")
-
-        val unknownId = java.util.UUID.randomUUID.toString
-        renameInline(host, repoId, unknownId, ujson.Obj(Api.Field.Person.NAME -> "Robert")).statusCode shouldBe 404
-
-        val foreign = renameInline(host, repoId, eve.persistedId, ujson.Obj(Api.Field.Person.NAME -> "Robert"))
-        foreign.statusCode shouldBe 404
-        (foreign.text() should not).include("Eve")
-
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        testApp.service.person.getById(eve.persistedId).name shouldBe Some("Eve")
-    }
-  }
-
   test("The rename dialog and its save are 404s for a merged-away Person and for a bad match") {
 
     /**
@@ -963,38 +785,6 @@ import altitude.core.models.Person
             (dialog.text() should not).include("""id="renamePerson"""")
 
             renameInDialog(host, repoId, person.persistedId, "Robert").statusCode shouldBe 404
-            testApp.service.person.getById(person.persistedId).name shouldBe Some(storedName)
-        }
-    }
-  }
-
-  test("The name editor's rename is a 404 for a merged-away Person and for a bad match") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with a Person named "Bob" merged into a Person named "Tessa", and a Person named "Carl"
-     * marked as a bad match.
-     *
-     * Assertions:
-     *
-     * A rename of Bob or Carl through the name editor's route is a 404, and each keeps the stored name.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
-        val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-        val carl: Person = testApp.service.person.addPerson(Person(name = Some("Carl")))
-        testApp.service.person.merge(dest = tessa, source = bob)
-        testApp.service.person.markAsBadMatch(carl)
-
-        List(bob -> "Bob", carl -> "Carl").foreach {
-          (person, storedName) =>
-            rename(host, repoId, person, "Robert").statusCode shouldBe 404
             testApp.service.person.getById(person.persistedId).name shouldBe Some(storedName)
         }
     }
@@ -1144,9 +934,8 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * For an unknown Person ID and for Eve's, the choose-cover modal, the cover image, the name view and editor, the merge modal
-     * and the merge with Bob either way round, hide, show and the bad-match discard are all 404s without Eve's name. Neither
-     * repository changes.
+     * For an unknown Person ID and for Eve's, the choose-cover modal, the cover image, the merge modal and the merge with Bob
+     * either way round, hide, show and the bad-match discard are all 404s without Eve's name. Neither repository changes.
      *
      * Edge cases:
      *
@@ -1180,8 +969,6 @@ import altitude.core.models.Person
           val answers = List(
             peopleRoute(requests.get, host, repoId, "modals/choose-person-cover-face", Map("personId" -> id)),
             peopleRoute(requests.put, host, repoId, s"p/$id/cover-image", Map(Api.Field.FACE_ID -> faceId)),
-            peopleRoute(requests.get, host, repoId, s"p/$id/name"),
-            peopleRoute(requests.get, host, repoId, s"p/$id/name/edit"),
             peopleRoute(requests.get, host, repoId, "modals/merge", Map("mergeSourceId" -> id, "mergeDestId" -> bobId)),
             peopleRoute(requests.get, host, repoId, "modals/merge", Map("mergeSourceId" -> bobId, "mergeDestId" -> id)),
             peopleRoute(requests.put, host, repoId, s"src/$id/dest/$bobId"),

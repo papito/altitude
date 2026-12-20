@@ -967,17 +967,11 @@ import altitude.core.util.Sha256
           Probe(404, path = Map("personId" -> fx.myPerson), query = Map("faceId" -> fx.face))
         )
     }.needs(Permission.Organize),
-    probed(GET, "/htmx/people/r/:repoId/p/:personId/name/edit")(fx => List(Probe(404, path = Map("personId" -> fx.person))))
-      .needs(Permission.EditMetadata),
-    probed(PUT, "/htmx/people/r/:repoId/p/:personId/name/edit") {
-      fx => List(Probe(404, path = Map("personId" -> fx.person), body = json(Api.Field.Person.NAME -> "Renamed")))
-    }.needs(Permission.EditMetadata),
     probed(GET, "/htmx/people/r/:repoId/dialogs/rename-person")(fx => List(Probe(404, query = Map("personId" -> fx.person))))
       .needs(Permission.EditMetadata),
     probed(PUT, "/htmx/people/r/:repoId/p/:personId/rename") {
       fx => List(Probe(404, path = Map("personId" -> fx.person), body = json(Api.Field.Person.NAME -> "Renamed")))
     }.needs(Permission.EditMetadata),
-    probed(GET, "/htmx/people/r/:repoId/p/:personId/name")(fx => List(Probe(404, path = Map("personId" -> fx.person)))),
     probed(GET, "/htmx/people/r/:repoId/modals/merge") {
       fx =>
         List(

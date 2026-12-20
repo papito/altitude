@@ -2,13 +2,13 @@
 @import altitude.core.Urls
 @import altitude.core.models.Person
 
-@(person: Person, title: String, pane: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), conflictingPerson: Option[Person] = None)
+@(person: Person, title: String, pane: Option[String], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), conflictingPerson: Option[Person] = None)
 @defining(formJson.obj.get(Api.Field.Person.NAME).flatMap(_.strOpt)) { newName =>
 
-@* `pane` is the pencil's: focus returns to the pencil by its ID, so the copy the list renders after the rename takes it, and
-   the form sends `pane` back so an error's form names the same pencil; the Merge people modal that may take this dialog's
-   place gets it too. The bare x-data is the scope that the name-taken row's Alpine button and Cancel need: the popover host has
-   none.
+@* `pane` is the People tab pencil's: focus returns to the pencil by its ID, so the copy the list renders after the rename takes
+   it, and the form sends `pane` back so an error's form names the same pencil; the Merge people modal that may take this
+   dialog's place gets it too. Opened from the results title, with no pane, focus returns to the opener. The bare x-data is the
+   scope that the name-taken row's Alpine button and Cancel need: the popover host has none.
    hx-target="this" lets the server's "HX-Retarget: this" on a validation error replace this form in place *@
 <form action="#"
       id="renamePerson"
@@ -17,7 +17,9 @@
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-@{ Api.Field.Person.NAME }"
       data-app-dialog-select-on-focus="true"
-      data-app-dialog-return-focus="#personRenameCtrl-@{pane}-@{person.persistedId}"
+      @for(p <- pane) {
+      data-app-dialog-return-focus="#personRenameCtrl-@{p}-@{person.persistedId}"
+      }
       data-app-success-event="PERSON_NAME_EDITED_EVENT"
       data-app-success-detail='{"personId":"@{ person.persistedId }"}'
       hx-target="this"
@@ -42,7 +44,7 @@
            value="@{ newName.getOrElse(person.name.getOrElse("")) }">
     @conflictingPerson match {
       case Some(holder) => {
-        @includes.html.person_name_taken(person, holder, "renamePersonError", pane = Some(pane))
+        @includes.html.person_name_taken(person, holder, "renamePersonError", pane = pane)
       }
       case None => {
         @if(fieldErrors.contains(Api.Field.Person.NAME)) {
@@ -50,7 +52,7 @@
         }
       }
     }
-    <input type="hidden" name="@{ Api.Field.Person.PANE }" value="@{ pane }">
+    @for(p <- pane) {<input type="hidden" name="@{ Api.Field.Person.PANE }" value="@{ p }">}
   </div>
   @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Rename</button>}
 </form>

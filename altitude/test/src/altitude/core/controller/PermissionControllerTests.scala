@@ -178,7 +178,7 @@ import altitude.core.models.Permissions
      *
      * The User holding every Permission gets every gated control: the nav's Import, the Move to menu with its Folder, Location
      * and Album, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
-     * title's name editor. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
+     * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
      * and a read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no
      * other Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate
      * Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a
@@ -223,7 +223,7 @@ import altitude.core.models.Permissions
       "trash" -> List("purgeRecycleBin"),
       "detail" -> List("faceCombobox"),
       "people" -> List("""class="rename""""),
-      "person" -> List(s"""/p/${person.persistedId}/name/edit"""")
+      "person" -> List(s"""hx-get="/htmx/people/r/$repoId/dialogs/rename-person"""")
     )
 
     withServer(App) {
@@ -313,7 +313,7 @@ import altitude.core.models.Permissions
         def renamedToTaken(cookies: Map[String, java.net.HttpCookie]) =
           requests
             .put(
-              s"$host/htmx/people/r/$repoId/p/${person.persistedId}/name/edit",
+              s"$host/htmx/people/r/$repoId/p/${person.persistedId}/rename",
               data = jsonBody(Api.Field.Person.NAME -> "Taken"),
               headers = Map("Content-Type" -> "application/json"),
               cookies = cookies
