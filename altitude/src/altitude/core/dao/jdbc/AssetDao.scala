@@ -349,6 +349,37 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       idSet(assetIds))
     updateByBySql(sql, values)
 
+  override def addKeptOriginal(assetId: String, keptId: String, recycledAt: java.time.OffsetDateTime): Int =
+    val A = FieldConst.Asset
+    val T = FieldConst.AssetType
+    // A new column of `asset` joins one of these lists, or a Kept original gets its default
+    val set = List(
+      FieldConst.ID -> "?",
+      A.IS_RECYCLED -> "TRUE",
+      A.RECYCLED_AT -> "?",
+      A.IS_PURGED -> "FALSE",
+      A.IS_RECOVERABLE -> "FALSE",
+      A.IS_PIPELINE_PROCESSED -> "TRUE",
+      A.EXTERNAL_FOLDER_ID -> "NULL",
+      A.SEQUENCE_ID -> "NULL",
+      A.EDIT_REV -> "0"
+    )
+    val copied = List(
+      FieldConst.REPO_ID, A.OWNER_USER_ID, A.ORIGINAL_OWNER, A.CHECKSUM, T.MEDIA_TYPE, T.MEDIA_SUBTYPE, T.MIME_TYPE, A.WIDTH,
+      A.HEIGHT, A.AREA_SIZE, A.SIZE_BYTES, A.FILENAME, A.FILENAME_SORT, A.FOLDER_ID, A.IS_TRIAGED, A.ORIGINAL_CREATED_AT,
+      A.ORIGINAL_CREATED_AT_SOURCE, A.LATITUDE, A.LONGITUDE, A.DURATION_MS, A.SHARPNESS, A.LUMINANCE, A.CLIPPED_HIGHLIGHTS,
+      A.CRUSHED_SHADOWS, A.IMAGE_QUALITY, A.PERCEPTUAL_HASH, A.HISTOGRAM, A.DINOV2_EMBEDDING, A.SIGLIP2_EMBEDDING,
+      A.USER_METADATA, A.PUBLIC_METADATA, A.EXTRACTED_METADATA, FieldConst.CREATED_AT
+    ).map(column => column -> column)
+    val (columns, values) = (set ::: copied).unzip
+    val sql = s"""
+      INSERT INTO asset (${columns.mkString(", ")})
+      SELECT ${values.mkString(", ")}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+    """
+    updateByBySql(sql, List(keptId, nativeUtcTimestamp(recycledAt), RequestContext.getRepository.persistedId, assetId))
+
   override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int =
     if assetIds.isEmpty then return 0
 

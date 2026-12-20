@@ -248,6 +248,21 @@ class LibraryService(val app: Altitude):
     }
 
   /**
+   * Puts a Kept original of the asset, whose files are made (`FileStoreService.keepOriginal`), in the Trash under `keptId`: a copy
+   * of its row, counted there and indexed for Search. The caller holds the asset's lock and locks the Edit after this
+   * (**Lock order**).
+   */
+  def keepOriginal(assetId: String, keptId: String): Unit =
+    txManager.withTransaction {
+      val added = app.DAO.asset.addKeptOriginal(assetId, keptId, Util.utcNow)
+      BaseService.requireFound(app.DAO.asset.tableName, assetId, added): Unit
+      val kept = app.service.asset.getById(keptId)
+      app.service.search.indexAsset(kept)
+      app.service.stats.transition(before = Nil, after = List(kept))
+      txManager.afterCommit(logger.info(s"Kept the original of asset [$assetId] in the trash as asset [$keptId]"))
+    }
+
+  /**
    * Undoes what an asset's import wrote, for an asset the pipeline dropped or a crash cut off; nothing for one never persisted or
    * already complete. In one transaction it locks the asset's row while it is unfinished, then the people of its faces (assets
    * before people, **Lock order**), so a face another import gives one of them meanwhile keeps that person; moves covers off its

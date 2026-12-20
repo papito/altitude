@@ -217,6 +217,13 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
 
   /**
+   * Adds the asset's Kept original: a copy of its row under `keptId`, in the trash with the stamp `recycledAt`, completed, in no
+   * Sequence and no External folder, with no edited images, and neither marked for purging nor recoverable. How many rows it
+   * added: 0 for an ID of no asset of the repository.
+   */
+  def addKeptOriginal(assetId: String, keptId: String, recycledAt: java.time.OffsetDateTime): Int
+
+  /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable
    * assets, all in one statement, so that each row, which is in many indexes, is written once: for those that nobody is to find
    * there. How many rows changed.

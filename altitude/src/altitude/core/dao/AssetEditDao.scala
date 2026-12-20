@@ -18,6 +18,7 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
    */
   def insert(edit: AssetEdit, accountId: String): Unit
 
+  /** With `keptOriginalId`, links the Kept original in the same write; without, leaves the link as it is */
   def save(
       assetId: String,
       editVersion: Int,
@@ -25,7 +26,8 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
       isEdited: Boolean,
       width: Int,
       height: Int,
-      accountId: String): Unit
+      accountId: String,
+      keptOriginalId: Option[String]): Unit
 
   /** Records the edit version whose edited images are stored, and the highest image revision the asset has used */
   def setRendered(assetId: String, editVersion: Int, lastRev: Int): Unit

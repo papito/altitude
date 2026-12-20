@@ -87,8 +87,9 @@ counters must not be confused:
   which the client adopts. A save equal to the stored Edit writes nothing.
 - Only a still image outside the trash (`AssetEditService.whyNotEditable`) whose original is there can be edited. A save
   checks the first two again under its locks.
-- A save locks its saver's account, the asset and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A
-  first save has no Edit to lock, so the asset's lock is what makes a racing first save wait and then conflict.
+- A save locks its saver's account and the asset's owner's (a share of each), the asset, the stats when it adds a Kept
+  original, and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A first save has no Edit to lock, so the
+  asset's lock is what makes a racing first save wait and then conflict.
 - Every route under `/api/edit/` needs Edit images. Seeing an edited asset, its edited images and its original takes
   nothing beyond access to the asset.
 - An External asset whose file was rewritten keeps its Edit, as the geometry is in fractions. The refresh works out its

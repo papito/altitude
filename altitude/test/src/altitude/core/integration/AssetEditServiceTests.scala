@@ -2,9 +2,15 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.TestVideos
+import java.nio.file.Files
+import org.apache.commons.io.FileUtils
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Millis
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.Duration
@@ -18,7 +24,9 @@ import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Permissions
+import altitude.core.models.Stats
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.util.Util
@@ -38,6 +46,29 @@ import altitude.core.util.Util
 
   private def storedRow(assetId: String): Option[Map[String, AnyRef]] = testApp.txManager.asReadOnly {
     query("SELECT * FROM asset_edit WHERE asset_id = ?", assetId).headOption
+  }
+
+  /** The recycled assets other than this one that hold its content: its Kept originals */
+  private def keptOriginalsOf(assetId: String): List[String] = testApp.txManager.asReadOnly {
+    val sql = """
+      SELECT kept.id
+        FROM asset kept
+        JOIN asset edited ON edited.repository_id = kept.repository_id AND edited.checksum = kept.checksum
+       WHERE edited.id = ? AND kept.id <> edited.id AND kept.is_recycled = TRUE
+    """
+    query(sql, assetId).map(_("id").toString)
+  }
+
+  /** The Kept original the asset's Edit names, if it has an Edit that names one */
+  private def keptOriginalIdOf(assetId: String): Option[String] =
+    storedRow(assetId).flatMap(row => Option(row(FieldConst.AssetEdit.KEPT_ORIGINAL_ID)).map(_.toString))
+
+  /** The asset's one Kept original, which its Edit names */
+  private def onlyKeptOriginalOf(assetId: String): String = {
+    val kept = keptOriginalsOf(assetId)
+    kept should have size 1
+    keptOriginalIdOf(assetId) shouldBe kept.headOption
+    kept.head
   }
 
   test("A first save stores the Edit as version 1, with its edited size and whether it is edited") {
@@ -375,6 +406,47 @@ import altitude.core.util.Util
     testApp.service.asset.getById(asset.persistedId).originalOwner.name shouldBe renamed.name
   }
 
+  test("A save that keeps the original and a delete of the asset's owner at once both end") {
+
+    /**
+     * Setup:
+     *
+     * Two Admins, and a User holding a grant who imported two still images. A fourth transaction holds the image of the lower ID
+     * while the first Admin's delete of the User, which moves the User's images to that Admin in ID order, locks the account and
+     * waits on it; then the second Admin's first save of an Edit of the other image, which keeps its original, starts and waits;
+     * then the held image is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails. The Edit is stored as version 1, saved by the second Admin, and names the image's one Kept original in the
+     * Trash. The image and its Kept original are the deleting Admin's.
+     *
+     * Edge cases:
+     *
+     * A save that does not lock the owner's account before the image would hold the image while its Kept original's row waits, by
+     * its key on the owner, on the delete's lock of the account, and the delete then waits on the image to move it: a deadlock
+     * PostgreSQL ends by failing one of them.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val users = testApp.service.user
+    val deleter = testContext.persistAdmin()
+    val saver = testContext.persistAdmin()
+    val grants = Map(testContext.repository.persistedId -> Permissions.all)
+    val owner = users.create(deleter.persistedId, testContext.makeUser(), "password 1", grants)
+    val images = List.fill(2)(testContext.persistAsset(user = Some(owner)).persistedId).sorted
+    val (held, edited) = (images.head, images.last)
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", held): Unit)(
+      () => users.delete(deleter.persistedId, owner.persistedId): Unit,
+      () => edits.save(edited, 0, brighter, saver): Unit
+    )
+
+    edits.get(edited).editVersion shouldBe 1
+    storedRow(edited).get("updated_by_account_id") shouldBe saver.persistedId
+    val kept = onlyKeptOriginalOf(edited)
+    List(edited, kept).map(testApp.service.asset.getById(_).ownerUserId) shouldBe List.fill(2)(deleter.persistedId)
+  }
+
   test("Purging an asset removes its Edit and its edited images") {
 
     /**
@@ -445,5 +517,114 @@ import altitude.core.util.Util
 
     val state = edits.save(unreadable, 0, brighter, testContext.user)
     (state.width, state.height) shouldBe (Some(150), Some(150))
+  }
+
+  test("A first save that changes a pixel keeps the original in the Trash") {
+
+    /**
+     * Setup:
+     *
+     * An imported still image, never edited, saved with Exposure +0.4; then saved again with Contrast +20 too.
+     *
+     * Assertions:
+     *
+     * The first save puts one Kept original in the Trash: a recycled asset of the image's content, file name and folder, which a
+     * purge or a restore would take, whose original has the image's bytes and whose Preview is the image's own. The stats count
+     * one more asset in the Trash, with its bytes, and nothing else changes in them. The image's Edit names the Kept original.
+     *
+     * Edge cases:
+     *
+     * The second save keeps no other one: the same Kept original stays, named by the Edit.
+     */
+    val store = testApp.service.fileStore
+    val asset = testContext.persistAsset()
+    val assetId = asset.persistedId
+    val original = Files.readAllBytes(store.assetFile(assetId))
+    val preview = store.getPreviewById(assetId).data
+    val sizeBytes = testApp.service.asset.getById(assetId).sizeBytes
+    val before = storedStats
+
+    edits.save(assetId, 0, brighter, testContext.user)
+
+    val keptId = onlyKeptOriginalOf(assetId)
+    val keptOriginal = testApp.service.asset.getById(keptId)
+    (keptOriginal.fileName, keptOriginal.folderId) shouldBe (asset.fileName, asset.folderId)
+    testApp.service.library.idsInTrash(Set(keptId)) shouldBe Set(keptId)
+    Files.readAllBytes(store.assetFile(keptId)) shouldBe original
+    store.getPreviewById(keptId).data shouldBe preview
+    storedStats shouldBe before
+      .updated(Stats.RECYCLED_ASSETS, before(Stats.RECYCLED_ASSETS) + 1)
+      .updated(Stats.RECYCLED_BYTES, before(Stats.RECYCLED_BYTES) + sizeBytes)
+
+    edits.save(assetId, 1, contrasty, testContext.user)
+    onlyKeptOriginalOf(assetId) shouldBe keptId
+  }
+
+  test("A save that changes no pixel, or of an External asset, keeps no original") {
+
+    /**
+     * Setup:
+     *
+     * An imported still image, never edited, saved with the identity and the Crop tool's aspect set to 1:1; and an External asset
+     * of a still image in a temporary directory, never edited, saved with Exposure +0.4.
+     *
+     * Assertions:
+     *
+     * Each save is stored, as version 1, yet no recycled asset holds the image's content, the stats are as they were, and the
+     * Edit names no Kept original.
+     */
+    val user = testContext.user
+    val managed = testContext.persistAsset().persistedId
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-external")
+
+    try {
+      Files.write(directory.resolve("photo.png"), IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 60))
+      val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", directory.toString))
+      val external = testContext.importExternal(archive, "photo.png").head
+        .fold(_.persistedId, invalid => fail(s"photo.png was not imported: ${invalid.cause}"))
+
+      for (
+        (name, assetId, recipe) <- List(
+          ("an identity with another aspect", managed, EditRecipe.Identity.copy(aspect = "1:1")),
+          ("an External asset", external, brighter))
+      ) withClue(s"$name: ") {
+        val before = storedStats
+        edits.save(assetId, 0, recipe, user).editVersion shouldBe 1
+        keptOriginalsOf(assetId) shouldBe Nil
+        storedStats shouldBe before
+        keptOriginalIdOf(assetId) shouldBe None
+      }
+    } finally FileUtils.deleteDirectory(directory.toFile)
+  }
+
+  test("A Kept original that was purged leaves its asset edited, and the next save keeps the original again") {
+
+    /**
+     * Setup:
+     *
+     * An imported still image saved with Exposure +0.4, which keeps its original in the Trash; that Kept original purged, through
+     * to the purge queue's delete of its row. Then the image saved again with Contrast +20 too.
+     *
+     * Assertions:
+     *
+     * After the purge the image is still edited, its original is still in the store, and its Edit names no Kept original. The
+     * next save keeps a new Kept original, of another ID, which the Edit names.
+     */
+    val assetId = testContext.persistAsset().persistedId
+    edits.save(assetId, 0, brighter, testContext.user)
+    val keptId = onlyKeptOriginalOf(assetId)
+
+    testApp.service.library.purgeSelectedAssets(Set(keptId)) shouldBe 1
+    Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(100, Millis))) {
+      testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE id = ?", keptId)) shouldBe Nil
+    }
+
+    edits.get(assetId).edited shouldBe true
+    Files.exists(testApp.service.fileStore.assetFile(assetId)) shouldBe true
+    keptOriginalIdOf(assetId) shouldBe None
+
+    edits.save(assetId, 1, contrasty, testContext.user)
+    onlyKeptOriginalOf(assetId) should not be keptId
   }
 }

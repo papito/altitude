@@ -68,8 +68,8 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
   override def insert(edit: AssetEdit, accountId: String): Unit =
     val sql = s"""
       INSERT INTO $tableName (${FieldConst.REPO_ID}, ${F.ASSET_ID}, ${F.RECIPE}, ${F.EDIT_VERSION}, ${F.IS_EDITED}, ${F.WIDTH},
-                              ${F.HEIGHT}, ${F.UPDATED_BY_ACCOUNT_ID}, ${FieldConst.CREATED_AT})
-           VALUES (?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?)
+                              ${F.HEIGHT}, ${F.UPDATED_BY_ACCOUNT_ID}, ${F.KEPT_ORIGINAL_ID}, ${FieldConst.CREATED_AT})
+           VALUES (?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?)
       """
     val values = List(
       repositoryId,
@@ -80,6 +80,7 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       edit.width,
       edit.height,
       accountId,
+      edit.keptOriginalId.orNull,
       nativeUtcTimestamp(Util.utcNow)
     )
     addRecord(sql, values)
@@ -91,15 +92,17 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       isEdited: Boolean,
       width: Int,
       height: Int,
-      accountId: String): Unit =
+      accountId: String,
+      keptOriginalId: Option[String]): Unit =
+    val kept = if keptOriginalId.isDefined then s", ${F.KEPT_ORIGINAL_ID} = ?" else ""
     val sql = s"""
       UPDATE $tableName
          SET ${F.RECIPE} = $jsonFunc, ${F.EDIT_VERSION} = ?, ${F.IS_EDITED} = ?, ${F.WIDTH} = ?, ${F.HEIGHT} = ?,
-             ${F.UPDATED_BY_ACCOUNT_ID} = ?
+             ${F.UPDATED_BY_ACCOUNT_ID} = ?$kept
        WHERE $byAsset
       """
-    val values =
-      List(ujson.write(recipe.toJson), editVersion, nativeBool(isEdited), width, height, accountId, repositoryId, assetId)
+    val values = List(ujson.write(recipe.toJson), editVersion, nativeBool(isEdited), width, height, accountId) :::
+      keptOriginalId.toList ::: List(repositoryId, assetId)
     val updated = updateByBySql(sql, values)
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
 

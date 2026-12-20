@@ -15,6 +15,7 @@ import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetEditDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
@@ -80,8 +81,9 @@ class AssetEditService(val app: Altitude):
 
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
-   * identity. Where the original of an External asset is read as another one meanwhile (`LibraryService.completeRefresh`), the
-   * save starts over with the size of that.
+   * identity. A save that leaves a managed image edited puts a Kept original of it in the Trash, unless its Edit has one that is
+   * not marked for purging. Where the original of an External asset is read as another one meanwhile
+   * (`LibraryService.completeRefresh`), or the asset's owner changes, the save starts over.
    *
    * @throws IllegalOperationException
    *   for an asset that is not a still image, is in the trash, or whose original is missing
@@ -92,40 +94,95 @@ class AssetEditService(val app: Altitude):
     // Normalized as a client's is, so the Edit compared, stored and answered is the same one
     saveNormalized(assetId, base, EditRecipe.parse(recipe.toJson), account)
 
+  /**
+   * Reads the upright size and makes the Kept original's files before the transaction, as both read the original. Under the locks
+   * it decides again, and starts over where what it decided on has changed.
+   */
   @tailrec private def saveNormalized(assetId: String, base: Int, normalized: EditRecipe, account: User): EditState =
     val (read, upright) = uprightSizeOf(assetId)
+    val keptId = Option.when(txManager.asReadOnly(isKeptOriginalDue(read, normalized, dao.get(assetId))))(keepFiles(assetId))
+    var isKept = false
 
     val saved = txManager.withTransaction {
-      // The saver first, whom the Edit's row references, as an import locks its importer: an account write, which locks the
-      // account and then rewrites its assets, waits for this save or is waited for
-      app.service.user.lockActor(account.persistedId): Unit
+      keptId.foreach {
+        id =>
+          txManager.afterRollback(app.service.fileStore.purgeAssetById(id))
+          txManager.afterCommit(if !isKept then app.service.fileStore.purgeAssetById(id))
+      }
+      lockAccounts(account, read.ownerUserId)
       val (asset, edit) = lockAt(assetId, base, upright)
+      lazy val isDue = isKeptOriginalDue(asset, normalized, edit)
 
-      if asset.checksum != read.checksum then None
+      if asset.checksum != read.checksum || asset.ownerUserId != read.ownerUserId then
+        Left("its original or its owner changed since it was read")
       else if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
         logger.debug(s"Edit of asset [$assetId]: the save is the Edit at version [$base], nothing to save")
-        Some(stateOf(asset, edit, upright = Some(upright)))
+        Right(stateOf(asset, edit, upright = Some(upright)))
+      else if isDue && keptId.isEmpty then Left("a Kept original is due, and none was made")
       else
-        val editVersion = base + 1
-        val (width, height) = normalized.editedSize(upright._1, upright._2)
-        val isEdited = !normalized.isIdentity
-        edit match
-          case Some(_) => dao.save(assetId, editVersion, normalized, isEdited, width, height, account.persistedId)
-          // No Edit row to lock yet: the asset lock every save takes before the Edit holds off a concurrent first save, which
-          // then finds a later version and conflicts
-          case None =>
-            dao.insert(
-              AssetEdit(assetId, normalized, editVersion, isEdited = isEdited, width = width, height = height),
-              account.persistedId)
-        txManager.afterCommit {
-          logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
-          app.service.editRender.enqueue(assetId)
-        }
-        Some(stateOf(asset, dao.get(assetId), upright = Some(upright)))
+        val kept = keptId.filter(_ => isDue)
+        kept.foreach(app.service.library.keepOriginal(assetId, _))
+        isKept = kept.isDefined
+        val locked = dao.getForUpdate(assetId)
+        // A purge's delete of the Kept original clears the link without the asset's lock; one just added replaces it anyway
+        if !isKept && locked.flatMap(_.keptOriginalId) != edit.flatMap(_.keptOriginalId) then
+          Left("its Kept original was purged meanwhile")
+        else Right(write(asset, locked, base + 1, normalized, upright, kept, account))
     }
     saved match
-      case Some(state) => state
-      case None => saveNormalized(assetId, base, normalized, account)
+      case Right(state) => state
+      case Left(why) =>
+        logger.debug(s"Edit of asset [$assetId]: $why; the save starts over")
+        saveNormalized(assetId, base, normalized, account)
+
+  private def write(
+      asset: Asset,
+      edit: Option[AssetEdit],
+      editVersion: Int,
+      recipe: EditRecipe,
+      upright: (Int, Int),
+      kept: Option[String],
+      account: User): EditState =
+    val assetId = asset.persistedId
+    val (width, height) = recipe.editedSize(upright._1, upright._2)
+    val isEdited = !recipe.isIdentity
+    edit match
+      case Some(_) => dao.save(assetId, editVersion, recipe, isEdited, width, height, account.persistedId, kept)
+      // No Edit row to lock yet: the asset lock every save takes before the Edit holds off a concurrent first save, which then
+      // finds a later version and conflicts
+      case None =>
+        val first =
+          AssetEdit(assetId, recipe, editVersion, isEdited = isEdited, width = width, height = height, keptOriginalId = kept)
+        dao.insert(first, account.persistedId)
+    txManager.afterCommit {
+      logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
+      app.service.editRender.enqueue(assetId)
+    }
+    stateOf(asset, dao.get(assetId), upright = Some(upright))
+
+  /**
+   * Share-locks the saver, whom the Edit names, and the asset's owner, whom a Kept original's row names, in ID order before the
+   * asset, as an account write locks the account before its assets.
+   */
+  private def lockAccounts(saver: User, ownerId: String): Unit =
+    List(saver.persistedId, ownerId).distinct.sorted.foreach {
+      id => if id == saver.persistedId then app.service.user.lockActor(id): Unit else app.service.user.shareLock(id)
+    }
+
+  private def isKeptOriginalDue(asset: Asset, recipe: EditRecipe, edit: Option[AssetEdit]): Boolean =
+    !recipe.isIdentity && !asset.isExternal && !edit.flatMap(_.keptOriginalId).exists {
+      keptId => assetDao.standingOf(Set(keptId)).get(keptId).contains(AssetDao.Standing.Live)
+    }
+
+  /** A new ID holding the files of the asset's Kept original */
+  private def keepFiles(assetId: String): String =
+    val keptId = BaseDao.genId
+    try app.service.fileStore.keepOriginal(assetId, keptId)
+    catch
+      case ex: Exception =>
+        app.service.fileStore.purgeAssetById(keptId)
+        throw ex
+    keptId
 
   /**
    * Has the asset's Edit, if it has one, be of the original that the asset has now, in the caller's transaction, which holds the
@@ -204,13 +261,13 @@ class AssetEditService(val app: Altitude):
     List((asset.width, asset.height), (asset.height, asset.width)).find(edit.recipe.editedSize(_, _) == (edit.width, edit.height))
 
   /**
-   * Reads the asset after the lock so its revision matches the Edit's rendered version. The asset is locked before the Edit, the
-   * order a render's write and an asset delete use, so none of them deadlock.
+   * Locks the asset, then reads it, so its revision matches the Edit's rendered version. The Edit, locked after the stats
+   * (**Lock order**), is read unlocked: under the asset's lock only its link to a Kept original can change.
    */
   private def lockAt(assetId: String, base: Int, upright: (Int, Int)): (Asset, Option[AssetEdit]) =
     assetDao.lockUnpurged(assetId): Unit
-    val edit = dao.getForUpdate(assetId)
     val asset = assetDao.getById(assetId)
+    val edit = dao.get(assetId)
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
     if edit.fold(0)(_.editVersion) != base then
       logger.info(s"Edit of asset [$assetId]: a save built on version [$base] refused, the Edit has moved on since")
