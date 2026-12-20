@@ -33,6 +33,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
@@ -430,6 +431,19 @@ class TestContext(val testApp: Altitude) {
     val faces = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, C.DataStore.FACES)
     if (!Files.exists(faces)) Nil
     else Using.resource(Files.walk(faces))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList.sorted)
+  }
+
+  /** The Kept original that the asset's Edit names, if it has an Edit that names one */
+  def keptOriginalOf(assetId: String): Option[String] =
+    testApp.txManager.asReadOnly(testApp.DAO.assetEdit.get(assetId)).flatMap(_.keptOriginalId)
+
+  /** Saves the image's first Edit, Exposure +0.4 by default, which keeps its original in the Trash; answers that Kept original */
+  def editKeepingOriginal(
+      assetId: String,
+      recipe: EditRecipe = EditRecipe.Identity.copy(exposure = 0.4),
+      account: User = user): String = {
+    testApp.service.assetEdit.save(assetId, 0, recipe, account)
+    keptOriginalOf(assetId).getOrElse(throw new RuntimeException(s"Asset [$assetId] kept no original"))
   }
 
   /** What a Watch folder of the context repository remembers of the files of its directory */

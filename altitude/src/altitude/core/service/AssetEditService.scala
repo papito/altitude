@@ -24,6 +24,7 @@ import altitude.core.models.MimedPreviewData
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.EditRenderer
+import altitude.core.util.Util
 
 /**
  * One Edit per asset, replaced by each save; the original is never written. A save names the edit version it was built on
@@ -197,6 +198,26 @@ class AssetEditService(val app: Altitude):
     }
 
   /**
+   * Reverts the Edits of the assets whose Kept originals are restored (`AssetEditDao.revert`), in the caller's transaction, after
+   * its locks of the assets, the stats and people (**Lock order**). The sizes come from the rows as locked, as no original is
+   * read in a transaction. Once committed, the render drops the edited images of each Edit reverted.
+   */
+  private[service] def restoreOriginals(assets: List[Asset]): Unit =
+    val byId = assets.map(asset => asset.persistedId -> asset).toMap
+    val edits = dao.getForUpdate(byId.keySet)
+    dao.revert(edits.map {
+      edit =>
+        val asset = byId(edit.assetId)
+        edit.assetId -> uprightSizeBy(asset, edit).getOrElse((asset.width, asset.height))
+    }.toMap)
+    val reverted = edits.filter(_.isEdited).map(_.assetId)
+    if reverted.nonEmpty then
+      txManager.afterCommit {
+        logger.info(s"Edits reverted to their originals, as their Kept originals were restored: ${Util.inBrief(reverted)}")
+        reverted.foreach(app.service.editRender.enqueue(_))
+      }
+
+  /**
    * Only the current revision's edited image is stored, so an earlier `rev` (a page built before the latest render) is `Moved`
    * rather than answered with bytes it did not name.
    *
@@ -256,7 +277,7 @@ class AssetEditService(val app: Altitude):
           logger.debug(s"No upright size for asset [${asset.persistedId}]: ${ex.getMessage}")
           None
 
-  /** The upright size of an original that is not there to be read: the stored one, or that turned, whichever the Edit's own is of */
+  /** The upright size of an original that is not read: the stored one, or that turned, whichever the Edit's own is of */
   private def uprightSizeBy(asset: Asset, edit: AssetEdit): Option[(Int, Int)] =
     List((asset.width, asset.height), (asset.height, asset.width)).find(edit.recipe.editedSize(_, _) == (edit.width, edit.height))
 

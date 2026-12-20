@@ -41,7 +41,7 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 
 | Rows | Their place | Why |
 |---|---|---|
-| An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
+| An asset's Edit (`AssetEditDao.getForUpdate`, of several in asset ID order) | after its asset, and after the Kept original it names | a purge's delete takes the asset, then the Edit by cascade, and a Kept original's delete the Edit that names it, by the key's `SET NULL` |
 | Album and Location memberships | after the assets: an add and a removal share-lock those first. Written in asset ID order, several albums in ID order | two adds meet at the rows in one order. A removal and a recycle delete the same rows, each in the order of its own plan, so they must meet at the assets |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports | only an account write takes both, or several of a kind. It writes those in no order, which is safe because account writes take turns at rule 2 |
 | An External folder's files | after its row, before the Imports | a completion links the file, then settles its Import file |
@@ -60,15 +60,16 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Import: the discard (`discardImport`) | the unfinished asset, people |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
 | Recycle, purge | assets, stats; a recycle then people and memberships |
-| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people. A move to a new folder takes its name before the assets |
+| Move, restore | `lockTree`, assets, the folder names of a restore, stats, people, then the Edits a restore of Kept originals reverts. Such a restore locks the edited assets in its one pass with the assets it was given, as a purge of the whole Trash locks both. A move to a new folder takes its name before the assets |
 | Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
 | Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, memberships |
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore, memberships |
-| A purge's delete (`deletePurgedAsset`) | the marked asset, people |
-| Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
+| A purge's delete (`deletePurgedAsset`) | the marked asset, people; for a Kept original, then the Edit that names it, which the key's `SET NULL` writes |
+| Edit: a save | share of the saver and of the asset's owner, in ID order; the asset; stats where it adds a Kept original; the Edit, read unlocked after the asset and locked last. It starts over where the asset's owner is not the one it locked, or the Edit's link changed before its lock |
+| Edit: a render's write | the asset, the Edit |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |

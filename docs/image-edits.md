@@ -2,8 +2,9 @@
 
 **Image edits.** How an asset's Edit is stored, how two renderers draw it alike, and how the server makes and serves the
 edited images. Read it before you change the Edit's format, its geometry or its per-pixel math on either side, the
-render queue, or the URL of an edited image. The words used here (Edit, Crop tool, Display image, Show original) are in
-[CONTEXT.md](../CONTEXT.md). The panel, its session, the stage and the tools are **Edit panel** (`docs/ui/detail.md`).
+render queue, or the URL of an edited image. The words used here (Edit, Crop tool, Display image, Show original, Kept
+original) are in [CONTEXT.md](../CONTEXT.md). The panel, its session, the stage and the tools are **Edit panel**
+(`docs/ui/detail.md`).
 
 ## Do
 
@@ -87,9 +88,17 @@ counters must not be confused:
   which the client adopts. A save equal to the stored Edit writes nothing.
 - Only a still image outside the trash (`AssetEditService.whyNotEditable`) whose original is there can be edited. A save
   checks the first two again under its locks.
-- A save locks its saver's account and the asset's owner's (a share of each), the asset, the stats when it adds a Kept
-  original, and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A first save has no Edit to lock, so the
-  asset's lock is what makes a racing first save wait and then conflict.
+- A save locks its saver's account and the asset's owner's (a share of each, in ID order), the asset, the stats when it
+  adds a Kept original, and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A first save has no Edit to
+  lock, so the asset's lock is what makes a racing first save wait and then conflict.
+- A save that leaves the asset edited puts a Kept original of it in the Trash, unless its Edit names one that is not
+  marked for purging: one at a time, however many saves follow. An External asset has none, as its original is the
+  user's file. The Kept original's files (the original, as a hard link or a copy, and a copy of the original's Preview)
+  are made before the transaction, as a copy reads the original (**Connections and transactions**,
+  `docs/database.md`).
+- Restoring a Kept original reverts its asset's Edit to the identity, as the next edit version, and the render then
+  drops the edited images (**Restoring a Kept original**, `docs/library-operations.md`). Revert to original leaves the
+  Kept original in the Trash.
 - Every route under `/api/edit/` needs Edit images. Seeing an edited asset, its edited images and its original takes
   nothing beyond access to the asset.
 - An External asset whose file was rewritten keeps its Edit, as the geometry is in fractions. The refresh works out its

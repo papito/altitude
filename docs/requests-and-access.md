@@ -218,6 +218,7 @@ in the table.
 | The dialog that confirms a Batch op takes the Permissions of the op its body names | `decorators.requireAnyOf` with the op's `BatchOp.anyOf`, which its submit route's gate takes too |
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too |
+| Restoring a Kept original also takes Edit images, as it reverts an Edit, and what restoring its edited asset would, where that is in the Trash | `AssetRules.requireRestoreKeptOriginals`, and `requireRecycle` over the edited assets, in a restore |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
 | A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees | `refusedView`, `visibleOnly` |
 

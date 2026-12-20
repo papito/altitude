@@ -1,11 +1,20 @@
 package altitude.core.integration
 
 import altitude.test.StatementCall
+import altitude.test.TestContext
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe }
+import org.scalatest.concurrent.Eventually
+import org.scalatest.matchers.should.Matchers.{ contain, empty, include, should, shouldBe }
+import org.scalatest.time.{ Millis, Seconds, Span }
+
+import scala.concurrent.duration.DurationInt
 
 import altitude.core.*
+import altitude.core.dao.AssetDao
 import altitude.core.models.*
+import altitude.core.service.EditRenderService
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
@@ -638,5 +647,268 @@ import altitude.core.util.SearchQuery
     testApp.service.library.restoreRecycledAssets(Set(sorted.persistedId))
 
     counts shouldBe (0, 1, 1)
+  }
+
+  /** An image saved by `TestContext.editKeepingOriginal` and its Kept original, their IDs in the order `inOrder` asks for */
+  private def editedInOrder(folder: Option[Folder] = None)(inOrder: (String, String) => Boolean): (String, String) =
+    Iterator
+      .continually(testContext.persistAsset(folder = folder).persistedId)
+      .map(image => (image, testContext.editKeepingOriginal(image)))
+      .take(20)
+      .find(inOrder.tupled)
+      .getOrElse(fail("No edited image whose ID and its Kept original's are in that order"))
+
+  /** The asset's edit version, its Edit, whether that is edited, and the Kept original it names */
+  private def editOf(assetId: String): (Int, EditRecipe, Boolean, Option[String]) = {
+    val state = testApp.service.assetEdit.get(assetId)
+    (state.editVersion, state.recipe, state.edited, testContext.keptOriginalOf(assetId))
+  }
+
+  /** [[editOf]] an asset saved once, after a restore of its Kept original */
+  private val reverted: (Int, EditRecipe, Boolean, Option[String]) = (2, EditRecipe.Identity, false, None)
+
+  /** None once the asset's row is deleted */
+  private def standingOf(assetId: String): Option[AssetDao.Standing] =
+    testApp.txManager.asReadOnly(testApp.DAO.asset.standingOf(Set(assetId))).get(assetId)
+
+  private val purgedOrGone = List(Some(AssetDao.Standing.Purging), None)
+
+  private def eventually[T](f: => T): T =
+    Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(100, Millis)))(f)
+
+  test("Restoring a Kept original reverts its live asset in place") {
+
+    /**
+     * Setup:
+     *
+     * A still image imported into a folder, put in an album and at a Location, with a Face of a Person, its Edit saved with half
+     * its width cropped and rendered, which keeps its original in the Trash. The Kept original is then restored, and the Edit
+     * rendered again. Queued renders wait an hour, so none races the test's own.
+     *
+     * Assertions:
+     *
+     * The restore counts the Kept original restored. The image is the same asset, live, in its folder, album and Location, with
+     * its Face. Its Edit is the identity as edit version 2, not edited, of the original's size and naming no Kept original. Once
+     * rendered, it shows its original (revision 0) and its edited images are gone. The purge queue deletes the Kept original,
+     * and the stats are as before the save: nothing of the image is left in the Trash.
+     */
+    val renders = testApp.service.editRender
+    renders.debounce = 1.hour
+    try {
+      val folder = testApp.service.folder.add("Edited")
+      val image = testContext.persistAsset(folder = Some(folder))
+      val id = image.persistedId
+      val (album, _) = testApp.service.album.addAssetsToNewAlbum("Album", Set(id))
+      val location = testApp.service.location.addLocation("Place", 1, 2)
+      testApp.service.location.addAssets(location.persistedId, Set(id))
+      val person = testApp.service.person.addPerson(Person(name = Some("Ada")))
+      val face = testContext.addTestFace(person, image, TestContext.unitVector(1))
+      val before = storedStats
+      val halfCrop = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
+      val kept = testContext.editKeepingOriginal(id, halfCrop)
+      renders.render(id) shouldBe EditRenderService.Outcome.Rendered(1, 1)
+      def editedImages: List[String] = List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
+        .filter(kind => Files.exists(testApp.service.fileStore.editedImagePath(id, kind)))
+      editedImages shouldBe List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
+
+      testApp.service.library.restoreRecycledAssets(Set(kept)) shouldBe
+        RestoreResult(restored = Set(kept), duplicates = Set.empty)
+
+      val restored = testApp.service.asset.getById(id)
+      (restored.isRecycled, restored.folderId) shouldBe (false, folder.persistedId)
+      testApp.service.album.getAlbumsOfAsset(id).map(_.persistedId) shouldBe List(album.persistedId)
+      testApp.service.location.getLocationsOfAsset(id).map(_.persistedId) shouldBe List(location.persistedId)
+      testApp.service.person.getAssetFacesWithPeople(id).map(_._1.persistedId) shouldBe List(face.persistedId)
+      editOf(id) shouldBe reverted
+      val state = testApp.service.assetEdit.get(id)
+      (state.width, state.height) shouldBe (Some(image.width), Some(image.height))
+
+      renders.render(id) shouldBe EditRenderService.Outcome.Original(2)
+      testApp.service.asset.getById(id).editRev shouldBe 0
+      editedImages shouldBe Nil
+      eventually(standingOf(kept) shouldBe None)
+      storedStats shouldBe before
+    } finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("A restore of a Kept original whose image is in the Trash, purged, or in the Trash with its content imported again") {
+
+    /**
+     * Setup:
+     *
+     * For each case, a still image imported into a folder and saved with Exposure +0.4, which keeps its original in the Trash,
+     * and then recycled: left in the Trash; purged, through to the purge queue's delete of its row, which links its Kept original
+     * to no Edit; or left in the Trash while its content is imported again as a live asset. Its Kept original is then restored.
+     *
+     * Assertions:
+     *
+     * In the Trash: the Kept original is counted restored and is purged, and the image comes out of the Trash with it, live in
+     * its folder, its Edit the identity as edit version 2, not edited and naming no Kept original. Purged: the Kept original is
+     * counted restored, a plain live asset in the folder. Imported again: nothing is restored, the Kept original is named among
+     * the duplicates, and both stay in the Trash, the image still edited and naming it.
+     */
+    val library = testApp.service.library
+    val folder = testApp.service.folder.add("Edited")
+
+    def isLiveInFolder(assetId: String): Unit = {
+      val asset = testApp.service.asset.getById(assetId)
+      (asset.isRecycled, asset.folderId) shouldBe (false, folder.persistedId)
+    }
+
+    val cases: List[(String, (Asset, AssetWithData) => Unit, (String, String, RestoreResult) => Unit)] = List(
+      (
+        "in the Trash",
+        (_, _) => (),
+        (image, kept, result) => {
+          result shouldBe RestoreResult(restored = Set(kept), duplicates = Set.empty)
+          purgedOrGone should contain(standingOf(kept))
+          isLiveInFolder(image)
+          editOf(image) shouldBe reverted
+        }),
+      (
+        "purged",
+        (image, _) => {
+          library.purgeSelectedAssets(Set(image.persistedId)) shouldBe 1
+          eventually(standingOf(image.persistedId) shouldBe None)
+        },
+        (_, kept, result) => {
+          result shouldBe RestoreResult(restored = Set(kept), duplicates = Set.empty)
+          standingOf(kept) shouldBe Some(AssetDao.Standing.Live)
+          isLiveInFolder(kept)
+        }),
+      (
+        "imported again",
+        (_, again) => library.addAsset(again): Unit,
+        (image, kept, result) => {
+          result shouldBe RestoreResult(restored = Set.empty, duplicates = Set(kept))
+          inTheTrash(Set(image, kept)) shouldBe Set(image, kept)
+          (testApp.service.assetEdit.get(image).edited, testContext.keptOriginalOf(image)) shouldBe (true, Some(kept))
+        })
+    )
+
+    for ((name, recycled, check) <- cases) withClue(s"$name: ") {
+      val data = testContext.makeAssetWithData(asset = Some(testContext.makeAsset(folder = Some(folder))))
+      // The pipeline consumes a staged file, so an import of the content again needs its own copy
+      val again = data.copy(path = testApp.service.staging.stageCopy(data.path))
+      val image = library.addAsset(data)
+      val kept = testContext.editKeepingOriginal(image.persistedId)
+      library.recycleAssets(Set(image.persistedId))
+      recycled(image, again)
+      check(image.persistedId, kept, library.restoreRecycledAssets(Set(kept)))
+    }
+  }
+
+  test("A restore of many Kept originals runs as many statements as a restore of few") {
+
+    /**
+     * Setup:
+     *
+     * One still image, and then three, imported and each saved with Exposure +0.4, which keeps its original in the Trash. The
+     * Kept original of the one is restored, then those of the three, and the statements of each restore are counted
+     * (`StatementCall`).
+     *
+     * Assertions:
+     *
+     * Both restores run the same number of statements, and each counts its Kept originals restored. Each image's Edit is the
+     * identity as edit version 2, not edited and naming no Kept original, and each Kept original is purged.
+     */
+    def editedImages(count: Int): Map[String, String] =
+      List.fill(count)(testContext.persistAsset().persistedId).map(image => image -> testContext.editKeepingOriginal(image)).toMap
+
+    def statementsOfRestoring(kept: Set[String]): Int =
+      testApp.txManager.withTransaction {
+        val restored = RestoreResult(restored = kept, duplicates = Set.empty)
+        StatementCall.during(testApp.service.library.restoreRecycledAssets(kept) shouldBe restored).count(_.isRun)
+      }
+
+    val few = editedImages(1)
+    val many = editedImages(3)
+
+    statementsOfRestoring(many.values.toSet) shouldBe statementsOfRestoring(few.values.toSet)
+
+    for ((image, kept) <- few ++ many) withClue(s"[$image]: ") {
+      editOf(image) shouldBe reverted
+      purgedOrGone should contain(standingOf(kept))
+    }
+  }
+
+  test("A restore of a Kept original and a purge of the whole Trash at once both end") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a still image of a lower ID than its Kept original, saved with Exposure +0.4 and then recycled, so both are
+     * in the Trash. A third transaction holds the Kept original while a restore of it waits there; then a purge of the whole
+     * Trash waits for the image; then the Kept original is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both end: the restore counts the Kept original restored, the image is out of the Trash with its Edit reverted, and the Kept
+     * original is purged.
+     *
+     * Edge cases:
+     *
+     * The restore locks the image with the Kept original, in one pass in ID order as the purge does. Locked in two passes, the
+     * Kept original first, the restore would hold it while it waits for the image that the purge holds, and the purge would wait
+     * for the Kept original.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val (image, kept) = editedInOrder()((image, kept) => image < kept)
+    library.recycleAssets(Set(image))
+    val restored = new AtomicReference[Option[RestoreResult]](None)
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", kept): Unit)(
+      () => restored.set(Some(library.restoreRecycledAssets(Set(kept)))),
+      () => library.purgeRecycleBin()
+    )
+
+    restored.get shouldBe Some(RestoreResult(restored = Set(kept), duplicates = Set.empty))
+    testApp.service.asset.getById(image).isRecycled shouldBe false
+    editOf(image) shouldBe reverted
+    eventually(standingOf(kept) shouldBe None)
+  }
+
+  test("A move out of the Trash leaves a Kept original there, named among the duplicates") {
+
+    /**
+     * Setup:
+     *
+     * For each case, a still image imported into a folder and saved with Exposure +0.4, which keeps its original in the Trash
+     * under a lower ID than the image's. Then, as picked assets dropped on another folder: the Kept original, its image live; the
+     * Kept original alone, its image recycled; and both, the image recycled.
+     *
+     * Assertions:
+     *
+     * Each move names the Kept original among the duplicates, and moves and restores the image where it is moved, and nothing
+     * else. The Kept original stays in the Trash, in its folder, named by the image's Edit; an image not moved stays as it was.
+     *
+     * Edge cases:
+     *
+     * With its image recycled, the Kept original's content is live nowhere, and moved with its image it comes first in the ID
+     * order that a move takes assets out of the Trash in.
+     */
+    val library = testApp.service.library
+    val folder = testApp.service.folder.add("Edited")
+    val destination = testApp.service.folder.add("Moved into")
+
+    for ((name, isRecycled, withImage) <- List(
+        ("its image live", false, false),
+        ("its image recycled, moved alone", true, false),
+        ("its image recycled, both moved", true, true)
+      )) withClue(s"$name: ") {
+      val (image, kept) = editedInOrder(Some(folder))((image, kept) => kept < image)
+      if isRecycled then library.recycleAssets(Set(image))
+      val moved = if withImage then Set(image) else Set.empty[String]
+
+      library.moveAssetsToFolder(moved + kept, destination.persistedId) shouldBe
+        MoveResult(destination, moved = moved, fromTrash = RestoreResult(restored = moved, duplicates = Set(kept)))
+
+      val keptRow = testApp.service.asset.getById(kept)
+      (keptRow.isRecycled, keptRow.folderId, testContext.keptOriginalOf(image)) shouldBe (true, folder.persistedId, Some(kept))
+      val imageRow = testApp.service.asset.getById(image)
+      (imageRow.isRecycled, imageRow.folderId) shouldBe
+        (isRecycled && !withImage, if withImage then destination.persistedId else folder.persistedId)
+    }
   }
 }

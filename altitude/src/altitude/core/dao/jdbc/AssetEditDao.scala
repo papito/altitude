@@ -65,6 +65,30 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
   override def getForUpdate(assetId: String): Option[AssetEdit] =
     manyBySqlQuery(s"SELECT * FROM $tableName WHERE $byAsset $forUpdate", List(repositoryId, assetId)).headOption.map(makeModel)
 
+  override def getForUpdate(assetIds: Set[String]): List[AssetEdit] =
+    if assetIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${F.ASSET_ID} $inIdSet
+       ORDER BY ${F.ASSET_ID}
+       $forUpdate
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(makeModel)
+
+  override def editedAssetsOf(keptOriginalIds: Set[String]): Map[String, String] =
+    if keptOriginalIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${F.KEPT_ORIGINAL_ID}, ${F.ASSET_ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${F.KEPT_ORIGINAL_ID} $inIdSet
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(keptOriginalIds))).map {
+      rec => rec(F.KEPT_ORIGINAL_ID).toString -> rec(F.ASSET_ID).toString
+    }.toMap
+
   override def insert(edit: AssetEdit, accountId: String): Unit =
     val sql = s"""
       INSERT INTO $tableName (${FieldConst.REPO_ID}, ${F.ASSET_ID}, ${F.RECIPE}, ${F.EDIT_VERSION}, ${F.IS_EDITED}, ${F.WIDTH},
@@ -105,6 +129,31 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
       keptOriginalId.toList ::: List(repositoryId, assetId)
     val updated = updateByBySql(sql, values)
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
+
+  override def revert(uprightSizes: Map[String, (Int, Int)]): Unit =
+    if uprightSizes.isEmpty then return
+
+    // PostgreSQL reads the rows from memory as text: the sizes are cast, and the set finds the Edits by their key, which the join
+    // would cast to text. The tables share column names, so each is qualified
+    def size(column: String) = s"CAST(${jsonRowColumn("r", column)} AS INTEGER)"
+    def ifEdited(column: String, value: String) =
+      s"$column = CASE WHEN $tableName.${F.IS_EDITED} THEN $value ELSE $tableName.$column END"
+    val sql = s"""
+      UPDATE $tableName
+         SET ${ifEdited(F.RECIPE, jsonFunc)}, ${ifEdited(F.EDIT_VERSION, s"$tableName.${F.EDIT_VERSION} + 1")},
+             ${ifEdited(F.WIDTH, size(F.WIDTH))}, ${ifEdited(F.HEIGHT, size(F.HEIGHT))},
+             ${F.IS_EDITED} = FALSE, ${F.KEPT_ORIGINAL_ID} = NULL
+        FROM ${jsonRows("r", List(F.ASSET_ID, F.WIDTH, F.HEIGHT), json = Set.empty)}
+       WHERE $tableName.${FieldConst.REPO_ID} = ?
+         AND $tableName.${F.ASSET_ID} $inIdSet
+         AND $tableName.${F.ASSET_ID} = ${jsonRowColumn("r", F.ASSET_ID)}
+    """
+    val rows = uprightSizes.map {
+      case (assetId, (width, height)) => ujson.Obj(F.ASSET_ID -> assetId, F.WIDTH -> width, F.HEIGHT -> height)
+    }
+    val values = List(ujson.write(EditRecipe.Identity.toJson), jsonRowsBind(rows), repositoryId, idSet(uprightSizes.keySet))
+    val updated = updateByBySql(sql, values)
+    require(updated == uprightSizes.size, s"${uprightSizes.size} Edits to revert, $updated reverted")
 
   override def setRendered(assetId: String, editVersion: Int, lastRev: Int): Unit =
     val sql = s"UPDATE $tableName SET ${F.RENDERED_VERSION} = ?, ${F.LAST_REV} = ? WHERE $byAsset"

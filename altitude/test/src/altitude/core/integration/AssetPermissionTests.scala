@@ -11,7 +11,7 @@ import altitude.core.util.SearchQuery
 
 /**
  * The rules that depend on the asset, which the services check in the transaction of the write: Curate own against the owner,
- * recycling and restoring against a triaged or sorted asset
+ * recycling and restoring against a triaged or sorted asset, and Edit images for restoring a Kept original
  */
 @DoNotDiscover class AssetPermissionTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
@@ -123,6 +123,38 @@ import altitude.core.util.SearchQuery
     as(Permission.CurateAll)(testApp.service.library.restoreRecycledAssets(ids(othersTriaged))).restored shouldBe
       ids(othersTriaged)
     recycledIds shouldBe empty
+  }
+
+  test("Restoring a Kept original without Edit images is refused whole and changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * The context's account, a still image of its own saved with Exposure +0.4, which keeps its original in the Trash, and a
+     * recycled asset of its own.
+     *
+     * Assertions:
+     *
+     * Holding Trash but not Edit images, restoring the Kept original together with the recycled asset is refused
+     * (`ForbiddenException`): both stay in the Trash, and the image's Edit stays as saved, edited and naming its Kept original.
+     *
+     * Edge cases:
+     *
+     * Holding Edit images too, the same restore takes both.
+     */
+    val image = testContext.persistAsset()
+    val kept = testContext.editKeepingOriginal(image.persistedId, account = me)
+    val recycled = mine(isTriaged = false)
+    testApp.service.library.recycleAssets(ids(recycled))
+    val restoring = ids(recycled) + kept
+
+    an[ForbiddenException] should be thrownBy as(Permission.Recycle)(testApp.service.library.restoreRecycledAssets(restoring))
+    recycledIds shouldBe restoring
+    val edit = testApp.service.assetEdit.get(image.persistedId)
+    (edit.editVersion, edit.edited, testContext.keptOriginalOf(image.persistedId)) shouldBe (1, true, Some(kept))
+
+    as(Permission.Recycle, Permission.EditImages)(testApp.service.library.restoreRecycledAssets(restoring)).restored shouldBe
+      restoring
   }
 
   test("One asset the account may not recycle or restore refuses the operation on the whole search, writing nothing") {

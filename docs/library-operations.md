@@ -53,14 +53,15 @@ How an operation writes:
 ## Library stats and purging
 
 Six counters per Library, in `stats`, hold the number and the bytes of the assets that are sorted, in Triage and in the
-Trash. An asset counts from the completion of its import until it is marked for purging, in one bucket: the Trash if it
-is recycled, else Triage if it is triaged, else sorted. An asset recycled from Triage keeps its triaged flag, so it
-counts in the Trash, and in Triage again once it is out.
+Trash. An asset counts from the completion of its import, a Kept original from the save that adds it, until it is
+marked for purging, in one bucket: the Trash if it is recycled, else Triage if it is triaged, else sorted. An asset
+recycled from Triage keeps its triaged flag, so it counts in the Trash, and in Triage again once it is out.
 
 - The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
   startup. Change both. A repair is logged at WARN, and means that some operation did not count what it did.
-- The bytes are those of the originals, an External asset's included, which the store does not hold. Previews and edited
-  images count nowhere. So the stats do not say how much of the disk the app fills.
+- The bytes are those of the originals, an External asset's included, which the store does not hold, and a Kept
+  original's, which may be a hard link to its edited asset's. Previews and edited images count nowhere. So the stats do
+  not say how much of the disk the app fills.
 - A change below zero, or of a counter with no row, is a `ConstraintException` that fails the whole operation. A new
   counter needs its row in `RepositoryService.addRepository`.
 
@@ -72,6 +73,14 @@ duplicates that a restore or a move does. What each operation does to a Sequence
 
 A recycle takes the assets out of their albums and Locations, and a restore does not put them back there. Only the Undo
 of Curation does (**Curation**, `docs/sequences.md`).
+
+**Restoring a Kept original.** A restore reverts the Kept original's edited asset in place
+(`AssetEditService.restoreOriginals`), so the asset that albums, Locations and Faces name stays, and marks the Kept
+original for purging. An edited asset in the Trash leaves it in the same restore; where it stays as a duplicate, its
+Kept original stays too, named among the duplicates. Where the edited asset is marked for purging or gone, the Kept
+original restores as any asset. The answer counts the Kept originals, not the edited assets they take out. A move
+leaves a Kept original in the Trash, named among the duplicates, while its edited asset is not marked for purging:
+moved, it would be live, and an edited asset in the Trash could then never leave it (`asset_01`).
 
 **Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
 Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.
@@ -85,7 +94,9 @@ cover is picked from, leaves it out by that flag. The queue (`PurgePipelineServi
 1. The covers move off the asset's Faces. Were the row to go first, the key would empty the cover, and nothing would
    pick another.
 2. The files of the Faces go, then those of the asset, its edited images too.
-3. The row goes, with the Faces, the Edit and the unnamed people left with no Face.
+3. The row goes, with the Faces, the Edit and the unnamed people left with no Face. The Edit's link goes with it, so its
+   Kept original stays in the Trash as a plain asset. A Kept original's row clears the link of the Edit that names it
+   (`ON DELETE SET NULL`), and its edited asset keeps its original and its Edit.
 
 An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
 purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).

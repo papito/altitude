@@ -59,15 +59,11 @@ import altitude.core.util.Util
     query(sql, assetId).map(_("id").toString)
   }
 
-  /** The Kept original the asset's Edit names, if it has an Edit that names one */
-  private def keptOriginalIdOf(assetId: String): Option[String] =
-    storedRow(assetId).flatMap(row => Option(row(FieldConst.AssetEdit.KEPT_ORIGINAL_ID)).map(_.toString))
-
   /** The asset's one Kept original, which its Edit names */
   private def onlyKeptOriginalOf(assetId: String): String = {
     val kept = keptOriginalsOf(assetId)
     kept should have size 1
-    keptOriginalIdOf(assetId) shouldBe kept.headOption
+    testContext.keptOriginalOf(assetId) shouldBe kept.headOption
     kept.head
   }
 
@@ -593,7 +589,7 @@ import altitude.core.util.Util
         edits.save(assetId, 0, recipe, user).editVersion shouldBe 1
         keptOriginalsOf(assetId) shouldBe Nil
         storedStats shouldBe before
-        keptOriginalIdOf(assetId) shouldBe None
+        testContext.keptOriginalOf(assetId) shouldBe None
       }
     } finally FileUtils.deleteDirectory(directory.toFile)
   }
@@ -622,7 +618,7 @@ import altitude.core.util.Util
 
     edits.get(assetId).edited shouldBe true
     Files.exists(testApp.service.fileStore.assetFile(assetId)) shouldBe true
-    keptOriginalIdOf(assetId) shouldBe None
+    testContext.keptOriginalOf(assetId) shouldBe None
 
     edits.save(assetId, 1, contrasty, testContext.user)
     onlyKeptOriginalOf(assetId) should not be keptId

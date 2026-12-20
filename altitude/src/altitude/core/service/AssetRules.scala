@@ -11,9 +11,10 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 
 /**
- * The Permission rules that depend on the asset, which no route decorator can decide: Curate own against the asset's owner, and
- * recycling and restoring against a triaged or a sorted asset. A service checks them in its write's transaction over assets read
- * scoped to the Library, so another Library's ID is not found rather than refused. One refused asset fails the whole operation.
+ * The Permission rules that depend on the asset, which no route decorator can decide: Curate own against the asset's owner,
+ * recycling and restoring against a triaged or a sorted asset, and Edit images for restoring a Kept original. A service checks
+ * them in its write's transaction over assets read scoped to the Library, so another Library's ID is not found rather than
+ * refused. One refused asset fails the whole operation.
  */
 object AssetRules:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -23,6 +24,10 @@ object AssetRules:
 
   /** A restore takes what a recycle does; `action` names it */
   def requireRecycle(assets: Iterable[Asset], action: String = "move to Trash"): Unit = require(assets, action)(_.mayRecycle(_, _))
+
+  /** Restoring a Kept original reverts its edited asset's Edit */
+  def requireRestoreKeptOriginals(keptOriginals: Iterable[Asset]): Unit =
+    require(keptOriginals, "restore")((permissions, _, _) => permissions.has(Permission.EditImages))
 
   /**
    * Whose frames Curation shows the account: everyone's (None) with Curate all, else its own, so a set holds no frame it may not

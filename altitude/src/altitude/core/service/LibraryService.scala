@@ -419,6 +419,10 @@ class LibraryService(val app: Altitude):
    * and is reported ([[leavingTheTrash]]); any other failure restores nothing. A live or purge-marked asset is ignored, but a
    * Recoverable asset is not found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so
    * another repository's asset is not found rather than refused.
+   *
+   * A Kept original reverts its edited asset's Edit in place, takes that asset out of the Trash if it is there, and is purged. It
+   * stays, named among the duplicates, where its edited asset stays; one whose edited asset is marked for purging or gone
+   * restores as any asset. The answer names the Kept originals, not the edited assets they take out.
    */
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
@@ -427,20 +431,30 @@ class LibraryService(val app: Altitude):
       // Before the reads and row locks, as a folder delete takes it: a delete under way is seen done, restores take their
       // folders' name locks one at a time, and of two restores or moves of copies of one content the second sees the first's
       app.service.folder.lockTree()
+      val editedOf = lockWithEditedAssets(assetIds)
       val recycled = app.service.asset.getAssetsToRestore(assetIds)
       requireAssets(assetIds -- recycled.map(_.persistedId))
-      AssetRules.requireRecycle(recycled, action = "restore")
+      val (leaving, originals) = keptOriginalsAmong(recycled, editedOf)
+      AssetRules.requireRecycle(leaving ++ originals.map(_.kept), action = "restore")
+      AssetRules.requireRestoreKeptOriginals(originals.map(_.kept))
 
-      val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
+      val TrashExit(restored, duplicates) = leavingTheTrash(leaving)
       val restoredIds = restored.map(_.persistedId).toSet
+      val (originalsBack, originalsHeld) = keptOriginalsRestored(originals, restoredIds)
 
       if restored.nonEmpty then
         refusingAContentImportedMeanwhile(app.service.asset.setRecycled(restoredIds, None))
         restoreFoldersOf(restored)
-        app.service.stats.transition(before = restored, after = restored.map(_.copy(isRecycled = false)))
-        app.service.person.restoreFacesForAssets(restoredIds)
+      // The Kept originals leave the Trash's stats in the same write, as a stat row is written once
+      app.service.stats.transition(
+        before = restored ++ originalsBack.map(_.kept),
+        after = restored.map(_.copy(isRecycled = false)))
+      if restored.nonEmpty then app.service.person.restoreFacesForAssets(restoredIds)
+      putOriginalsBack(originalsBack)
 
-      RestoreResult(restored = restoredIds, duplicates = duplicates.map(_.persistedId).toSet)
+      RestoreResult(
+        restored = restoredIds.intersect(assetIds) ++ originalsBack.map(_.kept.persistedId),
+        duplicates = duplicates.map(_.persistedId).toSet.intersect(assetIds) ++ originalsHeld.map(_.kept.persistedId))
     }
 
     logger.debug(s"Restored ${result.restored.size} assets; ${result.duplicates.size} left in the trash as duplicates")
@@ -449,6 +463,53 @@ class LibraryService(val app: Altitude):
   /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs ([[onMatching]]) */
   def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
     onMatching("Restore", query, description)(restoreRecycledAssets).counts
+
+  /** A Kept original that a restore takes, and its edited asset, both as locked */
+  private case class KeptOriginal(kept: Asset, edited: Asset)
+
+  /**
+   * Locks a restore's assets and the edited assets of the Kept originals among them in one pass, as a purge of the whole Trash
+   * locks both in ID order. Answers each Kept original's edited asset as locked, none for one marked for purging or gone. The
+   * links may be read before the locks: a link comes with its Kept original's row, and goes with a restore, which waits for the
+   * tree's turn, or with a purge of either row, which the locks then do not find.
+   */
+  private def lockWithEditedAssets(assetIds: Set[String]): Map[String, Asset] =
+    val editedOf = app.DAO.assetEdit.editedAssetsOf(assetIds)
+    if editedOf.isEmpty then Map.empty
+    else
+      val locked = app.DAO.asset.lockCompleted(assetIds ++ editedOf.values).map(asset => asset.persistedId -> asset).toMap
+      editedOf.flatMap((keptId, assetId) => locked.get(assetId).map(keptId -> _))
+
+  /**
+   * The Kept originals among a restore's recycled assets, each with its edited asset ([[lockWithEditedAssets]]), and the assets
+   * that would leave the Trash: the other recycled ones and the edited assets in the Trash, each once and in ID order, as
+   * [[leavingTheTrash]] takes them
+   */
+  private def keptOriginalsAmong(recycled: List[Asset], editedOf: Map[String, Asset]): (List[Asset], List[KeptOriginal]) =
+    val (kept, others) = recycled.partition(asset => editedOf.contains(asset.persistedId))
+    val originals = kept.map(asset => KeptOriginal(asset, editedOf(asset.persistedId)))
+    val leaving = (others ++ originals.map(_.edited).filter(_.isRecycled)).distinctBy(_.persistedId).sortBy(_.persistedId)
+    (leaving, originals)
+
+  /** The Kept originals whose edited assets are live or leave the Trash, and those whose edited assets stay as duplicates */
+  private def keptOriginalsRestored(
+      originals: List[KeptOriginal],
+      outOfTheTrash: Set[String]): (List[KeptOriginal], List[KeptOriginal]) =
+    val (back, held) = originals.partition(original => !original.edited.isRecycled || outOfTheTrash(original.edited.persistedId))
+    if originals.nonEmpty then
+      logger.debug(s"Restoring ${back.size} Kept originals; ${held.size} stay in the trash, as their edited assets do")
+    (back, held)
+
+  /**
+   * Marks these Kept originals for purging, for the purge queue once committed, and reverts the Edits of their edited assets
+   * (`AssetEditService.restoreOriginals`), whose locks come last. The restore's write of the stats counts them out of the Trash.
+   */
+  private def putOriginalsBack(originals: List[KeptOriginal]): Unit =
+    if originals.nonEmpty then
+      val kept = originals.map(_.kept)
+      app.service.asset.updateByQuery(withIds(kept), Map(FieldConst.Asset.IS_PURGED -> true))
+      app.service.assetEdit.restoreOriginals(originals.map(_.edited))
+      purgeMarked(kept): Unit
 
   /** The recycled assets of a restore or a move that leave the Trash, and the `duplicates` that stay */
   private case class TrashExit(leaving: List[Asset], duplicates: List[Asset])
@@ -515,8 +576,9 @@ class LibraryService(val app: Altitude):
    * [[sortAssets]] takes an asset out of Triage. A Triaged folder that is given a sorted asset, one out of the Trash included,
    * enters Browse with every folder above it (`FolderService.enterBrowse`); triaged assets alone leave it triaged. An asset moved
    * out of the Trash is restored, taking what recycling it would; as in [[restoreRecycledAssets]], one whose content is live
-   * again stays in the Trash and is reported among the `duplicates`, and the rest move ([[leavingTheTrash]]). An External asset
-   * stays in its folder, which mirrors the directory its file is in, and is named as left; only [[placeExternalAssets]] puts one
+   * again stays in the Trash and is reported among the `duplicates`, and so does a Kept original while its edited asset is not
+   * marked for purging ([[movingOutOfTheTrash]]); the rest move ([[leavingTheTrash]]). An External asset stays in its folder,
+   * which mirrors the directory its file is in, and is named as left; only [[placeExternalAssets]] puts one
    * elsewhere. A destination in the Trash, as a stale folder picker may still offer one, or of an External folder is refused
    * (`IllegalOperationException`, `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder
    * delete do, so of two restores or moves of copies of one content the second sees the first's, and a delete of the destination
@@ -537,7 +599,7 @@ class LibraryService(val app: Altitude):
       val destination = app.service.folder.requireDestination(destFolderId)
       val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRecycle(recycled, action = "restore")
-      val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
+      val TrashExit(restored, duplicates) = movingOutOfTheTrash(recycled)
       val assetsToMove = live ++ restored
 
       logger.debug(s"Moving assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}, ${assetsToMove.length} to move")
@@ -567,6 +629,20 @@ class LibraryService(val app: Altitude):
     if duplicates.nonEmpty then logger.debug(s"Moving assets left ${duplicates.size} in the trash as duplicates")
     if result.external.nonEmpty then logger.debug(s"Moving assets left ${result.external.size} External ones in their folders")
     result
+
+  /**
+   * [[leavingTheTrash]] for a move, which leaves among the `duplicates` a Kept original whose edited asset is not marked for
+   * purging: moved, it would be live and hold that asset, if recycled, in the Trash for good. Read without locks, as one held
+   * back while its edited asset is marked only stays where it was.
+   */
+  private def movingOutOfTheTrash(recycled: List[Asset]): TrashExit =
+    val editedOf = app.DAO.assetEdit.editedAssetsOf(recycled.map(_.persistedId).toSet)
+    val standing = app.DAO.asset.standingOf(editedOf.values.toSet)
+    val (held, others) =
+      recycled.partition(asset => editedOf.get(asset.persistedId).flatMap(standing.get).contains(AssetDao.Standing.Live))
+    if held.nonEmpty then logger.debug(s"Moving assets left ${held.size} Kept originals in the trash")
+    val exit = leavingTheTrash(others)
+    exit.copy(duplicates = exit.duplicates ++ held)
 
   /**
    * [[moveAssetsToFolder]] of every asset a search matches as the move runs ([[onMatching]]), in the Trash or out of it as the
