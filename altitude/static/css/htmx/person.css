@@ -19,8 +19,13 @@
     border-radius: 50%;
 }
 
-/* The name opens the inline editor; the pencil shows while the title is hovered or focus is in the name or the editor */
-#personName > span {
+/* The name's rename button keeps the title's look; its pencil shows while the title is hovered or the name has keyboard focus */
+button#personName {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
     cursor: pointer;
 }
 
@@ -33,48 +38,12 @@
 }
 
 #person .title:hover #personName .fa-edit,
-#personName:focus-within .fa-edit {
+#personName:focus-visible .fa-edit {
     opacity: 1;
 }
 
 #personName .fa-edit:hover {
     color: var(--theme-neutral-4);
-}
-
-/* The editor swaps in at the title's size, sized to the name, so the row keeps its height */
-#personName form {
-    display: inline;
-}
-
-#personName input {
-    font-size: var(--font-size-display);
-    field-sizing: content;
-}
-
-/* A name that cannot be saved shows an error row under the field (for a name another person holds, the offer to merge).
-   The row wraps so the title stays on one line. #personName stops clipping while it shows, so the button's focus ring is
-   whole; overflowing, it would hold its content's width, hence min-width and the field's cap. */
-.title:has(#personName div.error) {
-    align-items: baseline;
-}
-
-.results-title #personName:has(div.error) {
-    min-width: 0;
-    overflow: visible;
-}
-
-#personName:has(div.error) input {
-    max-width: 100%;
-}
-
-#personName div.error {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
-    font-weight: normal;
-    white-space: normal;
-    overflow-wrap: anywhere;
 }
 
 #person .actions a,

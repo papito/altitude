@@ -7,7 +7,6 @@ import { createAssetActions } from "./assets/asset-actions.js"
 import { bindAppDragDrop } from "./dragdrop/index.js"
 import { hydrateAppFragments } from "./fragments/index.js"
 import { openCurationInLocation } from "./listeners/curation.js"
-import { handlePeopleEscapeKeyPressed } from "./listeners/people.js"
 import { reloadTriageSummary } from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
@@ -84,10 +83,6 @@ export class FrontendApp {
 
     openCurationInLocation() {
         openCurationInLocation(this)
-    }
-
-    handleEscapeKeyPressed() {
-        handlePeopleEscapeKeyPressed()
     }
 
     hydrateFragments(root) {

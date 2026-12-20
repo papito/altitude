@@ -4,7 +4,6 @@ import { hydrateModalFragment } from "./modal.js"
 import { hydrateInlineDialogFragment } from "./inline-dialog.js"
 import { hydrateLocationEditorFragment } from "./location-editor.js"
 import { hydrateImageDetailFragment } from "./image-detail.js"
-import { hydratePersonNameEditorFragment } from "./person-name-editor.js"
 import { hydrateSearchResultsFragment } from "./search-results.js"
 import { hydrateMapViewFragment } from "../map/map-view.js"
 import {
@@ -17,10 +16,6 @@ import { bindSearchTriggers } from "../search-results/search-triggers.js"
 import { ensureChoiceMenus } from "../common/choice-menus.js"
 
 export function hydrateAppFragments({ root, app }) {
-    findFragmentRoots(root, "person-name-editor").forEach((fragmentEl) => {
-        hydratePersonNameEditorFragment({ fragmentEl })
-    })
-
     findFragmentRoots(root, "modal").forEach((fragmentEl) => {
         hydrateModalFragment({ fragmentEl })
     })

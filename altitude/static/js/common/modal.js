@@ -508,7 +508,8 @@ export function trackModalOpenRequest(event) {
 /**
  * Where focus returns when the dialog closes. A control the open takes away hands over the one it
  * stands for: a menu action its ⋯ trigger, and a control of a replaced popover dialog that dialog's
- * opener. Otherwise it is the control focused as the open was requested.
+ * opener. Otherwise it is the control focused as the open was requested. A script's open is issued
+ * from its target, so a popover's control that asked for it is known only by having the focus.
  */
 function openerOf(sourceEl) {
     const panel = sourceEl?.closest(".context-menu")
@@ -516,12 +517,14 @@ function openerOf(sourceEl) {
         return getContextMenuTrigger(panel)
     }
 
+    const focusedEl = document.activeElement
+    const popoverEl = getContainer(ModalHost.popover)
     const replacesPopover =
         returnFocus !== null &&
         getActiveModalHost() === ModalHost.popover &&
-        getContainer(ModalHost.popover).contains(sourceEl)
+        (popoverEl.contains(sourceEl) || popoverEl.contains(focusedEl))
 
-    return replacesPopover ? returnFocus.opener : document.activeElement
+    return replacesPopover ? returnFocus.opener : focusedEl
 }
 
 /**

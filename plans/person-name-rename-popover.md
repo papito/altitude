@@ -71,7 +71,10 @@ Each is argued in the **Grilling session** below.
    remove the editor's response listener, `handlePeopleEscapeKeyPressed` and the `titleShowsName` flag, so a rename always
    reloads a title showing the Person. Remove the Escape broadcast: `Const.events.escapeKeyPressed`, its dispatch in
    `global.js`, its listener in `listeners/search.js` and `handleEscapeKeyPressed` in `frontend-app.js`. Why: dead once
-   the editor is gone.
+   the editor is gone. In `common/modal.js`, `openerOf` also takes an open requested while the focus is in the popover
+   dialog as replacing it, so focus goes back to the popover's opener. Why: found in the browser, the merge offer opens
+   the Merge people modal by `htmx.ajax`, which is issued from its target, so with no pane a cancelled merge lost the
+   focus instead of returning to the title's name.
 7. **Style the title's button.** In `css/htmx/person.css`, replace the editor's rules with a reset of the button to the
    title's text (no border, no background, the title's font and color) and keep the pencil's show-on-hover-or-focus.
    Why: the title must look as it does today.
