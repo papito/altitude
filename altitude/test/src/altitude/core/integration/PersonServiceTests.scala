@@ -1059,8 +1059,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and a Person with no name; "Zoe", and
-     * "Eve", merged away into "Ann".
+     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and a Person with no name.
      *
      * Assertions:
      *
@@ -1070,7 +1069,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The flag with a source with no name leaves Sam's name. The flag with Eve, merged away, as the source leaves Zoe's name.
+     * The flag with a source with no name leaves Sam's name.
      */
     def named(name: String): Person =
       val person = testApp.service.person.addPerson(Person(name = Some(name)))
@@ -1093,12 +1092,6 @@ import altitude.core.util.Util
     val noName = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(noName)
     testApp.service.person.merge(dest = sam, source = noName, takeSourceName = true).name shouldBe Some("Sam")
-
-    val ann = named("Ann")
-    val eve = named("Eve")
-    testApp.service.person.merge(dest = ann, source = eve)
-    val zoe = named("Zoe")
-    testApp.service.person.merge(dest = zoe, source = eve, takeSourceName = true).name shouldBe Some("Zoe")
   }
 
   test("A merge decides the merged name from the stored people, not from the models passed in") {
@@ -1144,23 +1137,17 @@ import altitude.core.util.Util
     rowC("name_key") shouldBe "london"
   }
 
-  test("A stale merge takes no name from a source that is no longer live") {
+  test("A merge of a source that is no longer live is refused, and changes nothing") {
 
     /**
      * Setup:
      *
-     * "Tessa", merged away into "London", and a new live "Tessa" holding the name since; "Phoenix", marked a bad match; two
-     * unnamed Persons. Each unnamed Person is the destination of a stale merge of one of the two sources.
+     * "Tessa", merged away into "London"; "Phoenix", marked a bad match, who keeps their Face; two unnamed Persons with a Face each,
+     * one the destination of a stale merge of Tessa, the other of Phoenix.
      *
      * Assertions:
      *
-     * Neither merge raises an error, and each destination stays unnamed in the returned model and on its row: its name key keeps
-     * the unnamed form and `is_named` stays false.
-     *
-     * Edge cases:
-     *
-     * The merged-away source's name held by another live Person, which the destination could not take without breaking
-     * `person_01`.
+     * Each merge is a `NotFoundException`, and its destination keeps its name, its count and its Faces.
      */
     val london: Person = testApp.service.person.addPerson(Person(name = Some("London")))
     val mergedAway: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
@@ -1170,23 +1157,25 @@ import altitude.core.util.Util
     List(london, mergedAway, badMatch, intoMergedAway, intoBadMatch).foreach(testContext.addTestFacesAndAssets(_))
 
     testApp.service.person.merge(dest = london, source = mergedAway)
-    testApp.service.person.addPerson(Person(name = Some("Tessa")))
     testApp.service.person.markAsBadMatch(badMatch)
 
     List(intoMergedAway -> mergedAway, intoBadMatch -> badMatch).foreach {
       case (dest, source) =>
-        val returned: Person = testApp.service.person.merge(dest = dest, source = source)
-        withClue(source.name)(returned.isNamed shouldBe false)
-        returned.name shouldBe dest.name
+        val facesBefore = testApp.service.person.getPersonFaces(dest.persistedId).map(_.persistedId)
 
-        val row = personRow(dest.persistedId)
-        row("name") shouldBe dest.name.get
-        row("name_key") shouldBe PersonService.nameKey(dest.name.get)
-        testApp.service.person.getById(dest.persistedId).isNamed shouldBe false
+        withClue(source.name) {
+          intercept[NotFoundException](testApp.service.person.merge(dest = dest, source = source))
+
+          val after = testApp.service.person.getById(dest.persistedId)
+          after.name shouldBe dest.name
+          after.isNamed shouldBe false
+          after.numOfFaces shouldBe 1
+          testApp.service.person.getPersonFaces(dest.persistedId).map(_.persistedId) shouldBe facesBefore
+        }
     }
   }
 
-  test("A merge waits for a concurrent merge of its source, and then takes no name from it") {
+  test("A merge waits for a concurrent merge of its source, and then is refused") {
 
     /**
      * Setup:
@@ -1196,18 +1185,20 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first destination takes the name, and the second, which merged a source already merged away by the time it read the
-     * rows, stays unnamed.
+     * The second merge, which finds Tessa merged away once it holds the locks, is a `NotFoundException`. The first destination
+     * takes the name, and the second stays unnamed.
      */
     val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
     val firstDest: Person = testApp.service.person.addPerson(Person())
     val secondDest: Person = testApp.service.person.addPerson(Person())
     List(tessa, firstDest, secondDest).foreach(testContext.addTestFacesAndAssets(_))
 
-    contend(
-      testApp.service.person.merge(dest = firstDest, source = tessa),
-      testApp.service.person.merge(dest = secondDest, source = tessa)
-    )
+    intercept[NotFoundException] {
+      contend(
+        testApp.service.person.merge(dest = firstDest, source = tessa),
+        testApp.service.person.merge(dest = secondDest, source = tessa)
+      )
+    }
 
     testApp.service.person.getById(firstDest.persistedId).name shouldBe Some("Tessa")
     testApp.service.person.getById(secondDest.persistedId).name shouldBe secondDest.name

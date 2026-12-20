@@ -1024,6 +1024,54 @@ import altitude.core.models.Person
     }
   }
 
+  test("The merge modal and the merge are 404s for a merged-away Person and for a bad match") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with a Person named "Bob" merged into a Person named "Tessa", a Person named "Carl" with one
+     * test Face marked as a bad match, and a live Person named "Sam" with one test Face.
+     *
+     * Assertions:
+     *
+     * With Bob or Carl as the source and Sam as the destination, and the other way round, the merge modal is a 404 with no merge
+     * form, and the merge is a 404. Neither person changes: its row, its Faces and whether it is live.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val List(tessa, bob, carl, sam) = List("Tessa", "Bob", "Carl", "Sam").map {
+          name => testApp.service.person.addPerson(Person(name = Some(name)))
+        }
+        testContext.addTestFacesAndAssets(carl)
+        testContext.addTestFacesAndAssets(sam)
+        testApp.service.person.merge(dest = tessa, source = bob)
+        testApp.service.person.markAsBadMatch(carl)
+
+        def state(person: Person) =
+          val id = person.persistedId
+          (
+            testApp.service.person.getById(id),
+            testApp.service.person.getPersonFaces(id).map(_.persistedId).toSet,
+            testApp.service.person.getLive(Set(id)).nonEmpty)
+
+        for (stale <- List(bob, carl); (source, dest) <- List(stale -> sam, sam -> stale))
+          withClue(s"[${source.name.get}] into [${dest.name.get}]: ") {
+            val before = List(source, dest).map(state)
+
+            val modal = mergeModal(host, repoId, source, dest)
+            modal.statusCode shouldBe 404
+            (modal.text() should not).include("""id="mergePeople"""")
+
+            peopleRoute(requests.put, host, repoId, s"src/${source.persistedId}/dest/${dest.persistedId}").statusCode shouldBe 404
+            List(source, dest).map(state) shouldBe before
+          }
+    }
+  }
+
   /** The Merge people modal asked to merge `source` into `dest` */
   private def mergeModal(
       host: String,
