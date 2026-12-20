@@ -675,10 +675,10 @@ When only the source is named, a warning notice follows the people:
 
 **Snackbar:** "People merged"
 
-**Where one of the two people is gone, in the snackbar as it opens or on Merge:** "One of the two people was merged or
-removed meanwhile", a warning. The People tab reloads and the dialog closes.
+**Where one of the two people is gone, in the snackbar as it opens or on Merge:**
+"One of these people is no longer available to merge", a warning. The People tab reloads and the dialog closes.
 
-**Errors, in the snackbar:** "Could not merge the people"
+**Errors, in the snackbar:** "The merge failed"
 
 ### Change cover image
 
@@ -1769,9 +1769,9 @@ Where the face was its person's last, ". {name} had no other faces and was remov
 - The **Permission refusals**, without "Forbidden: "
 
 **Stale, in the snackbar; the section reloads:**
-- This face was moved or removed meanwhile
-- This person was merged or removed meanwhile
-- The person to merge into was merged or removed meanwhile
+- This face was reassigned or removed
+- The person linked to this face is no longer available
+- The person you chose is no longer available
 - This person has a name now
 - The faces of an asset in the trash cannot be changed
 - Person [{id}] is not live *(where the person picked was merged away or discarded since the list loaded)*

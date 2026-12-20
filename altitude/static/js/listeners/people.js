@@ -99,14 +99,14 @@ export function registerPeopleListeners(app) {
 function settleMergeFailure(app, failure, close) {
     if (failure.status === 404) {
         showWarningSnackBar(
-            "One of the two people was merged or removed meanwhile",
+            "One of these people is no longer available to merge",
         )
         app.dispatch(Const.events.peopleChanged)
         close?.()
         return
     }
 
-    reportFailure(failure, "Could not merge the people")
+    reportFailure(failure, "The merge failed")
 }
 
 function personCellElements(personId, selector) {
