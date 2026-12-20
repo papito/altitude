@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { closeModal } from "../common/modal.js"
 import { reportFailure } from "../common/request-failure.js"
 import { showSuccessSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { searchAgainForPersonChip } from "../search-results/filtered-title.js"
@@ -28,7 +29,9 @@ export function registerPeopleListeners(app) {
                 swap: "innerHTML",
                 target: "#modalContent",
                 values: { ...event.detail },
-                onFailure: (failure) => settleMergeFailure(app, failure),
+                // Closes the dialog that offered the merge, such as Rename's
+                onFailure: (failure) =>
+                    settleMergeFailure(app, failure, closeModal),
             },
         )
     })

@@ -13,7 +13,6 @@ import { Const } from "../constants.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { allowHttpStatuses, getHttpErrorMessage, http } from "../http/client.js"
 
-// Plain text, but the Permission gate's 403 is `{"error": ...}`: axios's Accept header names JSON
 const REFUSED = [400, 403]
 const STALE = [404, 409]
 
@@ -163,6 +162,7 @@ export function createFaceCorrections({
             const response = await request()
 
             if (REFUSED.includes(response.status)) {
+                // The Permission gate answers axios in JSON
                 showErrorSnackBar(response.data?.error ?? response.data)
                 return
             }

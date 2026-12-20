@@ -58,8 +58,7 @@ export function registerDialogListeners(app) {
 
     document.addEventListener("htmx:after:request", (event) => {
         const handledAsOpen = settleModalOpenRequest(event, {
-            // An `onFailure` option of `htmx.ajax` replaces the shared report, which shows a refusal the server
-            // words (a 403 for a Permission not held)
+            // An `onFailure` option of `htmx.ajax` replaces the shared report
             onFailure: (ctx) => {
                 if (ctx.onFailure) {
                     ctx.onFailure(requestFailureOf(event))

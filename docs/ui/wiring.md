@@ -156,7 +156,7 @@ knows comes in the `App-Success-Detail` header of a dialog's answer, and is merg
 
 **The outcome of an htmx request** is settled in `js/listeners/htmx-requests.js`. A request that opens or submits a
 dialog is left to `js/listeners/dialogs.js`, so that a failure is reported once, by the same rule, unless the dialog
-reports its own (**What a dialog submits**, **A dialog that goes stale**, `docs/ui/dialogs.md`):
+reports its own refusals (**What a dialog submits**, **A dialog that goes stale**, `docs/ui/dialogs.md`):
 
 | Answer | What happens |
 |---|---|
