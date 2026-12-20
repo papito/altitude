@@ -1125,6 +1125,53 @@ import altitude.core.models.Person
     }
   }
 
+  test("Merging two named people keeps the name the form chose, and refuses an ID of neither") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with People named "Bob", "Tessa" and "Sam", each with one test Face.
+     *
+     * Assertions:
+     *
+     * A merge of Bob into Tessa whose `keepNameOf` is Bob's ID answers 204, and Tessa's row is named "Bob".
+     *
+     * Edge cases:
+     *
+     * A `keepNameOf` of Sam, who is neither person, is a 400, and both people stay as they were.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val List(bob, tessa, sam) = List("Bob", "Tessa", "Sam").map {
+          name =>
+            val person: Person = testApp.service.person.addPerson(Person(name = Some(name)))
+            testContext.addTestFacesAndAssets(person)
+            person
+        }
+
+        def merge(source: Person, keepNameOf: Person): requests.Response =
+          requests.put(
+            s"$host/htmx/people/r/$repoId/src/${source.persistedId}/dest/${tessa.persistedId}",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.Person.KEEP_NAME_OF -> keepNameOf.persistedId)),
+            cookies = testContext.cookies,
+            autoDecompress = false,
+            check = false
+          )
+
+        merge(source = bob, keepNameOf = sam).statusCode shouldBe 400
+        testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Tessa")
+        testApp.service.person.getById(bob.persistedId).numOfFaces shouldBe 1
+
+        merge(source = bob, keepNameOf = bob).statusCode shouldBe 204
+        testApp.service.person.getById(tessa.persistedId).name shouldBe Some("Bob")
+    }
+  }
+
   /** A request of a People route through the repository, with no body */
   private def peopleRoute(
       method: requests.Requester,

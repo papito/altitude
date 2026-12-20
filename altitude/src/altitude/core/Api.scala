@@ -217,6 +217,8 @@ object Api:
       val MERGE_DEST_ID = "mergeDestId"
       val MERGE_SOURCE_PERSON = "mergeSourcePerson"
       val MERGE_DEST_PERSON = "mergeDestPerson"
+      // The ID of the person, of the two merged, whose name the merged person keeps
+      val KEEP_NAME_OF = "keepNameOf"
       val DEST_PERSON_ID = "destPersonId"
 
     object Search:

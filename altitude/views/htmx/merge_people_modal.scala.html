@@ -27,7 +27,8 @@
       data-app-success-detail='{"@{Api.Field.Person.MERGE_SOURCE_ID}":"@{ mergeSourcePerson.persistedId }","@{Api.Field.Person.MERGE_DEST_ID}":"@{ mergeDestPerson.persistedId }"}'
       hx-put="@Urls.Person.merge(mergeSourcePerson.persistedId, mergeDestPerson.persistedId)"
       hx-trigger="submit"
-      hx-swap="none">
+      hx-swap="none"
+      hx-json-enc>
     <div class="dialog-body">
         <div class="people-to-merge" style="--face-box: @{altitude.core.service.FaceDetectionService.faceDetectionBoxPx}px">
             <div class="person-to-merge">

@@ -154,16 +154,17 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   /**
    * Moves the source's Faces to the destination, soft-deletes the source and recounts the destination. Every Face moves, those of
    * assets in the Trash and of Recoverable assets too, which then come back with the destination: left to the source, they would
-   * come back with a Person nobody sees. Both people are locked and re-read, as the models passed in may be stale. An unnamed
-   * destination takes the name of a named source that is still live. The source is soft-deleted before the destination takes its
-   * name or cover, so `person_01` and `person_02` never see either on two live people. On a Video where both had a Face, only the
-   * better one stays ([[keepOneFacePerVideo]]). A destination with no cover takes the source's, or their best Face.
+   * come back with a Person nobody sees. Both people are locked and re-read, as the models passed in may be stale. The
+   * destination takes the name of a named source that is still live when it has none, or when `takeSourceName` asks for it. The
+   * source is soft-deleted before the destination takes its name or cover, so `person_01` and `person_02` never see either on two
+   * live people. On a Video where both had a Face, only the better one stays ([[keepOneFacePerVideo]]). A destination with no
+   * cover takes the source's, or their best Face.
    */
-  def merge(dest: Person, source: Person): Person =
+  def merge(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
     if source == dest then throw IllegalArgumentException("Cannot merge a person with itself. That's perverse!")
 
     val (merged, lost) = txManager.withTransaction {
-      mergeLocked(dest, source)
+      mergeLocked(dest, source, takeSourceName)
     }
     purgeFaceFiles(lost)
     merged
@@ -172,7 +173,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. A destination no
    * longer live (merged away, a bad match) is not found, as a stale view may still offer it: its Faces would be nobody's to see.
    */
-  private def mergeLocked(dest: Person, source: Person): (Person, List[Face]) =
+  private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): (Person, List[Face]) =
     val liveIds: Set[String] = dao.lockAndGetLive(Set(dest.persistedId, source.persistedId))
     if !liveIds.contains(dest.persistedId) then throw NotFoundException(s"Person [${dest.persistedId}] is not live")
     val persistedDest: Person = dao.getById(dest.persistedId)
@@ -202,8 +203,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
     // A source no longer live holds no name: another live person may hold it by now
     val takenName: Option[String] =
-      if !persistedDest.isNamed && persistedSource.isNamed && liveIds.contains(persistedSource.persistedId) then
-        persistedSource.name
+      if (!persistedDest.isNamed || takeSourceName) && persistedSource.isNamed && liveIds.contains(persistedSource.persistedId)
+      then persistedSource.name
       else None
 
     val recountQuery = new SearchQuery(
