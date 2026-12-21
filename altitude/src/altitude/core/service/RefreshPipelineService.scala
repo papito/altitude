@@ -52,7 +52,7 @@ class RefreshPipelineService(app: Altitude):
     flow,
     describe = _._1.asset.fileName,
     bufferSize = app.parallelism * 2,
-    shutdownTimeout = () => app.settings.current.pipelineShutdownTimeout.seconds,
+    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
     restartOnFailure = app.isPipelineRestartEnabled
   )
 

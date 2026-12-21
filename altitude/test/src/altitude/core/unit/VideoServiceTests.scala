@@ -14,7 +14,7 @@ import altitude.core.service.VideoService
 /** Decoding through [[VideoService]] over clips synthesized by [[TestVideos]], with the seeded Settings */
 @DoNotDiscover class VideoServiceTests extends AnyFunSuite with TestFocus {
 
-  private val service = VideoService(() => TestSettings())
+  private val service = VideoService(() => TestSettings().library)
 
   test("A probe reports the duration, the encoded size, the frame rate and the absence of audio") {
 

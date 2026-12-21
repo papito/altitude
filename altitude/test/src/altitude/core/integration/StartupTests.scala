@@ -123,7 +123,7 @@ import altitude.core.util.Sha256
     withFreshInstance {
       other =>
         other.service.system.readMetadata.version shouldBe versionBefore
-        other.settings.atStartup.importParallelism shouldBe 0
+        other.settings.atStartup.server.importParallelism shouldBe 0
         other.importParallelism should be >= 2
     }
   }
@@ -170,7 +170,7 @@ import altitude.core.util.Sha256
       withFreshInstance {
         other =>
           other.service.system.readMetadata.version shouldBe other.schemaVersion
-          other.settings.current.importParallelism shouldBe 0
+          other.settings.server.importParallelism shouldBe 0
       }
     } finally {
       TestDatabase.reset(testApp)
@@ -446,7 +446,7 @@ import altitude.core.util.Sha256
     withFreshInstance {
       other =>
         other.importParallelism shouldBe 3
-        other.importParallelism shouldBe other.settings.atStartup.importParallelism
+        other.importParallelism shouldBe other.settings.atStartup.server.importParallelism
         other.importParallelismResolution.value shouldBe 3
         other.importParallelismResolution.reason shouldBe "the Setting"
     }

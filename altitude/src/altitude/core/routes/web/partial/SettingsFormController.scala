@@ -17,18 +17,15 @@ import altitude.core.routes.decorators.requireLogin
 
 object SettingsFormController:
 
-  /** A JSON number as a Setting's text, in plain notation (`0.00002`, not `2.0E-5`), as a Setting is stored and shown as text */
-  private def plainText(number: Double): String = BigDecimal(number).bigDecimal.stripTrailingZeros.toPlainString
-
   /** The Settings form over the saved values, or over `submitted` with its `errors`; only this database engine's Settings */
   def form(submitted: Map[String, String] = Map.empty, errors: Map[String, String] = Map.empty): Html =
     val settings = App.altitude.settings
-    val current = settings.current
+    val saved = settings.defaults
     val shown = settings.applicable
     htmx.html.settings_form(
       settings = shown,
-      values = shown.map(s => s.name -> current.value(s.name)).toMap ++ submitted,
-      defaults = shown.map(s => s.name -> current.default(s.name)).toMap,
+      values = shown.map(s => s.name -> saved.value(s.name)).toMap ++ submitted,
+      defaults = shown.map(s => s.name -> saved.default(s.name)).toMap,
       errors = errors,
       pending = settings.pendingRestart.map(p => p.setting.name -> p).toMap,
       notes = Map(Settings.IMPORT_PARALLELISM -> s"Running ${App.altitude.importParallelismResolution.summary}")
@@ -49,7 +46,7 @@ class SettingsFormController(using logger: Logger) extends BaseController:
         json.obj.get(setting.name) match
           case Some(ujson.Str(value)) => Some(setting.name -> value)
           case Some(ujson.Bool(value)) => Some(setting.name -> value.toString)
-          case Some(ujson.Num(number)) => Some(setting.name -> SettingsFormController.plainText(number))
+          case Some(ujson.Num(number)) => Some(setting.name -> SettingType.plain(number))
           case Some(_) =>
             typeErrors.errors += setting.name -> C.Msg.Err.INCORRECT_VALUE_TYPE
             None

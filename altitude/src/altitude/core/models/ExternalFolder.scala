@@ -399,7 +399,7 @@ case class RecoveryWindow(days: Int):
 
 object RecoveryWindow:
   /** The window as the Settings have it, read once for an operation */
-  def of(settings: Settings): RecoveryWindow = RecoveryWindow(settings.externalFolderRecoveryDays)
+  def of(settings: ServerSettings): RecoveryWindow = RecoveryWindow(settings.externalFolderRecoveryDays)
 
 /**
  * Why a Recoverable asset whose Recovery window has ended is not purged yet: its file may still be in the directory unseen. The

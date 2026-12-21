@@ -15,7 +15,7 @@ import scala.util.Try
 import altitude.core.GeocoderException
 import altitude.core.IllegalOperationException
 import altitude.core.models.GeocoderResult
-import altitude.core.models.Settings
+import altitude.core.models.ServerSettings
 
 object GeocoderService:
   private val TIMEOUT: Duration = Duration.ofSeconds(5)
@@ -29,7 +29,7 @@ object GeocoderService:
  * set in one place. Off unless `map.geocoder.enabled`, since every query goes to a third party. The endpoint (`map.geocoder.url`)
  * must be Nominatim-compatible.
  */
-class GeocoderService(settings: () => Settings):
+class GeocoderService(settings: () => ServerSettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private lazy val client: HttpClient =

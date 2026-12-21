@@ -200,7 +200,7 @@ class ExternalFolderService(val app: Altitude):
   private val rounds = ScanRounds(
     "External folder",
     Settings.EXTERNAL_FOLDER_SCAN_INTERVAL,
-    interval = () => app.settings.current.externalFolderScanInterval.minutes,
+    interval = () => app.settings.server.externalFolderScanInterval.minutes,
     scanAll = () => scanAll())
 
   private val originals = ExternalOriginals(app, open(_), isThere(_))
@@ -377,7 +377,7 @@ class ExternalFolderService(val app: Altitude):
     availability.forget(id)
     removals.forgetReasons(id)
     moves.forget(assetIds)
-    val until = RecoveryWindow.of(app.settings.current).endOf(at.toLocalDateTime)
+    val until = RecoveryWindow.of(app.settings.server).endOf(at.toLocalDateTime)
     logger.info(s"Removed $named with $removed assets, kept as Recoverable assets until $until; the files in its directory stay")
     removed
 
@@ -410,7 +410,7 @@ class ExternalFolderService(val app: Altitude):
   def restore(id: String): ExternalRestore =
     // Not in the transaction, which would stay open while it waits for a directory that hangs
     realPaths.askAhead(directoriesInUse(Some(id)))
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     val by = RequestContext.getAccount.persistedId
     txManager.withTransaction {
       app.DAO.watchFolder.lockPaths()
@@ -474,7 +474,7 @@ class ExternalFolderService(val app: Altitude):
    * `NotFoundException`. An Admin's, as [[restore]] is.
    */
   def toRestore(id: String): ToRestore =
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     txManager.asReadOnly {
       val stored = dao.findRemoved(id).orElse(dao.find(id)).getOrElse(throw externalHistory.noRowOf(id))
       ToRestore(
@@ -569,7 +569,7 @@ class ExternalFolderService(val app: Altitude):
    */
   def finishRemovals(): Unit =
     try
-      val latestEnded = RecoveryWindow.of(app.settings.current).latestEnded(Util.utcNow.toLocalDateTime)
+      val latestEnded = RecoveryWindow.of(app.settings.server).latestEnded(Util.utcNow.toLocalDateTime)
       txManager.asReadOnly(dao.cleared(latestEnded)).foreach(finishRemoval(_, latestEnded))
     catch case NonFatal(failure) => logger.error("Cannot read which removed External folders are to be deleted", failure)
 
@@ -601,7 +601,7 @@ class ExternalFolderService(val app: Altitude):
   // holds one up is told at INFO: an asset marked for purging whose purge failed, which the next start queues again, or an Import
   // of it still open
   private def logUnfinished(): Unit =
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     val now = Util.utcNow.toLocalDateTime
     txManager.asReadOnly(dao.removed().map(one => (one, app.DAO.asset.countOfExternalFolder(one.persistedId)))).foreach {
       case (removed, (recoverable, toPurge)) =>
@@ -643,7 +643,7 @@ class ExternalFolderService(val app: Altitude):
         files = fileDao.countsOf(id),
         unreadable = dao.closedDirectories(id).map(_.relPath).sorted,
         hold = holdInDetail(id),
-        window = RecoveryWindow.of(app.settings.current),
+        window = RecoveryWindow.of(app.settings.server),
         watchProblem = watchers.problemOf(id)
       )
     }
@@ -733,7 +733,7 @@ class ExternalFolderService(val app: Altitude):
   def directories(): List[PathRules.InUse] = inUse(_ => true)
 
   private def inUse(isAmong: Placed => Boolean): List[PathRules.InUse] =
-    val (window, now) = (RecoveryWindow.of(app.settings.current), Util.utcNow.toLocalDateTime)
+    val (window, now) = (RecoveryWindow.of(app.settings.server), Util.utcNow.toLocalDateTime)
     everywhere().filter(isAmong).map {
       placed =>
         val words = if placed.isRemoved then overlapWordsOfDeleted(placed.restorableUntil(window, now)) else OVERLAP_WORDS

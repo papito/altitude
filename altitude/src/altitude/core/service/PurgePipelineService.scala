@@ -40,7 +40,7 @@ class PurgePipelineService(app: Altitude):
     combinedFlow,
     describe = asset => s"asset [${asset._1.persistedId}]",
     bufferSize = app.parallelism * 2,
-    shutdownTimeout = () => app.settings.current.pipelineShutdownTimeout.seconds,
+    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
     restartOnFailure = app.isPipelineRestartEnabled
   )
 

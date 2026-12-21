@@ -5,48 +5,76 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import altitude.core.Altitude
+import altitude.core.RequestContext
 import altitude.core.ValidationException
+import altitude.core.dao.RepositoryDao
 import altitude.core.dao.SettingDao
+import altitude.core.dao.SettingOverrideDao
+import altitude.core.models.Bound
+import altitude.core.models.LibrarySettings
+import altitude.core.models.ServerSettings
 import altitude.core.models.SettingDef
 import altitude.core.models.SettingKind
 import altitude.core.models.Settings
+import altitude.core.models.SettingScope
 import altitude.core.transactions.TransactionManager
 
 /** A Restart setting whose saved value is not the one the server runs with */
 case class PendingRestart(setting: SettingDef, saved: String, running: String)
 
 /**
- * The Settings as one immutable typed snapshot ([[Settings]]), replaced whole on every load and save, so a reader never sees a
- * half-written set. The snapshot loaded first, at startup, is the running value of a Restart setting. Loads and saves take turns,
- * so the table and the snapshot agree; readers never wait.
+ * The Defaults ([[Settings]]) and every Library's overrides, held as one immutable state with the values of each Library that has
+ * overrides, replaced whole on every load and save, so a reader never sees a half-written set. The Defaults loaded first, at
+ * startup, hold the running value of a Restart setting. Loads and saves take turns, so the tables and the state agree; readers
+ * never wait.
  */
 class SettingsService(app: Altitude):
+  import SettingsService.*
+
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   // Lazy: this service is constructed before the transaction manager, which reads the loaded Settings for its transactions
   protected lazy val txManager: TransactionManager = app.txManager
   private lazy val settingDao: SettingDao = app.DAO.setting
+  private lazy val settingOverrideDao: SettingOverrideDao = app.DAO.settingOverride
+  private lazy val repositoryDao: RepositoryDao = app.DAO.repository
 
   /** The Settings this database engine has; the others are neither shown nor saved, and their rules are not judged */
   val applicable: List[SettingDef] = Settings.all.filter(_.engine.forall(_ == app.dataSourceType))
 
-  private val snapshot = new AtomicReference[Option[Settings]](None)
+  private val overridable: Set[String] = applicable.filter(_.scope == SettingScope.Library).map(_.name).toSet
+
+  private val rules = Settings.crossRules.filter(rule => applicable.exists(_.name == rule.field))
+
+  private val state = new AtomicReference[Option[State]](None)
   private val startup = new AtomicReference[Option[Settings]](None)
 
-  /** The current snapshot, or nothing before the first load, which the migration of a fresh database runs ahead of */
-  def currentIfLoaded: Option[Settings] = snapshot.get
-
-  def current: Settings = currentIfLoaded.getOrElse(throw IllegalStateException("The settings are not loaded"))
+  def defaults: Settings = loaded.defaults
 
   def atStartup: Settings = startup.get.getOrElse(throw IllegalStateException("The settings are not loaded"))
 
+  /** The Server settings, or nothing before the first load, which the migration of a fresh database runs ahead of */
+  def serverIfLoaded: Option[ServerSettings] = state.get.map(_.defaults.server)
+
+  def server: ServerSettings = defaults.server
+
+  /** The values of the context Library: the Defaults, with its overrides over them */
+  def library: LibrarySettings = loaded.library(RequestContext.getRepository.persistedId)
+
+  /** The context Library's overrides, by name */
+  def overrides: Map[String, String] = loaded.overridesOf(RequestContext.getRepository.persistedId)
+
   /**
-   * Reads the registry's Settings from the database into a new snapshot; the first load is the one the server starts with. A row
-   * the registry does not know is left alone, so a Setting that is retired does not keep the server from starting.
+   * Reads the registry's Settings and every Library's overrides from the database into a new state; the first load is the one the
+   * server starts with. A row the registry does not know, and an override that names no Library setting, are left alone, so a
+   * Setting that is retired or changes scope does not keep the server from starting.
    */
   def load(): Unit = synchronized {
-    val rows = txManager.asReadOnly {
-      settingDao.getAll
+    val (rows, storedOverrides) = txManager.asReadOnly {
+      val overrides = repositoryDao.getAll.map {
+        repo => repo.persistedId -> RequestContext.repository.withValue(Some(repo))(settingOverrideDao.getAll)
+      }
+      (settingDao.getAll, overrides)
     }
     val (known, unknown) = rows.partition(row => Settings.byName.contains(row.name))
     unknown.foreach(row => logger.warn(s"Ignoring a stored setting the registry does not know: ${row.name}"))
@@ -57,39 +85,84 @@ class SettingsService(app: Altitude):
     val errors = Settings.validate(values, app.dataSourceType)
     if errors.nonEmpty then throw IllegalStateException(s"Settings stored with invalid values: $errors")
 
-    val loaded = Settings(values, known.map(row => row.name -> row.defaultValue).toMap)
-    snapshot.set(Some(loaded))
-    startup.compareAndSet(None, Some(loaded))
+    val overrides = storedOverrides.flatMap {
+      (repositoryId, stored) =>
+        val (kept, ignored) = stored.partition((name, _) => overridable.contains(name))
+        ignored.keys.foreach {
+          name => logger.warn(s"Ignoring a stored override in Library [$repositoryId] that names no Library setting: $name")
+        }
+        val errors = Settings.validate(values ++ kept, app.dataSourceType)
+        if errors.nonEmpty then
+          throw IllegalStateException(s"Library [$repositoryId] settings stored with invalid values: $errors")
+        Option.when(kept.nonEmpty)(repositoryId -> kept)
+    }.toMap
+
+    val defaults = Settings(values, known.map(row => row.name -> row.defaultValue).toMap)
+    state.set(Some(State(defaults, overrides)))
+    startup.compareAndSet(None, Some(defaults))
     logger.info("Settings loaded")
   }
 
-  /** The errors of `values` over the current set, by name: a Setting not in `values` keeps its current value */
+  /** The errors of `values` over the current Defaults, by name: a Setting not in `values` keeps its current value */
   def validate(values: Map[String, String]): Map[String, String] =
+    val before = loaded
     val submitted = trimmed(values)
-    Settings.validate(merged(current, submitted), app.dataSourceType, changedOf(current, submitted).keySet)
+    defaultsErrors(before, merged(before.defaults, submitted), changedOf(before.defaults, submitted).keySet)
 
   /**
-   * Saves `values` over the current set and replaces the snapshot. On any failing field nothing is written, and the
-   * [[ValidationException]] names every one. A value that spells the current one differently ("0.850" for "0.85") is no change.
+   * Saves `values` over the current Defaults and replaces the state. On any failing field, a Library's values that the new
+   * Defaults would break included, nothing is written, and the [[ValidationException]] names every one. A value that spells the
+   * current one differently ("0.850" for "0.85") is no change.
    */
   def save(values: Map[String, String]): Unit = synchronized {
-    val before = current
+    val before = loaded
     val submitted = trimmed(values)
-    val merged = this.merged(before, submitted)
-    val changed = changedOf(before, submitted)
-
-    val errors = Settings.validate(merged, app.dataSourceType, changed.keySet)
-    if errors.nonEmpty then
-      val ex = ValidationException()
-      ex.errors ++= errors
-      throw ex
+    val merged = this.merged(before.defaults, submitted)
+    val changed = changedOf(before.defaults, submitted)
+    refuse(defaultsErrors(before, merged, changed.keySet))
 
     if changed.nonEmpty then
       txManager.withTransaction {
         settingDao.updateValues(changed)
       }
-      changed.foreach((name, value) => logger.info(s"Setting [$name] changed from [${before.value(name)}] to [$value]"))
-      snapshot.set(Some(before.copy(text = merged)))
+      changed.foreach((name, value) => logger.info(s"Setting [$name] changed from [${before.defaults.value(name)}] to [$value]"))
+      state.set(Some(before.copy(defaults = before.defaults.copy(text = merged))))
+  }
+
+  /**
+   * Saves the context Library's overrides of the `edited` Settings, judged on its values as the Defaults are on theirs. A value
+   * that is the Default's deletes the override, so a later change of the Default reaches the Library again. On any failing field
+   * nothing is written, and the [[ValidationException]] names every one.
+   */
+  def saveOverrides(edited: Map[String, String]): Unit = synchronized {
+    val repositoryId = RequestContext.getRepository.persistedId
+    val before = loaded
+    val own = before.overridesOf(repositoryId)
+    val (accepted, refused) = trimmed(edited).partition((name, _) => overridable.contains(name))
+    val values = merged(before.defaults, own ++ accepted)
+    refuse(
+      refused.map((name, _) => name -> "Not a Library setting") ++
+        onLibrarySide(Settings.validate(values, app.dataSourceType, accepted.keySet), values))
+
+    val previous = merged(before.defaults, own)
+    val (reverted, overriding) = accepted.partition((name, value) => same(name, before.defaults.value(name), value))
+    val removed = reverted.keySet.intersect(own.keySet)
+    val written = overriding.filterNot((name, value) => same(name, previous(name), value))
+
+    if removed.nonEmpty || written.nonEmpty then
+      txManager.withTransaction {
+        if removed.nonEmpty then settingOverrideDao.deleteByNames(removed)
+        if written.nonEmpty then settingOverrideDao.setValues(written)
+        txManager.afterCommit {
+          written.foreach {
+            (name, value) => logger.info(s"Library [$repositoryId] setting [$name] overridden: [${previous(name)}] → [$value]")
+          }
+          removed.foreach(name => logger.info(s"Library [$repositoryId] setting [$name] returned to the Default"))
+        }
+      }
+      val after = own -- removed ++ written
+      val overrides = if after.isEmpty then before.overrides - repositoryId else before.overrides + (repositoryId -> after)
+      state.set(Some(before.copy(overrides = overrides)))
   }
 
   /** The Restart settings whose saved value differs from the running one, loaded at startup */
@@ -98,18 +171,87 @@ class SettingsService(app: Altitude):
       .filter(_.kind == SettingKind.Restart)
       .flatMap {
         setting =>
-          val saved = current.value(setting.name)
+          val saved = defaults.value(setting.name)
           val running = atStartup.value(setting.name)
           Option.unless(setting.valueType.same(saved, running))(PendingRestart(setting, saved, running))
       }
 
+  private def loaded: State = state.get.getOrElse(throw IllegalStateException("The settings are not loaded"))
+
+  private def refuse(errors: Map[String, String]): Unit =
+    if errors.nonEmpty then
+      val ex = ValidationException()
+      ex.errors ++= errors
+      throw ex
+
+  // The errors of new Defaults, `merged`: their own, or else a break of a Library's values, under the changed Default
+  private def defaultsErrors(before: State, merged: Map[String, String], changed: Set[String]): Map[String, String] =
+    libraryBreaks(before.overrides, merged, changed) ++ Settings.validate(merged, app.dataSourceType, changed)
+
+  /**
+   * Each changed Default that breaks a rule against a Library's override of the rule's other side, under that Default's name. Of
+   * the Libraries it breaks, the one whose bound is tightest is named, so a value that meets it meets them all.
+   */
+  private def libraryBreaks(
+      overrides: Map[String, Map[String, String]],
+      defaults: Map[String, String],
+      changed: Set[String]): Map[String, String] =
+    val breaks = for
+      (repositoryId, own) <- overrides.toList
+      values = defaults ++ own
+      rule <- rules
+      (side, overridden) <- List(rule.field -> rule.other, rule.other -> rule.field)
+      if changed.contains(side) && !own.contains(side) && own.contains(overridden)
+      fieldValue <- number(rule.field, values)
+      otherValue <- number(rule.other, values)
+      if !rule.holds(fieldValue, otherValue)
+    yield
+      val bound = if side == rule.field then rule.fieldBound(otherValue) else rule.otherBound(fieldValue)
+      Break(side, repositoryId, overridden, own(overridden), bound)
+
+    breaks.groupBy(_.side).map {
+      (side, all) =>
+        val tightest = all.reduce((a, b) => if a.bound.implies(b.bound) then a else b)
+        val library = app.service.repository.getById(tightest.repositoryId).name
+        side -> (s"“$library” overrides ${Settings.byName(tightest.overridden).label} with ${tightest.value}. " +
+          s"Use ${tightest.bound.words} here, or change that override.")
+    }
+
+  // A Server setting is the same in every Library, so a rule it breaks with a Library's value is told on the Library's side
+  private def onLibrarySide(errors: Map[String, String], values: Map[String, String]): Map[String, String] =
+    errors.map {
+      (name, message) =>
+        rules.find(rule => rule.field == name && Settings.byName(name).scope == SettingScope.Server) match
+          case Some(rule) =>
+            val bound = rule.otherBound(number(name, values).get)
+            rule.other -> s"${Settings.byName(name).label} is ${values(name)} for every Library. Use ${bound.words}."
+          case None => name -> message
+    }
+
+  private def number(name: String, values: Map[String, String]): Option[Double] =
+    Settings.byName(name).valueType.number(values(name))
+
+  private def same(name: String, a: String, b: String): Boolean = Settings.byName(name).valueType.same(a, b)
+
   // Whitespace around a submitted value is never meant
   private def trimmed(values: Map[String, String]): Map[String, String] = values.map((name, value) => name -> value.trim)
 
-  // Those of `values` that change the current set, as the Settings screen sends every field: what the Admin typed. A name the
+  // Those of `values` that change the Defaults, as the Settings screen sends every field: what the Admin typed. A name the
   // registry does not know is one, for the validation to refuse
-  private def changedOf(current: Settings, values: Map[String, String]): Map[String, String] =
-    values.filter((name, value) => Settings.byName.get(name).forall(!_.valueType.same(current.value(name), value)))
+  private def changedOf(defaults: Settings, values: Map[String, String]): Map[String, String] =
+    values.filter((name, value) => Settings.byName.get(name).forall(!_.valueType.same(defaults.value(name), value)))
 
-  private def merged(current: Settings, values: Map[String, String]): Map[String, String] =
-    Settings.all.map(d => d.name -> current.value(d.name)).toMap ++ values
+  private def merged(defaults: Settings, values: Map[String, String]): Map[String, String] =
+    Settings.all.map(d => d.name -> defaults.value(d.name)).toMap ++ values
+
+object SettingsService:
+  /** The Defaults and every Library's overrides by repository ID, with the values of each Library that has overrides */
+  private case class State(defaults: Settings, overrides: Map[String, Map[String, String]]):
+    private val libraries: Map[String, LibrarySettings] = overrides.map((id, own) => id -> defaults.libraryWith(own))
+
+    def library(repositoryId: String): LibrarySettings = libraries.getOrElse(repositoryId, defaults.library)
+
+    def overridesOf(repositoryId: String): Map[String, String] = overrides.getOrElse(repositoryId, Map.empty)
+
+  /** A changed Default `side` that breaks a rule against a Library's override, and the bound the Library puts on it */
+  private case class Break(side: String, repositoryId: String, overridden: String, value: String, bound: Bound)

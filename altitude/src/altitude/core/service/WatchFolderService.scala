@@ -161,7 +161,7 @@ class WatchFolderService(val app: Altitude):
   private val rounds = ScanRounds(
     "Watch folder",
     Settings.WATCH_FOLDER_SCAN_INTERVAL,
-    interval = () => app.settings.current.watchFolderScanInterval.minutes,
+    interval = () => app.settings.server.watchFolderScanInterval.minutes,
     scanAll = () => scanAll())
 
   // The IDs of the Watch folders being scanned. The tests read this field by its name (`TestContext.isWatchFolderWorking`)
@@ -339,7 +339,7 @@ class WatchFolderService(val app: Altitude):
 
   /** The deleted External folders among those that a Watch folder keeps imported files for, as its card names them */
   private def deletedAmong(keptFor: List[Placed]): List[DeletedExternalFolder] =
-    val (window, now) = (RecoveryWindow.of(app.settings.current), Util.utcNow.toLocalDateTime)
+    val (window, now) = (RecoveryWindow.of(app.settings.server), Util.utcNow.toLocalDateTime)
     val context = RequestContext.getRepository.persistedId
     keptFor.filter(_.isRemoved).map {
       placed =>

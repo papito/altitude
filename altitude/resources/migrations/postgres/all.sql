@@ -196,6 +196,17 @@ CREATE TRIGGER stats_updated_at BEFORE UPDATE ON stats FOR EACH ROW EXECUTE FUNC
 
 CREATE UNIQUE INDEX stats_01 ON stats (repository_id, dimension);
 
+-- A Library's own value of a Library-scoped Setting; with no row, the Library follows the Default
+CREATE TABLE setting_override (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  name TEXT COLLATE "C" NOT NULL,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+  PRIMARY KEY (repository_id, name)
+);
+
+CREATE TRIGGER setting_override_updated_at BEFORE UPDATE ON setting_override FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 CREATE TABLE folder (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,

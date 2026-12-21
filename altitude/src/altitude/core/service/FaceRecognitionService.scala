@@ -204,7 +204,7 @@ class FaceRecognitionService(val app: Altitude):
     logger.debug(s"Detected ${detections.size} faces across ${times.size} Sampled frames of ${dataAsset.asset}")
 
     // Settings, read once per Video
-    val settings = app.settings.current
+    val settings = app.settings.library
     val distanceThreshold = settings.faceRecognitionCosineDistanceThreshold
     val minClusterFrames = settings.videoFacesMinClusterFrames
 
@@ -245,7 +245,7 @@ class FaceRecognitionService(val app: Altitude):
 
   /** The recognition Settings, read once per asset */
   private def currentRecognition: Recognition =
-    val settings = app.settings.current
+    val settings = app.settings.library
     Recognition(settings.faceRecognitionMatchCount, settings.faceRecognitionCosineDistanceThreshold)
 
   /**

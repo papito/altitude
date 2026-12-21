@@ -1985,3 +1985,7 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
   - Use Smallest face or higher. · Must be at least four times the match count · Must be at least the keep
     threshold · Use Minimum cluster frames or higher. · Must be under the bright limit · Must be over the dark limit
     · Use 0 for unlimited history, or at least the Recovery window in days. · Keep the Recovery window within the history retention period.
+  - Under the Setting just changed, where its new value breaks such a rule against a Library's override of the other
+    Setting: “{library}” overrides {setting} with {value}. Use {bound} here, or change that override. `{bound}` is
+    "{n} or higher", "{n} or lower", "under {n}" or "over {n}". Where several Libraries break it, the one named is
+    the one whose bound is tightest.

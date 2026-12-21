@@ -79,7 +79,7 @@ class ExternalRemovals(
             ClosedDirectory.foundBy(walked.closed, dao.closedDirectories(read.id), Util.utcNow.toLocalDateTime),
             removedLately(read.id),
             Util.utcClockOf(walkStarted),
-            app.settings.current.externalFolderRemovalLimit
+            app.settings.server.externalFolderRemovalLimit
           )
       }
     }
@@ -254,7 +254,7 @@ class ExternalRemovals(
         externalFolder =>
           val files = memory.of(id)
           val changed = files.filter(_.isInQuestion).toList
-          val limit = app.settings.current.externalFolderRemovalLimit
+          val limit = app.settings.server.externalFolderRemovalLimit
           def workOn(originals: List[ExternalFile]) = app.DAO.asset.getWork(originals.flatMap(_.assetId).toSet)
           val hold = holdOf(externalFolder, files)
           HoldInDetail(

@@ -27,7 +27,7 @@ import altitude.core.models.Settings
   /** The stored value of a Setting, reloaded from the database */
   private def storedValue(name: String): String = {
     testApp.settings.load()
-    testApp.settings.current.value(name)
+    testApp.settings.defaults.value(name)
   }
 
   /** A regex for the nav's link to a settings page, marked as the page shown when `checked` */
@@ -311,7 +311,7 @@ import altitude.core.models.Settings
         (typed.text() should include).regex(field(threshold, "0\\.00002"))
         (typed.text() should not).include("E-5")
         storedValue(threshold) shouldBe "0.00002"
-        testApp.settings.current.searchDescribeMinProbability shouldBe 0.00002
+        testApp.settings.defaults.library.searchDescribeMinProbability shouldBe 0.00002
 
         val refused = save(host, repoId, ujson.Obj(threshold -> "3e-5"))
         refused.statusCode shouldBe 200

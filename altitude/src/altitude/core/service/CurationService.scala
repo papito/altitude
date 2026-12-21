@@ -268,7 +268,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
             heldElsewhere.contains(asset.persistedId),
             histograms.get(asset.persistedId))
       }
-      val set = CurationRule.assess(frames, app.settings.current)
+      val set = CurationRule.assess(frames, app.settings.library)
       logger.debug(s"Read a Curation set of ${frames.size} frames: ${set.bundles.map(_.kind)}, ${set.contenders.size} Contenders")
       set
     }

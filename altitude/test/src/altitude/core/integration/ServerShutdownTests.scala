@@ -320,7 +320,7 @@ import altitude.core.ServerShutdown
     ServerShutdown.REQUESTS_GRACE shouldBe 10.seconds
     ServerShutdown.REQUESTS_PHASE_TIMEOUT should be > ServerShutdown.REQUESTS_GRACE
     ServerShutdown.SERVER_STOP_TIMEOUT shouldBe 5.seconds
-    val drains = 3 * testApp.settings.current.pipelineShutdownTimeout
+    val drains = 3 * testApp.settings.server.pipelineShutdownTimeout
     ServerShutdown.STOP_PHASE_TIMEOUT.toSeconds should be > (drains + ServerShutdown.SERVER_STOP_TIMEOUT.toSeconds)
   }
 }

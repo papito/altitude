@@ -144,7 +144,7 @@ class EditRenderService(app: Altitude):
     describe = (assetId, _) => s"the Edit of asset [$assetId]",
     // What the queue holds is dropped at shutdown and found again at startup, so it need hold no more than render at once
     bufferSize = app.editRenderParallelism,
-    shutdownTimeout = () => app.settings.current.pipelineShutdownTimeout.seconds,
+    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
     restartOnFailure = app.isPipelineRestartEnabled
   )
 
@@ -229,7 +229,7 @@ class EditRenderService(app: Altitude):
     scheduled.values.forEach(_.timer.foreach(_.cancel()))
     scheduled.clear()
     queue.stop()
-    val timeout = app.settings.current.pipelineShutdownTimeout.seconds
+    val timeout = app.settings.server.pipelineShutdownTimeout.seconds
     try Await.ready(Future.sequence(underWay.asScala.toList)(using implicitly, system.executionContext), timeout): Unit
     catch case _: TimeoutException => logger.warn(s"Renders of Edits still under way after $timeout are left as they are")
 

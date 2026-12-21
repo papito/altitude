@@ -31,7 +31,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
 import altitude.core.models.SceneModel
-import altitude.core.models.Settings
+import altitude.core.models.ServerSettings
 
 object TransactionManager:
 
@@ -192,7 +192,7 @@ object TransactionManager:
  * `settings` is read as each transaction begins; it is None before the first load, when a fresh database's migration runs without
  * a time limit.
  */
-class TransactionManager(val config: Config, explainer: Option[SqlExplainer], settings: () => Option[Settings]):
+class TransactionManager(val config: Config, explainer: Option[SqlExplainer], settings: () => Option[ServerSettings]):
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 

@@ -10,6 +10,7 @@ import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.LibrarySettings
 import altitude.core.models.PerceptualHash
 import altitude.core.models.PublicMetadata
 import altitude.core.models.SceneEmbedding
@@ -23,7 +24,7 @@ import altitude.core.util.SequenceRule
 
   private val takenAt = LocalDateTime.of(2024, 6, 1, 12, 0, 0, 250_000_000)
   private val hash = PerceptualHash(0x5a5a_f00f_1234_abcdL)
-  private val settings: Settings = TestSettings()
+  private val settings: LibrarySettings = TestSettings().library
 
   /** `(cos θ, sin θ, 0, ...)`: a unit vector at `cosine` (to float32 precision) to the frame's embedding, the first axis */
   private def atCosine(model: SceneModel, cosine: Double): SceneEmbedding = {
@@ -376,22 +377,22 @@ import altitude.core.util.SequenceRule
     val candidate = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
     SequenceRule.matches(frame, candidate, settings) shouldBe true
 
-    val shortGap = TestSettings(Map(Settings.SEQUENCE_MAX_GAP_MS -> "500"))
+    val shortGap = TestSettings(Map(Settings.SEQUENCE_MAX_GAP_MS -> "500")).library
     SequenceRule.matches(frame, candidate, shortGap) shouldBe false
     SequenceRule.matches(frame, candidate.copy(originalCreatedAt = Some(after(500))), shortGap) shouldBe true
 
     val halfAlike = candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.0))
-    val lenientDinov2 = TestSettings(Map(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.5"))
+    val lenientDinov2 = TestSettings(Map(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.5")).library
     SequenceRule.matches(frame, halfAlike, settings) shouldBe false
     SequenceRule.matches(frame, halfAlike, lenientDinov2) shouldBe true
     SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.49, 0.0)), lenientDinov2) shouldBe false
 
-    val strictSiglip2 = TestSettings(Map(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.97"))
+    val strictSiglip2 = TestSettings(Map(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.97")).library
     val mostlyAlikeBySiglip2 = candidate.copy(sceneEmbeddings = alikeBy(0.0, 0.94))
     SequenceRule.matches(frame, mostlyAlikeBySiglip2, settings) shouldBe true
     SequenceRule.matches(frame, mostlyAlikeBySiglip2, strictSiglip2) shouldBe false
 
-    val identicalOnly = TestSettings(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "0"))
+    val identicalOnly = TestSettings(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "0")).library
     val unembedded = candidate.copy(sceneEmbeddings = SceneEmbeddings())
     SequenceRule.matches(frame, unembedded.copy(perceptualHash = Some(farBy(1))), settings) shouldBe true
     SequenceRule.matches(frame, unembedded.copy(perceptualHash = Some(farBy(1))), identicalOnly) shouldBe false

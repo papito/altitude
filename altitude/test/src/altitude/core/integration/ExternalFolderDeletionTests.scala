@@ -390,7 +390,7 @@ import altitude.core.util.Util
     def restorable(archive: ExternalFolder, of: Repository): String = {
       val deleted = asAdmin(of)(testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(archive.persistedId))).get
       E.EXTERNAL_PATH_RESTORABLE.format(
-        Util.instantOf(deleted.removedAt.get.plusDays(testApp.settings.current.externalFolderRecoveryDays)))
+        Util.instantOf(deleted.removedAt.get.plusDays(testApp.settings.server.externalFolderRecoveryDays)))
     }
 
     for (state <- List("in its window", "of another Library", "with its window ended", "purged now")) withClue(s"$state: ") {
