@@ -69,15 +69,15 @@ The files of the pinned set are in `<Models directory>/v1/`. The Models director
 The Docker image sets `ALTITUDE_MODELS_DIR=/models`, and `compose.yaml` mounts a volume there, so the files outlive
 the container.
 
-| File | Size | What it is |
-|---|---|---|
-| `dinov2_vitb14.onnx` | 346 MB | DINOv2 ViT-B/14, a Scene model |
-| `siglip2_b16_256_image.onnx` | 372 MB | The SigLIP 2 ViT-B/16 image tower at 256 pixels, a Scene model |
-| `siglip2_b16_256_text.onnx` | 343 MB | The same checkpoint's text tower, which embeds a description |
-| `siglip2_token_embeddings.f16` | 393 MB | The text tower's token-embedding table |
-| `siglip2_tokenizer.tsv` | 6 MB | The text tower's tokenizer |
-| `face_detection_yunet_2023mar.onnx` | 233 kB | YuNet, the face detector |
-| `w600k_r50.onnx` | 174 MB | ArcFace (InsightFace `w600k_r50`), the face embedding net |
+| File | What it is |
+|---|---|
+| `dinov2_vitb14.onnx` | DINOv2 ViT-B/14, a Scene model |
+| `siglip2_b16_256_image.onnx` | The SigLIP 2 ViT-B/16 image tower at 256 pixels, a Scene model |
+| `siglip2_b16_256_text.onnx` | The same checkpoint's text tower, which embeds a description |
+| `siglip2_token_embeddings.f16` | The text tower's token-embedding table |
+| `siglip2_tokenizer.tsv` | The text tower's tokenizer |
+| `face_detection_yunet_2023mar.onnx` | YuNet, the face detector |
+| `w600k_r50.onnx` | ArcFace (InsightFace `w600k_r50`), the face embedding net |
 
 The models live on [renegade-otter/altitude-models](https://github.com/renegade-otter/altitude-models), at
 `https://github.com/renegade-otter/altitude-models/releases/download/v1/<file>`.
@@ -94,12 +94,26 @@ of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22d
 
 To enable, copy or rename the file as `application-dev.conf`
 
-A new worktree gets its own `application-dev.conf` from `scripts/worktree.sh`: SQLite, any free port, user
-`developer`. To run it on each `git worktree add`, set the hooks folder once, from the main checkout:
+### Worktrees
+
+Run `sh scripts/worktree.sh` inside the worktree to generate its dev server config.
+
+* `sqlite`: the database and the Library files are in the worktree's own `data/` folder.
+* `server.port -> 0`, the server picks a free port and logs it at startup.
+* Dev account that does not need login
+
+Git runs `scripts/git-hooks/post-checkout` to set up new worktrees.
+
+* Runs `scripts/worktree.sh` if the worktree has no `application-dev.conf`.
+* Copies `node_modules` from the main checkout if needed and available, using APFS cloning when possible.
+
+Enable the hook for new worktrees by running this command once from the main checkout.
 
 ```sh
 git config core.hooksPath "$PWD/scripts/git-hooks"
 ```
+
+The path is absolute, so git runs the main checkout's hook even for a branch that does not have it.
 
 ### Build & Run
 
