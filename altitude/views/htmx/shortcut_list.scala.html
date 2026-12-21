@@ -61,7 +61,7 @@
   ("`Enter` / `Esc`", "Advanced search, date field", "Opens / closes the calendar"),
   ("Arrow keys", "Advanced search, calendar", "Moves by a day or a week"),
   ("`Ctrl`+`←` `→` / `Ctrl`+`↑` `↓`", "Advanced search, calendar", "Changes the month / the year"),
-  ("`↓` / `↑`", "Move to folder, filter box", "Goes to the first match / the latest Recent destination"),
+  ("`↓` / `↑`", "Move to folder, filter box", "First match / Most recent destination"),
   ("`Enter` or `Space`", "Move to folder, on a folder", "Chooses it. `Enter` on the chosen folder moves the assets"),
   ("`Enter`", "Location editor, place search", "Searches for the place"),
   ("`←` `→` `Home` `End`", "Edit panel, tabs", "Switches the tab"),
@@ -75,7 +75,7 @@
   ("`J` / `L`", "Video player", "Back / forward 10 seconds"),
   ("`↑` / `↓`", "Video player", "Volume up / down"),
   ("`<` / `>`", "Video player", "Slower / faster"),
-  ("`P`", "Video player", "Picture-in-picture, and the Face highlights as everywhere in Asset detail"),
+  ("`P`", "Video player", "Toggles picture-in-picture and may toggle Face highlights"),
   ("`?`", "Video player", "Opens the player's own list of shortcuts"),
   ("Arrow keys", "Map view, Location editor's map", "Pans, three times as far with `Shift`"),
   ("`+` / `-`", "Map view, Location editor's map", "Zooms in / out, three levels with `Shift`"))
@@ -98,7 +98,7 @@
             @row match {
               case shortcut: Shortcut => { @changeable(shortcut) }
               case fixed: FixedShortcut => {
-                <span class="fixed-keys">@ticks(fixed.keysText)<i class="fas fa-lock" role="img" title="This shortcut cannot change" aria-label="This shortcut cannot change"></i></span>
+                <span class="fixed-keys">@ticks(fixed.keysText)<i class="fas fa-lock" role="img" title="Fixed shortcut" aria-label="Fixed shortcut"></i></span>
               }
             }
           </div>
@@ -109,7 +109,7 @@
 
   <section>
     <h2>On a focused control</h2>
-    <p>These are the control's own and cannot change.</p>
+    <p>Fixed shortcuts for focused controls.</p>
     <table>
       <thead>
         <tr><th scope="col">Shortcut</th><th scope="col">Where</th><th scope="col">What it does</th></tr>

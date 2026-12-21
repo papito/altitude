@@ -91,71 +91,71 @@ object Shortcuts:
   import ShortcutScreen.*
 
   val rows: List[ShortcutRow] = List(
-    FixedShortcut(
-      Everywhere,
-      "`Esc`",
-      "Closes dialogs, pop-overs, modals, and also escapes your personal problems"),
-    Shortcut(Id.SELECT_ALL, ResultsGrid, "Select all. Pressed again, puts back any excluded assets", "mod a"),
+    FixedShortcut(Everywhere, "`Esc`", "Dismisses the active menu, dialog, or panel"),
+    Shortcut(Id.SELECT_ALL, ResultsGrid, "Select all. Press again to include excluded assets.", "mod a"),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+click",
-      "Selects or deselects the asset without opening it. After Select all, puts back an excluded asset; on any other, ends Select all and leaves the rest of the loaded assets selected"
+      "Toggles asset selection. After Select all, adds back an excluded asset or exits Select all with the other loaded assets selected."
     ),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+`Ctrl/Cmd`+click",
-      "After Select all, excludes the asset or puts it back. Otherwise the same as `Shift`+click"),
+      "Toggles an asset’s inclusion in Select all. Otherwise, works like `Shift`+click."),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+drag",
-      "Adds the assets in the box to the selection. After Select all, puts back the excluded ones in it"),
+      "Selects assets inside the box. After Select all, adds back excluded assets in the box."),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+`Ctrl/Cmd`+drag",
-      "After Select all, excludes the assets in the box. Otherwise the same as `Shift`+drag"),
-    FixedShortcut(ResultsGrid, "`Esc`", "Cancels the box"),
+      "Excludes boxed assets from Select all. Otherwise, works like `Shift`+drag."),
+    FixedShortcut(ResultsGrid, "`Esc`", "Cancels box selection"),
     Shortcut(Id.PREVIOUS_ASSET, AssetDetail, "Previous asset", "arrowleft"),
     Shortcut(Id.NEXT_ASSET, AssetDetail, "Next asset", "arrowright"),
     Shortcut(Id.PLAY, AssetDetail, "Plays or pauses a video", "space"),
     Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "m"),
     Shortcut(Id.FACE_HIGHLIGHTS, AssetDetail, "Shows or hides the Face highlights", "p"),
     Shortcut(Id.FULLSCREEN, AssetDetail, "Enters or leaves fullscreen", "f"),
-    Shortcut(Id.SHOW_ORIGINAL, AssetDetail, "Shows the original until released", "\\", suffix = " (hold)"),
-    Shortcut(Id.EDIT_PANEL, AssetDetail, "Opens or closes the Edit panel. Needs the Edit images permission", "e"),
-    FixedShortcut(AssetDetail, "`Esc`", "One step per press: leaves fullscreen, clears the selected face, closes Asset detail"),
+    Shortcut(Id.SHOW_ORIGINAL, AssetDetail, "Hold to show the original", "\\", suffix = " (hold)"),
+    Shortcut(Id.EDIT_PANEL, AssetDetail, "Toggles the Edit panel. Requires Edit images.", "e"),
+    FixedShortcut(
+      AssetDetail,
+      "`Esc`",
+      "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."),
     Shortcut(Id.CROP_TOOL, EditPanel, "Opens or closes the Crop tool", "c"),
     Shortcut(Id.UNDO, EditPanel, "Undo", "mod z"),
     Shortcut(Id.REDO, EditPanel, "Redo", "mod shift z", alias = Some("mod y")),
-    FixedShortcut(EditPanel, "`Enter`", "Done: saves them, unless focus is on a button or a link", holds = Set("enter")),
+    FixedShortcut(EditPanel, "`Enter`", "Saves edits when no button or link has focus", holds = Set("enter")),
     FixedShortcut(
       EditPanel,
       "`Esc`",
-      "The first that applies: turns off the Level tool, asks about unsaved changes, closes the Crop tool"),
+      "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."),
     Shortcut(Id.CROP_GUIDE, CropTool, "Next crop guide", "o"),
-    Shortcut(Id.CROP_ORIENTATION, CropTool, "Swaps the aspect's orientation", "x"),
+    Shortcut(Id.CROP_ORIENTATION, CropTool, "Switches crop orientation", "x"),
     FixedShortcut(CropTool, "`←` `→` `↑` `↓`", "Moves the crop by 1 pixel, or 10 with `Shift`"),
     FixedShortcut(
       Curation,
       "`←` `↑` / `→` `↓`",
-      "Focuses the previous / next frame",
+      "Moves focus between frames",
       holds = Set("arrowleft", "arrowup", "arrowright", "arrowdown")),
-    Shortcut(Id.KEEP_LEFT, Curation, "Keeps the left frame, or takes that back", "1"),
-    Shortcut(Id.KEEP_RIGHT, Curation, "Keeps the right frame, or takes that back", "2"),
+    Shortcut(Id.KEEP_LEFT, Curation, "Toggles Keep for the left frame", "1"),
+    Shortcut(Id.KEEP_RIGHT, Curation, "Toggles Keep for the right frame", "2"),
     Shortcut(Id.RECYCLE_LEFT, Curation, "Recycles the left frame", "shift 1"),
     Shortcut(Id.RECYCLE_RIGHT, Curation, "Recycles the right frame", "shift 2"),
     Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
-    Shortcut(Id.RESOLVE, Curation, "Resolves the set: keeps the chosen frames and recycles the rest", "enter"),
+    Shortcut(Id.RESOLVE, Curation, "Keeps selected frames and recycles the rest", "enter"),
     Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
     Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused frame's Bundle, except frames chosen to keep", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
     Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),
-    Shortcut(Id.LOUPE_UP, Curation, "Raises the Loupe's level", "+", alias = Some("=")),
-    Shortcut(Id.LOUPE_DOWN, Curation, "Lowers the Loupe's level", "-"),
+    Shortcut(Id.LOUPE_UP, Curation, "Zooms the Loupe in", "+", alias = Some("=")),
+    Shortcut(Id.LOUPE_DOWN, Curation, "Zooms the Loupe out", "-"),
     Shortcut(Id.CURATION_UNDO, Curation, "Undoes the last action", "z"),
     Shortcut(Id.NEXT_SEQUENCE, Curation, "Next open Sequence", "n"),
     Shortcut(Id.PREVIOUS_SEQUENCE, Curation, "Previous open Sequence", "p"),
     Shortcut(Id.SEQUENCE_RAIL, Curation, "Shows or hides the Sequence rail", "q"),
-    FixedShortcut(Curation, "`↑` `↓` `Home` `End`", "Moves through its rows", holds = Set("home", "end")),
+    FixedShortcut(Curation, "`↑` `↓` `Home` `End`", "Moves focus in the Sequence rail", holds = Set("home", "end")),
     FixedShortcut(Curation, "`Esc`", "Closes Curation")
   )
 
@@ -233,17 +233,17 @@ enum ShortcutChange(val message: String):
  * say so in the editor's words.
  */
 final case class TakenKeys(keys: String, holder: ShortcutRow, swap: Boolean, now: String):
-  private def taken(keysOut: String, whatOut: String): String =
-    s"$keysOut is taken in ${holder.screen.label}: “$whatOut”."
+  private def taken(keysOut: String, labelOut: String): String =
+    s"“$labelOut” already uses $keysOut in ${holder.screen.label}."
 
   def html: String =
-    val start = taken(Shortcuts.html(keys), Shortcuts.ticksHtml(holder.what))
+    val start = taken(Shortcuts.html(keys), Shortcuts.ticksHtml(holder.label))
     holder match
-      case _: FixedShortcut => s"$start That shortcut cannot change. Press other keys."
-      case _ if swap => s"$start Swap gives that one ${Shortcuts.html(now)}."
-      case _ => s"$start Press other keys."
+      case _: FixedShortcut => s"$start Fixed shortcut. Try different keys."
+      case _ if swap => s"$start Swap to give it ${Shortcuts.html(now)}."
+      case _ => s"$start Try different keys."
 
-  def text: String = taken(Shortcuts.text(keys), Shortcuts.ticksText(holder.what))
+  def text: String = taken(Shortcuts.text(keys), Shortcuts.ticksText(holder.label))
 
 /** An account's keys: its changes over the defaults, by a shortcut's ID. A change never leaves two live shortcuts on one key. */
 final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
@@ -290,8 +290,8 @@ final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
 
   /** The shortcut given `keys`, swapping with the one that has them where it may; a refusal is `Left`, in words */
   def change(shortcut: Shortcut, keys: String): Either[String, (ShortcutKeys, ShortcutChange)] =
-    if !Shortcuts.isValid(keys) then Left("These keys cannot be a shortcut.")
-    else if keys == keysOf(shortcut) then Left("That is its shortcut already.")
+    if !Shortcuts.isValid(keys) then Left("Try a different key or combination.")
+    else if keys == keysOf(shortcut) then Left("Shortcut unchanged.")
     else
       taken(shortcut, keys) match
         case Some(TakenKeys(_, other: Shortcut, true, now)) =>

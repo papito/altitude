@@ -77,7 +77,7 @@ import altitude.core.models.Shortcuts.Id
      * Both are refused with the editor's words, which name the screen and what the fixed shortcut does; both keep their defaults.
      */
     val crop = intercept[ValidationException](shortcuts.change(accountId, Id.CROP_TOOL, "enter"))
-    crop.message shouldBe "Enter is taken in Edit panel: “Done: saves them, unless focus is on a button or a link”."
+    crop.message shouldBe "“Saves edits when no button or link has focus” already uses Enter in Edit panel."
 
     intercept[ValidationException](shortcuts.change(accountId, Id.PIN, "arrowleft"))
     intercept[ValidationException](shortcuts.change(accountId, Id.HISTOGRAM, "home"))
@@ -139,10 +139,10 @@ import altitude.core.models.Shortcuts.Id
     for (keys <- List("escape", "tab", "shift", "shift mod z", "mod mod z", "M", "", "mod ", "f 5"))
       withClue(s"[$keys] ") {
         intercept[ValidationException](shortcuts.change(accountId, Id.DETAIL_PANEL, keys)).message shouldBe
-          "These keys cannot be a shortcut."
+          "Try a different key or combination."
       }
     intercept[ValidationException](shortcuts.change(accountId, Id.UNDO, "mod y")).message shouldBe
-      "That is its shortcut already."
+      "Shortcut unchanged."
     intercept[NotFoundException](shortcuts.change(accountId, "no-such-shortcut", "d"))
   }
 
@@ -170,7 +170,7 @@ import altitude.core.models.Shortcuts.Id
 
     shortcuts.change(accountId, Id.FULLSCREEN, "m")
     val refused = intercept[IllegalOperationException](shortcuts.reset(accountId, Id.DETAIL_PANEL))
-    refused.getMessage shouldBe "M is taken in Asset detail: “Enters or leaves fullscreen”."
+    refused.getMessage shouldBe "“Enters or leaves fullscreen” already uses M in Asset detail."
     keysNow(Id.DETAIL_PANEL) shouldBe "d"
 
     shortcuts.resetAll(accountId)

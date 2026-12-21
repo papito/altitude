@@ -904,15 +904,15 @@ default by then: it opens on the default as pressed.
 
 **Under the field:**
 
-- Before a press: "Combine with Ctrl/Cmd, Alt, or Shift"
-- Its keys now: "That is its shortcut already."
-- Keys another shortcut has where this one is live, as a warning: "{keys} is taken in {screen}: “{what it does}”. Swap
-  gives that one {its keys now}."
-- Keys a shortcut that cannot change has, as the field's error: "{keys} is taken in {screen}: “{what it does}”. That
-  shortcut cannot change. Press other keys."
-- Keys whose swap would collide in turn, as the field's error: "{keys} is taken in {screen}: “{what it does}”. Press
-  other keys."
-- Keys that cannot be a shortcut, as the field's error, after Save: "These keys cannot be a shortcut."
+- Before a press: "Ctrl/Cmd, Alt, and Shift are optional."
+- Its keys now: "Shortcut unchanged."
+- Keys another shortcut uses that can be swapped, as a warning: "“{shortcut label}” already uses {keys} in {screen}.
+  Swap to give it {current keys}."
+- Keys a fixed shortcut uses, as the field's error: "“{shortcut label}” already uses {keys} in {screen}. Fixed shortcut.
+  Try different keys."
+- Keys whose swap would cause another conflict, as the field's error: "“{shortcut label}” already uses {keys} in
+  {screen}. Try different keys."
+- Keys that cannot be a shortcut, as the field's error, after Save: "Try a different key or combination."
 
 **Link, for a changed shortcut:** Reset to {default keys}
 
@@ -1707,6 +1707,8 @@ all results (in new tab)" in Triage.
 **A person's results**, beside the name in the title, for an account that holds Organize: "Discarded" where the person is
 a bad match.
 
+**Select all tooltip:** "Select all results ({keys})"
+
 **Snackbars:**
 - "This folder is no longer in the Library", a warning, where the folder searched was deleted for good. The search runs
   again without it.
@@ -1852,6 +1854,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Comparing the first {n} of {total} frames. This Sequence stays queued."
 - "Too close to call"
 - "Press {keep left} or {keep right} to keep a frame", while no frame is kept: the account's keys, 1 and 2 by default
+- The Bundle shortcut hint: "{keys} Recycle Bundle"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
   as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Poor faces · Blurry · Too dark · Too bright.
@@ -2031,8 +2034,26 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
 
 **The Keyboard shortcuts tab:**
 
-- A lock's title: "This shortcut cannot change"
-- A changed shortcut's Reset, its title: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}."; where another
-  shortcut has the default by then, it opens Change shortcut instead. Where another tab gave the default away after the
-  list was read, the error snackbar: "{keys} is taken in {screen}: “{what it does}”."
-- On a focused control: "These are the control's own and cannot change."
+- A lock's title and accessible label: "Fixed shortcut"
+- The Reset tooltip for a customized shortcut: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}." If another
+  shortcut already uses the default, Reset opens Change shortcut. If the conflict happens after the list loads, the
+  snackbar says "“{shortcut label}” already uses {keys} in {screen}."
+- Above the table for focused controls: "Fixed shortcuts for focused controls."
+- In that table, the Move to folder filter box: "First match / Most recent destination". The video player's P key:
+  "Toggles picture-in-picture and may toggle Face highlights".
+
+**Shortcut descriptions**, grouped by screen. Where a description has several sentences, the list shows the first
+sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
+
+- Everywhere: "Dismisses the active menu, dialog, or panel"
+- Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Toggles an asset’s
+  inclusion in Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
+  "Cancels box selection"
+- Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
+  "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
+- Edit panel: "Saves edits when no button or link has focus" ·
+  "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."
+- Crop tool: "Switches crop orientation"
+- Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" ·
+  "Keeps selected frames and recycles the rest" · "Zooms the Loupe in" · "Zooms the Loupe out" ·
+  "Moves focus in the Sequence rail"

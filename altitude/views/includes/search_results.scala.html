@@ -157,7 +157,7 @@
                 type="button"
                 class="action-button small"
                 :class="{ invisible: !$store.selectedAssets.canSelectAll }"
-                title="Select everything these results hold (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
+                title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
                 @@click="$dispatch(window.Const.events.selectAllRequested)">Select all</button>
       }
     </div>

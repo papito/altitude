@@ -55,10 +55,10 @@
                x-on:keyup="release($event)">
         <div id="shortcutMessage" aria-live="polite">
             <template x-if="verdict === 'idle'">
-                <p class="shortcut-hint">Combine with <kbd>Ctrl/Cmd</kbd>, <kbd>Alt</kbd>, or <kbd>Shift</kbd></p>
+                <p class="shortcut-hint"><kbd>Ctrl/Cmd</kbd>, <kbd>Alt</kbd>, and <kbd>Shift</kbd> are optional.</p>
             </template>
             <template x-if="verdict === 'same'">
-                <p class="shortcut-hint">That is its shortcut already.</p>
+                <p class="shortcut-hint">Shortcut unchanged.</p>
             </template>
             <template x-if="verdict === 'refused'">
                 <div class="error" x-html="message"></div>

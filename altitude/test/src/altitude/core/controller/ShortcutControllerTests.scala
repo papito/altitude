@@ -98,13 +98,13 @@ import altitude.core.models.Shortcuts.Id
         for (screen <- List("Everywhere", "Results grid", "Asset detail", "Edit panel", "Crop tool", "Curation"))
           page should include(s"<h2>$screen</h2>")
         page should include("""hx-get="/htmx/account/dialogs/shortcut?shortcut=keep-left"""")
-        page should include("Keeps the left frame, or takes that back")
-        page should include("Keeps the right frame, or takes that back")
-        page should include(">Opens or closes the Edit panel<")
-        (page should not).include("Needs the Edit images permission")
-        page should include("""title="This shortcut cannot change"""")
+        page should include("Toggles Keep for the left frame")
+        page should include("Toggles Keep for the right frame")
+        page should include(">Toggles the Edit panel<")
+        (page should not).include("Requires Edit images")
+        page should include("""title="Fixed shortcut"""")
         page should include("<h2>On a focused control</h2>")
-        Markup.plain(page) should include("These are the control's own and cannot change.")
+        Markup.plain(page) should include("Fixed shortcuts for focused controls.")
         resetAllDisabled(page) shouldBe true
         (page should not).include("Reset to ")
     }
@@ -134,9 +134,9 @@ import altitude.core.models.Shortcuts.Id
         dialog should include("Opens or closes the Detail panel")
         (Markup.plain(dialog) should not).include("Now M")
         Markup.plain(dialog) should include(
-          "P is taken in Asset detail: “Shows or hides the Face highlights”. Swap gives that one M.")
+          "“Shows or hides the Face highlights” already uses P in Asset detail. Swap to give it M.")
         Markup.plain(dialog) should include(
-          "Enter is taken in Edit panel: “Done: saves them, unless focus is on a button or a link”. That shortcut cannot change.")
+          "“Saves edits when no button or link has focus” already uses Enter in Edit panel. Fixed shortcut. Try different keys.")
         (dialog should not).include("Reset to")
 
         get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}&keys=p").text() should include(
@@ -173,7 +173,7 @@ import altitude.core.models.Shortcuts.Id
         val invalid = change(host, Id.CROP_TOOL, "mod mod c")
         invalid.headers("hx-retarget") shouldBe Seq("this")
         invalid.text() should include(
-          """<template data-app-shortcut-taken="mod mod c">These keys cannot be a shortcut.</template>""")
+          """<template data-app-shortcut-taken="mod mod c">Try a different key or combination.</template>""")
         keysOfAccount shouldBe ShortcutKeys()
     }
   }
@@ -200,7 +200,7 @@ import altitude.core.models.Shortcuts.Id
 
         val refused = reset(host, Id.FACE_HIGHLIGHTS)
         refused.statusCode shouldBe 409
-        refused.text() shouldBe "P is taken in Asset detail: “Opens or closes the Detail panel”."
+        refused.text() shouldBe "“Opens or closes the Detail panel” already uses P in Asset detail."
 
         change(host, Id.FACE_HIGHLIGHTS, "k").statusCode shouldBe 200
         val reverted = reset(host, Id.DETAIL_PANEL)
