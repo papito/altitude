@@ -21,7 +21,7 @@ import { ALL, createRowRefresh } from "./row-refresh.js"
  * - `swap(metadataEl, rowEl)`: puts a copy of the asset's row (null when its entry holds none) in a
  *   cell's metadata
  */
-export function createCellRows({ isOn, path, rowClass, swap }) {
+export function createRowReload({ isOn, path, rowClass, swap }) {
     /**
      * One request for the rows of up to `Const.search.maxRowAssets` assets. It gives up after
      * `Const.http.requestTimeoutMs`, so the reads after it go on.
@@ -70,7 +70,7 @@ export function createCellRows({ isOn, path, rowClass, swap }) {
                 ? loadedAssetIds()
                 : asked.filter((assetId) => thumbnailsOf(assetId).length > 0),
         refresh: readRows,
-        onFailure: (error) => reportRowsFailure(error, rowClass),
+        onFailure: reportRowsFailure,
         batchSize: Const.search.maxRowAssets,
     }).ask
 }
@@ -80,10 +80,11 @@ export function createCellRows({ isOn, path, rowClass, swap }) {
  * that got no answer (its time ran out, the connection was lost) is logged alone, as htmx leaves one
  * unreported.
  */
-function reportRowsFailure(error, rowClass) {
+function reportRowsFailure(error) {
     const response = error?.response
+    const path = error?.config?.url
     if (!response) {
-        console.error("Reading the %s rows got no answer", rowClass, error)
+        console.error("Reading rows from %s got no answer", path, error)
         return
     }
 
@@ -91,6 +92,6 @@ function reportRowsFailure(error, rowClass) {
         status: response.status,
         contentType: response.headers?.["content-type"],
         text: response.data,
-        path: error.config?.url,
+        path,
     })
 }

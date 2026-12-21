@@ -371,23 +371,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  /** A request for TODO rows with `body`, sent as `contentType`, by the session of `cookies` */
-  private def postTodos(
-      host: String,
-      body: String,
-      cookies: Map[String, HttpCookie] = testContext.cookies,
-      contentType: String = "application/json") =
-    requests.post(
-      s"$host/htmx/triage/r/$repoId/todos",
-      headers = Map("Content-Type" -> contentType),
-      data = body,
-      cookies = cookies,
-      check = false
-    )
-
-  /** The TODO rows of the assets, as the client asks for them: their IDs in one JSON array */
-  private def todosOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
-    postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
+  private def todosUrl(host: String): String = s"$host/htmx/triage/r/$repoId/todos"
 
   /** The markup of the TODO row in `html`, from its opening tag to its closing one */
   private def todoMarkupOf(html: String): String = {
@@ -445,7 +429,7 @@ import altitude.core.util.TriageSubset
         val placeholders = List(nothingToDo, sorted, recycled, foreign).map(_.persistedId) :+ unknownId
         val asked = List(allFour, undated).map(_.persistedId) ++ placeholders
         var answer: requests.Response = null
-        todoReadsDuring { answer = todosOf(host, asked :+ allFour.persistedId) } shouldBe 1
+        todoReadsDuring { answer = rowsOf(todosUrl(host), asked :+ allFour.persistedId) } shouldBe 1
         val entries = rowEntriesOf(answer)
         entries.map(_._1) shouldBe asked.sorted
 
@@ -457,7 +441,7 @@ import altitude.core.util.TriageSubset
           }
         for (id <- placeholders) withClue(s"$id: ")(held(id) shouldBe "")
 
-        rowEntriesOf(todosOf(host, Nil)) shouldBe Nil
+        rowEntriesOf(rowsOf(todosUrl(host), Nil)) shouldBe Nil
     }
   }
 
@@ -482,19 +466,19 @@ import altitude.core.util.TriageSubset
         val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(java.util.UUID.randomUUID.toString)
         Const.Search.MAX_ROW_ASSETS shouldBe 500
 
-        rowEntriesOf(todosOf(host, ids.tail)).size shouldBe 500
+        rowEntriesOf(rowsOf(todosUrl(host), ids.tail)).size shouldBe 500
 
-        val tooMany = todosOf(host, ids)
+        val tooMany = rowsOf(todosUrl(host), ids)
         tooMany.statusCode shouldBe 400
         tooMany.headers("content-type").head should include("text/plain")
         tooMany.text() should include("at most 500")
 
         val refused = List(
-          "no assetIds" -> postTodos(host, "{}"),
-          "assetIds no array" -> postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
-          "an entry no UUID" -> todosOf(host, List(ids.head, "not-a-uuid")),
-          "no JSON" -> postTodos(host, "assetIds=" + ids.head),
-          "a form" -> postTodos(host, "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+          "no assetIds" -> postRows(todosUrl(host), "{}"),
+          "assetIds no array" -> postRows(todosUrl(host), ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> rowsOf(todosUrl(host), List(ids.head, "not-a-uuid")),
+          "no JSON" -> postRows(todosUrl(host), "assetIds=" + ids.head),
+          "a form" -> postRows(todosUrl(host), "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
         )
         for ((what, response) <- refused) withClue(s"$what: ") {
           response.statusCode shouldBe 400
@@ -520,11 +504,11 @@ import altitude.core.util.TriageSubset
 
     withServer(App) {
       host =>
-        val guest = todosOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
+        val guest = rowsOf(todosUrl(host), List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
         guest.statusCode shouldBe 403
         guest.headers("content-type").head should include("text/plain")
 
-        val member = todosOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.User, Permissions.none))
+        val member = rowsOf(todosUrl(host), List(asset.persistedId), sessionOf(host, library, AccountType.User, Permissions.none))
         rowEntriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(
           asset.persistedId -> rowOf(TriageSubset.values*))
     }

@@ -28,7 +28,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.Using
 
-import altitude.core.{ Altitude, App, RequestContext }
+import altitude.core.{ Altitude, Api, App, RequestContext }
 import altitude.core.Const as C
 import altitude.core.models.{
   AccountType,
@@ -193,6 +193,18 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
     appender.list.asScala.count(_.getFormattedMessage.startsWith(prefix))
   }
+
+  /** A request to `url` for rows of cells with `body`, sent as `contentType`, by the session of `cookies` */
+  def postRows(
+      url: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies,
+      contentType: String = "application/json"): requests.Response =
+    requests.post(url, headers = Map("Content-Type" -> contentType), data = body, cookies = cookies, check = false)
+
+  /** The rows of the assets from `url`, as the client asks for them: their IDs in one JSON array */
+  def rowsOf(url: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+    postRows(url, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
 
   private val rowEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
 

@@ -14,6 +14,9 @@ import { Const } from "../constants.js"
 // The TODO row's field: its row's class, its `show-` class on #assets and its View settings switch
 export const TRIAGE_TODOS_FIELD = "triageTodos"
 
+// The Location row's field: its row's class, its `show-` class on #assets and its View settings switch
+export const LOCATIONS_FIELD = "locations"
+
 /**
  * The names of the fields shown, from `storage`: the saved list, a JSON array of names (an older
  * comma-separated value still loads), then the TODO row's unless it was turned off. A list that

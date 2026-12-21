@@ -140,12 +140,15 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case None => throw invalid(field, s"Expected $field, an array of UUIDs")
       case Some(values) => values.map(value => uuidIn(value, field)).toSet
 
-  /** The asset IDs a request for `rows` of cells names, as [[uuidsOf]] reads them; more than `MAX_ROW_ASSETS` are refused */
-  def rowAssetIds(rows: String)(using request: Request): Set[String] =
+  /**
+   * The asset IDs a request for rows of cells names, as [[uuidsOf]] reads them. More than `MAX_ROW_ASSETS` are refused, with the
+   * rows named `what` ("TODO rows").
+   */
+  def rowAssetIds(what: String)(using request: Request): Set[String] =
     val assetIds = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
     if assetIds.size > C.Search.MAX_ROW_ASSETS then
-      logger.debug(s"Refused the $rows of ${assetIds.size} assets")
-      throw ValidationException(s"$rows are read for at most ${C.Search.MAX_ROW_ASSETS} assets at a time")
+      logger.debug(s"Refused the $what of ${assetIds.size} assets")
+      throw ValidationException(s"$what are read for at most ${C.Search.MAX_ROW_ASSETS} assets at a time")
     assetIds
 
   /** A JSON body's UUID under `field`, refused as [[uuidsOf]] refuses an entry */

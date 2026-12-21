@@ -1,11 +1,11 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
+import { reloadLocationRows } from "../../search-results/location-rows.js"
 import {
     LOCATIONS_FIELD,
-    reloadLocationRows,
-} from "../../search-results/location-rows.js"
-import { TRIAGE_TODOS_FIELD } from "../../search-results/metadata-fields.js"
+    TRIAGE_TODOS_FIELD,
+} from "../../search-results/metadata-fields.js"
 import { runSearch } from "../../search-results/search.js"
 import { reloadTriageTodos } from "../../search-results/todo-rows.js"
 

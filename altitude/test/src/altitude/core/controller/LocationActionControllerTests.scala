@@ -5,7 +5,6 @@ import altitude.test.Markup.divIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
-import java.net.HttpCookie
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -945,23 +944,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  /** A request for Location rows with `body`, sent as `contentType`, by the session of `cookies` */
-  private def postRows(
-      host: String,
-      body: String,
-      cookies: Map[String, HttpCookie] = testContext.cookies,
-      contentType: String = "application/json") =
-    requests.post(
-      s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/rows",
-      headers = Map("Content-Type" -> contentType),
-      data = body,
-      cookies = cookies,
-      check = false
-    )
-
-  /** The Location rows of the assets, as the client asks for them: their IDs in one JSON array */
-  private def rowsOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
-    postRows(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
+  private def locationRowsUrl(host: String): String = s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/rows"
 
   /** The Location row of the asset's cell in a page of results */
   private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="locations"""")
@@ -1010,7 +993,7 @@ import altitude.core.models.Permissions
 
         val hiddenEmpty = List(inNone, foreign).map(_.persistedId) :+ unknownId
         val asked = List(inTwo, inAlba).map(_.persistedId) ++ hiddenEmpty
-        val entries = rowEntriesOf(rowsOf(host, asked :+ inTwo.persistedId))
+        val entries = rowEntriesOf(rowsOf(locationRowsUrl(host), asked :+ inTwo.persistedId))
         entries.map(_._1) shouldBe asked.sorted
 
         val held = entries.map((id, row) => id -> row.trim).toMap
@@ -1020,7 +1003,7 @@ import altitude.core.models.Permissions
         }
         for (id <- hiddenEmpty) withClue(s"$id: ")(held(id) shouldBe cellRowOf(grid, inNone))
 
-        rowEntriesOf(rowsOf(host, Nil)) shouldBe Nil
+        rowEntriesOf(rowsOf(locationRowsUrl(host), Nil)) shouldBe Nil
     }
   }
 
@@ -1044,15 +1027,15 @@ import altitude.core.models.Permissions
         val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(UUID.randomUUID.toString)
         Const.Search.MAX_ROW_ASSETS shouldBe 500
 
-        rowEntriesOf(rowsOf(host, ids.tail)).size shouldBe 500
+        rowEntriesOf(rowsOf(locationRowsUrl(host), ids.tail)).size shouldBe 500
 
         val refused = List(
-          "501" -> rowsOf(host, ids),
-          "no assetIds" -> postRows(host, "{}"),
-          "assetIds no array" -> postRows(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
-          "an entry no UUID" -> rowsOf(host, List(ids.head, "not-a-uuid")),
-          "no JSON" -> postRows(host, "assetIds=" + ids.head),
-          "a form" -> postRows(host, "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+          "501" -> rowsOf(locationRowsUrl(host), ids),
+          "no assetIds" -> postRows(locationRowsUrl(host), "{}"),
+          "assetIds no array" -> postRows(locationRowsUrl(host), ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> rowsOf(locationRowsUrl(host), List(ids.head, "not-a-uuid")),
+          "no JSON" -> postRows(locationRowsUrl(host), "assetIds=" + ids.head),
+          "a form" -> postRows(locationRowsUrl(host), "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
         )
         for ((what, response) <- refused) withClue(s"$what: ") {
           response.statusCode shouldBe 400
@@ -1077,12 +1060,13 @@ import altitude.core.models.Permissions
 
     withServer(App) {
       host =>
-        val guest = rowsOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
+        val url = locationRowsUrl(host)
+        val guest = rowsOf(url, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
         guest.statusCode shouldBe 403
         guest.headers("content-type").head should include("text/plain")
 
         val user = sessionOf(host, library, AccountType.User, Permissions.none)
-        val member = rowEntriesOf(rowsOf(host, List(asset.persistedId), user))
+        val member = rowEntriesOf(rowsOf(url, List(asset.persistedId), user))
         member.map(_._1) shouldBe List(asset.persistedId)
         member.head._2 should include("Alba")
     }

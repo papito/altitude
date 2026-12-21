@@ -1,7 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
-import { createCellRows } from "./cell-rows.js"
+import { createRowReload } from "./cell-rows.js"
 import { TRIAGE_TODOS_FIELD } from "./metadata-fields.js"
 
 /**
@@ -19,7 +19,7 @@ import { TRIAGE_TODOS_FIELD } from "./metadata-fields.js"
  * cell, and with `NONE`, or an empty list, none (`row-refresh.js`). A change asks after its own
  * write has answered, so the read sees it; one that touched no loaded cell asks for nothing.
  */
-export const reloadTriageTodos = createCellRows({
+export const reloadTriageTodos = createRowReload({
     isOn: () =>
         Boolean(Alpine.store(Const.state.currentView)?.isTriageView()) &&
         context.getGridMetadataFields().has(TRIAGE_TODOS_FIELD),

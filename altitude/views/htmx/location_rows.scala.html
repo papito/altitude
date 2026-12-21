@@ -3,7 +3,7 @@
 @* The Location rows' route's answer: for each asset asked for, a `<template>` keyed by its ID that holds its Location row
    (includes/location_row). An asset in no Location, another Library's and an unknown ID all get the hidden empty row, so the
    client always replaces a cell's row. *@
-@(assetIds: Seq[String], locations: Map[String, Seq[Location]])
+@(assetIds: Seq[String], locations: Map[String, List[Location]])
 
 @for(assetId <- assetIds) {<template data-app-asset-id="@{assetId}">@includes.html.location_row(locations.getOrElse(assetId, Nil))</template>
 }
