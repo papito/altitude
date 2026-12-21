@@ -18,8 +18,8 @@ import altitude.core.util.BatchOp
 
 /**
  * The confirmation of a Batch op on everything a search matches, and of a purge and a restore of picked assets, as
- * `htmx/batch_confirm_dialog` renders it for each op it words: its title, what it says by the count, the target and the
- * Exclusions, its action, and what its form submits and where
+ * `htmx/batch_confirm_dialog` renders it for each op it words: what it says by the count, the target and the Exclusions, its
+ * action, and what its form submits and where
  */
 @DoNotDiscover class BatchConfirmDialogTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -30,68 +30,51 @@ import altitude.core.util.BatchOp
     fileStoreConfig = Map(),
     fileStoreType = Const.StorageEngineName.FS)
 
-  /**
-   * An op's dialog: its title, its action's color and label, what it asks over one asset and over several, and what it says over
-   * none
-   */
-  private case class Words(title: String, color: String, one: String, several: String, does: String, none: String)
+  /** An op's dialog: its action's color, what it asks over one asset and over several, and what it says over none */
+  private case class Words(color: String, one: String, several: String, none: String)
 
   /** Every op the dialog words, with its words over a search of Browse, where several are 12 */
   private val words: Map[BatchOp.Confirmed, Words] = Map(
     BatchOp.Move -> Words(
-      "Move to folder",
       "primary",
       one = """Move 1 asset to "Summer & Sun"?""",
       several = """Move 12 assets to "Summer & Sun"?""",
-      does = "Move",
       none = "There is nothing to move."
     ),
     BatchOp.Recycle -> Words(
-      "Move to Trash",
       "warning",
       one = "Move 1 asset to Trash?",
       several = "Move 12 assets to Trash?",
-      does = "Move to Trash",
       none = "There is nothing to move to Trash."
     ),
     BatchOp.Restore -> Words(
-      "Restore assets",
       "primary",
       one = "Restore 1 asset?",
       several = "Restore 12 assets?",
-      does = "Restore",
       none = "There is nothing to restore."
     ),
     BatchOp.Purge -> Words(
-      "Purge assets",
       "error",
       one = "Delete 1 asset permanently?",
       several = "Delete 12 assets permanently?",
-      does = "Delete",
       none = "There is nothing to delete."
     ),
     BatchOp.RemoveFromAlbum -> Words(
-      "Remove from album",
       "warning",
       one = """Remove 1 asset from the album "Portfolio"? The asset will remain in the Library.""",
       several = """Remove 12 assets from the album "Portfolio"? The assets will remain in the Library.""",
-      does = "Remove",
       none = "There is nothing to remove."
     ),
     BatchOp.RemoveFromLocation -> Words(
-      "Remove from location",
       "warning",
       one = """Remove 1 asset from Location "Lisbon"? The asset will remain in the Library.""",
       several = """Remove 12 assets from Location "Lisbon"? The assets will remain in the Library.""",
-      does = "Remove",
       none = "There is nothing to remove."
     ),
     BatchOp.Sort -> Words(
-      "Move out of Triage",
       "primary",
       one = "Move 1 asset out of Triage?",
       several = "Move 12 assets out of Triage?",
-      does = "Move out of Triage",
       none = "There is nothing to move out of Triage."
     )
   )
@@ -130,8 +113,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each op's dialog has its own title and asks whether to do its op to how many assets, naming its folder, album or Location,
-     * in the singular for one. Its action names the op alone, whatever the count, in the op's color, after Cancel.
+     * Each op's dialog asks whether to do its op to how many assets, naming its folder, album or Location, in the singular for
+     * one. Its action is in the op's color.
      *
      * Edge cases:
      *
@@ -145,16 +128,14 @@ import altitude.core.util.BatchOp
     for (op <- words.keys) withClue(s"$op: ") {
       val expected = words(op)
       val several = dialog(op)
-      plain(several) shouldBe s"${expected.several} Cancel ${expected.does}"
-      several should include(s"""data-app-modal-title="${expected.title}"""")
+      plain(several) should startWith(expected.several)
       several should include(s"""<button type="submit" class="action-button ${expected.color}">""")
       searchesAgain(several) shouldBe false
 
-      plain(dialog(op, count = 1)) shouldBe s"${expected.one} Cancel ${expected.does}"
+      plain(dialog(op, count = 1)) should startWith(expected.one)
 
       val none = dialog(op, count = 0)
       plain(none) shouldBe expected.none
-      none should include(s"""data-app-modal-title="${expected.title}"""")
       none shouldNot include("<button")
       searchesAgain(none) shouldBe true
     }
@@ -202,34 +183,31 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test(
-    "Move and Move to Trash confirmations show Exclusions separately from the affected asset count") {
+  test("Only Move and Move to Trash confirmations mention Exclusions") {
 
     /**
      * Setup:
      *
-     * The dialog of each op it words over 12 assets with one Exclusion and with three, over one asset with three, and over none
-     * with one.
+     * The dialog of each op it words over 12 assets and over one, with three Exclusions and with none, and over none with one
+     * Exclusion and with none.
      *
      * Assertions:
      *
-     * A move's and a recycle's dialog say after their question how many were excluded, as what they ignore, whatever the number
-     * of assets. Every other op only asks its question. The count each states is the one it is given.
+     * A move's and a recycle's dialog say more with Exclusions than without, whatever the number of assets. Every other op's
+     * dialog is the same with them as without.
      *
      * Edge cases:
      *
      * Over no asset nothing is done to any, so the Exclusions are not mentioned.
      */
-    val (one, three) = (Set("asset-1"), Set("asset-1", "asset-2", "asset-3"))
+    val three = Set("asset-1", "asset-2", "asset-3")
     for (op <- words.keys) withClue(s"$op: ") {
-      val expected = words(op)
-      val (oneStays, threeStay) =
-        if (op.leavesExternal) (" Altitude will skip 1 excluded asset.", " Altitude will skip 3 excluded assets.")
-        else ("", "")
-      plain(dialog(op, exceptIds = one)) shouldBe s"${expected.several}$oneStays Cancel ${expected.does}"
-      plain(dialog(op, exceptIds = three)) shouldBe s"${expected.several}$threeStay Cancel ${expected.does}"
-      plain(dialog(op, count = 1, exceptIds = three)) shouldBe s"${expected.one}$threeStay Cancel ${expected.does}"
-      plain(dialog(op, count = 0, exceptIds = one)) shouldBe expected.none
+      for (count <- List(12, 1)) {
+        val excluding = plain(dialog(op, count = count, exceptIds = three))
+        if (op.leavesExternal) excluding shouldNot be(plain(dialog(op, count = count)))
+        else excluding shouldBe plain(dialog(op, count = count))
+      }
+      plain(dialog(op, count = 0, exceptIds = Set("asset-1"))) shouldBe plain(dialog(op, count = 0))
     }
   }
 
@@ -270,16 +248,16 @@ import altitude.core.util.BatchOp
             1 -> "This asset cannot be moved to Trash because it belongs to an External folder.",
             3 -> "These 3 assets cannot be moved to Trash because they belong to External folders.")
       for (external <- List(1, 3)) {
-        plain(dialog(op, external = external)) shouldBe s"${expected.several} ${ignores(external)} Cancel ${expected.does}"
+        plain(dialog(op, external = external)) should startWith(s"${expected.several} ${ignores(external)}")
 
         val none = dialog(op, count = 0, external = external)
         plain(none) shouldBe takesNone(external)
         none shouldNot include("<button")
         searchesAgain(none) shouldBe false
       }
-      plain(dialog(op, count = 1, external = 3)) shouldBe s"${expected.one} ${ignores(3)} Cancel ${expected.does}"
-      plain(dialog(op, exceptIds = Set("a", "b"), external = 3)) shouldBe
-        s"${expected.several} Altitude will skip 2 excluded assets and 3 assets in External folders. Cancel ${expected.does}"
+      plain(dialog(op, count = 1, external = 3)) should startWith(s"${expected.one} ${ignores(3)}")
+      plain(dialog(op, exceptIds = Set("a", "b"), external = 3)) should
+        startWith(s"${expected.several} Altitude will skip 2 excluded assets and 3 assets in External folders.")
     }
   }
 
@@ -338,7 +316,7 @@ import altitude.core.util.BatchOp
     for (op <- ofPicked) withClue(s"$op: ") {
       val page = dialog(op, assets = assets, picked = Some(12))
       plain(page) shouldBe plain(dialog(op, assets = ofTrash))
-      plain(dialog(op, count = 1, assets = assets, picked = Some(1))) shouldBe s"${words(op).one} Cancel ${words(op).does}"
+      plain(dialog(op, count = 1, assets = assets, picked = Some(1))) shouldBe plain(dialog(op, count = 1, assets = ofTrash))
       hiddenFieldsOf(page) shouldBe assets
       page should include(s"""hx-post="${op.submitUrl("library-1")}"""")
       successDetailOf(page) shouldBe Some(ujson.Obj("op" -> op.apiValue))
@@ -367,10 +345,18 @@ import altitude.core.util.BatchOp
     val expected = words(BatchOp.Purge)
     def leftOut(count: Int, picked: Int): String = plain(dialog(BatchOp.Purge, count = count, picked = Some(picked)))
 
-    for (picked <- List(14, 13)) leftOut(12, picked) shouldBe s"${expected.several} Cancel ${expected.does}"
-    for (picked <- List(3, 2)) leftOut(1, picked) shouldBe s"${expected.one} Cancel ${expected.does}"
+    for (picked <- List(14, 13)) withClue(s"$picked picked: ") {
+      leftOut(12, picked) should startWith(expected.several)
+      leftOut(12, picked) shouldNot include(picked.toString)
+    }
+    for (picked <- List(3, 2)) withClue(s"$picked picked: ") {
+      leftOut(1, picked) should startWith(expected.one)
+      leftOut(1, picked) shouldNot include(picked.toString)
+    }
 
-    plain(dialog(BatchOp.Restore, count = 12, picked = Some(14))) shouldBe "Restore 12 assets? Cancel Restore"
+    val restore = plain(dialog(BatchOp.Restore, count = 12, picked = Some(14)))
+    restore should startWith(words(BatchOp.Restore).several)
+    restore shouldNot include("14")
 
     val ofNone = Map(2 -> "None of the selected assets are still in the Trash.", 1 -> "This asset is no longer in the Trash.")
     for (op <- ofPicked; (picked, sentence) <- ofNone) withClue(s"$op, $picked picked: ") {

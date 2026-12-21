@@ -451,9 +451,8 @@ import altitude.core.models.Folder
      *
      * A blank name for a new album, a name taken in another case, an album ID that is none, an unknown album and the other
      * repository's each answer the form with the error, in place of the submitted one, and create and add nothing. Its hidden
-     * fields are the search's filters and the Exclusion, as submitted, it still asks whether to add 2 assets to the album, naming
-     * no Exclusion, and its select, still `targetId`, offers Holiday and a new album. A refused name leaves the new album chosen
-     * and the name as typed.
+     * fields are the search's filters and the Exclusion, as submitted, it still counts 2 assets, naming no Exclusion, and its
+     * select, still `targetId`, offers Holiday and a new album. A refused name leaves the new album chosen and the name as typed.
      *
      * Edge cases:
      *
@@ -495,7 +494,7 @@ import altitude.core.models.Folder
         for ((target, name) <- refusals) withClue(s"[$target], [$name]: ") {
           val form = refused(target, name)
           form should include("""class="error"""")
-          plain(form) should startWith("Add all 2 assets to the album? ")
+          plain(form) should include("2 assets")
           hiddenFieldsOf(form).toMap shouldBe carried
           form should include(s"""name="${Api.Field.TARGET_ID}"""")
           offeredIn(form) shouldBe List(holiday.persistedId, "")
@@ -507,7 +506,7 @@ import altitude.core.models.Folder
         }
 
         asset(trips)
-        plain(refused("", "holiday")) should startWith("Add all 3 assets to the album?")
+        plain(refused("", "holiday")) should include("3 assets")
         val nothing = refused("", "holiday", carried + (Api.Field.EXCEPT_IDS -> idsOf(testContext.assets*)))
         plain(nothing) shouldBe "There is nothing to add."
         nothing shouldNot include("<button")

@@ -115,17 +115,27 @@ const toggle = (panelEl, newState) =>
         Object.assign(new Event("beforetoggle"), { newState }),
     )
 
-/** The actions of a menu as it opens, by label, each with whether it can be used */
-function open(panelEl) {
+/** The actions of a menu as it opens, each by `keyOf` with whether it can be used */
+function open(panelEl, keyOf = (el) => el.textContent) {
     toggle(panelEl, "open")
     return Object.fromEntries(
         [...panelEl.all()]
             .filter((el) => el.type === "button")
-            .map((el) => [el.textContent, !el.disabled]),
+            .map((el) => [keyOf(el), !el.disabled]),
     )
 }
 
-const openMenuOf = (folderId) => open(elementOf(`menu-${folderId}`))
+/** An action by the dialog it requests, or by its label where it runs a script and requests none */
+const dialogOrLabel = (el) =>
+    el.getAttribute("hx-get")?.split("/").pop() ?? el.textContent
+
+const openMenuOf = (folderId) =>
+    open(elementOf(`menu-${folderId}`), dialogOrLabel)
+
+const actionOf = (folderId, dialog) =>
+    [...elementOf(`menu-${folderId}`).all()].find(
+        (el) => el.type === "button" && dialogOrLabel(el) === dialog,
+    )
 
 /** The count a user reads in the folder's row */
 const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
@@ -267,20 +277,18 @@ test("A Guest's only folder action is Search here, which is disabled for an empt
 
 test("The root menu omits Search here and Delete, offers history only to Admins and is unavailable without Organize", async () => {
     await render({ trips: 0 }, organize)
-    assert.deepEqual(openMenuOf("root"), { "Add folder": true })
+    assert.deepEqual(openMenuOf("root"), { "add-folder": true })
 
     await render({ trips: 0 }, recycle)
     assert.equal(elementOf("menu-root"), null)
 
     await renderForAdmin({ trips: 0 })
     assert.deepEqual(openMenuOf("root"), {
-        "Add folder": true,
-        "External folder history": true,
+        "add-folder": true,
+        history: true,
     })
     // The Library's History dialog, with no External folder, in the general host, which has room for it
-    const historyEl = [...elementOf("menu-root").all()].find(
-        (el) => el.textContent === "External folder history",
-    )
+    const historyEl = actionOf("root", "history")
     assert.equal(
         historyEl.getAttribute("hx-get"),
         "/htmx/external-folders/r/library/dialogs/history",
@@ -292,9 +300,9 @@ test("The root menu omits Search here and Delete, offers history only to Admins 
 test("With Organize and without Recycle, Delete is offered but disabled for nonempty folders", async () => {
     const menuWith = ({ isEmpty }) => ({
         "Search here": !isEmpty,
-        "Add folder": true,
-        Rename: true,
-        Delete: isEmpty,
+        "add-folder": true,
+        "rename-folder": true,
+        "delete-folder": isEmpty,
     })
     await render({ trips: 1, lisbon: 0 }, organize)
     assert.deepEqual(openMenuOf("trips"), menuWith({ isEmpty: false }))
@@ -310,8 +318,8 @@ test("With Organize and without Recycle, Delete is offered but disabled for none
 
 test("Delete is enabled with Recycle and hidden without Organize", async () => {
     await render({ trips: 1, lisbon: 0 }, organize, recycle)
-    assert.equal(openMenuOf("trips").Delete, true)
-    assert.equal(openMenuOf("lisbon").Delete, true)
+    assert.equal(openMenuOf("trips")["delete-folder"], true)
+    assert.equal(openMenuOf("lisbon")["delete-folder"], true)
 
     await render({ trips: 1, lisbon: 0 }, recycle)
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })
@@ -414,24 +422,20 @@ test("Admins can scan, open, view history and delete an External folder, and can
         assert.deepEqual(openMenuOf("trips"), {
             "Search here": true,
             "Scan now": !["paused", "scanning"].includes(status),
-            "External folder…": true,
-            History: true,
-            "Delete…": true,
+            "external-folder": true,
+            history: true,
+            delete: true,
         })
         assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
     }
 
-    const actionOf = (label) =>
-        [...elementOf("menu-trips").all()].find(
-            (el) => el.textContent === label,
-        )
     // The dialogs have the room of the general host, and the delete is by the row
-    for (const [label, dialog, target] of [
-        ["External folder…", "external-folder", "#modalContent"],
-        ["History", "history", "#modalContent"],
-        ["Delete…", "delete", "#popoverContent"],
+    for (const [dialog, target] of [
+        ["external-folder", "#modalContent"],
+        ["history", "#modalContent"],
+        ["delete", "#popoverContent"],
     ]) {
-        const el = actionOf(label)
+        const el = actionOf("trips", dialog)
         assert.equal(
             el.getAttribute("hx-get"),
             `/htmx/external-folders/r/library/dialogs/${dialog}`,
@@ -448,7 +452,7 @@ test("Other accounts can only use Search here on an External folder, regardless 
     await render({ trips: 2, status: "on_hold" }, organize, recycle)
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })
     assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
-    assert.deepEqual(openMenuOf("root"), { "Add folder": true })
+    assert.deepEqual(openMenuOf("root"), { "add-folder": true })
 
     await render({ trips: 2, status: "on_hold" })
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })

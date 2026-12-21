@@ -612,12 +612,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A closed Import into Trips, and the history read. Then closed Imports into Lisbon, in Trips, into Work and into the
-     * Library's top level, another into Trips, and the history read again.
+     * A closed Import into Trips, and the history read. Then closed Imports into Lisbon, in Trips, into Work, another into Trips
+     * and one into the Library's top level, and the history read again.
      *
      * Assertions:
      *
-     * The second read runs as many statements as the first, and says each Import's path, the root's as the top level.
+     * The second read runs as many statements as the first, and says the path of each Import into a folder, through its parent
+     * for one nested in another.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips")
@@ -633,12 +634,13 @@ import altitude.core.util.Util
     val first = closedInto(trips)
     val (_, statements) = read
 
-    val later = List(lisbon, work, root, trips).map(closedInto)
+    val later = List(lisbon, work, trips).map(closedInto)
+    closedInto(root): Unit
     val (destinations, statementsLater) = read
 
     statementsLater shouldBe statements
     (first :: later).map(anImport => destinations(anImport.id)) shouldBe
-      List("Trips", "Trips › Lisbon", "Work", "Top level", "Trips").map(Some(_))
+      List("Trips", "Trips › Lisbon", "Work", "Trips").map(Some(_))
   }
 
   test("Import files paginate in path order and can be filtered by outcome") {

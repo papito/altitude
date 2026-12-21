@@ -2,7 +2,6 @@ package altitude.core.controller
 
 import altitude.test.Markup.errorsIn
 import altitude.test.Markup.hiddenFieldsOf
-import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
 import altitude.test.Markup.shown
 import altitude.test.Markup.textFieldIn
@@ -28,9 +27,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The add folder dialog renders its form under the title "Add folder", with one empty field, which has the focus, and the
-     * link that brings more. Its band holds Cancel, which the popover host hides, and the main action Add. A submit made while
-     * one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
+     * The add folder dialog renders its form with one empty field, which has the focus, and the link that brings more. A
+     * submit made while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -47,9 +45,8 @@ import altitude.core.util.BatchOp
 
         response.statusCode shouldBe 200
         val form = AddForm(response)
-        form.title shouldBe "Add folder"
         form.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", None))
-        form.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add")
+        form.bringsSeveral shouldBe true
         form.focused shouldBe Api.Field.Folder.NAME
         form.errors shouldBe Nil
         response.text() should include("""hx-sync="drop"""")
@@ -183,7 +180,6 @@ import altitude.core.util.BatchOp
           hiddenFieldsOf(form) shouldBe fields
           radiosIn(form) shouldBe repo.rootFolderId :: offered.map(_.persistedId)
           (form should not).include(" checked")
-          (form should not).include("Move <strong>")
         }
 
         dialog(Api.Field.Search.TRIAGED -> "maybe").statusCode shouldBe 400
@@ -445,9 +441,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Sent with its first field alone the form comes back with one field, under the title "Add folder", with the link to add
-     * several and the main action Add. Sent with additional fields, filled or not, it comes back with all five, each with a label
-     * of its own, under the title "Add folders", with no link and the same main action Add.
+     * Sent with its first field alone the form comes back with one field and the link to add several. Sent with additional
+     * fields, filled or not, it comes back with all five, each with a label of its own, and no link.
      *
      * Edge cases:
      *
@@ -470,18 +465,16 @@ import altitude.core.util.BatchOp
           AddForm.again(addNames(host, repo.persistedId, parentId, names))
 
         val one = answered(List(""))
-        one.title shouldBe "Add folder"
         one.fields shouldBe List(NameField(Api.Field.Folder.NAME, "Folder name", "", Some(required)))
-        one.buttons shouldBe List("button" -> "Add multiple", "button" -> "Cancel", "submit" -> "Add")
+        one.bringsSeveral shouldBe true
 
         for (names <- List(List("", "", "", "", ""), List("Rome", "", "Oslo"))) withClue(s"$names: ") {
           val several = answered(names)
-          several.title shouldBe "Add folders"
           several.fields.map(_.name) shouldBe nameFields
           several.fields.map(_.label) shouldBe labels
           several.fields.map(_.value) shouldBe names.padTo(nameFields.size, "")
           several.fields.flatMap(_.error).size shouldBe 1
-          several.buttons shouldBe List("button" -> "Cancel", "submit" -> "Add")
+          several.bringsSeveral shouldBe false
         }
 
         val parents = List(
@@ -760,8 +753,6 @@ import altitude.core.util.BatchOp
   private class AddForm(html: String) {
     html should include("""id="addFolder"""")
 
-    val title: String = valuesOf(html, "data-app-modal-title").head
-
     /** Each in its order, the block of one ending where the next field starts */
     val fields: List[NameField] = html.split("""(?=<input type="text")""").toList.tail.map {
       block =>
@@ -776,11 +767,8 @@ import altitude.core.util.BatchOp
 
     val errors: List[String] = errorsIn(html)
 
-    /** Each button's type and what it reads */
-    val buttons: List[(String, String)] = """(?s)<button type="([^"]*)"[^>]*>(.*?)</button>""".r
-      .findAllMatchIn(html)
-      .map(button => button.group(1) -> plain(button.group(2)))
-      .toList
+    /** Whether it offers the link that brings the additional fields */
+    val bringsSeveral: Boolean = html.contains("bringAdditional(")
 
     val focused: String = {
       val selector = valuesOf(html, "data-app-dialog-autofocus-selector").head

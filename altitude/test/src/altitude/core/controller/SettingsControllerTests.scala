@@ -216,7 +216,7 @@ import altitude.core.models.SettingScope
         response.headers("hx-retarget") shouldBe Seq("this")
         response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
         response.text() should include("Must be at most 1")
-        response.text() should include("Use Smallest face or higher.")
+        response.text() should include("Must be at least the Smallest face value.")
         (response.text() should include).regex(field(Settings.FACE_YUNET_CONFIDENCE_THRESHOLD, "7"))
         (response.text() should include).regex(field(Settings.FACE_DETECTION_MIN_FACE_SIZE, "5000"))
 
@@ -347,7 +347,7 @@ import altitude.core.models.SettingScope
         val refused = save(host, repoId, ujson.Obj(threshold -> "3e-5"))
         refused.statusCode shouldBe 200
         refused.headers("hx-retarget") shouldBe Seq("this")
-        refused.text() should include("Must be a plain decimal, with no exponent")
+        refused.text() should include("Use decimal notation, such as 0.001.")
         (refused.text() should not).include("Must be a number")
         storedValue(threshold) shouldBe "0.00002"
     }
@@ -533,8 +533,8 @@ import altitude.core.models.SettingScope
      *
      * Assertions:
      *
-     * The answer is a validation replacement of the form, with "Use Smallest face or higher." under Detection box size, whose
-     * field keeps 80. Nothing is written: the Library's one override is still Smallest face.
+     * The replacement form shows the minimum-size error under Detection box size and keeps the submitted value of 80.
+     * The Library's only saved override is still Smallest face.
      *
      * Edge cases:
      *
@@ -553,7 +553,7 @@ import altitude.core.models.SettingScope
         response.headers("hx-retarget") shouldBe Seq("this")
         response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
         val row = rowOf(response.text(), box)
-        errorsIn(row) shouldBe List("Use Smallest face or higher.")
+        errorsIn(row) shouldBe List("Must be at least the Smallest face value.")
         (row should include).regex(field(box, "80"))
 
         storedOverrides(testContext.repository) shouldBe Map(smallest -> "100")

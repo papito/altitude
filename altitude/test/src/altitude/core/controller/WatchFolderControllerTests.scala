@@ -22,6 +22,7 @@ import scala.concurrent.duration.DurationInt
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -143,49 +144,52 @@ import altitude.core.util.Util
         val page = get(s"$host/pipeline/r/$repoId")
         page.statusCode shouldBe 200
         val html = page.text()
-        html should include("""<h2 id="watchFoldersTitle">Watch folders</h2>""")
+        html should include("""id="watchFoldersTitle"""")
         html should include("""id="addWatchFolderBtn"""")
         html should include(s"""data-app-view-url="/htmx/watch-folders/r/$repoId/list"""")
 
         val listed = get(route(host, repoId, "list"))
         listed.statusCode shouldBe 200
 
+        val urls = Urls.WatchFolder
+        val (scanNow, pause, resume) = (urls.scan(repoId), urls.pause(repoId), urls.resume(repoId))
         for (cards <- List(html, listed.text())) {
           val phone = cardOf(cards, phoneSync)
           phone should include("<h3>Phone sync</h3>")
           phone should include(phoneSync.path)
           phone should include("into Triage")
-          phone should include("""<span class="status-chip watching">Watching</span>""")
-          phone should include("""<span class="imported">0</span> imported""")
-          (phone should not).include("deletes imported files")
-          phone should include(">Scan now</button>")
+          phone should include("""<span class="status-chip watching">""")
+          phone should include("""<span class="imported">0</span>""")
+          (phone should not).include("""class="deletes"""")
+          phone should include(s"""hx-put="$scanNow"""")
           (phone should not).include("disabled")
           phone should include(s"""id="${Const.WatchFolder.menuButtonId(phoneSync.persistedId)}"""")
-          for (action <- List("Pause", "Retry failed", "Edit…", "Remove…")) phone should include(s">$action</button>")
-          (phone should not).include(">Resume</button>")
+          for (action <- List(pause, urls.retry(repoId), urls.editDialog(repoId), urls.removeDialog(repoId)))
+            phone should include(action)
+          (phone should not).include(resume)
 
           val scan = cardOf(cards, scanner)
           scan should include("<h3>Scanner</h3>")
           (scan should include).regex("""into <i class="fas fa-folder" aria-hidden="true"></i> Scans""")
-          scan should include("""<span class="status-chip paused">Paused</span>""")
+          scan should include("""<span class="status-chip paused">""")
           // The server scans on its own every interval, but never a paused Watch folder
           scan should include("not scanned yet")
-          scan should include("deletes imported files")
-          (scan should include).regex("""class="action-button small" disabled>Scan now</button>""")
-          scan should include(">Resume</button>")
-          (scan should not).include(">Pause</button>")
+          scan should include("""class="deletes"""")
+          scan should include("""class="action-button small" disabled>""")
+          scan should include(resume)
+          (scan should not).include(pause)
         }
 
         val importer = userCookies(host, repository, Permissions.of(Permission.Import))
         for (response <- List(get(s"$host/pipeline/r/$repoId", importer), get(route(host, repoId, "list"), importer))) {
           response.statusCode shouldBe 200
           val readOnly = response.text()
-          cardOf(readOnly, phoneSync) should include("""<span class="status-chip watching">Watching</span>""")
-          cardOf(readOnly, scanner) should include("""<span class="status-chip paused">Paused</span>""")
+          cardOf(readOnly, phoneSync) should include("""<span class="status-chip watching">""")
+          cardOf(readOnly, scanner) should include("""<span class="status-chip paused">""")
           (readOnly should not).include("addWatchFolderBtn")
-          (readOnly should not).include("Scan now")
+          (readOnly should not).include(scanNow)
           (readOnly should not).include("watchFolderMenuBtn")
-          (readOnly should not).include("Remove…")
+          (readOnly should not).include(urls.removeDialog(repoId))
         }
 
         val others = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Import).mask)
@@ -241,7 +245,7 @@ import altitude.core.util.Util
           val shown = get(url, cookies).text()
           for ((watchFolder, reason) <- List(phoneSync, scanner).zip(reasons)) {
             val card = cardOf(shown, watchFolder)
-            card should include("""<span class="status-chip unavailable">Unavailable</span>""")
+            card should include("""<span class="status-chip unavailable">""")
             card should include(reason)
             for (named <- List(papers.path, court.path, "Divorce papers", "Court scans", theirs.name))
               (card should not).include(named)
@@ -418,8 +422,8 @@ import altitude.core.util.Util
      * field names the folder options route asked for a destination, and no form input to send with it. An add with a relative
      * path, or keeping the folder structure with no folder chosen or with Archive, comes back as the form with the error under
      * its field and the values kept, and adds nothing. A valid add, kept under "Scans" with deletion on, is stored so and owned
-     * by the Admin. Its Edit dialog opens over what is stored, with the deletion notice and the deleting save label. An edit that
-     * renames it and turns both switches off is stored with no destination.
+     * by the Admin. Its Edit dialog opens over what is stored, with the deletion notice saying that the folder is empty, as
+     * counted for this Watch folder. An edit that renames it and turns both switches off is stored with no destination.
      *
      * Edge cases:
      *
@@ -439,18 +443,14 @@ import altitude.core.util.Util
         def at(path: String) = route(host, repoId, path)
 
         val dialog = get(at("dialogs/add")).text()
-        dialog should include("""data-app-modal-title="Add Watch folder"""")
-        for (legend <- List("Source", "Destination", "After import")) dialog should include(s"<legend>$legend</legend>")
+        dialog should include(s"""data-app-modal-title="${Const.UI.ADD_WATCH_FOLDER_DIALOG_TITLE}"""")
         dialog should include("""data-app-keeps-structure="false"""")
         dialog should include("""data-app-deletes-imported="false"""")
-        (dialog should include).regex("""x-text="saveLabel">Save</button>""")
-        dialog should include("Altitude will scan this folder and its subfolders at startup and every 10 min thereafter.")
+        dialog should include("every 10 min")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "90"))
-        get(at("dialogs/add")).text() should include(
-          "Altitude will scan this folder and its subfolders at startup and every 1 h 30 min thereafter.")
+        get(at("dialogs/add")).text() should include("every 1 h 30 min")
         App.altitude.settings.save(Map(Settings.WATCH_FOLDER_SCAN_INTERVAL -> "120"))
-        get(at("dialogs/add")).text() should include(
-          "Altitude will scan this folder and its subfolders at startup and every 2 h thereafter.")
+        get(at("dialogs/add")).text() should include("every 2 h")
         (dialog should not).include("notice error")
 
         val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
@@ -509,14 +509,13 @@ import altitude.core.util.Util
         stored.accountId shouldBe testContext.user.persistedId
 
         val edit = get(at(s"dialogs/edit?${F.WATCH_FOLDER_ID}=${stored.persistedId}")).text()
-        edit should include("""data-app-modal-title="Edit Phone sync"""")
+        edit should include(s"""data-app-modal-title="${Const.UI.EDIT_WATCH_FOLDER_DIALOG_TITLE.format("Phone sync")}"""")
         edit should include(s"""name="${F.WATCH_FOLDER_ID}" value="${stored.persistedId}"""")
         edit should include("""data-app-keeps-structure="true"""")
         edit should include("""data-app-deletes-imported="true"""")
         edit should include(s"""name="${F.DEST_FOLDER_ID}" value="${scans.persistedId}"""")
         edit should include(s"""data-option-id="${scans.persistedId}"""")
         edit should include("<strong>This folder is currently empty.</strong>")
-        (edit should include).regex("""x-text="saveLabel">Save and delete imported files</button>""")
 
         val body = ujson.Obj.from(form("Renamed", dir.toString).value ++ named(stored.persistedId).value)
         val edited = send("PUT", at("edit"), body)
@@ -626,7 +625,7 @@ import altitude.core.util.Util
         send("PUT", at("pause"), named("not-an-id")).statusCode shouldBe 400
 
         val dialog = get(at(s"dialogs/remove?${F.WATCH_FOLDER_ID}=$id")).text()
-        dialog should include("""data-app-modal-title="Remove Phone sync"""")
+        dialog should include(s"""data-app-modal-title="${Const.UI.REMOVE_WATCH_FOLDER_DIALOG_TITLE.format("Phone sync")}"""")
         dialog should include(watchFolder.path)
         dialog should include(s"Stop scanning <span class=\"path\">${watchFolder.path}</span>?")
 

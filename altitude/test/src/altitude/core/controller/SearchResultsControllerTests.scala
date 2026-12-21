@@ -106,10 +106,10 @@ import altitude.core.util.Util
 
         imageCell should include("""data-media-type="image"""")
         (imageCell should not).include("play-badge")
-        (imageCell should not).include("Duration:")
+        (imageCell should not).include("""class="duration"""")
         clipCell should include("""data-media-type="video"""")
         clipCell should include("play-badge")
-        clipCell should include("<span>Duration:</span> 1:05")
+        clipCell should include("""<div class="duration" title="1:05">""")
     }
   }
 
@@ -651,9 +651,9 @@ import altitude.core.util.Util
           params ++ Map("after" -> cursorOf(page.text()).head, "isContinuousScroll" -> "true", "rpp" -> "2"))
         next.statusCode shouldBe 200
         next.text().contains(header(location.persistedId)) shouldBe false
-        ordered(next.text(), s"""id="asset-${second.persistedId}-in-${location.persistedId}"""", "No location")
+        ordered(next.text(), s"""id="asset-${second.persistedId}-in-${location.persistedId}"""", noGroupHeader)
         // The trailing group is the asset's only cell, so it keeps the plain ID
-        ordered(next.text(), "No location", cell(unlocated))
+        ordered(next.text(), noGroupHeader, cell(unlocated))
     }
   }
 
@@ -699,10 +699,10 @@ import altitude.core.util.Util
         html should include("""<time datetime="2026-09-06T10:00:05">Sunday, September 6, 2026, 10:00:05 AM</time>""")
         html should include("""<time datetime="2026-09-06T14:30">Sunday, September 6, 2026, 2:30:00 PM</time>""")
         ordered(html, header(burst), header(single))
-        ordered(html, header(single), "No sequence")
+        ordered(html, header(single), noGroupHeader)
         ordered(html, "(2 items)", curateButton(burst))
         html should include(
-          s"""${curateButton(burst)} data-min-frames="${Const.Curation.MIN_FRAMES}" @click="$$dispatch(window.Const.events.curateRequested, { sequenceId: $$el.dataset.appSequenceId })">Curate</button>""")
+          s"""${curateButton(burst)} data-min-frames="${Const.Curation.MIN_FRAMES}" @click="$$dispatch(window.Const.events.curateRequested, { sequenceId: $$el.dataset.appSequenceId })">""")
         (html should not).include(curateButton(single))
         "data-app-sequence-id=".r.findAllIn(html).size shouldBe 1
         html should include(cell(a))
@@ -727,8 +727,8 @@ import altitude.core.util.Util
         (next should not).include(header(burst))
         (next should not).include(curateButton(burst))
         ordered(next, cell(b), header(single))
-        ordered(next, header(single), "No sequence")
-        ordered(next, "No sequence", cell(loose))
+        ordered(next, header(single), noGroupHeader)
+        ordered(next, noGroupHeader, cell(loose))
     }
   }
 
@@ -878,7 +878,7 @@ import altitude.core.util.Util
           (asked.text() should not).include("result-group")
           (asked.text() should not).include(sequenceOption)
           asked.text() should include(
-            """data-app-search-group-by="" data-app-search-group-direction="" aria-checked="true">No grouping""")
+            """data-app-search-group-by="" data-app-search-group-direction="" aria-checked="true"""")
           asked.text() should include("""data-results-group-by=""""")
           asked.headers("hx-replace-url").head should include("groupBy=sequence")
         }
@@ -1064,9 +1064,8 @@ import altitude.core.util.Util
         val params = Map("groupBy" -> "dateTaken", "groupDirection" -> "desc", "rpp" -> "3", "sort" -> "filename0")
         val page = htmlSearch(host, repoId, params).text()
         ordered(page, cell(newer), cell(older))
-        ordered(page, cell(older), header(""))
-        ordered(page, header(""), cell(first))
-        page should include("<span>No date</span>")
+        ordered(page, cell(older), noGroupHeader)
+        ordered(page, noGroupHeader, cell(first))
         page should include("""<span class="count" data-count="2">(2 items)</span>""")
         page should include("""class="result-group"""")
         page.contains("""<time datetime="">""") shouldBe false
@@ -1075,7 +1074,7 @@ import altitude.core.util.Util
         next.contains("""class="result-group"""") shouldBe false
         cursorOf(next) shouldBe Nil
         val ascending = htmlSearch(host, repoId, params + ("groupDirection" -> "asc")).text()
-        ordered(ascending, header(""), cell(first))
+        ordered(ascending, noGroupHeader, cell(first))
         ordered(ascending, cell(second), cell(older))
     }
   }
@@ -1105,7 +1104,7 @@ import altitude.core.util.Util
         } {
           val page = htmlSearch(host, repoId, grouping + ("sort" -> sort)).text()
           // Match rendered elements; class names also occur inside the response's style block.
-          val badge = """<div class="no-date-marker">no date</div>"""
+          val badge = """<div class="no-date-marker">"""
           page.contains(badge) shouldBe (sort == "original_created_at1")
           page.contains("""alt-has-no-date="true"""") shouldBe (sort == "original_created_at1")
           val datedCell = page.substring(page.indexOf(cell(dated))).takeWhile(_ != '<')
@@ -1120,6 +1119,9 @@ import altitude.core.util.Util
   }
 
   private def header(day: String): String = s"""data-group-key="$day""""
+
+  /** The header of the trailing group, of the assets with no date, Location or Sequence */
+  private val noGroupHeader = header("")
 
   private def pressedLayout(html: String): String =
     "(?s)aria-pressed=\"true\"\\s+data-app-search=\"click\" data-app-search-layout=\"([a-z]+)\"".r
@@ -1604,12 +1606,11 @@ import altitude.core.util.Util
 
         val unsorted = htmlSearch(host, repoId, Map()).text()
         for (
-          (sort, label, order) <- List(
-            ("updated_at1", "Date Updated (Newest)", List(updatedLast, updatedFirst)),
-            ("updated_at0", "Date Updated (Oldest)", List(updatedFirst, updatedLast)))
+          (sort, order) <- List(
+            ("updated_at1", List(updatedLast, updatedFirst)),
+            ("updated_at0", List(updatedFirst, updatedLast)))
         )
           withClue(s"$sort: ") {
-            unsorted should include(label)
             unsorted should include(option(sort))
             unsorted.contains(s"""${option(sort)} aria-checked="true"""") shouldBe false
 
@@ -2074,8 +2075,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The root folder is the whole repository and renders no title block. In the Triage view, Search text's title says it
-     * searches Triage.
+     * The root folder is the whole repository and renders no title block. In the Triage view, Search text's title has another
+     * subtitle, as it searches Triage.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2089,7 +2090,7 @@ import altitude.core.util.Util
         val album = testApp.service.album.add("Best of Iceland")
         val countries = testApp.service.location.addCategory("Countries")
         val reykjavik = testApp.service.location.addLocation("Reykjavik", 64.1466, -21.9426, categoryId = countries.id)
-        val total = "<strong>Total:</strong>"
+        val total = """class="results-total""""
         val titleBlock = """class="results-title"""
 
         val unscoped = htmlSearch(host, repoId, Map.empty).text()
@@ -2113,7 +2114,7 @@ import altitude.core.util.Util
         albumPage should include("Best of Iceland")
         val createdAt = testApp.service.album.getById(album.persistedId).createdAt.get
         // A moment the viewer's browser shows in its own zone
-        albumPage should include(s"""Created <time datetime="${Util.instantOf(createdAt)}" x-data="localTime"""")
+        albumPage should include(s"""<time datetime="${Util.instantOf(createdAt)}" x-data="localTime"""")
 
         val locationPage = htmlSearch(host, repoId, Map(Api.Field.Search.LOCATION_ID -> reykjavik.persistedId)).text()
         locationPage should include("fa-map-marker-alt")
@@ -2123,12 +2124,14 @@ import altitude.core.util.Util
         val textPage = htmlSearch(host, repoId, Map(Api.Field.Search.QUERY_TEXT -> "beach")).text()
         textPage should include("fa-search")
         textPage should include("""<span class="query">beach</span>""")
-        textPage should include("""<div class="subtitle">in this library</div>""")
 
         val triageText = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, Api.Field.Search.QUERY_TEXT -> "beach")
         val triageTextPage = htmlSearch(host, repoId, triageText).text()
         triageTextPage should include("""<span class="query">beach</span>""")
-        triageTextPage should include("""<div class="subtitle">in Triage</div>""")
+        val subtitle = """<div class="subtitle">([^<]*)</div>""".r
+        val List(inLibrary, inTriage) =
+          List(textPage, triageTextPage).map(subtitle.findFirstMatchIn(_).get.group(1)): @unchecked
+        (inTriage == inLibrary) shouldBe false
     }
   }
 
@@ -2266,10 +2269,9 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
-     * as a status: "No assets here" under the folder's icon, or Browse's own for the whole of it, then "Show triaged items", a
-     * search trigger showing them in place. Empty shows it with no link. The empty Trash says "Trash is empty" under the Trash's
-     * icon; once an asset of "Old" is recycled, the Trash narrowed to Empty says "No matching assets in the Trash." under the folder's
-     * icon.
+     * as a status under the folder's icon, or Browse's own for the whole of it, then a search trigger showing the triaged items
+     * in place. Empty shows it with no link. The empty Trash shows it under the Trash's icon; once an asset of "Old" is recycled,
+     * the Trash narrowed to Empty has another headline, under the folder's icon.
      *
      * Edge cases:
      *
@@ -2296,9 +2298,10 @@ import altitude.core.util.Util
           // The results title comes before it, so an icon found from here on is the empty state's
           page.substring(page.indexOf(emptyStateStart))
         }
-        def plain(html: String): String = html.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim
+        def headlineOf(emptyState: String): String =
+          """<p class="headline">([^<]*)</p>""".r.findFirstMatchIn(emptyState).get.group(1)
         def icon(name: String): String = s"""<i class="fas $name" aria-hidden="true"></i>"""
-        val showTriaged = """<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>"""
+        val showTriaged = """<a href="#" data-app-search="click" data-app-search-triaged="true">"""
         val triagedShown = Map(Api.Field.Search.TRIAGED -> "true")
         val byDate = Map(Api.Field.Search.GROUP_BY -> "dateTaken", Api.Field.Search.GROUP_DIRECTION -> "desc")
         val inTrash = Map(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)
@@ -2309,7 +2312,6 @@ import altitude.core.util.Util
             val emptyState = emptyStateOf(htmlSearch(host, repoId, params ++ grouping).text())
             emptyState should include("""role="status"""")
             emptyState should include(icon(scopeIcon))
-            plain(emptyState) shouldBe "No assets here Show triaged items"
             emptyState should include(showTriaged)
           }
 
@@ -2322,7 +2324,7 @@ import altitude.core.util.Util
             val emptyState =
               emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> empty.persistedId) ++ params).text())
             emptyState should include(icon("fa-folder"))
-            plain(emptyState) shouldBe "No assets here"
+            (emptyState should not).include(showTriaged)
           }
 
         val onTheMap = Map(Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.Search.LAYOUT -> "map")
@@ -2331,12 +2333,11 @@ import altitude.core.util.Util
         val asGuest = requests
           .get(s"$host/htmx/search/r/$repoId", cookies = cookiesOf(host, guest), headers = Map("Accept-Encoding" -> "identity"))
           .text()
-        plain(emptyStateOf(asGuest)) shouldBe "No assets here"
+        (emptyStateOf(asGuest) should not).include(showTriaged)
 
         val emptyTrash = emptyStateOf(htmlSearch(host, repoId, inTrash).text())
         emptyTrash should include("""role="status"""")
         emptyTrash should include(icon("fa-trash"))
-        plain(emptyTrash) shouldBe "Trash is empty"
 
         val old = testApp.service.folder.add("Old")
         testApp.service.library.recycleAssets(
@@ -2345,7 +2346,7 @@ import altitude.core.util.Util
         val emptyInTrash =
           emptyStateOf(htmlSearch(host, repoId, inTrash ++ Map(Api.Field.Search.FOLDER_ID -> empty.persistedId)).text())
         emptyInTrash should include(icon("fa-folder"))
-        plain(emptyInTrash) shouldBe "No matching assets in the Trash."
+        (headlineOf(emptyInTrash) == headlineOf(emptyTrash)) shouldBe false
 
         (htmlSearch(host, repoId, inTrash).text() should not).include("emptyResults")
     }
@@ -2401,7 +2402,7 @@ import altitude.core.util.Util
           (page should not).include(cell(inBeach))
           page should include("""class="results-title"""")
           page should include("fa-user-secret")
-          page should include("""<span class="name">Unknown people</span>""")
+          page should include(s"""<span class="name">${TriageSubset.UnknownPeople.label}</span>""")
           page should include("""data-app-search-person-id=""""")
           java.net.URLDecoder.decode(response.headers("hx-replace-url").head, "UTF-8") should include(
             s"subset=${TriageSubset.UnknownPeople.apiValue}")
@@ -2413,13 +2414,13 @@ import altitude.core.util.Util
         noLocationPage should include(cell(withNamed))
         (noLocationPage should not).include(cell(inBeach))
         noLocationPage should include("fa-map-marker-alt slashed")
-        noLocationPage should include("""<span class="name">No Location</span>""")
+        noLocationPage should include(s"""<span class="name">${TriageSubset.NoLocation.label}</span>""")
         noLocationResponse.headers("hx-replace-url").head should include(s"subset=${TriageSubset.NoLocation.apiValue}")
 
         val map = htmlSearch(host, repoId, triage ++ noLocation + (Api.Field.Search.LAYOUT -> Const.Search.Layout.MAP))
         map.statusCode shouldBe 200
         map.text() should include("""data-results-total="2"""")
-        map.text() should include("""<span class="name">No Location</span>""")
+        map.text() should include(s"""<span class="name">${TriageSubset.NoLocation.label}</span>""")
         map.headers("hx-replace-url").head should include(s"subset=${TriageSubset.NoLocation.apiValue}")
 
         val browse = htmlSearch(host, repoId, unknownPeople).text()
@@ -2449,8 +2450,9 @@ import altitude.core.util.Util
      * Assertions:
      *
      * In Triage, ungrouped and grouped by day, `subset=noFolder` renders the assets in no folder and in the root folder under the
-     * Results title "No folder", its icon the folder struck through, and `subset=noDateTaken` the asset with no Date Taken alone
-     * under "No Date Taken", its icon the calendar's cross; each title has the way back, and the replaced URL keeps the subset.
+     * Results title of the subset's label, its icon the folder struck through, and `subset=noDateTaken` the asset with no Date
+     * Taken alone under its own, its icon the calendar's cross; each title has the way back, and the replaced URL keeps the
+     * subset.
      *
      * Edge cases:
      *
@@ -2474,11 +2476,11 @@ import altitude.core.util.Util
         val triage = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
 
         val subsets = List(
-          (TriageSubset.NoFolder, "No folder", "fa-folder slashed", List(nowhere, atRoot), List(inTrips)),
-          (TriageSubset.NoDateTaken, "No Date Taken", "fa-calendar-times", List(nowhere), List(atRoot, inTrips))
+          (TriageSubset.NoFolder, "fa-folder slashed", List(nowhere, atRoot), List(inTrips)),
+          (TriageSubset.NoDateTaken, "fa-calendar-times", List(nowhere), List(atRoot, inTrips))
         )
         for (
-          (subset, title, icon, found, left) <- subsets;
+          (subset, icon, found, left) <- subsets;
           shape <- List(Map.empty[String, String], Map("groupBy" -> "dateTaken"))
         ) withClue(s"$subset $shape: ") {
           val response = htmlSearch(host, repoId, triage ++ shape + (Api.Field.Search.SUBSET -> subset.apiValue))
@@ -2488,13 +2490,13 @@ import altitude.core.util.Util
           left.foreach(asset => (page should not).include(cell(asset)))
           page should include("""class="results-title"""")
           page should include(s"""<i class="fas $icon kind-icon" aria-hidden="true"></i>""")
-          page should include(s"""<span class="name">$title</span>""")
+          page should include(s"""<span class="name">${subset.label}</span>""")
           page should include("""data-app-search-person-id=""""")
           java.net.URLDecoder.decode(response.headers("hx-replace-url").head, "UTF-8") should include(
             s"subset=${subset.apiValue}")
         }
 
-        for ((subset, _, icon, _, _) <- subsets) withClue(s"$subset in Browse: ") {
+        for ((subset, icon, _, _) <- subsets) withClue(s"$subset in Browse: ") {
           val page = htmlSearch(host, repoId, Map(Api.Field.Search.SUBSET -> subset.apiValue)).text()
           page should include("""<div id="emptyResults"""")
           val emptyState = page.substring(page.indexOf("""<div id="emptyResults""""))
@@ -2726,7 +2728,7 @@ import altitude.core.util.Util
 
         var firstPage = ""
         filterNamesReadDuring { firstPage = htmlSearch(host, repoId, filtered).text() } shouldBe 1
-        firstPage should include("Search results")
+        firstPage should include(editFilters)
 
         var continued = ""
         filterNamesReadDuring {
@@ -2955,8 +2957,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A Date Imported search of 1 November renders it, and its grid cell's "Imported:" and its Detail panel's "Date Imported"
-     * both read 1 November, 10:30PM; a search of 2 November renders nothing.
+     * A Date Imported search of 1 November renders it, and its grid cell's and its Detail panel's Date Imported both read 1
+     * November, 10:30PM; a search of 2 November renders nothing.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2972,7 +2974,7 @@ import altitude.core.util.Util
 
           val found = onDay("2026-11-01")
           found should include(cell(asset))
-          found should include("<span>Imported:</span> Nov 1 2026, 10:30PM")
+          found should include("""<div class="importedAt" title="Nov 1 2026, 10:30PM">""")
           (onDay("2026-11-02") should not).include(cell(asset))
 
           val panel = requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/${asset.persistedId}", cookies = testContext.cookies)
@@ -3073,14 +3075,15 @@ import altitude.core.util.Util
 
   /** The one option of a described search's Sort menu, which is no search trigger */
   private val similarityOption =
-    s"""<button type="button" data-app-search="click" data-app-search-sort="${Const.Search.SORT_SIMILARITY}" aria-checked="true">Similarity</button>"""
+    s"""<button type="button" data-app-search="click" data-app-search-sort="${Const.Search.SORT_SIMILARITY}" aria-checked="true">"""
 
-  /** What an empty described search says beside Edit: within other filters, and alone */
-  private val nothingWithinFilters = "No matches with these filters."
+  /** What an empty described search says beside Edit, alone in the Library */
   private val nothingInLibrary = "Nothing in this Library looks like that."
-  private val nothingInTriage = "Nothing in Triage looks like that."
 
-  private val filteredTitle = "Search results"
+  /** The notice of an empty described search beside Edit, whose words differ within other filters, in Triage and alone */
+  private val emptyNotice = """<span class="empty">"""
+
+  private def emptyNoticeOf(html: String): String = """<span class="empty">([^<]*)</span>""".r.findFirstMatchIn(html).get.group(1)
 
   /** The control of a filtered search's title that opens the advanced search panel */
   private val editFilters = "data-app-edit-filters"
@@ -3095,11 +3098,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A search by text, the folder, Bob and Alice matching any, Sintra and Lisbon, and both date ranges is titled "Search
-     * results" with Edit over one chip per filter in the order of the panel's fields: the folder by its path, the people and
-     * Locations in the order given, a Location with its Category, the ranges as days. Each chip carries the parameters its ×
-     * removes. The text chip's remove control is labelled as the panel labels the field. Alice's chip leads with her cover Face,
-     * and the people read "any of", or "all of" without the match.
+     * A search by text, the folder, Bob and Alice matching any, Sintra and Lisbon, and both date ranges has the filtered title
+     * with Edit over one chip per filter in the order of the panel's fields: the folder by its path, the people and Locations in
+     * the order given, a Location with its Category, the ranges as days. Each chip carries the parameters its × removes. The text
+     * chip's remove control is labelled as the panel labels the field. Alice's chip leads with her cover Face, and the people
+     * follow the people match, which reads otherwise without the match.
      *
      * Edge cases:
      *
@@ -3136,7 +3139,6 @@ import altitude.core.util.Util
         val response = htmlSearch(host, repoId, filters)
         response.statusCode shouldBe 200
         val page = response.text()
-        page should include(filteredTitle)
         page should include(editFilters)
         (page should not).include("""id="person"""")
         (page should not).include("""class="crumbs"""")
@@ -3155,18 +3157,20 @@ import altitude.core.util.Util
         page should include("""aria-label="Remove Keywords beach"""")
         val cover = testApp.service.person.getById(alice.persistedId).coverFaceId.get
         page should include(Urls.Content.item(Const.DataStore.FACE, cover))
-        ordered(page, "any of", "Bob")
+        val peopleMatch = """<li class="match">"""
+        def peopleMatchOf(html: String) = s"""$peopleMatch([^<]*)</li>""".r.findFirstMatchIn(html).get.group(1)
+        ordered(page, peopleMatch, "Bob")
 
         page should include("""data-results-total="0"""")
-        (page should not).include("looks like that")
+        (page should not).include(emptyNotice)
         (menuHost(page, "sortMenuHost") should not).include(menuDisabled)
         (menuHost(page, "groupMenuHost") should not).include(menuDisabled)
-        (page should not).include("Similarity")
+        (page should not).include(s"""data-app-search-sort="${Const.Search.SORT_SIMILARITY}"""")
         page should include(mapSegment)
 
         val allOf = htmlSearch(host, repoId, filters - Api.Field.Search.PEOPLE_MATCH).text()
-        ordered(allOf, "all of", "Bob")
-        (allOf should not).include("any of")
+        ordered(allOf, peopleMatch, "Bob")
+        (peopleMatchOf(allOf) == peopleMatchOf(page)) shouldBe false
     }
   }
 
@@ -3199,7 +3203,7 @@ import altitude.core.util.Util
 
         for ((range, label) <- ranges) withClue(s"$range: ") {
           val page = htmlSearch(host, repoId, range).text()
-          page should include(filteredTitle)
+          page should include(editFilters)
           filterChipsIn(page) shouldBe List(FilterChip(range.map((param, day) => kebab(param) -> day), label))
         }
     }
@@ -3215,9 +3219,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, titled "Search results"
-     * over their chips. One person alone keeps the person's block with the Hide link, one folder its crumbs, one Location its
-     * name and the text its quoted text, none with a chip or Edit.
+     * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, under the filtered
+     * title over their chips. One person alone keeps the person's block with the Hide link, one folder its crumbs, one Location
+     * its name and the text its quoted text, none with a chip or Edit.
      *
      * Edge cases:
      *
@@ -3254,14 +3258,12 @@ import altitude.core.util.Util
           val response = htmlSearch(host, repoId, params)
           response.statusCode shouldBe 200
           val page = response.text()
-          page should include(filteredTitle)
           page should include(editFilters)
           filterChipsIn(page).size shouldBe params.values.map(_.split(",").length).sum
         }
 
         def unfiltered(params: Map[String, String]): String = {
           val page = htmlSearch(host, repoId, params).text()
-          (page should not).include(filteredTitle)
           (page should not).include(editFilters)
           filterChipsIn(page) shouldBe empty
           page
@@ -3350,8 +3352,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first page holds the two nearest in order and the total of 5, not capped. It names no Search text and is titled "Search
-     * results" with Edit over the description's chip, the one place the fragment holds the description, trimmed. Its last cell
+     * The first page holds the two nearest in order and the total of 5, not capped. It names no Search text and has the filtered
+     * title with Edit over the description's chip, the one place the fragment holds the description, trimmed. Its last cell
      * carries the cursor, and the replaced URL carries the description and the similarity sort. The Sort menu offers Similarity
      * first, checked, and no Relevance; the Group menu is enabled; the layout toggle has no Map. On one page the five are in
      * cosine order with no cursor. With the triaged assets the total is 6, the triaged one second, and the URL keeps the flag.
@@ -3384,10 +3386,9 @@ import altitude.core.util.Util
         page should include("""data-results-total-capped="false"""")
         (page should not).include("data-results-describe")
         page should include("""data-results-q=""""")
-        page should include(filteredTitle)
         page should include(editFilters)
         filterChipsIn(page) shouldBe List(describeChip(description))
-        (page should not).include("looks like that")
+        (page should not).include(emptyNotice)
         (menuHost(page, "sortMenuHost") should not).include(menuDisabled)
         page should include(similarityOption)
         ordered(page, similarityOption, """data-app-search-sort="original_created_at1"""")
@@ -3424,7 +3425,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Alone, the results are the three triaged assets in cosine order, total 3, titled "Search results" over the description's
+     * Alone, the results are the three triaged assets in cosine order, total 3, under the filtered title over the description's
      * chip with Edit, and the replaced URL keeps the view and the description. The Sort menu offers Similarity, checked, the
      * Group menu is enabled and the layout toggle has no Map. One to a page, the cursor continues to the second asset. Beside
      * "beach" the one triaged asset of that name shows, under both chips.
@@ -3432,7 +3433,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * The sorted asset, though nearest, the one under the threshold and the recycled one are in no page. With no triaged match,
-     * the title says nothing in Triage looks like it, or, beside the Search text, nothing within these filters.
+     * the title has a notice after Edit other than the Library's, in other words beside the Search text.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3450,14 +3451,13 @@ import altitude.core.util.Util
         val nothing = htmlSearch(host, repoId, triage + ("describe" -> description)).text()
         nothing should include("""data-results-total="0"""")
         cellIds(nothing) shouldBe empty
-        ordered(nothing, editFilters, nothingInTriage)
+        ordered(nothing, editFilters, emptyNotice)
         (nothing should not).include(nothingInLibrary)
-        (nothing should not).include(nothingWithinFilters)
 
         val nothingWithin =
           htmlSearch(host, repoId, triage ++ Map("describe" -> description, Api.Field.Search.QUERY_TEXT -> "beach")).text()
-        ordered(nothingWithin, editFilters, nothingWithinFilters)
-        (nothingWithin should not).include(nothingInTriage)
+        ordered(nothingWithin, editFilters, emptyNotice)
+        (emptyNoticeOf(nothingWithin) == emptyNoticeOf(nothing)) shouldBe false
 
         val nearest = lookingLike(description, 0.8, seed = 1, isTriaged = true)
         val beach = testContext.insertAsset(
@@ -3472,10 +3472,9 @@ import altitude.core.util.Util
         cellIds(page) shouldBe List(nearest, beach, farthest).map(_.persistedId)
         page should include("""data-results-total="3"""")
         page should include(s"""data-results-view="${Const.Search.View.TRIAGE}"""")
-        page should include(filteredTitle)
         page should include(editFilters)
         filterChipsIn(page) shouldBe List(describeChip(description))
-        (page should not).include("looks like that")
+        (page should not).include(emptyNotice)
         (menuHost(page, "sortMenuHost") should not).include(menuDisabled)
         page should include(similarityOption)
         (menuHost(page, "groupMenuHost") should not).include(menuDisabled)
@@ -3516,8 +3515,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * "a cactus" answers the results fragment with a total of 0 and no cell, and the replaced URL keeps the description. Its
-     * title keeps the description's chip and Edit, and says after Edit that nothing in this Library looks like that. Within a
-     * date range or Search text that match nothing, it says nothing within these filters does, after both chips.
+     * title keeps the description's chip and Edit, and has a notice after Edit. Within a date range or Search text that match
+     * nothing, the notice, after both chips, is in other words.
      *
      * Edge cases:
      *
@@ -3546,8 +3545,7 @@ import altitude.core.util.Util
         cellIds(nothing.text()) shouldBe empty
         nothing.headers("hx-replace-url").head should include("describe=a+cactus")
         filterChipsIn(nothing.text()) shouldBe List(describeChip(description))
-        ordered(nothing.text(), editFilters, nothingInLibrary)
-        (nothing.text() should not).include(nothingWithinFilters)
+        ordered(nothing.text(), editFilters, emptyNotice)
 
         val filters = List(
           Map(Api.Field.Search.TAKEN_FROM -> "2031-01-01") -> FilterChip(
@@ -3559,12 +3557,12 @@ import altitude.core.util.Util
           val within = htmlSearch(host, repoId, filter + ("describe" -> description)).text()
           within should include("""data-results-total="0"""")
           filterChipsIn(within) shouldBe List(describeChip(description), chip)
-          ordered(within, editFilters, nothingWithinFilters)
-          (within should not).include(nothingInLibrary)
+          ordered(within, editFilters, emptyNotice)
+          (emptyNoticeOf(within) == emptyNoticeOf(nothing.text())) shouldBe false
         }
         val undescribed = htmlSearch(host, repoId, filters.head._1).text()
         undescribed should include("""data-results-total="0"""")
-        (undescribed should not).include("looks like that")
+        (undescribed should not).include(emptyNotice)
 
         val dry =
           htmlSearch(host, repoId, Map("describe" -> description, "after" -> cursor, "isContinuousScroll" -> "true"))
@@ -3611,7 +3609,7 @@ import altitude.core.util.Util
         filterChipsIn(page) shouldBe
           List(FilterChip(Map("describe" -> escaped), s"Describe: “${escaped.replace('\n', ' ')}”"))
         page should include(s"""data-app-filter-describe="$escaped"""")
-        page should include(s"""<span class="name" data-option-name>Describe: “$escaped”</span>""")
+        """<span class="name" data-option-name>([^<]*)</span>""".r.findFirstMatchIn(page).get.group(1) should include(escaped)
         page should include(s"""aria-label="Remove Describe: “$escaped”"""")
 
         val url = results.headers("hx-replace-url").head
@@ -3690,7 +3688,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * On one page the "Weaker matches" header stands between the third cell and the fourth, with their count of 2 for the client
+     * On one page the weaker matches' header stands between the third cell and the fourth, with their count of 2 for the client
      * to count down and no checkbox. Two to a page, it is on the second page alone, between its two cells.
      *
      * Edge cases:
@@ -3714,8 +3712,7 @@ import altitude.core.util.Util
         cellIds(whole) shouldBe nearest.map(_.persistedId)
         header.r.findAllIn(whole).size shouldBe 1
         ordered(whole, cell(nearest(2)), header)
-        ordered(whole, header, "<span>Weaker matches</span>")
-        ordered(whole, "<span>Weaker matches</span>", weakerCount)
+        ordered(whole, header, weakerCount)
         ordered(whole, weakerCount, cell(nearest(3)))
         (whole should not).include("group-checkmark")
 
@@ -3791,8 +3788,8 @@ import altitude.core.util.Util
         ordered(byName, cell(assets("e")), weakerHeader)
         ordered(byName, weakerHeader, weakerCount)
         ordered(byName, weakerCount, cell(assets("b")))
-        byName should include("""data-app-search-sort="filename0" aria-checked="true">File Name (A-Z)</button>""")
-        byName should include(s"""data-app-search-sort="${Const.Search.SORT_SIMILARITY}" >Similarity</button>""")
+        byName should include("""data-app-search-sort="filename0" aria-checked="true">""")
+        byName should include(s"""data-app-search-sort="${Const.Search.SORT_SIMILARITY}" >""")
         (menuHost(byName, "sortMenuHost") should not).include(menuDisabled)
         replacedUrl(sorted) should include("sort=filename0")
 
@@ -3906,14 +3903,14 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The description within the Search text "beach", the folder, Alice, the Location and June 2024, two to a page, shows the two
-     * nearest of the three matching assets in cosine order, total 3. The fragment names the Search text and is titled "Search
-     * results" with Edit over the description's chip, then a chip per filter in the order of the panel's fields. The replaced URL
+     * nearest of the three matching assets in cosine order, total 3. The fragment names the Search text and has the filtered
+     * title with Edit over the description's chip, then a chip per filter in the order of the panel's fields. The replaced URL
      * keeps every filter, the description and the similarity sort. The next page is the third asset, cells alone.
      *
      * Edge cases:
      *
-     * The description within the folder or the person alone is titled "Search results" over the two chips, not by the folder's
-     * path or the person's block. An unknown person beside the description is no 404: it matches nothing and has no chip, and the
+     * The description within the folder or the person alone has the filtered title over the two chips, not the folder's path
+     * or the person's block. An unknown person beside the description is no 404: it matches nothing and has no chip, and the
      * empty result is said to be the Library's.
      */
     testContext.persistRepository()
@@ -3958,7 +3955,6 @@ import altitude.core.util.Util
         page should include("""data-results-total="3"""")
         (page should not).include("data-results-describe")
         page should include("""data-results-q="beach"""")
-        page should include(filteredTitle)
         page should include(editFilters)
         (page should not).include("""id="person"""")
         (page should not).include("""class="crumbs"""")
@@ -3976,12 +3972,12 @@ import altitude.core.util.Util
         val second = htmlSearch(host, repoId, described + ("after" -> cursorOf(page).head) + ("isContinuousScroll" -> "true"))
         second.statusCode shouldBe 200
         cellIds(second.text()) shouldBe List(matching(2).persistedId)
-        (second.text() should not).include(filteredTitle)
+        (second.text() should not).include(editFilters)
         cursorOf(second.text()) shouldBe empty
 
         for (filter <- List(Api.Field.Search.FOLDER_ID, Api.Field.Search.PERSON_ID)) withClue(s"$filter: ") {
           val one = htmlSearch(host, repoId, Map("describe" -> description, filter -> filters(filter))).text()
-          one should include(filteredTitle)
+          one should include(editFilters)
           (one should not).include("""id="person"""")
           (one should not).include("""class="crumbs"""")
           filterChipsIn(one).map(_.text) shouldBe

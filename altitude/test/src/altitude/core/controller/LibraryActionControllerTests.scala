@@ -52,8 +52,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The dialog is a modal form with an empty name field, posting to the create route of the Library it was opened from, with
-     * Create and Cancel.
+     * The dialog is a modal form under its title, with an empty name field, posting to the create route of the Library it was
+     * opened from, with a submit button and Cancel.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -64,12 +64,12 @@ import altitude.core.util.Util
         response.statusCode shouldBe 200
         response.text() should include("""id="newLibrary"""")
         response.text() should include("""data-app-fragment="modal"""")
-        response.text() should include("""data-app-modal-title="New library"""")
+        response.text() should include(s"""data-app-modal-title="${C.UI.NEW_LIBRARY_DIALOG_TITLE}"""")
         response.text() should include(s"""hx-post="/htmx/library/r/$repoId/new"""")
         response.text() should include(s"""name="${Api.Field.Library.NAME}"""")
         response.text() should include("""value=""""")
-        response.text() should include(">Create</button>")
-        response.text() should include(">Cancel</button>")
+        response.text() should include("""<button type="submit"""")
+        response.text() should include("""class="action-button cancel"""")
     }
   }
 

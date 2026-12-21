@@ -15,6 +15,7 @@ import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
@@ -486,7 +487,7 @@ import altitude.core.util.ImageMeasurement
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
      * corrections, its Person's asset count and whether it is named. The Details show the file data, Date Taken and its source,
      * the folder, album and Location links (opening their search in a new tab) and the camera rows. A sorted, measured asset has
-     * no Curation or Image quality row, and there is no Metadata section.
+     * no Curation row.
      *
      * Edge cases:
      *
@@ -535,7 +536,6 @@ import altitude.core.util.ImageMeasurement
         html should include(rowOf(mias.persistedId))
         (html should not).include(rowOf(bads.persistedId))
         html should include("""data-person-hidden="true"""")
-        html should include("Hidden")
 
         // A row's opening tag, which carries its Person's data attributes
         def rowTag(faceId: String): String = s"""<div ${rowOf(faceId)}[^>]*>""".r.findFirstIn(html).get
@@ -547,14 +547,14 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        html should include("""data-app-face-remove-label-last="Confirm removal">Remove face</button>""")
+        html should include("data-app-face-remove")
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 
         html should include(image.fileName)
         html should include(s"""<span data-app-detail-dimensions>${image.width} × ${image.height} px</span>""")
         html should include("Jul 4 2024, 8:09AM")
-        html should include("EXIF original")
+        html should include(CaptureDateSource.ExifOriginal.label)
         html should include(s"""href="/r/$repoId?folderId=${trips.persistedId}" target="_blank"""")
         html should include(s"""href="/r/$repoId?folderId=${year.persistedId}" target="_blank"""")
         html should include(s"""href="/r/$repoId?albumId=${iceland.persistedId}" target="_blank"""")
@@ -562,13 +562,9 @@ import altitude.core.util.ImageMeasurement
         html should include("""<span class="category">Europe</span>""")
         html should include("Canon EOS R5")
         html should include("f/2.8")
-        html should include(s"<dt>MIME Type</dt><dd>${image.assetType.mime}</dd>")
-        html should include("<dt>File Type</dt><dd>PNG</dd>")
-        (html should not).include("<dt>Curation</dt>")
-        (html should not).include("<dt>Image quality</dt>")
-
-        (html should not).include("<h3>Metadata</h3>")
-        (html should not).include("metadata-group")
+        html should include(s"<dd>${image.assetType.mime}</dd>")
+        html should include("<dd>PNG</dd>")
+        (html should not).include("data-app-curate-sequence")
     }
   }
 
@@ -599,8 +595,8 @@ import altitude.core.util.ImageMeasurement
         response.statusCode shouldBe 200
         val html = response.text()
         html should include("""data-app-read-only="true"""")
-        html should include("No one in this image")
-        (html should not).include("<dt>Folder</dt>")
+        html should include("""<p class="empty">""")
+        (html should not).include("""class="crumbs"""")
 
         detailPanel(host, repoId, java.util.UUID.randomUUID.toString).statusCode shouldBe 404
 

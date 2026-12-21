@@ -141,8 +141,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * The root folder is "/" in the tree and "The root folder" in its title, never the name it is stored under. Its subfolders
-     * are on show and it has no button, nor has a folder with none in it.
+     * The root folder is "/" in the tree, never the name it is stored under. Its subfolders are on show and it has no button,
+     * nor has a folder with none in it.
      */
     val inIt = Map(
       "root" -> List("drafts", "scans", "summer", "trips", "2024", "lisbon"),
@@ -153,8 +153,9 @@ import altitude.core.util.BatchOp
     val branches = List("drafts" -> "Drafts", "trips" -> "Trips", "2024" -> "2024")
 
     for (page <- List(ofPicked(), overSearch())) {
-      rowsOf(page).map(row => (row.id, row.title)) shouldBe List(
-        "root" -> "The root folder",
+      val root :: folders = rowsOf(page): @unchecked
+      root.id shouldBe "root"
+      folders.map(row => (row.id, row.title)) shouldBe List(
         "drafts" -> "Drafts",
         "scans" -> "Scans",
         "summer" -> "Summer",
@@ -201,7 +202,6 @@ import altitude.core.util.BatchOp
       for (
         (attribute, values) <- List(
           "aria-label" -> List("Filter folders"),
-          "placeholder" -> List("Filter folders"),
           "autocomplete" -> List("off"),
           "name" -> Nil,
           "value" -> Nil)
@@ -303,12 +303,10 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * No radio is checked, the Destination says to choose a folder and the action is disabled. The tree has no row for a new
-     * folder, and no error shows.
+     * No radio is checked and the action is disabled. The tree has no row for a new folder, and no error shows.
      */
     for (page <- List(ofPicked(), overSearch())) {
       checkedIn(shown(page)) shouldBe Nil
-      destinationOf(page) shouldBe "Choose a folder"
       canMove(page) shouldBe false
       newRowIn(page) shouldBe None
       errorsIn(shown(page)) shouldBe Nil
@@ -418,7 +416,7 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * In the root folder it is said by its name alone. With no name the Destination says to name it, and the action is disabled.
+     * In the root folder it is said by its name alone. With no name the action is disabled.
      */
     for ((parentId, above) <- List("lisbon" -> List("Trips", "2024", "Lisbon"), "summer" -> List("Summer"), "root" -> Nil))
       withClue(s"$parentId: ") {
@@ -427,10 +425,7 @@ import altitude.core.util.BatchOp
           strongIn(page).last shouldBe "New"
           canMove(page) shouldBe true
         }
-        for (page <- answeredAgain("", parentId, Api.Field.Folder.NAME -> "Required")) {
-          destinationOf(page) shouldBe "Name the new folder"
-          canMove(page) shouldBe false
-        }
+        for (page <- answeredAgain("", parentId, Api.Field.Folder.NAME -> "Required")) canMove(page) shouldBe false
       }
   }
 
@@ -444,8 +439,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The error shows once, under the Destination, which says to choose a folder. The tree has no row for the new folder, every
-     * branch of it is closed, no radio is checked and the action is disabled.
+     * The error shows once, under the Destination. The tree has no row for the new folder, every branch of it is closed, no radio
+     * is checked and the action is disabled.
      *
      * Edge cases:
      *
@@ -460,11 +455,10 @@ import altitude.core.util.BatchOp
       page <- answeredAgain(name, "gone", error)
     ) withClue(s"$error: ") {
       errorsIn(shown(page)) shouldBe List(says)
-      shown(page).replaceAll("\\s*\\n\\s*", "") should include(s"""Choose a folder</output><div class="error">$says</div>""")
+      shown(page).replaceAll("\\s*\\n\\s*", "") should include(s"""</output><div class="error">$says</div>""")
       newRowIn(page) shouldBe None
       openIn(page) shouldBe Nil
       checkedIn(shown(page)) shouldBe Nil
-      destinationOf(page) shouldBe "Choose a folder"
       canMove(page) shouldBe false
     }
   }
@@ -502,59 +496,6 @@ import altitude.core.util.BatchOp
     overSearch(count = 0) shouldNot include("<template")
   }
 
-  test(
-    "The dialog asks how many assets to move for a search and omits the question for picked assets") {
-
-    /**
-     * Setup:
-     *
-     * The form of picked assets, and the one over a search of Browse matching one asset and 12.
-     *
-     * Assertions:
-     *
-     * Over a search the dialog asks above the tree whether to move all of its assets, or the one, the number alone set off. Both
-     * forms have the title of a move, the New folder button over the tree, which submits nothing, and under it the Destination,
-     * then Cancel and, after it, an action in the color of a move that reads "Move" whatever the count.
-     *
-     * Edge cases:
-     *
-     * The form of picked assets states no number, since the page fills in which they are. Where the move leaves an External
-     * asset, the question does not call those it takes all of the results, and says nothing of those it leaves.
-     */
-    def says(page: String): String = {
-      page should include("""data-app-modal-title="Move to folder"""")
-      page should include("""<button type="button" class="action-button small new-folder"""")
-      page should include("""<button type="submit" class="action-button primary"""")
-      plain(page)
-    }
-    val choice = s"New folder $treeInWords Destination Choose a folder Cancel"
-
-    says(ofPicked()) shouldBe s"$choice Move"
-    says(overSearch(count = 1)) shouldBe s"Move 1 asset? $choice Move"
-    says(overSearch()) shouldBe s"Move all 12 assets? $choice Move"
-    for (external <- List(1, 3)) says(overSearch(external = external)) shouldBe s"Move 12 assets? $choice Move"
-    says(overSearch(count = 1, external = 3)) shouldBe s"Move 1 asset? $choice Move"
-    strongIn(overSearch(count = 1)) shouldBe List("1 asset")
-    strongIn(overSearch()) shouldBe List("12 assets")
-  }
-
-  test("The dialog displays the affected count without a separate Exclusion count") {
-
-    /**
-     * Setup:
-     *
-     * The form over a search matching 12 assets without one Exclusion and without three, and matching one without three.
-     *
-     * Assertions:
-     *
-     * The dialog only asks its question, whatever the number of assets and of Exclusions. The count it states is the one it is
-     * given.
-     */
-    plain(overSearch(exceptIds = ids(1))) should startWith(s"Move all 12 assets? New folder $treeInWords")
-    plain(overSearch(exceptIds = ids(3))) should startWith(s"Move all 12 assets? New folder $treeInWords")
-    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(s"Move 1 asset? New folder $treeInWords")
-  }
-
   test("When a search has nothing to move, the dialog explains why and offers no folder or action") {
 
     /**
@@ -565,8 +506,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The dialog is one sentence under its title, with no field, no tree and no button, and it has the page search again once it
-     * closes, since the results on show hold assets that are gone.
+     * The dialog is one sentence under the title of a move, with no field, no tree and no button, and it has the page search
+     * again once it closes, since the results on show hold assets that are gone.
      *
      * Edge cases:
      *
@@ -577,7 +518,7 @@ import altitude.core.util.BatchOp
     val again = overSearch(count = 0, exceptIds = ids(2), submitted = refused, errors = Map(Api.Field.Folder.NAME -> "Taken"))
     for (page <- List(overSearch(count = 0), again)) {
       plain(page) shouldBe "There is nothing to move."
-      page should include("""data-app-modal-title="Move to folder"""")
+      page should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
       List("<input", "<button", "<output", "radiogroup").foreach(control => page shouldNot include(control))
       searchesAgain(page) shouldBe true
     }

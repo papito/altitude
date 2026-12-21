@@ -603,9 +603,8 @@ import altitude.core.models.Repository
      * Assertions:
      *
      * The panel asked for with a search's parameters is a form whose fields hold them under their parameter names, the
-     * description trimmed. The Describe field, a textarea of at most 300 characters, comes before the Search text's field,
-     * labelled "Keywords". The folder, people and Locations are chips with their labels in the order given, Alice's with her
-     * cover Face.
+     * description trimmed. The Describe field, a textarea of at most 300 characters, comes before the Search text's field. The
+     * folder, people and Locations are chips with their labels in the order given, Alice's with her cover Face.
      *
      * Edge cases:
      *
@@ -658,12 +657,7 @@ import altitude.core.models.Repository
         description shouldBe "woman in a park"
         describe should include("""id="searchPanelDescribe"""")
         describe should include(s"""maxlength="${Const.Search.MAX_DESCRIPTION_LENGTH}"""")
-        describe should include("""placeholder="What's in the photo? e.g. woman in a park"""")
-        val labels =
-          List("""<label for="searchPanelDescribe">Describe</label>""", """<label for="searchPanelText">Keywords</label>""")
-        labels.foreach(form should include(_))
-        (form.indexOf(labels.head) < form.indexOf(labels.last)) shouldBe true
-        (form should not).include("Search text")
+        (form.indexOf("""id="searchPanelDescribe"""") < form.indexOf("""id="searchPanelText"""")) shouldBe true
         """<input\b[^>]*\bid="searchPanelText"[^>]*>""".r.findFirstIn(form).get should include(s"""name="${fields.QUERY_TEXT}"""")
 
         inputValue(form, fields.QUERY_TEXT) shouldBe "beach -sunset"
@@ -736,15 +730,15 @@ import altitude.core.models.Repository
         val trips = testApp.service.folder.add("Trips")
         val triage = Map(fields.VIEW -> Const.Search.View.TRIAGE)
 
-        /** The labels of the row's segments in order, and the one pressed */
-        def segments(form: String): (List[String], List[String]) = {
+        /** The view and `triaged` each of the row's segments picks, in order, and those of the one pressed */
+        def segments(form: String): (List[(String, String)], List[(String, String)]) = {
           val row = """(?s)<div class="toggle-group search-in" role="group" aria-label="Search in">(.*?)</div>""".r
             .findFirstMatchIn(form)
             .get
           (form.indexOf(row.matched) < form.indexOf("searchPanelDescribe")) shouldBe true
-          val buttons = """(?s)<button\b[^>]*\baria-pressed="(true|false)"[^>]*>([^<]*)</button>""".r
+          val buttons = """<button\b[^>]*\baria-pressed="(true|false)"[^>]*\bx-on:click="searchIn\('([^']*)', '([^']*)'\)"""".r
             .findAllMatchIn(row.group(1))
-            .map(button => button.group(2).trim -> button.group(1).toBoolean)
+            .map(button => (button.group(2) -> button.group(3)) -> button.group(1).toBoolean)
             .toList
           (buttons.map(_._1), buttons.filter(_._2).map(_._1))
         }
@@ -752,19 +746,22 @@ import altitude.core.models.Repository
         def folderField(form: String): String =
           """(?s)<div class="field"[^>]*>(?=\s*<label for="searchPanelFolder">)""".r.findFirstIn(form).get
 
+        val library = Const.Search.View.DEFAULT -> "false"
+        val triageOnly = Const.Search.View.TRIAGE -> ""
+        val all = Const.Search.View.DEFAULT -> "true"
         val picks = List(
-          Map.empty[String, String] -> ("Library", Const.Search.View.DEFAULT, "false"),
-          Map("triaged" -> "false") -> ("Library", Const.Search.View.DEFAULT, "false"),
-          Map("triaged" -> "true") -> ("All", Const.Search.View.DEFAULT, "true"),
-          triage -> ("Triage", Const.Search.View.TRIAGE, ""),
-          (triage + ("triaged" -> "true")) -> ("Triage", Const.Search.View.TRIAGE, ""),
-          Map(fields.VIEW -> Const.Search.View.TRASHBIN) -> ("Library", Const.Search.View.DEFAULT, "false")
+          Map.empty[String, String] -> library,
+          Map("triaged" -> "false") -> library,
+          Map("triaged" -> "true") -> all,
+          triage -> triageOnly,
+          (triage + ("triaged" -> "true")) -> triageOnly,
+          Map(fields.VIEW -> Const.Search.View.TRASHBIN) -> library
         )
-        for ((params, (pressed, view, triaged)) <- picks) withClue(s"$params: ") {
+        for ((params, pressed @ (view, triaged)) <- picks) withClue(s"$params: ") {
           val response = get(host, repoId, "panel", params)
           response.statusCode shouldBe 200
           val form = response.text()
-          segments(form) shouldBe (List("Library", "Triage", "All"), List(pressed))
+          segments(form) shouldBe (List(library, triageOnly, all), List(pressed))
           inputValue(form, fields.VIEW) shouldBe view
           inputValue(form, fields.TRIAGED) shouldBe triaged
           (folderField(form) should not).include("x-show")

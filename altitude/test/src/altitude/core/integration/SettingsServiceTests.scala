@@ -793,7 +793,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.searchDescribeMinProbability shouldBe 0.00009
 
     val refused =
-      List("9e-5", "9.0E-5", "9E-5", "1e-1", "0x1p-3", "0.5d", "0.5f").map(_ -> "Must be a plain decimal, with no exponent") ++
+      List("9e-5", "9.0E-5", "9E-5", "1e-1", "0x1p-3", "0.5d", "0.5f").map(_ -> "Use decimal notation, such as 0.001.") ++
         List("NaN", "Infinity", "-Infinity", "high", "").map(_ -> "Must be a number")
     refused.foreach {
       (text, message) =>
@@ -1132,7 +1132,7 @@ import altitude.core.models.SettingType
         Map.empty[String, String],
         Map(first -> Map(smallestFace -> "40")),
         Map(box -> "30", smallestFace -> "60"),
-        Map(box -> "Use Smallest face or higher."))
+        Map(box -> "Must be at least the Smallest face value."))
     ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(
       (
         "the system-wide search width under four times a Library's match count",
@@ -1189,11 +1189,11 @@ import altitude.core.models.SettingType
     testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600")))
 
     val cases = List(
-      ("a box size under the Library's smallest face", Map(box -> "500"), Map(box -> "Use Smallest face or higher.")),
+      ("a box size under the Library's smallest face", Map(box -> "500"), Map(box -> "Must be at least the Smallest face value.")),
       (
         "a valid edit beside a refused one",
         Map(Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD -> "0.5", box -> "500"),
-        Map(box -> "Use Smallest face or higher.")),
+        Map(box -> "Must be at least the Smallest face value.")),
       ("a bright limit under the dark limit", Map(bright -> "0.1"), Map(bright -> "Must be over the dark limit")),
       (
         "a bright limit under the dark limit, sent at its value",

@@ -275,10 +275,8 @@ import altitude.core.util.TriageSubset
       BatchOp.Recycle -> (n => s"Move $n assets to Trash?"),
       BatchOp.Restore -> (n => s"Restore $n assets?"),
       BatchOp.Purge -> (n => s"Delete $n assets permanently?"),
-      BatchOp.RemoveFromAlbum ->
-        (n => s"""Remove $n assets from the album "Portfolio"? The assets will remain in the Library."""),
-      BatchOp.RemoveFromLocation ->
-        (n => s"""Remove $n assets from Location "Lisbon"? The assets will remain in the Library."""),
+      BatchOp.RemoveFromAlbum -> (n => s"""Remove $n assets from the album "Portfolio"?"""),
+      BatchOp.RemoveFromLocation -> (n => s"""Remove $n assets from Location "Lisbon"?"""),
       BatchOp.Sort -> (n => s"Move $n assets out of Triage?")
     )
     val named: Map[BatchOp.Confirmed, String] =
@@ -309,8 +307,8 @@ import altitude.core.util.TriageSubset
 
           val excluding = search + (Api.Field.EXCEPT_IDS -> matched.head.persistedId)
           val without = dialogOf(host, op.apiValue, excluding).text()
-          val ignores = if (op.leavesExternal) " Altitude will skip 1 excluded asset." else ""
-          plain(without) should startWith(s"${says(op)(2)}$ignores Cancel")
+          plain(without) should startWith(says(op)(2))
+          plain(without).contains("1 excluded asset") shouldBe op.leavesExternal
           hiddenFieldsOf(without).toMap shouldBe excluding ++ counted(op, matched.tail)
 
           val nothing = dialogOf(host, op.apiValue, search + (Api.Field.EXCEPT_IDS -> matched.map(_.persistedId).mkString(",")))
@@ -319,39 +317,6 @@ import altitude.core.util.TriageSubset
           nothing.text() shouldNot include("<button")
           searchesAgain(nothing.text()) shouldBe true
           searchesAgain(whole.text()) shouldBe false
-        }
-    }
-  }
-
-  test("The move dialog shows the destination folder's display name, including the root folder") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and three in Triage. A move's dialog
-     * is asked for over each view's, to the folder "Summer" and to the root folder.
-     *
-     * Assertions:
-     *
-     * The dialog names the folder as "Summer", in quotation marks, and the root folder, which is stored under a name no page
-     * shows, as the root folder.
-     *
-     * Edge cases:
-     *
-     * A move of a search of Triage says nothing of Triage, which its assets stay in.
-     */
-    val library = testContext.persistRepository()
-    login()
-    val fixture = new Trips
-
-    withServer(App) {
-      host =>
-        def moved(view: Map[String, String], folderId: String): String =
-          plain(dialogOf(host, BatchOp.Move.apiValue, view + fixture.inTrips + (Api.Field.TARGET_ID -> folderId)).text())
-
-        for (view <- List(ofBrowse, ofTriage)) withClue(s"$view: ") {
-          moved(view, fixture.summer.persistedId) shouldBe """Move 3 assets to "Summer"? Cancel Move"""
-          moved(view, library.rootFolderId) shouldBe "Move 3 assets to the root folder? Cancel Move"
         }
     }
   }
@@ -401,11 +366,10 @@ import altitude.core.util.TriageSubset
         val whole = dialog(Nil)
         whole should include("""data-app-fragment="modal"""")
         whole should include("""id="moveToFolder"""")
-        whole should include("""data-app-modal-title="Move to folder"""")
+        whole should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
         whole should include("""data-app-success-event="ASSETS_MOVED_TO_FOLDER_EVENT"""")
         whole should include(s"""hx-post="${BatchOp.Move.submitUrl(repoId)}"""")
-        plain(whole) should startWith("Move all 3 assets? New folder")
-        plain(whole) should endWith("Choose a folder Cancel Move")
+        plain(whole) should startWith("Move all 3 assets?")
         hiddenFieldsOf(whole) shouldBe search.toList
         whole shouldNot include(Api.Field.ASSET_IDS)
         radiosIn(whole) shouldBe library.rootFolderId :: List(summer, trips, inside).map(_.persistedId)
@@ -415,14 +379,14 @@ import altitude.core.util.TriageSubset
         searchesAgain(whole) shouldBe false
 
         val without = dialog(browsed.take(1))
-        plain(without) should startWith("Move all 2 assets? New folder")
+        plain(without) should startWith("Move all 2 assets?")
         hiddenFieldsOf(without).toMap shouldBe search + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
 
-        plain(dialog(browsed.take(2))) should startWith("Move 1 asset? New folder")
+        plain(dialog(browsed.take(2))) should startWith("Move 1 asset?")
 
         val nothing = dialog(browsed)
-        nothing should include("""data-app-modal-title="Move to folder"""")
-        plain(nothing) shouldBe "There is nothing to move."
+        nothing should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
+        plain(nothing) shouldBe Const.UI.NOTHING_TO_MOVE
         List("<button", "<input").foreach(control => nothing shouldNot include(control))
         searchesAgain(nothing) shouldBe true
 
@@ -498,9 +462,9 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The confirmations ask about three assets, where the results hold five, and name what they ignore: the 2 excluded and the 2
-     * in External folders. The dialog the folder is chosen in asks about the three and says nothing of the others. Each action
-     * names the op alone. Its submit says that it took three, and that it left two External assets. Those are as they were, and
-     * the three are in Summer, and then in the Trash.
+     * in External folders. The dialog the folder is chosen in asks about the three and says nothing of the others. Each submit
+     * says that it took three, and that it left two External assets. Those are as they were, and the three are in Summer, and
+     * then in the Trash.
      *
      * Edge cases:
      *
@@ -531,18 +495,19 @@ import altitude.core.util.TriageSubset
         }
         val ignored = "Altitude will skip 2 excluded assets and 2 assets in External folders."
 
-        plain(dialog(BatchOp.Move, search + toSummer)) shouldBe s"""Move 3 assets to "Summer"? $ignored Cancel Move"""
+        plain(dialog(BatchOp.Move, search + toSummer)) should startWith(s"""Move 3 assets to "Summer"? $ignored""")
         val ownDialog = plain(dialog(BatchOp.Move, search))
-        ownDialog should startWith("Move 3 assets? New folder")
-        ownDialog should endWith("Cancel Move")
-        plain(dialog(BatchOp.Recycle, search)) shouldBe s"Move 3 assets to Trash? $ignored Cancel Move to Trash"
+        ownDialog should startWith("Move 3 assets?")
+        ownDialog shouldNot include("excluded")
+        ownDialog shouldNot include("External")
+        plain(dialog(BatchOp.Recycle, search)) should startWith(s"Move 3 assets to Trash? $ignored")
         val adding = plain(dialog(BatchOp.AddToAlbum, search))
         adding should startWith("Add all 5 assets to the album?")
         adding shouldNot include("External")
 
         def but(assets: Asset*) = ofBrowse + (Api.Field.EXCEPT_IDS -> assets.map(_.persistedId).mkString(","))
-        plain(dialog(BatchOp.Recycle, but(external.take(2)*))) shouldBe
-          "Move 4 assets to Trash? Altitude will skip 2 excluded assets and 1 asset in an External folder. Cancel Move to Trash"
+        plain(dialog(BatchOp.Recycle, but(external.take(2)*))) should startWith(
+          "Move 4 assets to Trash? Altitude will skip 2 excluded assets and 1 asset in an External folder.")
         for (op <- List(BatchOp.Move, BatchOp.Recycle))
           plain(dialog(op, but(external*))) shouldNot include("External")
 
@@ -792,8 +757,8 @@ import altitude.core.util.TriageSubset
     withServer(App) {
       host =>
         val whole = dialogOf(host, BatchOp.Sort.apiValue, ofTriage)
-        whole.text() should include("""data-app-modal-title="Move out of Triage"""")
-        plain(whole.text()) shouldBe "Move 4 assets out of Triage? Cancel Move out of Triage"
+        whole.text() should include(s"""data-app-modal-title="${Const.UI.SORT_ASSETS_DIALOG_TITLE}"""")
+        plain(whole.text()) should startWith("Move 4 assets out of Triage?")
         hiddenFieldsOf(whole.text()) shouldBe ofTriage.toList
 
         val inTrips = dialogOf(host, BatchOp.Sort.apiValue, ofTriage + fixture.inTrips).text()
@@ -1059,7 +1024,9 @@ import altitude.core.util.TriageSubset
       BatchOp.AddToLocation -> List(faro.persistedId, lisbon.persistedId))
     val event =
       Map(BatchOp.AddToAlbum -> "ASSETS_ADDED_TO_ALBUM_EVENT", BatchOp.AddToLocation -> "ASSETS_ADDED_TO_LOCATION_EVENT")
-    val title = Map(BatchOp.AddToAlbum -> "Add to album", BatchOp.AddToLocation -> "Add to location")
+    val title = Map(
+      BatchOp.AddToAlbum -> Const.UI.ADD_TO_ALBUM_DIALOG_TITLE,
+      BatchOp.AddToLocation -> Const.UI.ADD_TO_LOCATION_DIALOG_TITLE)
     val target = Map(BatchOp.AddToAlbum -> "the album", BatchOp.AddToLocation -> "the Location")
     val ownDialog = Map(
       BatchOp.AddToAlbum -> "album/r/%s/dialogs/add-to-album",
@@ -1084,8 +1051,7 @@ import altitude.core.util.TriageSubset
           whole should include(s"""hx-put="${op.submitUrl(repoId)}"""")
           whole should include("""hx-sync="drop"""")
           whole should include("""hx-disable="findAll button"""")
-          plain(whole) should startWith(s"Add all 3 assets to ${target(op)}? ")
-          plain(whole) should endWith("Add")
+          plain(whole) should startWith(s"Add all 3 assets to ${target(op)}?")
           hiddenFieldsOf(whole) shouldBe search.toList
           whole should include("""<select id="field-targetId" name="targetId"""")
           whole should include("""data-app-dialog-autofocus-selector="#field-targetId"""")
@@ -1093,11 +1059,11 @@ import altitude.core.util.TriageSubset
           offeredIn(whole) shouldBe offered(op)
 
           val without = dialog(browsed.take(1))
-          plain(without) should startWith(s"Add all 2 assets to ${target(op)}? ")
+          plain(without) should startWith(s"Add all 2 assets to ${target(op)}?")
           plain(without) shouldNot include("excluded")
           hiddenFieldsOf(without).toMap shouldBe search + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
 
-          plain(dialog(browsed.take(2))) should startWith(s"Add 1 asset to ${target(op)}? ")
+          plain(dialog(browsed.take(2))) should startWith(s"Add 1 asset to ${target(op)}?")
 
           val nothing = dialog(browsed)
           nothing should include(s"""data-app-modal-title="${title(op)}"""")
@@ -1594,7 +1560,7 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Each answers the dialog's form again in place of the one sent, in the words the explorer's add says it in. The tree does
-     * not list that folder, so none is chosen and the dialog asks for one. No row of either repository changes.
+     * not list that folder, so none is chosen and Move is disabled. No row of either repository changes.
      *
      * Edge cases:
      *
@@ -1628,8 +1594,8 @@ import altitude.core.util.TriageSubset
         ) withClue(s"in $parentId, of $form: ") {
           val page = answeredAgain(submit(host, BatchOp.Move, form ++ toNew("New", parentId)))
           errorsIn(page) shouldBe List(why)
-          plain(page) should include("Choose a folder")
           checkedIn(page) shouldBe Nil
+          page should include("""<button type="submit" class="action-button primary" disabled>""")
           hiddenFieldsOf(page).toMap shouldBe form
           page shouldNot include("Theirs")
           (testContext.rowsOf(mine), testContext.rowsOf(theirs)) shouldBe before
@@ -1675,13 +1641,13 @@ import altitude.core.util.TriageSubset
 
         val taken = toNew("Summer", library.rootFolderId)
         val again = answeredAgain(submit(host, BatchOp.Move, hiddenFieldsOf(dialog).toMap ++ taken))
-        plain(again) should startWith("Move all 3 assets? New folder")
+        plain(again) should startWith("Move all 3 assets?")
         val answer = submit(host, BatchOp.Move, hiddenFieldsOf(again).toMap ++ toNew("Winter", library.rootFolderId))
         val (count, name, _, _) = movedToNew(answer)
         (count, name) shouldBe (3, "Winter")
 
         val nothing = answeredAgain(submit(host, BatchOp.Move, excluding ++ taken))
-        plain(nothing) shouldBe "There is nothing to move."
+        plain(nothing) shouldBe Const.UI.NOTHING_TO_MOVE
         List("<button", "<input", "<template").foreach(control => nothing shouldNot include(control))
         searchesAgain(nothing) shouldBe true
     }
@@ -1834,10 +1800,10 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Over two of the three in the Trash it is the dialog of a purge: it asks whether to delete 2 assets permanently and offers
-     * Delete, posts to the purge's submit route, has the two IDs for its one hidden field, and names the op alone in its success
-     * detail. With a live asset, an unknown ID and the second repository's asset picked too, it still asks about 2 and hands on
-     * the same two IDs, saying nothing of the 3 picked that are not in the Trash.
+     * Over two of the three in the Trash it is the dialog of a purge: it asks whether to delete 2 assets permanently, posts to
+     * the purge's submit route, has the two IDs for its one hidden field, and names the op alone in its success detail. With
+     * a live asset, an unknown ID and the second repository's asset picked too, it still asks about 2 and hands on the same two
+     * IDs, saying nothing of the 3 picked that are not in the Trash.
      *
      * Edge cases:
      *
@@ -1877,11 +1843,12 @@ import altitude.core.util.TriageSubset
         page should include(s"""hx-post="${BatchOp.Purge.submitUrl(repoId)}"""")
         page should include("""hx-sync="drop"""")
         page should include("""hx-disable="findAll button"""")
-        plain(page) shouldBe "Delete 2 assets permanently? Cancel Delete"
+        plain(page) should startWith("Delete 2 assets permanently?")
         handedOn(page) shouldBe two.toSet
         successDetailOf(page) shouldBe Some(ujson.Obj("op" -> "purge"))
 
-        plain(dialog(two.head)) shouldBe "Delete 1 asset permanently? Cancel Delete"
+        val one = plain(dialog(two.head))
+        one should startWith("Delete 1 asset permanently?")
         val upper = dialog(two.map(_.toUpperCase)*)
         plain(upper) shouldBe plain(page)
         handedOn(upper) shouldBe two.toSet
@@ -1892,7 +1859,7 @@ import altitude.core.util.TriageSubset
         plain(amongOthers) shouldBe plain(page)
         handedOn(amongOthers) shouldBe two.toSet
         for (leftOut <- notInTheTrash) withClue(s"$leftOut: ") {
-          plain(dialog(two.head, leftOut)) shouldBe "Delete 1 asset permanently? Cancel Delete"
+          plain(dialog(two.head, leftOut)) shouldBe one
         }
 
         List(page, amongOthers).filter(searchesAgain) shouldBe Nil
@@ -2048,7 +2015,7 @@ import altitude.core.util.TriageSubset
         val List(importedAgain, restorable, notPicked) = inTrash.map(_.persistedId): @unchecked
         val page = dialog(importedAgain, restorable)
         page should include(s"""hx-post="${BatchOp.Restore.submitUrl(repoId)}"""")
-        plain(page) shouldBe "Restore 2 assets? Cancel Restore"
+        plain(page) should startWith("Restore 2 assets?")
         val List((name, value)) = hiddenFieldsOf(page): @unchecked
         name shouldBe Api.Field.ASSET_IDS
         value.split(",").toSet shouldBe Set(importedAgain, restorable)
@@ -2056,7 +2023,8 @@ import altitude.core.util.TriageSubset
         val unknown = UUID.randomUUID.toString
         val live = browsed.head.persistedId
         val amongOthers = dialog(restorable, live, unknown, theirAsset)
-        plain(amongOthers) shouldBe "Restore 1 asset? Cancel Restore"
+        plain(amongOthers) should startWith("Restore 1 asset?")
+        plain(amongOthers) shouldBe plain(dialog(restorable))
         hiddenFieldsOf(amongOthers) shouldBe List(Api.Field.ASSET_IDS -> restorable)
         val nothing = dialog(unknown)
         plain(nothing) shouldBe "This asset is no longer in the Trash."

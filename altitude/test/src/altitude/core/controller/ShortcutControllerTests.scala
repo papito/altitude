@@ -5,9 +5,11 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.models.AccountType
 import altitude.core.models.Permissions
 import altitude.core.models.ShortcutKeys
+import altitude.core.models.Shortcuts
 import altitude.core.models.Shortcuts.Id
 
 /** An account's keyboard shortcuts: their list on User Preferences, the editor, the changes and resets, and the pages' keys. */
@@ -95,16 +97,15 @@ import altitude.core.models.Shortcuts.Id
     withServer(App) {
       host =>
         val page = get(host, s"settings/preferences/r/$repoId").text()
-        for (screen <- List("Everywhere", "Results grid", "Asset detail", "Edit panel", "Crop tool", "Curation"))
-          page should include(s"<h2>$screen</h2>")
+        for (screen <- Shortcuts.screens) page should include(s"<h2>${screen.label}</h2>")
         page should include("""hx-get="/htmx/account/dialogs/shortcut?shortcut=keep-left"""")
-        page should include("Toggles Keep for the left frame")
-        page should include("Toggles Keep for the right frame")
-        page should include(">Toggles the Edit panel<")
-        (page should not).include("Requires Edit images")
+        page should include(Shortcuts.get(Id.KEEP_LEFT).get.label)
+        page should include(Shortcuts.get(Id.KEEP_RIGHT).get.label)
+        val editPanel = Shortcuts.get(Id.EDIT_PANEL).get
+        page should include(s">${editPanel.label}<")
+        (page should not).include(editPanel.what)
         page should include("""title="Fixed shortcut"""")
-        page should include("<h2>On a focused control</h2>")
-        Markup.plain(page) should include("Fixed shortcuts for focused controls.")
+        page should include("""<td class="keys">""")
         resetAllDisabled(page) shouldBe true
         (page should not).include("Reset to ")
     }
@@ -130,11 +131,11 @@ import altitude.core.models.Shortcuts.Id
     withServer(App) {
       host =>
         val dialog = get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}").text()
-        dialog should include("""data-app-modal-title="Change shortcut"""")
-        dialog should include("Opens or closes the Detail panel")
+        dialog should include(s"""data-app-modal-title="${Const.UI.CHANGE_SHORTCUT_DIALOG_TITLE}"""")
+        dialog should include(Shortcuts.get(Id.DETAIL_PANEL).get.what)
         (Markup.plain(dialog) should not).include("Now M")
         Markup.plain(dialog) should include(
-          "“Shows or hides the Face highlights” already uses P in Asset detail. Swap to give it M.")
+          "“Shows or hides the Face highlights” already uses P in Asset detail. Swap assigns M to the other shortcut.")
         Markup.plain(dialog) should include(
           "“Saves edits when no button or link has focus” already uses Enter in Edit panel. Fixed shortcut. Try different keys.")
         (dialog should not).include("Reset to")
@@ -209,8 +210,7 @@ import altitude.core.models.Shortcuts.Id
         keysOfAccount.changes shouldBe Map(Id.FACE_HIGHLIGHTS -> "k")
 
         val confirm = get(host, "htmx/account/dialogs/reset-shortcuts").text()
-        confirm should include("""data-app-modal-title="Reset all shortcuts?"""")
-        confirm should include("Every shortcut will go back to its default.")
+        confirm should include(s"""data-app-modal-title="${Const.UI.RESET_SHORTCUTS_DIALOG_TITLE}"""")
 
         val all = requests.delete(s"$host/htmx/account/shortcuts", cookies = testContext.cookies, check = false)
         all.statusCode shouldBe 200

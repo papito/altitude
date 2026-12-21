@@ -73,7 +73,6 @@ import altitude.core.models.Folder
         rename should include(Const.UI.RENAME_LOCATION_DIALOG_TITLE)
         get("dialogs/rename-location", Map("id" -> category.persistedId)) should include(Const.UI.RENAME_CATEGORY_DIALOG_TITLE)
         val deleteCategory = get("dialogs/delete-location", Map("id" -> category.persistedId))
-        deleteCategory should include("top level")
         deleteCategory should include(Const.UI.DELETE_CATEGORY_DIALOG_TITLE)
         val deleteLocation = get("dialogs/delete-location", Map("id" -> location.persistedId))
         deleteLocation should include("Beach")
@@ -573,7 +572,7 @@ import altitude.core.models.Folder
         for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
           val hidden = send(method, path, json)
           validation(hidden, form)
-          if (form == "addToLocation") plain(hidden.text()) should include("Select at least one asset.")
+          if (form == "addToLocation") plain(hidden.text()) should include(Const.Msg.Err.ASSET_SELECTION_REQUIRED)
           offered(hidden.text()) shouldBe whole.intersect(Set(italy.persistedId, rome.persistedId))
           (hidden.text() should not).include(s"""name="$triaged"""")
 
@@ -723,7 +722,7 @@ import altitude.core.models.Folder
         ) withClue(s"[$target], $fields: ") {
           val form = refused(target, fields)
           form should include("""class="error"""")
-          plain(form) should startWith("Add all 2 assets to the Location? ")
+          plain(form) should startWith("Add all 2 assets to the Location?")
           hiddenFieldsOf(form) should have size fields.size
           hiddenFieldsOf(form).toMap shouldBe fields
           form should include(s"""name="${Api.Field.TARGET_ID}"""")

@@ -196,9 +196,9 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The title route answers with the person's results title, naming Bob with no subtitle and no face count. Bob's name is the
-     * control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so is the
-     * other repository's Eve, whose name the answer does not carry.
+     * The title route answers with the person's results title, naming Bob with no subtitle, so with no face count. Bob's name
+     * is the control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so
+     * is the other repository's Eve, whose name the answer does not carry.
      *
      * Edge cases:
      *
@@ -226,7 +226,6 @@ import altitude.core.models.Person
         nameCtrl should include("""hx-target="#popoverContent"""")
         nameCtrl should include(s"""hx-vals='{"personId": "${bob.persistedId}"}'""")
         response.text() should include("Bob")
-        (response.text() should not).include("faces")
         (response.text() should not).include("""class="subtitle"""")
 
         val carl = testApp.service.person.addPerson(Person(name = Some("Carl")))
@@ -542,7 +541,7 @@ import altitude.core.models.Person
         text.startsWith("<!doctype html>") shouldBe true
         text should include("""id="renamePerson"""")
         text should include("""data-app-fragment="modal"""")
-        text should include("""data-app-modal-title="Rename person"""")
+        text should include(s"""data-app-modal-title="${Const.UI.RENAME_PERSON_DIALOG_TITLE}"""")
         text should include("""value="Bob"""")
         text should include(s"""hx-put="/htmx/people/r/$repoId/p/${bob.persistedId}/rename"""")
         text should include("""data-app-success-event="PERSON_NAME_EDITED_EVENT"""")

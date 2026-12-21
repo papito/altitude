@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import java.net.HttpCookie
+import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -94,9 +95,8 @@ import altitude.core.util.Util
         val page = response.text()
 
         (page should include).regex("""class="menu users" aria-current="page"""")
-        (page should include).regex("""Admins <span class="tab-count">1</span>""")
-        (page should include).regex("""Users <span class="tab-count">1</span>""")
-        (page should include).regex("""Guests <span class="tab-count">1</span>""")
+        for (accountType <- List(AccountType.Admin, AccountType.User, AccountType.Guest))
+          (page should include).regex(s"""showTab\\('$accountType'\\)">[^<]*<span class="tab-count">1</span>""")
         for (account <- List(admin, user, guest)) {
           page should include(account.name)
           page should include(s"@${account.username}")
@@ -105,11 +105,11 @@ import altitude.core.util.Util
         page should include("1 Library · 2 Permissions")
         page should include("Import, Organize")
         page should include("All Libraries")
-        page should include("Deactivated")
-        page should include(">Reactivate</button>")
+        page should include("""class="account-card deactivated"""")
+        page should include(s"""hx-put="/htmx/users/r/$repoId/reactivate"""")
         val ownMenu = page.split(s"""id="accountMenu-${admin.persistedId}"""")(1).split("</article>")(0)
-        (ownMenu should not).include(">Delete…</button>")
-        (ownMenu should not).include(">Deactivate</button>")
+        (ownMenu should not).include(s"/htmx/users/r/$repoId/dialogs/delete")
+        (ownMenu should not).include(s"/htmx/users/r/$repoId/deactivate")
         page should include("""data-app-start-tab="Admin"""")
     }
   }
@@ -191,7 +191,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The page opens on the Guests tab before and after the Guest exists, its section shown before the page's script runs. The
-     * empty tabs say they hold no accounts of their type.
+     * empty tabs say they hold no accounts, and the Guests tab does not.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.CreateGuests))
 
@@ -202,8 +202,11 @@ import altitude.core.util.Util
         val page = get(s"$host/users/r/$repoId").text()
         page should include("""data-app-start-tab="Guest"""")
         (page should include).regex("""aria-label="Guests" x-show="isTab\('Guest'\)">""")
-        page should include("No Admins")
-        page should include("No Users")
+        def section(accountType: AccountType) =
+          page.split(Pattern.quote(s"""x-show="isTab('$accountType')""""))(1).split("</section>")(0)
+        section(AccountType.Admin) should include("""class="no-accounts"""")
+        section(AccountType.User) should include("""class="no-accounts"""")
+        (section(AccountType.Guest) should not).include("""class="no-accounts"""")
     }
   }
 
@@ -272,7 +275,7 @@ import altitude.core.util.Util
         response.statusCode shouldBe 200
         val form = response.text()
 
-        form should include("""data-app-modal-title="Add User"""")
+        form should include(s"""data-app-modal-title="${C.UI.ADD_USER_DIALOG_TITLE}"""")
         for (
           field <- List(
             Api.Field.User.NAME,
@@ -476,7 +479,7 @@ import altitude.core.util.Util
       host =>
         val base = s"$host/htmx/users/r/$repoId"
         val form = get(s"$base/dialogs/edit?$accountId=${user.persistedId}").text()
-        form should include(s"""data-app-modal-title="Edit ${user.name}"""")
+        """data-app-modal-title="([^"]*)"""".r.findFirstMatchIn(form).get.group(1) should include(user.name)
         form should include(s"""value="${user.username}"""")
         (form should not).include(s"""name="${Api.Field.User.PASSWORD}"""")
         (form should not).include(s"""name="${Api.Field.User.PASSWORD2}"""")
@@ -624,7 +627,7 @@ import altitude.core.util.Util
         dialog should include(here.name)
         dialog should include(second.name)
         dialog should include(Permission.values.map(_.label).mkString(", "))
-        dialog should include("""<span class="current">this Library</span>""")
+        dialog should include("""<span class="current">""")
         dialog should include("<dt>Create Libraries</dt><dd>No</dd>")
 
         val times = users.accountTimes(user.persistedId)
@@ -634,7 +637,7 @@ import altitude.core.util.Util
         dialog should include(s"""<time datetime="${times.lastLoginAt.get}"""")
         dialog should include(s"""<time datetime="$expiresAt"""")
         dialog should include("""hx-get="/htmx/account/dialogs/password"""")
-        dialog should include("""<button type="submit" class="action-button" form="logoutForm">Log out</button>""")
+        dialog should include("""<button type="submit" class="action-button" form="logoutForm">""")
     }
 
     testContext = new altitude.test.TestContext(testApp)

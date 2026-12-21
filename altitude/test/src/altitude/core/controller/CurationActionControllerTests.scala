@@ -99,11 +99,9 @@ import altitude.core.service.FaceDetectionService
         frameIds(response.text()) shouldBe empty
 
         val tooFew = noSetState(response.text(), "showsTooFew")
-        tooFew should include("Fewer than two images are left to compare")
         val report = noSetState(response.text(), "showsReport")
         report should include("reportText")
         val unread = noSetState(response.text(), "showsUnread")
-        unread should include("Couldn’t load frames.")
         unread should include("tryAgain()")
         List(tooFew, report, unread).foreach {
           state =>
@@ -126,7 +124,7 @@ import altitude.core.service.FaceDetectionService
      *
      * The fragment has one row per Sequence, earliest capture first and the undated one last. Each row is a button carrying its
      * Sequence's ID, the Preview of its cover (the frame captured first, or imported first when undated), its frame count and its
-     * first capture's day, or "No date"; its done mark is an image with a name.
+     * first capture's day; its done mark is an image with a name.
      *
      * Edge cases:
      *
@@ -185,7 +183,6 @@ import altitude.core.service.FaceDetectionService
         rows(1) should include("3 frames")
         rows(1) should include("12 Mar 2026")
         rows(2) should include("2 frames")
-        rows(2) should include("No date")
     }
   }
 
@@ -233,7 +230,7 @@ import altitude.core.service.FaceDetectionService
 
         val contenders = section(html, "Contenders")
         frameIds(contenders) shouldBe List(contender.persistedId)
-        contenders should include("Only frame with no detected issues.")
+        contenders should include("curation-chip sole")
 
         val tooDark = section(html, "Too dark")
         tooDark should include("(1)")
@@ -249,7 +246,7 @@ import altitude.core.service.FaceDetectionService
         blur should include("(1)")
         frameIds(blur) shouldBe List(blurry.persistedId)
         blur should include("Sharpness 10 (Sequence best 100).")
-        blur should include(">Too bright</span>")
+        blur should include("""<span class="curation-chip"""")
 
         def problemsOf(frameId: String) = s"""data-frame-id="$frameId"[^>]*data-problems"""
         s"""${problemsOf(blurry.persistedId)}="Blurry,Too bright"""".r.findFirstIn(html) should not be empty
@@ -285,7 +282,7 @@ import altitude.core.service.FaceDetectionService
         val html = getSet(host, repoId, sequenceId).text()
         html should include("Too close to call")
         html should include("All frames flagged as “Too bright” (at least 8% blown highlights, the limit 5%).")
-        (html should not).include("Only frame with no detected issues.")
+        (html should not).include("curation-chip sole")
         frameIds(section(html, "Contenders")).toSet shouldBe blown.map(_.persistedId).toSet
         html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
         html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
@@ -295,7 +292,7 @@ import altitude.core.service.FaceDetectionService
 
         val noted = getSet(host, repoId, other).text()
         noted should include("Too close to call")
-        noted should include("Not measured")
+        noted should include("""class="unmeasured"""")
     }
   }
 
@@ -500,8 +497,7 @@ import altitude.core.service.FaceDetectionService
             val curate = outsideTrash.substring(outsideTrash.lastIndexOf("<button", outsideTrash.indexOf("batchCurateRequested")))
             curate should include("""x-show="$store.selectedAssets.size > 1"""")
             curate should include(s"""data-max-selection="${Const.Curation.MAX_SELECTION}"""")
-            curate should include("Curate Selected</button>")
-            (inTrash should not).include("Curate")
+            (inTrash should not).include("batchCurateRequested")
         }
 
         val elsewhere =

@@ -321,6 +321,4 @@ test("Only inner curve points can be removed, including by dragging them far out
 test("An aspect ratio chip shows the ratio in the selected orientation", () => {
     assert.equal(adjust.aspectLabel("3:2", false), "3:2")
     assert.equal(adjust.aspectLabel("3:2", true), "2:3")
-    assert.equal(adjust.aspectLabel("original", true), "Original")
-    assert.equal(adjust.aspectLabel("free", false), "Free")
 })

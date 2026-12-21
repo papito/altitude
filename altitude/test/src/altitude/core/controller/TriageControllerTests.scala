@@ -7,7 +7,7 @@ import java.net.HttpCookie
 import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
@@ -42,12 +42,6 @@ import altitude.core.util.TriageSubset
       .text()
 
   private val allButOrganize = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask)
-
-  /** The text of the link carrying `attribute`, when there is one */
-  private def linkText(html: String, attribute: String): Option[String] =
-    s"""<a\\b[^>]*${java.util.regex.Pattern.quote(attribute)}[^>]*>([^<]*)</a>""".r
-      .findFirstMatchIn(html)
-      .map(_.group(1).trim)
 
   private val emptyStateStart = """<div id="emptyResults""""
 
@@ -697,9 +691,8 @@ import altitude.core.util.TriageSubset
      *
      * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed to the asset by
      * the Person, by the folder or by the No Location, Unknown people or No Date Taken subset, and on the map narrowed by the No
-     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its "Show all
-     * results (in new tab)" link opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the
-     * empty state.
+     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its link
+     * opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the empty state.
      *
      * Edge cases:
      *
@@ -733,8 +726,6 @@ import altitude.core.util.TriageSubset
             val page = results(host, params)
             page should include("""id="triageRow"""")
             page should include("""id="triageOnlyNotice"""")
-            page should include("Triage results only.")
-            page should include("Show all matches in a new tab.")
             page should include("""target="_blank"""")
             (page should not).include("triageSummary")
             (page should not).include("emptyResults")
@@ -770,17 +761,16 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Triage's results for Trips, Bob and Beach, on the grid and grouped by Sequence, show the empty state as a status: "No
-     * triaged assets" under the folder's, a person's and a Location's icon, then "Show all results (in new tab)", a link opening
-     * in a new tab. Their page has no Triage row, so neither the Triage-only notice nor the summary's host. Search text, an
-     * Unknown people subset and a date range that find nothing show it under the Search text's, the subset's and the filters'
-     * icons.
+     * Triage's results for Trips, Bob and Beach, on the grid and grouped by Sequence, show the empty state as a status under the
+     * folder's, a person's and a Location's icon, with a link to all results opening in a new tab. Their page has no Triage row,
+     * so neither the Triage-only notice nor the summary's host. Search text, an Unknown people subset and a date range that find
+     * nothing show it under the Search text's, the subset's and the filters' icons.
      *
      * Edge cases:
      *
      * Empty, Nobody, Park and Old show the empty state with no link, since Browse finds nothing there either; Old's recycled
      * asset is not found. Trips on the map keeps the Triage-only notice and shows no empty state. Empty in the repository view
-     * shows Browse's, and the whole of Triage shows none.
+     * shows Browse's own headline, not Triage's, and the whole of Triage shows none.
      */
     testContext.persistRepository()
     login()
@@ -812,8 +802,7 @@ import altitude.core.util.TriageSubset
             val emptyState = emptyStateOf(page)
             emptyState should include("""role="status"""")
             emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) shouldBe "No triaged assets here Show all results (in new tab)"
-            linkText(emptyState, """target="_blank"""") shouldBe Some("Show all results (in new tab)")
+            emptyState should include("""target="_blank"""")
             (page should not).include("triageRow")
             (page should not).include("triageOnlyNotice")
             (page should not).include("triageSummary")
@@ -826,9 +815,7 @@ import altitude.core.util.TriageSubset
         )
         for ((params, icon) <- otherScopes)
           withClue(params) {
-            val emptyState = emptyStateOf(results(host, params))
-            emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) should startWith("No triaged assets here")
+            emptyStateOf(results(host, params)) should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
           }
 
         val withoutBrowse = List(
@@ -839,17 +826,16 @@ import altitude.core.util.TriageSubset
         )
         for (params <- withoutBrowse)
           withClue(params) {
-            val emptyState = emptyStateOf(results(host, params))
-            plain(emptyState) shouldBe "No triaged assets here"
-            (emptyState should not).include("<a ")
+            (emptyStateOf(results(host, params)) should not).include("<a ")
           }
 
         val onTheMap = results(host, Map("folderId" -> trips.persistedId, "layout" -> "map"))
         onTheMap should include("""id="triageOnlyNotice"""")
         (onTheMap should not).include("emptyResults")
 
+        val inTriage = emptyStateOf(results(host, Map("folderId" -> empty.persistedId)))
         val inBrowse = emptyStateOf(results(host, Map("view" -> "repository", "folderId" -> empty.persistedId)))
-        plain(inBrowse) shouldBe "No assets here"
+        (plain(inBrowse) should not).be(plain(inTriage))
 
         val whole = results(host, Map.empty)
         whole should include("""id="triageSummary"""")

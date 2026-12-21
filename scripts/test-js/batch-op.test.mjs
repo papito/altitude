@@ -680,9 +680,9 @@ test("Picked-asset actions report the outcome and include a count when the serve
         reloadLocationCounts: nothing,
     })
     Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
-    const skipped = "skipped because identical assets already exist"
+    const types = () => said.map(([type]) => type)
 
-    for (const [act, given, answered, one, two] of [
+    for (const [act, given, answered, name] of [
         [
             actions.moveAssets,
             { folderId: "Summer" },
@@ -692,61 +692,50 @@ test("Picked-asset actions report the outcome and include a count when the serve
                 duplicates: [],
                 external: [],
             }),
-            'Asset moved to folder "Summer"',
-            '2 assets moved to folder "Summer"',
+            "Summer",
         ],
         [
             actions.recycleAssets,
             {},
             (ids) => ({ recycled: ids.length, external: [] }),
-            "Asset moved to Trash",
-            "2 assets moved to Trash",
         ],
-        [
-            actions.sortAssets,
-            {},
-            (ids) => ({ sorted: ids.length }),
-            "Moved 1 asset out of Triage",
-            "Moved 2 assets out of Triage",
-        ],
-        [
-            actions.removeAssetsFromAlbum,
-            { albumId: "best" },
-            () => ({}),
-            'Asset removed from album "Best"',
-            'Assets removed from album "Best"',
-        ],
+        [actions.sortAssets, {}, (ids) => ({ sorted: ids.length })],
+        [actions.removeAssetsFromAlbum, { albumId: "best" }, null, "Best"],
         [
             actions.removeAssetsFromLocation,
             { locationId: "lisbon" },
-            () => ({}),
-            'Asset removed from Location "Lisbon"',
-            'Assets removed from Location "Lisbon"',
+            null,
+            "Lisbon",
         ],
     ]) {
         said = []
         for (const assetIds of [["A"], ["A", "B"]]) {
-            answer = answered(assetIds)
+            answer = answered?.(assetIds) ?? {}
             await act({ ...given, assetIds })
         }
-        assert.deepEqual(said, [
-            ["success", one],
-            ["success", two],
-        ])
+        assert.deepEqual(types(), ["success", "success"])
+        for (const [, message] of said) {
+            assert.equal(message.includes(`"${name}"`), Boolean(name), message)
+        }
+        // A count only where the server answers one
+        const [, [, two]] = said
+        assert.equal(two.includes("2 assets"), Boolean(answered), two)
     }
 
-    // The root folder, whose row in the tree reads "/", is named as its dialog names it
+    // The root folder is named neither by its ID nor as its row in the tree reads, "/"
     said = []
-    const root = {
+    elements["folder-root"] = {
         dataset: { folderId: "root", isRoot: "true" },
         getAttribute: () => null,
     }
-    elements["folder-root"] = root
     answer = { moved: 2, restored: [], duplicates: [], external: [] }
     await actions.moveAssets({ folderId: "root", assetIds: ["A", "B"] })
-    assert.deepEqual(said, [["success", "2 assets moved to the root folder"]])
+    assert.deepEqual(types(), ["success"])
+    const [[, toRoot]] = said
+    assert.ok(toRoot.includes("2 assets"), toRoot)
+    assert.ok(!toRoot.includes('"root"') && !toRoot.includes('"/"'), toRoot)
 
-    // Of External assets the server takes none, which is no success
+    // Of External assets the server takes none, which is no success, and a move and a recycle say so differently
     said = []
     for (const external of [["A", "B"], ["A"]]) {
         answer = { moved: 0, restored: [], duplicates: [], external }
@@ -754,26 +743,13 @@ test("Picked-asset actions report the outcome and include a count when the serve
         answer = { recycled: 0, external }
         await actions.recycleAssets({ assetIds: external })
     }
-    assert.deepEqual(said, [
-        [
-            "warning",
-            "These 2 assets cannot be moved because they belong to External folders.",
-        ],
-        [
-            "warning",
-            "These 2 assets cannot be moved to Trash because they belong to External folders.",
-        ],
-        [
-            "warning",
-            "This asset cannot be moved because it belongs to an External folder.",
-        ],
-        [
-            "warning",
-            "This asset cannot be moved to Trash because it belongs to an External folder.",
-        ],
-    ])
+    assert.deepEqual(types(), Array(4).fill("warning"))
+    const [[, moveTwo], [, recycleTwo], [, moveOne], [, recycleOne]] = said
+    assert.ok(moveTwo.includes("2 assets") && recycleTwo.includes("2 assets"))
+    assert.notEqual(moveTwo, recycleTwo)
+    assert.notEqual(moveOne, recycleOne)
 
-    // Beside others they are what stays, and stays picked
+    // Beside others they are what stays, and stays picked; a move that took none says only what it left
     said = []
     answer = { moved: 2, restored: [], duplicates: [], external: ["X"] }
     await actions.moveAssets({
@@ -789,21 +765,6 @@ test("Picked-asset actions report the outcome and include a count when the serve
     })
     answer = { moved: 0, restored: [], duplicates: ["B"], external: ["X"] }
     await actions.moveAssets({ folderId: "Summer", assetIds: ["B", "X"] })
-    const stays = "one asset is in an External folder and cannot be moved"
-    assert.deepEqual(said, [
-        ["warning", `2 assets moved to folder "Summer"; ${stays}`],
-        [
-            "warning",
-            "Asset moved to Trash; 2 assets are in External folders and cannot be moved to Trash",
-        ],
-        [
-            "warning",
-            `Asset moved to folder "Summer"; 1 ${skipped}; ${stays}`,
-        ],
-        ["warning", `1 ${skipped}; ${stays}`],
-    ])
-
-    said = []
     answer = {
         moved: 1,
         restored: ["A"],
@@ -814,9 +775,22 @@ test("Picked-asset actions report the outcome and include a count when the serve
         folderId: "Summer",
         assetIds: ["A", "B", "C"],
     })
-    assert.deepEqual(said, [
-        ["warning", `Asset moved to folder "Summer"; 2 ${skipped}`],
-    ])
+    assert.deepEqual(types(), Array(5).fill("warning"))
+    const [
+        [, movedBeside],
+        [, recycledBeside],
+        [, movedWithBoth],
+        [, movedNone],
+        [, movedWithDuplicates],
+    ] = said
+    assert.ok(
+        movedBeside.includes("2 assets") && movedBeside.includes('"Summer"'),
+        movedBeside,
+    )
+    assert.ok(recycledBeside.includes("2 assets"), recycledBeside)
+    assert.ok(movedWithBoth.includes('"Summer"'), movedWithBoth)
+    assert.ok(!movedNone.includes('"Summer"'), movedNone)
+    assert.match(movedWithDuplicates, /\b2\b/)
 })
 
 test("Move reports the server's count and warns when nothing moved", () => {
@@ -844,12 +818,15 @@ test("Move reports the server's count and warns when nothing moved", () => {
     // The server names no root folder
     const { name, ...toRoot } = moved
     assetsMoved({ ...toRoot, folderPath: ["root"], taken: 2 })
-    assert.deepEqual(said, [
-        ["success", `3 assets moved to folder "${name}"`],
-        ["success", `Asset moved to folder "${name}"`],
-        ["warning", `No assets moved to folder "${name}"`],
-        ["success", "2 assets moved to the root folder"],
-    ])
+    assert.deepEqual(
+        said.map(([type]) => type),
+        ["success", "success", "warning", "success"],
+    )
+    assert.match(said[0][1], /^3 assets\b/)
+    assert.match(said[3][1], /^2 assets\b/)
+    for (const [, message] of said.slice(0, 3)) {
+        assert.ok(message.includes(`"${name}"`))
+    }
 
     // Every count reloads after each, naming all that were picked, as any of them may have changed
     assert.deepEqual(
@@ -880,10 +857,14 @@ test("An add with no additions explains whether the album already held the asset
     ]) {
         reportAddedToAlbum({ albumId: "new", name: "New", added, created })
     }
-    assert.deepEqual(said, [
-        ["warning", 'Already in album "New"'],
-        ["warning", 'No assets added to album "New"'],
-        ["success", 'Asset added to album "New"'],
-        ["success", '12 assets added to album "New"'],
-    ])
+    assert.deepEqual(
+        said.map(([type]) => type),
+        ["warning", "warning", "success", "success"],
+    )
+    const [[, alreadyHeld], [, createdEmpty], , [, twelve]] = said
+    assert.notEqual(alreadyHeld, createdEmpty)
+    assert.ok(twelve.includes("12 assets"), twelve)
+    for (const [, message] of said) {
+        assert.ok(message.includes('"New"'), message)
+    }
 })

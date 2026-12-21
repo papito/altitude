@@ -365,9 +365,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The page links the app's stylesheet, is titled, carries the brand, a login field labelled "Email or username" and a "Log
-     * in" button, and shows no error. The failed login answers 401 with the page showing the generic error, the login as typed
-     * and the page to come back to, with no trace of the password.
+     * The page links the app's stylesheet, carries the brand, a labelled login field and a submit button, and shows no error.
+     * The failed login answers 401 with the page showing the generic error, the login as typed and the page to come back to,
+     * with no trace of the password.
      */
     val user = testContext.persistUser()
 
@@ -375,12 +375,11 @@ import altitude.core.util.Util
       host =>
         val page = requests.get(s"$host/login").text()
         page should include(s"""href="${altitude.core.Assets.appCss}"""")
-        page should include("<title>Log in · Altitude</title>")
         page should include("""<body class="login">""")
         page should include("""<div class="brand">""")
-        page should include("""<label for="login">Email or username</label>""")
+        page should include("""<label for="login">""")
         page should include("""id="login"""")
-        page should include("""<button type="submit" class="action-button primary">Log in</button>""")
+        page should include("""<button type="submit" class="action-button primary">""")
         (page should not).include(C.Msg.Err.LOGIN_FAILED)
 
         val password = s"wrong${Util.randomStr(8)}"

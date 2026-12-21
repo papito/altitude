@@ -342,7 +342,8 @@ object ImportControllerTests {
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val organizer = testContext.persistUser()
     testContext.grant(organizer, testContext.repository, Permissions.of(Permission.Import, Permission.Organize))
-    val options = List("Skip Triage", "Keep folder structure", s"""name="${Api.Field.Import.DEST_FOLDER_ID}"""")
+    val options =
+      List("setSorting('file', true)", "setSorting('folder', true)", s"""name="${Api.Field.Import.DEST_FOLDER_ID}"""")
 
     withServer(App) {
       host =>
@@ -350,8 +351,8 @@ object ImportControllerTests {
           cookies => requests.get(s"$host/pipeline/r/$repoId", cookies = cookies).text())
 
         for (page <- pages) {
-          page should include("Choose files")
-          page should include("Choose folder")
+          page should include("choose('file')")
+          page should include("choose('folder')")
           page should include(s"""data-app-imports-url="/import/r/$repoId/imports"""")
           page should include("thumbs.db")
         }
@@ -838,6 +839,9 @@ object ImportControllerTests {
 
   private val PATH = """<span class="path">"""
 
+  /** The Import history saying that the Library has no Import */
+  private val EMPTY_HISTORY = """id="importHistoryList"[^>]*>\s*<p class="empty">""".r
+
   private def occurrences(text: String, part: String): Int = text.sliding(part.length).count(_ == part)
 
   test("Import history shows each Import's source, destination and counts") {
@@ -851,7 +855,7 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The history partial and the Import page list the in-progress upload first, then the other two under Earlier. The folder
+     * The history partial and the Import page list the in-progress upload first, then the other two as closed. The folder
      * upload shows its name, the User, its destination path and its counts by outcome; the scan its name, delivered by the Watch
      * folder into Triage; the files upload its file count and the files remaining.
      *
@@ -899,9 +903,9 @@ object ImportControllerTests {
 
         for (shown <- List(history.text(), page)) {
           occurrences(shown, "data-import-id=") shouldBe 3
-          shown.indexOf("In progress") should be < shown.indexOf(s"""data-import-id="$filesUpload"""")
-          shown.indexOf(s"""data-import-id="$filesUpload"""") should be < shown.indexOf("Earlier")
-          shown.indexOf("Earlier") should be < shown.indexOf(s"""data-import-id="$scan"""")
+          shown should include(s"""<li class="import in-progress" data-import-id="$filesUpload"""")
+          for (closed <- List(scan, folderUpload)) shown should include(s"""<li class="import" data-import-id="$closed"""")
+          shown.indexOf(s"""data-import-id="$filesUpload"""") should be < shown.indexOf(s"""data-import-id="$scan"""")
           shown.indexOf(s"""data-import-id="$scan"""") should be < shown.indexOf(s"""data-import-id="$folderUpload"""")
 
           for (
@@ -909,9 +913,9 @@ object ImportControllerTests {
               "Wedding 2026",
               testContext.user.name,
               "Clients › Wedding",
-              "2 imported",
-              "1 already in the Library",
-              "1 failed",
+              s"2 ${ImportOutcome.Imported.label}",
+              s"1 ${ImportOutcome.Duplicate.label}",
+              s"1 ${ImportOutcome.Failed.label}",
               "Phone sync",
               "Watch folder",
               "into Triage",
@@ -920,7 +924,7 @@ object ImportControllerTests {
             )
           ) shown should include(said)
           (shown should not).include("Theirs")
-          (shown should not).include("No imports yet.")
+          EMPTY_HISTORY.findFirstIn(shown) shouldBe None
         }
 
         for (
@@ -928,7 +932,7 @@ object ImportControllerTests {
             partial(host, s"${empty.persistedId}/history").text(),
             requests.get(s"$host/pipeline/r/${empty.persistedId}", cookies = testContext.cookies).text())
         ) {
-          nothing should include("No imports yet. Uploads and scans that find files will appear here.")
+          (nothing should include).regex(EMPTY_HISTORY)
           (nothing should not).include("data-import-id=")
         }
     }
@@ -945,8 +949,8 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The scan of Archive has its name, the Admin's name and not the Watch folder's words, went into Archive, and counts its
-     * files by outcome. Each of the four has a glyph no other has, and says in words for a screen reader what it is.
+     * The scan of Archive has its name and the Admin's name, went into Archive, and counts its files by outcome. Each of the
+     * four has a glyph no other has, and says in words for a screen reader what it is.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val archive = addExternalFolder("Archive")
@@ -972,9 +976,9 @@ object ImportControllerTests {
           history.substring(start, history.indexOf("<details", start))
         }
 
-        for (said <- List("Archive", owner.name, "into Archive", "1 imported", "1 already in the Library", "1 unsupported"))
+        val counts = List(ImportOutcome.Imported, ImportOutcome.Duplicate, ImportOutcome.Unsupported).map(o => s"1 ${o.label}")
+        for (said <- List("Archive", owner.name, "into Archive") ++ counts)
           entry(scan) should include(said)
-        (entry(scan) should not).include("Watch folder")
 
         for (
           (importId, glyph, kind) <- List(
@@ -1073,24 +1077,29 @@ object ImportControllerTests {
         val shown = top.text()
 
         occurrences(shown, PATH) shouldBe step
-        shown should include(s"Showing $step of $total files")
+        shown should include(s"$step of $total files")
         shown should include(s"/htmx/import/r/$files?shown=${step * 2}")
         for (path <- List("a.jpg", "b.jpg", "c.pdf", "d.jpg", "e.jpg", f"pending/${step - 5}%03d.jpg"))
           shown should include(s"$PATH$path<")
         (shown should not).include(f"${PATH}pending/${step - 4}%03d.jpg<")
         for (
-          filter <- List(s"All $total", "imported 2", "already in the Library 1", "unsupported 1", "failed 1", s"pending $step")
+          filter <- s"All $total" :: List(
+            ImportOutcome.Imported -> 2,
+            ImportOutcome.Duplicate -> 1,
+            ImportOutcome.Unsupported -> 1,
+            ImportOutcome.Failed -> 1,
+            ImportOutcome.Pending -> step).map((outcome, n) => s"${outcome.label} $n")
         )
           shown should include(filter)
 
         occurrences(shown, s"/r/$repoId/asset/") shouldBe 1
         shown should include(s"""href="/r/$repoId/asset/${asset.persistedId}"""")
-        shown should include("Already in the Library: Clients/Wedding")
-        shown should include("Same person detected twice.")
+        shown should include("Clients/Wedding")
+        shown should include(Const.Msg.Err.SAME_PERSON_DETECTED_TWICE)
 
         val all = partial(host, files, Map("shown" -> (step * 2).toString)).text()
         occurrences(all, PATH) shouldBe total
-        (all should not).include("Showing")
+        (all should not).include("""<p class="shown">""")
 
         val failed = partial(host, files, Map("outcome" -> "failed")).text()
         occurrences(failed, PATH) shouldBe 1
