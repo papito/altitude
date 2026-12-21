@@ -279,7 +279,7 @@ import altitude.core.util.TriageSubset
         (n => s"""Remove $n assets from the album "Portfolio"? The assets will remain in the Library."""),
       BatchOp.RemoveFromLocation ->
         (n => s"""Remove $n assets from Location "Lisbon"? The assets will remain in the Library."""),
-      BatchOp.Sort -> (n => s"Move $n assets from Triage to the main Library?")
+      BatchOp.Sort -> (n => s"Move $n assets out of Triage?")
     )
     val named: Map[BatchOp.Confirmed, String] =
       Map(BatchOp.Move -> "Summer", BatchOp.RemoveFromAlbum -> "Portfolio", BatchOp.RemoveFromLocation -> "Lisbon")
@@ -793,11 +793,11 @@ import altitude.core.util.TriageSubset
       host =>
         val whole = dialogOf(host, BatchOp.Sort.apiValue, ofTriage)
         whole.text() should include("""data-app-modal-title="Move out of Triage"""")
-        plain(whole.text()) shouldBe "Move 4 assets from Triage to the main Library? Cancel Move out of Triage"
+        plain(whole.text()) shouldBe "Move 4 assets out of Triage? Cancel Move out of Triage"
         hiddenFieldsOf(whole.text()) shouldBe ofTriage.toList
 
         val inTrips = dialogOf(host, BatchOp.Sort.apiValue, ofTriage + fixture.inTrips).text()
-        plain(inTrips) should startWith("Move 3 assets from Triage")
+        plain(inTrips) should startWith("Move 3 assets out of Triage?")
         hiddenFieldsOf(inTrips) shouldBe ofTriage.toList :+ fixture.inTrips
     }
   }
@@ -2285,7 +2285,19 @@ import altitude.core.util.TriageSubset
 
         for ((op, search, status) <- refusals) withClue(s"$op, $search: ") {
           val why = refused(submit(host, op, search, cookies), status)
-          if (status == 403) why should include("of these assets")
+          if (status == 403) {
+            why shouldBe (if (op == Recycle) "Forbidden: You can’t move 3 selected assets to Trash."
+                          else "Forbidden: You can’t restore 1 selected asset.")
+          }
+          if (status == 404) {
+            val expected = op match {
+              case Move => "Folder no longer available."
+              case RemoveFromAlbum => "Album no longer available."
+              case RemoveFromLocation => "Location no longer available."
+              case other => fail(s"No expected 404 message for $other")
+            }
+            why shouldBe expected
+          }
           if (search.contains(fields.DESCRIBE)) why shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
           if (op == Move && status == 409) {
             val isExternal = search(Api.Field.TARGET_ID) == archive

@@ -53,7 +53,7 @@
             }
 
             @for(p <- pending.get(setting.name)) {
-              <div class="pending">Saved @p.saved, running @p.running until the server restarts</div>
+              <div class="pending">@p.saved after restart · @p.running now</div>
             }
 
             @for(note <- notes.get(setting.name)) {

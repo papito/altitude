@@ -415,7 +415,7 @@ class LibraryService(val app: Altitude):
       app.service.folder.lockTree()
       val recycled = app.service.asset.getAssetsToRestore(assetIds)
       requireAssets(assetIds -- recycled.map(_.persistedId))
-      AssetRules.requireRecycle(recycled, action = "restore")
+      AssetRules.requireRestore(recycled)
 
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
       val restoredIds = restored.map(_.persistedId).toSet
@@ -475,7 +475,7 @@ class LibraryService(val app: Altitude):
 
     val unknown = assetIds -- app.DAO.asset.getByIds(assetIds).map(_.persistedId)
     if unknown.nonEmpty then
-      throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
+      throw NotFoundException.selectedAssets(unknown)
 
   /**
    * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,
@@ -523,7 +523,7 @@ class LibraryService(val app: Altitude):
       app.service.folder.lockTree()
       val destination = app.service.folder.requireDestination(destFolderId)
       val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
-      AssetRules.requireRecycle(recycled, action = "restore")
+      AssetRules.requireRestore(recycled)
       val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
       val assetsToMove = live ++ restored
 

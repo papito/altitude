@@ -11,6 +11,7 @@ import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.util.ServerPath
+import altitude.core.util.Util
 
 /**
  * The rules of the path of any directory on the server that the app scans: it is absolute and short enough to store ([[parsed]]),
@@ -58,7 +59,7 @@ object PathRules:
         val path = Path.of(text.trim)
         if !path.isAbsolute then Left(Const.Msg.Err.SERVER_PATH_RELATIVE)
         else if ServerPath.isTooLong(path.normalize().toString) then
-          Left(Const.Msg.Err.SERVER_PATH_TOO_LONG.format(Const.ScannedDirectory.MAX_PATH_BYTES))
+          Left(Const.Msg.Err.SERVER_PATH_TOO_LONG.format(Util.count(Const.ScannedDirectory.MAX_PATH_BYTES)))
         else Right(path.normalize())
       catch case _: InvalidPathException => Left(Const.Msg.Err.SERVER_PATH_INVALID)
 

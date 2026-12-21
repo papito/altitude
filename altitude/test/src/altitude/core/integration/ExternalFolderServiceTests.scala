@@ -210,7 +210,7 @@ import altitude.core.util.Util
     refusedAs("Another", "relative/path", F.PATH -> E.SERVER_PATH_RELATIVE)
     refusedAs("Another", dir.resolve("missing").toString, F.PATH -> E.SERVER_PATH_MISSING)
     refusedAs("Another", file.toString, F.PATH -> E.SERVER_PATH_NOT_DIRECTORY)
-    refusedAs("Another", tooLong, F.PATH -> E.SERVER_PATH_TOO_LONG.format(max))
+    refusedAs("Another", tooLong, F.PATH -> "Path limit is 2,600 bytes.")
     refusedAs("Another", s"$free\n2026-12-16 WARN Forged", F.PATH -> E.CONTROL_CHARACTERS)
 
     val longest = Api.Constraints.MAX_FOLDER_NAME_LENGTH

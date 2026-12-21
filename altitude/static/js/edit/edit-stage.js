@@ -26,7 +26,7 @@ import { isIdentity, normalize } from "./recipe.js"
 import { createRenderer, decodeUpright } from "./renderer.js"
 
 const ORIENTATION_REFUSAL =
-    "This browser turns this photo otherwise than the server, so it cannot draw its Edit"
+    "This browser displays the photo at a different orientation. Editing is unavailable."
 
 // In the server's words (`Const.Msg.Err.ORIGINAL_UNAVAILABLE`), for an original that went since the asset was read
 const GONE_REFUSAL = "The original of this asset is unavailable"

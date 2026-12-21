@@ -574,8 +574,7 @@ import altitude.core.util.Util
         val dialog = get(at("dialogs/add"))
         dialog.text() should include("""data-app-modal-title="Add External folder"""")
         dialog.text() should include("""data-app-dialog-autofocus-selector="#field-externalFolderPath"""")
-        textOf(dialog) should include(
-          "Altitude will mirror this directory and its subfolders in read-only mode. Scans will run at startup and every 10 min.")
+        textOf(dialog) should include("Indexes files in place at startup and every 10 min.")
 
         def refused(method: String, path: String, body: ujson.Obj): requests.Response = {
           val answer = send(method, at(path), body)
@@ -761,8 +760,7 @@ import altitude.core.util.Util
         val another = cookiesOf(host, editor)
         val orphaned =
           get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${unscanned.persistedId}"), another)
-        textOf(orphaned) should include("The owner's account was deactivated.")
-        textOf(orphaned) should include("Resuming scanning will transfer ownership of the files to you.")
+        textOf(orphaned) should include("Owner deactivated. Resume to take ownership of the folder and its assets.")
     }
   }
 
@@ -943,12 +941,12 @@ import altitude.core.util.Util
         removed.headers.get("hx-retarget") shouldBe None
         (messageOf(removed), detailOf(removed)(F.ASSETS_LEFT).bool) shouldBe ("1 asset removed from Archive", true)
 
-        textOf(dialog("external-folder", scans)) should include("1 file now contains a different image from the original")
+        textOf(dialog("external-folder", scans)) should include("1 file now shows a different image.")
         dialog("external-folder", scans).text() should include(">Accept changed files…</button>")
         val acceptance = textOf(dialog("accept-changes", scans))
-        acceptance should include("Replace the image in 1 asset with the new image from its file?")
-        acceptance should include("Altitude will detect Faces again")
-        acceptance should include("1 named person is currently tagged in this asset")
+        acceptance should include("Replace the original for 1 asset?")
+        acceptance should include("Face detection will run again.")
+        acceptance should include("This asset tags 1 named person, and manual face corrections will be lost.")
         messageOf(decide("accept-changes", scans)) shouldBe "Accepted 1 changed file in Scans"
         eventually(testApp.service.asset.getById(rewritten.persistedId).checksum should not be rewritten.checksum)
         statusOf(scans) shouldBe ExternalFolderStatus.Available
@@ -994,8 +992,7 @@ import altitude.core.util.Util
           textOf(get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")))
 
         words should include(
-          "More than half of the original asset files are affected, including 1 asset removed in the previous 24 hours. " +
-            "Altitude requires your confirmation before proceeding.")
+          "Over half of the originals are affected, including 1 asset removed in the previous 24 hours. Review the changes to continue.")
 
         limit(3)
         words should include(
@@ -1009,9 +1006,8 @@ import altitude.core.util.Util
         Files.copy(away, dir.resolve("3.png"), StandardCopyOption.COPY_ATTRIBUTES)
         image(dir, "2.png", size = 99)
         for (_ <- 1 to 2) scan(archive)
-        words should include("3 files now contain different images")
-        words should include(
-          "More than half of the original asset files are affected. Altitude requires your confirmation before proceeding.")
+        words should include("3 files now show different images.")
+        words should include("Over half of the originals are affected. Review the changes to continue.")
         (words should not).include("in the previous 24 hours")
     }
   }
@@ -1098,9 +1094,7 @@ import altitude.core.util.Util
           "Accepted 2 changed files in Archive"
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         words should include("1 original file is missing")
-        eventually(
-          words should include(
-            "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."))
+        eventually(words should include("Below the confirmation limit. Review the file to end the hold."))
         (words should not).include("may have been renamed")
     }
     limit(50)
@@ -1135,9 +1129,9 @@ import altitude.core.util.Util
           get(route(host, repoId, s"dialogs/$path?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}"))
         dialog("external-folder").text() should include(">Accept changed files…</button>")
         val acceptance = textOf(dialog("accept-changes"))
-        acceptance should include("Replace the image in 1 asset with the new image from its file")
-        acceptance should include("1 named person is currently tagged in this asset")
-        acceptance should include("1 file is a duplicate. Its asset will remain unchanged.")
+        acceptance should include("Replace the original for 1 asset?")
+        acceptance should include("This asset tags 1 named person, and manual face corrections will be lost.")
+        acceptance should include("Skipping 1 file that matches an existing asset.")
     }
   }
 
@@ -1184,8 +1178,8 @@ import altitude.core.util.Util
           s"Delete Archive? You can restore this folder and its assets from the External folder history until ${inAWindow()}. After that, the " +
             "assets will be permanently deleted.")
         textOf(confirmation) should include(
-          "If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains " +
-            "recoverable. To end this restriction sooner, select Purge now in the External folder history.")
+          "With the drive disconnected, Watch folders keep imported files while this folder can be restored. " +
+            "Purge now in External folder history ends that protection.")
         textOf(confirmation) should include(s"The original files at ${archive.path} will remain untouched.")
         textOf(dialog(empty)) should include(
           s"Delete Empty? You can restore it from the External folder history until ${inAWindow()}.")
@@ -1418,9 +1412,7 @@ import altitude.core.util.Util
         both.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${archive.folderId}"""")
         (both.text() should not).include("autofocus")
         textOf(both) should include("Permanently delete 2 assets now?")
-        textOf(both) should include(
-          "Each asset can still be recovered if its original file becomes available within its Recovery window. The last " +
-            "Recovery window ends on")
+        textOf(both) should include("Cancel to leave their Recovery windows open. The last ends on")
         (textOf(both) should not).include("named person")
         both.text() should include(">Purge now</button>")
         Markup.hiddenFieldsOf(both.text()).filterNot((field, _) => field == F.SHOWN) shouldBe
@@ -1440,6 +1432,7 @@ import altitude.core.util.Util
         fatesOf(removal).values.forall(_.isRecoverable) shouldBe true
 
         val oneOnly = confirmation(Some(one.persistedId))
+        textOf(oneOnly) should include("Permanently delete 1 asset now? Cancel to keep the chance to recover it by")
         val purged = purge(oneOnly, shownIn(oneOnly))
         (purged.statusCode, messageOf(purged), detailOf(purged)(F.ASSETS_LEFT).bool) shouldBe
           (200, "Permanently deleted 1 asset from Archive", false)
@@ -1756,8 +1749,7 @@ import altitude.core.util.Util
           "Archive and its 2 assets have been restored. A scan will check for changes made to the directory since it was " +
             "deleted.")
         Markup.plain(answer) should include(
-          "1 additional asset could not be restored because another asset in the Library has identical content. It will be " +
-            "restored automatically if the duplicate is removed before its Recovery window expires.")
+          "1 asset will return if its matching copy is removed before its Recovery window ends.")
         Markup.plain(answer) should include(
           "1.png The asset remains recoverable because another asset (opens in a new tab) has identical content.")
         answer should include(s"""href="/r/$repoId/asset/${upload.persistedId}"""")
@@ -1815,22 +1807,22 @@ import altitude.core.util.Util
         """(?s)<div id="restoreExternalFolderRefused" class="error">(.*?)</div>""".r
           .findFirstMatchIn(refused.text())
           .map(found => Markup.plain(found.group(1))) shouldBe
-          Some(s"${E.EXTERNAL_PATH_SAME.format("Other", "")}. Edit or delete the other one first, then restore this one.")
+          Some(s"${E.EXTERNAL_PATH_SAME.format("Other", "")}. Change or remove the conflicting path, then retry Restore.")
         Markup.hiddenFieldsOf(refused.text()) shouldBe asked
         externalFolders.statusIfAny(archive.persistedId) shouldBe None
 
         val confirmation = get(at(s"dialogs/purge-now?${queryOf(asked :+ (F.DELETED -> "true"))}"))
         confirmation.statusCode shouldBe 200
         confirmation.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${other.folderId}"""")
-        textOf(confirmation) should include("Purge Archive (deleted on")
-        textOf(confirmation) should include("and its 2 Recoverable assets now?")
+        textOf(confirmation) should include("Permanently delete “Archive” (removed")
+        textOf(confirmation) should include("and its 2 Recoverable assets?")
         (textOf(confirmation) should not).include("named person")
         confirmation.text() should include(">Purge Archive now</button>")
         val fields = Markup.hiddenFieldsOf(confirmation.text())
         fields.toMap.apply(F.DELETED) shouldBe "true"
 
         val purged = send("PUT", at("purge-now"), jsonEncoded(fields))
-        (purged.statusCode, messageOf(purged)) shouldBe (200, "Archive purged now, with 2 assets")
+        (purged.statusCode, messageOf(purged)) shouldBe (200, "Permanently deleted “Archive” and 2 assets")
         val answer = purged.text()
         answer should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
         historyStateIn(answer) shouldBe ofAll

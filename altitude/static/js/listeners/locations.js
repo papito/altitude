@@ -31,11 +31,11 @@ export function registerLocationListeners(app) {
             // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
             // instead, where it was, so the pin and the Category the form asked for are dropped
             if (event.detail?.adopted) {
-                const kept = event.detail.categoryId
-                    ? "Its original pin and Category have been preserved."
-                    : "Its original pin has been preserved. The Location remains at the top level."
+                const name = `“${event.detail.name}”`
                 showSuccessSnackBar(
-                    `“${event.detail.name}” already existed in Triage and is now available in Browse. ${kept}`,
+                    event.detail.categoryId
+                        ? `${name} is now in Browse with the same pin and Category.`
+                        : `${name} is now in Browse at the top level, with the same pin.`,
                 )
             }
         },
@@ -49,7 +49,7 @@ export function registerLocationListeners(app) {
             // As a Location's add: a triaged Category of the name enters Browse instead
             if (event.detail?.adopted) {
                 showSuccessSnackBar(
-                    `“${event.detail.name}” already existed in Triage and is now available in Browse.`,
+                    `“${event.detail.name}” is now available in Browse.`,
                 )
             }
         },

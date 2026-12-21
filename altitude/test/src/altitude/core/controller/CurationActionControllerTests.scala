@@ -103,7 +103,7 @@ import altitude.core.service.FaceDetectionService
         val report = noSetState(response.text(), "showsReport")
         report should include("reportText")
         val unread = noSetState(response.text(), "showsUnread")
-        unread should include("This set could not be read")
+        unread should include("Couldn’t load frames.")
         unread should include("tryAgain()")
         List(tooFew, report, unread).foreach {
           state =>
@@ -199,7 +199,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no problem. Each Bundle
+     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no detected issues. Each Bundle
      * gives its count and its reason with the measured and compared values, and the blurry frame's other problem is a chip. A
      * Bundle's details switch sits before its Recycle and shows its reasons; the Contenders have none. `data-problems` lists a
      * frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender pinned and the first
@@ -233,13 +233,13 @@ import altitude.core.service.FaceDetectionService
 
         val contenders = section(html, "Contenders")
         frameIds(contenders) shouldBe List(contender.persistedId)
-        contenders should include("The only frame with no problem")
+        contenders should include("Only frame with no detected issues.")
 
         val tooDark = section(html, "Too dark")
         tooDark should include("(1)")
         frameIds(tooDark) shouldBe List(dark.persistedId)
         tooDark should include("Luminance 5%, under 15%")
-        tooDark should include("Luminance 5% against 45%")
+        tooDark should include("Brightness 5% (closest to target 45%).")
         tooDark.indexOf("toggleDetails('TooDark')") should be >= 0
         tooDark.indexOf("toggleDetails('TooDark')") should be < tooDark.indexOf("recycleBundle('TooDark')")
         """x-show="showsDetails\('TooDark'\)"""".r.findAllIn(tooDark).size shouldBe 2
@@ -248,7 +248,7 @@ import altitude.core.service.FaceDetectionService
         val blur = section(html, "Blurry")
         blur should include("(1)")
         frameIds(blur) shouldBe List(blurry.persistedId)
-        blur should include("Sharpness 10 against 100")
+        blur should include("Sharpness 10 (Sequence best 100).")
         blur should include(">Too bright</span>")
 
         def problemsOf(frameId: String) = s"""data-frame-id="$frameId"[^>]*data-problems"""
@@ -284,8 +284,8 @@ import altitude.core.service.FaceDetectionService
 
         val html = getSet(host, repoId, sequenceId).text()
         html should include("Too close to call")
-        html should include("Every frame is Too bright: at least 8% blown highlights, the limit 5%")
-        (html should not).include("The only frame with no problem")
+        html should include("All frames flagged as “Too bright” (at least 8% blown highlights, the limit 5%).")
+        (html should not).include("Only frame with no detected issues.")
         frameIds(section(html, "Contenders")).toSet shouldBe blown.map(_.persistedId).toSet
         html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
         html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
@@ -320,7 +320,7 @@ import altitude.core.service.FaceDetectionService
       host =>
         testContext.setAssetSequence(List(frame(fine.copy(crushedShadows = 0.1)), frame(fine.copy(luminance = 0.1))), sequenceId)
         getSet(host, repoId, sequenceId).text() should include(
-          "Every frame is Too dark by one of: at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%")
+          "All frames flagged as “Too dark.” At least one limit per frame (at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%).")
 
         val other = UUID.randomUUID().toString
         testContext.setAssetSequence(
@@ -335,7 +335,7 @@ import altitude.core.service.FaceDetectionService
           try getSet(host, repoId, other).text()
           finally java.util.Locale.setDefault(before)
         html should include("Luminance 14.6%, under 15%")
-        html should include("Sharpness 0.4 against 0.9")
+        html should include("Sharpness 0.4 (Sequence best 0.9).")
     }
   }
 
@@ -349,8 +349,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The Bundle lists its frame and nothing collapses it. Only the frame in an album is marked. The face strip holds a crop with
-     * its box in upright pixels for each of the three frames, and a dash for the fourth.
+     * The Bundle lists its frame and says a face was detected in three of four frames, missing from this one. Nothing collapses
+     * the Bundle. Only the frame in an album is marked. The face strip holds a crop with its box in upright pixels for each
+     * of the three frames, and a dash for the fourth.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -370,7 +371,9 @@ import altitude.core.service.FaceDetectionService
         (html should not).include("data-bundles-collapse")
         (html should not).include("toggleBundle(")
         (html should not).include("isBundleOpen(")
-        frameIds(section(html, "Poor faces")) shouldBe List(frames.last.persistedId)
+        val poorFaces = section(html, "Poor faces")
+        frameIds(poorFaces) shouldBe List(frames.last.persistedId)
+        poorFaces should include("Missing here. Detected in 3 of 4 frames.")
         s"""data-frame-id="${frames.head.persistedId}"[^>]*data-in-album-or-location""".r.findFirstIn(html) should not be empty
         "data-in-album-or-location".r.findAllIn(html).size shouldBe 1
 
@@ -567,8 +570,8 @@ import altitude.core.service.FaceDetectionService
 
         val over = getSet(host, repoId, sequenceId).text()
         frameIds(over) should have size max
-        over should include(s"Showing the first $max of ${max + 1} frames")
-        over should include("The Sequence stays in the queue")
+        over should include(s"Comparing the first $max of ${max + 1} frames")
+        over should include("This Sequence stays queued.")
         def coverOf(asset: Asset) = s"""data-cover-src="/content/r/$repoId/preview/${asset.persistedId}""""
         over should include(s"""data-sequence-frames="${max + 1}"""")
         over should include(coverOf(frames.head))
@@ -576,7 +579,7 @@ import altitude.core.service.FaceDetectionService
         testApp.service.library.recycleAssets(Set(frames.head.persistedId))
         val at = getSet(host, repoId, sequenceId).text()
         frameIds(at) should have size max
-        (at should not).include("Showing the first")
+        (at should not).include("Comparing the first")
         (at should not).include("stays in the queue")
         at should include(s"""data-sequence-frames="$max"""")
         at should include(coverOf(frames(1)))

@@ -63,7 +63,7 @@ object ExternalFolderController:
 
   // What the Admin does where another holds the path of an External folder they restore, or its name alone: an External folder,
   // a Watch folder or a folder, each of which an Admin can edit or delete
-  private val FREE_THE_PATH_FIRST = "Edit or delete the other one first, then restore this one"
+  private val FREE_THE_PATH_FIRST = "Change or remove the conflicting path, then retry Restore"
   private val FREE_THE_NAME_FIRST = "Rename or delete the other one first, then restore this one"
 
   // Why a Restore restores nothing where an import of a content that one of its assets brings back has not committed yet: tried
@@ -287,7 +287,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
             ujson.Obj("message" -> s"$removed from $name: $kept", F.ASSETS_LEFT -> (outcome.removed > 0), F.KEPT -> outcome.kept)
           )
         else if outcome.removed > 0 then done(s"$assets removed from $name", haveAssetsLeft = true)
-        else done(s"Missing files removed from the index for $name")
+        else done(s"Stopped tracking missing files in $name")
       }
     }
 
@@ -472,8 +472,12 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
         // Before, as the purge of a deleted External folder with no asset deletes it at once. One whose row is gone already is
         // refused here, as Purge now would refuse it
         val name = nameOf(externalFolders.getIncludingDeleted(ask.externalFolderId))
-        val purged = Util.counted(externalFolders.purgeNow(ask.target, shown).size, "asset")
-        val message = if ask.isDeleted then s"$name purged now, with $purged" else s"Permanently deleted $purged from $name"
+        val purged = externalFolders.purgeNow(ask.target, shown).size
+        val assets = Util.counted(purged, "asset")
+        val message =
+          if !ask.isDeleted then s"Permanently deleted $assets from $name"
+          else if purged == 0 then s"Permanently deleted “$name”"
+          else s"Permanently deleted “$name” and $assets"
         dialogOutcomeResponse(again(None), ujson.Obj("message" -> message, F.ASSETS_LEFT -> false))
       catch case refused: IllegalOperationException => dialogFormValidationResponse(again(Some(refused.msg)))
     }
@@ -542,8 +546,12 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
       catch
         case held: ValidationException if held.errors.nonEmpty =>
           val FC = FieldConst.ExternalFolder
-          val freeIt = if held.errors.contains(FC.PATH) then FREE_THE_PATH_FIRST else FREE_THE_NAME_FIRST
-          refused(List(FC.PATH, FC.NAME).flatMap(held.errors.get) :+ freeIt)
+          val errors = List(FC.PATH, FC.NAME).flatMap(held.errors.get)
+          val next =
+            if errors.size == 2 then "Resolve both conflicts, then retry Restore"
+            else if held.errors.contains(FC.PATH) then FREE_THE_PATH_FIRST
+            else FREE_THE_NAME_FIRST
+          refused(errors :+ next)
         case IllegalOperationException(C.Msg.Err.CONTENT_IMPORTED_MEANWHILE) => refused(List(RESTORE_IMPORTED_MEANWHILE))
         case refusal: IllegalOperationException => refused(List(refusal.msg))
     }

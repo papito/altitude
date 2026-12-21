@@ -101,6 +101,6 @@ function adoptionMessage(names) {
     const quoted = LIST.format(names.map((name) => `“${name}”`))
 
     return names.length === 1
-        ? `${quoted} already existed in Triage and is now available in Browse.`
-        : `${quoted} already existed in Triage and are now available in Browse.`
+        ? `${quoted} is now available in Browse.`
+        : `${quoted} are now available in Browse.`
 }

@@ -78,7 +78,7 @@
     case HoldReason.MostFiles(removedLately) =>
       s"More than half of the files are affected${counted(removedLately, "file")}. Altitude requires your confirmation before proceeding."
     case HoldReason.MostOriginals(removedLately) =>
-      s"More than half of the original asset files are affected${counted(removedLately, "asset")}. Altitude requires your confirmation before proceeding."
+      s"Over half of the originals are affected${counted(removedLately, "asset")}. Review the changes to continue."
     case HoldReason.PathUnproven =>
       "The new path is missing some indexed files. Check that the path is correct."
     case HoldReason.VolumeAway(directory) =>
@@ -89,14 +89,12 @@
       "This file may have been renamed or moved to a folder that Altitude cannot read."
     case HoldReason.InDoubt =>
       "These files may have been renamed or moved to folders that Altitude cannot read."
-    case HoldReason.MayBeMany(1) =>
-      "1 additional file has changed or is missing. Its status is still unknown. Including this file may bring the total to the limit that requires your confirmation."
     case HoldReason.MayBeMany(others) =>
-      s"${Util.count(others)} additional files have changed or are missing. Their status is still unknown. Including these files may bring the total to the limit that requires your confirmation."
+      s"${Util.counted(others, "unverified file")} could bring the total to the confirmation limit."
     case HoldReason.Undecided if lost == 1 =>
-      "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."
+      "Below the confirmation limit. Review the file to end the hold."
     case HoldReason.Undecided =>
-      "These files no longer meet the threshold for confirmation, but they remain on hold until you decide."
+      "Below the confirmation limit. Review the files to end the hold."
     case HoldReason.Unknown => "Your confirmation is required."
 } }
 }
@@ -117,8 +115,8 @@
         @if(hold.assets == 1) {<strong>1 original file is missing</strong> from the directory.}
         @if(hold.assets > 1) {<strong>Original files are missing for @count(hold.assets) assets.</strong>}
         @otherFilesOf(hold)
-        @if(hold.changed == 1) {<strong>1 file now contains a different image</strong> from the original.}
-        @if(hold.changed > 1) {<strong>@count(hold.changed) files now contain different images</strong> from the originals.}
+        @if(hold.changed == 1) {<strong>1 file now shows a different image.</strong>}
+        @if(hold.changed > 1) {<strong>@count(hold.changed) files now show different images.</strong>}
     </p>
     @for(reason <- detail.reasons) {<p>@why(detail, reason)</p>}
     <p>
@@ -179,7 +177,7 @@
 
 @* Tell the Admin that resuming after an owner-related pause transfers ownership. *@
 @pausedFor(reason: String) = @{ reason match {
-  case Const.ScannedDirectory.OWNER_DEACTIVATED => "The owner's account was deactivated."
+  case Const.ScannedDirectory.OWNER_DEACTIVATED => "Owner deactivated."
   case Const.ScannedDirectory.OWNER_DEMOTED => "The owner is no longer an Admin."
   case other => sentence(other)
 } }
@@ -204,11 +202,11 @@
           case ExternalFolderStatus.Paused => {
             <p>{externalFolder.statusReason.fold(
               "Scanning is paused.")(
-              reason => s"${pausedFor(reason)} Resuming scanning will transfer ownership of the files to you.")}</p>
+              reason => s"${pausedFor(reason)} Resume to take ownership of the folder and its assets.")}</p>
           }
           case ExternalFolderStatus.Unavailable => {
             <p>
-              <strong>{externalFolder.statusReason.fold("")(reason => s"${reason.capitalize}.")}</strong>
+              <strong>{externalFolder.statusReason.fold("")(reason => s"${Const.ScannedDirectory.statusWords(reason).capitalize}.")}</strong>
             </p>
           }
           case ExternalFolderStatus.Scanning => <p>Refresh the Library to see newly indexed files.</p>
@@ -219,7 +217,7 @@
 
         @if(externalFolder.isPathUnproven && overview.hold.isEmpty) {
         <p>
-            The path has changed. Until a scan locates all indexed files at the new path, Altitude will ask before removing or replacing anything.
+            Confirm removals or replacements until a scan verifies the new path.
         </p>
         }
 

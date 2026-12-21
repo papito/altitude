@@ -68,7 +68,7 @@
 @emptyHeadline = @{
   view match {
     case Const.Search.View.TRIAGE => "No triaged assets here"
-    case Const.Search.View.TRASHBIN => if (isNarrowed) "No assets in the Trash here" else "Trash is empty"
+    case Const.Search.View.TRASHBIN => if (isNarrowed) "No matching assets in the Trash." else "Trash is empty"
     case _ => "No assets here"
   }
 }
@@ -78,10 +78,10 @@
 
 @* This search in Browse with the triaged assets shown, in a new tab, as its label says, so it needs no hidden text for a
    screen reader. Its href is the search params store's, so it names every filter of the search as the store holds it *@
-@showAllResultsLink = {<a x-data
+@showAllResultsLink(label: String) = {<a x-data
          :href="'@Urls.Page.library()?' + $store.searchParams.allResultsQueryString()"
          target="_blank"
-         rel="noopener">Show all results (in new tab)</a>}
+         rel="noopener">@label</a>}
 
 @* Browse's search with the triaged assets shown, in place: the ⚙ View popover's "Show triaged items" turned on, which the
    browser remembers as it remembers the switch *@
@@ -258,7 +258,7 @@
           @@click="request($event)"></button>
   }
   @if(isNarrowed) {
-  <p id="triageOnlyNotice" class="notice warning triage-only-notice">Only showing Triage results. @showAllResultsLink</p>
+  <p id="triageOnlyNotice" class="notice warning triage-only-notice">Triage results only. @showAllResultsLink("Show all matches in a new tab.")</p>
   } else {
   <div id="triageSummary"
        hx-preserve
@@ -294,7 +294,7 @@
         @includes.html.scope_icon(emptyIcon, external = folderStatus.filter(_ => filters.isEmpty))
         <p class="headline">@emptyHeadline</p>
         @if(foundWithTriaged) {
-        <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink} else {@showTriagedLink}</p>
+        <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink("Show all results (in new tab)")} else {@showTriagedLink}</p>
         }
       </div>
     </div>

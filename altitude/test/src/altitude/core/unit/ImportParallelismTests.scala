@@ -22,6 +22,7 @@ import altitude.core.util.ImportParallelism.Resolution
   private val GB: Long = 1024L * 1024 * 1024
   private val NO_CAP = 0
   private val AUTOMATIC = 0
+  private val AUTO_REASON = "Automatic · lower limit from half the CPU cores and half the memory"
   private val CAP_KEY = Const.Conf.IMPORT_PARALLELISM_MAX
   private val CAPPED = s"capped by $CAP_KEY"
 
@@ -85,7 +86,7 @@ import altitude.core.util.ImportParallelism.Resolution
      * It takes 12 threads, half the cores, and the reason names both halves.
      */
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, NO_CAP) shouldBe
-      Resolution(12, "automatic, half of 24 cores or 15 GB of 31 GB")
+      Resolution(12, AUTO_REASON)
   }
 
   test("Automatic truncates half an odd number of cores") {
@@ -115,7 +116,7 @@ import altitude.core.util.ImportParallelism.Resolution
      */
     // (4096 MB - 384 MB - 1216 MB) / 512 MB, rounded down
     ImportParallelism.resolve(AUTOMATIC, 24, 8 * GB, NO_CAP) shouldBe
-      Resolution(4, "automatic, half of 24 cores or 4 GB of 8 GB")
+      Resolution(4, AUTO_REASON)
   }
 
   test("Automatic computes in bytes, past what an Int holds") {
@@ -131,7 +132,7 @@ import altitude.core.util.ImportParallelism.Resolution
      */
     // 4 TB: an Int would overflow on the total long before the core half had its say
     ImportParallelism.resolve(AUTOMATIC, 256, 4096 * GB, NO_CAP) shouldBe
-      Resolution(128, "automatic, half of 256 cores or 2048 GB of 4096 GB")
+      Resolution(128, AUTO_REASON)
     // Just enough memory for the seventh thread, and a byte short of it
     val forSeven = 2 * (ImportParallelism.FIXED_COST + 7 * ImportParallelism.THREAD_COST)
     ImportParallelism.resolve(AUTOMATIC, 24, forSeven, NO_CAP).value shouldBe 7
@@ -150,16 +151,16 @@ import altitude.core.util.ImportParallelism.Resolution
      * Each takes 2 threads, and the reason says the floor raised it.
      */
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 2 cores or 1 GB of 3 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, never fewer than 2")
     // One core
     ImportParallelism.resolve(AUTOMATIC, 1, 31 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 1 core or 15 GB of 31 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, never fewer than 2")
     // Half the memory holds the shared models and no whole thread beside them: (2048 MB - 1600 MB) / 512 MB
     ImportParallelism.resolve(AUTOMATIC, 24, 4 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 24 cores or 2 GB of 4 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, never fewer than 2")
     // Half the memory does not even hold the shared models: a negative count
     ImportParallelism.resolve(AUTOMATIC, 24, 1 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 24 cores or 0 GB of 1 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, never fewer than 2")
   }
 
   test("Automatic landing on the floor by itself does not claim the floor raised it") {
@@ -174,7 +175,7 @@ import altitude.core.util.ImportParallelism.Resolution
      * It takes 2 threads with no mention of the floor.
      */
     ImportParallelism.resolve(AUTOMATIC, 4, 31 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 4 cores or 15 GB of 31 GB")
+      Resolution(2, AUTO_REASON)
   }
 
   test("A cap lowers the automatic value and becomes the reason") {
@@ -218,7 +219,7 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Each keeps its value and its own reason, the floor included.
      */
-    val automatic = Resolution(12, "automatic, half of 24 cores or 15 GB of 31 GB")
+    val automatic = Resolution(12, AUTO_REASON)
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, 12) shouldBe automatic
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, 100) shouldBe automatic
 
@@ -227,7 +228,7 @@ import altitude.core.util.ImportParallelism.Resolution
 
     // The floor is what the value came from, not the cap at the same number
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, 2) shouldBe
-      Resolution(2, "automatic, half of 2 cores or 1 GB of 3 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, never fewer than 2")
   }
 
   test("A nonzero cap under the floor is an error naming the key and the value, whatever the Setting") {
@@ -264,7 +265,7 @@ import altitude.core.util.ImportParallelism.Resolution
      * Each summary is the thread count, singular for one, then the reason.
      */
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, NO_CAP).summary shouldBe
-      "12 threads: automatic, half of 24 cores or 15 GB of 31 GB"
+      s"12 threads: $AUTO_REASON"
     ImportParallelism.resolve(3, 24, 31 * GB, NO_CAP).summary shouldBe "3 threads: the Setting"
     ImportParallelism.resolve(8, 24, 31 * GB, 4).summary shouldBe s"4 threads: $CAPPED"
     ImportParallelism.resolve(1, 24, 31 * GB, NO_CAP).summary shouldBe "1 thread: the Setting"

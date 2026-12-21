@@ -49,7 +49,7 @@
       <section id="importHistory" aria-labelledby="importHistoryTitle">
         <h2 id="importHistoryTitle">Import history</h2>
         @* Shown once the status feed gives up reconnecting (js/import-status.js) *@
-        <p id="importStatusLost" class="notice warning" hidden>The import status stopped. Reload the page to reconnect.</p>
+        <p id="importStatusLost" class="notice warning" hidden>Reload to resume live import updates.</p>
         @* The Library's status feed. Each message names the element it replaces, an Import's status in the history below,
            so this element itself takes nothing *@
         <div hx-ws:connect="@Urls.Import.status()"></div>

@@ -591,7 +591,7 @@ import altitude.core.util.TriageSubset
         response.statusCode shouldBe 200
         val page = response.text()
         plain(page) shouldBe
-          "There are 6 items in triage. 5 have no folder. 4 have no Locations. 2 have unknown people. 3 have no Date Taken."
+          "There are 6 items in triage. 5 have no folder. 4 have no Locations. 2 assets with unnamed people. 3 have no Date Taken."
         page should include("""class="notice triage-summary"""")
         (page should not).include(allOfTriage)
         page.split("<a ").length shouldBe 5
@@ -623,7 +623,7 @@ import altitude.core.util.TriageSubset
 
         val page = summary(host).text()
         plain(page) shouldBe
-          "There is 1 item in triage. 1 has no folder. 1 has no Location. 1 has unknown people. 1 has no Date Taken."
+          "There is 1 item in triage. 1 has no folder. 1 has no Location. 1 asset with unnamed people. 1 has no Date Taken."
         (page should not).include(allOfTriage)
         subsetLink(page, TriageSubset.NoFolder) shouldBe Some("1" -> "Show the 1 item in triage with no folder")
         subsetLink(page, TriageSubset.NoLocation) shouldBe Some("1" -> "Show the 1 item in triage with no Location")
@@ -642,8 +642,8 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The summary says all are in a folder, all have a Location, none have unknown people and all have a Date Taken, with no
-     * link.
+     * The summary says all assets have folders and Locations and all have a Date Taken. It reports no unnamed people. The
+     * summary has no links.
      */
     testContext.persistRepository()
     login()
@@ -657,7 +657,7 @@ import altitude.core.util.TriageSubset
 
         val page = summary(host).text()
         plain(page) shouldBe
-          "There are 2 items in triage. All are in a folder. All have a Location. None have unknown people. All have a Date Taken."
+          "There are 2 items in triage. All assets have folders. All have a Location. No unnamed people in Triage. All have a Date Taken."
         (page should not).include("<a ")
     }
   }
@@ -733,8 +733,8 @@ import altitude.core.util.TriageSubset
             val page = results(host, params)
             page should include("""id="triageRow"""")
             page should include("""id="triageOnlyNotice"""")
-            page should include("Only showing Triage results.")
-            page should include("Show all results (in new tab)")
+            page should include("Triage results only.")
+            page should include("Show all matches in a new tab.")
             page should include("""target="_blank"""")
             (page should not).include("triageSummary")
             (page should not).include("emptyResults")

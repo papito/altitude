@@ -32,8 +32,8 @@
 @exposure(reading: CurationReason.Exposure) = @{
   val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
   reading.measure match {
-    case ExposureMeasure.CrushedShadows => s"$value crushed shadows, the limit $limit"
-    case ExposureMeasure.ClippedHighlights => s"$value blown highlights, the limit $limit"
+    case ExposureMeasure.CrushedShadows => s"Crushed shadows $value (limit $limit)."
+    case ExposureMeasure.ClippedHighlights => s"Blown highlights $value (limit $limit)."
     case ExposureMeasure.DarkLuminance => s"Luminance $value, under $limit"
     case ExposureMeasure.BrightLuminance => s"Luminance $value, over $limit"
   }
@@ -52,32 +52,37 @@
 
 @* With `anyOf`, no reading holds for every frame, and each frame is past one of them at least *@
 @noticeText(notice: CurationNotice) = @{
-  s"Every frame is ${bundleName(notice.kind)}${if (notice.anyOf) " by one of" else ""}: ${notice.readings.map(noticeReading).mkString("; ")}"
+  val label = bundleName(notice.kind)
+  val readings = notice.readings.map(noticeReading).mkString("; ")
+  if (notice.anyOf) s"All frames flagged as “$label.” At least one limit per frame ($readings)."
+  else s"All frames flagged as “$label” ($readings)."
 }
 
 @reasonText(reason: CurationReason) = @{
   reason match {
     case CurationReason.FaceQuality(_, quality, best) =>
       val (value, against) = ReadingFormat.pair(quality, best, minDecimals = 1)
-      s"Face quality $value against $against, that person's best"
-    case CurationReason.PersonMissing(_, foundIn, frames) => s"No face of a person found in $foundIn of $frames frames"
+      s"Face quality $value (personal best $against)."
+    case CurationReason.PersonMissing(_, foundIn, frames) => s"Missing here. Detected in $foundIn of $frames frames."
     case CurationReason.FaceSharpness(_, sharpness, best) =>
       val (value, against) = ReadingFormat.pair(sharpness, best)
-      s"Face sharpness $value against $against, that person's sharpest"
+      s"Face sharpness $value (personal best $against)."
     case CurationReason.FrameSharpness(sharpness, sharpest) =>
       val (value, against) = ReadingFormat.pair(sharpness, sharpest)
-      s"Sharpness $value against $against, the Sequence's sharpest"
+      s"Sharpness $value (Sequence best $against)."
     case reading: CurationReason.Exposure => exposure(reading)
     case CurationReason.LuminanceGap(luminance, nearest) =>
       val (value, against) = ReadingFormat.percentsOf(luminance, nearest)
-      s"Luminance $value against $against, the Sequence's nearest the target"
+      s"Brightness $value (closest to target $against)."
   }
 }
 
 @* A Bundle's header reason: the first one, with a count of the others; each frame gives its own below *@
 @bundleReason(bundle: CurationBundle) = @{
   val reasons = bundle.frames.flatMap(_.reasons.map(reasonText)).distinct
-  reasons.headOption.getOrElse("") + (if (reasons.size > 1) s", and ${reasons.size - 1} more" else "")
+  val first = reasons.headOption.getOrElse("")
+  if (reasons.size > 1) s"${first.stripSuffix(".")}, and ${reasons.size - 1} more"
+  else first
 }
 
 @* `data-problems` lists what the stage's tag says, the frame's Bundle first; a Contender has none. `data-histogram` is the
@@ -106,7 +111,7 @@
     <div class="about">
       <span class="file-name">@{frame.asset.fileName}</span>
       @if(!frame.isMeasured) {<small class="unmeasured">Not measured</small>}
-      @if(isSole) {<strong class="curation-chip sole">The only frame with no problem</strong>}
+      @if(isSole) {<strong class="curation-chip sole">Only frame with no detected issues.</strong>}
       @if(reasons.nonEmpty) {
         <ul class="reasons" @for(kind <- bundleKind) {x-show="showsDetails('@{kind}')"}>
           @for(reason <- reasons) {
@@ -115,7 +120,7 @@
         </ul>
       }
       @for(chip <- chips) {
-        <span class="curation-chip" title="@{chip.reasons.map(reasonText).mkString("; ")}">@bundleName(chip.kind)</span>
+        <span class="curation-chip" title="@{chip.reasons.map(reason => reasonText(reason).stripSuffix(".")).mkString("; ")}">@bundleName(chip.kind)</span>
       }
     </div>
   </li>
@@ -178,7 +183,7 @@
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
       <aside id="curationRail" aria-label="Frames">
         @if(curationSet.heldBack > 0) {
-          <p class="notice">Showing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. The Sequence stays in the queue with the rest.</p>
+          <p class="notice">Comparing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. This Sequence stays queued.</p>
         }
         @for(notice <- curationSet.notices) {
           <p class="notice warning">@noticeText(notice)</p>

@@ -240,11 +240,11 @@ const failures = {
                 data: "",
             },
         }),
-        said: "HTTP 500",
+        said: (url) => `Request to ${url} failed (HTTP 500).`,
     },
     unanswered: {
         fail: new Error("Network Error"),
-        said: "No answer from the server",
+        said: (url) => `No response from the server for ${url}.`,
     },
 }
 
@@ -275,16 +275,7 @@ test("A change whose read fails is reported, the list stays, and the top is put 
                 reads[0].fail(fail)
                 await turn()
 
-                assert.deepEqual(
-                    told,
-                    [
-                        [
-                            "error",
-                            `Error for request to ${reads[0].url}. ${said}`,
-                        ],
-                    ],
-                    why,
-                )
+                assert.deepEqual(told, [["error", said(reads[0].url)]], why)
                 assert.equal(dialog.list(), list, why)
                 assert.deepEqual(dialog.top(), before, why)
                 // Putting the Dates back asked for no read of its own

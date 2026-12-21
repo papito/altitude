@@ -214,13 +214,18 @@ class LocationActionController(using logger: Logger) extends BaseController:
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
+        val assetIds = Api.Field.ASSET_IDS
+        val dialogErrors =
+          if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
+            errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
+          else errors
         htmx.html
-          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), errors, json, showTriaged),
+          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged),
       fields.LOCATION_ID
     ) {
       normalize(json)
       validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
-      val ids = selectionIds(json)
+      val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
       addedResponse(App.altitude.service.location.addAssets(json(fields.LOCATION_ID).str, ids))
     }
 
@@ -254,7 +259,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
       action(App.altitude.service.location.getById(id))
     catch
       case _: ValidationException => textError("Invalid Location id", 400)
-      case ex: NotFoundException => textError(ex.getMessage, 404)
+      case ex: NotFoundException => textError(ex.userMessage, 404)
 
   private def addForm(
       errors: Map[String, String] = Map.empty,
@@ -289,7 +294,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
       case ex: ValidationException => invalid(render, ex.errors.toMap)
       case ex: DuplicateException => invalid(render, Map(fields.NAME -> ex.message.getOrElse("A Location or Category with this name already exists")))
       case ex: IllegalOperationException => invalid(render, Map(operationField -> ex.getMessage))
-      case ex: NotFoundException => invalid(render, Map(operationField -> ex.getMessage))
+      case ex: NotFoundException => invalid(render, Map(operationField -> ex.userMessage))
 
   private def invalid(render: Map[String, String] => Html, errors: Map[String, String]): Response[String] =
     logger.debug(s"Location dialog validation failed for ${errors.keys.mkString(", ")}")

@@ -89,8 +89,8 @@ import altitude.core.util.BatchOp
     BatchOp.Sort -> Words(
       "Move out of Triage",
       "primary",
-      one = "Move 1 asset from Triage to the main Library?",
-      several = "Move 12 assets from Triage to the main Library?",
+      one = "Move 1 asset out of Triage?",
+      several = "Move 12 assets out of Triage?",
       does = "Move out of Triage",
       none = "There is nothing to move out of Triage."
     )

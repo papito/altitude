@@ -78,14 +78,14 @@ const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
 // How long a save on its way is waited for before the warning asks about it
 const SAVE_SETTLE_MS = 1000
-const NOTHING_TO_LEVEL_MESSAGE = "No straight lines to level the image by"
+const NOTHING_TO_LEVEL_MESSAGE = "Auto-straighten found no usable lines."
 const AUTO_FAILED_MESSAGE = "Could not level the image"
 
 // How long a change by a control's keys, or by a click on a slider's track, waits before it is one change, so a held
 // key is one Undo step and a double-click's reset makes no step in between
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
-const NO_WEBGL_REFUSAL = "This browser cannot draw an Edit: it has no WebGL2"
+const NO_WEBGL_REFUSAL = "Editing requires WebGL2."
 const UNDECODABLE_REFUSAL = "The browser could not decode this image"
 
 // The page's coordinator, which the Alpine component connects to

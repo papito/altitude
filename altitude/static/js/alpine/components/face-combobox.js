@@ -187,10 +187,10 @@ export function faceCombobox() {
         },
 
         get createLabel() {
-            const { name, assetCount } = this.rowPerson
+            const { assetCount } = this.rowPerson
             return this.wholePerson
-                ? `Name ${name} '${this.createName}' (${assetCountText(assetCount)})`
-                : `Create '${this.createName}'`
+                ? `Rename to “${this.createName}” (${assetCountText(assetCount)})`
+                : `Use “${this.createName}” for this face only`
         },
 
         /** What a pick does, while picks act on the whole Person; the armed option's label says it all */
@@ -205,7 +205,6 @@ export function faceCombobox() {
                 : "· this face"
         },
 
-        /** On the armed option, the question its second pick answers */
         optionLabel(option) {
             return this.isArmed(option.personId) ? this.armedLabel : option.name
         },
@@ -217,7 +216,7 @@ export function faceCombobox() {
                 this.options.find((o) => o.personId === this.armedKey)
 
             return option
-                ? `Merge ${this.rowPerson.name} into ${option.name}? Pick again`
+                ? `Select again to merge ${this.rowPerson.name} into ${option.name}.`
                 : ""
         },
 

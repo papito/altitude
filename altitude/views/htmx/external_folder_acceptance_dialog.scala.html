@@ -34,18 +34,19 @@
 
         @if(anew > 0) {
         <p>
-            @if(anew == 1) {Replace the image in <strong>1 asset</strong> with the new image from its file? The previous image will be lost. The asset will keep its albums, Locations and Edit.} else {Replace the images in <strong>@Util.counted(anew, "asset")</strong> with the new images from their files? The previous images will be lost. Albums, Locations and Edits will be preserved.}
+            @if(anew == 1) {Replace the original for <strong>1 asset</strong>? The old image will be lost. Albums, Locations and the Edit will carry over.} else {Replace the originals for <strong>@Util.counted(anew, "asset")</strong>? The old images will be lost. Albums, Locations and Edits will carry over.}
         </p>
         <p>
-            Altitude will detect Faces again.
+            Face detection will run again.
             @if(people > 0) {
-            @if(anew == 1) {@if(people == 1) {1 named person is} else {@Util.count(people) named people are} currently tagged in this asset.} else {These assets currently have @if(people == 1) {1 named person} else {@Util.count(people) named people} tagged.}
+            @if(anew == 1) {This asset tags} else {These assets tag} @Util.counted(people, "named person", "named people"), and manual face corrections will be lost.
+            } else {
+            Manual face corrections will be lost.
             }
-            All manual corrections to Faces will be lost.
         </p>
         }
-        @if(hold.copies == 1) {<p>1 file is a duplicate. Its asset will remain unchanged.</p>}
-        @if(hold.copies > 1) {<p>@Util.count(hold.copies) files are duplicates. Their assets will remain unchanged.</p>}
+        @if(hold.copies == 1) {<p>Skipping 1 file that matches an existing asset.</p>}
+        @if(hold.copies > 1) {<p>Skipping @Util.count(hold.copies) files that match existing assets.</p>}
         @if(hold.assets + hold.otherFiles > 0) {<p>Missing files will remain on hold.</p>}
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button warning">Accept changed files</button>}

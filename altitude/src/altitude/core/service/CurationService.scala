@@ -125,7 +125,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       // a move or a recycle meanwhile is settled in what they say
       val locked = dao.lockLiveFrames(readSequenceIds, setIds)
       val picks = locked.filter(asset => keepIds.contains(asset.persistedId))
-      if picks.size < keepIds.size then throw IllegalOperationException("A Pick is no live asset of the repository")
+      if picks.size < keepIds.size then throw IllegalOperationException("A frame marked Keep is no longer available.")
       AssetRules.requireCurate(picks.filter(_.isTriaged))
 
       val owner = AssetRules.curatedOwner
@@ -174,7 +174,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   def reopen(undo: String): RestoreResult =
     val restoration = app.service.undoSigner
       .open(undo, RequestContext.getRepository.persistedId, accountId, Instant.now)
-      .getOrElse(throw IllegalOperationException("This Undo is no longer valid"))
+      .getOrElse(throw IllegalOperationException("Undo is no longer available."))
     val pickIds = restoration.sequenceOf.keySet
     val setIds = pickIds ++ restoration.assetIds
 
@@ -246,7 +246,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     val found = dao.getByIds(assetIds)
     val unknown = assetIds -- found.map(_.persistedId)
     if unknown.nonEmpty then
-      throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
+      throw NotFoundException.selectedAssets(unknown)
     found
 
   /** The completed assets among the IDs, out of the trash */

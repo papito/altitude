@@ -573,6 +573,7 @@ import altitude.core.models.Folder
         for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
           val hidden = send(method, path, json)
           validation(hidden, form)
+          if (form == "addToLocation") plain(hidden.text()) should include("Select at least one asset.")
           offered(hidden.text()) shouldBe whole.intersect(Set(italy.persistedId, rome.persistedId))
           (hidden.text() should not).include(s"""name="$triaged"""")
 

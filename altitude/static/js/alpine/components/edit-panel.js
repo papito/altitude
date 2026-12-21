@@ -44,7 +44,7 @@ const STATUS_TEXT = {
     saving: "Saving…",
     saved: "Saved · the original is untouched",
     failed: "Could not save",
-    conflict: "Changed elsewhere · showing its latest Edit",
+    conflict: "Another save came first. Showing the latest Edit.",
 }
 
 // The keys that step an `input[type=range]`; they make one change once the key rests

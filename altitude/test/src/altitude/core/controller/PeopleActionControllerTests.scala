@@ -350,8 +350,8 @@ import altitude.core.models.Person
     val repoId = testContext.repository.persistedId
     login()
 
-    val noOne = "No one in the buckets switched on"
-    val onlyTriaged = "Everyone here is only in triaged items. Turn on Show triaged items to see them."
+    val noOne = "No people match these filters."
+    val onlyTriaged = "Turn on Show triaged items to see people who appear only in Triage."
 
     withServer(App) {
       host =>

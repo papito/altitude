@@ -691,7 +691,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
         requireManaged(requireLive(getById(folderBeingMovedId), "Cannot move a folder in the Trash"))
 
       if getAncestors(destFolderId).map(_.persistedId).contains(folderBeingMovedId) then
-        throw IllegalOperationException("Cannot move a folder into its own descendant")
+        throw IllegalOperationException("Choose a destination outside this folder.")
 
       claimName(destFolderId, folderBeingMoved.nameKey, folderBeingMovedId)
 

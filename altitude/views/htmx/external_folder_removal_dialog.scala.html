@@ -9,9 +9,8 @@
 
 @hold = @{ detail.hold }
 @assets = @{ Util.counted(hold.assets, "asset") }
-@files = @{ Util.counted(hold.otherFiles, "file") }
 @until = @{ Html(includes.html.local_time(Util.instantOf(overview.window.endOf(Util.utcNow.toLocalDateTime)), withTime = false).body.trim) }
-@title = @{ if (hold.assets > 0) s"Remove $assets" else s"Forget $files" }
+@title = @{ if (hold.assets > 0) s"Remove $assets" else s"Forget ${Util.counted(hold.otherFiles, "file")}" }
 
 <form id="removeGoneFiles"
       class="external-folder"
@@ -38,7 +37,7 @@
             @if(hold.assets == 1) {This asset can be restored if its original file becomes available by <strong>@until</strong>.} else {These assets can be restored if their original files become available by <strong>@until</strong>.}
         </p>
         } else {
-        <p>Forget <strong>@files</strong>? No assets will be removed from the Library.</p>
+        <p>Stop tracking <strong>@Util.counted(hold.otherFiles, "missing file")</strong>?</p>
         }
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button@if(hold.assets > 0) { error} else { warning}">@if(hold.assets > 0) {Remove assets} else {Forget files}</button>}

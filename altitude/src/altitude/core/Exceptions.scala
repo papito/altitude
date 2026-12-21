@@ -6,6 +6,7 @@ import scala.collection.mutable
 
 import altitude.core.models.Asset
 import altitude.core.models.EditState
+import altitude.core.util.Util
 
 case class ValidationException(message: String = "") extends Exception:
   final def isEmpty: Boolean = message.isEmpty && errors.isEmpty
@@ -44,7 +45,17 @@ case class SearchCursorException(msg: String) extends IllegalArgumentException(m
 
 case class MetadataExtractorException(asset: Asset, ex: Throwable) extends Exception(ex)
 
-case class NotFoundException(msg: String) extends Exception(msg)
+case class NotFoundException(msg: String, displayMessage: Option[String] = None) extends Exception(msg):
+  def userMessage: String = displayMessage.getOrElse(msg)
+
+object NotFoundException:
+  def selectedAssets(ids: Set[String]): NotFoundException =
+    val display =
+      if ids.size == 1 then "1 selected asset is unavailable."
+      else s"${Util.count(ids.size)} selected assets are unavailable."
+    NotFoundException(
+      s"Cannot find ${ids.size} of the assets in the repository, [${ids.head}] among them",
+      Some(display))
 
 /** The account may not do what it asked, by a rule a route's decorators cannot decide: a 403 (`BaseController.answering`) */
 case class ForbiddenException(msg: String) extends Exception(msg)

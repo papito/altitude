@@ -149,7 +149,7 @@ export function settleDialogOperation(event, { dispatch }) {
             event.preventDefault()
             showWarningSnackBar(
                 extractValidationMessages(getResponseText(event)) ||
-                    "The request was rejected",
+                    "Action couldn’t be completed.",
             )
         }
         return true

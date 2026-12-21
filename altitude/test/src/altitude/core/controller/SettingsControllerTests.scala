@@ -185,7 +185,7 @@ import altitude.core.models.Settings
         response.headers("hx-retarget") shouldBe Seq("this")
         response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
         response.text() should include("Must be at most 1")
-        response.text() should include("Must be at least the smallest face")
+        response.text() should include("Use Smallest face or higher.")
         (response.text() should include).regex(field(Settings.FACE_YUNET_CONFIDENCE_THRESHOLD, "7"))
         (response.text() should include).regex(field(Settings.FACE_DETECTION_MIN_FACE_SIZE, "5000"))
 
@@ -340,9 +340,9 @@ import altitude.core.models.Settings
         val response = save(host, repoId, ujson.Obj(Settings.IMPORT_PARALLELISM -> "3"))
 
         response.statusCode shouldBe 200
-        response.text() should include("Saved 3, running 0 until the server restarts")
+        response.text() should include("3 after restart · 0 now")
 
-        (save(host, repoId, ujson.Obj(Settings.IMPORT_PARALLELISM -> "0")).text() should not).include("until the server restarts")
+        (save(host, repoId, ujson.Obj(Settings.IMPORT_PARALLELISM -> "0")).text() should not).include("after restart ·")
     }
   }
 
@@ -369,7 +369,7 @@ import altitude.core.models.Settings
         "class=\"note\"".r.findAllIn(page).size shouldBe 1
 
         val saved = save(host, repoId, ujson.Obj(Settings.IMPORT_PARALLELISM -> "3")).text()
-        val notice = saved.indexOf("Saved 3, running 0 until the server restarts")
+        val notice = saved.indexOf("3 after restart · 0 now")
         notice should be > -1
         saved.indexOf(note) should be > notice
         saved.indexOf("""<div class="help">How many threads""") should be > saved.indexOf(note)

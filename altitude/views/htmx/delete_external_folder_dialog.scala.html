@@ -33,7 +33,7 @@
             Delete <strong>@name</strong>?
             @if(work.assets == 0) {You can restore it from the External folder history until <strong>@day(until)</strong>.} else if(work.assets == 1) {You can restore this folder and its asset from the External folder history until <strong>@day(until)</strong>. After that, the asset will be permanently deleted.} else {You can restore this folder and its assets from the External folder history until <strong>@day(until)</strong>. After that, the assets will be permanently deleted.}
         </p>
-        <p>If the drive is disconnected, Watch folders will keep imported files on the server while this folder remains recoverable. To end this restriction sooner, select <strong>Purge now</strong> in the External folder history.</p>
+        <p>With the drive disconnected, Watch folders keep imported files while this folder can be restored. <strong>Purge now</strong> in External folder history ends that protection.</p>
         <p><strong>The original files at <span class="path">@externalFolder.path</span> will remain untouched.</strong>@if(work.assets > 0) { Adding the directory again instead of restoring it will create new assets.}</p>
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}

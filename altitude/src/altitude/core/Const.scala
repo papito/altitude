@@ -188,6 +188,11 @@ object Const:
     val PATH_UNREADABLE = "the path is not readable"
     val PATH_OVERLAPS_DATA = "the path overlaps a directory where the app keeps its own files"
     val PATH_HOLDS_DATA = "this path contains a directory used by Altitude (%s)"
+
+    def statusWords(reason: String): String = reason match
+      case PATH_OVERLAPS_DATA => "this path overlaps a directory used by Altitude"
+      case other => other
+
     // The directories a scan could not read and went past: the one, or how many and the first
     val DIRECTORY_UNREADABLE = "Altitude could not read %s. The rest of the scan continued"
     val DIRECTORIES_UNREADABLE = "Altitude skipped %d unreadable directories. The first was %s"
@@ -274,7 +279,7 @@ object Const:
     val KEPT_UNTOLD =
       "Altitude could not verify this file. The file or a parent directory may be unreadable or a symbolic link, or the file may be empty."
     val KEPT_UNREAD = "Altitude has not yet read a possible match at %s."
-    val KEPT_FOUND = "Altitude found matching content at %s but could not associate it with this asset."
+    val KEPT_FOUND = "Matching file at %s. Couldn’t link it to this asset."
     val KEPT_CLOSED = "This file may have moved to an unreadable directory at %s."
     // Why a file failed whose name the server cannot spell as it is on the disk, so that nothing would find it again by its path
     val UNREADABLE_NAME = "Cannot read the file's name"
@@ -337,11 +342,12 @@ object Const:
 
     object Err:
       val VALUE_REQUIRED = "This field is required"
+      val ASSET_SELECTION_REQUIRED = "Select at least one asset."
       val VALUE_CANNOT_BE_EMPTY = "Cannot be empty"
       val VALUE_TOO_LONG = "Use no more than %s characters"
       val VALUE_TOO_SHORT = "Use at least %s characters"
       // A name within its length whose name key passes `NameKey.MAX_KEY_BYTES`: NFKC expands compatibility characters
-      val NAME_KEY_TOO_LONG = "Shorten this value"
+      val NAME_KEY_TOO_LONG = "Enter a shorter value."
       val VALUE_NOT_AN_EMAIL = "Enter a valid email address"
       val VALUE_NOT_A_UUID = "This is not a valid UUID"
       val VALIDATION_ERROR = "Validation error"
@@ -365,7 +371,7 @@ object Const:
       // Any refused login: it never says whether the login is unknown, the password wrong or the account deactivated
       val LOGIN_FAILED = "Wrong email, username or password"
       // An Admin's edit of an account changed since the form was opened, by another Admin or a new Library's grant
-      val ACCOUNT_CHANGED = "This account has changed since you opened it. Reopen it to see the latest changes."
+      val ACCOUNT_CHANGED = "Account updated. Reopen the form."
       // A file whose importing account is gone or deactivated by the time the import inserts it
       val IMPORTER_GONE = "The account that imported this file no longer exists"
       val IMPORTER_DEACTIVATED = "The account that imported this file is deactivated"
@@ -373,20 +379,21 @@ object Const:
       val PATH_PARENT = "The path holds \"..\""
       val PATH_IGNORED = "\"%s\" is a name imports ignore"
       // PostgreSQL cannot store a NUL in text.
-      val PATH_HOLDS_NUL = "The path holds a NUL character, which cannot be stored"
+      val PATH_HOLDS_NUL = "File path contains a null character."
       val EMPTY_FILE = "Empty files are not imported"
       // A file sent to, or a close of, an upload's Import by an account other than its opener, or of an Import that is no upload
       val FORBIDDEN_UPLOAD = "an upload takes files from the account that opened it"
       val EXPECTED_FILES_INVALID = "expectedFiles must be a whole number of files, 0 or more"
       // A file dropped as a duplicate of a copy that is no longer in the Library when it settles: the copy's import failed, or
       // the asset was recycled meanwhile
-      val COPY_NOT_IN_LIBRARY = "The copy it matched is not in the Library"
+      val COPY_NOT_IN_LIBRARY = "Matching copy unavailable in the Library."
+      val SAME_PERSON_DETECTED_TWICE = "Same person detected twice."
       // A restore or a move out of the Trash whose content an import committed meanwhile; tried again, the asset stays a duplicate
       val CONTENT_IMPORTED_MEANWHILE =
         "An identical asset was imported during the operation. Nothing was restored. Please try again."
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
-      val EXTERNAL_FOLDER_READ_ONLY = "An External folder is read-only and cannot be altered or moved into a managed folder."
+      val EXTERNAL_FOLDER_READ_ONLY = "This External folder is read-only and can’t be changed or moved."
       // A move of External assets alone to a folder that was to be made for it
       val NOTHING_TO_MOVE_BUT_EXTERNAL = "Assets in External folders cannot be moved."
       // Why a file of an External folder that takes no more files fails, and for a paused one why no scan of it starts
@@ -413,19 +420,19 @@ object Const:
       val RECOVERY_WINDOW_ENDED = "The External folder's Recovery window has ended, so it can no longer be restored"
       val FILE_CHANGED = "The file changed or was removed while it was read"
       // A sort of everything a search matches, asked of a search outside the Triage view
-      val SORT_OUTSIDE_TRIAGE = "To move all matching assets out of Triage, run your search in Triage."
+      val SORT_OUTSIDE_TRIAGE = "Run this search in Triage to move all matches out."
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
       // the assets picked among its results are acted on
-      val WHOLE_SEARCH_DESCRIBED = "Select individual assets to perform this action on Describe search results."
+      val WHOLE_SEARCH_DESCRIBED = "Select individual Describe search results."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
       // A file under a folder name the folder rule refuses, with the rule's own words
-      val DESTINATION_FOLDER_NAME = "A folder of the path cannot be created: %s"
+      val DESTINATION_FOLDER_NAME = "Couldn’t create a destination folder (%s)"
       // That reason for a folder whose name another folder took by the time it is added
       val FOLDER_NAME_TAKEN = "its name is taken"
       val SERVER_PATH_INVALID = "Enter a valid path"
-      val SERVER_PATH_RELATIVE = "Enter an absolute path starting at the root of the file system"
-      val SERVER_PATH_TOO_LONG = "This path is longer than %d bytes"
+      val SERVER_PATH_RELATIVE = "Enter the folder’s full path on the server."
+      val SERVER_PATH_TOO_LONG = "Path limit is %s bytes."
       val SERVER_PATH_MISSING = "This directory does not exist on the server"
       val SERVER_PATH_NOT_DIRECTORY = "This is not a directory"
       val SERVER_PATH_UNREADABLE = "The server cannot read this directory"
@@ -434,9 +441,9 @@ object Const:
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
       // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's
-      val WATCH_PATH_SAME = "This path is the Watch folder \"%s\"%s"
+      val WATCH_PATH_SAME = "“%s”%s already watches this path."
       val WATCH_PATH_INSIDE = "This path is inside the Watch folder \"%s\" (%s)%s"
-      val WATCH_PATH_CONTAINS = "The Watch folder \"%s\" (%s) is inside this path%s"
+      val WATCH_PATH_CONTAINS = "This path contains Watch folder “%s” (%s)%s."
       // Such a path against an External folder's: its name and path, then its Library when it is another one's
       val EXTERNAL_PATH_SAME = "This path is the External folder \"%s\"%s"
       val EXTERNAL_PATH_INSIDE = "This path is inside the External folder \"%s\" (%s)%s"
@@ -465,7 +472,7 @@ object Const:
       // without it (`SearchResultsController`)
       val FOLDER_GONE = "This folder is no longer in the Library"
       // The TODO rows read on demand, which refresh cells after a change rather than answer a search
-      val TODOS_TIMED_OUT = "Reading the TODO rows took too long"
+      val TODOS_TIMED_OUT = "Triage to-dos took too long to load."
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Names such as \"Unknown 42\" are reserved."
@@ -480,28 +487,28 @@ object Const:
       val LIBRARY_NAME_REQUIRED = "Enter a name for the library"
       val LIBRARY_NAME_TOO_SHORT = "Use at least %s characters"
       val LIBRARY_NAME_TOO_LONG = "Use at most %s characters"
-      val CONTROL_CHARACTERS = "Remove any control characters"
+      val CONTROL_CHARACTERS = "Remove tabs, line breaks, or other control characters."
       // A Library name whose name key another Library holds (`repository_01`), shown as submitted, once normalized
       val LIBRARY_NAME_TAKEN = "A library named “%s” already exists"
       // `/` for an account that sees no Library
-      val NO_LIBRARY = "There is no library to open"
+      val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
       val LIBRARY_NOT_FOUND = "Library not found"
       // Why a route refused an account with 403. FORBIDDEN_PERMISSION names the Permissions any one of which would do.
-      val FORBIDDEN_PERMISSION = "needs the %s Permission"
+      val FORBIDDEN_PERMISSION = "Requires %s in this Library."
       val FORBIDDEN_ADMIN = "Admin only"
-      val FORBIDDEN_GUEST = "not for a Guest"
-      val FORBIDDEN_LIBRARY_CREATOR = "creating a Library needs the Create Libraries flag"
+      val FORBIDDEN_GUEST = "Unavailable to Guests."
+      val FORBIDDEN_LIBRARY_CREATOR = "Enable Create Libraries on this account."
       val FORBIDDEN_ACCOUNT_CREATOR = "needs the Create Users or Create Guests Permission in a Library"
       // An account deactivated since its login, whose write is refused
       val FORBIDDEN_INACTIVE = "the account is deactivated"
       // A non-Admin creator giving what it may not: the Admin type, the Create Libraries flag or the new-Library grant, a Library
       // where it holds no Create Users (for a User) or Create Guests (for a Guest), or a Permission it does not hold there
-      val FORBIDDEN_CEILING = "an account can be given only the Libraries and Permissions its creator may pass on"
+      val FORBIDDEN_CEILING = "Grant only the access you’re allowed to share."
       // Assets the account's Permissions do not reach (`AssetRules`): the action and how many
-      val FORBIDDEN_ASSETS = "You do not hold the Permission to %s %d of these assets"
+      val FORBIDDEN_ASSETS = "You can’t %s."
       // A Face correction onto the Face's own Person: a move, or a merge of the Face's Person into themselves
-      val FACE_ALREADY_THEIRS = "The face is already this person's"
+      val FACE_ALREADY_THEIRS = "Face already assigned to this person."
       val FACE_TARGET_REQUIRED = "Name one person, by ID or by name"
       // A Face correction on a trashed asset, whose Faces the panel shows read-only
       val FACE_OF_RECYCLED_ASSET = "The faces of an asset in the trash cannot be changed"
@@ -514,7 +521,7 @@ object Const:
       val FACE_GONE = "This face was reassigned or removed"
       val KEEP_NAME_OF_NEITHER = "Keep the name of one of the two people"
       // A cover that is another Person's Face, or a Face on an asset marked for purging, whose Faces are about to go
-      val COVER_FACE_NOT_THEIRS = "The face is not this person's"
+      val COVER_FACE_NOT_THEIRS = "This face belongs to someone else."
       val COVER_FACE_IN_TRASH = "The face is on an asset in the Trash"
       val EDIT_NOT_STILL = "Only a still image can be edited"
       val EDIT_RECYCLED = "An asset in the trash cannot be edited"
@@ -546,7 +553,7 @@ object Const:
     // What a Face correction did, for the snackbar
     object FaceCorrection:
       val MOVED = "Moved to %s"
-      val REMOVED = "Removed %s"
+      val REMOVED = "Removed face for %s."
       val PERSON_REMOVED = "%s had no other faces and was removed"
       // The old name, then the new one
       val NAMED = "%s is now %s"
@@ -576,7 +583,7 @@ object Const:
     // The Merge people modal: the legend of the choice between two names and its info notice, and the warning notice of the
     // name a destination with none takes
     val MERGE_KEEP_NAME = "Keep the name"
-    val MERGE_CHOOSE_NAME = "Both people have a name. Choose the one to keep."
+    val MERGE_CHOOSE_NAME = "Choose the name to keep."
     val MERGE_TAKES_NAME = "The merged person will be named %s."
     val CHANGE_PERSON_COVER_IMAGE_DIALOG_TITLE = "Change cover image"
     // The confirmations of a Batch op on everything the results hold, and Purge's and Restore's of one on picked assets too.
@@ -614,4 +621,4 @@ object Const:
     // folder's, deleted ones included; or from the root folder's ⋯ menu, in "All" alone
     val EXTERNAL_HISTORY_DIALOG_TITLE = "External folder history"
     // The folder, album and Location tabs' warning for an account without Organize: "folders", "albums" or "Locations"
-    val CANNOT_ORGANIZE = "You cannot create %s as you do not have the Permission to organize this Library"
+    val CANNOT_ORGANIZE = "Creating %s requires Organize."

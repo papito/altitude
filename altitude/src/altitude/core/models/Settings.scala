@@ -591,7 +591,7 @@ object Settings:
   val byName: Map[String, SettingDef] = all.map(d => d.name -> d).toMap
 
   private val crossRules: List[CrossRule] = List(
-    CrossRule(FACE_DETECTION_BOUNDING_BOX_SIZE, FACE_DETECTION_MIN_FACE_SIZE, _ >= _, "Must be at least the smallest face"),
+    CrossRule(FACE_DETECTION_BOUNDING_BOX_SIZE, FACE_DETECTION_MIN_FACE_SIZE, _ >= _, "Use Smallest face or higher."),
     CrossRule(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FACE_RECOGNITION_MATCH_COUNT,
@@ -602,7 +602,7 @@ object Settings:
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
       _ >= _,
-      "Must be at least the minimum cluster frames"),
+      "Use Minimum cluster frames or higher."),
     // At or above the bright limit, every frame would be Too dark or Too bright
     CrossRule(
       CURATION_DARK_LUMINANCE,
@@ -615,8 +615,8 @@ object Settings:
       EXTERNAL_FOLDER_HISTORY_DAYS,
       EXTERNAL_FOLDER_RECOVERY_DAYS,
       (history, window) => history == 0 || history >= window,
-      "Must be 0 or at least the recovery window",
-      Some("Must be at most the External folder history")
+      "Use 0 for unlimited history, or at least the Recovery window in days.",
+      Some("Keep the Recovery window within the history retention period.")
     )
   )
 

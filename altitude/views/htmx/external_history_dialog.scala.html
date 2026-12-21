@@ -41,7 +41,7 @@
     </p>
     @if(taken.nonEmpty) {
     <p>
-        @if(taken.size == 1) {1 additional asset could not be restored because another asset in the Library has identical content. It will be restored automatically if the duplicate is removed before its Recovery window expires.} else {@Util.count(taken.size) additional assets could not be restored because other assets in the Library have identical content. Each will be restored automatically if the duplicate is removed before its Recovery window expires.}
+        @if(taken.size == 1) {1 asset will return if its matching copy is removed before its Recovery window ends.} else {@Util.count(taken.size) assets will return if their matching copies are removed before their Recovery windows end.}
     </p>
     <ul class="paths" tabindex="0" aria-label="Files whose assets stay Recoverable assets">
         @for((assetId, holderId) <- taken.take(Const.ExternalFolder.SHOWN_GONE)) {

@@ -239,7 +239,7 @@ import altitude.core.util.Sha256
     }
 
     pathOf(max + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8).length shouldBe max + 1
-    val tooLong = Map(F.PATH -> E.SERVER_PATH_TOO_LONG.format(max))
+    val tooLong = Map(F.PATH -> "Path limit is 2,600 bytes.")
     refusal(watchFolders.add(WatchFolderSpec("Long", pathOf(max + 1)))) shouldBe tooLong
     refusal(watchFolders.update(watchFolder.persistedId, WatchFolderSpec("Long", pathOf(max + 1)))) shouldBe tooLong
     refusal(watchFolders.add(WatchFolderSpec("Long", pathOf(max)))) shouldBe Map(F.PATH -> E.SERVER_PATH_MISSING)

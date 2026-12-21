@@ -6,6 +6,7 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AssetWork
@@ -99,24 +100,10 @@ import altitude.core.util.Util
     val words = List[(HoldReason, (Int, Int), String)](
       (HoldReason.VolumeAway("Card"), one, "The files in Card were on a different drive that may be disconnected."),
       (HoldReason.VolumeOver("Card"), several, "Another drive is now mounted at Card."),
-      (
-        HoldReason.MayBeMany(1),
-        one,
-        "1 additional file has changed or is missing. Its status is still unknown. Including this file may bring the total to " +
-          "the limit that requires your confirmation."),
-      (
-        HoldReason.MayBeMany(1200),
-        several,
-        "1,200 additional files have changed or are missing. Their status is still unknown. Including these files may bring " +
-          "the total to the limit that requires your confirmation."),
-      (
-        HoldReason.Undecided,
-        one,
-        "This file no longer meets the threshold for confirmation, but it remains on hold until you decide."),
-      (
-        HoldReason.Undecided,
-        several,
-        "These files no longer meet the threshold for confirmation, but they remain on hold until you decide."),
+      (HoldReason.MayBeMany(1), one, "1 unverified file could bring the total to the confirmation limit."),
+      (HoldReason.MayBeMany(1200), several, "1,200 unverified files could bring the total to the confirmation limit."),
+      (HoldReason.Undecided, one, "Below the confirmation limit. Review the file to end the hold."),
+      (HoldReason.Undecided, several, "Below the confirmation limit. Review the files to end the hold."),
       (HoldReason.Unknown, one, "Your confirmation is required."),
       (HoldReason.Unknown, several, "Your confirmation is required.")
     )
@@ -289,6 +276,10 @@ import altitude.core.util.Util
         entryOf(Kind.Unavailable, reason = why(ExternalHistoryCause.Problem("the path does not exist"))),
         Map.empty,
         List("Unavailable.", "The path does not exist.")),
+      (
+        entryOf(Kind.Unavailable, reason = why(ExternalHistoryCause.Problem(Const.ScannedDirectory.PATH_OVERLAPS_DATA))),
+        Map.empty,
+        List("Unavailable.", "This path overlaps a directory used by Altitude.")),
       (entryOf(Kind.Available), Map.empty, List("Available again.")),
       (
         entryOf(Kind.Deleted, Some(ada), assets = Some(12)),
@@ -339,7 +330,7 @@ import altitude.core.util.Util
         "More than half of the original asset files went missing, including 1 asset removed in the previous 24 hours."),
       (HoldReason.PathUnproven, "The new directory was missing previously indexed files. The path may have been incorrect."),
       (HoldReason.VolumeOver("Card"), "Another drive was mounted at Card, possibly hiding the original files."),
-      (HoldReason.InDoubt, "These files may still have been there, under other names or in folders that could not be read."),
+      (HoldReason.InDoubt, "Files may have been renamed or moved to unreadable folders."),
       (
         HoldReason.MayBeMany(1),
         "1 additional file had changed or was missing. Its status was unknown, and including it could have triggered the " +
@@ -459,8 +450,7 @@ import altitude.core.util.Util
       (
         later,
         why(Why.Several(List("x", "y"))),
-        "This file matches 2 Recoverable assets by content or by filename and image. Altitude could not determine which asset " +
-          "to recover."),
+        "This file matches 2 Recoverable assets. Altitude couldn’t choose one."),
       (
         later,
         why(Why.ContentTaken("asset", "holder", isNewContent = false)),
@@ -593,9 +583,7 @@ import altitude.core.util.Util
     val words = outcomeOf(some)
     words should include(
       "Archive and its 1 asset have been restored. A scan will check for changes made to the directory since it was deleted.")
-    words should include(
-      "2 additional assets could not be restored because other assets in the Library have identical content. Each will be " +
-        "restored automatically if the duplicate is removed before its Recovery window expires.")
+    words should include("2 assets will return if their matching copies are removed before their Recovery windows end.")
     words.indexOf("b.png") should be < words.indexOf("x/c.png")
     some.message shouldBe "Archive restored, with 1 asset: 2 additional assets remain recoverable"
   }

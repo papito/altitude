@@ -37,7 +37,7 @@
 }}
 
 @* Everyone with Import can read this notice, and the live External folder may belong to another Library. *@
-@deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps imported files while an External folder may have them} else {deletes imported files}}
+@deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps files that an External folder may still need} else {deletes imported files}}
 
 @day(at: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = false).body.trim) }
 
@@ -46,20 +46,24 @@
 @if(isAdmin) {
     @for(deleted <- card.heldUpBy) {
     <p>
-        The deleted External folder "@deleted.name"@for(library <- deleted.library) { of the Library "@library"} holds up their deletion
         @deleted.restorableUntil match {
-        case Some(until) => {until @day(until), unless you purge it now in @if(deleted.library.isDefined) {that Library's} else {the} External folder history.}
-        case None => {until its purge is done.}
+        case Some(until) => {
+            Imported files are kept until @day(until).
+            @deleted.library match {
+            case Some(library) => {To end the wait, purge "@deleted.name" in the External folder history for "@library".}
+            case None => {To end the wait, select Purge now for "@deleted.name" in External folder history.}
+            }
+        }
+        case None => {Imported files are kept until the External folder purge finishes ("@deleted.name"@for(library <- deleted.library) { in "@library"}).}
         }
     </p>
     }
 } else {
     @defining(card.heldUpBy.size > 1) { isSeveral =>
     <p>
-        @if(isSeveral) {Deleted External folders hold} else {A deleted External folder holds} up their deletion
         @card.heldUpBy.flatMap(_.restorableUntil).maxOption match {
-        case Some(until) => {until @day(until), unless an Admin purges @if(isSeveral) {them} else {it} now.}
-        case None => {until @if(isSeveral) {their purges are} else {its purge is} done.}
+        case Some(until) => {Imported files are kept until @day(until) unless an Admin purges the deleted External @if(isSeveral) {folders} else {folder} sooner.}
+        case None => {Imported files are kept until the External folder @if(isSeveral) {purges finish} else {purge finishes}.}
         }
     </p>
     }
@@ -73,7 +77,7 @@
         } else {
         @action(card, Urls.WatchFolder.pause, "Pause", s"${card.watchFolder.name} paused", inMenu)
         }
-        @action(card, Urls.WatchFolder.retry, "Retry failed", s"The failed files of ${card.watchFolder.name} are read again by its next scan", inMenu)
+        @action(card, Urls.WatchFolder.retry, "Retry failed", s"${card.watchFolder.name} will retry failed files on its next scan.", inMenu)
         <button type="button"
                 hx-get="@Urls.WatchFolder.editDialog()"
                 hx-vals='@named(card)'
@@ -92,7 +96,7 @@
     @if(cards.isEmpty) {
     <p class="empty">
         <i class="fas fa-binoculars" aria-hidden="true"></i>
-        No Watch folders. @if(isAdmin) {Add one to import everything that arrives in a folder on the server.} else {An Admin can add one.}
+        @if(isAdmin) {Add a Watch folder to import supported files automatically.} else {No Watch folders. An Admin can add one.}
     </p>
     } else {
     <div class="watch-folder-grid">
@@ -110,7 +114,7 @@
             <div class="meta">into @destination(card) · @lastScan(card)</div>
             <div class="status">
                 <span class="status-chip @card.status.cssClass">@card.status.label</span>
-                @for(reason <- card.reason) {<span class="reason">@reason</span>}
+                @for(reason <- card.reason) {<span class="reason">@Const.ScannedDirectory.statusWords(reason)</span>}
             </div>
             <div class="counts">
                 <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">@deletion(card)</span>}

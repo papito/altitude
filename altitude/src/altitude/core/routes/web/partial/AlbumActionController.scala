@@ -164,7 +164,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
           .add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json),
       Api.Field.Album.ALBUM_ID
     ) {
-      val ids = selectionIds(json)
+      val ids = selectionIds(json, C.Msg.Err.ASSET_SELECTION_REQUIRED)
       chosenAlbum(json, Api.Field.Album.ALBUM_ID) match
         case Some(album) => addedResponse(album, albums.addAssets(album.persistedId, ids), created = false)
         case None =>
@@ -217,7 +217,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
       case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
       case ex: DuplicateException =>
         responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
-      case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.getMessage))
+      case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.userMessage))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

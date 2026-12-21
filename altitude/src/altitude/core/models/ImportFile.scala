@@ -2,6 +2,8 @@ package altitude.core.models
 
 import java.time.LocalDateTime
 
+import altitude.core.Const
+
 /** What became of an Import file. Persist `dbValue`, never the enum name; it also names the Import's counter of the outcome. */
 enum ImportOutcome(val dbValue: String, val label: String):
   case Pending extends ImportOutcome("pending", "pending")
@@ -31,4 +33,16 @@ case class ImportFile(
     assetId: Option[String] = None,
     sizeBytes: Long,
     createdAt: Option[LocalDateTime] = None)
-  extends BaseModel
+  extends BaseModel:
+
+  def displayReason: Option[String] =
+    if outcome != ImportOutcome.Failed then reason
+    else reason.map {
+      case "The path holds a NUL character, which cannot be stored" => Const.Msg.Err.PATH_HOLDS_NUL
+      case "The copy it matched is not in the Library" => Const.Msg.Err.COPY_NOT_IN_LIBRARY
+      case "SamePersonDetectedTwiceException" => Const.Msg.Err.SAME_PERSON_DETECTED_TWICE
+      case s"A folder of the path cannot be created: $why" =>
+        val current = if why == "Shorten this value" then Const.Msg.Err.NAME_KEY_TOO_LONG else why
+        Const.Msg.Err.DESTINATION_FOLDER_NAME.format(current)
+      case other => other
+    }

@@ -1,4 +1,5 @@
 @import java.time.LocalDateTime
+@import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.ExternalHistoryKind
 @import altitude.core.models.ExternalHistoryReason
@@ -60,7 +61,7 @@
         directory => html"Another drive was mounted at ${path(directory)}, possibly hiding the original files."
       }
     case "InDoubt" =>
-      said("These files may still have been there, under other names or in folders that could not be read.")
+      said("Files may have been renamed or moved to unreadable folders.")
     case "MayBeMany" =>
       withParam(one.number("others")) {
         case 1L => html"1 additional file had changed or was missing. Its status was unknown, and including it could have triggered the confirmation requirement."
@@ -72,7 +73,7 @@
     // Why where no enum of the change's own says it (`ExternalHistoryCause`)
     case "Missed" => withParam(one.time("since"))(since => html"Scans could no longer find this file from ${at(since)} onward.")
     case "MovedFrom" => withParam(one.text("path"))(before => html"Previously at ${path(before)}.")
-    case "Problem" => withParam(one.text("status_reason"))(why => html"${why.capitalize}.")
+    case "Problem" => withParam(one.text("status_reason"))(why => html"${Const.ScannedDirectory.statusWords(why).capitalize}.")
     case "OwnerDeactivated" => withParam(one.account("owner"))(owner => html"The owner’s account (${owner.name}) was deactivated.")
     case "OwnerDemoted" => withParam(one.account("owner"))(owner => html"Its owner, ${owner.name}, was no longer an Admin.")
     case "HoldDecided" =>
@@ -101,7 +102,7 @@
     case "ByPicture" => said("Altitude recovered the asset by matching the file’s name and image.")
     case "Several" =>
       withParam(one.texts("asset_ids")) {
-        assetIds => html"This file matches ${Util.count(assetIds.size)} Recoverable assets by content or by filename and image. Altitude could not determine which asset to recover."
+        assetIds => html"This file matches ${Util.count(assetIds.size)} Recoverable assets. Altitude couldn’t choose one."
       }
     case "ContentTaken" =>
       withParam(one.text("holder_id").zip(one.flag("is_new_content"))) {

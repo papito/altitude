@@ -789,7 +789,8 @@ object ImportControllerTests {
      * Assertions:
      *
      * Recording a file the page could not send answers it as failed with its reason, and the Import holds it under its path and
-     * size. Once the Import is closed, sending or recording a file is a 409, and the Import still holds the one file.
+     * size. Once the Import is closed, sending or recording a file is a 409 that explains the import has ended, and the
+     * Import still holds the one file.
      *
      * Edge cases:
      *
@@ -816,8 +817,10 @@ object ImportControllerTests {
         files shouldBe List(("Beach/sea.jpg", 2048, ImportOutcome.Failed))
 
         closeImport(host, repoId, importId).statusCode shouldBe 200
-        sendFile(host, repoId, importId, "late.jpg", imageBytes()).statusCode shouldBe 409
-        recordFailed(importId).statusCode shouldBe 409
+        for (refused <- List(sendFile(host, repoId, importId, "late.jpg", imageBytes()), recordFailed(importId))) {
+          refused.statusCode shouldBe 409
+          ujson.read(refused.text())(Api.Field.ERROR).str shouldBe "This import has already ended."
+        }
         files.size shouldBe 1
 
         val unknown = java.util.UUID.randomUUID.toString
@@ -917,7 +920,7 @@ object ImportControllerTests {
             )
           ) shown should include(said)
           (shown should not).include("Theirs")
-          (shown should not).include("Nothing imported yet")
+          (shown should not).include("No imports yet.")
         }
 
         for (
@@ -925,7 +928,7 @@ object ImportControllerTests {
             partial(host, s"${empty.persistedId}/history").text(),
             requests.get(s"$host/pipeline/r/${empty.persistedId}", cookies = testContext.cookies).text())
         ) {
-          nothing should include("Nothing imported yet")
+          nothing should include("No imports yet. Uploads and scans that find files will appear here.")
           (nothing should not).include("data-import-id=")
         }
     }
@@ -1036,7 +1039,8 @@ object ImportControllerTests {
      *
      * The files partial shows one step in path order, says how many there are, and links to one step more, which shows them all.
      * Its filter offers all files and each outcome with its count. a.jpg links to its asset, e.jpg links nowhere, b.jpg says
-     * where the Library has it and d.jpg why it failed. Filtered by an outcome, it shows that outcome's files alone.
+     * where the Library has it and d.jpg why it failed, using the current wording for the saved reason. Filtered by an
+     * outcome, it shows that outcome's files alone.
      *
      * Edge cases:
      *
@@ -1051,7 +1055,7 @@ object ImportControllerTests {
     imports.settle(fileOf("a.jpg"), ImportOutcome.Imported, assetId = asset.id)
     imports.settle(fileOf("b.jpg"), ImportOutcome.Duplicate, reason = Some("Clients/Wedding"))
     imports.settle(fileOf("c.pdf"), ImportOutcome.Unsupported, reason = Some("Unsupported media type"))
-    imports.settle(fileOf("d.jpg"), ImportOutcome.Failed, reason = Some("Cannot decode image"))
+    imports.settle(fileOf("d.jpg"), ImportOutcome.Failed, reason = Some("SamePersonDetectedTwiceException"))
     imports.settle(fileOf("e.jpg"), ImportOutcome.Imported)
     for (n <- 1 to step) fileOf(f"pending/$n%03d.jpg")
     val total = step + 5
@@ -1082,7 +1086,7 @@ object ImportControllerTests {
         occurrences(shown, s"/r/$repoId/asset/") shouldBe 1
         shown should include(s"""href="/r/$repoId/asset/${asset.persistedId}"""")
         shown should include("Already in the Library: Clients/Wedding")
-        shown should include("Cannot decode image")
+        shown should include("Same person detected twice.")
 
         val all = partial(host, files, Map("shown" -> (step * 2).toString)).text()
         occurrences(all, PATH) shouldBe total

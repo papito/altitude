@@ -52,7 +52,13 @@ object BaseDao:
 
   /** That the table has no row of the ID, or none in the context repository, which is answered as the same */
   final def notFound(tableName: String, id: String): NotFoundException =
-    NotFoundException(s"Cannot find record in '$tableName' with ID [$id]")
+    NotFoundException(s"Cannot find record in '$tableName' with ID [$id]", missingRecordMessage(tableName))
+
+  private def missingRecordMessage(tableName: String): Option[String] = tableName match
+    case "album" => Some("Album no longer available.")
+    case "location" => Some("Location no longer available.")
+    case "folder" => Some("Folder no longer available.")
+    case _ => None
 
   /** The rows a streaming read kept, and how many it scanned, so a caller reading up to a limit can tell it reached the limit */
   final case class Collected[T](kept: List[T], scanned: Int)
@@ -401,7 +407,9 @@ abstract class BaseDao[Model <: BaseModel]:
 
     // The fields read by, never their values
     if rows.isEmpty then
-      throw NotFoundException(s"Cannot find record in '$tableName' by ${q.params.keys.toList.sorted.mkString(", ")}")
+      throw NotFoundException(
+        s"Cannot find record in '$tableName' by ${q.params.keys.toList.sorted.mkString(", ")}",
+        BaseDao.missingRecordMessage(tableName))
 
     if rows.length > 1 then throw ConstraintException("getById should return only a single result")
 
@@ -410,7 +418,7 @@ abstract class BaseDao[Model <: BaseModel]:
   def executeAndGetOne(sql: String, values: List[Any] = List()): Map[String, AnyRef] =
     val res = executeAndGetMany(sql, values)
 
-    if res.isEmpty then throw NotFoundException(s"Cannot find record with SQL: $sql")
+    if res.isEmpty then throw NotFoundException(s"Cannot find record with SQL: $sql", BaseDao.missingRecordMessage(tableName))
 
     if res.length > 1 then throw ConstraintException("getById should return only a single result")
 

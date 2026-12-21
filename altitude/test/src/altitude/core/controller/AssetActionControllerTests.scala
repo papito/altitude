@@ -547,7 +547,7 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        html should include("""data-app-face-remove-label-last="Remove (last click)">Remove (click twice)</button>""")
+        html should include("""data-app-face-remove-label-last="Confirm removal">Remove face</button>""")
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 

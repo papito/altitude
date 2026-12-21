@@ -196,7 +196,7 @@ export function importUploads() {
             try {
                 const { name, files } = uploadOf(kind, await pick())
                 if (files.length === 0) {
-                    this.say(kind, "Nothing to import there", true)
+                    this.say(kind, "No importable files selected.", true)
                     return
                 }
                 // Cancelled while the tree was read: no Import is opened
@@ -292,7 +292,7 @@ export function importUploads() {
             }
             if (!closed && !stopped) {
                 showErrorSnackBar(
-                    "The Import could not be closed: it stays in progress until the server restarts",
+                    "Import status will show In progress until the server restarts.",
                 )
             }
 

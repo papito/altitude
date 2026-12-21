@@ -644,8 +644,8 @@ export function curation() {
                 return ""
             }
             return count === 1
-                ? "1 frame to trash is in an album or Location"
-                : `${count} frames to trash are in an album or Location`
+                ? "1 frame marked for Trash belongs to an album or Location."
+                : `${count} frames marked for Trash belong to an album or Location.`
         },
 
         fileUrl,

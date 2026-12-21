@@ -40,11 +40,10 @@ export function reportFailure({ status, contentType, text, path }, fallback) {
     } else if (plainText && reason && (status === 403 || status === 503)) {
         showErrorSnackBar(reason)
     } else {
-        const why =
+        const detail =
             status === undefined
-                ? "No answer from the server"
-                : `HTTP ${status}`
-        const detail = `Error for request to ${path}. ${why}`
+                ? `No response from the server for ${path}.`
+                : `Request to ${path} failed (HTTP ${status}).`
         if (fallback) {
             console.error(detail)
         }

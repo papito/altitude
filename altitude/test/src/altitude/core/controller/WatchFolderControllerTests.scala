@@ -275,7 +275,7 @@ import altitude.core.util.Util
     val archive = addExternalFolder("Archive")
     val phoneSync = watch("Phone sync", deletesImported = true)
     val file = image(Path.of(phoneSync.path), "a.png")
-    val keeps = "keeps imported files while an External folder may have them"
+    val keeps = "keeps files that an External folder may still need"
 
     withServer(App) {
       host =>
@@ -342,14 +342,14 @@ import altitude.core.util.Util
         Files.exists(file) shouldBe true
 
         Markup.plain(card(testContext.cookies)) should include(
-          s"""The deleted External folder "Archive" holds up their deletion until ${Util.utcText(until, withTime = false)}, """ +
-            "unless you purge it now in the External folder history.")
+          s"""Imported files are kept until ${Util.utcText(until, withTime = false)}. """ +
+            """To end the wait, select Purge now for "Archive" in External folder history.""")
         card(testContext.cookies) should include(day)
 
         val importer = card(userCookies(host, repository, Permissions.of(Permission.Import)))
         Markup.plain(importer) should include(
-          s"A deleted External folder holds up their deletion until ${Util.utcText(until, withTime = false)}, unless an Admin " +
-            "purges it now.")
+          s"Imported files are kept until ${Util.utcText(until, withTime = false)} unless an Admin purges the deleted " +
+            "External folder sooner.")
         importer should include(day)
         for (secret <- List("Archive", archive.path)) (importer should not).include(secret)
 
@@ -633,7 +633,7 @@ import altitude.core.util.Util
         val removed = send("DELETE", at(s"watch-folder?${F.WATCH_FOLDER_ID}=$id"))
         removed.statusCode shouldBe 200
         removed.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head should include("Watch folder Phone sync removed")
-        get(at("list")).text() should include("No Watch folders.")
+        get(at("list")).text() should include("Add a Watch folder to import supported files automatically.")
         Files.exists(file) shouldBe true
     }
   }

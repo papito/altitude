@@ -37,7 +37,7 @@
 
         <p>
             Restore <strong>@shown.name</strong>@for(at <- shown.externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(assets == 0) {?} else {@if(assets == 1) {, with its <strong>1 asset</strong> and its albums, Locations, Edit and Faces?} else {, with its <strong>@Util.counted(assets, "asset")</strong> and their albums, Locations, Edits and Faces?}}
-            @if(shown.isPaused) {This folder will be restored in its previous paused state. Scanning will resume when you enable it.}
+            @if(shown.isPaused) {Scanning will stay paused. Select Resume to scan again.}
         </p>
         @if(refused.nonEmpty) {
         <div id="restoreExternalFolderRefused" class="error">@for(why <- refused) {@Html(includes.html.error_words(why.stripSuffix(".")).body.trim). }</div>

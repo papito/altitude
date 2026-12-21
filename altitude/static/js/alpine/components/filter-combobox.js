@@ -20,7 +20,7 @@ const LOAD_DELAY_MS = 150
 const MORE_PLACEHOLDER = "add…"
 
 const NO_MATCH = "No matches"
-const NOTHING_TO_CHOOSE = "Nothing to choose"
+const NOTHING_TO_CHOOSE = "No options available."
 
 const OPTION = '[role="option"]'
 const CHIP = `[${Const.attributes.optionId}]`

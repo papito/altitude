@@ -42,14 +42,14 @@
 
         @if(ask.isDeleted) {
         <p>
-            Purge <strong>@name</strong>@for(at <- externalFolder.removedAt) { (deleted on <strong>@day(at)</strong>)}@if(work.assets == 0) { now? It has no Recoverable assets.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong> now?}
+            Permanently delete <strong>“@name”</strong>@for(at <- externalFolder.removedAt) { (removed <strong>@day(at)</strong>)}@if(work.assets == 0) {? It has no Recoverable assets.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong>?}
         </p>
         } else {
         <p>
             Permanently delete <strong>@assets</strong> now?
             @for(until <- toPurge.until) {
             @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
-            @if(isOne) {This asset can still be recovered if its original file becomes available by <strong>@day(until)</strong>.}
+            @if(isOne) {Cancel to keep the chance to recover it by <strong>@day(until)</strong>.}
             } else {
             @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>.}
             }
@@ -58,10 +58,9 @@
         @for(until <- toPurge.until if !isOne) {
         <p>
             @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
-            Each asset can still be recovered if its original file becomes available within its Recovery window.
-            The last Recovery window ends on <strong>@day(until)</strong>.
+            Cancel to leave their Recovery windows open. The last ends on <strong>@day(until)</strong>.
             } else {
-            Their Recovery windows ended by <strong>@day(until)</strong>.
+            Last Recovery window ended <strong>@day(until)</strong>.
             }
         </p>
         }

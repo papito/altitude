@@ -329,8 +329,8 @@ import altitude.core.models.SettingType
      */
     val history = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
     val window = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
-    val shorter = "Must be 0 or at least the recovery window"
-    val longer = "Must be at most the External folder history"
+    val shorter = "Use 0 for unlimited history, or at least the Recovery window in days."
+    val longer = "Keep the Recovery window within the history retention period."
 
     val cases = List(
       ("the history lowered under the window", Map(history -> "29"), Map(history -> shorter)),

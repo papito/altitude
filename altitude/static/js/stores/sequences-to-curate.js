@@ -62,7 +62,7 @@ export function createSequencesToCurateStore() {
                 }
             } catch (error) {
                 showErrorSnackBar(
-                    `Error reading the sequences to curate: ${getHttpErrorMessage(error)}`,
+                    `Couldn’t load the Curation queue (${getHttpErrorMessage(error)}).`,
                 )
             }
         },

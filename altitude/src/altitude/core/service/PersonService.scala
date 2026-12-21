@@ -598,7 +598,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       if targetId == sourceId then throw ValidationException(C.Msg.Err.FACE_ALREADY_THEIRS)
 
       val liveIds = dao.lockAndGetLive(Set(sourceId, targetId))
-      if !liveIds.contains(targetId) then throw NotFoundException(s"Person [$targetId] is not live")
+      if !liveIds.contains(targetId) then throw NotFoundException("Selected person unavailable.")
       val (face, asset) = lockedFace(faceId, sourceId)
       val assetId = asset.persistedId
       val source = dao.getById(sourceId)

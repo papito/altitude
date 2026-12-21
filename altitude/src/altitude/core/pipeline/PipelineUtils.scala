@@ -11,6 +11,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
+import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
 import altitude.core.FileChangedException
@@ -80,6 +81,7 @@ object PipelineUtils:
   /** Why a file was dropped, fit to show and keep: an unnamed cause by its class alone, never its message (paths, SQL) */
   def dropReason(cause: Option[Throwable]): String = cause match
     case Some(_: DuplicateException) => "Duplicate asset"
+    case Some(_: SamePersonDetectedTwiceException) => Const.Msg.Err.SAME_PERSON_DETECTED_TWICE
     case Some(_: UnsupportedMediaTypeException) => "Unsupported media type"
     case Some(_: ImageException) => "Cannot decode image"
     case Some(_: VideoException) => "Cannot decode video"

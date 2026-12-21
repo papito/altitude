@@ -346,7 +346,7 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
     }) {
         showSuccessSnackBar(
             deletedPersonMessage
-                ? `${message}. ${deletedPersonMessage}`
+                ? `${message.replace(/\.?$/, ".")} ${deletedPersonMessage}`
                 : message,
         )
         document.body.dispatchEvent(

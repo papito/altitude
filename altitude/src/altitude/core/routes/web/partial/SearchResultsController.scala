@@ -148,7 +148,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             folderPath,
             albumId.map(App.altitude.service.album.getById),
             locationOf(scope.locationIds.headOption))
-        catch case ex: NotFoundException => return textError(ex.getMessage, 404)
+        catch case ex: NotFoundException => return textError(ex.userMessage, 404)
 
     // Of the External folder that the search's folder is in, if any: what names that folder has its icon. On a first page alone, as
     // what the filters name

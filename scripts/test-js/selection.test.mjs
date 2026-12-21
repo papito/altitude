@@ -605,11 +605,11 @@ test("The label says what is selected, and the short one its number alone", () =
     selection().selectAll()
     assert.deepEqual(labels(), ["All 1234 selected", "1234"])
     ;["A", "B", "C"].forEach((id) => selection().toggleExclusion(id))
-    assert.deepEqual(labels(), ["All 1234 but 3 selected", "1231"])
+    assert.deepEqual(labels(), ["All 1234 selected except 3", "1231"])
 
     // More than 10000 match, so more than 9997 without the three
     setTotal(10000, true)
-    assert.deepEqual(labels(), ["All 10000+ but 3 selected", "9997+"])
+    assert.deepEqual(labels(), ["All 10000+ selected except 3", "9997+"])
 
     selection().selectAll()
     assert.deepEqual(labels(), ["All 10000+ selected", "10000+"])
@@ -682,7 +682,7 @@ test("An asset that left the grid is forgotten, picked or excluded, the others a
 
     assert.equal(selection().isAll, true)
     assert.deepEqual(selection().excludedIds(), ["B"])
-    assert.equal(selection().label, "All 1234 but 1 selected")
+    assert.equal(selection().label, "All 1234 selected except 1")
 })
 
 /** What Triage's button reads over the results of `query`, or null where it is not offered */
@@ -716,12 +716,12 @@ test("Triage's button offers the picked assets, and everything the results hold 
     assert.equal(sortOffered(), "Move 2 selected out of Triage")
 })
 
-test("Triage's button names the Exclusions as the Selection's label does, and is not offered once they are every match", () => {
+test("Triage's button and the Selection label show the Exclusions, and the button is hidden when all matches are excluded", () => {
     selection().selectAll()
     selection().toggleExclusion("A")
 
     setTotal(1234)
-    assert.equal(selection().label, "All 1234 but 1 selected")
+    assert.equal(selection().label, "All 1234 selected except 1")
     assert.equal(sortOffered(), "Move all 1234 but 1 out of Triage")
     // One is left to move, but a "1" alone would not say that another stays
     setTotal(2)
@@ -861,7 +861,7 @@ test("What shows the Selection follows the all state and its Exclusions", async 
     assert.deepEqual(shown, [
         "0 selected, unchecked",
         "All 1234 selected, checked",
-        "All 1234 but 1 selected, indeterminate",
+        "All 1234 selected except 1, indeterminate",
         "All 1234 selected, checked",
         "0 selected, unchecked",
     ])
@@ -1040,7 +1040,7 @@ for (const { name, view, act, answer, leaves } of ACTIONS) {
         assert.equal(selection().isAll, true)
         assert.equal(
             selection().label,
-            `All ${leaves ? 1232 : 1234} but 1 selected`,
+            `All ${leaves ? 1232 : 1234} selected except 1`,
         )
         assert.deepEqual(
             painted(),
@@ -1063,7 +1063,9 @@ for (const { name, view, act, answer, leaves } of ACTIONS) {
         assert.deepEqual(selection().excludedIds(), leaves ? ["C"] : ["A", "C"])
         assert.equal(
             selection().label,
-            leaves ? "All 1233 but 1 selected" : "All 1234 but 2 selected",
+            leaves
+                ? "All 1233 selected except 1"
+                : "All 1234 selected except 2",
         )
     })
 }
@@ -1361,5 +1363,5 @@ test("An asset whose cells leave the grid leaves the Selection with them, picked
     removeAssetsFromGrid(["B"])
     assert.equal(selection().isAll, true)
     assert.deepEqual(selection().excludedIds(), ["C"])
-    assert.equal(selection().label, "All 1232 but 1 selected")
+    assert.equal(selection().label, "All 1232 selected except 1")
 })

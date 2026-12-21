@@ -94,11 +94,11 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
    * (`BaseController.uuidsIn`), and an empty selection is an error on that field.
    */
-  def selectionIds(json: ujson.Obj): Set[String] =
+  def selectionIds(json: ujson.Obj, emptyMessage: String = C.Msg.Err.VALUE_REQUIRED): Set[String] =
     val ids = BaseController.uuidsIn(json.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse(""), Api.Field.ASSET_IDS)
     if ids.isEmpty then
       val errors = ValidationException()
-      errors.errors += Api.Field.ASSET_IDS -> C.Msg.Err.VALUE_REQUIRED
+      errors.errors += Api.Field.ASSET_IDS -> emptyMessage
       errors.trigger()
     ids
 
@@ -161,7 +161,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     catch
       case ex: ValidationException => textError(whyInvalid(ex), 400)
       case ex: ForbiddenException => forbidden(ex.getMessage, json = false)
-      case ex: NotFoundException => textError(ex.getMessage, 404)
+      case ex: NotFoundException => textError(ex.userMessage, 404)
       case ex: IllegalOperationException => textError(ex.getMessage, 409)
       case ex: LibraryBusyException => textError(ex.getMessage, 409)
       case _: QueryTimeoutException => timedOut()
@@ -175,7 +175,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     catch
       case ex: ValidationException => jsonError(whyInvalid(ex), 400)
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
-      case ex: NotFoundException => jsonError(ex.getMessage, 404)
+      case ex: NotFoundException => jsonError(ex.userMessage, 404)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
 

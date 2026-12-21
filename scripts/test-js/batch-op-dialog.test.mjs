@@ -1781,13 +1781,7 @@ for (const [form, openMove] of [
             [false, [moved]],
             [
                 true,
-                [
-                    moved,
-                    [
-                        "success",
-                        '“Lisbon” already existed in Triage and is now available in Browse.',
-                    ],
-                ],
+                [moved, ["success", "“Lisbon” is now available in Browse."]],
             ],
         ]) {
             await answer(await submitToNewLisbon(), toNewLisbon(adopted))
@@ -1984,31 +1978,21 @@ test("What follows a folder announced as added waits for the latest reload of th
     await turn()
     assert.deepEqual(said, [
         ["error", "Failed to load folder tree"],
-        [
-            "success",
-            '“Lisbon” already existed in Triage and is now available in Browse.',
-        ],
+        ["success", "“Lisbon” is now available in Browse."],
     ])
 })
 
 test("The Triaged folders an add adopted are said together, in one message", async () => {
     for (const [adoptedNames, expected] of [
         [[], []],
-        [
-            ["Trips"],
-            ['“Trips” already existed in Triage and is now available in Browse.'],
-        ],
+        [["Trips"], ["“Trips” is now available in Browse."]],
         [
             ["Trips", "Work"],
-            [
-                '“Trips” and “Work” already existed in Triage and are now available in Browse.',
-            ],
+            ["“Trips” and “Work” are now available in Browse."],
         ],
         [
             ["Trips", "Work", "Salt, pepper"],
-            [
-                '“Trips”, “Work” and “Salt, pepper” already existed in Triage and are now available in Browse.',
-            ],
+            ["“Trips”, “Work” and “Salt, pepper” are now available in Browse."],
         ],
     ]) {
         said = []

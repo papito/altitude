@@ -174,7 +174,7 @@ export function registerCurationListeners(app) {
 
             if (assetIds.length > maxSelection) {
                 showWarningSnackBar(
-                    `Curation compares at most ${maxSelection} images at a time`,
+                    `Select up to ${maxSelection} images to compare.`,
                 )
                 return
             }

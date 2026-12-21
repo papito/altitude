@@ -50,9 +50,6 @@ import altitude.core.util.Util
  * that settles a file.
  */
 object ImportService:
-  // An Import file's reason is shown as stored, so it reads as the pipeline's do (`PipelineUtils.dropReason`): sentence case, no
-  // full stop. A duplicate's reason is a place, which the history prefixes.
-
   // Where the asset a duplicate matches is, when it is in no folder below the root
   private val TRIAGE = "Triage"
   private val TOP_LEVEL = "Top level"
@@ -211,7 +208,7 @@ class ImportService(val app: Altitude):
   def requireTakes(importId: String, relPath: String): Unit =
     RelPath.segments(relPath): Unit
     txManager.asReadOnly {
-      if ownUploadTakingFiles(importId).isComplete then throw complete(importId)
+      if ownUploadTakingFiles(importId).isComplete then throw complete
     }
 
   /**
@@ -271,7 +268,7 @@ class ImportService(val app: Altitude):
     txManager.withTransaction {
       if importDao.addSettled(importId, ImportOutcome.Failed) == 0 then
         importDao.getById(importId): Unit
-        throw complete(importId)
+        throw complete
 
       val failed = ImportFile(importId = importId, relPath = relPath, sizeBytes = sizeBytes, outcome = ImportOutcome.Failed)
       val file = fileDao.add(failed.copy(reason = Some(reason)))
@@ -280,7 +277,7 @@ class ImportService(val app: Altitude):
       file
     }
 
-  private def complete(importId: String) = IllegalOperationException(s"Import [$importId] is complete and takes no more files")
+  private def complete = IllegalOperationException("This import has already ended.")
 
   /**
    * Takes one staged upload of an Import under its relative path: adds it to the Import, pending, describes it and offers it to
@@ -351,7 +348,7 @@ class ImportService(val app: Altitude):
       // The counter first: the Import's row is held from here, so the Import cannot be marked complete under the new file
       if importDao.addPending(importId) == 0 then
         importDao.getById(importId): Unit
-        throw complete(importId)
+        throw complete
 
       val file = fileDao.add(ImportFile(importId = importId, relPath = relPath, sizeBytes = sizeBytes))
       logger.debug(s"Added Import file [${file.persistedId}] \"${ImportService.logged(relPath)}\" to Import [$importId]")
